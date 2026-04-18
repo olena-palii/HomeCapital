@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(npm run *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Read(docs/**)",
+      "Write(docs/**)",
+      "Read(src/**)",
+      "Write(src/**)",
+      "Read(electron/**)",
+      "Write(electron/**)",
+      "Read(tests/**)",
+      "Write(tests/**)"
+    ],
+    "deny": [
+      "Read(dist/**)",
+      "Read(dist-electron/**)",
+      "Read(node_modules/**)",
+      "Read(release/**)",
+      "Read(.env)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/postHook.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
