@@ -278,12 +278,19 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
 
   /**
    * Maps sort specs to Drizzle ORDER BY clauses in the given order.
-   * @param sort - list of column + direction pairs.
+   * When `nulls` is set, emits a raw `<col> <dir> NULLS FIRST|LAST` fragment;
+   * otherwise delegates to Drizzle's `asc()` / `desc()` helpers.
+   * @param sort - list of column + direction (+ optional nulls) tuples.
    * @returns array of SQL ORDER BY clauses.
    */
   private orderByClauses(sort: SortSpec<InferSelectModel<T>>[]): SQL[] {
     return sort.map((s) => {
       const column = this.dbColumns[s.column];
+      if (s.nulls) {
+        const direction = s.order === 'desc' ? sql`desc` : sql`asc`;
+        const nullsClause = s.nulls === 'first' ? sql`nulls first` : sql`nulls last`;
+        return sql`${column} ${direction} ${nullsClause}`;
+      }
       return s.order === 'desc' ? desc(column) : asc(column);
     });
   }

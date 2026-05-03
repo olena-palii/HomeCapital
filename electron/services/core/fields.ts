@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { errorFormat, errorRequired, errorMaxLength } from './errors';
+import { errorFormat, errorRequired, errorMaxLength, errorMinLength } from './errors';
 import { parseStringMandatory, parseStringOptional, parseBool, parseAlias } from './parse';
 import { booleanTypes } from './enums';
 
@@ -75,10 +75,17 @@ export abstract class Field {
 }
 
 export class StringField extends Field {
-  constructor(name: string, maxLength: number) {
-    const schema = z.string().max(maxLength, errorMaxLength(name, maxLength));
-    const mandatory = z.preprocess(parseStringMandatory, schema.min(1, errorRequired(name)));
-    const optional = z.preprocess(parseStringOptional, schema.optional());
+  constructor(name: string, maxLength: number, minLength?: number) {
+    const base = z.string().max(maxLength, errorMaxLength(name, maxLength));
+    // Mandatory
+    let mandatoryBase = base;
+    if (minLength && minLength > 1) mandatoryBase = base.min(minLength, errorMinLength(name, minLength));
+    else mandatoryBase = base.min(1, errorRequired(name));
+    const mandatory = z.preprocess(parseStringMandatory, mandatoryBase);
+    // Optional
+    let optionalBase = base.optional();
+    if (minLength) optionalBase = base.min(minLength, errorMinLength(name, minLength)).optional();
+    const optional = z.preprocess(parseStringOptional, optionalBase);
     super(mandatory, optional);
   }
 

@@ -5,7 +5,7 @@ description: Update CHANGELOG.md for notable changes. Use when adding or changin
 
 # Update Changelog
 
-Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Update version in `package.json` and `CHANGELOG.md` together to keep them in sync. If feature behavior was changed during development of unreleased version, update the changelog entry to reflect the final behavior, not intermediate iterations.
+Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `npm version <new> --no-git-tag-version` to bump `package.json` and `package-lock.json` in one step, then update `CHANGELOG.md` to match. If feature behavior was changed during development of unreleased version, update the changelog entry to reflect the final behavior, not intermediate iterations.
 
 ## Changelog format
 

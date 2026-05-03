@@ -22,6 +22,7 @@ npm run test:e2e     # end-to-end tests (Playwright)
 ## Documentation
 
 - [Categories](docs/categories.md) — classify expenses.
+- [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.
 - [Data storage](docs/data-storage.md) — local-only storage, automatic migrations.
 
 ## AI

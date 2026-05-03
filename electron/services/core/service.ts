@@ -28,6 +28,7 @@ export interface ImportResult {
 
 export type Issue = { field?: string; message: string };
 export type Result<T> = { ok: true; data: T } | { ok: false; issues: Issue[] };
+export type Status = { ok: true } | { ok: false; issues: Issue[] };
 export type DeleteResult = { deleted: number };
 export type UpdateResult = { updated: number };
 
@@ -39,9 +40,10 @@ function zodIssues(err: z.ZodError): Issue[] {
 }
 
 /**
- * Generic CRUD / list / export / import service over a typed `Repository`.
+ * Read-only service: list with filter/search/sort/pagination, plus single-row get.
+ * Holds the shared filter/sort/format machinery used by every higher tier.
  */
-export abstract class Service<
+export abstract class ReadService<
   TRow extends { id: number },
   TInsert,
   TFields extends Record<string, Field>,
@@ -51,40 +53,7 @@ export abstract class Service<
   protected abstract searchColumns: TColumn[];
   protected abstract defaultSort: SortSpec<TRow>[];
 
-  protected get createSchema(): z.ZodObject<z.ZodRawShape> {
-    const shape: Record<string, z.ZodTypeAny> = {};
-    for (const [key, field] of Object.entries(this.fields)) {
-      shape[key] = field.schema;
-    }
-    return z.object(shape);
-  }
-
-  protected get updateSchema() {
-    return this.createSchema.partial();
-  }
-
-  protected get importSchema(): z.ZodObject<z.ZodRawShape> {
-    const shape: Record<string, z.ZodTypeAny> = {};
-    for (const [key, field] of Object.entries(this.fields)) {
-      shape[key] = field.schemaImport;
-    }
-    return z.object(shape);
-  }
-
   constructor(protected readonly repository: Repository<TRow, TInsert, TColumn>) {}
-
-  /**
-   * Validates input and inserts a single row.
-   * @param input - row values matching the schema derived from `fields`.
-   * @returns `Result` with the inserted row, or validation/duplicate issues.
-   */
-  create(input: CreateInputOf<TFields>): Result<TRow> {
-    const parsed = this.createSchema.safeParse(input);
-    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
-    const { inserted, duplicates } = this.repository.insert([parsed.data as TInsert]);
-    if (duplicates.length > 0) return { ok: false, issues: [{ message: errorDuplicate }] };
-    return { ok: true, data: inserted[0] };
-  }
 
   /**
    * Fetches a row by id.
@@ -110,6 +79,89 @@ export abstract class Service<
       page,
       size,
     });
+  }
+
+  /**
+   * Translates a service-level filter DTO into repo `FilterOptions`.
+   * @param filter - service filter DTO derived from `fields`.
+   * @returns `{ filter, search }` ready for repository calls.
+   */
+  protected toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
+    const input: Record<string, unknown> = filter ?? {};
+    const repoFilter: Record<string, unknown> = {};
+
+    for (const [key, field] of Object.entries(this.fields)) {
+      const contribution = field.toRepoFilter(input[key]);
+      if (contribution !== undefined) repoFilter[key] = contribution;
+    }
+
+    const term = typeof input.search === 'string' ? input.search.trim() : '';
+    const search = term && this.searchColumns.length > 0 ? { columns: this.searchColumns, term } : undefined;
+
+    return {
+      filter: repoFilter as Partial<TRow>,
+      search,
+    };
+  }
+
+  /**
+   * Builds a sort chain: the chosen column first, followed by default sort.
+   * @param sortBy - primary sort column, or undefined for the default chain.
+   * @param sortOrder - direction for the primary column; defaults to `asc`.
+   * @returns ordered sort spec list.
+   */
+  protected toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
+    if (!sortBy) return this.defaultSort;
+    const primary: SortSpec<TRow> = { column: sortBy, order: sortOrder ?? 'asc' };
+    return [primary, ...this.defaultSort.filter((s) => s.column !== sortBy)];
+  }
+
+  /**
+   * Formats a single cell using the matching field's `exportFormat`, or stringifies if no field is registered for the key.
+   * @param row - source row.
+   * @param key - column key.
+   * @returns the formatted cell value (empty string for null/undefined when no field matches).
+   */
+  protected formatField(row: TRow, key: TColumn): string {
+    const val = row[key];
+    const field = this.fields[key as string];
+    if (field) return field.exportFormat(val);
+    return val !== undefined && val !== null ? String(val) : '';
+  }
+}
+
+/**
+ * Adds single-row CRUD and batch write operations on top of `ReadService`.
+ */
+export abstract class CrudService<
+  TRow extends { id: number },
+  TInsert,
+  TFields extends Record<string, Field>,
+  TColumn extends keyof TRow = keyof TRow,
+> extends ReadService<TRow, TInsert, TFields, TColumn> {
+  protected get createSchema(): z.ZodObject<z.ZodRawShape> {
+    const shape: Record<string, z.ZodTypeAny> = {};
+    for (const [key, field] of Object.entries(this.fields)) {
+      shape[key] = field.schema;
+    }
+    return z.object(shape);
+  }
+
+  protected get updateSchema() {
+    return this.createSchema.partial();
+  }
+
+  /**
+   * Validates input and inserts a single row.
+   * @param input - row values matching the schema derived from `fields`.
+   * @returns `Result` with the inserted row, or validation/duplicate issues.
+   */
+  create(input: CreateInputOf<TFields>): Result<TRow> {
+    const parsed = this.createSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
+    const { inserted, duplicates } = this.repository.insert([parsed.data as TInsert]);
+    if (duplicates.length > 0) return { ok: false, issues: [{ message: errorDuplicate }] };
+    return { ok: true, data: inserted[0] };
   }
 
   /**
@@ -170,6 +222,35 @@ export abstract class Service<
   }
 
   /**
+   * Translates a service-level `TableSelection` (id list, or filter DTO with optional `excludeIds`) into a repo `Selection`.
+   * @param s - id list or filter DTO.
+   * @returns repository-level selection.
+   */
+  protected toRepoSelection(s: TableSelection<FilterDtoOf<TFields>, TRow>): Selection<TRow> {
+    if (Array.isArray(s)) return s;
+    const { excludeIds, ...rest } = s;
+    return { ...this.toRepoFilter(rest as FilterDtoOf<TFields>), excludeIds };
+  }
+}
+
+/**
+ * Adds CSV-shaped import/export on top of `CrudService`.
+ */
+export abstract class ImportService<
+  TRow extends { id: number },
+  TInsert,
+  TFields extends Record<string, Field>,
+  TColumn extends keyof TRow = keyof TRow,
+> extends CrudService<TRow, TInsert, TFields, TColumn> {
+  protected get importSchema(): z.ZodObject<z.ZodRawShape> {
+    const shape: Record<string, z.ZodTypeAny> = {};
+    for (const [key, field] of Object.entries(this.fields)) {
+      shape[key] = field.schemaImport;
+    }
+    return z.object(shape);
+  }
+
+  /**
    * Validates a CSV-shaped input, deduplicates against the batch and the DB, and inserts what's left.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
    * @returns counts of inserted, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed.
@@ -222,64 +303,5 @@ export abstract class Service<
     });
     const header: string[] = columns.map((c) => String(c));
     return [header, ...rows.map((row) => columns.map((key) => this.formatField(row, key)))];
-  }
-
-  /**
-   * Translates a service-level filter DTO into repo `FilterOptions`.
-   * @param filter - service filter DTO derived from `fields`.
-   * @returns `{ filter, search }` ready for repository calls.
-   */
-  protected toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
-    const input: Record<string, unknown> = filter ?? {};
-    const repoFilter: Record<string, unknown> = {};
-
-    for (const [key, field] of Object.entries(this.fields)) {
-      const contribution = field.toRepoFilter(input[key]);
-      if (contribution !== undefined) repoFilter[key] = contribution;
-    }
-
-    const term = typeof input.search === 'string' ? input.search.trim() : '';
-    const search = term && this.searchColumns.length > 0 ? { columns: this.searchColumns, term } : undefined;
-
-    return {
-      filter: repoFilter as Partial<TRow>,
-      search,
-    };
-  }
-
-  /**
-   * Builds a sort chain: the chosen column first, followed by default sort.
-   * @param sortBy - primary sort column, or undefined for the default chain.
-   * @param sortOrder - direction for the primary column; defaults to `asc`.
-   * @returns ordered sort spec list.
-   */
-  protected toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
-    if (!sortBy) return this.defaultSort;
-    const primary: SortSpec<TRow> = { column: sortBy, order: sortOrder ?? 'asc' };
-    return [primary, ...this.defaultSort.filter((s) => s.column !== sortBy)];
-  }
-
-  /**
-   * Translates a service-level `TableSelection` (id list, or filter DTO with optional `excludeIds`) into a repo `Selection`.
-   * @param s - id list or filter DTO.
-   * @returns repository-level selection.
-   */
-  protected toRepoSelection(s: TableSelection<FilterDtoOf<TFields>, TRow>): Selection<TRow> {
-    if (Array.isArray(s)) return s;
-    const { excludeIds, ...rest } = s;
-    return { ...this.toRepoFilter(rest as FilterDtoOf<TFields>), excludeIds };
-  }
-
-  /**
-   * Formats a single cell using the matching field's `exportFormat`, or stringifies if no field is registered for the key.
-   * @param row - source row.
-   * @param key - column key.
-   * @returns the formatted cell value (empty string for null/undefined when no field matches).
-   */
-  protected formatField(row: TRow, key: TColumn): string {
-    const val = row[key];
-    const field = this.fields[key as string];
-    if (field) return field.exportFormat(val);
-    return val !== undefined && val !== null ? String(val) : '';
   }
 }

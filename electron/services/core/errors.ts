@@ -14,6 +14,10 @@ export function errorMaxLength(name: string, max: number): string {
   return `${capitalize(name)} must be ${max} characters or less`;
 }
 
+export function errorMinLength(name: string, min: number): string {
+  return `${capitalize(name)} must be at least ${min} characters`;
+}
+
 export const errorDuplicate = 'Duplicate entry';
 
 export function errorNotFound(id?: number): string {

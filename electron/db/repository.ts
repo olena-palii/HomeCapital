@@ -1,4 +1,4 @@
-export type SortSpec<T> = { column: keyof T; order: 'asc' | 'desc' };
+export type SortSpec<T> = { column: keyof T; order: 'asc' | 'desc'; nulls?: 'first' | 'last' };
 export type SearchSpec<T> = { columns: readonly (keyof T)[]; term: string };
 
 export type FilterOptions<T> = {
