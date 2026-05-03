@@ -7,6 +7,7 @@ type Fixtures = {
   window: Page
 }
 
+/* eslint-disable react-hooks/rules-of-hooks -- `use` here is Playwright's fixture callback, not React's use() hook */
 export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern
   app: async ({ }, use) => {
@@ -22,5 +23,6 @@ export const test = base.extend<Fixtures>({
     await use(page)
   },
 })
+/* eslint-enable react-hooks/rules-of-hooks */
 
 export { expect } from '@playwright/test'

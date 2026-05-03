@@ -1,46 +1,53 @@
 ---
 name: document-feature
-description: Document business logic changes. Trigger when adding or changing business logic. Do NOT trigger for pure UI styling changes, layout tweaks, or refactors that don't change behavior.
+description: Document business logic. Use when adding or changing business logic, or when the user asks to change feature documentation. Do NOT trigger for pure UI styling changes, layout tweaks, or refactors that don't change behavior.
 ---
 
 # Document Feature
 
-After implementing or modifying business logic, create or update the feature's documentation file in the `docs/` folder. Ignore `docs/superpowers` subfolder.
+After implementing or modifying business logic, create or update the feature's doc at `docs/<feature-slug>.md`.
 
-## File
+Prefer updating an existing doc over creating a new one. When creating a new doc, add it to the **Documentation** section index in `README.md`.
 
-Each feature gets its own file: `docs/<feature-slug>.md`
+## Pick a template
 
-Prefer updating an existing file rather than creating a new one.
+- One user-visible flow → [`assets/single-capability.md`](assets/single-capability.md)
+- Multiple user-visible flows → [`assets/multi-capability.md`](assets/multi-capability.md)
 
-## Document structure
+A **capability** is one user-visible flow (e.g. "Import", "Batch delete", "Crash recovery"). If unsure, start single; split to multi when a second flow appears.
 
-Use this exact template:
+## Building blocks
 
-```markdown
-# [Feature Name]
+Assemble the doc from these blocks in order. Skip any block that doesn't apply.
 
-## Purpose
-One or two sentences explaining *why* this feature exists — the business problem it solves.
+**Purpose** *(always)* — one or two sentences on *why* this feature exists; the business problem it solves.
 
-## What it does
-A concise description of the feature's behavior from a business perspective. No implementation details — describe what happens, not how.
+**Capabilities** *(multi-capability only)* — a bullet list linking each capability. One line each: `- [Name](#anchor) — one-line hook`.
 
-## Workflow example
-A concrete step-by-step example showing a user interacting with the feature:
+**Global rules** *(when a rule applies across every capability)* — rules, defaults, and invariants that hold everywhere. A `- [ ]` checkbox list. Put them here once instead of repeating per capability.
 
-1. User does X
-2. System responds with Y
-3. User sees Z
+**Shared concept** *(when a concept is reused by multiple capabilities)* — define once, reference from each capability. Example: a selection model reused by batch update / batch delete / export.
 
-## Acceptance criteria
-- [ ] Criterion 1 — observable outcome that confirms the feature works correctly
-- [ ] Criterion 2
-- [ ] ...
-```
+**Capability sub-block** *(one per capability)* — each has:
+- **Purpose.** One line on why this capability exists.
+- **Workflow.** Numbered user-facing flow, max ~6 steps. Split into `**Workflow — success.**` / `**Workflow — failure.**` when paths diverge. Inline "alternatively, …" branches are fine; if a branch grows, extract a new capability.
+- **Rules.** Per-capability acceptance criteria as a `- [ ]` checkbox list. Don't restate global rules. Write `None beyond the global rules above.` if empty.
 
-## Tips
+## Writing guidance
 
-- Write from the user's perspective, not the developer's. Avoid mentioning React components, database tables, or function names.
-- Acceptance criteria should be testable by a non-developer — describe what a user would see or be able to do.
-- If you're unsure whether a change is business logic or just UI, ask: "Does this change what the app *does*, or only how it *looks*?" If the former, document it.
+- Write from the user's perspective. Avoid component, table, or function names.
+- Rules are observable outcomes a non-developer could test.
+- **Don't overpromise.** Words like "sensitive", "secure", "private", "encrypted" imply protections; "always", "never" imply absolutes. Use only if the code delivers. If doc and code disagree, fix whichever is wrong.
+- One flow = one goal. If a workflow exceeds ~6 steps or needs multiple "alternatively" clauses, extract a new capability.
+- Business logic or UI? Ask: "Does this change what the app *does*, or only how it *looks*?" If the former, document it.
+
+## Consistency
+
+**One concept, one phrasing.** Two sentences expressing the same idea should read the same.
+
+- **Repeated rules in a list** share one wording. If several columns "fall back to the default when blank", phrase each the same way.
+- **Symmetric capabilities** (batch update/batch delete, create/update, success/failure) get structurally identical rules. If a clause belongs in one, it belongs in the other.
+- **Shared concepts across features** (CRUD, import, export, batch ops) reuse the same capability name, workflow shape, and rule phrasing. Divergence reads as "these are different things" when they're not.
+- **Reserved terms.** One word per concept; don't drift between synonyms.
+
+Before finishing, re-read the doc and scan for near-duplicates — the same idea said two different ways is the signal to unify.

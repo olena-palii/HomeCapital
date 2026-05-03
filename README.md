@@ -8,10 +8,34 @@ Tech Stack: Electron, React, TypeScript, Vite.
 
 ```bash
 npm run dev          # dev server with hot reload
-npm run build        # production build
+npm run build        # production build (tsc + vite + electron-builder)
 npm run typecheck    # TypeScript type checking
-npm run lint         # ESLint on .ts/.tsx
+npm run lint         # ESLint
+npm run format       # Prettier on src/ and electron/
+npm run db:generate  # generate a Drizzle SQL migration from schema changes
+npm run rebuild      # rebuild native modules (better-sqlite3) for Electron
 npm test             # unit tests (Vitest, run once)
 npm run test:watch   # unit tests (Vitest, watch mode)
 npm run test:e2e     # end-to-end tests (Playwright)
 ```
+
+## Documentation
+
+- [Categories](docs/categories.md) — classify expenses.
+- [Data storage](docs/data-storage.md) — local-only storage, automatic migrations.
+
+## AI
+
+- Claude Code for coding and documentation
+- [rtk](https://github.com/rtk-ai/rtk) to save tokens
+
+### Workflow
+
+- `grill-me` → interview the user relentlessly about a plan or design until reaching shared understanding.
+- `plan` → write a design doc and a plan doc, get them approved.
+- `tdd` → implement the plan with test-driven development.
+- `refactor` → after all behaviors are implemented and tested, refactor for maintainability.
+- `document-feature` → write a user-facing doc for the new feature.
+- `update-changelog` → update `CHANGELOG.md`.
+- `qa` → write a test coverage report for existing behavior.
+- `backfill-tests` → add tests for existing behavior based on the coverage report.

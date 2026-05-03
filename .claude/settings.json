@@ -1,36 +1,94 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git add *)",
-      "Bash(git commit *)",
-      "Bash(npm run *)",
-      "Bash(git add *)",
-      "Bash(git commit *)",
-      "Read(docs/**)",
+      "Read",
       "Write(docs/**)",
-      "Read(src/**)",
       "Write(src/**)",
-      "Read(electron/**)",
       "Write(electron/**)",
-      "Read(tests/**)",
-      "Write(tests/**)"
+      "Write(tests/**)",
+      "Write(.claude/**)",
+      "Edit(docs/**)",
+      "Edit(src/**)",
+      "Edit(electron/**)",
+      "Edit(tests/**)",
+      "Edit(.claude/**)",
+      "Bash(git *)",
+      "Bash(gh api *)",
+      "Bash(gh pr *)",
+      "Bash(npm --version)",
+      "Bash(npm outdated *)",
+      "Bash(npm view *)",
+      "Bash(npx vite *)",
+      "Bash(npm audit *)",
+      "Bash(npm run *)",
+      "Bash(npm test *)",
+      "Bash(npm rebuild *)",
+      "Bash(npm ls *)",
+      "Bash(npx eslint *)",
+      "Bash(npx drizzle-kit *)",
+      "Bash(node *)",
+      "Bash(echo *)",
+      "Bash(grep *)",
+      "Bash(glob *)",
+      "Bash(cat)",
+      "Bash(rtk git *)",
+      "Bash(npx tsc *)",
+      "Bash(npx vitest *)",
+      "Bash(mkdir *)",
+      "Bash(rtk npm run *)",
+      "Bash(rtk npm rebuild *)",
+      "Bash(rtk npm ls *)",
+      "Bash(rtk ls *)",
+      "Bash(rtk grep *)",
+      "Bash(rtk glob *)",
+      "Bash(rtk cat)",
+      "Bash(rtk read *)",
+      "Bash(rtk lint *)",
+      "Bash(rtk find *)",
+      "Bash(rtk tsc *)",
+      "Bash(rtk vitest *)",
+      "Bash(npx tsx *)",
+      "Bash(rtk npx *)",
+      "Bash(rtk cat *)",
+      "Bash(rtk npm test *)",
+      "Bash(rtk diff *)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:www.npmjs.com)",
+      "WebFetch(domain:orm.drizzle.team)",
+      "WebFetch(domain:api.github.com)"
     ],
     "deny": [
       "Read(dist/**)",
       "Read(dist-electron/**)",
       "Read(node_modules/**)",
       "Read(release/**)",
-      "Read(.env)"
+      "Read(.env)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push --force-with-lease*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(git branch -D*)"
     ]
   },
   "hooks": {
-    "PostToolUse": [
+    "PreToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/postHook.sh"
+            "command": ".claude/hooks/block-dangerous-git.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash(git commit*)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run format"
           }
         ]
       }

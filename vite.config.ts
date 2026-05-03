@@ -13,6 +13,7 @@ export default defineConfig({
           resolve: {
             alias: {
               '@db': path.join(__dirname, 'electron/db'),
+              '@services': path.join(__dirname, 'electron/services'),
             },
           },
           build: {
@@ -25,9 +26,6 @@ export default defineConfig({
       preload: {
         input: path.join(__dirname, 'electron/preload.ts'),
       },
-      renderer: process.env.NODE_ENV === 'test'
-        ? undefined
-        : {},
     }),
   ],
 })

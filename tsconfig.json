@@ -25,6 +25,9 @@
     "paths": {
       "@db": [
         "./electron/db/index"
+      ],
+      "@services": [
+        "./electron/services/index"
       ]
     }
   },

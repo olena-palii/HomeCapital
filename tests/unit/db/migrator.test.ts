@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
+import { runMigrations, defaultCreateBackup } from '@db'
+
+let tmpDir: string
+const dbPath = () => path.join(tmpDir, 'data.db')
+const backupPath = () => dbPath() + '.backup'
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'migrator-'))
+})
+afterEach(() => {
+  fs.rmSync(tmpDir, { recursive: true, force: true })
+})
+
+type Step = { tag: string; sql: string }
+
+function makeMigrationsFolder(name: string, steps: Step[]): string {
+  const folder = path.join(tmpDir, name)
+  fs.mkdirSync(path.join(folder, 'meta'), { recursive: true })
+  // Deterministic `when` per tag so the same migration has the same timestamp across folders —
+  // Drizzle's migrate() skips entries whose `when` is ≤ the last applied `created_at`.
+  const entries = steps.map((s, idx) => ({
+    idx,
+    version: '6',
+    when: 1_700_000_000_000 + idx,
+    tag: s.tag,
+    breakpoints: true,
+  }))
+  fs.writeFileSync(
+    path.join(folder, 'meta/_journal.json'),
+    JSON.stringify({ version: '7', dialect: 'sqlite', entries }),
+  )
+  for (const s of steps) fs.writeFileSync(path.join(folder, `${s.tag}.sql`), s.sql)
+  return folder
+}
+
+const INIT: Step = { tag: '0000_init', sql: 'CREATE TABLE items (id INTEGER PRIMARY KEY)' }
+const ADD_COLUMN: Step = { tag: '0001_add_column', sql: 'ALTER TABLE items ADD COLUMN name TEXT' }
+const BAD: Step = { tag: '0002_bad', sql: 'THIS IS NOT SQL' }
+const AFTER_BAD: Step = { tag: '0003_after_bad', sql: 'CREATE TABLE never_created (id INTEGER)' }
+
+describe('runMigrations', () => {
+  it('creates the DB and applies all migrations on first run', () => {
+    const folder = makeMigrationsFolder('v1', [INIT])
+
+    const result = runMigrations(dbPath(), folder)
+
+    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(fs.existsSync(dbPath())).toBe(true)
+    expect(fs.existsSync(backupPath())).toBe(false)
+
+    const db = new Database(dbPath())
+    const rows = db.prepare('SELECT hash FROM __drizzle_migrations').all()
+    expect(rows).toHaveLength(1)
+    db.close()
+  })
+
+  it('is idempotent and clears any stale backup when no migrations are pending', () => {
+    const folder = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), folder)
+    fs.writeFileSync(backupPath(), 'stale backup content')
+
+    const result = runMigrations(dbPath(), folder)
+
+    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(fs.existsSync(backupPath())).toBe(false)
+  })
+
+  it('applies only newly-bundled migrations and cleans up the backup on success', () => {
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN])
+
+    const result = runMigrations(dbPath(), v2)
+
+    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(fs.existsSync(backupPath())).toBe(false)
+
+    const db = new Database(dbPath())
+    const cols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[]
+    expect(cols.map((c) => c.name).sort()).toEqual(['id', 'name'])
+    db.close()
+  })
+
+  it('rolls back earlier successful migrations and never runs later ones when one fails', () => {
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN, BAD, AFTER_BAD])
+
+    const result = runMigrations(dbPath(), v2)
+
+    expect(result.success).toBe(false)
+    expect(fs.existsSync(backupPath())).toBe(false)
+
+    const db = new Database(dbPath())
+    const cols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[]
+    expect(cols.map((c) => c.name)).toEqual(['id'])  // ADD_COLUMN was rolled back
+    expect(() => db.prepare('SELECT * FROM never_created').all()).toThrow()  // AFTER_BAD never ran
+    const applied = db.prepare('SELECT hash FROM __drizzle_migrations').all()
+    expect(applied).toHaveLength(1)
+    db.close()
+  })
+
+  it('reports backup failure and leaves the DB untouched', () => {
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const before = fs.readFileSync(dbPath())
+    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN])
+
+    const result = runMigrations(dbPath(), v2, {
+      createBackup: () => {
+        throw new Error('disk full')
+      },
+    })
+
+    expect(result).toEqual({ success: false, message: 'Backup failed. Error: disk full' })
+    expect(fs.readFileSync(dbPath())).toEqual(before)
+    expect(fs.existsSync(backupPath())).toBe(false)
+  })
+
+  it('reports both errors and keeps the backup when restore fails', () => {
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const v2 = makeMigrationsFolder('v2', [INIT, BAD])
+
+    const result = runMigrations(dbPath(), v2, {
+      restoreBackup: () => {
+        throw new Error('disk full')
+      },
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('Restore also failed: disk full')
+    expect(result.message).toContain(`Backup at ${backupPath()}`)
+    expect(fs.existsSync(backupPath())).toBe(true)  // kept for next-launch recovery
+  })
+
+  it('deletes the partially-written DB when first-run migration fails', () => {
+    const folder = makeMigrationsFolder('v1', [INIT, BAD])
+    expect(fs.existsSync(dbPath())).toBe(false)
+
+    const result = runMigrations(dbPath(), folder)
+
+    expect(result.success).toBe(false)
+    expect(fs.existsSync(dbPath())).toBe(false)
+    expect(fs.existsSync(backupPath())).toBe(false)
+  })
+
+  it('uses a backup left by a prior failed-restore run instead of overwriting it', () => {
+    // Step 1: seed data.db with INIT + one row.
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const seed = new Database(dbPath())
+    seed.exec("INSERT INTO items (id) VALUES (42)")
+    seed.close()
+    const pristine = fs.readFileSync(dbPath())
+
+    // Step 2: first attempt — failing migration + failing restore leaves a backup.
+    const v2 = makeMigrationsFolder('v2', [INIT, BAD])
+    const firstResult = runMigrations(dbPath(), v2, {
+      restoreBackup: () => {
+        throw new Error('disk full')
+      },
+    })
+    expect(firstResult.success).toBe(false)
+    expect(fs.existsSync(backupPath())).toBe(true)
+
+    // Simulate the corruption that motivated keeping the backup.
+    fs.writeFileSync(dbPath(), 'corrupt')
+
+    // Step 3: user reopens the app — second attempt with real defaults.
+    // The existing backup must not be overwritten, and a failing migration
+    // must restore from it, yielding pristine state.
+    const secondResult = runMigrations(dbPath(), v2)
+
+    expect(secondResult.success).toBe(false)
+    expect(fs.readFileSync(dbPath())).toEqual(pristine)
+    expect(fs.existsSync(backupPath())).toBe(false)  // restore succeeded, backup cleaned up
+  })
+
+  it('restores from an existing backup when the DB file is missing', () => {
+    // Seed data.db with INIT + one row, then snapshot it.
+    const v1 = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), v1)
+    const seed = new Database(dbPath())
+    seed.exec('INSERT INTO items (id) VALUES (42)')
+    seed.close()
+    const pristine = fs.readFileSync(dbPath())
+    fs.copyFileSync(dbPath(), backupPath())
+
+    // Simulate the DB being removed (user reset, OS/sync tool, etc.) while the
+    // backup remains. The next launch must recover instead of silently starting fresh.
+    fs.rmSync(dbPath())
+
+    const result = runMigrations(dbPath(), v1)
+
+    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(fs.readFileSync(dbPath())).toEqual(pristine)
+    expect(fs.existsSync(backupPath())).toBe(false)
+  })
+})
+
+describe('defaultCreateBackup', () => {
+  it('preserves an existing backup rather than overwriting it', () => {
+    const src = path.join(tmpDir, 'src.db')
+    const dest = path.join(tmpDir, 'src.db.backup')
+    fs.writeFileSync(src, 'new content')
+    fs.writeFileSync(dest, 'existing backup')
+
+    defaultCreateBackup(src, dest)
+
+    expect(fs.readFileSync(dest, 'utf-8')).toBe('existing backup')
+  })
+
+  it('copies src to dest when dest does not exist', () => {
+    const src = path.join(tmpDir, 'src.db')
+    const dest = path.join(tmpDir, 'src.db.backup')
+    fs.writeFileSync(src, 'content')
+
+    defaultCreateBackup(src, dest)
+
+    expect(fs.readFileSync(dest, 'utf-8')).toBe('content')
+  })
+})

@@ -1,4 +1,4 @@
-import './App.css'
+import './App.css';
 
 function App() {
   return (
@@ -6,7 +6,7 @@ function App() {
       <h1>Grand Capital</h1>
       <p>Your personal finance tracker</p>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

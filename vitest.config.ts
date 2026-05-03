@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@db': path.join(__dirname, 'electron/db'),
+      '@services': path.join(__dirname, 'electron/services'),
     },
   },
   test: {
