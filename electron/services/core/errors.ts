@@ -23,3 +23,25 @@ export const errorDuplicate = 'Duplicate entry';
 export function errorNotFound(id?: number): string {
   return id === undefined ? 'Not found' : `Not found id=${id}`;
 }
+
+export function errorUnsupportedCurrency(code: string): string {
+  return `Unsupported currency: ${code}`;
+}
+
+export function errorSameCurrency(code: string): string {
+  return `Cannot convert ${code} to ${code}: currencies must differ`;
+}
+
+export function errorPositive(name: string): string {
+  return `${capitalize(name)} must be greater than 0`;
+}
+
+export function errorFutureDate(date: string): string {
+  return `Date cannot be in the future: ${date}`;
+}
+
+export const errorBatchUpdateNotSupported = 'Batch update is not supported';
+
+export function errorRateNotFound(from: string, to: string, date: string): string {
+  return `No rate for ${from} to ${to} on ${date}`;
+}

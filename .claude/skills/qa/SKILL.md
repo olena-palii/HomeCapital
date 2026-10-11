@@ -11,7 +11,7 @@ Compare documented behaviors with existing tests. Produce a coverage report that
 
 - [ ] Find out which doc in `docs/*.md` is in scope. Ask if unclear. If many → ask user to pick one or a few to start with.
 - [ ] Do not review more than one doc at a time.
-- [ ] Test suite is green: `npm test && npm run test:e2e`.
+- [ ] Test suite is green: `npm test && npm run test:seed && npm run test:performance && npm run test:e2e`. Contract tests call real third-party APIs, so they are scanned but not run.
 
 Do not start otherwise.
 
@@ -29,7 +29,7 @@ Skip prose that only describes purpose or motivation. Record the doc heading for
 
 ## 2. Map behaviors to tests
 
-For each behavior, search `tests/unit/<domain>/*.test.ts` and `tests/e2e/*.spec.ts`. Match on `describe` / `it` / `test` titles and on assertions inside. Verify the test asserts the behavior through the public interface (per [tdd/references/tests.md](../tdd/references/tests.md)) — a test that only exercises a code path without asserting the documented outcome does not count.
+For each behavior, search `tests/unit/<domain>/*.test.ts`, `tests/seed/*.test.ts`, `tests/performance/*.test.ts`, `tests/contract/*.test.ts`, and `tests/e2e/*.spec.ts`. Match on `describe` / `it` / `test` titles and on assertions inside. Verify the test asserts the behavior through the public interface (per [tdd/references/tests.md](../tdd/references/tests.md)) — a test that only exercises a code path without asserting the documented outcome does not count.
 
 Assign one status per behavior:
 

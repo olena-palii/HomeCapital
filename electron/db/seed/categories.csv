@@ -1,0 +1,21 @@
+name,type,mandatory,regular,color
+Groceries,expenses,yes,yes,#6fd2cf
+Dining Out,expenses,no,no,#ffa81b
+Bills,expenses,yes,yes,#fec055
+Taxes,taxes,yes,yes,#a6a6a4
+Household,expenses,yes,yes,#b86021
+Services,expenses,no,no,#ffc59f
+Healthcare,expenses,yes,no,#fe4342
+Clothing,expenses,no,no,#ffa8bd
+Electronics,expenses,no,no,#a276ff
+Software,expenses,no,no,#a476fd
+Sport,expenses,no,no,#84d35e
+Projects,expenses,no,no,#044c40
+Education,expenses,no,no,#73b8e1
+Transportation,expenses,yes,no,#557dff
+Vacation,expenses,no,no,#557dff
+Gifts,expenses,no,no,#9bb58e
+Charity,expenses,no,no,#90ffa0
+Entertainment,expenses,no,no,#ff7980
+Relocation,expenses,no,no,#5262f7
+Commissions,fees,yes,no,#fe616a

@@ -1,10 +1,12 @@
 # Categories
 
 ## Purpose
+
 Let the user classify expenses with metadata such as whether the category is mandatory, regular, and what colour
 to use in the UI.
 
 ## Capabilities
+
 - [Single-category CRUD](#single-category-crud) — add, update, delete one at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate
 - [Batch update](#batch-update) — change fields on many categories in one call
@@ -13,6 +15,7 @@ to use in the UI.
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
 
 ## Global rules
+
 - [ ] Category names must be unique; adding a new category with an existing
       name, or renaming a category to a name already used by another
       category, fails with a clear error.
@@ -22,15 +25,19 @@ to use in the UI.
       invalid colours are rejected with a clear error.
 - [ ] A category defaults to type=expenses, mandatory=false, regular=false,
       and colour="#2563eb".
+- [ ] A new installation comes with preloaded default categories (see
+      [Seed data](data-storage.md#seed-data)).
 
 ## Shared concept: selection model
-Batch update, batch delete, and export all pick *which* categories they act
+
+Batch update, batch delete, and export all pick _which_ categories they act
 on in the same way. A caller either:
+
 - **Picks specific rows** by passing an explicit list of ids, or
 - **Picks everything matching a filter** — the same filter the list uses,
   minus pagination — optionally excluding a few ids.
 
-Each capability below documents what it *does* with the selection; the way
+Each capability below documents what it _does_ with the selection; the way
 selection is expressed is the same everywhere.
 
 ---
@@ -40,12 +47,14 @@ selection is expressed is the same everywhere.
 **Purpose.** Let the user add, update, and delete one category at a time.
 
 **Workflow.**
+
 1. User adds a category "Rent" with type=expenses, mandatory=true,
    regular=true, colour="#2563eb".
 2. User updates the colour of "Rent" to "#ff0000".
 3. User deletes a category they no longer need.
 
 **Rules.**
+
 - [ ] Update accepts a partial set of fields; the user can change just one
       field (e.g. colour) without resending the others. Fields not included
       in the update keep their current values.
@@ -58,12 +67,14 @@ selection is expressed is the same everywhere.
 filter, search, and pagination.
 
 **Workflow.**
+
 1. User browses the categories list, sorted by name ascending by default.
 2. User filters the list to show only mandatory expenses.
 3. User searches for "ren" and the "Rent" category appears.
 4. User pages through the results.
 
 **Rules.**
+
 - [ ] Listing returns categories sorted by name ascending, then by type
       ascending, by default.
 - [ ] Sort supports name, mandatory, regular, or type, in ascending or
@@ -74,6 +85,8 @@ filter, search, and pagination.
       tie-breakers.
 - [ ] Filter supports mandatory (all/yes/no), regular (all/yes/no), and type
       (expenses/taxes/fees); filters can be combined.
+- [ ] The type filter accepts any number of types and shows categories of
+      any selected type; selecting no types shows all categories.
 - [ ] Search is a partial, case-insensitive match on the category name.
 - [ ] Special characters in the search term (e.g. `%`, `_`) are matched
       literally and are not interpreted as wildcards — searching `50%` finds
@@ -92,12 +105,14 @@ filter, search, and pagination.
 **Purpose.** Change the same fields on many categories in a single call.
 
 **Workflow.**
+
 1. User selects several categories in the list and applies the same colour
    to all of them in one batch.
-2. *Alternative:* user filters the list and asks to update every matching
+2. _Alternative:_ user filters the list and asks to update every matching
    category, optionally deselecting a few rows to leave untouched.
 
 **Rules.**
+
 - [ ] The user can update mandatory, regular, type, and colour on many
       categories at once.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
@@ -111,11 +126,13 @@ filter, search, and pagination.
 **Purpose.** Delete many categories in a single call.
 
 **Workflow.**
+
 1. User selects several categories and deletes them all in one batch.
-2. *Alternative:* user filters the list and deletes every matching category,
+2. _Alternative:_ user filters the list and deletes every matching category,
    optionally deselecting a few rows to leave untouched.
 
 **Rules.**
+
 - [ ] The user can delete many categories at once.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of categories actually deleted, and
@@ -130,6 +147,7 @@ caller-chosen columns, ready to render to CSV, Excel, clipboard, or any
 other table format.
 
 **Workflow.**
+
 1. User picks which columns to include and in what order.
 2. User either acts on an explicit selection, or lets the current filter
    define "everything" (optionally deselecting a few rows).
@@ -137,6 +155,7 @@ other table format.
    ready to render in any format.
 
 **Rules.**
+
 - [ ] Export produces a table: a header row followed by one row per
       category, with every value rendered as a string.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
@@ -162,18 +181,20 @@ Excel, …). Each row is validated on its own so bad rows never block the
 rest.
 
 **Workflow.**
+
 1. User picks a table file (CSV, Excel, …). The header row names the
    columns; `Name` is required, `mandatory`, `regular`, `type`, and
    `color` are optional.
 2. The app validates each row independently. Valid rows are inserted. Rows
-   whose name duplicates an existing category — or another row earlier in
-   the same batch — are skipped. Invalid rows are collected into an error
-   report.
+   whose name duplicates an existing category are skipped; when a file
+   repeats a name, only one of those rows is imported. Invalid rows are
+   collected into an error report.
 3. The app reports how many rows were imported, how many were skipped as
    duplicates, and how many failed, plus a downloadable error table with
    the original failed rows and a human-readable reason for each.
 
 **Rules.**
+
 - [ ] The header row names the columns; `Name` is required,
       `mandatory`, `regular`, `type`, and `color` are optional.
 - [ ] Columns whose header is not recognised are ignored.
@@ -186,14 +207,18 @@ rest.
 - [ ] A row with fewer cells than the header is treated as if the missing
       trailing cells were blank; defaults apply where applicable rather than
       failing the row.
-- [ ] A row whose `Name` matches an existing category, or another row
-      earlier in the same batch, is counted as a duplicate and not inserted;
-      the existing category is left unchanged.
+- [ ] A row whose `Name` matches an existing category is counted as a
+      duplicate and not inserted; the existing category is left unchanged.
+      When a file repeats a name, only one of those rows is imported; the
+      others count as duplicates.
 - [ ] A row that fails validation (missing name, name too long, invalid
       boolean/type/colour) is not inserted; the import continues with the
       next row.
-- [ ] Import returns counts for imported, duplicate, and failed rows, and an
-      error table containing each failed row exactly as the user provided
+- [ ] Import returns counts for imported, updated, duplicate, and failed
+      rows, and an error table containing each failed row exactly as the user provided
       it, with one extra `Error` column describing why that row failed.
 - [ ] An empty input (header only, or nothing at all) succeeds with all
       counts at zero and no error.
+- [ ] The updated count is always zero for categories, because an existing
+      category is never changed by import.
+- [ ] Files with thousands of rows import in one go.

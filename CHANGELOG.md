@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-10-11 - Exchange rates
+
+### Added
+
+- Daily exchange rates stored locally for offline currency conversion.
+- Automatic sync of missing rates from the Frankfurter online source.
+- Standard CRUD operations, export, and import for rates.
+- Shared queue for online requests with retries and cooldowns.
+- Preloaded default categories and historical rates for new installations.
+
+### Changed
+
+- Category type filter accepts multiple types.
+- Upgraded toolchain: Electron 44, Vitest 5, better-sqlite3 13, Node 24 for local and CI.
+
 ## [0.3.0] - 2026-05-03 - Currencies
 
 ### Added

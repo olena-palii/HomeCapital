@@ -10,6 +10,14 @@ export function parseStringOptional(v: string | undefined): string | undefined {
   return trimmed || undefined;
 }
 
+export function parseCurrencyCodeMandatory(v: string | undefined): string {
+  return parseStringMandatory(v).toUpperCase();
+}
+
+export function parseCurrencyCodeOptional(v: string | undefined): string | undefined {
+  return parseStringOptional(v)?.toUpperCase();
+}
+
 export function parseAlias(aliases?: Record<string, string>) {
   return (v: string | undefined): string | undefined => {
     const trimmed = v?.trim();
@@ -25,4 +33,11 @@ export function parseBool(v: string | undefined): boolean | string | undefined {
   if (booleanYesTypes.includes(lower)) return true;
   if (booleanNoTypes.includes(lower)) return false;
   return trimmed;
+}
+
+export function parseNumber(v: string | undefined): number | string | undefined {
+  const trimmed = v?.trim();
+  if (!trimmed) return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : trimmed;
 }

@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite'
-import path from 'node:path'
-import electron from 'vite-plugin-electron/simple'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import path from 'node:path';
+import electron from 'vite-plugin-electron/simple';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [
@@ -12,20 +12,20 @@ export default defineConfig({
         vite: {
           resolve: {
             alias: {
-              '@db': path.join(__dirname, 'electron/db'),
-              '@services': path.join(__dirname, 'electron/services'),
+              '@db': path.join(import.meta.dirname, 'electron/db'),
+              '@services': path.join(import.meta.dirname, 'electron/services'),
             },
           },
           build: {
-            rollupOptions: {
+            rolldownOptions: {
               external: ['better-sqlite3'],
             },
           },
         },
       },
       preload: {
-        input: path.join(__dirname, 'electron/preload.ts'),
+        input: path.join(import.meta.dirname, 'electron/preload.ts'),
       },
     }),
   ],
-})
+});

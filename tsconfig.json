@@ -26,14 +26,21 @@
       "@db": [
         "./electron/db/index"
       ],
+      "@db/*": [
+        "./electron/db/*"
+      ],
       "@services": [
         "./electron/services/index"
+      ],
+      "@services/*": [
+        "./electron/services/*"
       ]
     }
   },
   "include": [
     "src",
     "electron",
+    "scripts",
     "tests"
   ],
   "references": [

@@ -1,0 +1,67 @@
+import { RateService, CurrencyService } from '@services'
+import { isOnline } from '@services/clients/network'
+import { ClientError } from '@services/clients/errors'
+import type { FetchedRate, RatesClient } from '@services/clients/rates/client'
+import { memoryDb, DrizzleRepository, rates, currencies } from '@db'
+
+/** Fixed "now" for rate tests: today is 2026-03-15, yesterday is 2026-03-14. */
+export const NOW = new Date(2026, 2, 15, 12, 0, 0)
+
+/** Clock for sync tests: today is 2021-01-11, so the history 2021-01-01..2021-01-10 is 10 days. */
+export const SYNC_NOW = new Date(2021, 0, 11, 12, 0, 0)
+
+
+export type FetchCall = { base: string; quotes: string[]; from: string; to: string }
+
+/**
+ * In-memory rates source. `rateFor` decides which rates exist (undefined = no rate that day);
+ * `failFor` makes matching requests throw. Like the real httpRequest, it rejects as offline without recording a call while
+ * the OS reports no network.
+ */
+export class FakeRatesClient implements RatesClient {
+  calls: FetchCall[] = []
+  failFor: (base: string, quotes: string[]) => ClientError | undefined = () => undefined
+
+  constructor(public rateFor: (from: string, to: string, date: string) => number | undefined = () => 1.5) {}
+
+  fetchRates(base: string, quotes: string[], from: string, to: string): Promise<FetchedRate[]> {
+    if (!isOnline()) return Promise.reject(new ClientError('offline', 'No network connection'))
+    this.calls.push({ base, quotes, from, to })
+    const error = this.failFor(base, quotes)
+    if (error) return Promise.reject(error)
+    const out: FetchedRate[] = []
+    for (const date of days(from, to)) {
+      for (const quote of quotes) {
+        const rate = this.rateFor(base, quote, date)
+        if (rate !== undefined) out.push({ date, from: base, to: quote, rate })
+      }
+    }
+    return Promise.resolve(out)
+  }
+}
+
+export function days(from: string, to: string): string[] {
+  const out: string[] = []
+  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().slice(0, 10))
+  }
+  return out
+}
+
+export function newRateService(
+  now: () => Date = () => NOW,
+  client: RatesClient = new FakeRatesClient(),
+): RateService {
+  return newRateServiceWithCurrencies(now, client).service
+}
+
+/** Rate service plus a currency service on the same DB, for tests that change the default currencies. */
+export function newRateServiceWithCurrencies(
+  now: () => Date = () => NOW,
+  client: RatesClient = new FakeRatesClient(),
+): { service: RateService; currencies: CurrencyService } {
+  const db = memoryDb()
+  const currencyRepo = new DrizzleRepository(db, currencies)
+  const service = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now)
+  return { service, currencies: new CurrencyService(currencyRepo) }
+}

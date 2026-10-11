@@ -1,10 +1,11 @@
 import type { Repository } from '@db';
-import type { FilterOptions, ListResult, Selection, SortSpec } from '@db';
+import type { FilterOptions, ListResult, OneOfSpec, Origin, RangeSpec, Selection, SortSpec } from '@db';
 import { z } from 'zod';
 import type { CreateInputOf, Field, FilterDtoOf } from './fields';
 import { errorDuplicate, errorNotFound } from './errors';
 
 export type SortOrder = 'asc' | 'desc';
+export type DuplicatePolicy = 'skip' | 'overwrite';
 
 export interface SortDto<TRow> {
   sortBy?: keyof TRow;
@@ -21,6 +22,7 @@ export type ListOptions<TFilter, TRow> = TFilter &
 
 export interface ImportResult {
   imported: number;
+  updated: number;
   duplicates: number;
   failed: number;
   errors: string[][];
@@ -32,7 +34,17 @@ export type Status = { ok: true } | { ok: false; issues: Issue[] };
 export type DeleteResult = { deleted: number };
 export type UpdateResult = { updated: number };
 
-function zodIssues(err: z.ZodError): Issue[] {
+/**
+ * Marks a validated patch as a manual edit. An empty patch (no defined values) is returned unchanged so it stays a no-op.
+ * @param patch - validated patch values.
+ * @returns the patch with `origin = 'manual'`, or the original patch when it changes nothing.
+ */
+function manualPatch(patch: Record<string, unknown>): Record<string, unknown> {
+  const changes = Object.values(patch).some((v) => v !== undefined);
+  return changes ? { ...patch, origin: 'manual' } : patch;
+}
+
+export function zodIssues(err: z.ZodError): Issue[] {
   return err.issues.map((i) => ({
     field: i.path.length > 0 ? i.path.join('.') : undefined,
     message: i.message,
@@ -90,9 +102,16 @@ export abstract class ReadService<
     const input: Record<string, unknown> = filter ?? {};
     const repoFilter: Record<string, unknown> = {};
 
+    const ranges: RangeSpec<TRow>[] = [];
+    const oneOf: OneOfSpec<TRow>[] = [];
+
     for (const [key, field] of Object.entries(this.fields)) {
       const contribution = field.toRepoFilter(input[key]);
       if (contribution !== undefined) repoFilter[key] = contribution;
+      const range = field.toRepoRange(input, key);
+      if (range) ranges.push({ column: key as keyof TRow, ...range });
+      const values = field.toRepoOneOf(input[key]);
+      if (values) oneOf.push({ column: key as keyof TRow, values });
     }
 
     const term = typeof input.search === 'string' ? input.search.trim() : '';
@@ -100,6 +119,8 @@ export abstract class ReadService<
 
     return {
       filter: repoFilter as Partial<TRow>,
+      ranges: ranges.length > 0 ? ranges : undefined,
+      oneOf: oneOf.length > 0 ? oneOf : undefined,
       search,
     };
   }
@@ -159,14 +180,27 @@ export abstract class CrudService<
   create(input: CreateInputOf<TFields>): Result<TRow> {
     const parsed = this.createSchema.safeParse(input);
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
+    const issues = this.rowIssues(parsed.data);
+    if (issues.length > 0) return { ok: false, issues };
     const { inserted, duplicates } = this.repository.insert([parsed.data as TInsert]);
     if (duplicates.length > 0) return { ok: false, issues: [{ message: errorDuplicate }] };
     return { ok: true, data: inserted[0] };
   }
 
   /**
+   * Cross-field or lookup checks on a row that already passed its field schemas (e.g. "currency exists").
+   * Runs on `create`, on `update` (stored row merged with the patch), and on every imported row. Default: no extra checks.
+   * @param row - parsed row values.
+   * @returns issues; empty when the row is valid.
+   */
+  protected rowIssues(row: Record<string, unknown>): Issue[] {
+    void row;
+    return [];
+  }
+
+  /**
    * Validates patch and updates the row.
-   * Conflict check runs against the row merged with the patch, excluding the row itself.
+   * Row checks and the conflict check run against the row merged with the patch, excluding the row itself.
    * @param id - row id.
    * @param patch - partial row values.
    * @returns `Result` with the updated row, or validation/duplicate/not-found issues.
@@ -176,7 +210,10 @@ export abstract class CrudService<
     if (!existing) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     const parsed = this.updateSchema.safeParse(patch);
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
-    const { updated, duplicated } = this.repository.update([id], parsed.data as Partial<TInsert>);
+    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const issues = this.rowIssues({ ...existing, ...changes });
+    if (issues.length > 0) return { ok: false, issues };
+    const { updated, duplicated } = this.repository.update([id], manualPatch(parsed.data) as Partial<TInsert>);
     if (duplicated) return { ok: false, issues: [{ message: errorDuplicate }] };
     return { ok: true, data: updated[0] ?? existing };
   }
@@ -195,7 +232,7 @@ export abstract class CrudService<
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
     const { updated, duplicated } = this.repository.update(
       this.toRepoSelection(selection),
-      parsed.data as Partial<TInsert>,
+      manualPatch(parsed.data) as Partial<TInsert>,
     );
     if (duplicated) return { ok: false, issues: [{ message: errorDuplicate }] };
     return { ok: true, data: { updated: updated.length } };
@@ -242,6 +279,8 @@ export abstract class ImportService<
   TFields extends Record<string, Field>,
   TColumn extends keyof TRow = keyof TRow,
 > extends CrudService<TRow, TInsert, TFields, TColumn> {
+  protected onDuplicate: DuplicatePolicy = 'skip';
+
   protected get importSchema(): z.ZodObject<z.ZodRawShape> {
     const shape: Record<string, z.ZodTypeAny> = {};
     for (const [key, field] of Object.entries(this.fields)) {
@@ -251,12 +290,32 @@ export abstract class ImportService<
   }
 
   /**
-   * Validates a CSV-shaped input, deduplicates against the batch and the DB, and inserts what's left.
+   * Imports a user-supplied CSV-shaped table. Rows get `origin = 'imported'`; existing keys follow `onDuplicate`.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
-   * @returns counts of inserted, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed.
+   * @returns counts of inserted, updated, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed.
    */
   import(data: string[][]): ImportResult {
-    if (data.length <= 1) return { imported: 0, duplicates: 0, failed: 0, errors: [] };
+    return this.importRows(data, { onDuplicate: this.onDuplicate, origin: 'imported' });
+  }
+
+  /**
+   * Loads first-launch default data. Same parsing and validation as `import`, but rows get `origin = 'preloaded'`
+   * and existing keys are always skipped, never overwritten.
+   * @param data - rows where the first row is the header and the rest are data rows.
+   * @returns the same counts as `import`.
+   */
+  seed(data: string[][]): ImportResult {
+    return this.importRows(data, { onDuplicate: 'skip', origin: 'preloaded' });
+  }
+
+  /**
+   * Shared body of `import` and `seed`: maps the header, validates each row, writes the valid ones, and reports failures.
+   * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
+   * @param opts - duplicate handling and the origin stamped on every written row.
+   * @returns counts plus the CSV-shaped error table.
+   */
+  protected importRows(data: string[][], opts: { onDuplicate: DuplicatePolicy; origin: Origin }): ImportResult {
+    if (data.length <= 1) return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] };
     const [header, ...rawRows] = data;
 
     const errors: { rawRow: string[]; error: string }[] = [];
@@ -268,24 +327,44 @@ export abstract class ImportService<
         record[header[i]] = (rawRow[i] ?? '').trim();
       }
       const result = this.importSchema.safeParse(record);
-      if (result.success) {
-        validDtos.push(result.data);
+      const rowIssues = result.success ? this.rowIssues(result.data) : [];
+      if (rowIssues.length > 0) {
+        errors.push({ rawRow, error: rowIssues.map((i) => i.message).join('; ') });
+      } else if (result.success) {
+        validDtos.push({ ...result.data, origin: opts.origin });
       } else {
         errors.push({ rawRow, error: result.error.issues.map((i) => i.message).join('; ') });
       }
     }
 
-    const { inserted, duplicates } = this.repository.insert(validDtos as TInsert[]);
+    const counts = this.write(validDtos as TInsert[], opts.onDuplicate);
 
     const errorCsv: string[][] =
       errors.length === 0 ? [] : [[...header, 'Error'], ...errors.map(({ rawRow, error }) => [...rawRow, error])];
 
     return {
-      imported: inserted.length,
-      duplicates: duplicates.length,
+      ...counts,
       failed: errors.length,
       errors: errorCsv,
     };
+  }
+
+  /**
+   * Writes validated rows: `skip` inserts only new keys, `overwrite` also replaces changed existing rows.
+   * @param rows - validated rows ready for the repository.
+   * @param onDuplicate - what to do with keys that already exist.
+   * @returns imported / updated / duplicate counts.
+   */
+  private write(
+    rows: TInsert[],
+    onDuplicate: DuplicatePolicy,
+  ): { imported: number; updated: number; duplicates: number } {
+    if (onDuplicate === 'skip') {
+      const { inserted, duplicates } = this.repository.insert(rows);
+      return { imported: inserted.length, updated: 0, duplicates: duplicates.length };
+    }
+    const { inserted, updated, duplicates } = this.repository.upsert(rows);
+    return { imported: inserted.length, updated: updated.length, duplicates: duplicates.length };
   }
 
   /**

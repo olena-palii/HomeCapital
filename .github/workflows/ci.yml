@@ -1,0 +1,64 @@
+name: Quality gate
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+    && format('PR #{0}: {1} to {2}', github.event.pull_request.number, github.head_ref, github.base_ref)
+    || format('Manual run: {0}', github.ref_name) }}
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Quality gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      # Later checks still run after a failure, so one run reports every problem
+      - name: Lint
+        run: npm run lint
+      - name: Circular dependencies
+        run: npm run check:circular
+        if: ${{ !cancelled() }}
+      - name: Unit tests
+        run: npm test
+        if: ${{ !cancelled() }}
+      - name: Seed tests
+        run: npm run test:seed
+        if: ${{ !cancelled() }}
+      - name: Performance tests
+        run: npm run test:performance
+        if: ${{ !cancelled() }}
+      - name: Contract tests
+        run: npm run test:contract
+        if: ${{ !cancelled() }}
+      # Runs after unit tests: electron-builder rebuilds better-sqlite3 for Electron, which e2e needs
+      - name: Build
+        run: npm run build
+        if: ${{ !cancelled() }}
+      # Ubuntu 24.04 blocks the Chromium sandbox Electron relies on
+      - name: Allow Electron sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        if: ${{ !cancelled() }}
+      - name: E2E tests
+        run: xvfb-run --auto-servernum npm run test:e2e
+        if: ${{ !cancelled() }}
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report

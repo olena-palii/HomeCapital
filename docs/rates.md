@@ -1,0 +1,257 @@
+# Rates
+
+## Purpose
+
+Convert amounts between currencies for reports and totals without going
+online for every conversion. Daily exchange rates are kept on the user's
+machine, filled in from an online source when missing, and still usable
+offline.
+
+## Capabilities
+
+- [Get a rate](#get-a-rate) — the rate between two currencies on a date
+- [Sync rates](#sync-rates) — see which default currencies are up to date, and fill what is missing
+- [Single-rate CRUD](#single-rate-crud) — add, update, delete one rate at a time
+- [List and browse](#list-and-browse) — sort, filter, search, paginate
+- [Batch delete](#batch-delete) — delete many rates in one call
+- [Export](#export) — export selected rates as a table with chosen columns
+- [Import](#import) — load rates from a table file, row by row
+
+## Global rules
+
+- [ ] A rate is the number of `to` currency units for 1 unit of the `from`
+      currency on one calendar day (e.g. `USD` to `UAH` on `2026-03-10`
+      is `41.5`).
+- [ ] There is at most one rate per date and direction; `USD` to `UAH` and
+      `UAH` to `USD` on the same date are separate rates.
+- [ ] Both currencies must exist in the currency catalog and must differ.
+- [ ] A currency code is three letters in any case. A code in another
+      format is reported as a wrong format; a three-letter code missing
+      from the catalog is reported as unsupported.
+- [ ] A rate must be greater than 0.
+- [ ] Dates are written `YYYY-MM-DD` and must be real calendar days.
+- [ ] Rates fetched online never replace a rate that is already stored.
+      Rates the user enters or imports always replace the stored rate.
+- [ ] Every rate records its source: entered, imported, preloaded, or
+      fetched. Adding or editing a rate by hand marks it as entered; an
+      import that adds or replaces a rate marks it as imported. The user
+      cannot set the source directly.
+- [ ] The online source is Frankfurter, which publishes rates blended from
+      many central banks. It needs no account or key.
+- [ ] Only the requested dates and currencies are stored from an online
+      answer; anything else in it is ignored. An answer in an unexpected
+      format counts as a failed request (see
+      [Online requests](online-requests.md)).
+- [ ] Rate history is kept complete from the history start date (currently
+      `2021-01-01`).
+- [ ] A new installation comes with preloaded rates (see
+      [Seed data](data-storage.md#seed-data)).
+
+## Shared concept: selection model
+
+Batch delete and export pick _which_ rates they act on in the same way. A
+caller either:
+
+- **Picks specific rows** by passing an explicit list of ids, or
+- **Picks everything matching a filter** — the same filter the list uses,
+  minus pagination — optionally excluding a few ids.
+
+## Shared concept: default pairs
+
+Every ordered pair of two different default currencies is a **default
+pair**. With the defaults `EUR`, `USD`, `UAH`, `CZK` there are 12 default
+pairs (`EUR` to `USD`, `USD` to `EUR`, and so on). Sync keeps the default
+pairs complete; other currencies are fetched only when a conversion needs
+them.
+
+---
+
+### Get a rate
+
+**Purpose.** Give reports and conversions a rate for any two currencies on
+any date, using stored rates first and going online only when needed.
+
+**Workflow.**
+
+1. A report asks for the `USD` to `UAH` rate on `2026-03-10`.
+2. The app uses the stored rate for that date, or the reverse-direction
+   rate inverted.
+3. If neither is stored, the app syncs the default pairs and checks again.
+4. If still missing, it asks the online source for that one date, for the
+   `from` currency against every default currency and the `to` currency.
+5. If still missing (offline, source error, or no data), it uses the
+   closest stored rate: the nearest earlier date, otherwise the nearest
+   later date.
+6. If no rate exists at all, the report gets a clear "no rate" message and
+   can carry on without that conversion.
+
+**Rules.**
+
+- [ ] The same currency on both sides gives a rate of 1.
+- [ ] Today and future dates use yesterday's rate.
+- [ ] A rate stored in the requested direction is preferred over the
+      inverted reverse-direction rate.
+- [ ] An unknown currency code or an invalid date returns a clear error
+      without going online.
+- [ ] A one-day request that returned no rate is not repeated for 1 hour.
+- [ ] The closest-rate fallback has no day limit; between an earlier and a
+      later date it always prefers the earlier one. On the same date, the
+      requested direction wins over the reverse direction.
+- [ ] Rates found through the closest-rate fallback are not stored.
+- [ ] A missing rate is reported as a result, never as a crash.
+- [ ] Many simultaneous requests for the same missing rate cause each
+      online request only once.
+
+---
+
+### Sync rates
+
+**Purpose.** Show which default currencies have complete rates up to
+yesterday, and fetch whatever is missing in one go.
+
+**Workflow.**
+
+1. User opens the currency list and sees, for each default currency, the
+   last date its rates are complete up to.
+2. User adds a new default currency; it shows as not synced.
+3. User starts a sync (or a conversion starts it).
+4. The app fetches every default pair that is not complete, from
+   the history start date to yesterday, and stores the missing days.
+5. The app reports how many rates were added and which pairs failed.
+
+**Rules.**
+
+- [ ] A pair is complete up to its latest stored date when it has a rate
+      for every day from the history start date to that date.
+- [ ] A currency's last synced date is the earliest of those dates across
+      its pairs to every other default currency; it is empty when any of
+      those pairs has no rates, starts after the history start date, or has a missing
+      day.
+- [ ] A currency is synced when its last synced date is yesterday.
+- [ ] "Yesterday" follows the clock, so a currency that was synced becomes
+      not synced the next day until the next sync.
+- [ ] Only pairs that are not complete are fetched; complete pairs cause no
+      online request.
+- [ ] A sync adds only missing days and never changes stored rates.
+- [ ] When some pairs fail, the others are still stored and the failed
+      pairs are listed with a reason.
+- [ ] When the app is offline, every pair that needs fetching is listed as
+      failed with the same offline reason, and nothing is sent.
+- [ ] Starting a sync while one is running returns the running sync's
+      result instead of syncing again.
+- [ ] A pair that is still incomplete after a successful fetch is not
+      fetched again for 1 hour.
+
+---
+
+### Single-rate CRUD
+
+**Purpose.** Let the user enter or correct a rate by hand.
+
+**Workflow.**
+
+1. User adds the `USD` to `UAH` rate `41.5` for `2026-03-10`.
+2. User corrects it to `41.6`.
+3. User deletes a rate they no longer need.
+
+**Rules.**
+
+- [ ] Adding a rate for a date and direction that already has one replaces
+      the stored rate.
+- [ ] A date later than today is rejected with a clear error.
+- [ ] Any stored rate can be deleted, whatever its source; a deleted
+      fetched rate comes back on the next fetch that needs it.
+- [ ] Changing many rates in one call is not supported and returns a clear
+      error.
+
+---
+
+### List and browse
+
+**Purpose.** Let the user find and review stored rates.
+
+**Workflow.**
+
+1. User browses the rate list, newest dates first.
+2. User filters by `from` and `to` currency and by a date range.
+3. User searches for `czk`.
+
+**Rules.**
+
+- [ ] Listing returns rates by date descending, then `from` currency and
+      `to` currency ascending, by default.
+- [ ] The `from` and `to` currency filters each accept any number of
+      currencies and show rates with any selected currency; selecting no
+      currencies shows all rates. Codes are matched case-insensitively,
+      surrounding spaces are ignored, and blank codes are skipped.
+- [ ] The date range filter includes both end dates; either end can be
+      left open.
+- [ ] Search is a partial, case-insensitive match on either currency code.
+
+---
+
+### Batch delete
+
+**Purpose.** Let the user delete many rates in one call.
+
+**Workflow.**
+
+1. User selects rates, or a filter such as "`EUR` to `USD` in 2024".
+2. The app deletes them and reports how many were deleted.
+
+**Rules.**
+
+- [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+
+---
+
+### Export
+
+**Purpose.** Let the user export selected rates as a table with chosen
+columns.
+
+**Workflow.**
+
+1. User picks the columns and the rates.
+2. The app returns a header row plus one row per rate.
+
+**Rules.**
+
+- [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] An export with the columns `date`, `from_currency`, `to_currency`,
+      and `rate` can be imported back as is.
+
+---
+
+### Import
+
+**Purpose.** Let the user bulk-load rates from a table file, for example
+rates exported from a bank's website. Each row is validated on its own so
+bad rows never block the rest.
+
+**Workflow.**
+
+1. User picks a table file whose header names the columns `date`,
+   `from_currency`, `to_currency`, and `rate`.
+2. The app validates each row. New rates are added, changed rates replace
+   the stored ones, and rows equal to what is stored are skipped.
+3. The app reports how many rows were imported, updated, skipped as
+   duplicates, and failed, plus an error table with each failed row and the
+   reason.
+
+**Rules.**
+
+- [ ] Dates must be `YYYY-MM-DD` and rates must use `.` as the decimal
+      separator.
+- [ ] Columns whose header is not recognised are ignored, including a
+      source column.
+- [ ] A row whose rate differs from the stored rate for that date and
+      direction replaces it, whether the stored rate was entered, imported,
+      preloaded, or fetched.
+- [ ] A row equal to the stored rate is counted as a duplicate.
+- [ ] When a file repeats a date and direction, only one of those rows is
+      imported; the others count as duplicates.
+- [ ] A row with a bad date, a bad number, an unknown currency, or the same
+      currency on both sides is not imported; the import continues with the
+      next row.
+- [ ] Files with tens of thousands of rows import in one go.

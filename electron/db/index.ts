@@ -1,5 +1,5 @@
 export * from './schema';
-export * from './create';
+export * from './connection';
 export * from './drizzle';
 export * from './repository';
 export * from './migrator';

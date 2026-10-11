@@ -10,7 +10,8 @@
   "files": [
     "dist",
     "dist-electron",
-    "electron/db/migrations/**/*"
+    "electron/db/migrations/**/*",
+    "electron/db/seed/*.csv"
   ],
   "mac": {
     "target": [

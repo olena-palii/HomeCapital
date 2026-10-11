@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest'
+import { CategoryService } from '@services'
+import { loadSeeds } from '@db/seed/seed'
+import { memoryDb, DrizzleRepository, categories } from '@db'
+import { newRateService } from '../unit/rates/helpers'
+
+/**
+ * Loads the real seed files (about 22k rates), so these tests take seconds and run with `npm run test:seed`.
+ */
+
+const SEED_DIR = 'electron/db/seed'
+
+function newCategories() {
+  return new CategoryService(new DrizzleRepository(memoryDb(), categories))
+}
+
+describe('seedNewDatabase with the real seed files', () => {
+  it('seedNewDatabase loads the categories.csv', () => {
+    const cats = newCategories()
+    const rates = newRateService()
+    const results = loadSeeds({ categories: cats, rates }, SEED_DIR)
+    expect(results.categories).toMatchObject({ imported: 20, failed: 0 })
+    const byName = Object.fromEntries(cats.list({ size: 100 }).items.map((c) => [c.name, c]))
+    expect(Object.keys(byName)).toHaveLength(20)
+    expect(byName['Groceries']).toMatchObject({ type: 'expenses', mandatory: true, regular: true, color: '#6fd2cf', origin: 'preloaded' })
+    expect(byName['Taxes']).toMatchObject({ type: 'taxes', mandatory: true, regular: true, color: '#a6a6a4' })
+    expect(byName['Commissions']).toMatchObject({ type: 'fees', mandatory: true, regular: false, color: '#fe616a' })
+    expect(byName['Transportation']).toMatchObject({ mandatory: true, regular: false, color: '#557dff' })
+    expect(byName['Dining Out']).toMatchObject({ mandatory: false, regular: false, color: '#ffa81b' })
+  })
+
+  it('seedNewDatabase loads the rates.csv', () => {
+    const rates = newRateService(() => new Date(2026, 0, 1, 12, 0, 0))
+    const results = loadSeeds({ categories: newCategories(), rates }, SEED_DIR)
+    expect(results.rates).toMatchObject({ failed: 0 })
+    expect(rates.syncStatus()).toEqual(
+      ['EUR', 'USD', 'UAH', 'CZK'].map((code) => ({ code, lastSyncDate: '2025-12-31', synced: true })),
+    )
+  })
+})

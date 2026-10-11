@@ -7,7 +7,12 @@ const MIGRATIONS_FOLDER = fileURLToPath(new URL('./migrations', import.meta.url)
 
 export type DrizzleDB = ReturnType<typeof drizzle> & { close: () => void };
 
-export function createDb(dbPath: string): DrizzleDB {
+/**
+ * Opens a database that is already migrated (e.g. by `runMigrations`) and applies the connection settings.
+ * @param dbPath - SQLite file path, or `:memory:`.
+ * @returns the drizzle-wrapped connection.
+ */
+export function openDb(dbPath: string): DrizzleDB {
   const sqlite = new Database(dbPath);
   sqlite.pragma('foreign_keys = ON');
   // Override SQLite's built-in lower() which is ASCII-only — needed for case-insensitive search over Unicode (e.g. Cyrillic) text.
@@ -15,8 +20,18 @@ export function createDb(dbPath: string): DrizzleDB {
     s == null ? null : s.normalize('NFC').toLowerCase(),
   );
   const db = drizzle(sqlite) as DrizzleDB;
-  migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   db.close = () => sqlite.close();
+  return db;
+}
+
+/**
+ * Opens a database and applies all migrations from the source tree's migrations folder.
+ * @param dbPath - SQLite file path, or `:memory:`.
+ * @returns the drizzle-wrapped connection.
+ */
+function createDb(dbPath: string): DrizzleDB {
+  const db = openDb(dbPath);
+  migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return db;
 }
 

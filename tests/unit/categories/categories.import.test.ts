@@ -1,117 +1,127 @@
-import { describe, it, expect } from 'vitest'
-import { memoryDb, DrizzleRepository, categories } from '@db'
-import { CategoryService } from '@services'
-import type { ImportResult } from '@services'
-import { unwrap } from '../helpers'
+import { describe, it, expect } from 'vitest';
+import { memoryDb, DrizzleRepository, categories } from '@db';
+import { CategoryService } from '@services';
+import type { ImportResult } from '@services';
+import { unwrap } from '../helpers';
 
 function newService() {
-  const db = memoryDb()
-  return new CategoryService(new DrizzleRepository(db, categories))
+  const db = memoryDb();
+  return new CategoryService(new DrizzleRepository(db, categories));
 }
 
 describe('CategoryService.import — basic counts', () => {
   it('returns all-zero result for empty input', () => {
-    const service = newService()
-    expect(service.import([])).toEqual<ImportResult>({ imported: 0, duplicates: 0, failed: 0, errors: [] })
-  })
+    const service = newService();
+    expect(service.import([])).toEqual<ImportResult>({ imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] });
+  });
 
   it('returns all-zero result for header-only input', () => {
-    const service = newService()
+    const service = newService();
     expect(service.import([['name', 'type']])).toEqual<ImportResult>({
       imported: 0,
+      updated: 0,
       duplicates: 0,
       failed: 0,
       errors: [],
-    })
-  })
+    });
+  });
 
   it('imports valid rows and reports correct counts', () => {
-    const service = newService()
+    const service = newService();
     const result = service.import([
       ['name', 'type'],
       ['Food', 'expenses'],
       ['Transport', 'taxes'],
-    ])
-    expect(result).toEqual<ImportResult>({ imported: 2, duplicates: 0, failed: 0, errors: [] })
-    expect(service.list({ search: 'Food' }).items).toHaveLength(1)
-    expect(service.list({ search: 'Transport' }).items).toHaveLength(1)
-  })
+    ]);
+    expect(result).toEqual<ImportResult>({ imported: 2, updated: 0, duplicates: 0, failed: 0, errors: [] });
+    expect(service.list({ search: 'Food' }).items).toHaveLength(1);
+    expect(service.list({ search: 'Transport' }).items).toHaveLength(1);
+  });
 
   it('returns empty errors array when every row is valid', () => {
-    const service = newService()
-    const result = service.import([['name'], ['Food']])
-    expect(result.errors).toEqual([])
-  })
-})
+    const service = newService();
+    const result = service.import([['name'], ['Food']]);
+    expect(result.errors).toEqual([]);
+  });
+});
 
 describe('CategoryService.import — name validation', () => {
   it('reports "Name is required" when name cell is empty', () => {
-    const service = newService()
-    const result = service.import([['name'], ['']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][1]).toBe('Name is required')
-  })
+    const service = newService();
+    const result = service.import([['name'], ['']]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][1]).toBe('Name is required');
+  });
 
   it('reports max-length error when name exceeds 100 characters', () => {
-    const service = newService()
-    const result = service.import([['name'], ['a'.repeat(101)]])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][1]).toBe('Name must be 100 characters or less')
-  })
+    const service = newService();
+    const result = service.import([['name'], ['a'.repeat(101)]]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][1]).toBe('Name must be 100 characters or less');
+  });
 
   it('accepts a name of exactly 100 characters', () => {
-    const service = newService()
-    const result = service.import([['name'], ['a'.repeat(100)]])
-    expect(result.imported).toBe(1)
-    expect(result.failed).toBe(0)
-  })
-})
+    const service = newService();
+    const result = service.import([['name'], ['a'.repeat(100)]]);
+    expect(result.imported).toBe(1);
+    expect(result.failed).toBe(0);
+  });
+});
 
 describe('CategoryService.import — boolean fields', () => {
-  it.each(['yes', 'YES', 'Yes', 'y', 'Y', 'true', 'TRUE', 'True', '1'])(
-    'parses "%s" as mandatory=true',
-    (v) => {
-      const service = newService()
-      const result = service.import([['name', 'mandatory'], ['Cat', v]])
-      expect(result.imported).toBe(1)
-      const [row] = service.list({}).items
-      expect(row.mandatory).toBe(true)
-    },
-  )
+  it.each(['yes', 'YES', 'Yes', 'y', 'Y', 'true', 'TRUE', 'True', '1'])('parses "%s" as mandatory=true', (v) => {
+    const service = newService();
+    const result = service.import([
+      ['name', 'mandatory'],
+      ['Cat', v],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.mandatory).toBe(true);
+  });
 
-  it.each(['no', 'NO', 'No', 'n', 'N', 'false', 'FALSE', 'False', '0'])(
-    'parses "%s" as mandatory=false',
-    (v) => {
-      const service = newService()
-      const result = service.import([['name', 'mandatory'], ['Cat', v]])
-      expect(result.imported).toBe(1)
-      const [row] = service.list({}).items
-      expect(row.mandatory).toBe(false)
-    },
-  )
+  it.each(['no', 'NO', 'No', 'n', 'N', 'false', 'FALSE', 'False', '0'])('parses "%s" as mandatory=false', (v) => {
+    const service = newService();
+    const result = service.import([
+      ['name', 'mandatory'],
+      ['Cat', v],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.mandatory).toBe(false);
+  });
 
   it('rejects an invalid boolean value with an "Invalid mandatory" error', () => {
-    const service = newService()
-    const result = service.import([['name', 'mandatory'], ['Cat', 'maybe']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][2]).toContain('Invalid mandatory')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'mandatory'],
+      ['Cat', 'maybe'],
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][2]).toContain('Invalid mandatory');
+  });
 
   it('rejects an invalid boolean value in regular column', () => {
-    const service = newService()
-    const result = service.import([['name', 'regular'], ['Cat', 'sometimes']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][2]).toContain('Invalid regular')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'regular'],
+      ['Cat', 'sometimes'],
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][2]).toContain('Invalid regular');
+  });
 
   it('treats empty boolean cell as "not provided" (column omitted, default applies)', () => {
-    const service = newService()
-    const result = service.import([['name', 'mandatory'], ['Cat', '']])
-    expect(result.imported).toBe(1)
-    const [row] = service.list({}).items
-    expect(row.mandatory).toBe(false)
-  })
-})
+    const service = newService();
+    const result = service.import([
+      ['name', 'mandatory'],
+      ['Cat', ''],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.mandatory).toBe(false);
+  });
+});
 
 describe('CategoryService.import — type field', () => {
   it.each([
@@ -122,161 +132,185 @@ describe('CategoryService.import — type field', () => {
     ['fee', 'fees'],
     ['fees', 'fees'],
   ])('normalizes "%s" to "%s"', (input, expected) => {
-    const service = newService()
-    service.import([['name', 'type'], ['Cat', input]])
-    const [row] = service.list({}).items
-    expect(row.type).toBe(expected)
-  })
+    const service = newService();
+    service.import([
+      ['name', 'type'],
+      ['Cat', input],
+    ]);
+    const [row] = service.list({}).items;
+    expect(row.type).toBe(expected);
+  });
 
   it('is case-insensitive for type aliases', () => {
-    const service = newService()
-    service.import([['name', 'type'], ['Cat', 'EXPENSE']])
-    const [row] = service.list({}).items
-    expect(row.type).toBe('expenses')
-  })
+    const service = newService();
+    service.import([
+      ['name', 'type'],
+      ['Cat', 'EXPENSE'],
+    ]);
+    const [row] = service.list({}).items;
+    expect(row.type).toBe('expenses');
+  });
 
   it('rejects an unrecognized type with "Invalid type"', () => {
-    const service = newService()
-    const result = service.import([['name', 'type'], ['Cat', 'salary']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][2]).toContain('Invalid type')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'type'],
+      ['Cat', 'salary'],
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][2]).toContain('Invalid type');
+  });
 
   it('treats empty type cell as "not provided" (column omitted, default applies)', () => {
-    const service = newService()
-    const result = service.import([['name', 'type'], ['Cat', '']])
-    expect(result.imported).toBe(1)
-    const [row] = service.list({}).items
-    expect(row.type).toBe('expenses')
-  })
-})
+    const service = newService();
+    const result = service.import([
+      ['name', 'type'],
+      ['Cat', ''],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.type).toBe('expenses');
+  });
+});
 
 describe('CategoryService.import — color field', () => {
   it('accepts a valid 6-digit hex color', () => {
-    const service = newService()
-    const result = service.import([['name', 'color'], ['Cat', '#ff0000']])
-    expect(result.imported).toBe(1)
-    const [row] = service.list({}).items
-    expect(row.color).toBe('#ff0000')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'color'],
+      ['Cat', '#ff0000'],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.color).toBe('#ff0000');
+  });
 
   it('rejects a named color with "Invalid color"', () => {
-    const service = newService()
-    const result = service.import([['name', 'color'], ['Cat', 'red']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][2]).toContain('Invalid color')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'color'],
+      ['Cat', 'red'],
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][2]).toContain('Invalid color');
+  });
 
   it('rejects a 3-digit hex color', () => {
-    const service = newService()
-    const result = service.import([['name', 'color'], ['Cat', '#fff']])
-    expect(result.failed).toBe(1)
-    expect(result.errors[1][2]).toContain('Invalid color')
-  })
+    const service = newService();
+    const result = service.import([
+      ['name', 'color'],
+      ['Cat', '#fff'],
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][2]).toContain('Invalid color');
+  });
 
   it('treats empty color cell as "not provided" (column omitted, default applies)', () => {
-    const service = newService()
-    const result = service.import([['name', 'color'], ['Cat', '']])
-    expect(result.imported).toBe(1)
-    const [row] = service.list({}).items
-    expect(row.color).toBe('#2563eb')
-  })
-})
+    const service = newService();
+    const result = service.import([
+      ['name', 'color'],
+      ['Cat', ''],
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.color).toBe('#2563eb');
+  });
+});
 
 describe('CategoryService.import — duplicates', () => {
-  it('counts within-batch duplicate names as duplicates and inserts the first occurrence', () => {
-    const service = newService()
-    const result = service.import([['name'], ['Food'], ['Food'], ['Food']])
-    expect(result.imported).toBe(1)
-    expect(result.duplicates).toBe(2)
-    expect(result.failed).toBe(0)
-  })
+  it('counts within-batch duplicate names as duplicates and inserts one of them', () => {
+    const service = newService();
+    const result = service.import([['name'], ['Food'], ['Food'], ['Food']]);
+    expect(result.imported).toBe(1);
+    expect(result.duplicates).toBe(2);
+    expect(result.failed).toBe(0);
+  });
 
   it('treats different-cased names as distinct (case-sensitive)', () => {
-    const service = newService()
-    const result = service.import([['name'], ['Food'], ['food'], ['FOOD']])
-    expect(result.imported).toBe(3)
-    expect(result.duplicates).toBe(0)
-  })
+    const service = newService();
+    const result = service.import([['name'], ['Food'], ['food'], ['FOOD']]);
+    expect(result.imported).toBe(3);
+    expect(result.duplicates).toBe(0);
+  });
 
   it('counts a name already in DB as a duplicate', () => {
-    const service = newService()
-    unwrap(service.create({ name: 'Existing' }))
-    const result = service.import([['name'], ['Existing']])
-    expect(result.imported).toBe(0)
-    expect(result.duplicates).toBe(1)
-  })
+    const service = newService();
+    unwrap(service.create({ name: 'Existing' }));
+    const result = service.import([['name'], ['Existing']]);
+    expect(result.imported).toBe(0);
+    expect(result.duplicates).toBe(1);
+  });
 
   it('inserts nothing when every row matches an existing DB name', () => {
-    const service = newService()
-    unwrap(service.create({ name: 'Food' }))
-    unwrap(service.create({ name: 'Rent' }))
-    const result = service.import([['name'], ['Food'], ['Rent']])
-    expect(result.imported).toBe(0)
-    expect(result.duplicates).toBe(2)
-    expect(result.failed).toBe(0)
-  })
-})
+    const service = newService();
+    unwrap(service.create({ name: 'Food' }));
+    unwrap(service.create({ name: 'Rent' }));
+    const result = service.import([['name'], ['Food'], ['Rent']]);
+    expect(result.imported).toBe(0);
+    expect(result.duplicates).toBe(2);
+    expect(result.failed).toBe(0);
+  });
+});
 
 describe('CategoryService.import — error CSV', () => {
   it('returns header row with "Error" appended when there are failures', () => {
-    const service = newService()
+    const service = newService();
     const result = service.import([
       ['name', 'color'],
       ['', 'red'],
-    ])
-    expect(result.errors[0]).toEqual(['name', 'color', 'Error'])
-  })
+    ]);
+    expect(result.errors[0]).toEqual(['name', 'color', 'Error']);
+  });
 
   it('preserves original raw cell values (pre-trim) in error rows', () => {
-    const service = newService()
+    const service = newService();
     const result = service.import([
       ['name', 'mandatory'],
       ['  Cat  ', '  oops  '],
-    ])
-    expect(result.errors[1][0]).toBe('  Cat  ')
-    expect(result.errors[1][1]).toBe('  oops  ')
-    expect(result.errors[1][2]).toContain('Invalid mandatory')
-  })
-})
+    ]);
+    expect(result.errors[1][0]).toBe('  Cat  ');
+    expect(result.errors[1][1]).toBe('  oops  ');
+    expect(result.errors[1][2]).toContain('Invalid mandatory');
+  });
+});
 
 describe('CategoryService.import — column handling', () => {
   it('ignores unknown header columns', () => {
-    const service = newService()
+    const service = newService();
     const result = service.import([
       ['name', 'external_id', 'notes'],
       ['Food', '123', 'some note'],
-    ])
-    expect(result.imported).toBe(1)
-    expect(result.failed).toBe(0)
-    expect(service.list({ search: 'Food' }).items).toHaveLength(1)
-  })
+    ]);
+    expect(result.imported).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(service.list({ search: 'Food' }).items).toHaveLength(1);
+  });
 
   it('pads short rows with empty strings for missing trailing cells', () => {
-    const service = newService()
+    const service = newService();
     const result = service.import([
       ['name', 'type'],
       ['Food'], // type cell missing
-    ])
-    expect(result.imported).toBe(1)
-    const [row] = service.list({}).items
-    expect(row.name).toBe('Food')
-  })
-})
+    ]);
+    expect(result.imported).toBe(1);
+    const [row] = service.list({}).items;
+    expect(row.name).toBe('Food');
+  });
+});
 
 describe('CategoryService.import — mixed batch', () => {
   it('imports valid rows, counts duplicates, and reports parse errors in one pass', () => {
-    const service = newService()
-    unwrap(service.create({ name: 'Existing' }))
+    const service = newService();
+    unwrap(service.create({ name: 'Existing' }));
     const result = service.import([
       ['name', 'mandatory'],
       ['NewCat', ''],
       ['Existing', ''],
       ['', ''],
-    ])
-    expect(result.imported).toBe(1)
-    expect(result.duplicates).toBe(1)
-    expect(result.failed).toBe(1)
-    expect(service.list({ search: 'NewCat' }).items).toHaveLength(1)
-  })
-})
+    ]);
+    expect(result.imported).toBe(1);
+    expect(result.duplicates).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(service.list({ search: 'NewCat' }).items).toHaveLength(1);
+  });
+});

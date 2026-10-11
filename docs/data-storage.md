@@ -9,11 +9,15 @@ upgraded.
 - [Local-only storage](#local-only-storage) — where data lives and what leaves the machine
 - [Automatic migrations](#automatic-migrations) — how schema changes apply at startup
 - [Crash recovery](#crash-recovery) — restoring an unreadable database from a backup
+- [Seed data](#seed-data) — default data a new installation starts with
 
 ## Global rules
 - [ ] All user data is stored in a single local file in the operating
-      system's per-user application data directory; no data is transmitted
-      off the device and no sign-in is required.
+      system's per-user application data directory, and no sign-in is
+      required.
+- [ ] No user data is transmitted off the device. The only outgoing
+      requests ask the online rates source for exchange rates, sending
+      currency codes and dates (see [Rates](rates.md)).
 - [ ] After a successful launch, no backup file remains in the data
       directory.
 
@@ -94,3 +98,33 @@ upgrade step, and never continues with half-migrated data.
 - [ ] A backup left behind by a prior unsuccessful launch is not overwritten
       on the next launch — it remains available for recovery until a launch
       succeeds.
+
+---
+
+### Seed data
+
+**Purpose.** Give a new installation useful default data (for example
+default categories and past exchange rates) without ever touching the data
+of an existing installation.
+
+**Workflow.**
+1. User installs the app and launches it for the first time.
+2. The app creates the database and applies all schema changes.
+3. Because the database did not exist before this launch, the app loads the
+   seed data shipped with the app, one data set at a time.
+4. The user works with the seeded rows like with their own: edits them,
+   deletes them, adds more.
+5. On every later launch, including after an upgrade, no seed data is
+   loaded.
+
+**Rules.**
+- [ ] Seed data is loaded only when the database did not exist before the
+      launch; an existing installation never receives seed data, including
+      on upgrade, so its own rows, edits, and deletions stay as they are.
+- [ ] Seed data never replaces a row that is already stored.
+- [ ] Seeded rows follow the same validation as imported rows.
+- [ ] Each data set is loaded on its own; if one fails, the others still
+      load and the app still starts.
+- [ ] Fixed catalogs every installation needs (such as the currency list)
+      are not seed data: they are part of the schema changes and reach
+      existing installations too.

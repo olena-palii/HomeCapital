@@ -1,7 +1,9 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, net } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { runMigrations } from './db/migrator';
+import { seedNewDatabase } from './db/seed';
+import { setOnlineCheck } from './services/clients';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +67,7 @@ app.on('activate', () => {
 });
 
 void app.whenReady().then(() => {
+  setOnlineCheck(() => net.isOnline());
   const dbPath = path.join(app.getPath('userData'), 'data.db');
   const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
   const result = runMigrations(dbPath, migrationsFolder);
@@ -73,5 +76,6 @@ void app.whenReady().then(() => {
     app.quit();
     return;
   }
+  if (result.dbCreated) seedNewDatabase(dbPath, path.join(app.getAppPath(), 'electron/db/seed'));
   createWindow();
 });

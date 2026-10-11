@@ -23,7 +23,9 @@ npm run test:e2e     # end-to-end tests (Playwright)
 
 - [Categories](docs/categories.md) — classify expenses.
 - [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.
+- [Rates](docs/rates.md) — daily exchange rates, stored locally and fetched when missing.
 - [Data storage](docs/data-storage.md) — local-only storage, automatic migrations.
+- [Online requests](docs/online-requests.md) — how online requests fail, retry, and pause.
 
 ## AI
 

@@ -49,7 +49,7 @@ describe('runMigrations', () => {
 
     const result = runMigrations(dbPath(), folder)
 
-    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(result).toEqual({ success: true, message: 'Migration succeeded', dbCreated: true })
     expect(fs.existsSync(dbPath())).toBe(true)
     expect(fs.existsSync(backupPath())).toBe(false)
 
@@ -66,7 +66,7 @@ describe('runMigrations', () => {
 
     const result = runMigrations(dbPath(), folder)
 
-    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(result).toEqual({ success: true, message: 'Migration succeeded', dbCreated: false })
     expect(fs.existsSync(backupPath())).toBe(false)
   })
 
@@ -77,7 +77,7 @@ describe('runMigrations', () => {
 
     const result = runMigrations(dbPath(), v2)
 
-    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(result).toEqual({ success: true, message: 'Migration succeeded', dbCreated: false })
     expect(fs.existsSync(backupPath())).toBe(false)
 
     const db = new Database(dbPath())
@@ -117,7 +117,7 @@ describe('runMigrations', () => {
       },
     })
 
-    expect(result).toEqual({ success: false, message: 'Backup failed. Error: disk full' })
+    expect(result).toEqual({ success: false, message: 'Backup failed. Error: disk full', dbCreated: false })
     expect(fs.readFileSync(dbPath())).toEqual(before)
     expect(fs.existsSync(backupPath())).toBe(false)
   })
@@ -198,9 +198,25 @@ describe('runMigrations', () => {
 
     const result = runMigrations(dbPath(), v1)
 
-    expect(result).toEqual({ success: true, message: 'Migration succeeded' })
+    expect(result).toEqual({ success: true, message: 'Migration succeeded', dbCreated: false })
     expect(fs.readFileSync(dbPath())).toEqual(pristine)
     expect(fs.existsSync(backupPath())).toBe(false)
+  })
+})
+
+describe('runMigrations created flag', () => {
+  it('reports created for a new database file and not for an existing one', () => {
+    const folder = makeMigrationsFolder('v1', [INIT])
+    expect(runMigrations(dbPath(), folder).dbCreated).toBe(true)
+    expect(runMigrations(dbPath(), folder).dbCreated).toBe(false)
+  })
+
+  it('reports not created when the DB file is restored from a backup', () => {
+    const folder = makeMigrationsFolder('v1', [INIT])
+    runMigrations(dbPath(), folder)
+    fs.copyFileSync(dbPath(), backupPath())
+    fs.rmSync(dbPath())
+    expect(runMigrations(dbPath(), folder).dbCreated).toBe(false)
   })
 })
 

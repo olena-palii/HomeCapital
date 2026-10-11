@@ -1,0 +1,1 @@
+export { seedNewDatabase } from './seed';

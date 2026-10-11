@@ -13,6 +13,7 @@ dist-ssr
 dist-electron
 *.local
 release
+*.tsbuildinfo
 
 # Editor directories and files
 .vscode/*
@@ -32,3 +33,6 @@ playwright-results
 
 # dotenv
 .env
+
+# Vitest
+.vitest

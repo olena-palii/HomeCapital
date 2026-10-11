@@ -1,7 +1,7 @@
 # Coverage — <Feature>
 
 Source doc: `docs/<feature>.md`
-Tests scanned: `tests/unit/<domain>/`, `tests/e2e/`
+Tests scanned: `tests/unit/<domain>/`, `tests/seed/`, `tests/performance/`, `tests/contract/`, `tests/e2e/`
 
 ## Summary
 

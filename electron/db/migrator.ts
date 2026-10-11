@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 
-export type MigrationResult = { success: boolean; message: string };
+export type MigrationResult = { success: boolean; message: string; dbCreated: boolean };
 
 /** Injection for tests. */
 export type RunMigrationsOptions = {
@@ -56,8 +56,8 @@ function isCorrupt(dbPath: string): boolean {
  *   `meta/_journal.json`. At runtime this lives inside the packaged asar.
  * @param options - Test injection seam for backup/restore filesystem operations.
  *   Production callers should omit this.
- * @returns `{ success: true, message }` on a clean migration, or
- *   `{ success: false, message }` where `message` includes the original error.
+ * @returns `{ success: true, message, dbCreated: boolean }` on a clean migration, or
+ *   `{ success: false, message, dbCreated: false }` with error message.
  */
 export function runMigrations(
   dbPath: string,
@@ -78,6 +78,7 @@ export function runMigrations(
       return {
         success: false,
         message: `Restore from backup failed: ${toErrorMessage(err)}. Backup at ${backupPath}.`,
+        dbCreated: false,
       };
     }
     removeQuietly(backupPath);
@@ -89,7 +90,7 @@ export function runMigrations(
     try {
       createBackup(dbPath, backupPath);
     } catch (err) {
-      return { success: false, message: `Backup failed. Error: ${toErrorMessage(err)}` };
+      return { success: false, message: `Backup failed. Error: ${toErrorMessage(err)}`, dbCreated: false };
     }
   }
 
@@ -109,7 +110,7 @@ export function runMigrations(
     const msg = toErrorMessage(migrateErr);
     if (!dbExisted) {
       removeQuietly(dbPath);
-      return { success: false, message: msg };
+      return { success: false, message: msg, dbCreated: false };
     }
     try {
       restoreBackup(backupPath, dbPath);
@@ -118,12 +119,13 @@ export function runMigrations(
       return {
         success: false,
         message: `${msg}. Restore also failed: ${toErrorMessage(restoreErr)}. Backup at ${backupPath}.`,
+        dbCreated: false,
       };
     }
     removeQuietly(backupPath);
-    return { success: false, message: msg };
+    return { success: false, message: msg, dbCreated: false };
   }
 
   removeQuietly(backupPath);
-  return { success: true, message: 'Migration succeeded' };
+  return { success: true, message: 'Migration succeeded', dbCreated: !dbExisted };
 }

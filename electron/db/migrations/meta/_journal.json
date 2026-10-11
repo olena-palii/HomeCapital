@@ -15,6 +15,13 @@
       "when": 1777816835836,
       "tag": "0001_seed_currencies",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791375568321,
+      "tag": "0002_rates",
+      "breakpoints": true
     }
   ]
 }

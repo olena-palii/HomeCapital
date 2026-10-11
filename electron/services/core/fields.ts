@@ -1,18 +1,39 @@
 import { z } from 'zod';
-import { errorFormat, errorRequired, errorMaxLength, errorMinLength } from './errors';
-import { parseStringMandatory, parseStringOptional, parseBool, parseAlias } from './parse';
+import {
+  errorFormat,
+  errorRequired,
+  errorMaxLength,
+  errorMinLength,
+  errorPositive,
+  errorUnsupportedCurrency,
+} from './errors';
+import {
+  parseStringMandatory,
+  parseStringOptional,
+  parseBool,
+  parseAlias,
+  parseNumber,
+  parseCurrencyCodeMandatory,
+  parseCurrencyCodeOptional,
+} from './parse';
 import { booleanTypes } from './enums';
 
 type YesNoAll = 'yes' | 'no' | 'all';
 
-type FilterInputOf<F> = F extends BooleanField ? YesNoAll : F extends EnumField<infer T> ? T : never;
+type ValueFilters<F extends Record<string, Field>> = {
+  [K in keyof F as F[K] extends { filterInput: unknown } ? K : never]?: F[K] extends { filterInput: infer T }
+    ? T
+    : never;
+};
 
-export type FilterDtoOf<Fields extends Record<string, Field>> = {
-  [K in keyof Fields as FilterInputOf<Fields[K]> extends never ? never : K]?: FilterInputOf<Fields[K]>;
-} & { search?: string };
+type RangeFilters<F extends Record<string, Field>> = {
+  [K in keyof F & string as F[K] extends { rangeFilter: true } ? `${K}_from` | `${K}_to` : never]?: string;
+};
+
+export type FilterDtoOf<F extends Record<string, Field>> = ValueFilters<F> & RangeFilters<F> & { search?: string };
 
 export type FieldsOf<TRow> = {
-  [K in Exclude<keyof TRow, 'id' | 'created_at'>]: Field;
+  [K in Exclude<keyof TRow, 'id' | 'created_at' | 'updated_at' | 'origin'>]: Field;
 };
 
 export type SortFieldsOf<TRow> = readonly (keyof TRow)[];
@@ -72,6 +93,30 @@ export abstract class Field {
     void input;
     return undefined;
   }
+
+  /**
+   * Translates a service filter value into the set of allowed values for this field.
+   * Default implementation returns `undefined`, meaning the field has no set filter.
+   * @param input - raw value from the filter DTO under this field's key.
+   * @returns allowed values, or `undefined` to skip this field.
+   */
+  toRepoOneOf(input: unknown): readonly unknown[] | undefined {
+    void input;
+    return undefined;
+  }
+
+  /**
+   * Translates service filter values into an inclusive range for this field.
+   * Default implementation returns `undefined`, meaning the field has no range filter.
+   * @param filter - the whole filter DTO.
+   * @param name - this field's key.
+   * @returns `{ gte, lte }` bounds, or `undefined` to skip.
+   */
+  toRepoRange(filter: Record<string, unknown>, name: string): { gte?: unknown; lte?: unknown } | undefined {
+    void filter;
+    void name;
+    return undefined;
+  }
 }
 
 export class StringField extends Field {
@@ -95,6 +140,9 @@ export class StringField extends Field {
 }
 
 export class BooleanField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: YesNoAll;
+
   constructor(name: string) {
     const schema = z.boolean({
       error: (i) => errorFormat(name, i.input, booleanTypes.join(' | ')),
@@ -111,9 +159,8 @@ export class BooleanField extends Field {
     return value ? 'Yes' : 'No';
   }
 
-  toRepoFilter(input: unknown): boolean | undefined {
-    const v = input as YesNoAll | undefined;
-    return v === undefined || v === 'all' ? undefined : v === 'yes';
+  toRepoFilter(input: YesNoAll | undefined): boolean | undefined {
+    return input === undefined || input === 'all' ? undefined : input === 'yes';
   }
 }
 
@@ -133,6 +180,8 @@ export class ColorField extends Field {
 }
 
 export class EnumField<T extends string> extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: T[];
   readonly values: readonly T[];
 
   constructor(name: string, values: readonly [T, ...T[]], aliases?: Record<string, T>) {
@@ -151,7 +200,101 @@ export class EnumField<T extends string> extends Field {
     return typeof value === 'string' ? value : '';
   }
 
-  toRepoFilter(input: unknown): T | undefined {
-    return input as T | undefined;
+  toRepoOneOf(input: T[] | undefined): T[] | undefined {
+    return input && input.length > 0 ? input : undefined;
+  }
+}
+
+export class PositiveNumberField extends Field {
+  constructor(name: string) {
+    const schema = z
+      .number({
+        error: (i) => errorFormat(name, i.input, 'number'),
+      })
+      .gt(0, errorPositive(name));
+    const mandatory = schema;
+    const optional = schema.optional();
+    const importMandatory = z.preprocess(parseNumber, mandatory);
+    const importOptional = z.preprocess(parseNumber, optional);
+    super(mandatory, optional, importMandatory, importOptional);
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'number' ? String(value) : '';
+  }
+}
+
+/**
+ * Calendar date stored as `YYYY-MM-DD` text. Rejects other formats and impossible dates (e.g. `2026-02-30`).
+ */
+export class DateField extends Field {
+  /** Type-only: adds `<key>_from` / `<key>_to` range filters to the filter DTO. */
+  declare readonly rangeFilter: true;
+
+  constructor(name: string) {
+    const schema = z.string().refine(isCalendarDate, {
+      error: (i) => errorFormat(name, i.input, 'YYYY-MM-DD'),
+    });
+    const mandatory = z.preprocess(parseStringMandatory, schema);
+    const optional = z.preprocess(parseStringOptional, schema.optional());
+    super(mandatory, optional);
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  toRepoRange(filter: Record<string, unknown>, name: string): { gte?: unknown; lte?: unknown } | undefined {
+    const from = filter[`${name}_from`];
+    const to = filter[`${name}_to`];
+    const gte = typeof from === 'string' && from ? from : undefined;
+    const lte = typeof to === 'string' && to ? to : undefined;
+    return gte === undefined && lte === undefined ? undefined : { gte, lte };
+  }
+}
+
+/**
+ * Checks that a string is `YYYY-MM-DD` and names a real calendar day.
+ * @param value - candidate date string.
+ * @returns true when the date exists.
+ */
+function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [y, m, d] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/**
+ * ISO 4217 currency code: three letters, stored uppercase, and one of the supported codes.
+ * Filters by any of the given codes, case-insensitive.
+ */
+export class CurrencyCodeField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: string[];
+
+  /**
+   * @param name - field name used in error messages.
+   * @param currencyCodes - supported currency codes; any other well-formed code is rejected.
+   */
+  constructor(name: string, currencyCodes: readonly string[]) {
+    const supported = new Set(currencyCodes);
+    const schema = z
+      .string()
+      .regex(/^[A-Z]{3}$/, { error: (i) => errorFormat(name, i.input, 'USD'), abort: true })
+      .refine((code) => supported.has(code), { error: (i) => errorUnsupportedCurrency(String(i.input)) });
+    const mandatory = z.preprocess(parseCurrencyCodeMandatory, schema);
+    const optional = z.preprocess(parseCurrencyCodeOptional, schema.optional());
+    super(mandatory, optional);
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  toRepoOneOf(input: string[] | undefined): string[] | undefined {
+    const codes = input?.map((code) => code.trim().toUpperCase()).filter(Boolean);
+    return codes && codes.length > 0 ? codes : undefined;
   }
 }
