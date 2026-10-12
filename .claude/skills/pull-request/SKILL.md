@@ -33,11 +33,13 @@ When the changelog section changes before merge, update the PR with `gh pr edit 
 
 ## Merge
 
-When the user asks to merge, always squash and merge. The squash commit subject is `<name> (#<N>)`, and its body is the changelog section followed by a blank line and the co-author trailer.
+When the user asks to merge, always squash and merge and delete the branch. The squash commit subject is `<name> (#<N>)`, and its body is the changelog section followed by a blank line and the co-author trailer.
 
 ```bash
-gh pr merge <N> --squash --subject "<name> (#<N>)" --body-file <merge-body-file>
+gh pr merge <N> --squash --delete-branch --subject "<name> (#<N>)" --body-file <merge-body-file>
 ```
+
+`--delete-branch` deletes the remote and local branch after the merge and switches to `main`.
 
 Merge body example for 0.5.1:
 
@@ -61,3 +63,4 @@ Do not tag manually. Every merge to `main` is a release: `.github/workflows/rele
 - [ ] Title is the feature name only.
 - [ ] Description is the changelog section only.
 - [ ] Merge is squash, subject `<name> (#<N>)`, body ends with the co-author trailer.
+- [ ] Branch is deleted after the merge.
