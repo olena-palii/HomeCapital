@@ -1,11 +1,12 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && electron-builder",
+    "build": "tsc && vite build && electron-builder --publish never",
+    "release": "tsc && vite build && electron-builder --publish always",
     "db:generate": "drizzle-kit generate",
     "seed:rates": "tsx scripts/generate-rates-seed.ts",
     "typecheck": "tsc --noEmit",

@@ -30,6 +30,18 @@ jobs:
       # Later checks still run after a failure, so one run reports every problem
       - name: Lint
         run: npm run lint
+      # Every merge to main is released, so each PR needs a new version
+      - name: Version bump
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          git fetch --depth=1 origin ${{ github.base_ref }}
+          base=$(git show FETCH_HEAD:package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")
+          head=$(node -p "require('./package.json').version")
+          if [ "$base" = "$head" ]; then
+            echo "::error::Version $head is the same as on ${{ github.base_ref }}"
+            exit 1
+          fi
+          echo "Version $base -> $head"
       - name: Circular dependencies
         run: npm run check:circular
         if: ${{ !cancelled() }}

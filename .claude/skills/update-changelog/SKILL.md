@@ -17,7 +17,7 @@ Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `n
 - Do not add a changelog just because refactoring happened — internal type renames, layer splits, and repository reorganisations are not changelog entries.
 - Use reverse chronological order (latest changes at the top).
 - Include version numbers, release dates, release name for each release section.
-- Keep an `Unreleased` section at the top for ongoing changes.
+- Use an `[Unreleased]` section only while work on a branch is in progress and the version is not set yet. When the version is bumped, rename it to the version heading. `main` has no `[Unreleased]` section.
 - Do not use commit logs or auto-generated logs as a substitute.
 - Do not include tests or documentation updates as changelog entries.
 - Follow semantic versioning principles when categorizing changes.
@@ -26,6 +26,7 @@ Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `n
 ## Examples
 
 **Bad — too granular, exposes internals:**
+
 ```
 - Generic `DrizzleRepository<T extends BaseTable>` class in `electron/db/repository.ts`. A new `baseTable(name, extra)` factory.
 - `batchUpdateCategories` service: applies the same field values (mandatory, regular, type, colour) to many categories in a single atomic call.
@@ -39,6 +40,7 @@ Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `n
 ```
 
 **Good — high-level, grouped, no internals:**
+
 ```
 - Drizzle ORM integration for database management.
 - Standard CRUD operations for categories.
@@ -46,11 +48,13 @@ Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `n
 ```
 
 **Bad — corollary tacked on to a headline feature:**
+
 ```
 - Automatic database migrations at startup with backup and restore; the app refuses to launch and shows an error dialog if a migration fails.
 ```
 
 **Good — headline only (the corollary is implied and lives in the feature doc):**
+
 ```
 - Automatic database migrations at startup with backup and restore.
 ```
@@ -65,5 +69,6 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
 
 ## Checklist before finishing
 
-- [ ] Review [Unreleased] section and check if there is duplicate or outdated entries. Remove or consolidate as needed.
+- [ ] Review the latest section and check if there is duplicate or outdated entries. Remove or consolidate as needed.
+- [ ] No `[Unreleased]` section is left once the version is set.
 - [ ] Verify that version numbers and dates are correct and consistent with `package.json`.
