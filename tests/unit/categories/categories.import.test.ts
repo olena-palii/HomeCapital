@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { memoryDb, DrizzleRepository, categories } from '@db';
 import { CategoryService } from '@services';
-import type { ImportResult } from '@services';
 import { unwrap } from '../helpers';
 
 function newService() {
@@ -12,12 +11,12 @@ function newService() {
 describe('CategoryService.import — basic counts', () => {
   it('returns all-zero result for empty input', () => {
     const service = newService();
-    expect(service.import([])).toEqual<ImportResult>({ imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] });
+    expect(service.import([])).toMatchObject({ imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] });
   });
 
   it('returns all-zero result for header-only input', () => {
     const service = newService();
-    expect(service.import([['name', 'type']])).toEqual<ImportResult>({
+    expect(service.import([['name', 'type']])).toMatchObject({
       imported: 0,
       updated: 0,
       duplicates: 0,
@@ -33,7 +32,7 @@ describe('CategoryService.import — basic counts', () => {
       ['Food', 'expenses'],
       ['Transport', 'taxes'],
     ]);
-    expect(result).toEqual<ImportResult>({ imported: 2, updated: 0, duplicates: 0, failed: 0, errors: [] });
+    expect(result).toMatchObject({ imported: 2, updated: 0, duplicates: 0, failed: 0, errors: [] });
     expect(service.list({ search: 'Food' }).items).toHaveLength(1);
     expect(service.list({ search: 'Transport' }).items).toHaveLength(1);
   });
@@ -312,5 +311,49 @@ describe('CategoryService.import — mixed batch', () => {
     expect(result.duplicates).toBe(1);
     expect(result.failed).toBe(1);
     expect(service.list({ search: 'NewCat' }).items).toHaveLength(1);
+  });
+});
+
+describe('CategoryService.import — columns option', () => {
+  it('import with columns maps file headers to fields', () => {
+    const service = newService();
+    const result = service.import(
+      [
+        ['Назва', 'Тип'],
+        ['Food', 'tax'],
+      ],
+      { columns: { Назва: 'name', Тип: 'type' } },
+    );
+    expect(result).toMatchObject({ imported: 1, failed: 0 });
+    expect(service.list().items.map((c) => [c.name, c.type])).toEqual([['Food', 'taxes']]);
+  });
+
+  it('import with columns maps unlisted headers to fields of the same name', () => {
+    const service = newService();
+    const result = service.import(
+      [
+        ['Назва', 'type'],
+        ['Food', 'tax'],
+      ],
+      { columns: { Назва: 'name' } },
+    );
+    expect(result).toMatchObject({ imported: 1, failed: 0 });
+    expect(service.list().items.map((c) => [c.name, c.type])).toEqual([['Food', 'taxes']]);
+  });
+
+  it("import with columns reports failed rows with the file's original header and cells", () => {
+    const service = newService();
+    const result = service.import(
+      [
+        ['Назва', 'Колір', 'Нотатки'],
+        ['Food', 'red', 'for groceries'],
+      ],
+      { columns: { Назва: 'name', Колір: 'color' } },
+    );
+    expect(result).toMatchObject({ imported: 0, failed: 1 });
+    expect(result.errors).toEqual([
+      ['Назва', 'Колір', 'Нотатки', 'Error'],
+      ['Food', 'red', 'for groceries', expect.stringContaining('Invalid color')],
+    ]);
   });
 });

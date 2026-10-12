@@ -1,0 +1,171 @@
+import dayjs from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
+
+dayjs.extend(customParseFormat);
+
+/** Number formats an imported file may use, in the order they win when a value fits several. */
+export const NUMBER_FORMATS = [
+  { decimal: '.', group: '' }, // 1234.5
+  { decimal: '.', group: ',' }, // 1,234.5
+  { decimal: ',', group: '' }, // 1234,5
+  { decimal: ',', group: ' ' }, // 1 234,5
+  { decimal: ',', group: '.' }, // 1.234,5
+  { decimal: '.', group: ' ' }, // 1 234.5
+  { decimal: '.', group: "'" }, // 1'234.5
+] as const;
+
+export type NumberFormat = (typeof NUMBER_FORMATS)[number];
+
+export const DEFAULT_DATE_FORMAT = 'YYYY-MM-DD';
+export const DEFAULT_NUMBER_FORMAT: NumberFormat = NUMBER_FORMATS[0];
+
+/** Formats used to read date and number cells of an imported file. */
+export type Formats = { dateFormat: string; numberFormat: NumberFormat };
+
+export const DEFAULT_FORMATS: Formats = { dateFormat: DEFAULT_DATE_FORMAT, numberFormat: DEFAULT_NUMBER_FORMAT };
+
+/**
+ * Reads a date written in `format` strictly.
+ * @param value - trimmed cell value.
+ * @param format - dayjs format of the cell.
+ * @returns the date as `YYYY-MM-DD`, or undefined when the value does not fit the format.
+ */
+export function readDate(value: string, format: string): string | undefined {
+  const date = dayjs(value, format, true);
+  return date.isValid() ? date.format(DEFAULT_DATE_FORMAT) : undefined;
+}
+
+/**
+ * Reads a number written in `format`: an optional leading minus (`-` or U+2212), digits, groups of exactly 3 digits
+ * after the first 1-3 when the format groups, and an optional decimal part. A space group also matches no-break spaces.
+ * @param value - trimmed cell value.
+ * @param format - number format of the cell.
+ * @returns the number, or undefined when the value does not fit the format.
+ */
+export function readNumber(value: string, format: NumberFormat): number | undefined {
+  const signed = value.replace(/^\u2212/, '-');
+  const normalized = format.group === ' ' ? signed.replace(/[\u00A0\u202F]/g, ' ') : signed;
+  const d = escape(format.decimal);
+  const integer = format.group ? `\\d{1,3}(?:${escape(format.group)}\\d{3})*` : '\\d+';
+  if (!new RegExp(`^-?${integer}(?:${d}\\d+)?$`).test(normalized)) return undefined;
+  const plain = (format.group ? normalized.split(format.group).join('') : normalized).replace(format.decimal, '.');
+  return Number(plain);
+}
+
+/**
+ * Picks the number format that reads most of the values, provided it reads more than half of them.
+ * Ties go to the earlier format in `NUMBER_FORMATS`.
+ * @param values - cells of one number column; empty cells are skipped.
+ * @returns the best format, or the default when none reads more than half.
+ */
+export function guessNumberFormat(values: string[]): NumberFormat {
+  return pickFormat(values, NUMBER_FORMATS, DEFAULT_NUMBER_FORMAT, readNumber, () => 0);
+}
+
+const POPULAR_DATE_FORMATS = [
+  'YYYY-MM-DD', // ISO 8601
+  'DD/MM/YYYY', // Europe
+  'MM/DD/YYYY', // US
+  'DD.MM.YYYY', // Germany, Switzerland, Ukraine
+  'DD-MM-YYYY',
+  'D MMMM YYYY', // 5 December 2023
+  'MMMM D, YYYY', // December 5, 2023
+  'D/M/YYYY',
+  'M/D/YYYY',
+  'MM/DD/YY',
+  'DD/MM/YY',
+  'YYYY-MM-DDTHH:mm:ss',
+  'YYYY-MM-DD HH:mm:ss',
+];
+
+/** Popular formats first, then every year-first and year-last layout of 1-2 digit day/month and 2-4 digit year. */
+const DATE_FORMATS = [...POPULAR_DATE_FORMATS, ...generateDateFormats()];
+
+function generateDateFormats(): string[] {
+  const formats: string[] = [];
+  for (const sep of ['-', '/', '.']) {
+    for (const y of ['YYYY', 'YY'])
+      for (const m of ['MM', 'M']) for (const d of ['DD', 'D']) formats.push([y, m, d].join(sep));
+    for (const y of ['YYYY', 'YY'])
+      for (const m of ['MM', 'M'])
+        for (const d of ['DD', 'D']) {
+          formats.push([d, m, y].join(sep));
+          formats.push([m, d, y].join(sep));
+        }
+  }
+  return formats;
+}
+
+/**
+ * Picks the date format that reads most of the values, provided it reads more than half of them.
+ * Ties go to the higher score: an earlier (more popular) format, dates in ascending or descending order,
+ * earliest year 2020 or later, years spanning at most 5.
+ * @param values - cells of one date column; empty cells are skipped.
+ * @returns the best format, or the default when none reads more than half.
+ */
+export function guessDateFormat(values: string[]): string {
+  const parse = (v: string, format: string) => {
+    const date = dayjs(v, format, true);
+    return date.isValid() ? date : undefined;
+  };
+  return pickFormat(values, DATE_FORMATS, DEFAULT_DATE_FORMAT, parse, dateScore);
+}
+
+/**
+ * Picks the candidate that reads most of the sampled values, provided it reads more than half of them.
+ * Ties go to the higher score, then to the earlier candidate.
+ * @param values - cells of one column; empty cells are skipped.
+ * @param candidates - formats to try, most popular first.
+ * @param fallback - format returned when no candidate reads more than half.
+ * @param read - reads one value in a format; undefined when it does not fit.
+ * @param score - tie-break score of a candidate from the values it read and its index in `candidates`.
+ */
+function pickFormat<F, T>(
+  values: string[],
+  candidates: readonly F[],
+  fallback: F,
+  read: (value: string, format: F) => T | undefined,
+  score: (read: T[], index: number) => number,
+): F {
+  const picked = sample(values);
+  let best = fallback;
+  let bestCovered = 0;
+  let bestScore = -Infinity;
+  for (const [index, format] of candidates.entries()) {
+    const parsed = picked.map((v) => read(v, format)).filter((x): x is T => x !== undefined);
+    if (parsed.length * 2 <= picked.length) continue;
+    const s = score(parsed, index);
+    if (parsed.length > bestCovered || (parsed.length === bestCovered && s > bestScore)) {
+      best = format;
+      bestCovered = parsed.length;
+      bestScore = s;
+    }
+  }
+  return best;
+}
+
+function dateScore(dates: dayjs.Dayjs[], index: number): number {
+  let score = Math.max(0, 50 - index);
+  const asc = dates.every((d, i) => i === 0 || !d.isBefore(dates[i - 1]));
+  const desc = dates.every((d, i) => i === 0 || !d.isAfter(dates[i - 1]));
+  if (asc || desc) score += 200;
+  const years = dates.map((d) => d.year());
+  const minYear = Math.min(...years);
+  if (minYear >= 2020) score += 100;
+  if (Math.max(...years) - minYear <= 5) score += 100;
+  return score;
+}
+
+/** Half of the guessing sample: values taken from the start and from the end of a column. */
+const SAMPLE_HALF = 500;
+
+/** Unique non-empty trimmed values in order of first appearance; above 1000, the first 500 and the last 500. */
+function sample(values: string[]): string[] {
+  const unique = [...new Set(values.map((v) => v.trim()).filter(Boolean))];
+  if (unique.length <= SAMPLE_HALF * 2) return unique;
+  return [...unique.slice(0, SAMPLE_HALF), ...unique.slice(-SAMPLE_HALF)];
+}
+
+function escape(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

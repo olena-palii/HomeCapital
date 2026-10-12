@@ -6,6 +6,10 @@ export function errorFormat(name: string, value: unknown, expectedFormat: string
   return `Invalid ${name}: ${String(value).trim()}. Expected format: ${expectedFormat}`;
 }
 
+export function errorUnrecognized(name: string, value: unknown, kind: 'date' | 'number'): string {
+  return `Invalid ${name}: ${String(value).trim()}. Cannot recognize the ${kind} format`;
+}
+
 export function errorRequired(name: string): string {
   return `${capitalize(name)} is required`;
 }

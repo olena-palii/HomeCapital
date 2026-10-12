@@ -1,4 +1,6 @@
 import { booleanYesTypes, booleanNoTypes } from './enums';
+import { readDate, readNumber } from './formats';
+import type { NumberFormat } from './formats';
 
 export function parseStringMandatory(v: string | undefined): string {
   const trimmed = v?.trim();
@@ -35,9 +37,26 @@ export function parseBool(v: string | undefined): boolean | string | undefined {
   return trimmed;
 }
 
-export function parseNumber(v: string | undefined): number | string | undefined {
-  const trimmed = v?.trim();
-  if (!trimmed) return undefined;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : trimmed;
+/**
+ * Reads a number cell written in `format`. A value that does not fit is returned trimmed, so the schema reports it.
+ * @param format - number format of the cell.
+ */
+export function parseNumber(format: NumberFormat) {
+  return (v: string | undefined): number | string | undefined => {
+    const trimmed = v?.trim();
+    if (!trimmed) return undefined;
+    return readNumber(trimmed, format) ?? trimmed;
+  };
+}
+
+/**
+ * Reads a date cell written in `format` as `YYYY-MM-DD`. A value that does not parse is returned trimmed, so the schema reports it.
+ * @param format - dayjs format of the cell.
+ */
+export function parseDate(format: string) {
+  return (v: string | undefined): string | undefined => {
+    const trimmed = v?.trim();
+    if (!trimmed) return undefined;
+    return readDate(trimmed, format) ?? trimmed;
+  };
 }

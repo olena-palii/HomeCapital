@@ -1,8 +1,12 @@
 import type { Repository } from '@db';
 import type { FilterOptions, ListResult, OneOfSpec, Origin, RangeSpec, Selection, SortSpec } from '@db';
 import { z } from 'zod';
+import { log } from '@logger';
+import { DateField, PositiveNumberField } from './fields';
 import type { CreateInputOf, Field, FilterDtoOf } from './fields';
 import { errorDuplicate, errorNotFound } from './errors';
+import { DEFAULT_FORMATS, guessDateFormat, guessNumberFormat } from './formats';
+import type { Formats, NumberFormat } from './formats';
 
 export type SortOrder = 'asc' | 'desc';
 export type DuplicatePolicy = 'skip' | 'overwrite';
@@ -26,6 +30,19 @@ export interface ImportResult {
   duplicates: number;
   failed: number;
   errors: string[][];
+  /** Date format the file was read with. */
+  dateFormat: string;
+  /** Number format the file was read with. */
+  numberFormat: NumberFormat;
+}
+
+export interface ImportOptions<TFields extends Record<string, Field> = Record<string, Field>> {
+  /** File header -> field key; a header not listed maps to the field of the same name. */
+  columns?: Partial<Record<string, keyof TFields & string>>;
+  /** dayjs format of date cells; default `YYYY-MM-DD`. */
+  dateFormat?: string;
+  /** Number format of number cells; default `.` decimals without grouping. */
+  numberFormat?: NumberFormat;
 }
 
 export type Issue = { field?: string; message: string };
@@ -281,10 +298,10 @@ export abstract class ImportService<
 > extends CrudService<TRow, TInsert, TFields, TColumn> {
   protected onDuplicate: DuplicatePolicy = 'skip';
 
-  protected get importSchema(): z.ZodObject<z.ZodRawShape> {
+  protected importSchema(formats: Formats): z.ZodObject<z.ZodRawShape> {
     const shape: Record<string, z.ZodTypeAny> = {};
     for (const [key, field] of Object.entries(this.fields)) {
-      shape[key] = field.schemaImport;
+      shape[key] = field.schemaImport(formats);
     }
     return z.object(shape);
   }
@@ -292,10 +309,18 @@ export abstract class ImportService<
   /**
    * Imports a user-supplied CSV-shaped table. Rows get `origin = 'imported'`; existing keys follow `onDuplicate`.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
-   * @returns counts of inserted, updated, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed.
+   * @param options - column mapping and formats of the file's date and number cells; a format left out is guessed.
+   * @returns counts of inserted, updated, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed; the formats the file was read with.
    */
-  import(data: string[][]): ImportResult {
-    return this.importRows(data, { onDuplicate: this.onDuplicate, origin: 'imported' });
+  import(data: string[][], options: ImportOptions<TFields> = {}): ImportResult {
+    const result = this.importRows(data, { ...options, onDuplicate: this.onDuplicate, origin: 'imported' });
+    const how = (passed: unknown) => (passed === undefined ? 'guessed' : 'passed');
+    const { decimal, group } = result.numberFormat;
+    log.info(
+      `Import formats: date ${result.dateFormat} (${how(options.dateFormat)}), ` +
+        `number decimal "${decimal}" group "${group}" (${how(options.numberFormat)})`,
+    );
+    return result;
   }
 
   /**
@@ -305,28 +330,42 @@ export abstract class ImportService<
    * @returns the same counts as `import`.
    */
   seed(data: string[][]): ImportResult {
-    return this.importRows(data, { onDuplicate: 'skip', origin: 'preloaded' });
+    return this.importRows(data, {
+      onDuplicate: 'skip',
+      origin: 'preloaded',
+      ...DEFAULT_FORMATS,
+    });
   }
 
   /**
    * Shared body of `import` and `seed`: maps the header, validates each row, writes the valid ones, and reports failures.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
-   * @param opts - duplicate handling and the origin stamped on every written row.
-   * @returns counts plus the CSV-shaped error table.
+   * @param opts - duplicate handling, the origin stamped on every written row, the column mapping, and the formats
+   * cells are read with; a format left out is guessed from the file.
+   * @returns counts plus the CSV-shaped error table and the formats used.
    */
-  protected importRows(data: string[][], opts: { onDuplicate: DuplicatePolicy; origin: Origin }): ImportResult {
-    if (data.length <= 1) return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] };
-    const [header, ...rawRows] = data;
+  protected importRows(
+    data: string[][],
+    opts: ImportOptions<TFields> & { onDuplicate: DuplicatePolicy; origin: Origin },
+  ): ImportResult {
+    const [header = [], ...rawRows] = data;
+    const keys = header.map((h) => opts.columns?.[h] ?? h);
+    const records = rawRows.map((rawRow) => {
+      const record: Record<string, string> = {};
+      for (let i = 0; i < keys.length; i++) {
+        record[keys[i]] = (rawRow[i] ?? '').trim();
+      }
+      return record;
+    });
+    const formats = this.resolveFormats(records, opts);
+    if (rawRows.length === 0) return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [], ...formats };
+    const schema = this.importSchema(formats);
 
     const errors: { rawRow: string[]; error: string }[] = [];
     const validDtos: Record<string, unknown>[] = [];
 
-    for (const rawRow of rawRows) {
-      const record: Record<string, string> = {};
-      for (let i = 0; i < header.length; i++) {
-        record[header[i]] = (rawRow[i] ?? '').trim();
-      }
-      const result = this.importSchema.safeParse(record);
+    for (const [index, rawRow] of rawRows.entries()) {
+      const result = schema.safeParse(records[index]);
       const rowIssues = result.success ? this.rowIssues(result.data) : [];
       if (rowIssues.length > 0) {
         errors.push({ rawRow, error: rowIssues.map((i) => i.message).join('; ') });
@@ -346,7 +385,36 @@ export abstract class ImportService<
       ...counts,
       failed: errors.length,
       errors: errorCsv,
+      ...formats,
     };
+  }
+
+  /**
+   * Formats to read the file with: each passed format as is, each missing one guessed from its first column.
+   * @param records - file rows keyed by field.
+   * @param passed - formats passed by the caller.
+   * @returns the date and number formats to use.
+   */
+  private resolveFormats(records: Record<string, string>[], passed: Partial<Formats>): Formats {
+    return {
+      dateFormat: passed.dateFormat ?? guessDateFormat(this.firstColumn(records, DateField)),
+      numberFormat: passed.numberFormat ?? guessNumberFormat(this.firstColumn(records, PositiveNumberField)),
+    };
+  }
+
+  /**
+   * Values of the first field of the given type, in `fields` order, that has a non-empty value in the file.
+   * @param records - file rows keyed by field.
+   * @param type - field class to look for.
+   * @returns that column's values, or an empty list when no such column has values.
+   */
+  private firstColumn(records: Record<string, string>[], type: abstract new (...args: never[]) => Field): string[] {
+    for (const [key, field] of Object.entries(this.fields)) {
+      if (!(field instanceof type)) continue;
+      const values = records.map((r) => r[key] ?? '');
+      if (values.some(Boolean)) return values;
+    }
+    return [];
   }
 
   /**

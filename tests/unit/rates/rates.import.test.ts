@@ -92,22 +92,10 @@ describe('RateService.import', () => {
     expect(res.imported).toBe(1);
     expect(res.errors).toEqual([
       [...HEADER, 'Error'],
-      ['10.03.2026', 'USD', 'UAH', '41', 'Invalid date: 10.03.2026. Expected format: YYYY-MM-DD'],
-      ['2026-03-10', 'USD', 'UAH', 'abc', 'Invalid rate: abc. Expected format: number'],
+      ['10.03.2026', 'USD', 'UAH', '41', 'Invalid date: 10.03.2026. Cannot recognize the date format'],
+      ['2026-03-10', 'USD', 'UAH', 'abc', 'Invalid rate: abc. Cannot recognize the number format'],
       ['2026-03-10', 'XYZ', 'UAH', '41', 'Unsupported currency: XYZ'],
       ['2026-03-10', 'USD', 'USD', '1', 'Cannot convert USD to USD: currencies must differ'],
-    ]);
-  });
-});
-
-describe('RateService.import number format', () => {
-  it('import rejects a rate with a comma as the decimal separator', () => {
-    const service = newRateService();
-    const res = service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41,5']]);
-    expect(res).toMatchObject({ imported: 0, failed: 1 });
-    expect(res.errors).toEqual([
-      [...HEADER, 'Error'],
-      ['2026-03-10', 'USD', 'UAH', '41,5', 'Invalid rate: 41,5. Expected format: number'],
     ]);
   });
 });

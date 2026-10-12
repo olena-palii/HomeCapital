@@ -6,6 +6,7 @@ import {
   errorMinLength,
   errorPositive,
   errorUnsupportedCurrency,
+  errorUnrecognized,
 } from './errors';
 import {
   parseStringMandatory,
@@ -15,7 +16,9 @@ import {
   parseNumber,
   parseCurrencyCodeMandatory,
   parseCurrencyCodeOptional,
+  parseDate,
 } from './parse';
+import type { Formats } from './formats';
 import { booleanTypes } from './enums';
 
 type YesNoAll = 'yes' | 'no' | 'all';
@@ -70,8 +73,12 @@ export abstract class Field {
     return this._optional ? this.schemaOptional : this.schemaMandatory;
   }
 
-  /** Zod schema used for CSV import validation; applies any preprocessing aliases or coercions defined by the subclass. */
-  get schemaImport(): z.ZodTypeAny {
+  /**
+   * Zod schema used for CSV import validation; applies any preprocessing aliases or coercions defined by the subclass.
+   * @param formats - date and number formats of the imported file; used by fields that read dates or numbers.
+   */
+  schemaImport(formats: Formats): z.ZodTypeAny {
+    void formats;
     return this._optional ? this.schemaImportOptional : this.schemaImportMandatory;
   }
 
@@ -206,17 +213,27 @@ export class EnumField<T extends string> extends Field {
 }
 
 export class PositiveNumberField extends Field {
-  constructor(name: string) {
+  constructor(private readonly name: string) {
     const schema = z
       .number({
         error: (i) => errorFormat(name, i.input, 'number'),
       })
       .gt(0, errorPositive(name));
-    const mandatory = schema;
-    const optional = schema.optional();
-    const importMandatory = z.preprocess(parseNumber, mandatory);
-    const importOptional = z.preprocess(parseNumber, optional);
-    super(mandatory, optional, importMandatory, importOptional);
+    super(schema, schema.optional());
+  }
+
+  /**
+   * Reads cells written in `formats.numberFormat`.
+   * The error does not name a format, since the format may have been guessed.
+   */
+  schemaImport({ numberFormat }: Formats): z.ZodTypeAny {
+    const schema = z
+      .number({
+        error: (i) =>
+          i.input === undefined ? errorRequired(this.name) : errorUnrecognized(this.name, i.input, 'number'),
+      })
+      .gt(0, errorPositive(this.name));
+    return z.preprocess(parseNumber(numberFormat), this._optional ? schema.optional() : schema);
   }
 
   exportFormat(value: unknown): string {
@@ -231,13 +248,25 @@ export class DateField extends Field {
   /** Type-only: adds `<key>_from` / `<key>_to` range filters to the filter DTO. */
   declare readonly rangeFilter: true;
 
-  constructor(name: string) {
+  constructor(private readonly name: string) {
     const schema = z.string().refine(isCalendarDate, {
       error: (i) => errorFormat(name, i.input, 'YYYY-MM-DD'),
     });
     const mandatory = z.preprocess(parseStringMandatory, schema);
     const optional = z.preprocess(parseStringOptional, schema.optional());
     super(mandatory, optional);
+  }
+
+  /**
+   * Reads cells written in `formats.dateFormat` (or `YYYY-MM-DD`) and stores them as `YYYY-MM-DD`.
+   * The error does not name a format, since the format may have been guessed.
+   */
+  schemaImport({ dateFormat }: Formats): z.ZodTypeAny {
+    const schema = z.string().refine(isCalendarDate, { error: (i) => errorUnrecognized(this.name, i.input, 'date') });
+    const parse = parseDate(dateFormat);
+    return this._optional
+      ? z.preprocess(parse, schema.optional())
+      : z.preprocess((v) => parse(v as string) ?? '', schema);
   }
 
   exportFormat(value: unknown): string {

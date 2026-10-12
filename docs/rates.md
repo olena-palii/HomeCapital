@@ -232,19 +232,21 @@ bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`,
-   `from_currency`, `to_currency`, and `rate`.
+   `from_currency`, `to_currency`, and `rate`, or says which file column
+   holds each of them (see [Import formats](import.md)).
 2. The app validates each row. New rates are added, changed rates replace
    the stored ones, and rows equal to what is stored are skipped.
 3. The app reports how many rows were imported, updated, skipped as
    duplicates, and failed, plus an error table with each failed row and the
-   reason.
+   reason, and the date and number formats it read the file with.
 
 **Rules.**
 
-- [ ] Dates must be `YYYY-MM-DD` and rates must use `.` as the decimal
-      separator.
-- [ ] Columns whose header is not recognised are ignored, including a
-      source column.
+- [ ] Dates and rates are read in the file's date and number format, given
+      or recognised (see [Import formats](import.md)).
+- [ ] Columns whose header is not recognised are ignored, unless the user
+      assigned them to a field (see [Import formats](import.md)). A source
+      column is always ignored.
 - [ ] A row whose rate differs from the stored rate for that date and
       direction replaces it, whether the stored rate was entered, imported,
       preloaded, or fetched.

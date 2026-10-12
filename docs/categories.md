@@ -184,7 +184,8 @@ rest.
 
 1. User picks a table file (CSV, Excel, …). The header row names the
    columns; `Name` is required, `mandatory`, `regular`, `type`, and
-   `color` are optional.
+   `color` are optional. Alternatively, the user says which file column
+   holds which field (see [Import formats](import.md)).
 2. The app validates each row independently. Valid rows are inserted. Rows
    whose name duplicates an existing category are skipped; when a file
    repeats a name, only one of those rows is imported. Invalid rows are
@@ -197,7 +198,8 @@ rest.
 
 - [ ] The header row names the columns; `Name` is required,
       `mandatory`, `regular`, `type`, and `color` are optional.
-- [ ] Columns whose header is not recognised are ignored.
+- [ ] Columns whose header is not recognised are ignored, unless the user
+      assigned them to a field (see [Import formats](import.md)).
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
       (case-insensitive); blank cells fall back to the default.
 - [ ] The `type` column accepts singular and plural forms

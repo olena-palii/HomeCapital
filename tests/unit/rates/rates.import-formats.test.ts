@@ -1,0 +1,369 @@
+import { describe, it, expect } from 'vitest';
+import { newRateService, days } from './helpers';
+
+const HEADER = ['date', 'from_currency', 'to_currency', 'rate'];
+
+describe('RateService.import passed formats', () => {
+  it('import with dateFormat parses dates in that format and stores them as YYYY-MM-DD', () => {
+    const service = newRateService();
+    const res = service.import([HEADER, ['10.03.2026', 'USD', 'UAH', '41.5']], { dateFormat: 'DD.MM.YYYY' });
+    expect(res).toMatchObject({ imported: 1, failed: 0, dateFormat: 'DD.MM.YYYY' });
+    expect(service.list().items.map((r) => r.date)).toEqual(['2026-03-10']);
+  });
+
+  it('import with numberFormat parses numbers in that format', () => {
+    const service = newRateService();
+    const numberFormat = { decimal: ',', group: ' ' } as const;
+    const res = service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '1 234,5']], { numberFormat });
+    expect(res).toMatchObject({ imported: 1, failed: 0, numberFormat });
+    expect(service.list().items.map((r) => r.rate)).toEqual([1234.5]);
+  });
+
+  it('import with dateFormat still guesses the number format', () => {
+    const service = newRateService();
+    const res = service.import(
+      [HEADER, ['10.03.2026', 'USD', 'UAH', '1 234,5'], ['11.03.2026', 'USD', 'UAH', '41,25']],
+      { dateFormat: 'DD.MM.YYYY' },
+    );
+    expect(res).toMatchObject({ imported: 2, failed: 0, numberFormat: { decimal: ',', group: ' ' } });
+    expect(service.list().items.map((r) => r.rate)).toEqual([41.25, 1234.5]);
+  });
+
+  it('import without options returns the default formats for an ISO file', () => {
+    const service = newRateService();
+    const res = service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-11', 'USD', 'UAH', '42']]);
+    expect(res).toMatchObject({
+      imported: 2,
+      failed: 0,
+      dateFormat: 'YYYY-MM-DD',
+      numberFormat: { decimal: '.', group: '' },
+    });
+  });
+});
+
+/** Imports a rates file whose date column holds `dates` and returns the date format it was read with. */
+function guessedDateFormat(dates: string[]): string {
+  return newRateService().import([HEADER, ...dates.map((date) => [date, 'USD', 'UAH', '41.5'])]).dateFormat;
+}
+
+describe('RateService.import guessed date format', () => {
+  it('should guess M/D/YYYY format', () => {
+    expect(guessedDateFormat(['3/23/2022'])).toBe('M/D/YYYY');
+  });
+
+  it('should guess MM/DD/YYYY format', () => {
+    expect(guessedDateFormat(['12/31/2023', '01/05/2024'])).toBe('MM/DD/YYYY');
+  });
+
+  it('should guess DD/MM/YYYY format', () => {
+    expect(guessedDateFormat(['31/12/2023', '05/01/2024'])).toBe('DD/MM/YYYY');
+  });
+
+  it('should guess YYYY-MM-DD format', () => {
+    expect(guessedDateFormat(['2023-12-31', '2024-01-05'])).toBe('YYYY-MM-DD');
+  });
+
+  it('should guess DD.MM.YYYY format', () => {
+    expect(guessedDateFormat(['31.12.2023', '05.01.2024'])).toBe('DD.MM.YYYY');
+  });
+
+  it('should guess DD-MM-YYYY format', () => {
+    expect(guessedDateFormat(['31-12-2023', '05-01-2024'])).toBe('DD-MM-YYYY');
+  });
+
+  it('should guess MMMM D, YYYY format', () => {
+    expect(guessedDateFormat(['December 31, 2023', 'January 5, 2024'])).toBe('MMMM D, YYYY');
+  });
+
+  it('should guess D MMMM YYYY format', () => {
+    expect(guessedDateFormat(['10 December 2023', '5 January 2024'])).toBe('D MMMM YYYY');
+  });
+
+  it('should guess YYYY-MM-DDTHH:mm:ss format', () => {
+    expect(guessedDateFormat(['2023-12-31T23:59:59', '2024-01-05T10:00:00'])).toBe('YYYY-MM-DDTHH:mm:ss');
+  });
+
+  it('should guess YYYY-MM-DD HH:mm:ss format', () => {
+    expect(guessedDateFormat(['2023-12-31 23:59:59', '2024-01-05 10:00:00'])).toBe('YYYY-MM-DD HH:mm:ss');
+  });
+
+  it('should guess D/M/YYYY format', () => {
+    expect(guessedDateFormat(['5/1/2024', '1/2/2024'])).toBe('D/M/YYYY');
+  });
+
+  it('should guess M/D/YYYY format for multiple dates', () => {
+    expect(
+      guessedDateFormat([
+        '12/19/2025',
+        '12/19/2025',
+        '12/18/2025',
+        '12/17/2025',
+        '12/16/2025',
+        '12/1/2025',
+        '1/14/2025',
+      ]),
+    ).toBe('M/D/YYYY');
+  });
+
+  it('should guess DD/MM/YYYY format for multiple dates', () => {
+    expect(guessedDateFormat(['01/12/2023', '15/03/2024', '30/11/2024'])).toBe('DD/MM/YYYY');
+  });
+
+  it('should guess D/M/YYYY format for single-digit days/months', () => {
+    expect(guessedDateFormat(['1/2/2023', '3/4/2023', '5/6/2023'])).toBe('D/M/YYYY');
+  });
+
+  it('should guess M/D/YY format', () => {
+    expect(guessedDateFormat(['1/5/23', '2/15/23', '12/25/23'])).toBe('M/D/YY');
+  });
+
+  it('should guess YYYY-M-D format with dots', () => {
+    expect(guessedDateFormat(['2023.1.5', '2023.2.15', '2023.12.25'])).toBe('YYYY.M.D');
+  });
+
+  it('should guess YY-MM-DD format', () => {
+    expect(guessedDateFormat(['23-01-05', '23-02-15', '23-12-25'])).toBe('YY-MM-DD');
+  });
+
+  it('should return the default format for invalid dates', () => {
+    expect(guessedDateFormat(['2023/15/01', '2023/32/01'])).toBe('YYYY-MM-DD');
+  });
+
+  it('More popular format wins (first in the list): DD/MM/YYYY over MM/DD/YYYY', () => {
+    expect(guessedDateFormat(['01/01/2020', '01/01/2026'])).toBe('DD/MM/YYYY');
+  });
+
+  it('More popular format wins (first in the list): D/M/YYYY over M/D/YYYY', () => {
+    expect(guessedDateFormat(['1/5/2024', '2/1/2024'])).toBe('D/M/YYYY');
+  });
+
+  it('Chronological order wins over popularity', () => {
+    expect(guessedDateFormat(['01/09/2020', '02/02/2020', '06/03/2020'])).toBe('MM/DD/YYYY');
+  });
+
+  it('Reasonable year range <=5 wins: DD/MM/YY', () => {
+    expect(guessedDateFormat(['01/09/19', '02/02/18', '20/03/18', '06/03/19', '06/03/19'])).toBe('DD/MM/YY');
+  });
+
+  it('Reasonable year range <=5 wins: YY/MM/DD', () => {
+    expect(guessedDateFormat(['19/09/01', '18/02/02', '18/03/20', '19/03/06', '19/03/06'])).toBe('YY/MM/DD');
+  });
+
+  it('Reasonable year >= 2020 wins: DD/MM/YY', () => {
+    expect(
+      guessedDateFormat(['01/09/21', '02/02/22', '20/03/20', '06/03/23', '06/03/24', '06/03/25', '06/03/26']),
+    ).toBe('DD/MM/YY');
+  });
+
+  it('Reasonable year >= 2020 wins: YY/MM/DD', () => {
+    expect(
+      guessedDateFormat(['21/09/01', '22/02/02', '20/03/20', '23/03/06', '24/03/06', '25/03/06', '26/03/06']),
+    ).toBe('YY/MM/DD');
+  });
+
+  it('import guesses the date format from the first and last 500 unique dates', () => {
+    // 1000 dates split around 2000 unreadable values: the whole file is readable for less than half, the sample fully
+    const dates = days('2021-01-01', '2023-09-27').map((iso) => iso.split('-').reverse().join('.'));
+    const junk = Array.from({ length: 2000 }, (_, i) => `n/a ${i}`);
+    expect(dates).toHaveLength(1000);
+    expect(guessedDateFormat([...dates.slice(0, 500), ...junk, ...dates.slice(500)])).toBe('DD.MM.YYYY');
+  });
+});
+
+/** Imports a rates file whose rate column holds `rates`; returns the number format and the stored rates by date. */
+function guessedNumbers(rates: string[]) {
+  const service = newRateService();
+  const dates = days('2026-01-01', '2026-03-14');
+  const res = service.import([HEADER, ...rates.map((rate, i) => [dates[i], 'USD', 'UAH', rate])]);
+  const stored = service.list({ sortBy: 'date', sortOrder: 'asc' }).items.map((r) => r.rate);
+  return { numberFormat: res.numberFormat, stored };
+}
+
+describe('RateService.import guessed number format', () => {
+  it('import guesses the number format with a space group, including no-break spaces', () => {
+    expect(guessedNumbers(['1 234,5', '12\u00A0345,25', '7\u202F000,1', '41,5'])).toEqual({
+      numberFormat: { decimal: ',', group: ' ' },
+      stored: [1234.5, 12345.25, 7000.1, 41.5],
+    });
+  });
+
+  it('import guesses the number format with a comma group for 1,234', () => {
+    expect(guessedNumbers(['1,234', '5,678'])).toEqual({
+      numberFormat: { decimal: '.', group: ',' },
+      stored: [1234, 5678],
+    });
+  });
+
+  it('import guesses the number format with a dot decimal for 1.234', () => {
+    expect(guessedNumbers(['1.234', '5.678'])).toEqual({
+      numberFormat: { decimal: '.', group: '' },
+      stored: [1.234, 5.678],
+    });
+  });
+});
+
+describe('RateService.import unrecognized values', () => {
+  it('import accepts a YYYY-MM-DD date whatever the date format', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['10.03.2026', 'USD', 'UAH', '41.5'],
+      ['11.03.2026', 'USD', 'UAH', '41.6'],
+      ['2026-03-12', 'USD', 'UAH', '41.7'],
+    ]);
+    expect(res).toMatchObject({ imported: 3, failed: 0, dateFormat: 'DD.MM.YYYY' });
+    expect(service.list().items.map((r) => r.date)).toEqual(['2026-03-12', '2026-03-11', '2026-03-10']);
+  });
+
+  it('import rejects a date outside the guessed format with "Cannot recognize the date format"', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['10.03.2026', 'USD', 'UAH', '41.5'],
+      ['11.03.2026', 'USD', 'UAH', '41.6'],
+      ['32.03.2026', 'USD', 'UAH', '41.7'],
+    ]);
+    expect(res).toMatchObject({ imported: 2, failed: 1, dateFormat: 'DD.MM.YYYY' });
+    expect(res.errors).toEqual([
+      [...HEADER, 'Error'],
+      ['32.03.2026', 'USD', 'UAH', '41.7', 'Invalid date: 32.03.2026. Cannot recognize the date format'],
+    ]);
+  });
+
+  it('import rejects every date with "Cannot recognize the date format" when no format covers more than half of them', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['10.03.2026', 'USD', 'UAH', '41.5'],
+      ['n/a', 'USD', 'UAH', '41.6'],
+      ['soon', 'USD', 'UAH', '41.7'],
+    ]);
+    expect(res).toMatchObject({ imported: 0, failed: 3, dateFormat: 'YYYY-MM-DD' });
+    expect(res.errors.slice(1).map((row) => row[4])).toEqual([
+      'Invalid date: 10.03.2026. Cannot recognize the date format',
+      'Invalid date: n/a. Cannot recognize the date format',
+      'Invalid date: soon. Cannot recognize the date format',
+    ]);
+  });
+
+  it('import rejects a number outside the format with "Cannot recognize the number format"', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['2026-03-10', 'USD', 'UAH', '41.5'],
+      ['2026-03-11', 'USD', 'UAH', '41.6'],
+      ['2026-03-12', 'USD', 'UAH', '1.2.3'],
+    ]);
+    expect(res).toMatchObject({ imported: 2, failed: 1, numberFormat: { decimal: '.', group: '' } });
+    expect(res.errors).toEqual([
+      [...HEADER, 'Error'],
+      ['2026-03-12', 'USD', 'UAH', '1.2.3', 'Invalid rate: 1.2.3. Cannot recognize the number format'],
+    ]);
+  });
+
+  it('import rejects a zero rate with the positive-number message', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['2026-03-10', 'USD', 'UAH', '1 234,5'],
+      ['2026-03-11', 'USD', 'UAH', '41,6'],
+      ['2026-03-12', 'USD', 'UAH', '0,0'],
+    ]);
+    expect(res).toMatchObject({ imported: 2, failed: 1, numberFormat: { decimal: ',', group: ' ' } });
+    expect(res.errors[1]).toEqual(['2026-03-12', 'USD', 'UAH', '0,0', 'Rate must be greater than 0']);
+  });
+});
+
+describe('RateService.import columns', () => {
+  it('import with columns guesses the date format from the column mapped to date', () => {
+    const service = newRateService();
+    const res = service.import(
+      [
+        ['Дата', 'from_currency', 'to_currency', 'Курс'],
+        ['10.03.2026', 'USD', 'UAH', '41,5'],
+        ['11.03.2026', 'USD', 'UAH', '41,6'],
+      ],
+      { columns: { Дата: 'date', Курс: 'rate' } },
+    );
+    expect(res).toMatchObject({
+      imported: 2,
+      failed: 0,
+      dateFormat: 'DD.MM.YYYY',
+      numberFormat: { decimal: ',', group: '' },
+    });
+  });
+});
+
+describe('RateService.seed formats', () => {
+  it('seed rejects a non-ISO date instead of guessing its format', () => {
+    const service = newRateService();
+    const res = service.seed([HEADER, ['10.03.2026', 'USD', 'UAH', '41.5'], ['11.03.2026', 'USD', 'UAH', '41.6']]);
+    expect(res).toMatchObject({ imported: 0, failed: 2, dateFormat: 'YYYY-MM-DD' });
+  });
+});
+
+/** Imports three valid rates plus one row whose rate is `rate`; returns the error reason of that row. */
+function negativeRateError(rate: string) {
+  const res = newRateService().import([
+    HEADER,
+    ['2026-03-10', 'USD', 'UAH', '41.5'],
+    ['2026-03-11', 'USD', 'UAH', '41.6'],
+    ['2026-03-12', 'USD', 'UAH', '41.7'],
+    ['2026-03-13', 'USD', 'UAH', rate],
+  ]);
+  expect(res).toMatchObject({ imported: 3, failed: 1 });
+  return res.errors[1][4];
+}
+
+describe('RateService.import negative numbers', () => {
+  it('import reads a hyphen-minus "-" as negative and rejects it as not positive', () => {
+    expect(negativeRateError('-41.8')).toBe('Rate must be greater than 0');
+  });
+
+  it('import reads a minus sign "\u2212" as negative and rejects it as not positive', () => {
+    expect(negativeRateError('\u221241.8')).toBe('Rate must be greater than 0');
+  });
+
+  it('import guesses the number format when some values are negative', () => {
+    expect(guessedNumbers(['-1 234,5', '\u221241,5', '12,5'])).toEqual({
+      numberFormat: { decimal: ',', group: ' ' },
+      stored: [12.5],
+    });
+  });
+
+  it('import rejects a number with an en dash "\u2013"', () => {
+    expect(negativeRateError('\u201341.8')).toBe('Invalid rate: \u201341.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with an em dash "\u2014"', () => {
+    expect(negativeRateError('\u201441.8')).toBe('Invalid rate: \u201441.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a hyphen "\u2010"', () => {
+    expect(negativeRateError('\u201041.8')).toBe('Invalid rate: \u201041.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a non-breaking hyphen "\u2011"', () => {
+    expect(negativeRateError('\u201141.8')).toBe('Invalid rate: \u201141.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a small hyphen-minus "\uFE63"', () => {
+    expect(negativeRateError('\uFE6341.8')).toBe('Invalid rate: \uFE6341.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a fullwidth hyphen-minus "\uFF0D"', () => {
+    expect(negativeRateError('\uFF0D41.8')).toBe('Invalid rate: \uFF0D41.8. Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a trailing minus', () => {
+    expect(negativeRateError('41.8-')).toBe('Invalid rate: 41.8-. Cannot recognize the number format');
+  });
+
+  it('import rejects a number in accounting parentheses', () => {
+    expect(negativeRateError('(41.8)')).toBe('Invalid rate: (41.8). Cannot recognize the number format');
+  });
+
+  it('import rejects a number with a minus after a space', () => {
+    expect(negativeRateError('- 41.8')).toBe('Invalid rate: - 41.8. Cannot recognize the number format');
+  });
+});
