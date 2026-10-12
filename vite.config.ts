@@ -10,12 +10,7 @@ export default defineConfig({
       main: {
         entry: 'electron/main.ts',
         vite: {
-          resolve: {
-            alias: {
-              '@db': path.join(import.meta.dirname, 'electron/db'),
-              '@services': path.join(import.meta.dirname, 'electron/services'),
-            },
-          },
+          resolve: { tsconfigPaths: true },
           build: {
             rolldownOptions: {
               external: ['better-sqlite3'],

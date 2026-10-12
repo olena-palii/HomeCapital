@@ -43,7 +43,9 @@ electron/
         client.ts         # RatesClient contract
         frankfurter.ts    # FrankfurterClient implements RatesClient
   config.ts               # values intended to become user settings
-  main.ts                 # wires DB, IPC handlers, BrowserWindow
+  logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
+  menu.ts                 # setAppMenu: native app menu with Help -> Open Logs Folder
+  main.ts                 # wires logging, crash handlers, DB, IPC handlers, BrowserWindow
   preload.ts              # contextBridge: on, off, send, invoke
 ```
 
@@ -53,7 +55,7 @@ electron/
 
 - Renderer never imports services or db directly — always through IPC `window.ipcRenderer`
 - `index.ts` files are barrels only — `export * from './...'` and nothing else. Export only what code outside the folder uses; tests import other modules directly (e.g. `@services/clients/http`).
-- Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`).
+- Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`, `@logger`). Aliases are defined only in `tsconfig.json` `paths`; Vite and Vitest read them via `resolve.tsconfigPaths`.
 
 ## Boundaries
 
@@ -63,7 +65,10 @@ electron/
 - `<Domain>Service` extends the generic `Service` and declares a `fields` map, `searchColumns`, and `defaultSort`. The base derives validation schemas from `fields`, deduplicates on insert/import, and translates semantic filters and sort into the repo's structural shape. Services never touch SQL directly.
 - Boolean columns use `integer({ mode: 'boolean' })` — no manual 0/1 conversion.
 - `origin` (`manual | fetched | imported | preloaded`) is set only by the system: `create` / `update` / `batchUpdate` → `manual`, `import` → `imported`, `seed` → `preloaded`, fetched data from third-party sources → `fetched`. It is never user input.
-- User-editable default data (categories, rates) ships as a first-launch seed (`db/seed/<domain>.csv`, loaded by `main.ts` only when `runMigrations` reports `created`, i.e. this launch created the DB file), never as a migration. Fixed catalogs every install needs (currencies) stay in migrations. A schema or import change that breaks a seed file must update it in the same change; `npm run test:seed` catches it.
+- User-editable default data (categories, rates) ships as a first-launch seed (`db/seed/<domain>.csv`, loaded by `main.ts` only when `runMigrations` reports `newDatabaseCreated`, i.e. this launch created the DB file), never as a migration. Fixed catalogs every install needs (currencies) stay in migrations. A schema or import change that breaks a seed file must update it in the same change; `npm run test:seed` catches it.
 - Every third-party HTTP call goes through `httpRequest`, which runs it in the app-wide queue of its server origin, and an injected client interface (`clients/`). Clients never create queues. Unit tests use a fake client and never hit the network; each real client has one tiny contract test in `tests/contract/` (`npm run test:contract`).
 - `config.ts` holds only values intended to become user settings. Internal constants (URLs, timeouts, retry waits) are named constants in the module that uses them.
 - `DrizzleRepository` batches large row sets in chunks of 500 so imports stay under SQLite's expression-depth (1000) and variable (32766) limits: `insert` and `upsert` each run inside one transaction; the key lookups in `deduplicate` and `upsert` run per chunk.
+- `@logger` depends on nothing in the app and never imports `electron`, so code that logs still runs in plain Node; `main.ts` passes the logs folder (`app.getPath('logs')`) to `initLog`. Before `initLog` logging does nothing, so unit tests stay silent.
+- Log a failure where it is already handled, with a direct `log.*` call; no decorators or wrappers in services. Pass the caught error to `log.error` only for unexpected errors (its stack is written); expected, classified failures log their message only.
+- User actions will be logged once, where IPC handlers are registered, never inside services (contract in `docs/design/design-2026-10-12-12-49-logging.md`).

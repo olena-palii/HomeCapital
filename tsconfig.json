@@ -2,11 +2,7 @@
   "compilerOptions": {
     "target": "ES2020",
     "useDefineForClassFields": true,
-    "lib": [
-      "ES2020",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "skipLibCheck": true,
     /* Bundler mode */
@@ -23,26 +19,14 @@
     "noFallthroughCasesInSwitch": true,
     /* Path aliases */
     "paths": {
-      "@db": [
-        "./electron/db/index"
-      ],
-      "@db/*": [
-        "./electron/db/*"
-      ],
-      "@services": [
-        "./electron/services/index"
-      ],
-      "@services/*": [
-        "./electron/services/*"
-      ]
+      "@db": ["./electron/db/index"],
+      "@db/*": ["./electron/db/*"],
+      "@services": ["./electron/services/index"],
+      "@services/*": ["./electron/services/*"],
+      "@logger": ["./electron/logger"]
     }
   },
-  "include": [
-    "src",
-    "electron",
-    "scripts",
-    "tests"
-  ],
+  "include": ["src", "electron", "scripts", "tests"],
   "references": [
     {
       "path": "./tsconfig.node.json"

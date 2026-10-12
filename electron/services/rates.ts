@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import type { currencies, rates, Repository, SortSpec } from '@db';
 import { RATES_HISTORY_START } from '../config';
+import { log } from '@logger';
 import type { FetchedRate, RatesClient } from './clients';
 import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues } from './core';
 import {
@@ -248,6 +249,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
         }
       }
     }
+    log.info(`Rates sync finished: ${inserted} rows inserted, ${failed.length} pairs failed`);
     return { ok: true, data: { inserted, failed } };
   }
 

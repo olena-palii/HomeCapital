@@ -4,6 +4,7 @@ import Papa from 'papaparse';
 import { CategoryService, RateService } from '@services';
 import type { ImportResult } from '@services';
 import { FrankfurterClient } from '@services/clients';
+import { log } from '@logger';
 import { openDb } from '../connection';
 import { DrizzleRepository } from '../drizzle';
 import { categories, currencies, rates } from '../schema';
@@ -33,9 +34,15 @@ export function loadSeeds(services: SeedServices, seedDir: string): Partial<Reco
     try {
       const csv = fs.readFileSync(path.join(seedDir, file), 'utf8');
       const { data } = Papa.parse<string[]>(csv.trim());
-      results[service] = services[service].seed(data);
-    } catch {
+      const result = services[service].seed(data);
+      results[service] = result;
+      log.info(
+        `Seed ${file} loaded: ${result.imported} imported, ${result.duplicates} duplicates, ${result.failed} failed`,
+      );
+      if (result.failed > 0) log.warn(`Seed ${file}: ${result.failed} rows rejected by validation`);
+    } catch (err) {
       // A broken seed file must not block app startup or the other seeds.
+      log.error(`Seed ${file} failed`, err);
     }
   }
   return results;
@@ -43,7 +50,7 @@ export function loadSeeds(services: SeedServices, seedDir: string): Partial<Reco
 
 /**
  * Loads first-launch default data into a database file that was just created by `runMigrations`.
- * Call it only when `runMigrations` reports `created`, so existing data is never touched.
+ * Call it only when `runMigrations` reports `newDatabaseCreated`, so existing data is never touched.
  * @param dbPath - SQLite file path.
  * @param seedDir - folder holding the seed CSV files.
  * @returns import counts per seeded service; a failed seed has no entry.

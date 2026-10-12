@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { log } from '@logger';
 
 import { ClientError } from './errors';
 
@@ -129,23 +130,32 @@ export class RequestQueue {
   }
 
   /**
-   * Sets a cooldown for the key or the whole service based on the error kind.
+   * Sets a cooldown for the key or the whole service based on the error kind, and logs the failure with it.
    * @param key - the failed request's key.
    * @param err - the classified failure.
    */
   private setCooldown(key: string, err: ClientError): void {
-    if (err.kind === 'offline') return;
+    const failedMessage = `Request failed (${err.kind}): ${err.message}`;
+    const until = (cooldown: Cooldown) => dayjs(cooldown.until).format('HH:mm:ss');
+    if (err.kind === 'offline') {
+      log.warn(failedMessage);
+      return;
+    }
     if (err.kind === 'throttled') {
       this.cooldownThrottle = new Cooldown(this.now() + (err.throttleWaitMs ?? THROTTLE_WAIT_MS), err);
+      log.warn(`${failedMessage}. Cooldown for this server until ${until(this.cooldownThrottle)}`);
       return;
     }
     if (err.kind === 'client') {
       const cooldown = this.cooldownsPerUrl.get(key) ?? new Cooldown();
       this.cooldownsPerUrl.set(key, cooldown);
       cooldown.next(err, this.now());
+      log.warn(`${failedMessage}. Cooldown for this URL until ${until(cooldown)}`);
       return;
     }
-    (this.cooldownWholeService ??= new Cooldown()).next(err, this.now());
+    const cooldown = (this.cooldownWholeService ??= new Cooldown());
+    cooldown.next(err, this.now());
+    log.warn(`${failedMessage}. Cooldown for this server until ${until(cooldown)}`);
   }
 
   /**

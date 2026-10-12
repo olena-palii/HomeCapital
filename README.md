@@ -26,6 +26,7 @@ npm run test:e2e     # end-to-end tests (Playwright)
 - [Rates](docs/rates.md) — daily exchange rates, stored locally and fetched when missing.
 - [Data storage](docs/data-storage.md) — local-only storage, automatic migrations.
 - [Online requests](docs/online-requests.md) — how online requests fail, retry, and pause.
+- [Logging](docs/logger.md) — a log file per launch, opened from Help → Open Logs Folder.
 
 ## AI
 
