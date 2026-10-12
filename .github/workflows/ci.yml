@@ -42,6 +42,16 @@ jobs:
             exit 1
           fi
           echo "Version $base -> $head"
+      # Release title and notes come from this section
+      - name: Changelog added
+        if: ${{ !cancelled() }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! grep -qE "^## \[${version//./\\.}\] - .+ - .+" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$version] - <date> - <name>' section"
+            exit 1
+          fi
+          echo "Changelog has $version"
       - name: Circular dependencies
         run: npm run check:circular
         if: ${{ !cancelled() }}

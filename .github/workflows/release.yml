@@ -18,12 +18,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # CI requires a version bump in every PR, so the tag is always new; an existing tag fails the release
-      - name: Tag version
+      # CI requires a version bump in every PR, so the tag is always new; an existing tag fails the release.
+      # The draft is created here so the build jobs upload into it; title and notes come from the changelog.
+      - name: Tag version and create release
         run: |
-          tag="v$(node -p "require('./package.json').version")"
-          git tag "$tag"
-          git push origin "$tag"
+          version=$(node -p "require('./package.json').version")
+          name=$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/.* - //')
+          awk -v h="## [$version]" 'index($0, h) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          git tag "v$version"
+          git push origin "v$version"
+          gh release create "v$version" --draft --verify-tag --title "$version - $name" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   release:
     name: Release (${{ matrix.os }})

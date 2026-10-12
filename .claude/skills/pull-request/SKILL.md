@@ -54,7 +54,7 @@ Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Tag
 
-Do not tag manually. Every merge to `main` is a release: `.github/workflows/release.yml` tags `vX.Y.Z` and publishes a draft GitHub release. Point the user to the Release run in Actions.
+Do not tag manually. Every merge to `main` is a release: `.github/workflows/release.yml` tags `vX.Y.Z` and publishes a draft GitHub release titled `X.Y.Z - <name>` with the changelog section as notes. Point the user to the Release run in Actions.
 
 ## Checklist
 
