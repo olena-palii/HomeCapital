@@ -1,0 +1,1 @@
+DROP INDEX `currencies_name_unique`;

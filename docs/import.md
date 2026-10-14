@@ -4,7 +4,7 @@
 
 Let the user import table files exported from other apps as they are,
 without fixing dates, numbers, or column names by hand first. Applies to
-every import (categories, rates).
+every import (categories, rates, expenses).
 
 ## Workflow
 
@@ -43,16 +43,25 @@ every import (categories, rates).
       numbers as `1234.5`.
 - [ ] When several date formats read the same number of values, the app
       prefers the one under which the dates go in order (oldest to newest
-      or the reverse), then dates from 2020 on spanning at most 5 years,
-      then the more common format. For example, `01/09/2020`,
+      or the reverse). Among those equally in order, it prefers the one
+      that meets more of these, each counting the same: no date later than
+      today, dates from 2020 on, dates spanning at most 5 years. Only then
+      does the more common format win. For example, `01/09/2020`,
       `02/02/2020`, `06/03/2020` are read as month first, since only then
-      are they in order.
+      are they in order; on `2026-10-13`, `03/11/2026`, `10/12/2026` are
+      read as month first, since day first would put both in the future.
 - [ ] When several number formats read the same number of values, the
       earlier one in the list above wins: `1,234` alone reads as 1234, and
       `1.234` alone as 1.234.
 - [ ] In a large file, the format is recognised from the first 500 and the
       last 500 distinct values of the column.
 - [ ] A `YYYY-MM-DD` date is accepted whatever the date format of the file.
+- [ ] A blank or missing required cell fails its row with `<Field> is required`.
+- [ ] Text values that must match something (a type, a category name, a
+      name already stored) match regardless of case, surrounding spaces,
+      and singular or plural: `Expense`, `expenses` and `EXPENSES` are
+      the same. Text in other languages matches regardless of case and
+      surrounding spaces.
 - [ ] A row whose date or number does not fit the format fails with a
       reason naming the field and the value, for example
       `Invalid date: 32.01.2026. Cannot recognize the date format`. The

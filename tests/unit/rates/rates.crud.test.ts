@@ -174,14 +174,18 @@ describe('RateService.batchDelete', () => {
   it('batchDelete removes the rates with the given ids and reports how many were deleted', () => {
     const service = seeded();
     const ids = service.list({ from_currency: ['EUR'] }).items.map((r) => r.id);
-    expect(unwrap(service.batchDelete(ids))).toEqual({ deleted: 2 });
+    expect(unwrap(service.batchDelete(ids))).toEqual({ deleted: 2, failed: 0, errors: [] });
     expect(keys(service)).toEqual(['2026-03-10 USD-UAH']);
   });
 
   it('batchDelete removes every rate matching a filter except the excluded ids', () => {
     const service = seeded();
     const keep = service.list({ date_from: '2026-03-09', date_to: '2026-03-09' }).items[0].id;
-    expect(unwrap(service.batchDelete({ from_currency: ['EUR'], excludeIds: [keep] }))).toEqual({ deleted: 1 });
+    expect(unwrap(service.batchDelete({ from_currency: ['EUR'], excludeIds: [keep] }))).toEqual({
+      deleted: 1,
+      failed: 0,
+      errors: [],
+    });
     expect(keys(service)).toEqual(['2026-03-10 USD-UAH', '2026-03-09 EUR-USD']);
   });
 });

@@ -161,8 +161,10 @@ yesterday, and fetch whatever is missing in one go.
 - [ ] A date later than today is rejected with a clear error.
 - [ ] Any stored rate can be deleted, whatever its source; a deleted
       fetched rate comes back on the next fetch that needs it.
-- [ ] Changing many rates in one call is not supported and returns a clear
-      error.
+- [ ] Changing many rates in one call is not supported and returns
+      `Batch update is not supported`.
+- [ ] Adding, changing, or deleting a rate updates the converted expense
+      amounts that use it.
 
 ---
 
@@ -202,6 +204,10 @@ yesterday, and fetch whatever is missing in one go.
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] The call returns the number of rates deleted, the number that failed,
+      and each failed rate with the reason.
+- [ ] Converted expense amounts that used a deleted rate are updated (see
+      [Expenses](expenses.md#shared-concept-converted-amount)).
 
 ---
 
@@ -218,6 +224,8 @@ columns.
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] An empty column list, a repeated column, or an unknown column is
+      rejected with a clear error before anything is exported.
 - [ ] An export with the columns `date`, `from_currency`, `to_currency`,
       and `rate` can be imported back as is.
 

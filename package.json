@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,6 +29,7 @@
     "dayjs": "^1.11.23",
     "drizzle-orm": "^0.45.3",
     "papaparse": "^5.7.0",
+    "pluralize": "^8.0.0",
     "react": "~19.3",
     "react-dom": "~19.3",
     "tokenomics": "^2.3.1",
@@ -40,6 +41,7 @@
     "@playwright/test": "^1.63.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/papaparse": "^5.5.2",
+    "@types/pluralize": "^0.0.33",
     "@types/react": "~19.3",
     "@types/react-dom": "~19.3",
     "@typescript-eslint/eslint-plugin": "~8.71.0",

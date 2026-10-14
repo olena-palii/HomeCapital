@@ -32,7 +32,7 @@ export type OneOfSpec<T> = { column: keyof T; values: readonly unknown[] };
 
 /**
  * Which rows to match. All given conditions must hold (AND); omitted ones don't constrain.
- * `filter`: columns equal to the given values.
+ * `filter`: columns equal to the given values; `null` matches empty values.
  * `ranges`: column values inside each inclusive range.
  * `oneOf`: column values among each set of allowed values.
  * `excludeIds`: rows whose id is not in the list.
@@ -95,18 +95,27 @@ export type ListResult<T> = {
 export type InsertResult<TRow, TInsert> = { inserted: TRow[]; duplicates: TInsert[] };
 export type UpdateResult<TRow> = { updated: TRow[]; duplicated: boolean };
 export type UpsertResult<TRow, TInsert> = { inserted: TRow[]; updated: TRow[]; duplicates: TInsert[] };
-export type DeduplicateResult<R> = { fresh: R[]; duplicates: R[]; conflicts: R[] };
+export type DeleteResult<TRow> = { deleted: TRow[]; blocked: { row: TRow; referencedBy: string }[] };
 
-export interface Repository<TRow, TInsert, TColumn extends keyof TRow = keyof TRow> {
+/** Reads of a table or a view. */
+export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
+  /** Table or view name. */
+  readonly name: string;
   readonly columns: readonly TColumn[];
 
-  insert(rows: TInsert[]): InsertResult<TRow, TInsert>;
-  upsert(rows: TInsert[]): UpsertResult<TRow, TInsert>;
   find(filter: Partial<TRow>): TRow[];
   list(options: ListOptions<TRow>): ListResult<TRow>;
-  update(selection: Selection<TRow>, patch: Partial<TInsert>): UpdateResult<TRow>;
-  delete(selection: Selection<TRow>): number;
   export(options: ExportOptions<TRow>): TRow[];
-  deduplicate<R extends Record<string, unknown>>(rows: R[]): DeduplicateResult<R>;
-  resolveDefaults(row: Record<string, unknown>): Record<string, unknown>;
+}
+
+/** Reads and writes of a table. */
+export interface Repository<TRow, TInsert, TColumn extends keyof TRow = keyof TRow> extends ReadRepository<
+  TRow,
+  TColumn
+> {
+  insert(rows: TInsert[]): InsertResult<TRow, TInsert>;
+  upsert(rows: TInsert[]): UpsertResult<TRow, TInsert>;
+  replace(rows: TInsert[]): TRow[];
+  update(selection: Selection<TRow>, patch: Partial<TInsert>): UpdateResult<TRow>;
+  delete(selection: Selection<TRow>): DeleteResult<TRow>;
 }

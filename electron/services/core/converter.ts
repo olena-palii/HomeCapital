@@ -1,0 +1,174 @@
+import type { Repository } from '@db';
+
+/** Source rows refreshed per step, so id lists stay within SQLite's limits. */
+const CHUNK_SIZE = 500;
+
+/** A row of a `<source>_converted` table. */
+export type ConvertedRow = {
+  id: number;
+  source_id: number;
+  date: string;
+  original_amount: number;
+  original_currency: string;
+  currency: string;
+  amount: number | null;
+  exact: boolean | null;
+};
+
+export type ConvertedInsert = Omit<ConvertedRow, 'id' | 'amount' | 'exact'> &
+  Partial<Pick<ConvertedRow, 'id' | 'amount' | 'exact'>>;
+
+/** Source columns the converter reads. */
+export type ConvertibleRow = { id: number; date: string; original_amount: number; original_currency: string };
+
+/** A rate that was added, changed, or deleted. */
+export type RateChange = { date: string; from: string; to: string };
+
+/** Rate of one conversion: `exact` is false when the nearest-date rate was used. */
+export type StoredRate = { rate: number; exact: boolean };
+
+/** Rates for a run of conversions; built for one run, since it may hold rates in memory. */
+export interface RateLookup {
+  rate(from: string, to: string, date: string): StoredRate | null;
+}
+
+/** Stored rates, read without going online. */
+export interface StoredRates {
+  /**
+   * @param bulk - true for a run of many conversions: rates are then read per currency pair, once.
+   * @returns a lookup of stored rates.
+   */
+  storedRates(bulk: boolean): RateLookup;
+}
+
+/** Conversions in one run above which rates are read per currency pair instead of per conversion. */
+const BULK_SIZE = 50;
+
+/**
+ * Keeps one `<source>_converted` table up to date: one row per source row and default currency.
+ * Reads stored rates only, so every call is synchronous.
+ */
+export class Converter {
+  constructor(
+    private readonly converted: Repository<ConvertedRow, ConvertedInsert>,
+    private readonly source: Repository<ConvertibleRow, unknown>,
+    private readonly rates: StoredRates,
+    private readonly defaults: () => string[],
+  ) {}
+
+  /**
+   * Rewrites the converted rows of the given source rows for every default currency.
+   * @param rows - source rows, as just written.
+   * @returns the rates the written rows lacked: those converted by the nearest-date rate or not at all.
+   */
+  refresh(rows: ConvertibleRow[]): RateChange[] {
+    const currencies = this.defaults();
+    const rates = this.rates.storedRates(rows.length * currencies.length > BULK_SIZE);
+    const lacking: RateChange[] = [];
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const part = rows.slice(i, i + CHUNK_SIZE);
+      const converted = part.flatMap((row) => currencies.map((currency) => this.convert(rates, row, currency)));
+      // Every converted row of these source rows goes, so rows in currencies that are no longer default go too. Then
+      // the rows are written anew: `replace` rather than `insert`, since nothing is left to conflict and `insert`
+      // would look up its unique key first.
+      this.converted.delete({ oneOf: [{ column: 'source_id', values: part.map((row) => row.id) }] });
+      this.converted.replace(converted);
+      for (const c of converted) {
+        if (c.exact !== true) lacking.push({ date: c.date, from: c.original_currency, to: c.currency });
+      }
+    }
+    return lacking;
+  }
+
+  /**
+   * Adds rows in a currency that has just become default, for the source rows that have none in it yet.
+   * Rows kept from an earlier time the currency was default stay as they are; rate changes kept them current.
+   * @param code - the new default currency.
+   */
+  onDefaultAdded(code: string): void {
+    const covered = new Set(this.converted.find({ currency: code }).map((r) => r.source_id));
+    const missing = this.source.find({}).filter((r) => !covered.has(r.id));
+    const rates = this.rates.storedRates(missing.length > BULK_SIZE);
+    this.converted.replace(missing.map((row) => this.convert(rates, row, code)));
+  }
+
+  /**
+   * Recomputes converted rows a rate change may affect: rows of the changed pair, in either direction, on a changed
+   * date, plus rows of that pair that used the nearest-date rate or had none.
+   * @param changes - rates that were added, changed, or deleted.
+   */
+  onRatesChanged(changes: RateChange[]): void {
+    const datesByPair = new Map<string, Set<string>>();
+    for (const { date, from, to } of changes) {
+      for (const [a, b] of [
+        [from, to],
+        [to, from],
+      ]) {
+        const key = `${a}:${b}`;
+        datesByPair.set(key, (datesByPair.get(key) ?? new Set()).add(date));
+      }
+    }
+    for (const [key, dates] of datesByPair) {
+      const [from, to] = key.split(':');
+      this.rewrite(this.affectedRows(from, to, [...dates]));
+    }
+  }
+
+  /**
+   * Converted rows of one pair that a rate change on the given dates may affect: rows on those dates, and rows that
+   * used the nearest-date rate or had none.
+   * @param from - original currency.
+   * @param to - converted currency.
+   * @param dates - dates whose rate changed.
+   * @returns the rows, each once.
+   */
+  private affectedRows(from: string, to: string, dates: string[]): ConvertedRow[] {
+    const pair = { original_currency: from, currency: to };
+    const rows = [...this.converted.find({ ...pair, exact: false }), ...this.converted.find({ ...pair, exact: null })];
+    for (let i = 0; i < dates.length; i += CHUNK_SIZE) {
+      rows.push(
+        ...this.converted.export({
+          selection: {
+            filter: { ...pair, exact: true },
+            oneOf: [{ column: 'date', values: dates.slice(i, i + CHUNK_SIZE) }],
+          },
+          sort: [],
+        }),
+      );
+    }
+    return rows;
+  }
+
+  /**
+   * Recomputes the amount of each converted row from its stored copy of the source values, and writes back the
+   * rows whose amount or exactness changed.
+   * @param rows - converted rows to recompute.
+   */
+  private rewrite(rows: ConvertedRow[]): void {
+    const rates = this.rates.storedRates(rows.length > BULK_SIZE);
+    const changed = rows
+      .map((row) => ({ before: row, after: this.convert(rates, { ...row, id: row.source_id }, row.currency) }))
+      .filter(({ before, after }) => before.amount !== after.amount || before.exact !== after.exact);
+    this.converted.replace(changed.map((c) => c.after));
+  }
+
+  /**
+   * Converts one source row into one currency.
+   * @param rates - stored rates of this run.
+   * @param row - source row.
+   * @param currency - target currency code.
+   * @returns the converted row; `amount` is null when no rate is stored.
+   */
+  private convert(rates: RateLookup, row: ConvertibleRow, currency: string): ConvertedInsert {
+    const found = rates.rate(row.original_currency, currency, row.date);
+    return {
+      source_id: row.id,
+      date: row.date,
+      original_amount: row.original_amount,
+      original_currency: row.original_currency,
+      currency,
+      amount: found ? row.original_amount * found.rate : null,
+      exact: found ? found.exact : null,
+    };
+  }
+}

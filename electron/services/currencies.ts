@@ -13,11 +13,32 @@ export type CurrencyField = keyof CurrencyDto;
 
 export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, typeof fields> {
   protected fields = fields;
+  /** Called with the code of a currency that has just become default. */
+  private readonly defaultAddedListeners: ((code: string) => void)[] = [];
   protected searchColumns: CurrencyField[] = ['code', 'name', 'symbol'];
   protected defaultSort: SortSpec<CurrencyDto>[] = [
     { column: 'priority', order: 'asc', nulls: 'last' },
     { column: 'code', order: 'asc' },
   ];
+
+  /**
+   * Codes of the default currencies, in the user's priority order.
+   * @returns default currency codes.
+   */
+  defaultCodes(): string[] {
+    return this.repository
+      .find({ default: true })
+      .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
+      .map((c) => c.code);
+  }
+
+  /**
+   * Registers a listener called when a currency becomes default.
+   * @param listener - receives the currency code.
+   */
+  onDefaultAdded(listener: (code: string) => void): void {
+    this.defaultAddedListeners.push(listener);
+  }
 
   /**
    * Promotes a currency to default, assigning `priority = max(priority) + 1` (or 1 if no defaults yet).
@@ -30,6 +51,7 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
     const priorities = this.allPriorities();
     const next = priorities.length === 0 ? 1 : Math.max(...priorities) + 1;
     this.repository.update([id], { default: true, priority: next });
+    for (const listener of this.defaultAddedListeners) listener(existing.code);
     return { ok: true };
   }
 

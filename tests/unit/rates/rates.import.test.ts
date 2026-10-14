@@ -104,7 +104,9 @@ describe('RateService.export', () => {
   it('export returns the chosen columns for the selection', () => {
     const service = newRateService();
     service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-11', 'EUR', 'UAH', '45']]);
-    expect(service.export({ from_currency: ['USD'] }, ['date', 'from_currency', 'to_currency', 'rate'])).toEqual([
+    expect(
+      unwrap(service.export({ from_currency: ['USD'] }, ['date', 'from_currency', 'to_currency', 'rate'])),
+    ).toEqual([
       ['date', 'from_currency', 'to_currency', 'rate'],
       ['2026-03-10', 'USD', 'UAH', '41.5'],
     ]);
@@ -113,11 +115,11 @@ describe('RateService.export', () => {
   it('export with date, from_currency, to_currency, and rate imports back as is', () => {
     const source = newRateService();
     source.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-11', 'EUR', 'CZK', '24.123456']]);
-    const table = source.export({}, ['date', 'from_currency', 'to_currency', 'rate']);
+    const table = unwrap(source.export({}, ['date', 'from_currency', 'to_currency', 'rate']));
 
     const target = newRateService();
     expect(target.import(table)).toMatchObject({ imported: 2, failed: 0 });
-    expect(target.export({}, ['date', 'from_currency', 'to_currency', 'rate'])).toEqual(table);
+    expect(unwrap(target.export({}, ['date', 'from_currency', 'to_currency', 'rate']))).toEqual(table);
     expect(source.import(table)).toMatchObject({ imported: 0, updated: 0, duplicates: 2, failed: 0 });
   });
 
@@ -125,7 +127,7 @@ describe('RateService.export', () => {
     const service = newRateService();
     service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-11', 'EUR', 'UAH', '45']]);
     const eur = service.list({ from_currency: ['EUR'] }).items.map((r) => r.id);
-    expect(service.export(eur, ['date', 'from_currency'])).toEqual([
+    expect(unwrap(service.export(eur, ['date', 'from_currency']))).toEqual([
       ['date', 'from_currency'],
       ['2026-03-11', 'EUR'],
     ]);
@@ -140,7 +142,7 @@ describe('RateService.export', () => {
       ['2026-03-11', 'EUR', 'UAH', '45'],
     ]);
     const skip = service.list({ date_from: '2026-03-11', from_currency: ['USD'] }).items[0].id;
-    expect(service.export({ to_currency: ['UAH'], excludeIds: [skip] }, ['date', 'from_currency'])).toEqual([
+    expect(unwrap(service.export({ to_currency: ['UAH'], excludeIds: [skip] }, ['date', 'from_currency']))).toEqual([
       ['date', 'from_currency'],
       ['2026-03-11', 'EUR'],
       ['2026-03-10', 'USD'],

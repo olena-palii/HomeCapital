@@ -1,11 +1,24 @@
 import type { Repository } from '@db';
 import type { FilterOptions, ListResult, OneOfSpec, Origin, RangeSpec, Selection, SortSpec } from '@db';
 import { z } from 'zod';
+import pluralize from 'pluralize';
 import { log } from '@logger';
 import { DateField, PositiveNumberField } from './fields';
-import type { CreateInputOf, Field, FilterDtoOf } from './fields';
-import { errorDuplicate, errorNotFound } from './errors';
-import { DEFAULT_FORMATS, guessDateFormat, guessNumberFormat } from './formats';
+import { ForeignFields } from './foreign-fields';
+import type { CreateInputOf, Field, FilterDtoOf, LabelsOf } from './fields';
+import {
+  errorBatchFieldNotSupported,
+  errorBatchUpdateNotSupported,
+  errorDuplicate,
+  errorDuplicateExportColumn,
+  errorExportColumnsRequired,
+  errorNotFound,
+  errorReferenced,
+  errorRequired,
+  errorUnknownExportColumn,
+} from './errors';
+import type { Issue, Result } from './errors';
+import { DEFAULT_FORMATS, guessDateFormat, guessNumberFormat, localDate } from './formats';
 import type { Formats, NumberFormat } from './formats';
 
 export type SortOrder = 'asc' | 'desc';
@@ -34,6 +47,8 @@ export interface ImportResult {
   dateFormat: string;
   /** Number format the file was read with. */
   numberFormat: NumberFormat;
+  /** Rows import added to the services `ForeignIdField`s point at, by column (e.g. `{ category: 2 }`). */
+  created: Record<string, number>;
 }
 
 export interface ImportOptions<TFields extends Record<string, Field> = Record<string, Field>> {
@@ -45,20 +60,37 @@ export interface ImportOptions<TFields extends Record<string, Field> = Record<st
   numberFormat?: NumberFormat;
 }
 
-export type Issue = { field?: string; message: string };
-export type Result<T> = { ok: true; data: T } | { ok: false; issues: Issue[] };
 export type Status = { ok: true } | { ok: false; issues: Issue[] };
 export type DeleteResult = { deleted: number };
+/** Outcome of writing validated import rows. */
+export type WriteCounts<TRow> = { imported: number; updated: number; duplicates: number; rows: TRow[] };
+export type ServiceDescription = {
+  batchFields: string[];
+  importFields: { required: string[]; optional: string[] };
+  exportColumns: string[];
+};
+export type BatchDeleteResult<TRow> = { deleted: number; failed: number; errors: { row: TRow; message: string }[] };
 export type UpdateResult = { updated: number };
 
 /**
- * Marks a validated patch as a manual edit. An empty patch (no defined values) is returned unchanged so it stays a no-op.
- * @param patch - validated patch values.
- * @returns the patch with `origin = 'manual'`, or the original patch when it changes nothing.
+ * Marks a validated patch as a manual edit. An empty patch is returned unchanged so it stays a no-op.
+ * @param patch - fields the patch changes.
+ * @returns the patch with `origin = 'manual'`, or the empty patch.
  */
 function manualPatch(patch: Record<string, unknown>): Record<string, unknown> {
-  const changes = Object.values(patch).some((v) => v !== undefined);
-  return changes ? { ...patch, origin: 'manual' } : patch;
+  return Object.keys(patch).length > 0 ? { ...patch, origin: 'manual' } : patch;
+}
+
+/** Failure of a write that would duplicate a stored row. */
+const DUPLICATE: Result<never> = { ok: false, issues: [{ message: errorDuplicate }] };
+
+/**
+ * Messages of a failed row, as one cell of the import error table.
+ * @param issues - issues of the row.
+ * @returns the messages joined with `; `.
+ */
+function joinMessages(issues: { message: string }[]): string {
+  return issues.map((i) => i.message).join('; ');
 }
 
 export function zodIssues(err: z.ZodError): Issue[] {
@@ -82,7 +114,14 @@ export abstract class ReadService<
   protected abstract searchColumns: TColumn[];
   protected abstract defaultSort: SortSpec<TRow>[];
 
+  private _foreignFields?: ForeignFields<TFields>;
+
   constructor(protected readonly repository: Repository<TRow, TInsert, TColumn>) {}
+
+  /** What the service does with its `ForeignIdField`s; built on first use, since subclasses set `fields` late. */
+  protected get foreignFields(): ForeignFields<TFields> {
+    return (this._foreignFields ??= new ForeignFields(this.fields));
+  }
 
   /**
    * Fetches a row by id.
@@ -99,15 +138,37 @@ export abstract class ReadService<
    * @param options - filter DTO, sort, and pagination.
    * @returns paginated result with totals.
    */
-  list(options: ListOptions<FilterDtoOf<TFields>, TRow> = {}): ListResult<TRow> {
+  list(options: ListOptions<FilterDtoOf<TFields>, TRow> = {}): ListResult<TRow & LabelsOf<TFields>> {
     const page = Math.max(1, options.page ?? 1);
     const size = Math.max(1, options.size ?? 20);
-    return this.repository.list({
+    const result = this.repository.list({
       ...this.toRepoFilter(options),
       sort: this.toRepoSort(options.sortBy, options.sortOrder),
       page,
       size,
     });
+    return { ...result, items: this.foreignFields.addLabels(result.items) };
+  }
+
+  /**
+   * Value of a field of every row, as text, by id (e.g. category names).
+   * @param key - field key.
+   * @returns the values; empty text for a row with no value.
+   */
+  labelsBy(key: string): Map<number, string> {
+    const rows = this.repository.find({}) as (TRow & Record<string, unknown>)[];
+    return new Map(rows.map((row) => [row.id, plainCell(row[key])]));
+  }
+
+  /**
+   * Compares two values of a field the way this service does (e.g. names regardless of case and number).
+   * @param key - field key.
+   * @param value - a value of that field.
+   * @returns the comparison key; the value itself for a key that is not a field.
+   */
+  matchKey(key: string, value: unknown): unknown {
+    const field = this.fields[key];
+    return field ? field.matchKey(value) : value;
   }
 
   /**
@@ -148,23 +209,10 @@ export abstract class ReadService<
    * @param sortOrder - direction for the primary column; defaults to `asc`.
    * @returns ordered sort spec list.
    */
-  protected toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
+  protected toRepoSort(sortBy?: keyof TRow, sortOrder?: SortOrder): SortSpec<TRow>[] {
     if (!sortBy) return this.defaultSort;
     const primary: SortSpec<TRow> = { column: sortBy, order: sortOrder ?? 'asc' };
     return [primary, ...this.defaultSort.filter((s) => s.column !== sortBy)];
-  }
-
-  /**
-   * Formats a single cell using the matching field's `exportFormat`, or stringifies if no field is registered for the key.
-   * @param row - source row.
-   * @param key - column key.
-   * @returns the formatted cell value (empty string for null/undefined when no field matches).
-   */
-  protected formatField(row: TRow, key: TColumn): string {
-    const val = row[key];
-    const field = this.fields[key as string];
-    if (field) return field.exportFormat(val);
-    return val !== undefined && val !== null ? String(val) : '';
   }
 }
 
@@ -178,7 +226,7 @@ export abstract class CrudService<
   TColumn extends keyof TRow = keyof TRow,
 > extends ReadService<TRow, TInsert, TFields, TColumn> {
   protected get createSchema(): z.ZodObject<z.ZodRawShape> {
-    const shape: Record<string, z.ZodTypeAny> = {};
+    const shape: Record<string, z.ZodType> = {};
     for (const [key, field] of Object.entries(this.fields)) {
       shape[key] = field.schema;
     }
@@ -195,13 +243,77 @@ export abstract class CrudService<
    * @returns `Result` with the inserted row, or validation/duplicate issues.
    */
   create(input: CreateInputOf<TFields>): Result<TRow> {
+    return this.insertOne(input, 'manual');
+  }
+
+  /**
+   * Like `create`, but marks the row as imported: for rows another service's import adds on the user's behalf.
+   * @param input - row values matching the schema derived from `fields`.
+   * @returns `Result` with the inserted row, or validation/duplicate issues.
+   */
+  createImported(input: CreateInputOf<TFields>): Result<TRow> {
+    return this.insertOne(input, 'imported');
+  }
+
+  /**
+   * Validates input and inserts a single row with the given origin.
+   * @param input - row values matching the schema derived from `fields`.
+   * @param origin - origin stamped on the row.
+   * @returns `Result` with the inserted row, or validation/duplicate issues.
+   */
+  private insertOne(input: CreateInputOf<TFields>, origin: Origin): Result<TRow> {
     const parsed = this.createSchema.safeParse(input);
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
-    const issues = this.rowIssues(parsed.data);
+    const issues = [...this.foreignFields.issues(parsed.data), ...this.rowIssues(parsed.data)];
     if (issues.length > 0) return { ok: false, issues };
-    const { inserted, duplicates } = this.repository.insert([parsed.data as TInsert]);
-    if (duplicates.length > 0) return { ok: false, issues: [{ message: errorDuplicate }] };
+    const row = { ...this.completeRow(parsed.data), origin };
+    if (this.splitTakenUnique([row]).taken > 0) return DUPLICATE;
+    const { inserted, duplicates } = this.repository.insert([row as TInsert]);
+    if (duplicates.length > 0) return DUPLICATE;
+    this.afterWrite(inserted);
     return { ok: true, data: inserted[0] };
+  }
+
+  /**
+   * Fills values a new valid row left out, before it is written. Default: the row as is.
+   * @param row - parsed and checked row values.
+   * @returns the row to write.
+   */
+  protected completeRow(row: Record<string, unknown>): Record<string, unknown> {
+    return row;
+  }
+
+  /**
+   * Runs after rows were written by `create`, `update`, `batchUpdate`, or `import`. Default: nothing.
+   * @param rows - the written rows; never empty.
+   */
+  protected afterWrite(rows: TRow[]): void {
+    void rows;
+  }
+
+  /**
+   * Drops rows whose `.unique()` field value matches, by `matchKey`, a stored row or an earlier row of the batch.
+   * Used by import for the whole file, and by `create` / `update` for one row.
+   * @param rows - validated rows, in order.
+   * @param id - id of the row being updated, which is not compared with itself.
+   * @returns rows to write, and how many were dropped as duplicates.
+   */
+  protected splitTakenUnique(
+    rows: Record<string, unknown>[],
+    id?: number,
+  ): { fresh: Record<string, unknown>[]; taken: number } {
+    const unique = Object.entries(this.fields).filter(([, field]) => field.isUnique);
+    if (unique.length === 0 || rows.length === 0) return { fresh: rows, taken: 0 };
+    const stored = this.repository.find({}).filter((r) => r.id !== id) as Record<string, unknown>[];
+    const seen = unique.map(([key, field]) => new Set(stored.map((r) => field.matchKey(r[key]))));
+    const fresh: Record<string, unknown>[] = [];
+    for (const row of rows) {
+      const keys = unique.map(([key, field]) => (row[key] === undefined ? undefined : field.matchKey(row[key])));
+      if (keys.some((k, i) => k !== undefined && seen[i].has(k))) continue;
+      keys.forEach((k, i) => k !== undefined && seen[i].add(k));
+      fresh.push(row);
+    }
+    return { fresh, taken: rows.length - fresh.length };
   }
 
   /**
@@ -223,15 +335,17 @@ export abstract class CrudService<
    * @returns `Result` with the updated row, or validation/duplicate/not-found issues.
    */
   update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow> {
-    const existing = this.repository.find({ id } as Partial<TRow>)[0] ?? null;
+    const existing = this.get(id);
     if (!existing) return { ok: false, issues: [{ message: errorNotFound(id) }] };
-    const parsed = this.updateSchema.safeParse(patch);
-    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
-    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
-    const issues = this.rowIssues({ ...existing, ...changes });
+    const parsed = this.parsePatch(patch);
+    if (!parsed.ok) return parsed;
+    const changes = parsed.data;
+    const issues = [...this.foreignFields.issues(changes), ...this.rowIssues({ ...existing, ...changes })];
     if (issues.length > 0) return { ok: false, issues };
-    const { updated, duplicated } = this.repository.update([id], manualPatch(parsed.data) as Partial<TInsert>);
-    if (duplicated) return { ok: false, issues: [{ message: errorDuplicate }] };
+    if (this.splitTakenUnique([changes], id).taken > 0) return DUPLICATE;
+    const { updated, duplicated } = this.repository.update([id], manualPatch(changes) as Partial<TInsert>);
+    if (duplicated) return DUPLICATE;
+    if (updated.length > 0) this.afterWrite(updated);
     return { ok: true, data: updated[0] ?? existing };
   }
 
@@ -245,34 +359,107 @@ export abstract class CrudService<
     selection: TableSelection<FilterDtoOf<TFields>, TRow>,
     patch: Partial<CreateInputOf<TFields>>,
   ): Result<UpdateResult> {
-    const parsed = this.updateSchema.safeParse(patch);
-    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
+    const batchIssues = this.batchIssues(patch);
+    if (batchIssues.length > 0) return { ok: false, issues: batchIssues };
+    const parsed = this.parsePatch(patch);
+    if (!parsed.ok) return parsed;
+    const referenceIssues = this.foreignFields.issues(parsed.data);
+    if (referenceIssues.length > 0) return { ok: false, issues: referenceIssues };
     const { updated, duplicated } = this.repository.update(
       this.toRepoSelection(selection),
       manualPatch(parsed.data) as Partial<TInsert>,
     );
-    if (duplicated) return { ok: false, issues: [{ message: errorDuplicate }] };
+    if (duplicated) return DUPLICATE;
+    if (updated.length > 0) this.afterWrite(updated);
     return { ok: true, data: { updated: updated.length } };
   }
 
   /**
+   * Validates a patch. A key present with `''` or `null` clears a nullable field and is required by any other field;
+   * an absent or `undefined` key leaves the field unchanged.
+   * @param patch - partial row values.
+   * @returns the fields the patch changes, with `null` for cleared fields, or validation issues.
+   */
+  private parsePatch(patch: Record<string, unknown>): Result<Record<string, unknown>> {
+    const cleared: Record<string, null> = {};
+    const issues: Issue[] = [];
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch)) {
+      const field = this.fields[key];
+      if (!field || (value !== '' && value !== null)) rest[key] = value;
+      else if (field.isNullable) cleared[key] = null;
+      else issues.push({ field: key, message: errorRequired(key) });
+    }
+    const parsed = this.updateSchema.safeParse(rest);
+    if (!parsed.success) issues.push(...zodIssues(parsed.error));
+    if (issues.length > 0 || !parsed.success) return { ok: false, issues };
+    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    return { ok: true, data: { ...changes, ...cleared } };
+  }
+
+  /**
+   * Fields `batchUpdate` may change. Default: every field except unique ones, since one value on many rows would
+   * repeat it; empty means batch update is not supported.
+   * @returns field keys.
+   */
+  protected get batchFields(): string[] {
+    return Object.keys(this.fields).filter((key) => !this.fields[key].isUnique);
+  }
+
+  /**
+   * Checks that a batch patch changes only `batchFields`.
+   * @param patch - partial row values.
+   * @returns the not-supported issue when `batchFields` is empty, otherwise one issue per other field in the patch.
+   */
+  private batchIssues(patch: Record<string, unknown>): Issue[] {
+    const allowed = this.batchFields;
+    if (allowed.length === 0) return [{ message: errorBatchUpdateNotSupported }];
+    return Object.keys(patch)
+      .filter((key) => patch[key] !== undefined && !allowed.includes(key))
+      .map((field) => ({ field, message: errorBatchFieldNotSupported(field) }));
+  }
+
+  /**
    * Deletes the row with the given id. Idempotent: a missing id is reported as success with `deleted: 0`.
+   * A row that another table still references is kept and reported as an issue.
    * @param id - row id.
    * @returns `Result` with `deleted` set to `1` if a row was deleted, `0` if no row matched.
    */
   delete(id: number): Result<DeleteResult> {
-    const deleted = this.repository.delete([id]);
-    return { ok: true, data: { deleted } };
+    const { deleted, blocked } = this.repository.delete([id]);
+    if (blocked.length > 0)
+      return { ok: false, issues: [{ message: this.referencedMessage(blocked[0].referencedBy) }] };
+    if (deleted.length > 0) this.afterDelete(deleted);
+    return { ok: true, data: { deleted: deleted.length } };
   }
 
   /**
-   * Deletes all selected rows.
+   * Deletes all selected rows that no other table references; the others are kept and reported.
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
-   * @returns `Result` with `deleted` set to the number of rows removed.
+   * @returns `Result` with the number of rows deleted and failed, and each failed row with the reason.
    */
-  batchDelete(selection: TableSelection<FilterDtoOf<TFields>, TRow>): Result<DeleteResult> {
-    const deleted = this.repository.delete(this.toRepoSelection(selection));
-    return { ok: true, data: { deleted } };
+  batchDelete(selection: TableSelection<FilterDtoOf<TFields>, TRow>): Result<BatchDeleteResult<TRow>> {
+    const { deleted, blocked } = this.repository.delete(this.toRepoSelection(selection));
+    if (deleted.length > 0) this.afterDelete(deleted);
+    const errors = blocked.map(({ row, referencedBy }) => ({ row, message: this.referencedMessage(referencedBy) }));
+    return { ok: true, data: { deleted: deleted.length, failed: errors.length, errors } };
+  }
+
+  /**
+   * Runs after rows were deleted by `delete` or `batchDelete`. Default: nothing.
+   * @param rows - the deleted rows; never empty.
+   */
+  protected afterDelete(rows: TRow[]): void {
+    void rows;
+  }
+
+  /**
+   * Reason a row cannot be deleted while rows of another table point at it.
+   * @param referencedBy - name of the referencing table.
+   * @returns the message.
+   */
+  private referencedMessage(referencedBy: string): string {
+    return errorReferenced(this.repository.name, referencedBy);
   }
 
   /**
@@ -298,12 +485,48 @@ export abstract class ImportService<
 > extends CrudService<TRow, TInsert, TFields, TColumn> {
   protected onDuplicate: DuplicatePolicy = 'skip';
 
+  /**
+   * @param repository - storage of the service's rows.
+   * @param now - clock that sets today's date: future dates are rejected and help guess the date format.
+   */
+  constructor(
+    repository: Repository<TRow, TInsert, TColumn>,
+    protected readonly now: () => Date = () => new Date(),
+  ) {
+    super(repository);
+  }
+
   protected importSchema(formats: Formats): z.ZodObject<z.ZodRawShape> {
-    const shape: Record<string, z.ZodTypeAny> = {};
+    const shape: Record<string, z.ZodType> = {};
     for (const [key, field] of Object.entries(this.fields)) {
       shape[key] = field.schemaImport(formats);
     }
     return z.object(shape);
+  }
+
+  /**
+   * Today's local calendar date, from the service's clock.
+   * @returns `YYYY-MM-DD`.
+   */
+  protected today(): string {
+    return localDate(this.now());
+  }
+
+  /**
+   * What callers may send: the fields `batchUpdate` changes, the required and optional import fields,
+   * and the columns `export` accepts.
+   * @returns the description; constant for the service.
+   */
+  describe(): ServiceDescription {
+    const entries = Object.entries(this.fields);
+    return {
+      batchFields: this.batchFields,
+      importFields: {
+        required: entries.filter(([, f]) => !f.isOptional).map(([key, f]) => f.importName(key)),
+        optional: entries.filter(([, f]) => f.isOptional).map(([key, f]) => f.importName(key)),
+      },
+      exportColumns: this.exportColumns(),
+    };
   }
 
   /**
@@ -349,44 +572,57 @@ export abstract class ImportService<
     opts: ImportOptions<TFields> & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
     const [header = [], ...rawRows] = data;
-    const keys = header.map((h) => opts.columns?.[h] ?? h);
-    const records = rawRows.map((rawRow) => {
-      const record: Record<string, string> = {};
-      for (let i = 0; i < keys.length; i++) {
-        record[keys[i]] = (rawRow[i] ?? '').trim();
-      }
-      return record;
-    });
+    const keys = header.map((h) => opts.columns?.[h] ?? this.fieldKeyOf(h));
+    const records = rawRows.map((rawRow) => toRecord(keys, rawRow));
     const formats = this.resolveFormats(records, opts);
-    if (rawRows.length === 0) return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [], ...formats };
+    if (rawRows.length === 0)
+      return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [], ...formats, created: {} };
     const schema = this.importSchema(formats);
 
-    const errors: { rawRow: string[]; error: string }[] = [];
-    const validDtos: Record<string, unknown>[] = [];
-
-    for (const [index, rawRow] of rawRows.entries()) {
-      const result = schema.safeParse(records[index]);
-      const rowIssues = result.success ? this.rowIssues(result.data) : [];
-      if (rowIssues.length > 0) {
-        errors.push({ rawRow, error: rowIssues.map((i) => i.message).join('; ') });
-      } else if (result.success) {
-        validDtos.push({ ...result.data, origin: opts.origin });
-      } else {
-        errors.push({ rawRow, error: result.error.issues.map((i) => i.message).join('; ') });
-      }
+    const errors: { index: number; error: string }[] = [];
+    const parsed: { index: number; data: Record<string, unknown> }[] = [];
+    for (const [index, record] of records.entries()) {
+      const result = schema.safeParse(record);
+      const issues = result.success ? this.rowIssues(result.data) : result.error.issues;
+      if (result.success && issues.length === 0) parsed.push({ index, data: result.data });
+      else errors.push({ index, error: joinMessages(issues) });
     }
 
-    const counts = this.write(validDtos as TInsert[], opts.onDuplicate);
+    const { results, created } = this.foreignFields.resolveLabels(parsed.map(({ data }) => data));
+    const validDtos: Record<string, unknown>[] = [];
+    for (const [i, resolved] of results.entries()) {
+      if (resolved.ok) validDtos.push({ ...this.completeRow(resolved.data), origin: opts.origin });
+      else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
+    }
+    errors.sort((a, b) => a.index - b.index);
 
-    const errorCsv: string[][] =
-      errors.length === 0 ? [] : [[...header, 'Error'], ...errors.map(({ rawRow, error }) => [...rawRow, error])];
+    const { fresh, taken } = this.splitTakenUnique(validDtos);
+    const { rows, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
+    const counts = { ...written, duplicates: written.duplicates + taken };
+    if (rows.length > 0) this.afterWrite(rows);
+
+    for (const [column, labels] of Object.entries(created)) {
+      log.info(`Import created ${pluralize(column, labels.length, true)}: ${labels.join(', ')}`);
+    }
 
     return {
       ...counts,
       failed: errors.length,
-      errors: errorCsv,
+      errors: errorTable(header, rawRows, errors),
       ...formats,
+      created: Object.fromEntries(Object.entries(created).map(([column, labels]) => [column, labels.length])),
     };
+  }
+
+  /**
+   * Field key a file column belongs to: the field whose import name is the column's header (e.g. `category` for
+   * `category_id`), otherwise the header itself.
+   * @param header - file column header.
+   * @returns the field key.
+   */
+  private fieldKeyOf(header: string): string {
+    const match = Object.entries(this.fields).find(([key, field]) => field.importName(key) === header);
+    return match ? match[0] : header;
   }
 
   /**
@@ -397,7 +633,7 @@ export abstract class ImportService<
    */
   private resolveFormats(records: Record<string, string>[], passed: Partial<Formats>): Formats {
     return {
-      dateFormat: passed.dateFormat ?? guessDateFormat(this.firstColumn(records, DateField)),
+      dateFormat: passed.dateFormat ?? guessDateFormat(this.firstColumn(records, DateField), this.today()),
       numberFormat: passed.numberFormat ?? guessNumberFormat(this.firstColumn(records, PositiveNumberField)),
     };
   }
@@ -421,18 +657,44 @@ export abstract class ImportService<
    * Writes validated rows: `skip` inserts only new keys, `overwrite` also replaces changed existing rows.
    * @param rows - validated rows ready for the repository.
    * @param onDuplicate - what to do with keys that already exist.
-   * @returns imported / updated / duplicate counts.
+   * @returns imported / updated / duplicate counts, and the rows inserted or updated.
    */
-  private write(
-    rows: TInsert[],
-    onDuplicate: DuplicatePolicy,
-  ): { imported: number; updated: number; duplicates: number } {
+  protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow> {
     if (onDuplicate === 'skip') {
       const { inserted, duplicates } = this.repository.insert(rows);
-      return { imported: inserted.length, updated: 0, duplicates: duplicates.length };
+      return { imported: inserted.length, updated: 0, duplicates: duplicates.length, rows: inserted };
     }
     const { inserted, updated, duplicates } = this.repository.upsert(rows);
-    return { imported: inserted.length, updated: updated.length, duplicates: duplicates.length };
+    return {
+      imported: inserted.length,
+      updated: updated.length,
+      duplicates: duplicates.length,
+      rows: [...inserted, ...updated],
+    };
+  }
+
+  /**
+   * Checks the columns asked for by `export`.
+   * @param columns - ordered column keys.
+   * @returns one issue per problem; empty when the columns are valid.
+   */
+  private exportColumnIssues(columns: TColumn[]): Issue[] {
+    if (columns.length === 0) return [{ message: errorExportColumnsRequired }];
+    const allowed = this.exportColumns();
+    const unknown = columns.filter((c) => !allowed.includes(String(c)));
+    const repeated = columns.filter((c, i) => columns.indexOf(c) !== i);
+    return [
+      ...[...new Set(unknown)].map((c) => ({ message: errorUnknownExportColumn(String(c)) })),
+      ...[...new Set(repeated)].map((c) => ({ message: errorDuplicateExportColumn(String(c)) })),
+    ];
+  }
+
+  /**
+   * Column keys `export` accepts. Default: every column of the table.
+   * @returns allowed column keys.
+   */
+  protected exportColumns(): string[] {
+    return this.repository.columns.map((c) => this.fields[c as string]?.importName(c as string) ?? String(c));
   }
 
   /**
@@ -440,15 +702,74 @@ export abstract class ImportService<
    * Each cell is rendered via the matching field's `exportFormat`, falling back to a stringified value.
    * @param selection - explicit id list, or filter DTO with optional `excludeIds` and sort.
    * @param columns - ordered column keys.
-   * @returns header row plus one row per selected entity.
+   * @returns header row plus one row per selected entity, or issues when the columns are invalid.
    */
-  export(selection: TableSelection<FilterDtoOf<TFields>, TRow>, columns: TColumn[]): string[][] {
+  export(selection: TableSelection<FilterDtoOf<TFields>, TRow>, columns: TColumn[]): Result<string[][]> {
+    const issues = this.exportColumnIssues(columns);
+    if (issues.length > 0) return { ok: false, issues };
+    const rows = this.foreignFields.addLabels(this.exportRows(selection)) as Record<string, unknown>[];
+    const header = columns.map(String);
+    const formatters = header.map((column) => this.formatField(column));
+    return { ok: true, data: [header, ...rows.map((row) => formatters.map((format) => format(row)))] };
+  }
+
+  /**
+   * Rows `export` writes, in the selection's sort order.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds` and sort.
+   * @returns every selected row.
+   */
+  protected exportRows(selection: TableSelection<FilterDtoOf<TFields>, TRow>): object[] {
     const opts = Array.isArray(selection) ? undefined : selection;
-    const rows = this.repository.export({
+    return this.repository.export({
       selection: this.toRepoSelection(selection),
       sort: this.toRepoSort(opts?.sortBy, opts?.sortOrder),
     });
-    const header: string[] = columns.map((c) => String(c));
-    return [header, ...rows.map((row) => columns.map((key) => this.formatField(row, key)))];
   }
+
+  /**
+   * Formats one export column of a row: through the field of that name, otherwise as a plain string (a label such as
+   * `category`, a converted amount).
+   * @param column - export column name.
+   * @returns formatter of that column's cell.
+   */
+  private formatField(column: string): (row: Record<string, unknown>) => string {
+    const field = this.fields[column];
+    if (!field) return (row) => plainCell(row[column]);
+    return (row) => field.exportFormat(row[column]);
+  }
+}
+
+/**
+ * Converts a row from an array to an object by field key.
+ * @example
+ * toRecord(['date', 'amount', 'category'], ['2026-10-01', ' 12.50 ', 'Groceries']);
+ * // => { date: '2026-10-01', amount: '12.50', category: 'Groceries' }
+ * @param keys - field key of each file column.
+ * @param rawRow - file row.
+ * @returns the trimmed cells by field key; empty for a missing cell.
+ */
+function toRecord(keys: string[], rawRow: string[]): Record<string, string> {
+  return Object.fromEntries(keys.map((key, i) => [key, (rawRow[i] ?? '').trim()]));
+}
+
+/**
+ * CSV-shaped table of the rows import could not write.
+ * @param header - file header.
+ * @param rawRows - file data rows.
+ * @param errors - index and reason of each failed row, in file order.
+ * @returns the header with an `Error` column, then each failed row with its reason; empty when nothing failed.
+ */
+function errorTable(header: string[], rawRows: string[][], errors: { index: number; error: string }[]): string[][] {
+  if (errors.length === 0) return [];
+  return [[...header, 'Error'], ...errors.map(({ index, error }) => [...rawRows[index], error])];
+}
+
+/**
+ * Cell of an export column that belongs to no field (e.g. a converted amount).
+ * @param value - stored value.
+ * @returns the value as text; empty for no value.
+ */
+function plainCell(value: unknown): string {
+  if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') return String(value);
+  return '';
 }

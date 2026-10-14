@@ -16,11 +16,17 @@ to use in the UI.
 
 ## Global rules
 
-- [ ] Category names must be unique; adding a new category with an existing
-      name, or renaming a category to a name already used by another
-      category, fails with a clear error.
+- [ ] Category names must be unique regardless of case, surrounding spaces,
+      and singular or plural (`Gift`, `gifts` and `GIFTS` are the same
+      name); adding a new category with an existing name, or renaming a
+      category to a name already used by another category, fails with a
+      clear error.
+- [ ] A category that has expenses cannot be deleted; the reason is
+      `Categories with related expenses cannot be deleted. Please delete or
+  reassign the expenses first.`
 - [ ] Saving a category without changing its name is allowed and does not
-      trigger the uniqueness error.
+      trigger the uniqueness error; neither does renaming it to another form
+      of its own name (`Gifts` to `Gift`).
 - [ ] Colour values, when provided, must match `#RRGGBB` (e.g. `#2563eb`);
       invalid colours are rejected with a clear error.
 - [ ] A category defaults to type=expenses, mandatory=false, regular=false,
@@ -58,6 +64,8 @@ selection is expressed is the same everywhere.
 - [ ] Update accepts a partial set of fields; the user can change just one
       field (e.g. colour) without resending the others. Fields not included
       in the update keep their current values.
+- [ ] Sending an empty value for a field that must have a value (e.g.
+      colour) fails with `<Field> is required` and changes nothing.
 
 ---
 
@@ -114,7 +122,7 @@ filter, search, and pagination.
 **Rules.**
 
 - [ ] The user can update mandatory, regular, type, and colour on many
-      categories at once.
+      categories at once. Names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of categories actually updated, and
       leaves the others untouched.
@@ -127,7 +135,8 @@ filter, search, and pagination.
 
 **Workflow.**
 
-1. User selects several categories and deletes them all in one batch.
+1. User selects several categories and deletes them all in one batch;
+   categories that have expenses are kept and reported.
 2. _Alternative:_ user filters the list and deletes every matching category,
    optionally deselecting a few rows to leave untouched.
 
@@ -135,8 +144,11 @@ filter, search, and pagination.
 
 - [ ] The user can delete many categories at once.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
-- [ ] The call returns the number of categories actually deleted, and
-      leaves the others untouched.
+- [ ] Categories that have expenses are kept; the others are deleted.
+- [ ] The call returns the number of categories deleted, the number that
+      failed, and each failed category with the reason, so the app can say
+      e.g. "Cannot delete categories: Gifts, Clothing" followed by each
+      distinct reason.
 
 ---
 
@@ -169,8 +181,8 @@ other table format.
       through as-is.
 - [ ] When no categories match the selection, export returns the header row
       only, with no data rows and no error.
-- [ ] An empty column list, duplicate columns, or unknown column keys are
-      rejected with a clear error.
+- [ ] An empty column list, a repeated column, or an unknown column is
+      rejected with a clear error before anything is exported.
 
 ---
 
@@ -202,17 +214,17 @@ rest.
       assigned them to a field (see [Import formats](import.md)).
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
       (case-insensitive); blank cells fall back to the default.
-- [ ] The `type` column accepts singular and plural forms
-      (`expense`/`expenses`, `tax`/`taxes`, `fee`/`fees`,
-      case-insensitive); blank cells fall back to the default.
+- [ ] The `type` column matches regardless of case, surrounding spaces,
+      and singular or plural (`expense`, `Taxes`, `FEE`); blank cells
+      fall back to the default.
 - [ ] Blank colour cells fall back to the default.
 - [ ] A row with fewer cells than the header is treated as if the missing
       trailing cells were blank; defaults apply where applicable rather than
       failing the row.
-- [ ] A row whose `Name` matches an existing category is counted as a
-      duplicate and not inserted; the existing category is left unchanged.
-      When a file repeats a name, only one of those rows is imported; the
-      others count as duplicates.
+- [ ] A row whose `Name` matches an existing category (see the uniqueness
+      rule above) is counted as a duplicate and not inserted; the existing
+      category is left unchanged. When a file repeats a name, only one of
+      those rows is imported; the others count as duplicates.
 - [ ] A row that fails validation (missing name, name too long, invalid
       boolean/type/colour) is not inserted; the import continues with the
       next row.

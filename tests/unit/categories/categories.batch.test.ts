@@ -77,28 +77,13 @@ describe('CategoryService.batchUpdate', () => {
     }
   });
 
-  it('returns a duplicate issue when patching a unique field would collide within the selection', () => {
-    const res = service.batchUpdate(ids, { name: 'Same' });
+  it('rejects a name patch, since names are unique, and changes nothing', () => {
+    const res = service.batchUpdate([ids[0]], { name: 'Renamed', color: '#abcdef' });
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
+    if (!res.ok)
+      expect(res.issues).toEqual([{ field: 'name', message: 'Batch update is not supported for name field' }]);
     expect(service.get(ids[0])?.name).toBe('A');
-    expect(service.get(ids[1])?.name).toBe('B');
-    expect(service.get(ids[2])?.name).toBe('C');
-  });
-
-  it('returns a duplicate issue when patching a unique field would collide with a row outside the selection', () => {
-    const outside = unwrap(service.create({ name: 'Outside' }));
-    const res = service.batchUpdate(ids, { name: 'Outside' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
-    expect(service.get(outside.id)?.name).toBe('Outside');
-    expect(service.get(ids[0])?.name).toBe('A');
-  });
-
-  it('allows patching a unique field on a single row to a free value', () => {
-    const { updated } = unwrap(service.batchUpdate([ids[0]], { name: 'Renamed' }));
-    expect(updated).toBe(1);
-    expect(service.get(ids[0])?.name).toBe('Renamed');
+    expect(service.get(ids[0])?.color).toBe('#808080');
   });
 });
 
@@ -158,19 +143,6 @@ describe('CategoryService.batchUpdate — filter mode', () => {
     if (!res.ok) {
       expect(res.issues.some((i) => i.field === 'color' && /Invalid color/.test(i.message))).toBe(true);
     }
-  });
-
-  it('returns a duplicate issue when a filter-mode patch would collide within the matched set', () => {
-    const res = service.batchUpdate({ type: ['expenses'] }, { name: 'Same' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
-    expect(service.get(service.list({ type: ['expenses'] }).items[0].id)?.name).toBe('Alpha');
-  });
-
-  it('returns a duplicate issue when a filter-mode patch would collide with a row outside the matched set', () => {
-    const res = service.batchUpdate({ type: ['expenses'] }, { name: 'Charlie' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
   });
 });
 

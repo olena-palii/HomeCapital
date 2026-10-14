@@ -1,13 +1,13 @@
-import { describe, it, expect } from 'vitest'
-import { CategoryService } from '@services'
-import { memoryDb, DrizzleRepository, categories } from '@db'
-import { unwrap } from '../helpers'
+import { describe, it, expect } from 'vitest';
+import { CategoryService } from '@services';
+import { memoryDb, DrizzleRepository, categories } from '@db';
+import { unwrap } from '../helpers';
 
 describe('CategoryService.update', () => {
   it('updates only the provided fields', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food' }))
-    const updated = unwrap(service.update(c.id, { color: '#aabbcc', mandatory: true }))
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food' }));
+    const updated = unwrap(service.update(c.id, { color: '#aabbcc', mandatory: true }));
     expect(updated).toMatchObject({
       id: c.id,
       name: 'Food',
@@ -15,111 +15,164 @@ describe('CategoryService.update', () => {
       color: '#aabbcc',
       mandatory: true,
       regular: false,
-    })
-  })
+    });
+  });
 
   it('renames a category', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food' }))
-    const updated = unwrap(service.update(c.id, { name: 'Groceries' }))
-    expect(updated.name).toBe('Groceries')
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food' }));
+    const updated = unwrap(service.update(c.id, { name: 'Groceries' }));
+    expect(updated.name).toBe('Groceries');
+  });
 
   it('returns a not-found issue when id does not exist', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const res = service.update(999, { name: 'X' })
-    expect(res).toEqual({ ok: false, issues: [{ message: 'Not found id=999' }] })
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const res = service.update(999, { name: 'X' });
+    expect(res).toEqual({ ok: false, issues: [{ message: 'Not found id=999' }] });
+  });
 
   it('leaves the row unchanged when patch is empty (returns current row)', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food' }))
-    expect(unwrap(service.update(c.id, {}))).toEqual(c)
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food' }));
+    expect(unwrap(service.update(c.id, {}))).toEqual(c);
+  });
 
   it('succeeds when all fields are sent unchanged', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }))
-    const updated = unwrap(service.update(c.id, { name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }))
-    expect(service.get(c.id)).toEqual(updated)
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(
+      service.create({ name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }),
+    );
+    const updated = unwrap(
+      service.update(c.id, { name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }),
+    );
+    expect(service.get(c.id)).toEqual(updated);
+  });
 
   it('ignores undefined fields in update (does not overwrite with null)', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food', color: '#aabbcc', mandatory: true }))
-    const updated = unwrap(service.update(c.id, { name: 'Groceries', color: undefined, mandatory: undefined }))
-    expect(updated).toMatchObject({ name: 'Groceries', color: '#aabbcc', mandatory: true })
-  })
-})
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food', color: '#aabbcc', mandatory: true }));
+    const updated = unwrap(service.update(c.id, { name: 'Groceries', color: undefined, mandatory: undefined }));
+    expect(updated).toMatchObject({ name: 'Groceries', color: '#aabbcc', mandatory: true });
+  });
+});
 
 describe('CategoryService.create', () => {
   it('inserts a category with defaults', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food' }))
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food' }));
     expect(c).toMatchObject({
       name: 'Food',
       mandatory: false,
       regular: false,
       type: 'expenses',
       color: '#2563eb',
-    })
-    expect(c.id).toBeGreaterThan(0)
-    expect(typeof c.created_at).toBe('number')
-  })
+    });
+    expect(c.id).toBeGreaterThan(0);
+    expect(typeof c.created_at).toBe('number');
+  });
 
   it('inserts a category with all fields set', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({
-      name: 'Rent',
-      mandatory: true,
-      regular: true,
-      type: 'expenses',
-      color: '#2563eb',
-    }))
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(
+      service.create({
+        name: 'Rent',
+        mandatory: true,
+        regular: true,
+        type: 'expenses',
+        color: '#2563eb',
+      }),
+    );
     expect(c).toMatchObject({
       name: 'Rent',
       mandatory: true,
       regular: true,
       type: 'expenses',
       color: '#2563eb',
-    })
-  })
+    });
+  });
 
   it('returns a duplicate issue on duplicate name', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    unwrap(service.create({ name: 'Food' }))
-    const res = service.create({ name: 'Food' })
-    expect(res.ok).toBe(false)
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i)
-  })
-})
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    unwrap(service.create({ name: 'Food' }));
+    const res = service.create({ name: 'Food' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
+  });
+});
 
 describe('CategoryService.get', () => {
   it('returns the category with given id', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const created = unwrap(service.create({ name: 'Food' }))
-    const fetched = service.get(created.id)
-    expect(fetched).toEqual(created)
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const created = unwrap(service.create({ name: 'Food' }));
+    const fetched = service.get(created.id);
+    expect(fetched).toEqual(created);
+  });
 
   it('returns null when id does not exist', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    expect(service.get(999)).toBeNull()
-  })
-})
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    expect(service.get(999)).toBeNull();
+  });
+});
 
 describe('CategoryService.delete', () => {
   it('deletes an existing category', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const c = unwrap(service.create({ name: 'Food' }))
-    const { deleted } = unwrap(service.delete(c.id))
-    expect(deleted).toBe(1)
-    expect(service.get(c.id)).toBeNull()
-  })
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food' }));
+    const { deleted } = unwrap(service.delete(c.id));
+    expect(deleted).toBe(1);
+    expect(service.get(c.id)).toBeNull();
+  });
 
   it('reports deleted:0 when id does not exist (idempotent)', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories))
-    const { deleted } = unwrap(service.delete(999))
-    expect(deleted).toBe(0)
-  })
-})
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const { deleted } = unwrap(service.delete(999));
+    expect(deleted).toBe(0);
+  });
+});
+
+describe('CategoryService.update clearing', () => {
+  it('update with color \'\' fails with "Color is required" and keeps the colour', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food', color: '#ff0000' }));
+    expect(service.update(c.id, { color: '' })).toEqual({
+      ok: false,
+      issues: [{ field: 'color', message: 'Color is required' }],
+    });
+    expect(service.get(c.id)?.color).toBe('#ff0000');
+  });
+});
+
+describe('CategoryService name matching', () => {
+  const newService = () => new CategoryService(new DrizzleRepository(memoryDb(), categories));
+
+  it('create rejects "gift" when "Gifts" exists', () => {
+    const service = newService();
+    unwrap(service.create({ name: 'Gifts' }));
+    expect(service.create({ name: 'gift' })).toEqual({ ok: false, issues: [{ message: 'Duplicate entry' }] });
+    expect(service.list({}).total).toBe(1);
+  });
+
+  it('update renames "Gifts" to "Gift" on the same row', () => {
+    const service = newService();
+    const c = unwrap(service.create({ name: 'Gifts' }));
+    expect(unwrap(service.update(c.id, { name: 'Gift' })).name).toBe('Gift');
+  });
+
+  it("update rejects renaming to the plural of another category's name", () => {
+    const service = newService();
+    unwrap(service.create({ name: 'Gift' }));
+    const other = unwrap(service.create({ name: 'Food' }));
+    expect(service.update(other.id, { name: 'GIFTS' })).toEqual({
+      ok: false,
+      issues: [{ message: 'Duplicate entry' }],
+    });
+    expect(service.get(other.id)?.name).toBe('Food');
+  });
+
+  it('create matches Cyrillic names exactly and case-insensitively', () => {
+    const service = newService();
+    unwrap(service.create({ name: 'Кава' }));
+    expect(service.create({ name: 'кава' })).toEqual({ ok: false, issues: [{ message: 'Duplicate entry' }] });
+    expect(unwrap(service.create({ name: 'Чай' })).name).toBe('Чай');
+  });
+});

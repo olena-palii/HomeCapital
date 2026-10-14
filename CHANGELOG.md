@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-10-13 - Expenses
+
+### Added
+
+- Expenses with CRUD, list, batch operations, import, and export.
+- Expense amounts kept converted into every default currency, updated as rates change.
+- Expense import creates missing categories and skips expenses already stored.
+
+### Changed
+
+- Names and types match regardless of case, surrounding spaces, and singular or plural.
+- Categories with expenses cannot be deleted; batch delete reports the rows it kept.
+- Batch update cannot rename categories, since names are unique.
+- Export rejects empty, repeated, or unknown columns.
+- Date format recognition prefers formats without future dates.
+
 ## [0.6.0] - 2026-10-12 - Import formats
 
 ### Added

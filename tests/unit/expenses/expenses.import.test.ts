@@ -1,0 +1,256 @@
+import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
+import { newExpenseServices, categoryId } from './helpers';
+
+const HEADER = ['date', 'original_amount', 'original_currency', 'category'];
+
+describe('ExpenseService.import', () => {
+  it('inserts rows with origin imported and converts them', () => {
+    const services = newExpenseServices();
+    unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'EUR', to_currency: 'UAH', rate: 45 }));
+    categoryId(services, 'Food');
+    const result = services.expenses.import([HEADER, ['2026-03-10', '80', 'EUR', 'Food']]);
+    expect(result).toMatchObject({ imported: 1, duplicates: 0, failed: 0 });
+    const [row] = services.expenses.list({ currency: 'UAH' }).items;
+    expect(row).toMatchObject({ original_amount: 80, amount: 3600, origin: 'imported' });
+  });
+
+  it('matches category names by matchKey', () => {
+    const services = newExpenseServices();
+    const coffee = categoryId(services, 'Coffee');
+    services.expenses.import([HEADER, ['2026-03-10', '3', 'EUR', 'coffee'], ['2026-03-11', '4', 'EUR', ' Coffees ']]);
+    expect(services.expenses.list({}).items.map((e) => e.category_id)).toEqual([coffee, coffee]);
+    expect(services.categories.list({}).total).toBe(1);
+  });
+
+  it('creates a missing category with defaults and origin imported, once per name', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEADER, ['2026-03-10', '3', 'EUR', 'Gym'], ['2026-03-11', '4', 'EUR', 'gyms']]);
+    const created = services.categories.list({}).items;
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      name: 'Gym',
+      type: 'expenses',
+      mandatory: false,
+      regular: false,
+      color: '#2563eb',
+      origin: 'imported',
+    });
+    expect(services.expenses.list({}).items.map((e) => e.category_id)).toEqual([created[0].id, created[0].id]);
+  });
+
+  it('does not create a category for a row that fails validation', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([HEADER, ['2026-03-10', 'abc', 'EUR', 'Gym']]);
+    expect(result.failed).toBe(1);
+    expect(services.categories.list({}).total).toBe(0);
+  });
+
+  it('fails a row whose missing category cannot be created, with the category service reason', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([HEADER, ['2026-03-10', '3', 'EUR', 'x'.repeat(101)]]);
+    expect(result).toMatchObject({ imported: 0, failed: 1, created: {} });
+    expect(result.errors[1]).toContainEqual(expect.stringMatching(/100/));
+    expect(services.categories.list({}).total).toBe(0);
+  });
+
+  it('lists failed rows in file order, whether the category or the cells failed', () => {
+    const services = newExpenseServices();
+    const longName = 'x'.repeat(101);
+    const result = services.expenses.import([
+      HEADER,
+      ['2026-03-10', '3', 'EUR', longName],
+      ['2026-03-11', 'abc', 'EUR', 'Food'],
+    ]);
+    expect(result.errors.slice(1).map((row) => row[3])).toEqual([longName, 'Food']);
+  });
+
+  it('reports created categories', () => {
+    const services = newExpenseServices();
+    categoryId(services, 'Food');
+    const result = services.expenses.import([
+      HEADER,
+      ['2026-03-10', '3', 'EUR', 'Food'],
+      ['2026-03-10', '4', 'EUR', 'Gym'],
+      ['2026-03-10', '5', 'EUR', 'Taxi'],
+      ['2026-03-10', '6', 'EUR', 'gym'],
+    ]);
+    expect(result).toMatchObject({ imported: 4, created: { category: 2 } });
+  });
+
+  it('takes mandatory and regular from the category when the cells are blank or the columns are missing', () => {
+    const services = newExpenseServices();
+    unwrap(services.categories.create({ name: 'Rent', mandatory: true, regular: true }));
+    services.expenses.import([
+      [...HEADER, 'mandatory'],
+      ['2026-03-10', '500', 'EUR', 'Rent', ''],
+    ]);
+    services.expenses.import([HEADER, ['2026-03-11', '500', 'EUR', 'Rent']]);
+    expect(services.expenses.list({}).items.map((e) => [e.mandatory, e.regular])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+  });
+
+  it('with only the required columns imports every row', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([
+      HEADER,
+      ['2026-03-10', '3', 'EUR', 'Food'],
+      ['2026-03-11', '4', 'USD', 'Food'],
+    ]);
+    expect(result).toMatchObject({ imported: 2, failed: 0 });
+  });
+
+  it('with all columns imports every field', () => {
+    const services = newExpenseServices();
+    services.expenses.import([
+      [...HEADER, 'mandatory', 'regular', 'description'],
+      ['2026-03-10', '3.5', 'usd', 'Food', 'yes', 'no', 'Lunch'],
+    ]);
+    const [row] = services.expenses.list({}).items;
+    expect(row).toMatchObject({
+      date: '2026-03-10',
+      original_amount: 3.5,
+      original_currency: 'USD',
+      mandatory: true,
+      regular: false,
+      description: 'Lunch',
+    });
+  });
+
+  it.each([
+    ['date', 'Date is required'],
+    ['original_amount', 'Original_amount is required'],
+    ['original_currency', 'Original_currency is required'],
+    ['category', 'Category is required'],
+  ])('without the %s column fails every row with "%s"', (missing, message) => {
+    const services = newExpenseServices();
+    const keep = HEADER.map((h, i) => [h, i] as const).filter(([h]) => h !== missing);
+    const row = ['2026-03-10', '3', 'EUR', 'Food'];
+    const result = services.expenses.import([
+      keep.map(([h]) => h),
+      keep.map(([, i]) => row[i]),
+      keep.map(([, i]) => row[i]),
+    ]);
+    expect(result).toMatchObject({ imported: 0, failed: 2 });
+    expect(result.errors.slice(1).map((r) => r[r.length - 1])).toEqual([message, message]);
+  });
+
+  it('ignores amount and currency columns', () => {
+    const services = newExpenseServices();
+    services.expenses.import([
+      [...HEADER, 'amount', 'currency'],
+      ['2026-03-10', '3', 'EUR', 'Food', '999', 'UAH'],
+    ]);
+    const [row] = services.expenses.list({ currency: 'EUR' }).items;
+    expect(row).toMatchObject({ original_amount: 3, original_currency: 'EUR', amount: 3, currency: 'EUR' });
+  });
+
+  it('rejects a future date, a non-positive amount, and an unknown currency per row', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([
+      HEADER,
+      ['2026-03-16', '3', 'EUR', 'Food'],
+      ['2026-03-10', '-3', 'EUR', 'Food'],
+      ['2026-03-10', '3', 'XYZ', 'Food'],
+      ['2026-03-10', '3', 'EUR', 'Food'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 3 });
+    expect(result.errors.slice(1).map((r) => r[4])).toEqual([
+      'Date cannot be in the future: 2026-03-16',
+      'Original_amount must be greater than 0',
+      'Unsupported currency: XYZ',
+    ]);
+  });
+
+  it('reports a future date together with the other issues of the row', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([HEADER, ['2026-03-16', '-3', 'EUR', 'Food']]);
+    expect(result).toMatchObject({ imported: 0, failed: 1 });
+    expect(result.errors[1][4]).toBe(
+      'Date cannot be in the future: 2026-03-16; Original_amount must be greater than 0',
+    );
+  });
+});
+
+describe('ExpenseService.import duplicates', () => {
+  const row = (date: string, amount: string, description = '') => [date, amount, 'USD', 'Food', description];
+  const HEAD = [...HEADER, 'description'];
+
+  it('skips rows already stored', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10'), row('2024-12-25', '20')]);
+    const result = services.expenses.import([
+      HEAD,
+      row('2024-12-24', '10'),
+      row('2024-12-25', '20'),
+      row('2024-12-26', '30'),
+    ]);
+    expect(result).toMatchObject({ imported: 1, duplicates: 2 });
+    expect(services.expenses.list({}).items.map((e) => e.date)).toEqual(['2024-12-26', '2024-12-25', '2024-12-24']);
+  });
+
+  it('adds the extra copies when the file has more identical rows than the DB', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10'), row('2024-12-25', '20')]);
+    const result = services.expenses.import([
+      HEAD,
+      row('2024-12-24', '10'),
+      row('2024-12-25', '20'),
+      row('2024-12-25', '20'),
+      row('2024-12-26', '30'),
+    ]);
+    expect(result).toMatchObject({ imported: 2, duplicates: 2 });
+    expect(services.expenses.list({}).total).toBe(4);
+  });
+
+  it('imports nothing the second time the same file is imported', () => {
+    const services = newExpenseServices();
+    const file = [HEAD, row('2024-12-24', '10'), row('2024-12-24', '10'), row('2024-12-25', '20')];
+    expect(services.expenses.import(file)).toMatchObject({ imported: 3, duplicates: 0 });
+    expect(services.expenses.import(file)).toMatchObject({ imported: 0, duplicates: 3 });
+  });
+
+  it('imports all identical rows into an empty DB', () => {
+    const services = newExpenseServices();
+    const ticket = row('2024-12-24', '2.50', 'Bus ticket');
+    expect(services.expenses.import([HEAD, ticket, ticket, ticket])).toMatchObject({ imported: 3, duplicates: 0 });
+  });
+
+  it('treats 10.5 and 10.50 as the same amount', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10.50')]);
+    expect(services.expenses.import([HEAD, row('2024-12-24', '10.5')])).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
+  it('treats amounts equal to 2 decimals as the same', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10.001')]);
+    expect(services.expenses.import([HEAD, row('2024-12-24', '10')])).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
+  it('treats " groceries " and "groceries" as the same description', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10', 'groceries')]);
+    expect(services.expenses.import([HEAD, row('2024-12-24', '10', ' groceries ')])).toMatchObject({
+      imported: 0,
+      duplicates: 1,
+    });
+  });
+
+  it('treats a blank and a missing description as the same', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10', '')]);
+    expect(services.expenses.import([HEADER, ['2024-12-24', '10', 'USD', 'Food']])).toMatchObject({
+      imported: 0,
+      duplicates: 1,
+    });
+  });
+
+  it('reports updated as 0', () => {
+    const services = newExpenseServices();
+    services.expenses.import([HEAD, row('2024-12-24', '10')]);
+    expect(services.expenses.import([HEAD, row('2024-12-24', '10'), row('2024-12-25', '5')]).updated).toBe(0);
+  });
+});

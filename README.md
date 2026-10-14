@@ -21,6 +21,7 @@ npm run test:e2e     # end-to-end tests (Playwright)
 
 ## Documentation
 
+- [Expenses](docs/expenses.md) — record expenses and see them in one chosen currency.
 - [Categories](docs/categories.md) — classify expenses.
 - [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.
 - [Rates](docs/rates.md) — daily exchange rates, stored locally and fetched when missing.

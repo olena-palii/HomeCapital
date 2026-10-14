@@ -1,37 +1,144 @@
 import type { DrizzleDB } from './connection';
+import * as schema from './schema';
 import { baseColumns } from './schema';
-import type { BaseTable } from './schema';
-import { Repository } from './repository';
-import type {
-  ExportOptions,
-  FilterOptions,
-  ListOptions,
-  RangeSpec,
-  SearchSpec,
-  Selection,
-  SortSpec,
-} from './repository';
-import type { DeduplicateResult, InsertResult, ListResult, UpdateResult, UpsertResult } from './repository';
-import { and, asc, count, desc, eq, gte, inArray, like, lte, notInArray, or, sql } from 'drizzle-orm';
-import { getTableColumns, isSQLWrapper } from 'drizzle-orm';
-import type { InferInsertModel, InferSelectModel, SQL } from 'drizzle-orm';
-import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import type { ReadRepository, Repository } from './repository';
+import type { ExportOptions, ListOptions, Selection } from './repository';
+import type { DeleteResult, InsertResult, ListResult, UpdateResult, UpsertResult } from './repository';
+import { and, count, eq, inArray, or, sql } from 'drizzle-orm';
+import { getTableColumns, getViewSelectedFields, is, isSQLWrapper } from 'drizzle-orm';
+import type { AnyColumn, SQL } from 'drizzle-orm';
+import { getTableConfig, getViewConfig, SQLiteTable, SQLiteView } from 'drizzle-orm/sqlite-core';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { Query } from './query';
+import type { Columns } from './query';
 
-export class DrizzleRepository<T extends BaseTable> implements Repository<InferSelectModel<T>, InferInsertModel<T>> {
+/** A table or a view with an `id` column. */
+export type ReadSource = (SQLiteTable | SQLiteView) & { id: AnyColumn };
+/** A table with an `id` column. */
+export type TableSource = SQLiteTable & { id: AnyColumn };
+
+type InferSelectModel<T extends ReadSource> = T['$inferSelect'];
+type InferInsertModel<T extends TableSource> = T['$inferInsert'];
+
+/** A foreign key of another table pointing at this table: `table.column` references `target` of this table. */
+type Reference = { table: SQLiteTable; tableName: string; column: SQLiteColumn; target: string };
+type DeduplicateResult<R, TRow> = { fresh: R[]; duplicates: R[]; conflicts: { row: R; current: TRow }[] };
+
+/** Reads of a table or a view: find, list, and export. */
+export class DrizzleReadRepository<T extends ReadSource> implements ReadRepository<InferSelectModel<T>> {
+  readonly name: string;
   readonly columns: readonly (keyof InferSelectModel<T>)[];
-  private readonly uniqueGroups: readonly (readonly (keyof InferSelectModel<T>)[])[];
-  private readonly dbColumns: T['_']['columns'];
+  protected readonly dbColumns: Columns;
+  /** WHERE and ORDER BY clauses over this source's columns. */
+  protected readonly query: Query;
+
+  /**
+   * @param db - open connection that runs the queries: the app's database file, or an in-memory one in tests.
+   * @param dbTable - definition of the table or view (e.g. `categories`); it holds no data.
+   */
+  constructor(
+    protected readonly db: DrizzleDB,
+    protected readonly dbTable: T,
+  ) {
+    if (is(dbTable, SQLiteView)) {
+      this.name = getViewConfig(dbTable).name;
+      this.dbColumns = getViewSelectedFields(dbTable) as Columns;
+    } else {
+      this.name = getTableConfig(dbTable).name;
+      this.dbColumns = getTableColumns(dbTable);
+    }
+    this.columns = Object.keys(this.dbColumns);
+    this.query = new Query(this.dbColumns);
+  }
+
+  /**
+   * Find all rows matching the filter, without pagination or sorting.
+   * @param filter - partial row to match on.
+   * @returns matching rows, unordered and unpaginated.
+   */
+  find(filter: Partial<InferSelectModel<T>>): InferSelectModel<T>[] {
+    return this.db
+      .select()
+      .from(this.dbTable)
+      .where(and(...this.query.equalityConditions(filter)))
+      .all();
+  }
+
+  /**
+   * Paginated, filtered, sortable listing.
+   * @param options - filter/search/excludeIds plus required sort, 1-based page, and page size.
+   * @returns items for the requested page, total matching rows, and total page count.
+   */
+  list(options: ListOptions<InferSelectModel<T>>): ListResult<InferSelectModel<T>> {
+    const where = this.query.whereFromFilter(options);
+    const total = this.countRows(where);
+    const items = this.db
+      .select()
+      .from(this.dbTable)
+      .where(where)
+      .orderBy(...this.query.orderByClauses(options.sort))
+      .limit(options.size)
+      .offset((options.page - 1) * options.size)
+      .all();
+    return {
+      items,
+      total,
+      totalPages: Math.ceil(total / options.size),
+      page: options.page,
+      size: options.size,
+    };
+  }
+
+  /**
+   * All rows matching the selection, in the given sort order, unpaginated.
+   * @param options - selection (ids or filter) and required sort.
+   * @returns every matching row.
+   */
+  export(options: ExportOptions<InferSelectModel<T>>): InferSelectModel<T>[] {
+    return this.db
+      .select()
+      .from(this.dbTable)
+      .where(this.query.whereFromSelection(options.selection))
+      .orderBy(...this.query.orderByClauses(options.sort))
+      .all();
+  }
+
+  /**
+   * Runs a COUNT(*) with the given WHERE clause.
+   * @param where - pre-built SQL condition, or undefined for no filtering.
+   * @returns total matching rows.
+   */
+  private countRows(where: SQL | undefined): number {
+    const [{ total }] = this.db.select({ total: count() }).from(this.dbTable).where(where).all();
+    return total;
+  }
+}
+
+/** Reads and writes of a table, with its unique groups and the foreign keys that block deletes. */
+export class DrizzleRepository<T extends TableSource>
+  extends DrizzleReadRepository<T>
+  implements Repository<InferSelectModel<T>, InferInsertModel<T>>
+{
+  /** Foreign keys of other tables that point at this table and block deleting a row they reference. */
+  private readonly blockingReferences: readonly Reference[];
+  private readonly uniqueGroups: readonly (readonly string[])[];
   /** Columns that make up a row's content: everything except the `baseTable` system columns. */
   private readonly contentColumns: readonly string[];
+  /** The source as a plain table type, which drizzle's write builders accept. */
+  private readonly table: SQLiteTable;
 
-  constructor(
-    private readonly db: DrizzleDB,
-    private readonly table: T,
-  ) {
-    this.dbColumns = getTableColumns(table);
-    this.columns = Object.keys(this.dbColumns);
-    this.uniqueGroups = readUniqueGroups(table);
-    this.contentColumns = this.columns.filter((c) => !(baseColumns as readonly string[]).includes(c as string));
+  /**
+   * @param db - open connection that runs the queries: the app's database file, or an in-memory one in tests.
+   * @param dbTable - definition of the table or view (e.g. `categories`); it holds no data.
+   */
+  constructor(db: DrizzleDB, dbTable: T) {
+    super(db, dbTable);
+    this.table = dbTable;
+    this.uniqueGroups = readUniqueGroups(dbTable);
+    this.blockingReferences = readBlockingReferences(dbTable);
+    this.contentColumns = this.columns.filter(
+      (c) => !(baseColumns as readonly string[]).includes(c as string),
+    ) as string[];
   }
 
   /**
@@ -49,11 +156,11 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
         (part) =>
           this.db
             .insert(this.table)
-            .values(part as T['$inferInsert'][])
+            .values(part as SQLiteTable['$inferInsert'][])
             .returning()
             .all() as InferSelectModel<T>[],
       );
-      return { inserted, duplicates: [...duplicates, ...conflicts] };
+      return { inserted, duplicates: [...duplicates, ...conflicts.map((c) => c.row)] };
     });
   }
 
@@ -69,11 +176,10 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
     // One transaction keeps the upsert all-or-nothing and lets per-row updates share a single commit.
     return this.db.transaction(() => {
       const { fresh, duplicates, conflicts } = this.deduplicate(rows);
-      // A conflict overwrites the existing row that holds its key; its id comes from that row.
-      const existing = this.findExisting(conflicts);
+      // A conflict overwrites the existing row that holds its key.
       const updated: InferSelectModel<T>[] = [];
-      for (const row of conflicts) {
-        const result = this.update([(existing.get(row) as { id: number }).id], row);
+      for (const { row, current } of conflicts) {
+        const result = this.update([(current as { id: number }).id], row);
         if (result.duplicated) duplicates.push(row);
         else updated.push(...result.updated);
       }
@@ -84,41 +190,34 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
   }
 
   /**
-   * Find all rows matching the filter, without pagination or sorting.
-   * @param filter - partial row to match on.
-   * @returns matching rows, unordered and unpaginated.
+   * Writes rows, overwriting the existing row that holds a row's key in the first unique group.
+   * Unlike `upsert`, it does not look rows up first, so it cannot tell inserted from overwritten rows; use it for rows
+   * the app derives and rewrites itself. Rows are written in chunks inside one transaction.
+   * @param rows - complete rows; DB-generated fields may be omitted.
+   * @returns the written rows.
    */
-  find(filter: Partial<InferSelectModel<T>>): InferSelectModel<T>[] {
-    return this.db
-      .select()
-      .from(this.table)
-      .where(and(...this.equalityConditions(filter)))
-      .all();
-  }
-
-  /**
-   * Paginated, filtered, sortable listing.
-   * @param options - filter/search/excludeIds plus required sort, 1-based page, and page size.
-   * @returns items for the requested page, total matching rows, and total page count.
-   */
-  list(options: ListOptions<InferSelectModel<T>>): ListResult<InferSelectModel<T>> {
-    const where = this.whereFromFilter(options);
-    const total = this.countRows(where);
-    const items = this.db
-      .select()
-      .from(this.table)
-      .where(where)
-      .orderBy(...this.orderByClauses(options.sort))
-      .limit(options.size)
-      .offset((options.page - 1) * options.size)
-      .all();
-    return {
-      items,
-      total,
-      totalPages: Math.ceil(total / options.size),
-      page: options.page,
-      size: options.size,
-    };
+  replace(rows: InferInsertModel<T>[]): InferSelectModel<T>[] {
+    if (rows.length === 0) return [];
+    const group = this.uniqueGroups[0];
+    if (!group) throw new Error(`replace needs a unique key on ${this.name}`);
+    const target = group.map((c) => this.dbColumns[c] as SQLiteColumn);
+    // Every column but the id and the key takes the new row's value.
+    const set = Object.fromEntries(
+      Object.entries(this.dbColumns)
+        .filter(([key]) => key !== 'id' && !group.includes(key))
+        .map(([key, column]) => [key, sql.raw(`excluded."${(column as SQLiteColumn).name}"`)]),
+    );
+    return this.db.transaction(() =>
+      chunks(rows, CHUNK_SIZE).flatMap(
+        (part) =>
+          this.db
+            .insert(this.table)
+            .values(part as SQLiteTable['$inferInsert'][])
+            .onConflictDoUpdate({ target, set })
+            .returning()
+            .all() as InferSelectModel<T>[],
+      ),
+    );
   }
 
   /**
@@ -135,12 +234,11 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
     if (isEmptyIdList(selection)) return { updated: [], duplicated: false };
     if (!hasDefinedValues(patch)) return { updated: [], duplicated: false };
 
-    const where = this.whereFromSelection(selection);
+    const where = this.query.whereFromSelection(selection);
     try {
       const updated = this.db
         .update(this.table)
-        // Drizzle generic mismatch between Partial<InferInsertModel<T>> and T['$inferInsert']
-        .set(patch as Partial<T['$inferInsert']>)
+        .set(patch as Partial<SQLiteTable['$inferInsert']>)
         .where(where)
         .returning()
         .all() as InferSelectModel<T>[];
@@ -152,27 +250,54 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
   }
 
   /**
-   * Deletes the selected rows.
+   * Deletes the selected rows, except rows that another table still references through a foreign key without
+   * `ON DELETE CASCADE`; those are kept and reported.
    * @param selection - explicit list of ids, or a filter describing which rows to match.
-   * @returns the number of rows deleted.
+   * @returns the deleted rows, and the kept rows with the table that references each.
    */
-  delete(selection: Selection<InferSelectModel<T>>): number {
-    if (isEmptyIdList(selection)) return 0;
-    return this.db.delete(this.table).where(this.whereFromSelection(selection)).run().changes;
+  delete(selection: Selection<InferSelectModel<T>>): DeleteResult<InferSelectModel<T>> {
+    if (isEmptyIdList(selection)) return { deleted: [], blocked: [] };
+    const where = this.query.whereFromSelection(selection);
+    if (this.blockingReferences.length === 0) {
+      return { deleted: this.db.delete(this.table).where(where).returning().all(), blocked: [] };
+    }
+    return this.db.transaction(() => {
+      const rows = this.db.select().from(this.table).where(where).all() as InferSelectModel<T>[];
+      const blocked = this.referencedRows(rows);
+      const blockedIds = new Set(blocked.map((b) => (b.row as { id: number }).id));
+      const ids = rows.map((r) => (r as { id: number }).id).filter((id) => !blockedIds.has(id));
+      const deleted = chunks(ids, CHUNK_SIZE).flatMap(
+        (part) =>
+          this.db.delete(this.table).where(this.query.whereFromIds(part)).returning().all() as InferSelectModel<T>[],
+      );
+      return { deleted, blocked };
+    });
   }
 
   /**
-   * All rows matching the selection, in the given sort order, unpaginated.
-   * @param options - selection (ids or filter) and required sort.
-   * @returns every matching row.
+   * Rows that some other table still references, each with the first referencing table found.
+   * @param rows - candidate rows of this table.
+   * @returns referenced rows, in input order.
    */
-  export(options: ExportOptions<InferSelectModel<T>>): InferSelectModel<T>[] {
-    return this.db
-      .select()
-      .from(this.table)
-      .where(this.whereFromSelection(options.selection))
-      .orderBy(...this.orderByClauses(options.sort))
-      .all();
+  private referencedRows(rows: InferSelectModel<T>[]): { row: InferSelectModel<T>; referencedBy: string }[] {
+    const referencedBy = new Map<InferSelectModel<T>, string>();
+    for (const ref of this.blockingReferences) {
+      const byValue = new Map<unknown, InferSelectModel<T>[]>();
+      for (const row of rows) {
+        if (referencedBy.has(row)) continue;
+        const value = (row as Record<string, unknown>)[ref.target];
+        byValue.set(value, [...(byValue.get(value) ?? []), row]);
+      }
+      for (const part of chunks([...byValue.keys()], CHUNK_SIZE)) {
+        const used = this.db
+          .selectDistinct({ value: ref.column })
+          .from(ref.table)
+          .where(inArray(ref.column, part))
+          .all();
+        for (const { value } of used) for (const row of byValue.get(value) ?? []) referencedBy.set(row, ref.tableName);
+      }
+    }
+    return rows.filter((r) => referencedBy.has(r)).map((row) => ({ row, referencedBy: referencedBy.get(row)! }));
   }
 
   /**
@@ -181,70 +306,85 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
    * so only one row per key is kept and the three lists never overlap.
    * @param rows - candidate rows in input order.
    * @returns `fresh` rows (safe to insert); `duplicates` repeating a key seen earlier in the batch, matching an existing row's content,
-   * or clashing on a unique group other than the first; and `conflicts` whose first-group key exists in the DB with different content.
+   * or clashing on a unique group other than the first; and `conflicts` whose first-group key exists in the DB with different content,
+   * each with the `current` DB row that holds the key.
    */
-  deduplicate<R extends Record<string, unknown>>(rows: R[]): DeduplicateResult<R> {
+  private deduplicate<R extends Record<string, unknown>>(rows: R[]): DeduplicateResult<R, InferSelectModel<T>> {
     if (this.uniqueGroups.length === 0 || rows.length === 0) {
       return { fresh: rows, duplicates: [], conflicts: [] };
     }
 
     const resolved = rows.map((r) => this.resolveDefaults(r));
-    const conflictsInDb = new Set<string>();
-    // Full existing rows for the first group, so content can be compared.
-    const firstGroupRows = new Map<string, Record<string, unknown>>();
-
-    for (let g = 0; g < this.uniqueGroups.length; g++) {
-      const group = this.uniqueGroups[g];
-      const tuples: unknown[][] = [];
-      const seenTuples = new Set<string>();
-      for (const r of resolved) {
-        if (group.some((c) => r[c] === undefined)) continue;
-        const tuple = group.map((c) => r[c]);
-        const key = JSON.stringify(tuple);
-        if (seenTuples.has(key)) continue;
-        seenTuples.add(key);
-        tuples.push(tuple);
-      }
-      if (tuples.length === 0) continue;
-
-      const projection = g === 0 ? this.dbColumns : Object.fromEntries(group.map((c) => [c, this.dbColumns[c]]));
-      for (const part of chunks(tuples, CHUNK_SIZE)) {
-        const where = or(...part.map((t) => and(...group.map((c, i) => eq(this.dbColumns[c], t[i])))));
-        const existing = this.db.select(projection).from(this.table).where(where).all() as Record<string, unknown>[];
-        for (const row of existing) {
-          const key = `${g}:${JSON.stringify(group.map((c) => row[c]))}`;
-          conflictsInDb.add(key);
-          if (g === 0) firstGroupRows.set(key, row);
-        }
-      }
-    }
+    const existing = this.findByKeys(resolved);
 
     const fresh: R[] = [];
     const duplicates: R[] = [];
-    const conflicts: R[] = [];
+    const conflicts: { row: R; current: InferSelectModel<T> }[] = [];
     const seenInBatch = new Set<string>();
     for (let i = 0; i < rows.length; i++) {
-      const r = resolved[i];
-      const keys = this.uniqueGroups.flatMap((group, g) =>
-        group.some((c) => r[c] === undefined) ? [] : [`${g}:${JSON.stringify(group.map((c) => r[c]))}`],
-      );
+      const keys = this.uniqueGroups.flatMap((_, groupIndex) => this.keyOf(resolved[i], groupIndex) ?? []);
       if (keys.some((k) => seenInBatch.has(k))) {
         duplicates.push(rows[i]);
         continue;
       }
       // Claim the keys for DB matches too, so a later repeat of an existing key counts as a batch duplicate.
       for (const k of keys) seenInBatch.add(k);
-      if (!keys.some((k) => conflictsInDb.has(k))) {
+      if (!keys.some((k) => existing.has(k))) {
         fresh.push(rows[i]);
         continue;
       }
       // Only a first-group match with different content can be overwritten; anything else is a duplicate.
-      const current = keys.map((k) => firstGroupRows.get(k)).find((row) => row !== undefined);
-      if (current && !this.sameContent(rows[i], current)) conflicts.push(rows[i]);
-      else duplicates.push(rows[i]);
+      const firstKey = this.keyOf(resolved[i], 0);
+      const current = firstKey === undefined ? undefined : existing.get(firstKey);
+      if (current && !this.sameContent(rows[i], current)) {
+        conflicts.push({ row: rows[i], current });
+      } else duplicates.push(rows[i]);
     }
 
     return { fresh, duplicates, conflicts };
+  }
+
+  /**
+   * Existing DB rows that hold any unique-group key of the given rows, in chunks to stay within SQLite's limits.
+   * @param rows - rows with defaults resolved.
+   * @returns existing rows by key; a row matching several groups is stored under each of its keys.
+   */
+  private findByKeys(rows: Record<string, unknown>[]): Map<string, InferSelectModel<T>> {
+    const existing = new Map<string, InferSelectModel<T>>();
+    this.uniqueGroups.forEach((group, groupIndex) => {
+      // One row per distinct key, so each key is looked up once.
+      const byKey = new Map<string, Record<string, unknown>>();
+      for (const r of rows) {
+        const key = this.keyOf(r, groupIndex);
+        if (key !== undefined && !byKey.has(key)) byKey.set(key, r);
+      }
+      for (const part of chunks([...byKey.values()], CHUNK_SIZE)) {
+        const where = or(...part.map((r) => and(...group.map((c) => eq(this.dbColumns[c], r[c])))));
+        const found = this.db.select().from(this.table).where(where).all() as InferSelectModel<T>[];
+        for (const row of found) existing.set(this.keyOf(row, groupIndex)!, row);
+      }
+    });
+    return existing;
+  }
+
+  /**
+   * String key of a row's values in one unique group, for lookups in a `Set` or `Map`.
+   * The group index prefix keeps keys of different groups apart.
+   *
+   * Examples, with `uniqueGroups = [['code', 'date'], ['name']]`
+   * and `row = { code: 'EUR', date: '2024-01-01', name: 'Euro', rate: 1.2 }`:
+   * - `keyOf(row, 0)` → `'0:["EUR","2024-01-01"]'`
+   * - `keyOf(row, 1)` → `'1:["Euro"]'`
+   * - `keyOf({ code: 'EUR', rate: 1.2 }, 0)` → `undefined` (`date` is unset)
+   *
+   * @param row - row with defaults resolved, or a DB row.
+   * @param groupIndex - index into `uniqueGroups`.
+   * @returns the key, or undefined when the row leaves a column of the group unset.
+   */
+  private keyOf(row: Record<string, unknown>, groupIndex: number): string | undefined {
+    const group = this.uniqueGroups[groupIndex];
+    if (group.some((c) => row[c] === undefined)) return undefined;
+    return `${groupIndex}:${JSON.stringify(group.map((c) => row[c]))}`;
   }
 
   /**
@@ -253,7 +393,7 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
    * @param row - candidate values.
    * @returns a new row with defaults applied where possible.
    */
-  resolveDefaults(row: Record<string, unknown>): Record<string, unknown> {
+  private resolveDefaults(row: Record<string, unknown>): Record<string, unknown> {
     const resolved: Record<string, unknown> = { ...row };
     for (const [name, col] of Object.entries(this.dbColumns as Record<string, { default?: unknown }>)) {
       if (resolved[name] !== undefined) continue;
@@ -261,32 +401,6 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
       if (def !== undefined && !isSQLWrapper(def)) resolved[name] = def;
     }
     return resolved;
-  }
-
-  /**
-   * Find the existing DB row for each input row by the first unique group, in chunks to stay within SQLite's limits.
-   * @param rows - candidate rows; DB-generated fields may be omitted.
-   * @returns map from input row to its existing DB row; rows without a match (or a table without a unique group) are absent.
-   */
-  private findExisting(rows: InferInsertModel<T>[]): Map<InferInsertModel<T>, InferSelectModel<T>> {
-    const group = this.uniqueGroups[0];
-    const matches = new Map<InferInsertModel<T>, InferSelectModel<T>>();
-    if (!group || rows.length === 0) return matches;
-    const keyOf = (r: Record<string, unknown>) => JSON.stringify(group.map((c) => r[c]));
-    const keyed = rows.map((row) => ({ row, resolved: this.resolveDefaults(row) }));
-
-    const byKey = new Map<string, InferSelectModel<T>>();
-    for (const part of chunks(keyed, CHUNK_SIZE)) {
-      const where = or(...part.map(({ resolved }) => and(...group.map((c) => eq(this.dbColumns[c], resolved[c])))));
-      const found = this.db.select().from(this.table).where(where).all() as InferSelectModel<T>[];
-      for (const row of found) byKey.set(keyOf(row), row);
-    }
-
-    for (const { row, resolved } of keyed) {
-      const current = byKey.get(keyOf(resolved));
-      if (current) matches.set(row, current);
-    }
-    return matches;
   }
 
   /**
@@ -298,114 +412,6 @@ export class DrizzleRepository<T extends BaseTable> implements Repository<InferS
    */
   private sameContent(row: Record<string, unknown>, current: Record<string, unknown>): boolean {
     return this.contentColumns.every((c) => row[c] === undefined || row[c] === current[c]);
-  }
-
-  /**
-   * Runs a COUNT(*) with the given WHERE clause.
-   * @param where - pre-built SQL condition, or undefined for no filtering.
-   * @returns total matching rows.
-   */
-  private countRows(where: SQL | undefined): number {
-    const [{ total }] = this.db.select({ total: count() }).from(this.table).where(where).all();
-    return total;
-  }
-
-  /**
-   * Translates a Selection into a single WHERE clause by dispatching on its shape.
-   * @param selection - explicit id list or filter options.
-   * @returns the SQL WHERE clause, or undefined if the filter is unconstrained.
-   */
-  private whereFromSelection(selection: Selection<InferSelectModel<T>>): SQL | undefined {
-    return Array.isArray(selection) ? this.whereFromIds(selection) : this.whereFromFilter(selection);
-  }
-
-  /**
-   * Builds an `id IN (...)` condition for an explicit id list.
-   * @param ids - ids to match.
-   * @returns the SQL condition.
-   */
-  private whereFromIds(ids: number[]): SQL {
-    return inArray(this.dbColumns.id, ids);
-  }
-
-  /**
-   * Combines equality filters, ranges, allowed value sets, excluded ids, and search into a single AND-joined WHERE clause.
-   * @param options - filter (equality), ranges (inclusive bounds), oneOf (allowed values), excludeIds, and search.
-   * @returns the combined SQL condition, or undefined if nothing constrains.
-   */
-  private whereFromFilter({
-    filter,
-    ranges,
-    oneOf,
-    excludeIds,
-    search,
-  }: FilterOptions<InferSelectModel<T>>): SQL | undefined {
-    const conditions: (SQL | undefined)[] = [];
-    if (filter) conditions.push(...this.equalityConditions(filter));
-    if (ranges) conditions.push(...this.rangeConditions(ranges));
-    if (oneOf) conditions.push(...oneOf.map((o) => inArray(this.dbColumns[o.column], [...o.values])));
-    if (excludeIds?.length) conditions.push(notInArray(this.dbColumns.id, excludeIds));
-    if (search) conditions.push(this.likeCondition(search));
-    return and(...conditions);
-  }
-
-  /**
-   * Builds one `column = value` SQL condition per defined field in the filter.
-   * @param filter - partial row; undefined fields are skipped.
-   * @returns array of equality conditions.
-   */
-  private equalityConditions(filter: Partial<InferSelectModel<T>>): SQL[] {
-    return Object.entries(filter as Record<string, unknown>)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => eq(this.dbColumns[key], value));
-  }
-
-  /**
-   * Builds inclusive `column >= gte` / `column <= lte` conditions; undefined bounds are skipped.
-   * @param ranges - columns with optional lower and upper bounds.
-   * @returns array of bound conditions.
-   */
-  private rangeConditions(ranges: RangeSpec<InferSelectModel<T>>[]): SQL[] {
-    const conditions: SQL[] = [];
-    for (const r of ranges) {
-      const column = this.dbColumns[r.column];
-      if (r.gte !== undefined) conditions.push(gte(column, r.gte));
-      if (r.lte !== undefined) conditions.push(lte(column, r.lte));
-    }
-    return conditions;
-  }
-
-  /**
-   * Builds a case-insensitive, Unicode-aware LIKE condition with literal `%`/`_`/`\` escaping.
-   * Multiple columns are OR-joined so the term can match in any of them.
-   * @param search - columns to match and term to search for.
-   * @returns the LIKE condition, or undefined if the trimmed term is empty or no columns are given.
-   */
-  private likeCondition(search: SearchSpec<InferSelectModel<T>>): SQL | undefined {
-    const term = search.term.trim();
-    if (!term || search.columns.length === 0) return undefined;
-    const pattern = `%${escapeLike(term.normalize('NFC').toLowerCase())}%`;
-    const clauses = search.columns.map((c) => like(sql`lower(${this.dbColumns[c]})`, sql`${pattern} ESCAPE '\\'`));
-    return or(...clauses);
-  }
-
-  /**
-   * Maps sort specs to Drizzle ORDER BY clauses in the given order.
-   * When `nulls` is set, emits a raw `<col> <dir> NULLS FIRST|LAST` fragment;
-   * otherwise delegates to Drizzle's `asc()` / `desc()` helpers.
-   * @param sort - list of column + direction (+ optional nulls) tuples.
-   * @returns array of SQL ORDER BY clauses.
-   */
-  private orderByClauses(sort: SortSpec<InferSelectModel<T>>[]): SQL[] {
-    return sort.map((s) => {
-      const column = this.dbColumns[s.column];
-      if (s.nulls) {
-        const direction = s.order === 'desc' ? sql`desc` : sql`asc`;
-        const nullsClause = s.nulls === 'first' ? sql`nulls first` : sql`nulls last`;
-        return sql`${column} ${direction} ${nullsClause}`;
-      }
-      return s.order === 'desc' ? desc(column) : asc(column);
-    });
   }
 }
 
@@ -443,15 +449,6 @@ function hasDefinedValues(patch: object): boolean {
 }
 
 /**
- * Escapes `\`, `%`, and `_` so they match literally inside a SQL LIKE pattern instead of acting as wildcards.
- * @param s - raw search term.
- * @returns the escaped term, ready to embed inside `%...%` with `ESCAPE '\\'`.
- */
-function escapeLike(s: string): string {
-  return s.replace(/[\\%_]/g, '\\$&');
-}
-
-/**
  * Detects a SQLite UNIQUE/PRIMARY KEY constraint violation on a `better-sqlite3` error.
  * @param err - thrown value from a write statement.
  * @returns true when the error is a unique-constraint violation.
@@ -481,7 +478,7 @@ function isUniqueViolation(err: unknown): boolean {
  * @param table - drizzle table.
  * @returns one `readonly string[]` per group; column names match the schema definition.
  */
-function readUniqueGroups(table: BaseTable): readonly (readonly string[])[] {
+function readUniqueGroups(table: SQLiteTable): readonly (readonly string[])[] {
   const config = getTableConfig(table);
   const groups: string[][] = [];
   for (const column of config.columns) {
@@ -494,4 +491,27 @@ function readUniqueGroups(table: BaseTable): readonly (readonly string[])[] {
     if (names.length > 0) groups.push(names);
   }
   return groups;
+}
+
+/**
+ * Foreign keys, across every table in the schema, that point at `table` and block deleting a referenced row:
+ * every action except `cascade` and `set null`.
+ * @param table - drizzle table.
+ * @returns one entry per referencing column.
+ */
+function readBlockingReferences(table: SQLiteTable): Reference[] {
+  const refs: Reference[] = [];
+  for (const other of Object.values(schema)) {
+    if (!is(other, SQLiteTable)) continue;
+    const config = getTableConfig(other);
+    for (const fk of config.foreignKeys) {
+      if (fk.onDelete === 'cascade' || fk.onDelete === 'set null') continue;
+      const { columns, foreignColumns, foreignTable } = fk.reference();
+      if (foreignTable !== table) continue;
+      columns.forEach((column, i) =>
+        refs.push({ table: other, tableName: config.name, column, target: foreignColumns[i].name }),
+      );
+    }
+  }
+  return refs;
 }

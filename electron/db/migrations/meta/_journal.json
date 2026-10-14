@@ -22,6 +22,20 @@
       "when": 1791375568321,
       "tag": "0002_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1791914183085,
+      "tag": "0003_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1791972423535,
+      "tag": "0004_currency_name_not_unique",
+      "breakpoints": true
     }
   ]
 }

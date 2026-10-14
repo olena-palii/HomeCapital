@@ -34,7 +34,14 @@ async function main() {
   if (!result.ok || result.data.failed.length > 0) {
     throw new Error(`Sync failed: ${JSON.stringify(result)}`);
   }
-  const table = service.export({ sortBy: 'date', sortOrder: 'asc' }, ['date', 'from_currency', 'to_currency', 'rate']);
+  const exported = service.export({ sortBy: 'date', sortOrder: 'asc' }, [
+    'date',
+    'from_currency',
+    'to_currency',
+    'rate',
+  ]);
+  if (!exported.ok) throw new Error(`Export failed: ${JSON.stringify(exported.issues)}`);
+  const table = exported.data;
   fs.writeFileSync(OUT, Papa.unparse(table, { newline: '\n' }) + '\n');
   console.log(`Wrote ${table.length - 1} rates to ${OUT}`);
 }

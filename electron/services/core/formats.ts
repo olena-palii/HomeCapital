@@ -98,17 +98,18 @@ function generateDateFormats(): string[] {
 
 /**
  * Picks the date format that reads most of the values, provided it reads more than half of them.
- * Ties go to the higher score: an earlier (more popular) format, dates in ascending or descending order,
- * earliest year 2020 or later, years spanning at most 5.
+ * Ties go to the higher score: dates in ascending or descending order, then (each worth the same) no date after
+ * `today`, earliest year 2020 or later, years spanning at most 5, then an earlier (more popular) format.
  * @param values - cells of one date column; empty cells are skipped.
+ * @param today - local calendar date `YYYY-MM-DD`.
  * @returns the best format, or the default when none reads more than half.
  */
-export function guessDateFormat(values: string[]): string {
+export function guessDateFormat(values: string[], today: string): string {
   const parse = (v: string, format: string) => {
     const date = dayjs(v, format, true);
     return date.isValid() ? date : undefined;
   };
-  return pickFormat(values, DATE_FORMATS, DEFAULT_DATE_FORMAT, parse, dateScore);
+  return pickFormat(values, DATE_FORMATS, DEFAULT_DATE_FORMAT, parse, (dates, index) => dateScore(dates, index, today));
 }
 
 /**
@@ -144,11 +145,19 @@ function pickFormat<F, T>(
   return best;
 }
 
-function dateScore(dates: dayjs.Dayjs[], index: number): number {
+/**
+ * Tie-break score of a date format. Order outweighs all the other signs together.
+ * @param dates - values the format read.
+ * @param index - position of the format in `DATE_FORMATS`; earlier is more popular.
+ * @param today - local calendar date `YYYY-MM-DD`.
+ * @returns the score; higher wins.
+ */
+function dateScore(dates: dayjs.Dayjs[], index: number, today: string): number {
   let score = Math.max(0, 50 - index);
   const asc = dates.every((d, i) => i === 0 || !d.isBefore(dates[i - 1]));
   const desc = dates.every((d, i) => i === 0 || !d.isAfter(dates[i - 1]));
-  if (asc || desc) score += 200;
+  if (asc || desc) score += 400;
+  if (dates.every((d) => d.format('YYYY-MM-DD') <= today)) score += 100;
   const years = dates.map((d) => d.year());
   const minYear = Math.min(...years);
   if (minYear >= 2020) score += 100;
@@ -168,4 +177,14 @@ function sample(values: string[]): string[] {
 
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Formats a moment as the local calendar date `YYYY-MM-DD`.
+ * @param d - moment in time.
+ * @returns local date string.
+ */
+export function localDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

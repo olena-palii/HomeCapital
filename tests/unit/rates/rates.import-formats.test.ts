@@ -161,6 +161,19 @@ describe('RateService.import guessed date format', () => {
     ).toBe('YY/MM/DD');
   });
 
+  it('prefers the format without future dates when both are in order', () => {
+    const today = () => new Date(2026, 9, 13, 12);
+    const file = [HEADER, ...['03/11/2026', '10/12/2026'].map((date) => [date, 'USD', 'UAH', '41.5'])];
+    expect(newRateService(today).import(file).dateFormat).toBe('MM/DD/YYYY');
+  });
+
+  it('prefers the format with dates in order over the one without future dates', () => {
+    const today = () => new Date(2026, 9, 13, 12);
+    const dates = ['05/11/2026', '09/11/2026', '02/12/2026'];
+    const file = [HEADER, ...dates.map((date) => [date, 'USD', 'UAH', '41.5'])];
+    expect(newRateService(today).import(file).dateFormat).toBe('DD/MM/YYYY');
+  });
+
   it('import guesses the date format from the first and last 500 unique dates', () => {
     // 1000 dates split around 2000 unreadable values: the whole file is readable for less than half, the sample fully
     const dates = days('2021-01-01', '2023-09-27').map((iso) => iso.split('-').reverse().join('.'));

@@ -150,6 +150,20 @@ describe('CategoryService.import — type field', () => {
     expect(row.type).toBe('expenses');
   });
 
+  it.each([
+    ['EXPENSES', 'expenses'],
+    [' Taxes ', 'taxes'],
+    ['Fee', 'fees'],
+  ])('matches "%s" to "%s" in any case and number', (input, expected) => {
+    const service = newService();
+    service.import([
+      ['name', 'type'],
+      ['Cat', input],
+    ]);
+    const [row] = service.list({}).items;
+    expect(row.type).toBe(expected);
+  });
+
   it('rejects an unrecognized type with "Invalid type"', () => {
     const service = newService();
     const result = service.import([
@@ -225,11 +239,29 @@ describe('CategoryService.import — duplicates', () => {
     expect(result.failed).toBe(0);
   });
 
-  it('treats different-cased names as distinct (case-sensitive)', () => {
+  it('counts names differing only in case or number as duplicates within the file', () => {
     const service = newService();
-    const result = service.import([['name'], ['Food'], ['food'], ['FOOD']]);
-    expect(result.imported).toBe(3);
-    expect(result.duplicates).toBe(0);
+    const result = service.import([['name'], ['Gifts'], ['gift'], ['GIFTS']]);
+    expect(result.imported).toBe(1);
+    expect(result.duplicates).toBe(2);
+    expect(service.list({}).items.map((c) => c.name)).toEqual(['Gifts']);
+  });
+
+  it('reports a blank name as required next to a stored category without throwing', () => {
+    const service = newService();
+    service.create({ name: 'Gifts' });
+    const result = service.import([['name'], ['   '], ['Кава']]);
+    expect(result.imported).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.errors[1][1]).toBe('Name is required');
+  });
+
+  it('counts "gift" as a duplicate of a stored "Gifts"', () => {
+    const service = newService();
+    service.create({ name: 'Gifts' });
+    const result = service.import([['name'], ['gift']]);
+    expect(result.imported).toBe(0);
+    expect(result.duplicates).toBe(1);
   });
 
   it('counts a name already in DB as a duplicate', () => {

@@ -4,24 +4,10 @@ import type { currencies, rates, Repository, SortSpec } from '@db';
 import { RATES_HISTORY_START } from '../config';
 import { log } from '@logger';
 import type { FetchedRate, RatesClient } from './clients';
+import type { RateChange, RateLookup, StoredRate } from './core';
 import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues } from './core';
-import {
-  errorDuplicate,
-  errorSameCurrency,
-  errorFutureDate,
-  errorBatchUpdateNotSupported,
-  errorRateNotFound,
-} from './core';
-import type {
-  CreateInputOf,
-  DuplicatePolicy,
-  FieldsOf,
-  FilterDtoOf,
-  Issue,
-  Result,
-  TableSelection,
-  UpdateResult,
-} from './core';
+import { errorDuplicate, errorSameCurrency, errorFutureDate, errorRateNotFound } from './core';
+import type { CreateInputOf, DuplicatePolicy, FieldsOf, Issue, Result } from './core';
 
 const fields = (currencyCodes: readonly string[]) =>
   ({
@@ -54,6 +40,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   protected onDuplicate: DuplicatePolicy = 'overwrite';
   /** Fetches that succeeded but still left their data missing: key -> time (ms) before which they are not repeated. */
   private readonly missingUntil = new Map<string, number>();
+  /** Called after every write of rates, with the dates and pairs written. */
+  private readonly rateListeners: ((changes: RateChange[]) => void)[] = [];
   /** The sync in progress; a `syncAll` call while it runs shares its result. */
   private running: Promise<Result<SyncResult>> | null = null;
   protected searchColumns: RateField[] = ['from_currency', 'to_currency'];
@@ -67,9 +55,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     repository: Repository<RateDto, RateInsert>,
     protected readonly currencies: Repository<CurrencyRow, CurrencyInsert>,
     private readonly client: RatesClient,
-    private readonly now: () => Date,
+    now: () => Date,
   ) {
-    super(repository);
+    super(repository, now);
     this.fields = fields(currencies.find({}).map((c) => c.code));
   }
 
@@ -108,19 +96,117 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
     const { from_currency: base, to_currency: quote } = parsed.data as { from_currency: string; to_currency: string };
     if (base === quote) return { ok: true, data: { rate: 1 } };
-    const yesterday = addDays(localDate(this.now()), -1);
+    const yesterday = addDays(this.today(), -1);
     const day = date > yesterday ? yesterday : date;
-    const stored = this.storedRate(base, quote, day);
+    const stored = this.exactRate(base, quote, day);
     if (stored !== null) return { ok: true, data: { rate: stored } };
     await this.syncAll();
-    const synced = this.storedRate(base, quote, day);
+    const synced = this.exactRate(base, quote, day);
     if (synced !== null) return { ok: true, data: { rate: synced } };
     await this.fetchDay(base, quote, day);
-    const targeted = this.storedRate(base, quote, day);
+    const targeted = this.exactRate(base, quote, day);
     if (targeted !== null) return { ok: true, data: { rate: targeted } };
     const nearest = this.nearestRate(base, quote, day);
     if (nearest !== null) return { ok: true, data: { rate: nearest } };
     return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
+  }
+
+  /**
+   * Registers a listener called after every write of rates (create, update, delete, import, sync, fetch).
+   * @param listener - receives the date and pair of every rate written.
+   */
+  onRatesChanged(listener: (changes: RateChange[]) => void): void {
+    this.rateListeners.push(listener);
+  }
+
+  /**
+   * Tells the listeners which rates were written.
+   * @param rows - rates added, changed, or deleted.
+   */
+  private notifyRates(rows: Pick<RateDto, 'date' | 'from_currency' | 'to_currency'>[]): void {
+    if (rows.length === 0) return;
+    const today = this.today();
+    const yesterday = addDays(today, -1);
+    // Today uses yesterday's rate, so a change to yesterday's rate changes today's too.
+    const changes = rows.flatMap((r) => {
+      const change = { date: r.date, from: r.from_currency, to: r.to_currency };
+      return r.date === yesterday ? [change, { ...change, date: today }] : [change];
+    });
+    for (const listener of this.rateListeners) listener(changes);
+  }
+
+  protected afterWrite(rows: RateDto[]): void {
+    this.notifyRates(rows);
+  }
+
+  protected afterDelete(rows: RateDto[]): void {
+    this.notifyRates(rows);
+  }
+
+  /**
+   * Rate from stored rates only, never online. The same currency on both sides is 1; today and future dates use
+   * yesterday's rate, and a missing rate falls back to the closest stored date, as in `getRate`.
+   * @param from - currency code to convert from.
+   * @param to - currency code to convert to.
+   * @param date - calendar date `YYYY-MM-DD`.
+   * @returns the rate and whether it is the rate of that very date, or null when none is stored.
+   */
+  storedRate(from: string, to: string, date: string): StoredRate | null {
+    if (from === to) return { rate: 1, exact: true };
+    const yesterday = addDays(this.today(), -1);
+    const day = date > yesterday ? yesterday : date;
+    const rate = this.exactRate(from, to, day);
+    if (rate !== null) return { rate, exact: true };
+    const nearest = this.nearestRate(from, to, day);
+    return nearest === null ? null : { rate: nearest, exact: false };
+  }
+
+  /**
+   * Stored rates for a run of conversions, read by the same rules as `storedRate`.
+   * @param bulk - true for many conversions: each currency pair's rates are then read once and kept in memory.
+   * @returns the lookup.
+   */
+  storedRates(bulk: boolean): RateLookup {
+    if (!bulk) return { rate: (from, to, date) => this.storedRate(from, to, date) };
+    return new RateTable(
+      (from, to) => this.repository.find({ from_currency: from, to_currency: to }),
+      addDays(this.today(), -1),
+    );
+  }
+
+  /**
+   * Fetches rates that conversions lack: syncs the default pairs, then fetches, once per other currency, the range
+   * from its earliest to its latest needed date against every default currency. Failures are left to later calls;
+   * a range already fetched is not asked for again for `MISSING_RETRY_MS`.
+   * @param needs - rates that were missing or only found for a nearby date.
+   */
+  async ensure(needs: RateChange[]): Promise<void> {
+    if (needs.length === 0) return;
+    await this.syncAll();
+    const defaults = this.defaultCodes();
+    const yesterday = addDays(this.today(), -1);
+    const ranges = new Map<string, { from: string; to: string }>();
+    for (const need of needs) {
+      const date = need.date > yesterday ? yesterday : need.date;
+      for (const code of [need.from, need.to]) {
+        if (defaults.includes(code)) continue;
+        const range = ranges.get(code);
+        ranges.set(code, {
+          from: range && range.from < date ? range.from : date,
+          to: range && range.to > date ? range.to : date,
+        });
+      }
+    }
+    for (const [code, { from, to }] of ranges) {
+      const missingKey = `range:${code}:${from}:${to}`;
+      if (this.recentlyMissing(missingKey)) continue;
+      try {
+        this.storeFetched(await this.client.fetchRates(code, defaults, from, to));
+        this.markMissing(missingKey);
+      } catch {
+        // The client's queue applies its waits after a failure; a later write asks again.
+      }
+    }
   }
 
   /**
@@ -142,7 +228,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       return;
     }
     this.storeFetched(fetched);
-    if (this.storedRate(base, quote, day) === null) this.markMissing(missingKey);
+    if (this.exactRate(base, quote, day) === null) this.markMissing(missingKey);
   }
 
   /**
@@ -190,7 +276,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @param date - calendar date.
    * @returns the rate, or null when not stored.
    */
-  private storedRate(from: string, to: string, date: string): number | null {
+  private exactRate(from: string, to: string, date: string): number | null {
     const direct = this.repository.find({ date, from_currency: from, to_currency: to })[0];
     if (direct) return direct.rate;
     const inverse = this.repository.find({ date, from_currency: to, to_currency: from })[0];
@@ -203,7 +289,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    */
   syncStatus(): SyncStatus[] {
     const codes = this.defaultCodes();
-    const yesterday = addDays(localDate(this.now()), -1);
+    const yesterday = addDays(this.today(), -1);
     return codes.map((code) => {
       const pairDates = codes.filter((c) => c !== code).map((to) => this.pairLastSyncDate(code, to, yesterday));
       const lastSyncDate = pairDates.some((d) => d === null)
@@ -232,7 +318,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    */
   private async runSync(): Promise<Result<SyncResult>> {
     const codes = this.defaultCodes();
-    const yesterday = addDays(localDate(this.now()), -1);
+    const yesterday = addDays(this.today(), -1);
     let inserted = 0;
     const failed: SyncResult['failed'] = [];
     for (const from of codes) {
@@ -283,7 +369,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       rate: r.rate,
       origin: 'fetched' as const,
     }));
-    return this.repository.insert(rows).inserted.length;
+    const { inserted } = this.repository.insert(rows);
+    this.notifyRates(inserted);
+    return inserted.length;
   }
 
   /**
@@ -318,19 +406,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       .map((c) => c.code);
   }
 
-  /**
-   * Not supported for rates: setting one rate on many dates and pairs is never meaningful.
-   * @param selection - ignored.
-   * @param patch - ignored.
-   * @returns an issue; nothing is changed.
-   */
-  batchUpdate(
-    selection: TableSelection<FilterDtoOf<Fields>, RateDto>,
-    patch: Partial<CreateInputOf<Fields>>,
-  ): Result<UpdateResult> {
-    void selection;
-    void patch;
-    return { ok: false, issues: [{ message: errorBatchUpdateNotSupported }] };
+  /** Not supported for rates: setting one rate on many dates and pairs is never meaningful. */
+  protected get batchFields(): string[] {
+    return [];
   }
 
   /**
@@ -345,21 +423,11 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     if (typeof from === 'string' && from === to) {
       issues.push({ field: 'to_currency', message: errorSameCurrency(from) });
     }
-    if (typeof date === 'string' && date > localDate(this.now())) {
+    if (typeof date === 'string' && date > this.today()) {
       issues.push({ field: 'date', message: errorFutureDate(date) });
     }
     return issues;
   }
-}
-
-/**
- * Formats a moment as the local calendar date `YYYY-MM-DD`.
- * @param d - moment in time.
- * @returns local date string.
- */
-function localDate(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /**
@@ -392,4 +460,75 @@ function daysBetween(from: string, to: string): number {
  */
 function distance(a: string, b: string): number {
   return Math.abs(daysBetween(a, b));
+}
+
+/** Rates of one direction, sorted by date. */
+type PairRates = { dates: string[]; rates: number[]; byDate: Map<string, number> };
+
+/**
+ * In-memory rates for many conversions: each direction is read once, on first use. Same rules as
+ * `RateService.storedRate`: direct rate, then inverse, then the closest date (earlier first, direct on a tie).
+ */
+class RateTable implements RateLookup {
+  private readonly pairs = new Map<string, PairRates>();
+
+  constructor(
+    private readonly read: (from: string, to: string) => { date: string; rate: number }[],
+    private readonly yesterday: string,
+  ) {}
+
+  rate(from: string, to: string, date: string): StoredRate | null {
+    if (from === to) return { rate: 1, exact: true };
+    const day = date > this.yesterday ? this.yesterday : date;
+    const direct = this.pair(from, to);
+    const inverse = this.pair(to, from);
+    const exact = direct.byDate.get(day);
+    if (exact !== undefined) return { rate: exact, exact: true };
+    const inverseExact = inverse.byDate.get(day);
+    if (inverseExact !== undefined) return { rate: 1 / inverseExact, exact: true };
+    for (const side of ['past', 'future'] as const) {
+      const d = closest(direct, day, side);
+      const i = closest(inverse, day, side);
+      if (d !== undefined && (i === undefined || distance(direct.dates[d], day) <= distance(inverse.dates[i], day))) {
+        return { rate: direct.rates[d], exact: false };
+      }
+      if (i !== undefined) return { rate: 1 / inverse.rates[i], exact: false };
+    }
+    return null;
+  }
+
+  private pair(from: string, to: string): PairRates {
+    const key = `${from}:${to}`;
+    let pair = this.pairs.get(key);
+    if (!pair) {
+      const rows = this.read(from, to).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      pair = {
+        dates: rows.map((r) => r.date),
+        rates: rows.map((r) => r.rate),
+        byDate: new Map(rows.map((r) => [r.date, r.rate])),
+      };
+      this.pairs.set(key, pair);
+    }
+    return pair;
+  }
+}
+
+/**
+ * Index of the date closest to `day` on one side of it.
+ * @param pair - rates of one direction.
+ * @param day - calendar date.
+ * @param side - before (`past`) or after (`future`) the day.
+ * @returns the index, or undefined when no date is on that side.
+ */
+function closest(pair: PairRates, day: string, side: 'past' | 'future'): number | undefined {
+  let lo = 0;
+  let hi = pair.dates.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pair.dates[mid] < day) lo = mid + 1;
+    else hi = mid;
+  }
+  // `lo` is the first date >= day.
+  if (side === 'past') return lo > 0 ? lo - 1 : undefined;
+  return lo < pair.dates.length ? lo : undefined;
 }

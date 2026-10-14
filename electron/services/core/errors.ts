@@ -1,3 +1,6 @@
+export type Issue = { field?: string; message: string };
+export type Result<T> = { ok: true; data: T } | { ok: false; issues: Issue[] };
+
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -46,6 +49,28 @@ export function errorFutureDate(date: string): string {
 
 export const errorBatchUpdateNotSupported = 'Batch update is not supported';
 
+export function errorBatchFieldNotSupported(field: string): string {
+  return `${errorBatchUpdateNotSupported} for ${field} field`;
+}
+
+export const errorExportColumnsRequired = 'Export columns are required';
+
+export function errorUnknownExportColumn(column: string): string {
+  return `Unknown export column: ${column}`;
+}
+
+export function errorDuplicateExportColumn(column: string): string {
+  return `Duplicate export column: ${column}`;
+}
+
 export function errorRateNotFound(from: string, to: string, date: string): string {
   return `No rate for ${from} to ${to} on ${date}`;
+}
+
+export function errorReferenced(table: string, referencedBy: string): string {
+  return `${capitalize(table)} with related ${referencedBy} cannot be deleted.\nPlease delete or reassign the ${referencedBy} first.`;
+}
+
+export function errorUnknownReference(name: string, text: string): string {
+  return `Unknown ${name}: ${text}`;
 }

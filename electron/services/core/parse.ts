@@ -20,14 +20,6 @@ export function parseCurrencyCodeOptional(v: string | undefined): string | undef
   return parseStringOptional(v)?.toUpperCase();
 }
 
-export function parseAlias(aliases?: Record<string, string>) {
-  return (v: string | undefined): string | undefined => {
-    const trimmed = v?.trim();
-    if (!trimmed) return undefined;
-    return aliases?.[trimmed.toLowerCase()] ?? trimmed;
-  };
-}
-
 export function parseBool(v: string | undefined): boolean | string | undefined {
   const trimmed = v?.trim();
   if (!trimmed) return undefined;
