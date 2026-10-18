@@ -3,3 +3,4 @@ export * from './categories';
 export * from './currencies';
 export { RateService } from './rates';
 export * from './expenses';
+export * from './expense-reports';

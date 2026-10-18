@@ -137,6 +137,26 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
   }
 
   /**
+   * Takes `mandatory` and `regular` from the expense's category when rows leave them out.
+   * Loads categories in one query to avoid an N+1 query loop when importing.
+   * @param rows - parsed expense values.
+   * @returns rows with both flags set.
+   */
+  protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    if (rows.every((row) => row.mandatory !== undefined && row.regular !== undefined)) return rows;
+    const categories = new Map(this.categories.list({ size: ALL }).items.map((c) => [c.id, c]));
+    return rows.map((row) => {
+      if (row.mandatory !== undefined && row.regular !== undefined) return row;
+      const category = categories.get(row.category_id as number);
+      return {
+        ...row,
+        mandatory: row.mandatory ?? category?.mandatory,
+        regular: row.regular ?? category?.regular,
+      };
+    });
+  }
+
+  /**
    * Takes `mandatory` and `regular` from the expense's category when the row leaves them out.
    * @param row - parsed expense values.
    * @returns the row with both flags set.

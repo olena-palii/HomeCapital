@@ -92,6 +92,21 @@ export type ListResult<T> = {
   size: number;
 };
 
+/**
+ * Sums of one column per group of rows.
+ * Rows matching the filter are grouped by the `groupBy` columns, and by the year of the `yearOf` `YYYY-MM-DD` column
+ * when given; each group's `sum` is `null` when every value is empty.
+ * @example { filter: { currency: 'UAH' }, column: 'amount', groupBy: ['category_id'], yearOf: 'date' }
+ */
+export type SumOptions<T, K extends keyof T> = FilterOptions<T> & {
+  column: keyof T;
+  groupBy: readonly K[];
+  yearOf?: keyof T;
+};
+
+/** One group of a sum: its `groupBy` values, its `year` when grouped by year, and the sum. */
+export type SumRow<T, K extends keyof T> = Pick<T, K> & { year?: number; sum: number | null };
+
 export type InsertResult<TRow, TInsert> = { inserted: TRow[]; duplicates: TInsert[] };
 export type UpdateResult<TRow> = { updated: TRow[]; duplicated: boolean };
 export type UpsertResult<TRow, TInsert> = { inserted: TRow[]; updated: TRow[]; duplicates: TInsert[] };
@@ -106,6 +121,15 @@ export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
   find(filter: Partial<TRow>): TRow[];
   list(options: ListOptions<TRow>): ListResult<TRow>;
   export(options: ExportOptions<TRow>): TRow[];
+  sum<K extends keyof TRow>(options: SumOptions<TRow, K>): SumRow<TRow, K>[];
+  /** Smallest value of a column; `null` when there are no rows. */
+  min<K extends keyof TRow>(column: K): TRow[K] | null;
+  /** Largest value of a column; `null` when there are no rows. */
+  max<K extends keyof TRow>(column: K): TRow[K] | null;
+  /** Distinct years of a `YYYY-MM-DD` text column, ascending. */
+  years(column: keyof TRow): number[];
+  /** Distinct combinations of the given columns' values, unordered. */
+  distinct<K extends keyof TRow>(columns: readonly K[]): Pick<TRow, K>[];
 }
 
 /** Reads and writes of a table. */
@@ -114,8 +138,10 @@ export interface Repository<TRow, TInsert, TColumn extends keyof TRow = keyof TR
   TColumn
 > {
   insert(rows: TInsert[]): InsertResult<TRow, TInsert>;
+  /** Inserts the rows whose unique keys are free and skips the rest without reading them; returns the inserted rows. */
+  insertNew(rows: TInsert[]): TRow[];
   upsert(rows: TInsert[]): UpsertResult<TRow, TInsert>;
-  replace(rows: TInsert[]): TRow[];
+  replace(rows: TInsert[]): void;
   update(selection: Selection<TRow>, patch: Partial<TInsert>): UpdateResult<TRow>;
   delete(selection: Selection<TRow>): DeleteResult<TRow>;
 }

@@ -30,12 +30,16 @@ export type ConvertibleTable = BaseTable & {
   original_currency: AnyColumn;
 };
 
+/** How a converted amount was found: the rate of its date, the rate of the nearest date, or no rate at all. */
+export const RATE_MATCHES = ['exact', 'nearest', 'missing'] as const;
+export type RateMatch = (typeof RATE_MATCHES)[number];
+
 /** Converted table: converted amounts from a convertible table source.
  * `source_id` references the source row in the convertible table.
  * `date`, `original_amount`, `original_currency` are copies from the source row.
  * `currency` is the target currency.
- * `amount` is the converted amount.
- * `exact` is true if the conversion used the exact rate, false if the nearest-date rate was used.
+ * `amount` is the converted amount, null when no rate is stored.
+ * `rate_match` tells which rate the amount used; see `RATE_MATCHES`.
  */
 export function convertedTable<S extends ConvertibleTable>(source: S, name: string) {
   return sqliteTable(
@@ -50,7 +54,7 @@ export function convertedTable<S extends ConvertibleTable>(source: S, name: stri
         .notNull()
         .references(() => currencies.code),
       amount: real('amount'),
-      exact: integer('exact', { mode: 'boolean' }),
+      rate_match: text('rate_match', { enum: RATE_MATCHES }).notNull(),
     },
     (t) => [
       unique(`${name}_source_currency`).on(t.source_id, t.currency),
@@ -73,7 +77,7 @@ export function convertedView<S extends ConvertibleTable, C extends ConvertedTab
         ...getTableColumns<S>(source),
         currency: converted.currency,
         amount: converted.amount,
-        exact: converted.exact,
+        rate_match: converted.rate_match,
       })
       .from(source)
       .innerJoin(converted, eq(converted.source_id, source.id)),

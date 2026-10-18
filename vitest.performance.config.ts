@@ -8,5 +8,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/performance/**/*.test.ts'],
     testTimeout: 30_000,
+    // Print every test with its duration; the default reporter hides tests under total time.
+    reporters: ['verbose'],
   },
 });

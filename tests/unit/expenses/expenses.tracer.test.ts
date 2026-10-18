@@ -41,7 +41,7 @@ describe('ExpenseService tracer bullet', () => {
       original_currency: 'EUR',
       currency: 'UAH',
       amount: 3600,
-      exact: true,
+      rate_match: 'exact',
     });
   });
 });

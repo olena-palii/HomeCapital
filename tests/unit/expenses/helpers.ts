@@ -1,4 +1,4 @@
-import { CategoryService, CurrencyService, ExpenseService, RateService } from '@services';
+import { CategoryService, CurrencyService, ExpenseReportService, ExpenseService, RateService } from '@services';
 import {
   memoryDb,
   DrizzleReadRepository,
@@ -16,6 +16,7 @@ export { NOW };
 
 export type ExpenseServices = {
   expenses: ExpenseService;
+  reports: ExpenseReportService;
   categories: CategoryService;
   rates: RateService;
   currencies: CurrencyService;
@@ -35,9 +36,11 @@ export function newExpenseServices(
   const currencyService = new CurrencyService(currencyRepo);
   const rateService = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now);
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
+  const expenseRepo = new DrizzleRepository(db, expenses);
+  const viewRepo = new DrizzleReadRepository(db, expensesView);
   const expenseService = new ExpenseService(
-    new DrizzleRepository(db, expenses),
-    new DrizzleReadRepository(db, expensesView),
+    expenseRepo,
+    viewRepo,
     new DrizzleRepository(db, expensesConverted),
     categoryService,
     rateService,
@@ -46,6 +49,7 @@ export function newExpenseServices(
   );
   return {
     expenses: expenseService,
+    reports: new ExpenseReportService(viewRepo, expenseRepo, categoryService, currencyService, now),
     categories: categoryService,
     rates: rateService,
     currencies: currencyService,

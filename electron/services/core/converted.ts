@@ -1,4 +1,4 @@
-import type { FilterOptions, ListResult, ReadRepository, Repository, SortSpec } from '@db';
+import type { FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { ImportService } from './service';
 import type { ListOptions, TableSelection } from './service';
 import type { Result } from './errors';
@@ -10,7 +10,7 @@ import type { Field, FilterDtoOf, LabelsOf } from './fields';
 type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 
 /** Converted columns a list row gains when a currency is chosen. */
-export type ConvertedColumns = { currency: string; amount: number | null; exact: boolean | null };
+export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
 
 /** Stored rates, plus a way to hear about every change to them. */
 export interface RatesSource extends StoredRates {

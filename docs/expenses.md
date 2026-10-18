@@ -42,9 +42,11 @@ Every expense is kept converted into each default currency, using the exchange r
 [Rates](rates.md)):
 
 - The rate of that date is used, in either direction; an expense dated today uses yesterday's rate.
+- Every converted amount is marked with the rate it used: `exact` for the rate of the expense's date, `nearest` for
+  the rate of the closest date, `missing` when there is no rate.
 - Without a rate on that date, the rate of the closest date is used, the earlier one first, and the amount is marked
-  as not exact.
-- Without any rate, the converted amount is empty.
+  `nearest`.
+- Without any rate, the converted amount is empty and marked `missing`.
 - Missing rates are fetched online in the background; when they arrive, the converted amounts are updated.
 - Adding, changing, or deleting a rate, by hand, by import, or by a fetch, updates the converted amounts that use it.
 - When a currency becomes default, every expense gets a converted amount in it. Converted amounts in a currency that
@@ -83,8 +85,8 @@ Every expense is kept converted into each default currency, using the exchange r
 
 **Rules.**
 
-- [ ] With a default currency chosen, every expense shows its converted amount, its currency, and whether the amount
-      is exact. Without one, or with a currency that is not default, expenses show only their original amount.
+- [ ] With a default currency chosen, every expense shows its converted amount, its currency, and which rate it
+      used (`exact`, `nearest`, or `missing`). Without one, or with a currency that is not default, expenses show only their original amount.
 - [ ] Every listed expense shows its category name.
 - [ ] Listing returns expenses by date descending, then by the order they were added, newest first, by default.
 - [ ] Sort supports any field and the converted amount; expenses without a converted amount come last in either

@@ -284,6 +284,15 @@ export abstract class CrudService<
   }
 
   /**
+   * Fills values a batch of valid rows left out (e.g. during import). Default: calls `completeRow` on each row.
+   * @param rows - parsed and checked row values.
+   * @returns the rows to write.
+   */
+  protected completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    return rows.map((row) => this.completeRow(row));
+  }
+
+  /**
    * Runs after rows were written by `create`, `update`, `batchUpdate`, or `import`. Default: nothing.
    * @param rows - the written rows; never empty.
    */
@@ -589,11 +598,13 @@ export abstract class ImportService<
     }
 
     const { results, created } = this.foreignFields.resolveLabels(parsed.map(({ data }) => data));
-    const validDtos: Record<string, unknown>[] = [];
+    const validRows: Record<string, unknown>[] = [];
     for (const [i, resolved] of results.entries()) {
-      if (resolved.ok) validDtos.push({ ...this.completeRow(resolved.data), origin: opts.origin });
+      if (resolved.ok) validRows.push(resolved.data);
       else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
     }
+    const completed = this.completeRows(validRows);
+    const validDtos = completed.map((data) => ({ ...data, origin: opts.origin }));
     errors.sort((a, b) => a.index - b.index);
 
     const { fresh, taken } = this.splitTakenUnique(validDtos);

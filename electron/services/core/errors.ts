@@ -74,3 +74,9 @@ export function errorReferenced(table: string, referencedBy: string): string {
 export function errorUnknownReference(name: string, text: string): string {
   return `Unknown ${name}: ${text}`;
 }
+
+export function errorNotDefaultCurrency(code: string): string {
+  return `Currency ${code} is not a default currency`;
+}
+
+export const errorDateOrder = 'Date from cannot be later than date to';

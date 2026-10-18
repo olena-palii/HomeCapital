@@ -369,7 +369,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       rate: r.rate,
       origin: 'fetched' as const,
     }));
-    const { inserted } = this.repository.insert(rows);
+    const inserted = this.repository.insertNew(rows);
     this.notifyRates(inserted);
     return inserted.length;
   }

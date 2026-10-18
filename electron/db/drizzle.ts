@@ -2,13 +2,13 @@ import type { DrizzleDB } from './connection';
 import * as schema from './schema';
 import { baseColumns } from './schema';
 import type { ReadRepository, Repository } from './repository';
-import type { ExportOptions, ListOptions, Selection } from './repository';
+import type { ExportOptions, ListOptions, Selection, SumOptions, SumRow } from './repository';
 import type { DeleteResult, InsertResult, ListResult, UpdateResult, UpsertResult } from './repository';
-import { and, count, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, max, min, or, placeholder, sql } from 'drizzle-orm';
 import { getTableColumns, getViewSelectedFields, is, isSQLWrapper } from 'drizzle-orm';
 import type { AnyColumn, SQL } from 'drizzle-orm';
 import { getTableConfig, getViewConfig, SQLiteTable, SQLiteView } from 'drizzle-orm/sqlite-core';
-import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import type { PreparedQueryConfig, SQLiteColumn, SQLitePreparedQuery } from 'drizzle-orm/sqlite-core';
 import { Query } from './query';
 import type { Columns } from './query';
 
@@ -23,6 +23,8 @@ type InferInsertModel<T extends TableSource> = T['$inferInsert'];
 /** A foreign key of another table pointing at this table: `table.column` references `target` of this table. */
 type Reference = { table: SQLiteTable; tableName: string; column: SQLiteColumn; target: string };
 type DeduplicateResult<R, TRow> = { fresh: R[]; duplicates: R[]; conflicts: { row: R; current: TRow }[] };
+/** A prepared insert or update and the columns whose values it takes by key. */
+type PreparedWrite = { statement: SQLitePreparedQuery<PreparedQueryConfig>; columns: [string, SQLiteColumn][] };
 
 /** Reads of a table or a view: find, list, and export. */
 export class DrizzleReadRepository<T extends ReadSource> implements ReadRepository<InferSelectModel<T>> {
@@ -104,6 +106,84 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
   }
 
   /**
+   * Sums one column per group of matching rows.
+   * @param options - filter, the column to sum, the columns to group by, and the date column whose year also groups.
+   * @returns one row per group: its `groupBy` values, `year` when grouped by year, and `sum` (`null` when every value
+   * is empty), unordered.
+   */
+  sum<K extends keyof InferSelectModel<T>>(
+    options: SumOptions<InferSelectModel<T>, K>,
+  ): SumRow<InferSelectModel<T>, K>[] {
+    const groups: (SQLiteColumn | SQL)[] = options.groupBy.map((key) => this.dbColumns[key as string] as SQLiteColumn);
+    const fields: Record<string, SQLiteColumn | SQL> = Object.fromEntries(
+      groups.map((c, i) => [options.groupBy[i], c]),
+    );
+    if (options.yearOf !== undefined) {
+      const year = sql<number>`cast(substr(${this.dbColumns[options.yearOf as string]}, 1, 4) as integer)`;
+      groups.push(year);
+      fields.year = year;
+    }
+    const total = sql<number | null>`sum(${this.dbColumns[options.column as string]})`;
+    return this.db
+      .select({ ...fields, sum: total })
+      .from(this.dbTable)
+      .where(this.query.whereFromFilter(options))
+      .groupBy(...groups)
+      .all();
+  }
+
+  /**
+   * Smallest value of a column.
+   * @param column - column to read.
+   * @returns the smallest value, or `null` when there are no rows.
+   */
+  min<K extends keyof InferSelectModel<T>>(column: K): InferSelectModel<T>[K] | null {
+    const [{ value }] = this.db
+      .select({ value: min(this.dbColumns[column as string] as SQLiteColumn) })
+      .from(this.dbTable)
+      .all();
+    return value as InferSelectModel<T>[K] | null;
+  }
+
+  /**
+   * Largest value of a column.
+   * @param column - column to read.
+   * @returns the largest value, or `null` when there are no rows.
+   */
+  max<K extends keyof InferSelectModel<T>>(column: K): InferSelectModel<T>[K] | null {
+    const [{ value }] = this.db
+      .select({ value: max(this.dbColumns[column as string] as SQLiteColumn) })
+      .from(this.dbTable)
+      .all();
+    return value as InferSelectModel<T>[K] | null;
+  }
+
+  /**
+   * Distinct years of a `YYYY-MM-DD` text column.
+   * @param column - date column.
+   * @returns the years, ascending.
+   */
+  years(column: keyof InferSelectModel<T>): number[] {
+    const year = sql<string>`substr(${this.dbColumns[column as string]}, 1, 4)`;
+    return this.db
+      .selectDistinct({ year })
+      .from(this.dbTable)
+      .orderBy(year)
+      .all()
+      .map((r) => Number(r.year));
+  }
+
+  /**
+   * Distinct combinations of the given columns' values.
+   * @param columns - columns to read.
+   * @returns one row per combination, unordered.
+   */
+  distinct<K extends keyof InferSelectModel<T>>(columns: readonly K[]): Pick<InferSelectModel<T>, K>[] {
+    const fields = Object.fromEntries(columns.map((c) => [c, this.dbColumns[c as string] as SQLiteColumn]));
+    return this.db.selectDistinct(fields).from(this.dbTable).all();
+  }
+
+  /**
    * Runs a COUNT(*) with the given WHERE clause.
    * @param where - pre-built SQL condition, or undefined for no filtering.
    * @returns total matching rows.
@@ -126,6 +206,12 @@ export class DrizzleRepository<T extends TableSource>
   private readonly contentColumns: readonly string[];
   /** The source as a plain table type, which drizzle's write builders accept. */
   private readonly table: SQLiteTable;
+  /** `replace`'s statement, prepared on its first call. */
+  private _replaceStatement?: SQLitePreparedQuery<PreparedQueryConfig>;
+  /** `updateStatement`'s statements by their comma-joined patched columns, each prepared on its first call. */
+  private readonly _updateStatements = new Map<string, PreparedWrite>();
+  /** `insertNew`'s statement and the columns it takes, prepared on its first call. */
+  private _insertNewStatement?: PreparedWrite;
 
   /**
    * @param db - open connection that runs the queries: the app's database file, or an in-memory one in tests.
@@ -165,6 +251,47 @@ export class DrizzleRepository<T extends TableSource>
   }
 
   /**
+   * Insert the rows whose unique keys are free; a row whose key is stored or repeats an earlier row of the batch is skipped.
+   * Unlike `insert`, it does not look existing rows up first, so it cannot report which rows were skipped.
+   * All rows go through one prepared statement inside one transaction, which skips drizzle's per-query SQL building.
+   * @param rows - rows to insert; DB-generated fields may be omitted and get their column defaults, as with `insert`.
+   * @returns the inserted rows with DB-assigned fields populated.
+   */
+  insertNew(rows: InferInsertModel<T>[]): InferSelectModel<T>[] {
+    if (rows.length === 0) return [];
+    const { statement, columns } = this.insertNewStatement();
+    return this.db.transaction(() =>
+      (rows as Record<string, unknown>[]).flatMap(
+        (row) =>
+          statement.all(
+            Object.fromEntries(columns.map(([key, column]) => [key, valueOrDefault(row[key], column)])),
+          ) as InferSelectModel<T>[],
+      ),
+    );
+  }
+
+  /**
+   * Prepares `insertNew`'s statement once: an insert of every column but those with an SQL default, which the DB
+   * fills, that skips a row on any unique conflict and returns the inserted row.
+   * @returns the prepared statement, which takes a value for each of `columns` by its key, and those columns.
+   */
+  private insertNewStatement(): PreparedWrite {
+    if (this._insertNewStatement) return this._insertNewStatement;
+    const columns = (Object.entries(this.dbColumns) as [string, SQLiteColumn][]).filter(
+      ([, column]) => !isSQLWrapper(column.default),
+    );
+    const values = Object.fromEntries(columns.map(([key]) => [key, placeholder(key)]));
+    const statement = this.db
+      .insert(this.table)
+      .values(values as SQLiteTable['$inferInsert'])
+      .onConflictDoNothing()
+      .returning()
+      .prepare();
+    this._insertNewStatement = { statement, columns };
+    return this._insertNewStatement;
+  }
+
+  /**
    * Insert new rows and overwrite existing ones that conflict on the first unique group.
    * Within the batch only one row per key is kept; the others are duplicates. An existing row with the same content is left untouched.
    * @param rows - candidate rows; DB-generated fields may be omitted.
@@ -179,7 +306,7 @@ export class DrizzleRepository<T extends TableSource>
       // A conflict overwrites the existing row that holds its key.
       const updated: InferSelectModel<T>[] = [];
       for (const { row, current } of conflicts) {
-        const result = this.update([(current as { id: number }).id], row);
+        const result = this.updateById((current as { id: number }).id, row);
         if (result.duplicated) duplicates.push(row);
         else updated.push(...result.updated);
       }
@@ -192,32 +319,46 @@ export class DrizzleRepository<T extends TableSource>
   /**
    * Writes rows, overwriting the existing row that holds a row's key in the first unique group.
    * Unlike `upsert`, it does not look rows up first, so it cannot tell inserted from overwritten rows; use it for rows
-   * the app derives and rewrites itself. Rows are written in chunks inside one transaction.
-   * @param rows - complete rows; DB-generated fields may be omitted.
-   * @returns the written rows.
+   * the app derives and rewrites itself. All rows go through one prepared statement inside one transaction, which
+   * skips drizzle's per-query SQL building that dominates large writes.
+   * @param rows - complete rows: an omitted field is written as `null` (an omitted `id` is assigned by the DB), and
+   * column defaults are not applied.
    */
-  replace(rows: InferInsertModel<T>[]): InferSelectModel<T>[] {
-    if (rows.length === 0) return [];
+  replace(rows: InferInsertModel<T>[]): void {
+    if (rows.length === 0) return;
+    const statement = this.replaceStatement();
+    const keys = Object.keys(this.dbColumns);
+    this.db.transaction(() => {
+      for (const row of rows as Record<string, unknown>[]) {
+        statement.run(Object.fromEntries(keys.map((key) => [key, row[key] ?? null])));
+      }
+    });
+  }
+
+  /**
+   * Prepares `replace`'s statement once: an insert of every column that, on a conflict in the first unique group,
+   * overwrites every column but the id and the key.
+   * @returns the prepared statement, which takes a value for every column by its key.
+   */
+  private replaceStatement(): SQLitePreparedQuery<PreparedQueryConfig> {
+    if (this._replaceStatement) return this._replaceStatement;
     const group = this.uniqueGroups[0];
     if (!group) throw new Error(`replace needs a unique key on ${this.name}`);
+    const columns = Object.entries(this.dbColumns) as [string, SQLiteColumn][];
     const target = group.map((c) => this.dbColumns[c] as SQLiteColumn);
     // Every column but the id and the key takes the new row's value.
     const set = Object.fromEntries(
-      Object.entries(this.dbColumns)
+      columns
         .filter(([key]) => key !== 'id' && !group.includes(key))
-        .map(([key, column]) => [key, sql.raw(`excluded."${(column as SQLiteColumn).name}"`)]),
+        .map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)]),
     );
-    return this.db.transaction(() =>
-      chunks(rows, CHUNK_SIZE).flatMap(
-        (part) =>
-          this.db
-            .insert(this.table)
-            .values(part as SQLiteTable['$inferInsert'][])
-            .onConflictDoUpdate({ target, set })
-            .returning()
-            .all() as InferSelectModel<T>[],
-      ),
-    );
+    const values = Object.fromEntries(columns.map(([key]) => [key, placeholder(key)]));
+    this._replaceStatement = this.db
+      .insert(this.table)
+      .values(values as SQLiteTable['$inferInsert'])
+      .onConflictDoUpdate({ target, set })
+      .prepare();
+    return this._replaceStatement;
   }
 
   /**
@@ -247,6 +388,55 @@ export class DrizzleRepository<T extends TableSource>
       if (isUniqueViolation(err)) return { updated: [], duplicated: true };
       throw err;
     }
+  }
+
+  /**
+   * Update one row by id, like `update([id], patch)` but through a prepared statement per set of patched columns,
+   * which skips drizzle's per-query SQL building when many rows are updated one by one.
+   * @param id - id of the row.
+   * @param patch - partial row; undefined fields are ignored.
+   * @returns see `update`.
+   */
+  private updateById(id: number, patch: Record<string, unknown>): UpdateResult<InferSelectModel<T>> {
+    const keys = Object.keys(this.dbColumns).filter((key) => patch[key] !== undefined);
+    if (keys.length === 0) return { updated: [], duplicated: false };
+    const { statement, columns } = this.updateStatement(keys);
+    const values = Object.fromEntries(
+      columns.map(([key, column]) => [key, keys.includes(key) ? patch[key] : (column.onUpdateFn?.() ?? null)]),
+    );
+    try {
+      const updated = statement.all({ ...values, [ID_PLACEHOLDER]: id }) as InferSelectModel<T>[];
+      return { updated, duplicated: false };
+    } catch (err) {
+      if (isUniqueViolation(err)) return { updated: [], duplicated: true };
+      throw err;
+    }
+  }
+
+  /**
+   * Prepares, once per set of patched columns, an update by id of those columns and of every `$onUpdate` column,
+   * returning the updated row. `$onUpdate` columns take a placeholder too, since drizzle would otherwise compute
+   * their value once, when the statement is prepared.
+   * @param keys - patched columns.
+   * @returns the prepared statement, which takes a value for each of `columns` by its key and the id, and those columns.
+   */
+  private updateStatement(keys: string[]): PreparedWrite {
+    const cacheKey = keys.join(',');
+    const cached = this._updateStatements.get(cacheKey);
+    if (cached) return cached;
+    const columns = (Object.entries(this.dbColumns) as [string, SQLiteColumn][]).filter(
+      ([key, column]) => keys.includes(key) || column.onUpdateFn !== undefined,
+    );
+    const set = Object.fromEntries(columns.map(([key]) => [key, placeholder(key)]));
+    const statement = this.db
+      .update(this.table)
+      .set(set as Partial<SQLiteTable['$inferInsert']>)
+      .where(eq(this.dbColumns.id as SQLiteColumn, placeholder(ID_PLACEHOLDER)))
+      .returning()
+      .prepare();
+    const prepared = { statement, columns };
+    this._updateStatements.set(cacheKey, prepared);
+    return prepared;
   }
 
   /**
@@ -417,6 +607,23 @@ export class DrizzleRepository<T extends TableSource>
 
 /** Rows per SQL statement. Keeps OR chains under SQLite's expression depth limit (1000) and parameters under its variable limit (32766). */
 const CHUNK_SIZE = 500;
+
+/** Placeholder name of the id in `updateById`'s statements; not a column key, so it cannot clash with a set value. */
+const ID_PLACEHOLDER = '__id';
+
+/**
+ * Value a prepared insert writes for a column, filling an omitted one as drizzle's insert does: the `$defaultFn`,
+ * else the literal default, else the `$onUpdate` function, else `null` (an omitted `id` is then assigned by the DB).
+ * @param value - the row's value, undefined when omitted.
+ * @param column - the column it is written to.
+ * @returns the value to bind.
+ */
+function valueOrDefault(value: unknown, column: SQLiteColumn): unknown {
+  if (value !== undefined) return value;
+  if (column.defaultFn) return column.defaultFn();
+  if (column.default !== undefined) return column.default;
+  return column.onUpdateFn?.() ?? null;
+}
 
 /**
  * Splits items into consecutive slices of at most `size` elements.

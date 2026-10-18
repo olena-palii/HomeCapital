@@ -1,4 +1,4 @@
-import type { Repository } from '@db';
+import type { RateMatch, Repository } from '@db';
 
 /** Source rows refreshed per step, so id lists stay within SQLite's limits. */
 const CHUNK_SIZE = 500;
@@ -12,11 +12,10 @@ export type ConvertedRow = {
   original_currency: string;
   currency: string;
   amount: number | null;
-  exact: boolean | null;
+  rate_match: RateMatch;
 };
 
-export type ConvertedInsert = Omit<ConvertedRow, 'id' | 'amount' | 'exact'> &
-  Partial<Pick<ConvertedRow, 'id' | 'amount' | 'exact'>>;
+export type ConvertedInsert = Omit<ConvertedRow, 'id' | 'amount'> & Partial<Pick<ConvertedRow, 'id' | 'amount'>>;
 
 /** Source columns the converter reads. */
 export type ConvertibleRow = { id: number; date: string; original_amount: number; original_currency: string };
@@ -74,7 +73,7 @@ export class Converter {
       this.converted.delete({ oneOf: [{ column: 'source_id', values: part.map((row) => row.id) }] });
       this.converted.replace(converted);
       for (const c of converted) {
-        if (c.exact !== true) lacking.push({ date: c.date, from: c.original_currency, to: c.currency });
+        if (c.rate_match !== 'exact') lacking.push({ date: c.date, from: c.original_currency, to: c.currency });
       }
     }
     return lacking;
@@ -94,10 +93,13 @@ export class Converter {
 
   /**
    * Recomputes converted rows a rate change may affect: rows of the changed pair, in either direction, on a changed
-   * date, plus rows of that pair that used the nearest-date rate or had none.
+   * date, plus rows of that pair that used the nearest-date rate or had none. Pairs without converted rows are skipped.
    * @param changes - rates that were added, changed, or deleted.
    */
   onRatesChanged(changes: RateChange[]): void {
+    const stored = new Set(
+      this.converted.distinct(['original_currency', 'currency']).map((r) => `${r.original_currency}:${r.currency}`),
+    );
     const datesByPair = new Map<string, Set<string>>();
     for (const { date, from, to } of changes) {
       for (const [a, b] of [
@@ -105,6 +107,7 @@ export class Converter {
         [to, from],
       ]) {
         const key = `${a}:${b}`;
+        if (!stored.has(key)) continue;
         datesByPair.set(key, (datesByPair.get(key) ?? new Set()).add(date));
       }
     }
@@ -124,12 +127,15 @@ export class Converter {
    */
   private affectedRows(from: string, to: string, dates: string[]): ConvertedRow[] {
     const pair = { original_currency: from, currency: to };
-    const rows = [...this.converted.find({ ...pair, exact: false }), ...this.converted.find({ ...pair, exact: null })];
+    const rows = [
+      ...this.converted.find({ ...pair, rate_match: 'nearest' }),
+      ...this.converted.find({ ...pair, rate_match: 'missing' }),
+    ];
     for (let i = 0; i < dates.length; i += CHUNK_SIZE) {
       rows.push(
         ...this.converted.export({
           selection: {
-            filter: { ...pair, exact: true },
+            filter: { ...pair, rate_match: 'exact' },
             oneOf: [{ column: 'date', values: dates.slice(i, i + CHUNK_SIZE) }],
           },
           sort: [],
@@ -141,14 +147,14 @@ export class Converter {
 
   /**
    * Recomputes the amount of each converted row from its stored copy of the source values, and writes back the
-   * rows whose amount or exactness changed.
+   * rows whose amount or rate match changed.
    * @param rows - converted rows to recompute.
    */
   private rewrite(rows: ConvertedRow[]): void {
     const rates = this.rates.storedRates(rows.length > BULK_SIZE);
     const changed = rows
       .map((row) => ({ before: row, after: this.convert(rates, { ...row, id: row.source_id }, row.currency) }))
-      .filter(({ before, after }) => before.amount !== after.amount || before.exact !== after.exact);
+      .filter(({ before, after }) => before.amount !== after.amount || before.rate_match !== after.rate_match);
     this.converted.replace(changed.map((c) => c.after));
   }
 
@@ -168,7 +174,7 @@ export class Converter {
       original_currency: row.original_currency,
       currency,
       amount: found ? row.original_amount * found.rate : null,
-      exact: found ? found.exact : null,
+      rate_match: found ? (found.exact ? 'exact' : 'nearest') : 'missing',
     };
   }
 }

@@ -36,6 +36,13 @@
       "when": 1791972423535,
       "tag": "0004_currency_name_not_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1792331235076,
+      "tag": "0005_converted_rate_match",
+      "breakpoints": true
     }
   ]
 }

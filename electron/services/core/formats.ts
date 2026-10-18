@@ -118,31 +118,57 @@ export function guessDateFormat(values: string[], today: string): string {
  * @param values - cells of one column; empty cells are skipped.
  * @param candidates - formats to try, most popular first.
  * @param fallback - format returned when no candidate reads more than half.
- * @param read - reads one value in a format; undefined when it does not fit.
+ * @param readFn - reads one value in a format; undefined when it does not fit.
  * @param score - tie-break score of a candidate from the values it read and its index in `candidates`.
  */
 function pickFormat<F, T>(
   values: string[],
   candidates: readonly F[],
   fallback: F,
-  read: (value: string, format: F) => T | undefined,
-  score: (read: T[], index: number) => number,
+  readFn: (value: string, format: F) => T | undefined,
+  score: (parsed: T[], index: number) => number,
 ): F {
   const picked = sample(values);
   let best = fallback;
-  let bestCovered = 0;
+  let bestParsed = 0;
   let bestScore = -Infinity;
   for (const [index, format] of candidates.entries()) {
-    const parsed = picked.map((v) => read(v, format)).filter((x): x is T => x !== undefined);
-    if (parsed.length * 2 <= picked.length) continue;
+    // A candidate that reads half or fewer, or fewer than the best so far, cannot win.
+    const parsed = parseIfMostFit(picked, format, readFn, Math.max(Math.floor(picked.length / 2) + 1, bestParsed));
+    if (!parsed) continue;
     const s = score(parsed, index);
-    if (parsed.length > bestCovered || (parsed.length === bestCovered && s > bestScore)) {
+    if (parsed.length > bestParsed || (parsed.length === bestParsed && s > bestScore)) {
       best = format;
-      bestCovered = parsed.length;
+      bestParsed = parsed.length;
       bestScore = s;
     }
   }
   return best;
+}
+
+/**
+ * Parses the values in one format, stopping as soon as too many fail for `min` of them to be parsed.
+ * @param values - values to parse.
+ * @param format - format to parse them in.
+ * @param readFn - reads one value in a format; undefined when it does not fit.
+ * @param min - fewest values that must be parsed.
+ * @returns the parsed values, or undefined when fewer than `min` can be parsed.
+ */
+function parseIfMostFit<F, T>(
+  values: string[],
+  format: F,
+  readFn: (value: string, format: F) => T | undefined,
+  min: number,
+): T[] | undefined {
+  const allowedMisses = values.length - min;
+  const parsed: T[] = [];
+  let misses = 0;
+  for (const value of values) {
+    const x = readFn(value, format);
+    if (x !== undefined) parsed.push(x);
+    else if (++misses > allowedMisses) return undefined;
+  }
+  return parsed.length >= min ? parsed : undefined;
 }
 
 /**

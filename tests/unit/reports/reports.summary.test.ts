@@ -1,0 +1,135 @@
+import { describe, it, expect } from 'vitest';
+import { newReportServices, categoryId, spend, rate, unwrap } from './helpers';
+import type { ExpenseServices } from './helpers';
+
+const YEAR = { currency: 'UAH', from: '2026-01-01', to: '2026-12-31' };
+
+function summary(services: ExpenseServices, options: Partial<typeof YEAR> = {}) {
+  return unwrap(services.reports.summary({ ...YEAR, ...options }));
+}
+
+/** Category totals by name. */
+function totals(services: ExpenseServices, options: Partial<typeof YEAR> = {}) {
+  return Object.fromEntries(summary(services, options).rows.map((r) => [r.category, r.total]));
+}
+
+describe('ExpenseReportService.summary', () => {
+  it('returns one category row with its total in UAH for a period with one converted expense', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-03-10', 80);
+    expect(summary(services).rows).toEqual([
+      expect.objectContaining({ category_id: food, category: 'Food', total: 80 }),
+    ]);
+  });
+
+  it('sums only expenses inside the inclusive date range', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2024-12-31', 1);
+    spend(services, food, '2025-01-01', 10);
+    spend(services, food, '2025-12-31', 100);
+    spend(services, food, '2026-01-01', 1000);
+    expect(totals(services, { from: '2025-01-01', to: '2025-12-31' })).toEqual({ Food: 110 });
+  });
+
+  it('sums only amounts converted into the chosen currency, whatever the original currency', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    rate(services, '2026-03-10', 'EUR', 'UAH', 45);
+    spend(services, food, '2026-03-10', 10, { original_currency: 'EUR' });
+    spend(services, food, '2026-03-10', 50);
+    expect(totals(services)).toEqual({ Food: 500 });
+  });
+
+  it('leaves out expenses without a converted amount', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-03-10', 10, { original_currency: 'EUR' });
+    spend(services, food, '2026-03-10', 50);
+    expect(totals(services)).toEqual({ Food: 50 });
+  });
+
+  it('leaves out a category whose expenses in the period are all unconverted', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    const travel = categoryId(services, 'Travel');
+    spend(services, food, '2026-03-10', 50);
+    spend(services, travel, '2026-03-10', 10, { original_currency: 'EUR' });
+    expect(totals(services)).toEqual({ Food: 50 });
+  });
+
+  it('splits each category into mandatory, non-mandatory, regular, and non-regular amounts', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-03-10', 1, { mandatory: true, regular: true });
+    spend(services, food, '2026-03-10', 10, { mandatory: true, regular: false });
+    spend(services, food, '2026-03-10', 100, { mandatory: false, regular: true });
+    spend(services, food, '2026-03-10', 1000, { mandatory: false, regular: false });
+    expect(summary(services).rows[0]).toMatchObject({
+      total: 1111,
+      mandatory: 11,
+      non_mandatory: 1100,
+      regular: 101,
+      non_regular: 1010,
+    });
+  });
+
+  it('returns every percentage as a share of the grand total', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    spend(services, food, '2026-03-10', 150, { mandatory: true, regular: false });
+    spend(services, food, '2026-03-10', 50, { mandatory: false, regular: true });
+    spend(services, rent, '2026-03-10', 800, { mandatory: true, regular: true });
+    const row = summary(services).rows.find((r) => r.category === 'Food');
+    expect(row).toMatchObject({
+      total_percent: 20,
+      mandatory_percent: 15,
+      non_mandatory_percent: 5,
+      regular_percent: 5,
+      non_regular_percent: 15,
+    });
+  });
+
+  it('totals row has category Total, category_id null, and total_percent 100', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-03-10', 200, { mandatory: true, regular: false });
+    spend(services, categoryId(services, 'Rent'), '2026-03-10', 800, { mandatory: false, regular: true });
+    expect(summary(services).totals).toEqual({
+      category_id: null,
+      category: 'Total',
+      total: 1000,
+      total_percent: 100,
+      mandatory: 200,
+      mandatory_percent: 20,
+      non_mandatory: 800,
+      non_mandatory_percent: 80,
+      regular: 800,
+      regular_percent: 80,
+      non_regular: 200,
+      non_regular_percent: 20,
+    });
+  });
+
+  it('sorts rows by total descending, then by category name', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Books'), '2026-03-10', 10);
+    spend(services, categoryId(services, 'Rent'), '2026-03-10', 800);
+    spend(services, categoryId(services, 'Taxi'), '2026-03-10', 50);
+    spend(services, categoryId(services, 'Cafe'), '2026-03-10', 50);
+    expect(summary(services).rows.map((r) => r.category)).toEqual(['Rent', 'Cafe', 'Taxi', 'Books']);
+  });
+
+  it('returns the category name and id on every row', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    spend(services, food, '2026-03-10', 10);
+    spend(services, rent, '2026-03-10', 20);
+    expect(summary(services).rows.map((r) => [r.category_id, r.category])).toEqual([
+      [rent, 'Rent'],
+      [food, 'Food'],
+    ]);
+  });
+});
