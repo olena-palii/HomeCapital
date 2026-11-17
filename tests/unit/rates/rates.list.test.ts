@@ -90,3 +90,20 @@ describe('RateService.list', () => {
     expect(seeded().list({ search: 'Cz' }).items.map(key)).toEqual(['2026-03-12 CZK-EUR', '2026-03-10 EUR-CZK']);
   });
 });
+
+describe('RateService.list unknown sort column', () => {
+  it('throws an error naming the column and listing the sortable columns', () => {
+    expect(() => newRateService().list({ sortBy: 'foo' as never })).toThrow(
+      'Cannot sort by "foo". Sortable columns: id, created_at, updated_at, origin, date, from_currency, to_currency, rate',
+    );
+  });
+});
+
+describe('RateService.list sortable columns', () => {
+  it('sorts by every column of a listed row', () => {
+    const service = seeded();
+    for (const sortBy of Object.keys(service.list().items[0])) {
+      expect(() => service.list({ sortBy: sortBy as never })).not.toThrow();
+    }
+  });
+});

@@ -1,0 +1,1213 @@
+# User Interface Guide
+
+This document describes Grand Capital from the user's point of view: what is on the screen, what each control does, and when elements appear, change, or disappear.
+
+How this document is organized:
+
+1. **Foundations**: colors, typography, shapes, spacing, value formats, icons, texts. Every other section refers to them by name.
+2. **Components**: the building blocks (buttons, dropdowns, dialogs, message boxes) and how they behave.
+3. **Application Shell**: the window, header, sidebar, and year filter.
+4. **Patterns**: the shared layout and behavior of data pages, dialogs, import, export, reports, and comparisons. Patterns describe _how_ things work and contain nothing page-specific.
+5. **Data Pages**: one configuration card per page with everything specific to that page.
+6. **Report Pages**: the sections of each report and comparison page.
+7. **Libraries Behind the UI**.
+8. **Roadmap**: the planned releases and the commits in each.
+
+---
+
+## 1. Foundations
+
+### 1.1 Color Palette
+
+The interface uses a neutral gray base with a few accent colors that carry meaning. All colors come from the default Tailwind palette.
+
+**Elsewhere in this document colors are referred to only by the names in the first column.** Hex codes appear only in this section. The only exception is a color value that the user sees as data, such as the default category color.
+
+**Light and dark themes.** The app will have a light and a dark theme. The palette below describes the light theme, which is the only one defined so far; the dark theme will be added later. The implementation must be prepared for it from the start, so that adding the dark theme means defining a second set of color values, not changing every screen. Category colors are chosen by the user and stay the same in both themes.
+
+**Color names will change.** The names used in this document describe how a color looks in the light theme ("White", "Snow gray", "Dark gray"). In a dark theme they would no longer be true: the working area would not be white. Before the dark theme is added, the names must be replaced with names that describe a color's **role** rather than its look, so that each role can have one value per theme. For example:
+
+| Role name (example) | Current name in the light theme |
+| ------------------- | ------------------------------- |
+| Surface             | White                           |
+| Surface muted       | Snow gray                       |
+| Border              | Line gray                       |
+| Text                | Charcoal                        |
+| Text muted          | Gray                            |
+| Heading             | Ink                             |
+| Primary             | Dark gray                       |
+| Accent              | Blue                            |
+| Danger              | Red                             |
+| Success             | Green                           |
+| Warning             | Amber                           |
+
+The exact list of roles will be defined together with the dark theme.
+
+#### Neutrals
+
+| Name       | Hex              | Tailwind token | Where it is used                                                                                       |
+| ---------- | ---------------- | -------------- | ------------------------------------------------------------------------------------------------------ |
+| White      | `#ffffff`        | `white`        | Working area, tables, dialogs, inputs, secondary buttons, text on dark backgrounds                     |
+| Snow gray  | `#f9fafb`        | `gray-50`      | Sidebar, table header row, row hover, filter panel, comparison cards, file card in import              |
+| Light gray | `#f3f4f6`        | `gray-100`     | Header bar, category badges, Total row in report tables, hidden legend buttons, selection bar          |
+| Line gray  | `#e5e7eb`        | `gray-200`     | Borders and dividers, row separators, sidebar item hover, future wizard steps, chart grid              |
+| Silver     | `#d1d5db`        | `gray-300`     | Input, dropdown, checkbox and secondary button borders; "No" `X` icon; drop area border                |
+| Mid gray   | `#9ca3af`        | `gray-400`     | Placeholders, search icon, empty-state icon, "no change" icon, dialog close icon                       |
+| Gray       | `#6b7280`        | `gray-500`     | Secondary text, notes under reports, percentages, inactive sidebar tab, "Other" slice, axis labels     |
+| Slate      | `#4b5563`        | `gray-600`     | Table header text, header icons, "no change" difference text                                           |
+| Charcoal   | `#374151`        | `gray-700`     | Body text, labels, menu items; hover of primary buttons                                                |
+| Dark gray  | `#1f2937`        | `gray-800`     | Primary buttons, active menu item, selected toggles, checked checkboxes, tooltips, current wizard step |
+| Ink        | `#111827`        | `gray-900`     | Titles and headings, active sidebar tab text                                                           |
+| Overlay    | `#000000` at 50% | `black/50`     | Dimmed background behind dialogs                                                                       |
+
+#### Accents
+
+| Name            | Hex       | Tailwind token | Where it is used                                                                                                                   |
+| --------------- | --------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Blue            | `#2563eb` | `blue-600`     | Update button, Reset link, default category color, Regular line in Expense History, first chart color                              |
+| Deep blue       | `#1d4ed8` | `blue-700`     | Update button hover                                                                                                                |
+| Red             | `#dc2626` | `red-600`      | Delete button, error icons, failed wizard step, unfavorable change, "Missing rates" sync status, Mandatory line in Expense History |
+| Dark red        | `#b91c1c` | `red-700`      | Delete button hover, text in failed import result                                                                                  |
+| Deep red        | `#991b1b` | `red-800`      | Text of the save-error box                                                                                                         |
+| Darkest red     | `#7f1d1d` | `red-900`      | Title of failed import result                                                                                                      |
+| Light red       | `#ef4444` | `red-500`      | Field validation errors, unfavorable change arrow, unfavorable difference in chart tooltips                                        |
+| Pale red        | `#fee2e2` | `red-100`      | Circle behind icons in Confirm Deletion and Cannot Delete                                                                          |
+| Pale red border | `#fecaca` | `red-200`      | Border of failed import result                                                                                                     |
+| Red tint        | `#fef2f2` | `red-50`       | Background of failed import result and save-error box                                                                              |
+| Green           | `#16a34a` | `green-600`    | "Yes" `Check` icon, completed wizard steps, success icons, favorable change                                                        |
+| Dark green      | `#15803d` | `green-700`    | Text in successful import result                                                                                                   |
+| Deep green      | `#166534` | `green-800`    | Text of "All required fields are mapped"                                                                                           |
+| Darkest green   | `#14532d` | `green-900`    | Title of successful import result                                                                                                  |
+| Light green     | `#22c55e` | `green-500`    | Favorable change arrow, favorable difference in chart tooltips                                                                     |
+| Pale green      | `#bbf7d0` | `green-200`    | Border of success boxes                                                                                                            |
+| Green tint      | `#f0fdf4` | `green-50`     | Background of success boxes                                                                                                        |
+| Amber           | `#d97706` | `amber-600`    | Warning icons: mapping incomplete, unconverted amounts next to a total, "Not up to date" sync status                               |
+| Deep amber      | `#92400e` | `amber-800`    | Warning text when mapping is incomplete                                                                                            |
+| Pale amber      | `#fde68a` | `amber-200`    | Border of the mapping warning                                                                                                      |
+| Amber tint      | `#fffbeb` | `amber-50`     | Background of the mapping warning                                                                                                  |
+
+#### Chart Colors
+
+**Rule:** wherever a chart shows categories, each category is drawn in **its own category color** (see [Category Colors](#category-colors)). This way a category looks the same on every report. The fallback palette below is used only for data that has no color of its own.
+
+**Fallback palette.** Colors are assigned in this order, one per series or slice, and the order starts again after the ninth color:
+
+| Order | Name    | Hex       |
+| ----- | ------- | --------- |
+| 1     | Blue    | `#2563eb` |
+| 2     | Red     | `#dc2626` |
+| 3     | Green   | `#16a34a` |
+| 4     | Mustard | `#ca8a04` |
+| 5     | Purple  | `#9333ea` |
+| 6     | Cyan    | `#0891b2` |
+| 7     | Orange  | `#ea580c` |
+| 8     | Pink    | `#db2777` |
+| 9     | Indigo  | `#4f46e5` |
+
+**Fixed series colors.** These series are not categories, so they always use the same colors:
+
+| Name        | Hex       | Where it is used                                     |
+| ----------- | --------- | ---------------------------------------------------- |
+| Gray        | `#6b7280` | Donut "Other" slice                                  |
+| Dark orange | `#ff8c00` | Total line in Expense History                        |
+| Red         | `#dc2626` | Mandatory and Non-mandatory lines in Expense History |
+| Blue        | `#2563eb` | Regular and Non-regular lines in Expense History     |
+| Bright blue | `#3b82f6` | First compared year (Year A) bars                    |
+| Emerald     | `#10b981` | Second compared year (Year B) bars                   |
+
+#### Category Colors
+
+Each category has its own color, chosen by the user. It is shown as a swatch in the Categories table and is used for that category in all report charts.
+
+**The color comes from the backend.** Report data for categories includes each category's stored color, and the interface draws it exactly as received. The interface never assigns or calculates category colors itself, and it does not use the fallback palette for categories.
+
+Every new category, whether created in the dialog or by CSV import without a Color value, gets Blue `#2563eb` by default. The user can change it at any time.
+
+### 1.2 Typography
+
+**Fonts**
+
+| Font               | Weights            | Fallback                               | Used for                                                                                                                                                                                                                                                                                                                         |
+| ------------------ | ------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inter**          | 400, 500, 600, 700 | `system-ui, -apple-system, sans-serif` | All interface text                                                                                                                                                                                                                                                                                                               |
+| **JetBrains Mono** | 400, 500           | `monospace`                            | Dates and amounts **in tables** (data and report tables), hex color codes. Digits use tabular (equal-width) figures so numbers line up in columns. Standalone large figures, such as the total on data pages and the comparison cards, use Inter in their own text style (Title, Display) with tabular figures (`tabular-nums`). |
+
+The fonts are bundled with the app so they display the same way offline. Text is antialiased.
+
+**Text styles.** All sizes come from the default Tailwind scale and use Tailwind's default line height for that size.
+
+| Style      | Font, size, weight                                   | Tailwind                                         | Used for                                                                                                              |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Display    | Inter 24px, semibold                                 | `text-2xl font-semibold`                         | Totals in comparison cards                                                                                            |
+| Title      | Inter 20px, semibold                                 | `text-xl font-semibold`                          | Page titles, report section titles, placeholder page title, total amount on data pages                                |
+| Heading    | Inter 18px, semibold                                 | `text-lg font-semibold`                          | Dialog titles; app title in the header (with tight letter spacing, `tracking-tight`)                                  |
+| Subheading | Inter 16px, semibold                                 | `text-base font-semibold`                        | Titles of import result boxes                                                                                         |
+| Label      | Inter 14px, medium                                   | `text-sm font-medium`                            | Buttons, form field labels, filter titles, sidebar tabs, wizard step labels, "N selected", legend buttons, Reset link |
+| Body       | Inter 14px, regular                                  | `text-sm`                                        | Default text: table cells, inputs, dropdown options, menu items, messages                                             |
+| Caption    | Inter 12px, regular                                  | `text-xs`                                        | Notes under reports, total label and scope line, tooltips, "{N} columns detected"                                     |
+| Overline   | Inter 12px, semibold, uppercase, wide letter spacing | `text-xs font-semibold uppercase tracking-wider` | Table column headers, sidebar section titles                                                                          |
+| Numeric    | JetBrains Mono 14px, regular, tabular figures        | `font-mono text-sm tabular-nums`                 | Dates and amounts in tables, hex codes next to color swatches                                                         |
+
+Text color follows the palette: titles and headings use ink, body text and labels charcoal, secondary text gray.
+
+### 1.3 Shapes and Spacing
+
+All sizes come from the default Tailwind scale, where one spacing step is 4px.
+
+#### Corner Radius
+
+| Radius        | Value | Used for                                                                                                                                                                                                                          |
+| ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Small         | 4px   | Checkboxes, toggle button groups, tooltips                                                                                                                                                                                        |
+| Medium        | 6px   | Buttons, header icon buttons, inputs, search field, dropdowns and their option lists, date and text areas, category badges, color swatches, legend buttons, the selection bar, the save-error box                                 |
+| Large         | 8px   | Every bordered area that groups content: data tables, report tables, filter panel, chart frames, comparison cards, dialogs, and the boxes in the import wizard (drop area, file card, status messages, preview table, result box) |
+| Full (circle) | 50%   | Wizard step numbers, icon circles in Confirm Deletion and Cannot Delete, color dots in chart legends and tooltips, the import spinner                                                                                             |
+
+The header, the sidebar, menu items, and sidebar tabs have square corners.
+
+#### Spacing
+
+| Spacing | Value | Used for                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| XXS     | 2px   | Vertical padding of category badges                                                                                                                                                                                                                                                                                                                                                                                        |
+| XS      | 4px   | Label → field, field → error text, field → its dropdown list; vertical padding of toggle buttons                                                                                                                                                                                                                                                                                                                           |
+| S       | 8px   | Between buttons and controls in one row (page header, toolbar, dialog button row); icon → text in buttons; filter title → control; vertical padding of buttons, inputs, dropdown options, menu items, and tooltips (6px for dropdown fields); horizontal padding of badges; tooltip → its element                                                                                                                          |
+| M       | 12px  | Toolbar → filter panel; between header controls; icon → text in menu items; horizontal padding of buttons, inputs, dropdowns, options, toggle buttons, and tooltips; vertical padding of table cells and sidebar tabs; report table cells on all sides; between legend buttons; Reset link from the panel edges                                                                                                            |
+| L       | 16px  | Default gap between stacked blocks: title row → total block → toolbar → table → pagination row, section title → content → note, between form fields, dialog content → button row, between comparison cards and between sidebar sections; padding of filter panels, chart frames, cards, and message boxes; horizontal padding of table cells and sidebar items; dialog vertical padding; right padding of the working area |
+| XL      | 24px  | Working area padding (top, left, bottom); header right padding; dialog horizontal padding; between the parts of the import wizard; import result box padding                                                                                                                                                                                                                                                               |
+| XXL     | 32px  | Between report sections; between filter groups in a row                                                                                                                                                                                                                                                                                                                                                                    |
+
+Fixed sizes: header height 56px; sidebar width 224px; dialogs up to 512px wide and 90% of the window height (the content scrolls if longer); dropdown lists up to 256px high.
+
+#### Icon Sizes
+
+| Size    | Used for                                                                                              |
+| ------- | ----------------------------------------------------------------------------------------------------- |
+| 12px    | Check and dash inside checkboxes                                                                      |
+| 16px    | Icons in buttons, menu items, sidebar tabs, table cells, sort arrows, search field, difference arrows |
+| 20px    | Header icons, dialog close icon, icons inside icon circles and wizard steps                           |
+| 24px    | Empty-table icon                                                                                      |
+| 40–48px | Upload icon in the drop area, icons in the import result box                                          |
+
+### 1.4 Value Formats
+
+| Kind of value                     | Display                                                                                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date                              | `YYYY-MM-DD`, Numeric style                                                                                                                                                                       |
+| Amount                            | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages). |
+| Percentage                        | One decimal (e.g. `12.3%`)                                                                                                                                                                        |
+| Category name / type              | Small "pill" badge: light gray background, charcoal text                                                                                                                                          |
+| Yes/No flags (Mandatory, Regular) | Green `Check` for yes, silver `X` for no, centered                                                                                                                                                |
+| Color                             | Square color swatch. Hovering shows the hex code.                                                                                                                                                 |
+| Long description                  | Cut to 30 characters with "...". Hovering shows the full text in a tooltip.                                                                                                                       |
+
+### 1.5 Texts and Plurals
+
+- Every text that contains a count makes the noun agree with the number, using the `pluralize` package: "1 record", "3 records", "1 category", "2 categories".
+- In this document such nouns are written as `record(s)` or `category/categories`. Neither form is ever shown to the user literally.
+
+### 1.6 Icon Reference
+
+All icons come from the Lucide icon set.
+
+| Icon                                                              | Meaning / where it is used                                                                                                                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Menu`                                                            | Show or hide the sidebar                                                                                                                                     |
+| `Settings`                                                        | Application settings                                                                                                                                         |
+| `Database`                                                        | Data tab in the sidebar                                                                                                                                      |
+| `ChartColumn`                                                     | Reports tab in the sidebar                                                                                                                                   |
+| `Receipt`                                                         | Expenses (data, report, comparison)                                                                                                                          |
+| `Tag`                                                             | Categories                                                                                                                                                   |
+| `Wallet`                                                          | Incomes                                                                                                                                                      |
+| `PiggyBank`                                                       | Balances                                                                                                                                                     |
+| `TrendingUp`                                                      | Investments (data, report, comparison)                                                                                                                       |
+| `CircleDollarSign`                                                | Dividends                                                                                                                                                    |
+| `Coins`                                                           | Currencies                                                                                                                                                   |
+| `ArrowLeftRight`                                                  | Exchange rates                                                                                                                                               |
+| `ChartLine`                                                       | Stock prices                                                                                                                                                 |
+| `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                  |
+| `Scale`                                                           | Commissions                                                                                                                                                  |
+| `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                |
+| `Landmark`                                                        | Capital (report, comparison)                                                                                                                                 |
+| `Plus`                                                            | Add record                                                                                                                                                   |
+| `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                            |
+| `Download`                                                        | Export CSV / Export PNG; download duplicates or errors after an import                                                                                       |
+| `Filter`                                                          | Filters button                                                                                                                                               |
+| `ChevronDown` / `ChevronUp`                                       | Dropdown or panel collapsed / expanded; column sorted descending / ascending                                                                                 |
+| `Search`                                                          | Search field                                                                                                                                                 |
+| `ChevronsLeft` / `ChevronLeft` / `ChevronRight` / `ChevronsRight` | Pagination: first / previous / next / last page                                                                                                              |
+| `SquarePen`                                                       | Bulk Update button; Edit button in each table row                                                                                                            |
+| `Trash2`                                                          | Delete button                                                                                                                                                |
+| `Check` (green)                                                   | "Yes" in Mandatory and Regular table cells                                                                                                                   |
+| `X` (silver)                                                      | "No" in Mandatory and Regular table cells                                                                                                                    |
+| `X` (dialog corner)                                               | Close dialog                                                                                                                                                 |
+| `Check` / `Minus` (in a checkbox)                                 | Checked / partly selected                                                                                                                                    |
+| `Inbox`                                                           | Empty table: "No data found"                                                                                                                                 |
+| `TriangleAlert` (red)                                             | Delete confirmation                                                                                                                                          |
+| `CircleAlert`                                                     | Error dialog (red); mapping incomplete (amber); import finished with errors (red)                                                                            |
+| `TriangleAlert` (amber)                                           | Some amounts could not be converted (next to a total); rates not up to date                                                                                  |
+| `CircleAlert` (red)                                               | "Missing rates" sync status of a currency                                                                                                                    |
+| `Star`                                                            | Default currency: filled = default, outlined = not default                                                                                                   |
+| `RefreshCw`                                                       | Sync rates button on the Currencies page (spins while syncing)                                                                                               |
+| `CircleCheckBig` (green / white on green)                         | Completed wizard step; all required fields mapped; import successful; currency synced                                                                        |
+| `ArrowUp` / `ArrowDown` / `Minus` (mid gray)                      | Value went up / down / did not change (Comparison). Arrow colors depend on whether the change is favorable (see [4.8 Comparison Page](#48-comparison-page)). |
+
+---
+
+## 2. Components
+
+| Control                | Appearance and behavior                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All clickable elements | Everything that reacts to a click (buttons, links, tabs, menu items, toggles, dropdowns, checkboxes, table headers that sort, and table rows that open on double-click) shows a pointer cursor. Buttons also have a hover effect: light buttons get darker, dark buttons get lighter. The specific hover colors are listed per button below. |
+| Primary button         | Dark gray with white text; charcoal on hover                                                                                                                                                                                                                                                                                                 |
+| Secondary button       | White with a silver border and charcoal text; snow gray on hover                                                                                                                                                                                                                                                                             |
+| Blue button            | Blue, deep blue on hover. Used for bulk **Update**                                                                                                                                                                                                                                                                                           |
+| Red button             | Red, dark red on hover. Used for **Delete**                                                                                                                                                                                                                                                                                                  |
+| Row icon button        | A small square (28px, Medium radius) with a 16px icon and no border or background. The icon is mid gray, and charcoal while the row is hovered. On hover of the button itself it gets a light gray background. Used for the row **Edit** button.                                                                                             |
+| Disabled button        | Any button that cannot be used yet is shown dimmed and does not react to clicks or hover                                                                                                                                                                                                                                                     |
+| Single-select dropdown | White field with a silver border (mid gray on hover, gray focus ring). Shows the chosen value and a `ChevronDown` that rotates when the list opens. The chosen option is shown in bold in the list, and disabled options are greyed out. If there is not enough room below, the list opens upward. Clicking outside closes it.               |
+| Multi-select dropdown  | See [2.1](#21-multi-select-dropdown).                                                                                                                                                                                                                                                                                                        |
+| Checkbox               | A square with a silver border that turns dark gray when checked (`Check` icon) or partly selected (`Minus` icon). Clicking the label also toggles it.                                                                                                                                                                                        |
+| Toggle button group    | A row of joined buttons. A selected button is dark gray with white text. An unselected button is white with charcoal text. Buttons are separated by silver borders. A group allows either a single choice or multiple choices; each use states which.                                                                                        |
+| Tooltip                | Small dark gray box with white text, Caption style, with a large shadow (`shadow-lg`), shown on hover above the element (or below it if there is no room). Charts use the same look with their own layout ([Chart Tooltip](#chart-tooltip)).                                                                                                 |
+| Empty state            | A mid gray `Inbox` icon and gray text, centered in the area that has no content                                                                                                                                                                                                                                                              |
+| Spinner                | A line gray ring with a rotating dark gray segment                                                                                                                                                                                                                                                                                           |
+
+### 2.1 Multi-select Dropdown
+
+- A dropdown with a checkbox for each option, plus a **Select all** checkbox at the top. Select all shows a dash when only some options are selected.
+- The button label depends on the selection:
+  - All options selected: "All {items}" (for example "All columns", "All months")
+  - No options selected: the placeholder (for example "Columns")
+  - One option selected: that option's name
+  - Several options selected: "{N} selected"
+- The dropdown stays open while you tick boxes. It closes when you click outside it.
+
+### 2.2 Message Boxes
+
+| Kind       | Background | Border          | Icon                   | Title         | Text                                           |
+| ---------- | ---------- | --------------- | ---------------------- | ------------- | ---------------------------------------------- |
+| Success    | Green tint | Pale green      | Green `CircleCheckBig` | Darkest green | Dark green (deep green when there is no title) |
+| Warning    | Amber tint | Pale amber      | Amber `CircleAlert`    | —             | Deep amber                                     |
+| Error      | Red tint   | Pale red border | Red `CircleAlert`      | Darkest red   | Dark red                                       |
+| Save error | Red tint   | none            | none                   | —             | Deep red                                       |
+
+### 2.3 Dialog Frame
+
+All dialogs share the same frame: Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, and the CSV Import Wizard.
+
+- A centered white window over the overlay, with the title at the top left in Heading style.
+- A close button (mid gray `X` icon) at the top right.
+- The dialog closes when you click **X**, click **Cancel**, or press **Esc** (if a dropdown inside the dialog is open, Esc closes only the dropdown; see [2.4 Keyboard](#24-keyboard)).
+- Clicking the overlay outside the window does **not** close the dialog, so a missed click never loses what the user entered.
+- Action buttons sit at the bottom right, separated from the content by a thin line.
+
+### 2.4 Keyboard
+
+Only basic keyboard support is needed. Native browser behavior is used for everything else.
+
+- **Enter** confirms the open dialog: it does the same as the dialog's main button (Save, Update, Delete, OK, Add). In the CSV Import Wizard the main button depends on the step: **Next** on Map, **Import** on Confirm, **Done** on Result. The Upload step has no main button, and nothing happens while an import is running.
+  - If the focus is on another button (for example Back or Cancel, reached with Tab), Enter presses **the focused button** instead of the main one.
+  - In a multi-line text field Enter adds a new line. In an open dropdown Enter picks the highlighted option.
+  - Enter does nothing while the main button is disabled.
+- **Esc** closes the open dialog or dropdown without changes. It closes only the topmost one: if a dropdown is open inside a dialog, the first Esc closes only the dropdown, and a second Esc closes the dialog.
+- **Tab** / **Shift+Tab** move between fields, buttons, and tabs in their visual order. Arrow keys work as native controls normally handle them. No custom shortcuts are added.
+
+---
+
+## 3. Application Shell
+
+### 3.1 Application Window
+
+The window has three areas:
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ ☰  Grand Capital                        [Year] [Currency] [⚙]    │  ← Header
+├──────────────┬───────────────────────────────────────────────────┤
+│[Data|Reports]│                                                   │
+│              │                                                   │
+│  Menu        │                  Working area                     │
+│  (sidebar)   │                                                   │
+│              │                                                   │
+└──────────────┴───────────────────────────────────────────────────┘
+```
+
+- **Header**: a light gray strip across the full width at the top, with a line gray bottom border.
+- **Sidebar (menu)**: a fixed-width snow gray column on the left, separated by a line gray border.
+- **Working area**: the white area on the right that shows the current page. It scrolls on its own. When you open another page it scrolls back to the top.
+
+When the app starts it opens on **Data → Expenses**.
+
+**Placeholder for pages that are not built yet.** Until a page is implemented, opening it from the menu shows a placeholder instead of content. It is centered both horizontally and vertically in the working area and has two lines:
+
+- the page title (for example "Incomes" or "Earnings Report") in Title style, charcoal;
+- below it, "This view is not yet implemented" in gray.
+
+### 3.2 Header
+
+Left side:
+
+| Element        | Icon        | Behavior                                                                                       |
+| -------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| Sidebar toggle | `Menu` (☰) | Hides or shows the sidebar. When the sidebar is hidden, the working area takes the full width. |
+| App title      | none        | Shows "Grand Capital". It cannot be clicked.                                                   |
+
+Right side, from left to right:
+
+| Element           | Icon                         | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Year filter       | none (dropdown with chevron) | Picks the year shown on the current page. Its options depend on the page type. See [3.4 Year Filter](#34-year-filter).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Currency selector | none (dropdown with chevron) | Picks the display currency from the **default currencies**, in the order set on the [Currencies](#53-currencies) page. Initially these are `EUR`, `USD`, `UAH`, `CZK`. When the app opens, the first default currency is selected automatically. It applies to all reports, to table totals, and to the Amount and Currency columns in data tables. Original Amount and Original Currency are not affected. A default currency that has no stored rate to any other default currency yet (for example, right after it was added) is disabled in the list, with the tooltip "Exchange rates for {CODE} are not downloaded yet." If the selected currency becomes disabled, the first enabled default currency is selected. |
+| Sync indicator    | depends on the state         | An icon button that shows the combined [sync status](#sync-status-of-a-currency) of all currencies. Clicking it opens Data → Currencies. See [Sync Indicator](#sync-indicator).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Settings          | `Settings` (⚙)               | Opens application settings. The button is already in the header; the settings themselves will be added later.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+#### Sync Indicator
+
+The indicator is always shown. It takes the first state in this table that applies:
+
+| State          | When                                       | Icon                   | Tooltip                                                          |
+| -------------- | ------------------------------------------ | ---------------------- | ---------------------------------------------------------------- |
+| Syncing        | Rates of any currency are being downloaded | Spinner                | "Exchange rates are being downloaded."                           |
+| Missing rates  | Any currency has the Missing rates status  | Red `CircleAlert`      | "Some amounts cannot be converted. Open Currencies for details." |
+| Not up to date | Any currency has the Not up to date status | Amber `TriangleAlert`  | "Some rates are not up to date. Open Currencies for details."    |
+| Synced         | Every currency is Synced or has no status  | Green `CircleCheckBig` | "All exchange rates are up to date."                             |
+
+The indicator updates as soon as a sync starts or ends, and whenever rates downloaded in the background change the data.
+
+The year and currency settings are shared by all pages. They stay the same when you move between pages during a session. They are **not** saved when you close the app.
+
+### 3.3 Sidebar
+
+The sidebar has two tabs at the top:
+
+| Tab                | Icon          |
+| ------------------ | ------------- |
+| **Data** (default) | `Database`    |
+| **Reports**        | `ChartColumn` |
+
+The active tab is shown in ink text with a dark gray underline; the inactive tab uses gray text. Switching tabs only changes the list of menu items. It does not change the page in the working area.
+
+If you hide the sidebar and show it again, it reopens on the tab that was last open.
+
+Menu items are grouped under section titles in Overline style. The item for the current page is highlighted with a dark gray background and white text. Other items use charcoal text and get a line gray background on hover.
+
+**Data tab**
+
+| Section     | Item         | Icon               |
+| ----------- | ------------ | ------------------ |
+| EXPENSES    | Expenses     | `Receipt`          |
+|             | Categories   | `Tag`              |
+| EARNINGS    | Incomes      | `Wallet`           |
+|             | Balances     | `PiggyBank`        |
+| INVESTMENTS | Investments  | `TrendingUp`       |
+|             | Dividends    | `CircleDollarSign` |
+| RATES       | Currencies   | `Coins`            |
+|             | Rates        | `ArrowLeftRight`   |
+|             | Stock Prices | `ChartLine`        |
+| FEES        | Taxes        | `FileText`         |
+|             | Commissions  | `Scale`            |
+
+**Reports tab**
+
+| Section    | Item        | Icon         |
+| ---------- | ----------- | ------------ |
+| REPORTS    | Expenses    | `Receipt`    |
+|            | Earnings    | `HandCoins`  |
+|            | Investments | `TrendingUp` |
+|            | Capital     | `Landmark`   |
+| COMPARISON | Expenses    | `Receipt`    |
+|            | Earnings    | `HandCoins`  |
+|            | Investments | `TrendingUp` |
+|            | Capital     | `Landmark`   |
+
+### 3.4 Year Filter
+
+**Year list.** All pages use the same year list. The backend builds it:
+
+1. It looks at every table whose records have a currency and are converted for display: Expenses, Incomes, Balances, Investments, Dividends, Taxes, and Commissions. Categories, Currencies, Rates, and Stock Prices are not used: they are reference data, not the user's own financial records.
+2. For each of these tables it finds the year of the earliest and the latest record date.
+3. Across all tables it takes the smallest and the largest of these years.
+4. The list contains **every year from the smallest to the largest**, including years in between that have no records at all. Example: expenses in 2021–2022 and incomes in 2025 give 2021, 2022, 2023, 2024, 2025.
+
+If there is no data at all, only the current calendar year is listed.
+
+A year in the list may have no records on a particular page. Pages then show zero totals and their usual empty states, never an error.
+
+When the app starts, the latest year in the list is selected.
+
+The control looks different depending on the type of page:
+
+| Page type  | Pages                             | Control                         | Options                 |
+| ---------- | --------------------------------- | ------------------------------- | ----------------------- |
+| Data       | All Data tab pages                | One dropdown                    | **All**, plus each year |
+| Report     | All pages in Reports → REPORTS    | One dropdown                    | Each year (no "All")    |
+| Comparison | All pages in Reports → COMPARISON | Two dropdowns separated by "vs" | Each year in both       |
+
+Rules when you move between page types:
+
+- **Data → Report**: if "All" was selected, the latest year is selected instead.
+- **Data or Report → Comparison**: the right dropdown gets the year you had selected ("All" becomes the latest year). The left dropdown gets the previous year in the list. If there is no earlier year, the left dropdown keeps the selected year and the right one moves to the next year. If there is only one year, both dropdowns show the same year.
+- **Comparison → Data or Report**: the later of the two compared years becomes the selected year.
+- **Data ↔ Data** or **Report ↔ Report**: the selection does not change.
+
+The year list is refreshed after every change to the data (adding, editing, bulk updating, deleting, or importing records), so the range always matches the data. If the selected year is no longer in the list, the latest year in the list is selected.
+
+Each data page card states whether the page depends on the year. A page that does not depend on it still shows the year filter, but the filter has no effect there.
+
+---
+
+## 4. Patterns
+
+### 4.1 Data Page
+
+**All pages on the Data tab share the same layout and table behavior.** This section describes that behavior once. Everything specific to a page (columns, sorting, filters, dialog fields, import fields, and so on) is in that page's card in [5. Data Pages](#5-data-pages).
+
+```
+Title                                   [+ Add] [Import CSV] [Export CSV]
+Total expenses
+32,919.92 EUR
+248 matching records
+[Filters ▾] [Columns ▾] [🔍 Search...]       ← toolbar (nothing selected)
+┌ Selection bar (replaces the toolbar while rows are selected) ─────────┐
+│ 3 selected   Clear selection                   [✎ Update] [🗑 Delete] │
+└───────────────────────────────────────────────────────────────────────┘
+┌ Filter panel (only when expanded) ───────────────────────────── Reset ┐
+└───────────────────────────────────────────────────────────────────────┘
+┌ Table ────────────────────────────────────────────────────────────────┐
+│ ☐ │ COLUMN ▲ │ COLUMN │ ...                                       │   │
+│ ☐ │ ...                                                           │ ✎ │
+└───────────────────────────────────────────────────────────────────────┘
+Showing 1-10 of 248                 Rows per page [10 ▾]  [«] [‹] 1 / 25 [›] [»]
+```
+
+The page title is in Title style.
+
+#### Page Header Buttons
+
+| Button         | Icon       | Style     | Action                                                                |
+| -------------- | ---------- | --------- | --------------------------------------------------------------------- |
+| **Add**        | `Plus`     | Primary   | Opens the Add dialog ([4.2](#42-add--edit-dialog)).                   |
+| **Import CSV** | `Upload`   | Secondary | Opens the CSV import wizard ([4.5](#45-csv-import-wizard)).           |
+| **Export CSV** | `Download` | Secondary | Downloads all matching records as a CSV file ([4.6](#46-csv-export)). |
+
+#### Toolbar
+
+- **Filters** button (`Filter` icon plus a chevron): expands or collapses the filter panel below the toolbar. The chevron points down (`ChevronDown`) when the panel is collapsed and up (`ChevronUp`) when it is expanded. The panel is collapsed by default.
+- **Columns** dropdown: a multi-select dropdown ([2.1](#21-multi-select-dropdown)) with one option per column. It chooses which columns are shown. The default is "All columns".
+- **Search** field (`Search` icon, placeholder "Search..."): empty by default. It updates the table as you type. It matches text anywhere inside a value, ignoring case, and looks at the **raw (unformatted) values of every column the page has loaded**, including columns hidden with the Columns dropdown. Example: an amount stored as `1234.5` is found by `1234.5`, not by `1,234.50`. Yes/No flags (Mandatory, Regular) are not searched.
+  The toolbar is shown only while no rows are selected. When at least one row is selected, the selection bar takes its place.
+
+#### Selection Bar
+
+The selection bar replaces the toolbar **while at least one row is selected**. It sits in the same place and has the same height as the toolbar, so the table below does not move. Its light gray background with Medium radius signals that the page is in selection mode.
+
+| Position | Element             | Appearance                                                                                   | Action                                                          |
+| -------- | ------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Left     | **N selected**      | Label style, ink. The noun follows [1.5](#15-texts-and-plurals): "1 selected", "3 selected". | Shows how many rows are selected across all pages of the table. |
+| Left     | **Clear selection** | Blue text link, Label style, like the Reset link in the filter panel                         | Deselects every row on every page.                              |
+| Right    | **Update**          | `SquarePen` icon, blue button                                                                | Opens [4.3 Bulk Update](#43-bulk-update).                       |
+| Right    | **Delete**          | `Trash2` icon, red button                                                                    | Opens [4.4 Deletion](#44-deletion).                             |
+
+- While the selection bar is shown, the Filters button, the Columns dropdown, and the search field are hidden. Changing any of them would clear the selection anyway ([Row Selection](#row-selection)).
+- If the filter panel was expanded, it is hidden while rows are selected. When the selection ends, the toolbar comes back and the panel returns to the state it had before.
+- When the selection ends in any way (Clear selection, unticking the last row, after a bulk update or delete), the toolbar comes back.
+
+#### Total
+
+Every page whose records have amounts converted to the display currency shows a total block (Expenses, Incomes, Balances, Investments, Dividends, Taxes, Commissions). Categories, Currencies, Rates, and Stock Prices have no total. The total block sits between the page title and the toolbar. It has three lines:
+
+| Line   | Example                                    | Style         |
+| ------ | ------------------------------------------ | ------------- |
+| Label  | "Total expenses" (text from the page card) | Caption, gray |
+| Amount | "32,919.92 EUR"                            | Title, ink    |
+| Scope  | "248 matching records"                     | Caption, gray |
+
+- The amount is the sum of **all matching records**, not only the current page, converted to the currency selected in the header.
+- "Matching records" means everything left after the year, the filter panel, and the search are applied. The block updates as soon as any of them changes.
+- The number in the scope line is the count of matching records. The noun follows [1.5 Texts and Plurals](#15-texts-and-plurals): "1 matching record", "248 matching records".
+- If nothing matches, the block shows `0.00 {currency}` and "0 matching records".
+
+Pages without a total have no total block.
+
+#### Unconverted Amounts
+
+Conversion to the display currency can fail for a record when no exchange rate for its currency pair is stored, even an older one (for example, the app is offline and the rate was never downloaded). The page still works normally:
+
+- The **Amount** and **Currency** cells of that record are empty. Original Amount and Original Currency are shown as usual.
+- The record counts as zero in the total.
+- An amber `TriangleAlert` icon appears right after the total amount, **only while at least one matching record is unconverted**. Hovering it shows a tooltip: "N record(s) could not be converted to {CUR} and are not included in the total. Check the sync status in Data → Currencies."
+- The icon and the count follow the matching records, so they update together with the total.
+
+#### Table Layout
+
+- Column headers are in Overline style, slate, on a snow gray background.
+- The table has no scrolling of its own. It grows with the number of rows on the current page, and the whole working area scrolls, from the page title down to the pagination row. If the columns are wider than the window, the table scrolls horizontally inside its frame.
+- Columns are packed to the left, and any empty space is on the right, before the edit column.
+- The **edit column** is always the last column of the table. It has no header text and holds one row icon button (`SquarePen`) per row. If the table scrolls horizontally, the edit column is at the end of the scroll like any other column. It cannot be sorted, is not listed in the Columns dropdown, and is never exported.
+- Rows are separated by line gray lines and get a snow gray background on hover.
+- Values are displayed as described in [1.4 Value Formats](#14-value-formats).
+
+#### Empty State
+
+If there are no records, or if filters or search hide every row, the table area shows the empty state ([2. Components](#2-components)) with the text **"No data found"**.
+
+#### Sorting
+
+- Click a column header to sort by that column. Clicking again cycles through ascending, descending, and unsorted.
+- The sort direction is shown next to the header name: `ChevronUp` for ascending and `ChevronDown` for descending.
+- The default sort is defined in the page card.
+- The checkbox column cannot be sorted.
+
+#### Row Selection
+
+- Each row has a checkbox in the first column.
+- The header checkbox selects or deselects all rows on the current page:
+  - Empty: no rows on the page are selected.
+  - `Minus` (dash): some rows on the page are selected.
+  - `Check`: all rows on the page are selected.
+- The header checkbox has no state of its own. It always reflects the selection of the rows on the current page, so any change to the selection (including **Clear selection**, a bulk update, or a delete) updates it immediately.
+- The selection is kept when you move to another page of the table or change rows per page, so you can select rows across several pages. The "N selected" count in the [selection bar](#selection-bar) includes rows on all pages.
+- **The selection is cleared** when the search, any filter, or the year changes, so a bulk action never applies to rows that are no longer visible.
+- After a bulk update, a delete, or an import, the selection is cleared.
+
+#### Editing a Row
+
+There are two ways to open a row's Edit dialog ([4.2](#42-add--edit-dialog)):
+
+- Click the **Edit** button (`SquarePen` icon) in the row's last column.
+- **Double-click** the row.
+
+The Edit button does not change the row selection, and editing one row does not clear the selection of others.
+
+#### Pagination
+
+The table shows one page of records at a time. The pagination row is at the very bottom of the page, under the table.
+
+- **Left**: "Showing **A**–**B** of **N**", where A–B is the range of records on the current page and N is the number of matching records. Example: "Showing 1-10 of 248". With no matching records it reads "Showing 0 of 0".
+- **Right**:
+  - **Rows per page** dropdown: 5, 10, 20, 50, 100. The default is **10**, unless the page card sets another one.
+  - **First** (`ChevronsLeft`) and **Previous** (`ChevronLeft`) buttons. Both are disabled on the first page.
+  - The current page and the page count, for example "1 / 25".
+  - **Next** (`ChevronRight`) and **Last** (`ChevronsRight`) buttons. Both are disabled on the last page.
+- Sorting applies to all matching records, and the pages are cut from the sorted result.
+- Changing the search, a filter, the year, or rows per page returns the table to page 1.
+- After adding, editing, bulk updating, or deleting records, the table stays on the current page. If that page no longer exists (for example, updated records no longer match the filters), it moves to the last page.
+
+#### Filter Panel
+
+The panel is a snow gray box with a line gray border under the toolbar. A blue **Reset** link in its top-right corner resets every filter to its default value. The table updates right away after any filter change.
+
+Filters use toggle button groups and multi-select dropdowns ([2. Components](#2-components)). The filters of each page, with their defaults, are listed in its card.
+
+#### State Persistence
+
+Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved.
+
+### 4.2 Add / Edit Dialog
+
+Uses the [dialog frame](#23-dialog-frame). The title is "Add {Record}" or "Edit {Record}" (for example "Add Expense", "Edit Category"). The fields are listed in the page card.
+
+- **Add** opens with the default values from the page card. **Edit** opens with the same fields, filled with the row's current values.
+- Required fields have `*` after their label. Field labels are in Label style.
+- Buttons: **Cancel** and **Save**.
+- **Validation**: Save validates the form. Errors appear in light red text under the field. An error disappears as soon as you correct the field. The error texts are listed in the page card.
+- **Saving**: while saving, all fields and both buttons are disabled, and Save reads "Saving...".
+- **Success**: the dialog closes and the table refreshes. The table stays on the current page if it still exists ([Pagination](#pagination)).
+- **Save error**: if the backend returns an error, a save-error box ([2.2](#22-message-boxes)) with the error message appears at the top of the dialog. The dialog stays open with the entered values, so the user can fix them and try again.
+
+### 4.3 Bulk Update
+
+This dialog opens from the **Update** button when at least one row is selected. Its title is "Bulk Update".
+
+- Text: "Update **N selected record(s)**". Below it: "Select the fields you want to update and provide new values."
+- The dialog lists one checkbox per field that can be bulk-updated (listed in the page card). **By default no field is ticked.**
+- Ticking a field shows an input for it underneath, filled with the field's bulk default value from the page card. The user can change it. Unticking the field hides the input again.
+- When the user clicks **Update**, only the ticked fields are applied to all selected records, with the values shown in their inputs. Fields that are not ticked keep their previous values in each record.
+- The **Update** button is disabled until at least one field is ticked. **Cancel** closes the dialog without changing anything.
+- Saving and save errors work as in [4.2](#42-add--edit-dialog): while saving, Update reads "Saving..."; a backend error is shown in a save-error box and the dialog stays open.
+- **Success**: the dialog closes, the table refreshes, and the selection is cleared. The table stays on the current page if it still exists ([Pagination](#pagination)).
+
+### 4.4 Deletion
+
+#### Confirm Deletion
+
+This dialog opens from the **Delete** button. Its title is "Confirm Deletion".
+
+- It shows a pale red circle with a red `TriangleAlert` icon and the text: "Are you sure you want to delete **N selected record(s)**? This action cannot be undone."
+- Buttons: **Cancel** and **Delete** (red button).
+- Saving and save errors work as in [4.2](#42-add--edit-dialog).
+- **Success**: the dialog closes, the records are removed, the table refreshes, and the selection is cleared. The table stays on the current page if it still exists ([Pagination](#pagination)).
+
+#### Cannot Delete
+
+A page card can define records that cannot be deleted (for example, a category that still has expenses). If such records were part of a delete, the other selected records are still deleted, and then this dialog appears:
+
+- Title: "Cannot Delete". It shows a pale red circle with a red `CircleAlert` icon.
+- Message: defined in the page card. It names the records that were not deleted and explains why.
+- Button: **OK**. It also closes with X or Esc.
+
+### 4.5 CSV Import Wizard
+
+The wizard opens from **Import CSV**. Its title is "Import from CSV". The importable fields of each page are listed in its card.
+
+A step indicator at the top shows **1 Upload → 2 Map → 3 Confirm → 4 Result**:
+
+- The current step has a dark gray circle with its number in white.
+- Completed steps have a green circle with a `CircleCheckBig` icon and a green connecting line.
+- Future steps have a line gray circle with a gray number, connected by line gray lines.
+- On the Result step, if the import was fully successful, every step turns green. If there were errors, the Result circle turns red with an `CircleAlert` icon.
+
+Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step, including while an import is running.
+
+**After an import finishes**, whether or not the wizard is still open:
+
+- the table refreshes and returns to page 1;
+- the selection is cleared;
+- the year list is refreshed ([3.4 Year Filter](#34-year-filter)).
+
+#### Step 1: Upload
+
+- A dashed drop area with a silver border, a mid gray `Upload` icon, the text "Drop your CSV file here", "or", and a primary **Browse Files** button.
+- While a file is dragged over the area, the border turns dark gray and the background snow gray.
+- Only `.csv` files are accepted:
+  - **Browse Files** opens the system file dialog limited to `.csv` files, so other files cannot be picked there.
+  - A file of another type dropped on the area is not opened. Instead, the light red text "Only CSV files can be imported." appears under the drop area. It disappears as soon as a `.csv` file is dropped or picked. Only one file can be imported at a time; if several files are dropped, only the first `.csv` file is used.
+- Button: **Cancel**.
+
+#### Step 2: Map
+
+- A file card (`FileText` icon) shows the file name and "{N} columns detected".
+- **File settings**: two single-select dropdowns in one row, between the file card and the mapping list. Both are detected automatically when the file is uploaded, and the detected value is selected.
+
+  | Setting       | Options                                                                                    | Automatic detection                                                                                                                      |
+  | ------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Separator** | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                | The character that splits the header row and the first rows into the same number of columns most consistently.                           |
+  | **Encoding**  | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western) | UTF-8 if the file starts with a UTF-8 byte order mark or is valid UTF-8; otherwise the Windows encoding whose text looks most plausible. |
+  - Changing either setting reads the file again with the new value. Then "{N} columns detected", the mapping list, and the status message are rebuilt: the automatic mapping runs again from scratch, and earlier manual choices are dropped.
+  - If only one column is found, a warning message box appears above the mapping list: "Only one column was found. Check the separator."
+
+- A message box shows whether the mapping is complete:
+
+  - Success: "All required fields are mapped".
+  - Warning: "Please map all required fields: …".
+
+- A list, "Map CSV columns to {record} fields", has one row per CSV column. Each row shows the column name on the left and a target-field dropdown on the right.
+
+  - Columns whose header matches a field name (ignoring case) are mapped automatically.
+  - Each field can be mapped to only one column. Fields already used by another column are greyed out and cannot be picked.
+  - The option "Do not import" skips a column.
+
+- Buttons: **Back** (returns to Upload) and **Next**. Next is disabled until all required fields are mapped.
+
+#### Step 3: Confirm
+
+- "Data Preview (first 5 rows)": a small table that shows only the mapped columns, in the standard field order.
+- Buttons: **Back** and **Import**.
+
+#### Step 4: Result
+
+The backend parses the rows, converts values, and detects duplicates. It returns statistics (imported, duplicates, errors), and this step shows them.
+
+- While the import runs, a spinner is shown with "Importing data..." and "This may take a few moments". No buttons are shown during this time.
+- **Success** message box: "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the box also shows "N duplicate(s) skipped".
+- **Error** message box: "Import Completed with Errors!" followed by the number imported, the number of skipped duplicates, and "N error(s) occurred".
+- Buttons:
+  - **Download Duplicates** (`Download` icon) appears only if duplicates were skipped.
+  - **Download Errors** (`Download` icon) appears only if some rows failed. The downloaded file contains the original rows plus an `Error` column.
+  - **Done** closes the wizard.
+
+### 4.6 CSV Export
+
+**Export CSV** immediately downloads a file. It contains:
+
+- all matching records from every page, which reflects the year, filters, and search. **The row selection is ignored**: selected and unselected rows are exported alike;
+- the records in the current sort order;
+- only the columns currently displayed, with a header row.
+
+Yes/no values are written as `Yes` / `No`.
+
+Values are exported as the table shows them, with one exception: **amounts are written without thousands separators** and with a point as the decimal separator (`1234.50`, not `1,234.50`), so the file can be imported again without errors.
+
+A file exported from a data page can be imported back into the same page: its column headers match the import fields, so the Map step maps them automatically.
+
+If no rows or no columns are displayed, nothing is exported.
+
+File names:
+
+- Pages that depend on the year: `{page}-{year}-{today}.csv`, or `{page}-{today}.csv` when "All" years is selected. Example: `expenses-2025-2026-10-18.csv`.
+- Pages that do not depend on the year: `{page}-{today}.csv`. Example: `categories-2026-10-18.csv`.
+
+### 4.7 Report Page
+
+A report page is one long scrolling column of sections. Every section has:
+
+- a title on the left in Title style;
+- an export button on the right (`Download` icon; "Export PNG" for charts, "Export CSV" for tables);
+- a gray note in Caption style under the content that tells which currency and year the data is in.
+
+**All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, and the order of rows. The interface only rounds and formats them ([1.4 Value Formats](#14-value-formats)).
+
+All amounts are in the currency selected in the header. Any change to the year or currency reloads every section, and each section shows "Loading …" while it reloads.
+
+**Report tables**: column headers in Overline style, slate; amounts in Numeric style; a bold **Total** row with a light gray background at the bottom. The first column stays visible when you scroll the table horizontally. Exported CSV files include the Total row.
+
+**Charts**: grid lines and axes are line gray; axis labels are gray.
+
+#### Chart Tooltip
+
+All charts use one tooltip component. It looks the same everywhere; only its content differs per chart (the content is listed with each chart).
+
+```
+┌───────────────────────────┐
+│ 2025                      │  ← title
+│ ● Total: 12,345.67 EUR    │  ← one row per value
+│ ● Mandatory: 8,000.00 EUR │
+└───────────────────────────┘
+```
+
+- **Look**: the [tooltip](#2-components) style: dark gray box, white text in Caption style, Small radius, large shadow.
+- **Title**: the first line, semibold. What it shows depends on the chart.
+- **Rows**: one per value, as "Name: value". A row about a series starts with an 8px color dot.
+- **Colors**: every dot has exactly the color of its slice, line, or bar in the chart, including category colors and the "Other" slice.
+- **Values**: amounts as in [1.4 Value Formats](#14-value-formats), followed by the currency code (`1,234.56 EUR`); percentages with one decimal.
+- **Positioning**: the tooltip follows the cursor, offset from it by spacing S, so it never covers the hovered point. It opens on the side that has room: to the right of the cursor by default, to the left near the right edge, and above or below depending on the vertical space. It is never cut off by the chart frame or the window edge.
+- **Hover highlight**: in bar charts a band of line gray at 50% opacity is drawn behind the hovered group; in line charts a vertical line gray line marks the hovered point.
+- The tooltip disappears when the cursor leaves the chart.
+
+### 4.8 Comparison Page
+
+Pick the two years with the "{Year A} vs {Year B}" dropdowns in the header. Year A is treated as the baseline and Year B as the year being compared to it. Sections follow the [report page](#47-report-page) pattern.
+
+**Color and icon conventions for differences.** Each comparison page states which direction of change is favorable (for example, for expenses a decrease is favorable).
+
+| Change      | Text  | Icon                                              |
+| ----------- | ----- | ------------------------------------------------- |
+| Unfavorable | Red   | Arrow in the direction of the change, light red   |
+| Favorable   | Green | Arrow in the direction of the change, light green |
+| No change   | Slate | `Minus`, mid gray                                 |
+
+Increases get a `+` prefix and decreases a `-` prefix. A value that was zero in Year A but not in Year B shows **+100.0%**.
+
+---
+
+## 5. Data Pages
+
+Each card lists only what is specific to the page. Everything else follows [4.1 Data Page](#41-data-page) and the dialog, import, and export patterns. A card can also switch off parts of the pattern (for example, Currencies has no Add, Import, Export, row selection, or row editing).
+
+### 5.1 Expenses
+
+| Property           | Value                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Record name        | Expense (in texts: "expense")                                                                                         |
+| Year               | **Depends on the year.** When a year is selected, only expenses from that year are loaded. "All" loads every expense. |
+| Default sort       | Date, newest first                                                                                                    |
+| Total              | Yes. Label: "Total expenses"                                                                                          |
+| Delete constraints | None                                                                                                                  |
+| Export file        | `expenses-{year}-{today}.csv` / `expenses-{today}.csv`                                                                |
+
+**Columns**
+
+- Date
+- Amount
+- Currency
+- Original Amount
+- Original Currency
+- Category
+- Mandatory
+- Regular
+- Description
+
+**Filters**
+
+| Filter            | Control                                        | Default                   | Notes                                                                                                                                                                                                                                              |
+| ----------------- | ---------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Months            | Single-select dropdown (All, January…December) | All                       | Limits rows to that month of the selected year, sent as the month's date range. Disabled when the year is All.                                                                                                                                     |
+| Categories        | Multi-select, sorted A→Z                       | None selected (shows all) | Selecting one or more limits rows to those categories.                                                                                                                                                                                             |
+| Mandatory         | Toggle group `All / Yes / No` (single choice)  | All                       |                                                                                                                                                                                                                                                    |
+| Regular           | Toggle group `All / Yes / No` (single choice)  | All                       |                                                                                                                                                                                                                                                    |
+| Original Currency | Toggle group (multiple choice)                 | None selected (shows all) | Shows the currencies of every expense in the table, the same for every year; reloaded after expenses are created, edited, deleted, or imported. Selecting one or more limits rows to those currencies. It filters by the Original Currency column. |
+
+Search looks at Date, Original Amount, and Description only; Amount, Currency, Original Currency, Category, Mandatory, and Regular are not searched.
+
+Sorting by Category orders expenses by category id, not by the category name.
+
+**Add / Edit dialog**
+
+| Field       | Required | Default (Add)                              | Behavior                                                                                                                                                         |
+| ----------- | -------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date        | Yes      | Today                                      | Native date picker.                                                                                                                                              |
+| Amount      | Yes      | Empty (placeholder `0.00`)                 | The original amount. Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored. Must be zero or more.        |
+| Currency    | Yes      | EUR                                        | The original currency: EUR / USD / UAH / CZK.                                                                                                                    |
+| Category    | Yes      | "Select category..."                       | Lists all categories. **Choosing a category copies its Mandatory and Regular values into the checkboxes below.** You can still change the checkboxes afterwards. |
+| Mandatory   | No       | Unchecked                                  | Checkbox.                                                                                                                                                        |
+| Regular     | No       | Unchecked                                  | Checkbox.                                                                                                                                                        |
+| Description | No       | Empty (placeholder "Enter description...") | Multi-line text.                                                                                                                                                 |
+
+Validation errors: "This field is required", "Date must be in YYYY-MM-DD format", and "Amount must be a valid non-negative decimal number".
+
+**Bulk update fields and defaults**
+
+| Field       | Default                    |
+| ----------- | -------------------------- |
+| Date        | Today                      |
+| Currency    | EUR                        |
+| Category    | First category in the list |
+| Mandatory   | Unchecked                  |
+| Regular     | Unchecked                  |
+| Description | Empty                      |
+
+**CSV import**
+
+| Required                                           | Optional                        |
+| -------------------------------------------------- | ------------------------------- |
+| Date, Original Amount, Original Currency, Category | Description, Mandatory, Regular |
+
+What users should know about imported expenses:
+
+- Many date formats are recognized (e.g. `2025-01-31`, `31/01/2025`, `31.01.25`).
+- The import fields are named **Original Amount** and **Original Currency**, like the table columns, so a file exported from this page is mapped automatically. The exported Amount and Currency columns (converted to the display currency) match no field and are set to "Do not import".
+- Amounts may use a comma or a point as the decimal separator.
+- Currency codes are not case-sensitive.
+- Yes/no columns accept `true`, `yes`, `y`, and `1` as yes, ignoring case (so the exported `Yes` works). Anything else counts as no.
+- An unknown category name creates a new category automatically.
+- Rows identical to records that already exist are counted as duplicates and skipped. Importing the same file twice therefore adds nothing the second time.
+
+### 5.2 Categories
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Category (in texts: "category")                                              |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Name, A→Z                                                                    |
+| Total        | None                                                                         |
+| Export file  | `categories-{today}.csv`                                                     |
+
+**Columns**
+
+- Color
+- Name
+- Mandatory
+- Regular
+- Type: `expenses`, `taxes`, or `commissions`
+
+**Filters**
+
+| Filter    | Control                                                         | Default                   | Notes |
+| --------- | --------------------------------------------------------------- | ------------------------- | ----- |
+| Mandatory | Toggle group `All / Yes / No` (single choice)                   | All                       |       |
+| Regular   | Toggle group `All / Yes / No` (single choice)                   | All                       |       |
+| Type      | Toggle group `Expenses / Taxes / Commissions` (multiple choice) | None selected (shows all) |       |
+
+**Add / Edit dialog**
+
+| Field     | Required | Default (Add)                             | Behavior                                                                                                           |
+| --------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Color     | No       | `#2563eb`                                 | Click the color swatch to open the system color picker. The hex code is shown next to the swatch in Numeric style. |
+| Name      | Yes      | Empty (placeholder "Enter category name") | Up to 100 characters.                                                                                              |
+| Type      | No       | Expenses                                  | Expenses / Taxes / Commissions.                                                                                    |
+| Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                          |
+| Regular   | No       | Unchecked                                 | Checkbox.                                                                                                          |
+
+Validation errors: "This field is required" and "Category name must be 100 characters or less".
+
+**Bulk update fields and defaults**
+
+| Field     | Default   |
+| --------- | --------- |
+| Color     | `#2563eb` |
+| Type      | Expenses  |
+| Mandatory | Unchecked |
+| Regular   | Unchecked |
+
+**Delete constraints**
+
+A category that still has related expenses cannot be deleted. The [Cannot Delete](#cannot-delete) dialog shows:
+
+"**Cannot delete N category/categories:** Name1, Name2. Categories with related expenses cannot be deleted. Please delete or reassign the expenses first."
+
+**CSV import**
+
+| Required | Optional                        |
+| -------- | ------------------------------- |
+| Name     | Color, Type, Mandatory, Regular |
+
+What users should know about imported categories:
+
+- Names are compared without regard to case. A name that already exists is counted as a duplicate.
+- Type accepts singular or plural forms (`tax` or `taxes`, and so on). An empty Type means Expenses.
+- Color accepts a hex code such as `#2563eb`, ignoring case. An empty or missing Color means the default Blue `#2563eb`.
+- Yes/no columns follow the same rules as for expenses.
+
+### 5.3 Currencies
+
+Currencies are provided by the app. The user cannot create, edit, delete, or import them. The page offers three things instead: **sync status** of exchange rates, **default currencies** (marked with a star), and the **order** of default currencies.
+
+In this section, **convertible records** are the records of every page that stores an Original Amount and Original Currency and shows converted values: Expenses, Incomes, Balances, Investments, Dividends, Taxes, and Commissions.
+
+| Property            | Value                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| Record name         | Currency (in texts: "currency")                                                                       |
+| Year                | **Does not depend on the year.** The year filter is shown but has no effect.                          |
+| Default sort        | Fixed, see Order of rows below. Clicking column headers does not sort.                                |
+| Total               | None                                                                                                  |
+| Page header buttons | None: there are no Add, Import CSV, and Export CSV buttons.                                           |
+| Toolbar             | Columns and Search as usual, plus the **Sync rates** control on the right ([Sync Rates](#sync-rates)) |
+| Row selection       | None: no checkbox column, no selection bar, no bulk update or delete                                  |
+| Row editing         | None: no edit column, double-click does nothing                                                       |
+| Filters             | None                                                                                                  |
+| Rows per page       | **100** by default (instead of 10)                                                                    |
+
+```
+Currencies
+[Columns ▾] [🔍 Search...]                               [↻ Sync rates]
+┌ Table ────────────────────────────────────────────────────────────────┐
+│ DEFAULT │ ORDER  │ CODE │ NAME           │ SYMBOL │ STATUS            │
+│   ★     │ [▲][▼] │ EUR  │ Euro           │ €      │ ✓ Synced          │
+│   ★     │ [▲][▼] │ USD  │ US Dollar      │ $      │ ⚠ Not up to date  │
+│   ☆     │        │ GBP  │ Pound Sterling │ £      │ ⓘ Missing rates   │
+│   ☆     │        │ PLN  │ Polish Zloty   │ zł     │                   │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+#### Sync Status of a Currency
+
+What a currency needs depends on whether it is default:
+
+- A **default currency** needs rates to every other default currency for the whole period of the data, from the earliest to the latest record date, up to the latest available rate. Convertible records in non-default currencies do not affect its status.
+- A **non-default currency** that has convertible records needs rates to every default currency for the dates of those records, so that each record can be converted to every default currency.
+- A **non-default currency without convertible records** needs nothing. Its Status cell is empty.
+
+| Status             | Look                               | Tooltip                                                               | When                                                                                                                                                     |
+| ------------------ | ---------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Synced**         | Green `CircleCheckBig`, green text | "All rates are up to date."                                           | Every rate the currency needs is stored.                                                                                                                 |
+| **Not up to date** | Amber `TriangleAlert`, amber text  | "Some rates are not up to date. Older rates are used for conversion." | Every needed currency pair has rates, but some dates are missing (for a default currency, usually the latest rates), so older rates are used.            |
+| **Missing rates**  | Red `CircleAlert`, red text        | "At least one currency pair has no rates and cannot be converted."    | At least one needed currency pair has no rate for any date. Amounts that need this pair are not converted ([Unconverted Amounts](#unconverted-amounts)). |
+| **Syncing**        | Spinner, text "Syncing..."         | none                                                                  | While rates for this currency are being downloaded.                                                                                                      |
+
+The tooltip appears when hovering the status.
+
+#### Sync Rates
+
+The **Sync rates** control sits on the right of the toolbar. Its look reflects the status of all currencies together:
+
+| State                                                                     | Look                                                            | Clickable |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------- | --------- |
+| Something is not synced (any currency is Not up to date or Missing rates) | **Sync rates** secondary button with a `RefreshCw` icon         | Yes       |
+| Syncing                                                                   | The same button, disabled, its icon spinning, text "Syncing..." | No        |
+| Everything is synced                                                      | Green `CircleCheckBig` and green text **Synced**                | No        |
+
+Clicking **Sync rates** downloads the missing rates for all currencies, including the conversions of every non-default currency with convertible records into every default currency.
+
+- While a sync runs, the affected rows show "Syncing...".
+- **Success**: every row shows its new status. When nothing is missing any more, the control turns into the green **Synced**.
+- **Failure**: a "Sync Failed" dialog opens. It looks like [Cannot Delete](#cannot-delete) (pale red circle, red `CircleAlert`), shows the error message from the backend explaining what went wrong, and has an **OK** button. Rates downloaded before the failure are kept, and the statuses show what is still missing.
+- After a sync, data pages and reports show the newly converted amounts.
+
+#### Currency Table
+
+**Columns**
+
+- Default: a star button (`Star` icon, row icon button). Filled dark gray for a default currency, outlined mid gray for the others. Clicking it adds the currency to the default currencies or removes it.
+- Order: ▲ / ▼ row icon buttons (`ChevronUp` / `ChevronDown`) that move a default currency up or down by one position. Shown only for default currencies. ▲ is disabled for the first one and ▼ for the last one.
+- Code
+- Name
+- Symbol
+- Status: see [Sync Status of a Currency](#sync-status-of-a-currency)
+
+**Order of rows**: default currencies first, in their chosen order; then all other currencies by code, A→Z. The order updates as soon as a currency is starred, unstarred, or moved.
+
+#### Default Currencies
+
+- The default currencies, in their order, are the list of the header currency selector ([3.2](#32-header)). **Adding a currency to the default currencies, removing it from them, or changing their order updates the header list immediately.**
+- **Adding** (clicking an outlined star) first opens a confirmation dialog, because downloading the rate history can take a while:
+  - Title: "Add to Default Currencies"
+  - Text: "**{CODE}** will be added to the currency selector. Its exchange rate history will be downloaded in the background, which can take some time. Until it finishes, some amounts may not be converted to {CODE}."
+  - Buttons: **Cancel** and **Add** (primary).
+  - After **Add**, the currency becomes default right away (it moves to the end of the default list and appears in the header) and the download starts in the background. It covers the rates between the new currency and the other default currencies, and the conversions of every non-default currency with convertible records into the new currency. The affected rows show "Syncing..." until the download ends. The user can keep working and leave the page meanwhile.
+  - If the background download fails, no dialog appears; the statuses show what is missing, and **Sync rates** can be used to try again.
+- **Removing** (clicking a filled star) happens immediately, without confirmation. Its stored rates are kept.
+- At least one currency must stay default: the star of the last default currency is disabled.
+- If the currency selected in the header stops being default, the header switches to the first default currency.
+
+---
+
+## 6. Report Pages
+
+### 6.1 Reports: Expenses
+
+Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page](#47-report-page) pattern.
+
+#### Expenses (Donut Chart)
+
+- A donut chart of spending by category for the selected year. The legend next to it lists each category with a colored dot and its percentage of the total.
+- Only categories with spending are shown, from largest to smallest.
+- If there are more than 10 categories, the top 9 are shown and the rest are grouped into **"Other"**, which is drawn in gray. Every other slice, and its dot in the legend, uses the category's own color ([Category Colors](#category-colors)).
+- **Tooltip** on hover of a slice ([Chart Tooltip](#chart-tooltip)):
+  - title: color dot and category name ("Other" with a gray dot for the grouped slice);
+  - "Amount: 1,234.56 EUR";
+  - "Share: 12.3%".
+- Note: "All amounts in {CUR} for {year}. Hover over segments for details."
+- Empty state: "No expense data available for {year}".
+- **Export PNG** downloads `expenses-pie-chart-{year}.png`.
+
+#### Expense Summary (Table)
+
+- One row per category, sorted by Total from largest to smallest, with a Total row at the bottom.
+- Columns:
+  - Category
+  - Total, Total %
+  - Mandatory, Mand. %
+  - Non-Mand., Non-M. %
+  - Regular, Reg. %
+  - Non-Reg., Non-R. %
+- Percentages are relative to total expenses for the year. They are shown in gray (charcoal in the Total row).
+- **Export CSV** downloads `expense-summary-{year}.csv`.
+- Empty state: "No expense data available for {year}".
+
+#### Expense Monthly (Table)
+
+- The same table as the Expense Summary, but with monthly average amounts instead of yearly ones. The percentages stay the same.
+- **Export CSV** downloads `expense-monthly-{year}.csv`.
+
+#### Expense History (Line Chart)
+
+- Yearly totals for **every year in the year list** ([3.4](#34-year-filter)), including years without expenses, which are drawn as zero. This chart is not affected by the year filter.
+- The chart has five lines. A row of legend buttons above it switches each line on or off. A dark gray button means the line is visible. A light gray button with slate text means it is hidden. All lines are visible by default.
+
+| Line          | Style             |
+| ------------- | ----------------- |
+| Total         | Solid dark orange |
+| Mandatory     | Solid red         |
+| Non-mandatory | Dashed red        |
+| Regular       | Solid blue        |
+| Non-regular   | Dashed blue       |
+
+- The Y axis shortens thousands to "k" (for example `12k`).
+- **Tooltip** on hover of a year ([Chart Tooltip](#chart-tooltip)):
+  - title: the year;
+  - one row per **visible** line, in legend order: color dot, line name, amount (for example "● Non-mandatory: 4,345.67 EUR"). Hidden lines are not listed. Solid and dashed lines of the same color are told apart by their names.
+- Note: "All amounts in {CUR}. Click legend items above to toggle visibility."
+- Empty state: "No expense history available".
+- **Export PNG** downloads `expense-history.png`.
+
+### 6.2 Comparison: Expenses
+
+Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
+
+**Favorable direction: decrease.** Spending more in Year B is unfavorable (red, `ArrowUp`); spending less is favorable (green, `ArrowDown`).
+
+A year without expenses is compared as zero. Both dropdowns may show the same year; then every difference is zero. The page never shows an error for missing data: sections show zeros or their own empty states.
+
+#### Total Expenses
+
+- Three snow gray cards, values in Display style:
+  - Year A total
+  - Year B total
+  - Difference: the arrow icon with the colored amount, and the colored % change below it
+- If neither year has expenses, the cards show `0.00`, `0.00`, and a difference of `0.00` / `0.0%` with the no-change style.
+- This section has no export button.
+
+#### Top 10 Categories (Bar Chart)
+
+- Grouped bars for the 10 categories with the largest absolute change. Year A bars are bright blue and Year B bars are emerald.
+- Category names are written at an angle under the bars. A legend under the chart shows which color belongs to which year.
+- **Tooltip** on hover of a category group ([Chart Tooltip](#chart-tooltip)):
+  - title: the category name;
+  - "● {Year A}: 1,234.56 EUR" with a bright blue dot;
+  - "● {Year B}: 2,345.67 EUR" with an emerald dot;
+  - "Difference: +1,111.11 EUR (+90.0%)" without a dot. The difference text uses the comparison conventions ([4.8](#48-comparison-page)) in their light variants, which stay readable on the dark tooltip: light red for an increase, light green for a decrease, mid gray for no change.
+- Empty state (no expenses in either year): "No expense data available for the selected years".
+- **Export PNG** downloads `top-10-categories-{A}-vs-{B}.png`.
+
+#### All Categories (Table)
+
+- Columns:
+  - Category
+  - {Year A}
+  - {Year B}
+  - Difference
+  - Monthly Diff. (the monthly average difference)
+  - Change %
+- The difference columns use the colors from the comparison conventions.
+- Rows are sorted by the size of the change, largest first, with a Total row at the bottom.
+- Empty state (no expenses in either year): "No expense data available for the selected years".
+- **Export CSV** downloads `all-categories-{A}-vs-{B}.csv`.
+
+---
+
+## 7. Libraries Behind the UI
+
+These libraries shape what the user sees and interacts with:
+
+| Library                 | What it provides to the user                                                  |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| Electron                | The desktop app window (macOS, Windows, Linux)                                |
+| React                   | The interactive interface                                                     |
+| Tailwind CSS            | The visual style and the color palette ([1.1](#11-color-palette))             |
+| Lucide (lucide-react)   | All icons                                                                     |
+| TanStack Table          | Data tables with sorting, search, column visibility, and row selection        |
+| Recharts                | Donut, line, and bar charts in reports                                        |
+| html-to-image           | "Export PNG" for charts                                                       |
+| PapaParse               | Reading uploaded CSV files                                                    |
+| Day.js                  | Recognizing dates in imported files                                           |
+| pluralize               | Singular and plural nouns in texts with counts ([1.5](#15-texts-and-plurals)) |
+| Zustand                 | Keeping the year and currency settings the same across pages                  |
+| SQLite (better-sqlite3) | Local storage: the app works offline and all data stays on the computer       |
+
+---
+
+## 8. Roadmap
+
+Each release is one branch and one pull request. Each item is one commit in it, with its own design and plan. Releases ship in the order listed. Release 1 changes the backend so that it provides everything the interface in this document needs; the later releases build the interface on top of it.
+
+### Release 1: Backend for the Interface
+
+- [x] **IPC bridge.** Typed API in the preload script that exposes the services (categories, expenses, currencies, rates, expense reports) to the renderer and returns their `Result` values unchanged. A main-to-renderer event channel tells the interface when data changed in the background (conversions, rate downloads) so it can reload.
+- [x] **Year list and report periods.** One backend call that returns every year from the earliest to the latest record date across all convertible tables, including years without records, oldest first, each with its period: the calendar year from the 1st of the month of the earliest record in any convertible table to today, so a past year counts to December 31 and monthly averages of the current year use its whole months; an empty list when there is no data ([3.4](#34-year-filter)). Reports cover the periods the interface sends, usually those of the year list. Expense history and history by category take a first and a last year and return one point for every year between them, with zero amounts for years without expenses ([Expense History](#expense-history-line-chart)).
+- [x] **Totals on data pages.** The list of a converted table also returns, for all matching records, the sum of converted amounts in the chosen currency and the number of records that could not be converted ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
+- [x] **Expense filters and search.** Months filter (one month of the selected year, sent as a date range); list of the original currencies of every expense; search by date, original amount as stored, and description.
+- [x] **Alphanumeric sort.** Text the user types (expense descriptions, category names) sorts in alphanumeric order ignoring case, Cyrillic included, numbers by value; sorting by category orders expenses by category id, not by the category name; an unknown sort column is an error that lists the sortable columns.
+- [x] **Zero amounts.** Amounts accept zero: "Amount must be a valid non-negative decimal number" ([5.1](#51-expenses)).
+- [x] **Import duplicates file.** The import result also returns the skipped duplicate rows as a CSV-shaped table, like the error table ([Step 4: Result](#step-4-result)).
+- [x] **Currency rules.** The last default currency cannot be removed from the defaults ([5.3](#53-currencies)).
+- [x] **Cross rates.** When neither an exact nor a nearest-date rate of a pair is stored, the rate is computed through another default currency, in default order: the first currency with a stored rate (exact or nearest) for both steps is used, for example UAH → USD → CZK. Such amounts are marked as converted through a cross rate, and the direct rate is still downloaded in the background.
+- [x] **Currency sync status.** Per-currency status Synced / Not up to date / Missing rates for default currencies and for non-default currencies with convertible records; empty for the others. Sync rates also downloads conversions of those non-default currencies into every default currency. Adding a default currency downloads its rate history in the background. The status reports which currencies are syncing and which default currencies have no stored rate to any other default currency yet; the event channel announces when a sync starts and ends ([Sync Indicator](#sync-indicator), [Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
+- [x] **Report data for charts.** Summary and comparison rows carry the category color. Comparison rows are ordered by the absolute change, largest first. A change from zero to a non-zero amount is +100%. The summary also returns the donut slices: the top 9 categories and "Other" when there are more than 10 ([6.1](#61-reports-expenses), [6.2](#62-comparison-expenses)).
+
+### Release 2: Application Shell
+
+- [ ] **Design tokens and fonts.** Tailwind with the palette as role-ready tokens ([1.1](#11-color-palette)), text styles, bundled Inter and JetBrains Mono, Lucide icons, value formatters ([1.4](#14-value-formats)) and plurals ([1.5](#15-texts-and-plurals)); component tests in Vitest browser mode with a fake `window.api`.
+- [ ] **Base components.** Buttons, row icon button, single- and multi-select dropdowns, checkbox, toggle button group, tooltip, empty state, spinner, message boxes ([2](#2-components)).
+- [ ] **Dialog frame and keyboard.** Shared dialog frame with Enter / Esc / Tab behavior ([2.3](#23-dialog-frame), [2.4](#24-keyboard)).
+- [ ] **Window, header, and sidebar.** Layout, sidebar toggle, Data and Reports tabs, menu, placeholders for pages not built yet; opens on Data → Expenses ([3.1](#31-application-window)–[3.3](#33-sidebar)).
+- [ ] **Year and currency selection.** Shared state for the year and currency, year filter rules between page types, currency selector from the default currencies with disabled currencies that have no rates yet, sync indicator, refresh of the year list after data changes ([3.2](#32-header), [3.4](#34-year-filter)).
+
+### Release 3: Categories
+
+- [ ] **Data table.** Table layout, sorting, row selection, pagination, Columns dropdown, search, empty state, edit column, state reset on leaving the page ([4.1](#41-data-page)).
+- [ ] **Toolbar, selection bar, and filter panel.** Filters button and panel with Reset, selection bar with Clear selection, Update, and Delete ([Toolbar](#toolbar), [Selection Bar](#selection-bar), [Filter Panel](#filter-panel)).
+- [ ] **Add / Edit, Bulk Update, and Deletion dialogs.** Validation, saving state, save errors, Confirm Deletion and Cannot Delete ([4.2](#42-add--edit-dialog)–[4.4](#44-deletion)).
+- [ ] **CSV export.** Matching records in sort order, displayed columns, file names ([4.6](#46-csv-export)).
+- [ ] **CSV import wizard.** Upload, Map with separator and encoding detection, Confirm, Result with duplicate and error downloads ([4.5](#45-csv-import-wizard)).
+- [ ] **Categories page.** Columns, filters, dialog fields, bulk fields, delete message, import fields ([5.2](#52-categories)).
+
+### Release 4: Expenses
+
+- [ ] **Total block.** Total, scope line, and the unconverted amounts warning ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
+- [ ] **Expenses page.** Columns, filters, Add / Edit with category flags copied into the checkboxes, bulk fields, import fields ([5.1](#51-expenses)).
+
+### Release 5: Currencies
+
+- [ ] **Currencies page.** Fixed row order, star and order buttons, Add to Default Currencies dialog, header list updates ([Currency Table](#currency-table), [Default Currencies](#default-currencies)).
+- [ ] **Sync status and Sync rates.** Status cells with tooltips, Sync rates control, Syncing state, Sync Failed dialog, reload of data pages after a sync ([Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
+
+### Release 6: Expense Reports
+
+- [ ] **Report page pattern.** Sections with title, export button, and note; report tables with a Total row and a sticky first column; chart tooltip; Export PNG and Export CSV ([4.7](#47-report-page)).
+- [ ] **Expenses report.** Donut chart, Expense Summary, Expense Monthly, Expense History with legend toggles ([6.1](#61-reports-expenses)).
+
+### Release 7: Expense Comparison
+
+- [ ] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows ([4.8](#48-comparison-page)).
+- [ ] **Expenses comparison.** Total cards, Top 10 Categories bar chart, All Categories table ([6.2](#62-comparison-expenses)).

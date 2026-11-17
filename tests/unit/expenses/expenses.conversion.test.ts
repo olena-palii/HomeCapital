@@ -53,6 +53,17 @@ describe('ExpenseService conversion on create', () => {
     expect(converted(services, e.id, 'UAH')).toEqual({ amount: 400, rate_match: 'nearest' });
   });
 
+  it('converts an expense of 0 to 0 in every default currency', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'EUR', 'UAH', 45);
+    rate(services, '2026-03-10', 'EUR', 'USD', 1.1);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 25);
+    const e = add(services, { original_amount: 0 });
+    for (const currency of ['EUR', 'UAH', 'USD', 'CZK']) {
+      expect(converted(services, e.id, currency)).toEqual({ amount: 0, rate_match: 'exact' });
+    }
+  });
+
   it('without any rate stores amount null', () => {
     const services = newExpenseServices();
     const e = add(services);
@@ -219,6 +230,98 @@ describe('ExpenseService background refinement', () => {
   });
 });
 
+describe('ExpenseService cross rates on rate changes', () => {
+  it('a rate of a step pair turns a missing amount into a cross amount', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: null, rate_match: 'missing' });
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+  });
+
+  it('a changed step rate updates the cross amount', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    const step = rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    unwrap(services.rates.update(step.id, { rate: 8 }));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 40, rate_match: 'cross' });
+  });
+
+  it('the direct rate turns a cross amount into an exact one', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    rate(services, '2026-03-10', 'CZK', 'UAH', 0.25);
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 40, rate_match: 'exact' });
+  });
+
+  it('deleting a step rate converts through the next candidate, or leaves the amount missing', () => {
+    const services = newExpenseServices();
+    const eurStep = rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const usdStep = rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const e = add(services, { original_currency: 'UAH' });
+    unwrap(services.rates.delete(eurStep.id));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 40, rate_match: 'cross' });
+    unwrap(services.rates.delete(usdStep.id));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: null, rate_match: 'missing' });
+  });
+});
+
+describe('ExpenseService cross rates on default currency changes', () => {
+  it('a currency that becomes default can be a step: a missing amount becomes cross', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'PLN', 0.125);
+    rate(services, '2026-03-10', 'PLN', 'CZK', 8);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: null, rate_match: 'missing' });
+    services.currencies.favorite(currencyId(services, 'PLN'));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 10, rate_match: 'cross' });
+  });
+
+  it('a currency that stops being default is no longer a step', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const e = add(services, { original_currency: 'UAH' });
+    services.currencies.unfavorite(currencyId(services, 'EUR'));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 40, rate_match: 'cross' });
+    services.currencies.unfavorite(currencyId(services, 'USD'));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: null, rate_match: 'missing' });
+  });
+
+  it('moving a default currency changes which step comes first', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const e = add(services, { original_currency: 'UAH' });
+    services.currencies.moveUp(currencyId(services, 'USD'));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 40, rate_match: 'cross' });
+    services.currencies.moveDown(currencyId(services, 'USD'));
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+  });
+});
+
+describe('ExpenseService background refinement of cross rates', () => {
+  it('a cross-rate amount gets the direct rate in the background', async () => {
+    const client = new FakeRatesClient((from, to) => (from === 'UAH' && to === 'CZK' ? 3 : undefined));
+    const services = newExpenseServices(undefined, client);
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+    await vi.waitFor(() => expect(converted(services, e.id, 'CZK')).toEqual({ amount: 30, rate_match: 'exact' }));
+  });
+});
+
 describe('ExpenseService conversion of many rows at once', () => {
   it('reads rates by the same rules as a single conversion', () => {
     const services = newExpenseServices();
@@ -238,5 +341,69 @@ describe('ExpenseService conversion of many rows at once', () => {
     expect(converted(services, first.id, 'USD')).toEqual({ amount: 11, rate_match: 'nearest' });
     expect(converted(services, today.id, 'CZK')).toEqual({ amount: 250, rate_match: 'exact' });
     expect(converted(services, first.id, 'CZK')).toEqual({ amount: 250, rate_match: 'nearest' });
+  });
+});
+
+describe('ExpenseService conversion through a cross rate', () => {
+  it('converts a pair without any rate through another default currency and marks it cross', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+  });
+
+  it('takes a step from the inverse rate and from the rate of the closest date', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'EUR', 'UAH', 2);
+    rate(services, '2026-03-01', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+  });
+
+  it('uses the first default currency in default order that has both steps', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5); // EUR has only the first step
+    rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const viaUsd = add(services, { original_currency: 'UAH' });
+    expect(converted(services, viaUsd.id, 'CZK')).toEqual({ amount: 40, rate_match: 'cross' });
+  });
+
+  it('prefers an earlier default currency when several have both steps', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 20, rate_match: 'cross' });
+  });
+
+  it('uses a rate of the pair on another date as nearest instead of a cross rate', () => {
+    const services = newExpenseServices();
+    rate(services, '2020-01-01', 'CZK', 'UAH', 1);
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'EUR', 'CZK', 4);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: 10, rate_match: 'nearest' });
+  });
+
+  it('leaves the amount missing when no default currency has both steps', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
+    rate(services, '2026-03-10', 'USD', 'CZK', 16);
+    const e = add(services, { original_currency: 'UAH' });
+    expect(converted(services, e.id, 'CZK')).toEqual({ amount: null, rate_match: 'missing' });
+  });
+
+  it('converts many rows at once through a cross rate the same way', () => {
+    const services = newExpenseServices();
+    rate(services, '2026-03-10', 'EUR', 'UAH', 2);
+    rate(services, '2026-03-01', 'EUR', 'CZK', 4);
+    const rows = Array.from({ length: 20 }, () => ['2026-03-10', '10', 'UAH', 'Food']);
+    services.expenses.import([['date', 'original_amount', 'original_currency', 'category'], ...rows]);
+    const amounts = services.expenses.list({ currency: 'CZK', size: 100 }).items.map((r) => [r.amount, r.rate_match]);
+    expect(amounts).toEqual(Array.from({ length: 20 }, () => [20, 'cross']));
   });
 });

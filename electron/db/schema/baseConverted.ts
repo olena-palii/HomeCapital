@@ -30,8 +30,11 @@ export type ConvertibleTable = BaseTable & {
   original_currency: AnyColumn;
 };
 
-/** How a converted amount was found: the rate of its date, the rate of the nearest date, or no rate at all. */
-export const RATE_MATCHES = ['exact', 'nearest', 'missing'] as const;
+/**
+ * How a converted amount was found: the rate of its date, the rate of the nearest date, a cross rate through another
+ * default currency, or no rate at all.
+ */
+export const RATE_MATCHES = ['exact', 'nearest', 'cross', 'missing'] as const;
 export type RateMatch = (typeof RATE_MATCHES)[number];
 
 /** Converted table: converted amounts from a convertible table source.

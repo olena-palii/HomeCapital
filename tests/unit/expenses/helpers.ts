@@ -1,15 +1,13 @@
-import { CategoryService, CurrencyService, ExpenseReportService, ExpenseService, RateService } from '@services';
-import {
-  memoryDb,
-  DrizzleReadRepository,
-  DrizzleRepository,
-  categories,
-  currencies,
-  expenses,
-  expensesConverted,
-  expensesView,
-  rates,
-} from '@db';
+import { createServices } from '@services';
+import type {
+  CategoryService,
+  CurrencyService,
+  ExpenseReportService,
+  ExpenseService,
+  RateService,
+  YearService,
+} from '@services';
+import { memoryDb } from '@db';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
 export { NOW };
@@ -20,6 +18,7 @@ export type ExpenseServices = {
   categories: CategoryService;
   rates: RateService;
   currencies: CurrencyService;
+  years: YearService;
   client: FakeRatesClient;
 };
 
@@ -31,30 +30,8 @@ export function newExpenseServices(
   now: () => Date = () => NOW,
   client: FakeRatesClient = new FakeRatesClient(() => undefined),
 ): ExpenseServices {
-  const db = memoryDb();
-  const currencyRepo = new DrizzleRepository(db, currencies);
-  const currencyService = new CurrencyService(currencyRepo);
-  const rateService = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now);
-  const categoryService = new CategoryService(new DrizzleRepository(db, categories));
-  const expenseRepo = new DrizzleRepository(db, expenses);
-  const viewRepo = new DrizzleReadRepository(db, expensesView);
-  const expenseService = new ExpenseService(
-    expenseRepo,
-    viewRepo,
-    new DrizzleRepository(db, expensesConverted),
-    categoryService,
-    rateService,
-    currencyService,
-    now,
-  );
-  return {
-    expenses: expenseService,
-    reports: new ExpenseReportService(viewRepo, expenseRepo, categoryService, currencyService, now),
-    categories: categoryService,
-    rates: rateService,
-    currencies: currencyService,
-    client,
-  };
+  const { expenseReports, ...services } = createServices(memoryDb(), client, now);
+  return { ...services, reports: expenseReports, client };
 }
 
 /** Creates a category and returns its id. */

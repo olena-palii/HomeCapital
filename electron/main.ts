@@ -1,9 +1,13 @@
-import { app, BrowserWindow, dialog, net } from 'electron';
-import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow, dialog, ipcMain, net } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { openDb } from '@db';
 import { runMigrations } from './db/migrator';
-import { seedNewDatabase } from './db/seed';
-import { setOnlineCheck } from './services/clients';
+import { loadSeeds } from './db/seed';
+import { createServices } from '@services';
+import { FrankfurterClient, setOnlineCheck } from './services/clients';
+import { forwardEvents, registerHandlers } from '@ipc';
 import { setAppMenu } from './menu';
 import { initLog, log } from '@logger';
 
@@ -28,6 +32,26 @@ export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST;
 
 let win: BrowserWindow | null;
+
+/**
+ * Whether a URL is the app's own page: the dev server in development, `dist/index.html` when packaged.
+ * @param url - page URL.
+ * @returns true for the app's page.
+ */
+function isAppPage(url: string): boolean {
+  if (VITE_DEV_SERVER_URL) return new URL(url).origin === new URL(VITE_DEV_SERVER_URL).origin;
+  return url.split('#')[0] === pathToFileURL(path.join(RENDERER_DIST, 'index.html')).href;
+}
+
+/**
+ * Whether an IPC call comes from the app's own page.
+ * @param event - the IPC call.
+ * @returns true for the app's page.
+ */
+function isTrusted(event: IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url;
+  return url !== undefined && isAppPage(url);
+}
 
 /**
  * Logs a crash in the main process, tells the user, and quits: after an uncaught error the app state is unknown.
@@ -59,10 +83,11 @@ function createWindow() {
       log.error(`Renderer: ${details.message} (${details.sourceId}:${details.lineNumber})`);
   });
 
-  // Test active push message to Renderer-process.
-  win.webContents.on('did-finish-load', () => {
-    win?.webContents.send('main-process-message', new Date().toLocaleString());
+  // The window only ever shows the app's own page; reloading it stays allowed.
+  win.webContents.on('will-navigate', (event) => {
+    if (!isAppPage(event.url)) event.preventDefault();
   });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   if (VITE_DEV_SERVER_URL) {
     void win.loadURL(VITE_DEV_SERVER_URL);
@@ -110,7 +135,14 @@ void app.whenReady().then(() => {
   if (result.databaseRestored) log.info('Database restored from backup');
   log.info(`Database ${result.newDatabaseCreated ? 'created' : 'found'} at ${dbPath}`);
   log.info(result.databaseMigrationApplied ? 'Migrations applied' : 'No new migrations');
-  if (result.newDatabaseCreated) seedNewDatabase(dbPath, path.join(app.getAppPath(), 'electron/db/seed'));
+  const db = openDb(dbPath);
+  app.on('will-quit', () => db.close());
+  const services = createServices(db, new FrankfurterClient());
+  if (result.newDatabaseCreated) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
   else log.info('Seeds skipped: database already existed');
+  registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
+  forwardEvents(services, (channel) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel);
+  });
   createWindow();
 });

@@ -1,20 +1,31 @@
 import type { ReadRepository } from '@db';
-import { DataPeriods, compare, currencyIssues, divide, prefixed, rangeIssues, percentage, wholeMonths } from './core';
-import type { DateRange, Issue, MonthlyDateRange, Result } from './core';
+import {
+  compare,
+  currencyIssues,
+  divide,
+  prefixed,
+  rangeIssues,
+  percentage,
+  wholeMonths,
+  yearRangeIssues,
+  yearsInRange,
+} from './core';
+import type { DateRange, Issue, MonthlyDateRange, Result, YearRange } from './core';
 import type { CategoryService } from './categories';
 import type { CurrencyService } from './currencies';
-import type { ExpenseDto, ExpenseListRow } from './expenses';
+import type { ExpenseListRow } from './expenses';
 
 export type SummaryOptions = DateRange & { currency: string };
 
 export type ComparisonOptions = { currency: string; first: DateRange; second: DateRange };
 
-export type HistoryOptions = { currency: string };
+export type HistoryOptions = YearRange & { currency: string };
 
-/** One category of a summary, or the totals row (`category_id: null`, `category: 'Total'`). */
+/** One category of a summary, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
 export type SummaryRow = {
   category_id: number | null;
   category: string;
+  color: string | null;
   total: number;
   total_percent: number;
   mandatory: number;
@@ -27,12 +38,21 @@ export type SummaryRow = {
   non_regular_percent: number;
 };
 
-export type SummaryReport = { period: DateRange; rows: SummaryRow[]; totals: SummaryRow };
+/** One slice of the expenses donut: a category, or `Other` (`category_id: null`, `color: null`) for the rest. */
+export type DonutSlice = {
+  category_id: number | null;
+  category: string;
+  color: string | null;
+  total: number;
+  total_percent: number;
+};
+
+export type SummaryReport = { period: DateRange; rows: SummaryRow[]; totals: SummaryRow; slices: DonutSlice[] };
 
 export type MonthlySummaryReport = { period: MonthlyDateRange; rows: SummaryRow[]; totals: SummaryRow };
 
-/** Spending of one year; `from`/`to` is the part of the year inside the data months. */
-export type HistoryPoint = DateRange & {
+/** Spending of one year. */
+export type HistoryPoint = {
   year: number;
   total: number;
   mandatory: number;
@@ -41,8 +61,8 @@ export type HistoryPoint = DateRange & {
   non_regular: number;
 };
 
-/** Spending of one year per category: `from`, `to`, `year`, and each category's amount under `String(category_id)`. */
-export type CategoryHistoryPoint = DateRange & { year: number } & { [category_id: string]: number | string };
+/** Spending of one year per category: `year`, and each category's amount under `String(category_id)`. */
+export type CategoryHistoryPoint = { year: number } & { [category_id: string]: number };
 
 /** Spending per category per year. */
 export type CategoryHistory = {
@@ -50,10 +70,11 @@ export type CategoryHistory = {
   points: CategoryHistoryPoint[];
 };
 
-/** One category of a comparison, or the totals row (`category_id: null`, `category: 'Total'`). */
+/** One category of a comparison, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
 export type ComparisonRow = {
   category_id: number | null;
   category: string;
+  color: string | null;
   first: number;
   second: number;
   diff: number;
@@ -64,7 +85,7 @@ export type ComparisonRow = {
   monthly_diff_percent: number;
 };
 
-/** Range of one side of a comparison: inside the data months for amounts, narrowed to whole months for averages. */
+/** Range of one side of a comparison: as requested for amounts, narrowed to whole months for averages. */
 export type ComparisonSide = DateRange & { monthly: MonthlyDateRange };
 
 export type ComparisonReport = {
@@ -85,17 +106,11 @@ type SideTotals = { range: ComparisonSide; plain: Map<number, number>; monthly: 
 
 /** Reports over expenses in one default currency: summaries, history, and comparisons. Reads only. */
 export class ExpenseReportService {
-  private readonly periods: DataPeriods<ExpenseDto>;
-
   constructor(
     private readonly view: ReadRepository<ExpenseListRow>,
-    expenses: ReadRepository<ExpenseDto>,
     private readonly categories: CategoryService,
     private readonly currencies: CurrencyService,
-    now: () => Date = () => new Date(),
-  ) {
-    this.periods = new DataPeriods(expenses, now);
-  }
+  ) {}
 
   /**
    * Spending per category in a period.
@@ -103,11 +118,11 @@ export class ExpenseReportService {
    * @returns the period and one row per category.
    */
   summary(options: SummaryOptions): Result<SummaryReport> {
-    const issues = this.validate(options);
+    const issues = this.summaryIssues(options);
     if (issues.length > 0) return { ok: false, issues };
-    const requested = { from: options.from, to: options.to };
-    const within = this.periods.within(requested);
-    return { ok: true, data: { period: within ?? requested, ...this.table(options.currency, within, 1) } };
+    const period = { from: options.from, to: options.to };
+    const table = this.table(options.currency, period, 1);
+    return { ok: true, data: { period, ...table, slices: donutSlices(table.rows, table.totals.total) } };
   }
 
   /**
@@ -116,36 +131,25 @@ export class ExpenseReportService {
    * @returns the period with its number of months, and one row per category with amounts divided by the months.
    */
   monthlySummary(options: SummaryOptions): Result<MonthlySummaryReport> {
-    const issues = this.validate(options);
+    const issues = this.summaryIssues(options);
     if (issues.length > 0) return { ok: false, issues };
-    const requested = { from: options.from, to: options.to };
-    const within = this.periods.within(requested);
-    const period = within ? wholeMonths(within) : { ...requested, months: 0 };
-    return { ok: true, data: { period, ...this.table(options.currency, within && period, period.months) } };
+    const period = wholeMonths({ from: options.from, to: options.to });
+    return { ok: true, data: { period, ...this.table(options.currency, period, period.months) } };
   }
 
   /**
-   * Years that have expenses, in any currency, converted or not.
-   * @returns the years, newest first; `[]` when there are no expenses.
-   */
-  years(): number[] {
-    return this.periods.years().reverse();
-  }
-
-  /**
-   * Spending per year, for every year that has expenses.
-   * @param options - default currency.
+   * Spending per year, for every year of a range.
+   * @param options - default currency and the inclusive range of years.
    * @returns one point per year, oldest first.
    */
   history(options: HistoryOptions): Result<HistoryPoint[]> {
-    const issues = this.currencyIssues(options.currency);
+    const issues = this.historyIssues(options);
     if (issues.length > 0) return { ok: false, issues };
     const byYear = this.amountsByYear(options.currency);
-    const points = this.periods.yearPeriods().map(({ year, period }) => {
+    const points = yearsInRange(options).map((year) => {
       const a = addAmounts([...(byYear.get(year)?.values() ?? [])]);
       return {
         year,
-        ...period,
         total: a.total,
         mandatory: a.mandatory,
         non_mandatory: a.total - a.mandatory,
@@ -157,25 +161,25 @@ export class ExpenseReportService {
   }
 
   /**
-   * Spending of every category per year, for every year that has expenses.
-   * @param options - default currency.
+   * Spending of every category per year, for every year of a range.
+   * @param options - default currency and the inclusive range of years.
    * @returns the categories with spending in any year, sorted by name, and one point per year, oldest first.
    */
   categoryHistory(options: HistoryOptions): Result<CategoryHistory> {
-    const issues = this.currencyIssues(options.currency);
+    const issues = this.historyIssues(options);
     if (issues.length > 0) return { ok: false, issues };
     const byYear = this.amountsByYear(options.currency);
-    const years = this.periods
-      .yearPeriods()
-      .map((y) => ({ ...y, amounts: byYear.get(y.year) ?? new Map<number, Amounts>() }));
+    const years = yearsInRange(options).map((year) => ({
+      year,
+      amounts: byYear.get(year) ?? new Map<number, Amounts>(),
+    }));
     const ids = new Set(years.flatMap((y) => [...y.amounts.keys()]));
     const names = this.categories.labelsBy('name');
     const categories = [...ids]
       .map((id) => ({ category_id: id, category: names.get(id) ?? '' }))
       .sort((a, b) => a.category.localeCompare(b.category));
-    const points = years.map(({ year, period, amounts }): CategoryHistoryPoint => ({
+    const points = years.map(({ year, amounts }): CategoryHistoryPoint => ({
       year,
-      ...period,
       ...Object.fromEntries(categories.map((c) => [String(c.category_id), amounts.get(c.category_id)?.total ?? 0])),
     }));
     return { ok: true, data: { categories, points } };
@@ -184,7 +188,8 @@ export class ExpenseReportService {
   /**
    * Spending per category in two periods side by side, in total and as monthly averages.
    * @param options - default currency and the two inclusive date ranges, in any order.
-   * @returns each side's ranges, one row per category with spending in either side, sorted by name, and totals.
+   * @returns each side's ranges, one row per category with spending in either side, sorted by the absolute
+   * difference (largest first, then by name), and totals.
    */
   comparison(options: ComparisonOptions): Result<ComparisonReport> {
     const issues = [
@@ -200,6 +205,7 @@ export class ExpenseReportService {
       monthly: side.monthly.get(id) ?? 0,
     });
     const names = this.categories.labelsBy('name');
+    const colors = this.categories.labelsBy('color');
     const ids = new Set([
       ...first.plain.keys(),
       ...second.plain.keys(),
@@ -207,10 +213,12 @@ export class ExpenseReportService {
       ...second.monthly.keys(),
     ]);
     const rows = [...ids]
-      .map((id) => comparisonRow(id, names.get(id) ?? '', values(first, id), values(second, id)))
-      .sort((a, b) => a.category.localeCompare(b.category));
+      .map((id) =>
+        comparisonRow(id, names.get(id) ?? '', colors.get(id) ?? null, values(first, id), values(second, id)),
+      )
+      .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.category.localeCompare(b.category));
     const total = (side: SideTotals) => ({ plain: sumValues(side.plain), monthly: sumValues(side.monthly) });
-    const totals = comparisonRow(null, TOTAL, total(first), total(second));
+    const totals = comparisonRow(null, TOTAL, null, total(first), total(second));
     return { ok: true, data: { first: first.range, second: second.range, rows, totals } };
   }
 
@@ -227,31 +235,29 @@ export class ExpenseReportService {
   ): { rows: SummaryRow[]; totals: SummaryRow } {
     const amounts = period ? this.amounts(currency, period.from, period.to) : new Map<number, Amounts>();
     const names = this.categories.labelsBy('name');
+    const colors = this.categories.labelsBy('color');
     const scale = (a: Amounts) => divideAmounts(a, divisor);
     const all = scale(addAmounts([...amounts.values()]));
     const rows = [...amounts]
-      .map(([id, a]) => summaryRow(id, names.get(id) ?? '', scale(a), all.total))
+      .map(([id, a]) => summaryRow(id, names.get(id) ?? '', colors.get(id) ?? null, scale(a), all.total))
       .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
-    return { rows, totals: summaryRow(null, TOTAL, all, all.total) };
+    return { rows, totals: summaryRow(null, TOTAL, null, all, all.total) };
   }
 
   /**
    * Amounts of one comparison side.
    * @param currency - default currency.
    * @param range - requested range.
-   * @returns its ranges, the totals per category inside the data months, and the monthly averages over whole months.
+   * @returns its ranges, the totals per category in it, and the monthly averages over its whole months.
    */
   private side(currency: string, range: DateRange): SideTotals {
     const requested = { from: range.from, to: range.to };
-    const within = this.periods.within(requested);
-    if (!within)
-      return { range: { ...requested, monthly: { ...requested, months: 0 } }, plain: new Map(), monthly: new Map() };
-    const monthly = wholeMonths(within);
+    const monthly = wholeMonths(requested);
     const totalsOf = (amounts: Map<number, Amounts>, divisor: number) =>
       new Map([...amounts].map(([id, a]) => [id, divideAmounts(a, divisor).total]));
     return {
-      range: { ...within, monthly },
-      plain: totalsOf(this.amounts(currency, within.from, within.to), 1),
+      range: { ...requested, monthly },
+      plain: totalsOf(this.amounts(currency, requested.from, requested.to), 1),
       monthly: totalsOf(this.amounts(currency, monthly.from, monthly.to), monthly.months),
     };
   }
@@ -296,11 +302,20 @@ export class ExpenseReportService {
   }
 
   /**
-   * Checks the report options.
+   * Checks the history options.
+   * @param options - currency and range of years.
+   * @returns issues; empty when the options are valid.
+   */
+  private historyIssues(options: HistoryOptions): Issue[] {
+    return [...this.currencyIssues(options.currency), ...yearRangeIssues(options)];
+  }
+
+  /**
+   * Checks the summary options.
    * @param options - currency and date range.
    * @returns issues; empty when the options are valid.
    */
-  private validate(options: SummaryOptions): Issue[] {
+  private summaryIssues(options: SummaryOptions): Issue[] {
     return [...this.currencyIssues(options.currency), ...rangeIssues(options)];
   }
 
@@ -335,19 +350,62 @@ function divideAmounts(a: Amounts, divisor: number): Amounts {
   };
 }
 
+/** Most categories the donut shows one by one; with more, the largest `DONUT_SLICES - 1` and `Other` are shown. */
+const DONUT_SLICES = 10;
+
+/** Category name of the slice that groups the smaller categories. */
+const OTHER = 'Other';
+
+/**
+ * Slices of the expenses donut over the categories whose total is above 0: up to `DONUT_SLICES` one by one,
+ * otherwise the largest ones and `Other`.
+ * @param rows - category rows of a summary, largest first.
+ * @param grand - grand total of the period.
+ * @returns the slices, largest first, `Other` last.
+ */
+function donutSlices(rows: SummaryRow[], grand: number): DonutSlice[] {
+  const slices = rows
+    .filter((row) => row.total > 0)
+    .map(({ category_id, category, color, total, total_percent }) => ({
+      category_id,
+      category,
+      color,
+      total,
+      total_percent,
+    }));
+  if (slices.length <= DONUT_SLICES) return slices;
+  const rest = slices.slice(DONUT_SLICES - 1).reduce((sum, s) => sum + s.total, 0);
+  const other = {
+    category_id: null,
+    category: OTHER,
+    color: null,
+    total: rest,
+    total_percent: percentage(rest, grand),
+  };
+  return [...slices.slice(0, DONUT_SLICES - 1), other];
+}
+
 /**
  * Summary row of one category, every percentage a share of the period's grand total.
  * @param category_id - category id.
  * @param category - category name.
+ * @param color - category color, or `null` for the totals row.
  * @param a - the category's amounts.
  * @param grand - grand total of the period.
  */
-function summaryRow(category_id: number | null, category: string, a: Amounts, grand: number): SummaryRow {
+function summaryRow(
+  category_id: number | null,
+  category: string,
+  color: string | null,
+  a: Amounts,
+  grand: number,
+): SummaryRow {
   const non_mandatory = a.total - a.mandatory;
   const non_regular = a.total - a.regular;
   return {
     category_id,
     category,
+    color,
     total: a.total,
     total_percent: percentage(a.total, grand),
     mandatory: a.mandatory,
@@ -365,12 +423,14 @@ function summaryRow(category_id: number | null, category: string, a: Amounts, gr
  * Comparison row of two sides' amounts.
  * @param category_id - category id, or `null` for the totals row.
  * @param category - category name.
+ * @param color - category color, or `null` for the totals row.
  * @param first - amount and monthly average of the first side.
  * @param second - amount and monthly average of the second side.
  */
 function comparisonRow(
   category_id: number | null,
   category: string,
+  color: string | null,
   first: { plain: number; monthly: number },
   second: { plain: number; monthly: number },
 ): ComparisonRow {
@@ -379,6 +439,7 @@ function comparisonRow(
   return {
     category_id,
     category,
+    color,
     first: first.plain,
     second: second.plain,
     diff: plain.diff,

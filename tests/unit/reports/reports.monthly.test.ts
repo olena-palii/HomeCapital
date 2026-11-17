@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newReportServices, categoryId, spend, unwrap, recordedToday } from './helpers';
+import { newReportServices, categoryId, spend, unwrap } from './helpers';
 import type { ExpenseServices } from './helpers';
 
 function monthly(services: ExpenseServices, from: string, to: string) {
@@ -7,9 +7,17 @@ function monthly(services: ExpenseServices, from: string, to: string) {
 }
 
 describe('ExpenseReportService.monthlySummary', () => {
+  it('rows carry their category color', () => {
+    const services = newReportServices();
+    const food = unwrap(services.categories.create({ name: 'Food', color: '#16a34a' })).id;
+    spend(services, food, '2025-03-10', 1200);
+    const report = monthly(services, '2025-01-01', '2025-12-31');
+    expect(report.rows[0].color).toBe('#16a34a');
+    expect(report.totals.color).toBeNull();
+  });
+
   it('of a full year divides every amount by 12', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-05', 1);
     spend(services, food, '2025-03-10', 1200, { mandatory: true, regular: false });
@@ -25,18 +33,39 @@ describe('ExpenseReportService.monthlySummary', () => {
     expect(report.totals).toMatchObject({ total: 300, mandatory: 100 });
   });
 
-  it('of the current year drops the current month and divides by the complete months', () => {
+  it('of a past year whose expenses stop in August averages over 12 months', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2025-01-05', 600);
+    spend(services, food, '2025-08-10', 600);
+    const report = monthly(services, '2025-01-01', '2025-12-31');
+    expect(report.period).toEqual({ from: '2025-01-01', to: '2025-12-31', months: 12 });
+    expect(report.totals.total).toBe(100);
+  });
+
+  it('of a range ending today averages over the months up to the end of the last whole month', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-05', 1);
     spend(services, food, '2026-02-10', 900);
     spend(services, food, '2026-10-05', 5000);
-    expect(monthly(services, '2026-01-01', '2026-12-31').totals.total).toBe(100);
+    const report = monthly(services, '2026-01-01', '2026-10-14');
+    expect(report.period).toEqual({ from: '2026-01-01', to: '2026-09-30', months: 9 });
+    expect(report.totals.total).toBe(100);
+  });
+
+  it('of a range inside one unfinished month counts 1 month', () => {
+    const services = newReportServices(() => new Date(2026, 0, 15, 12, 0, 0));
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2025-05-01', 1);
+    spend(services, food, '2026-01-10', 300);
+    const report = monthly(services, '2026-01-01', '2026-01-15');
+    expect(report.period).toEqual({ from: '2026-01-01', to: '2026-01-15', months: 1 });
+    expect(report.totals.total).toBe(300);
   });
 
   it('of a range starting mid-month starts on the next month', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-05', 1);
     spend(services, food, '2025-06-20', 5000);
@@ -48,7 +77,6 @@ describe('ExpenseReportService.monthlySummary', () => {
 
   it('narrows across a year boundary on both ends', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-05', 1);
     spend(services, food, '2025-06-10', 1200);
@@ -59,17 +87,16 @@ describe('ExpenseReportService.monthlySummary', () => {
     });
   });
 
-  it("counts the first expense's month as complete", () => {
+  it('of a range starting on the 1st of a month averages over its months', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-06-10', 700);
-    const report = monthly(services, '2024-01-01', '2024-12-31');
+    const report = monthly(services, '2024-06-01', '2024-12-31');
     expect(report.period).toEqual({ from: '2024-06-01', to: '2024-12-31', months: 7 });
     expect(report.totals.total).toBe(100);
   });
 
-  it('of a range without a whole month keeps the range inside the data months and counts the months it touches', () => {
+  it('of a range without a whole month keeps the range and counts the months it touches', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-05', 1);
@@ -82,8 +109,8 @@ describe('ExpenseReportService.monthlySummary', () => {
 
   it('keeps the percentages of the summary', () => {
     const services = newReportServices();
-    spend(services, categoryId(services, 'Food'), '2025-03-10', 200, { mandatory: true });
-    spend(services, categoryId(services, 'Rent'), '2025-03-10', 800, { regular: true });
+    spend(services, categoryId(services, 'Food'), '2025-03-10', 240, { mandatory: true });
+    spend(services, categoryId(services, 'Rent'), '2025-03-10', 960, { regular: true });
     const range = { currency: 'UAH', from: '2025-01-01', to: '2025-12-31' };
     const percents = (
       rows: { category: string; total_percent: number; mandatory_percent: number; regular_percent: number }[],
@@ -93,22 +120,11 @@ describe('ExpenseReportService.monthlySummary', () => {
     );
   });
 
-  it('returns the narrowed period with months', () => {
-    const services = newReportServices();
-    recordedToday(services);
-    spend(services, categoryId(services), '2024-06-10', 1);
-    expect(monthly(services, '2026-01-01', '2026-12-31').period).toEqual({
-      from: '2026-01-01',
-      to: '2026-09-30',
-      months: 9,
-    });
-  });
-
-  it('of an empty range returns zero amounts and months 0', () => {
+  it('of a range without expenses returns zero amounts and the months of the range', () => {
     const services = newReportServices();
     spend(services, categoryId(services), '2024-06-10', 1);
     const report = monthly(services, '2030-01-01', '2030-12-31');
-    expect(report.period).toEqual({ from: '2030-01-01', to: '2030-12-31', months: 0 });
+    expect(report.period).toEqual({ from: '2030-01-01', to: '2030-12-31', months: 12 });
     expect(report.rows).toEqual([]);
     expect(report.totals.total).toBe(0);
   });

@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { currencies, SortSpec } from '@db';
-import { ReadService, BooleanField, errorNotFound } from './core';
+import { ReadService, BooleanField, errorNotFound, errorLastDefault } from './core';
 import type { Status } from './core';
 
 const fields = {
@@ -15,6 +15,8 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
   protected fields = fields;
   /** Called with the code of a currency that has just become default. */
   private readonly defaultAddedListeners: ((code: string) => void)[] = [];
+  /** Called after a currency is added to the defaults, removed from them, or moved among them. */
+  private readonly defaultsChangedListeners: (() => void)[] = [];
   protected searchColumns: CurrencyField[] = ['code', 'name', 'symbol'];
   protected defaultSort: SortSpec<CurrencyDto>[] = [
     { column: 'priority', order: 'asc', nulls: 'last' },
@@ -41,6 +43,19 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
   }
 
   /**
+   * Registers a listener called after a currency is added to the defaults, removed from them, or moved among them.
+   * @param listener - called with no arguments; reads the defaults itself.
+   */
+  onDefaultsChanged(listener: () => void): void {
+    this.defaultsChangedListeners.push(listener);
+  }
+
+  /** Tells the listeners that the defaults or their order changed. */
+  private notifyDefaultsChanged(): void {
+    for (const listener of this.defaultsChangedListeners) listener();
+  }
+
+  /**
    * Promotes a currency to default, assigning `priority = max(priority) + 1` (or 1 if no defaults yet).
    * No-op success when the row is already default. Returns an issue when the id is unknown.
    */
@@ -52,17 +67,20 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
     const next = priorities.length === 0 ? 1 : Math.max(...priorities) + 1;
     this.repository.update([id], { default: true, priority: next });
     for (const listener of this.defaultAddedListeners) listener(existing.code);
+    this.notifyDefaultsChanged();
     return { ok: true };
   }
 
   /**
    * Demotes a default currency, clearing its priority and renumbering remaining defaults to stay dense `1..N-1`.
-   * No-op success when the row is not default. Returns an issue when the id is unknown.
+   * No-op success when the row is not default. Returns an issue when the id is unknown or the row is the only default.
    */
   unfavorite(id: number): Status {
     const existing = this.repository.find({ id })[0];
     if (!existing) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     if (!existing.default) return { ok: true };
+    if (this.repository.find({ default: true }).length === 1)
+      return { ok: false, issues: [{ message: errorLastDefault }] };
     const removedPriority = existing.priority ?? 0;
     this.repository.update([id], { default: false, priority: null });
     const survivors = this.repository
@@ -72,6 +90,7 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
     for (const row of survivors) {
       this.repository.update([row.id], { priority: (row.priority ?? 0) - 1 });
     }
+    this.notifyDefaultsChanged();
     return { ok: true };
   }
 
@@ -106,6 +125,7 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
     if (!neighbour) return { ok: true };
     this.repository.update([id], { priority: targetPriority });
     this.repository.update([neighbour.id], { priority: existing.priority });
+    this.notifyDefaultsChanged();
     return { ok: true };
   }
 

@@ -76,15 +76,19 @@ describe('ExpenseReportService on 55,000 rows', () => {
   });
 
   it('years returns quickly', () => {
-    expect(timed(() => services.reports.years()).length).toBeGreaterThanOrEqual(30);
+    expect(timed(() => services.years.list()).length).toBeGreaterThanOrEqual(30);
   });
 
   it('history returns quickly', () => {
-    expect(timed(() => unwrap(services.reports.history({ currency: 'EUR' }))).length).toBeGreaterThanOrEqual(30);
+    expect(
+      timed(() => unwrap(services.reports.history({ currency: 'EUR', from: 1990, to: 2026 }))).length,
+    ).toBeGreaterThanOrEqual(30);
   });
 
   it('categoryHistory returns quickly', () => {
-    expect(timed(() => unwrap(services.reports.categoryHistory({ currency: 'EUR' }))).categories).toHaveLength(20);
+    expect(
+      timed(() => unwrap(services.reports.categoryHistory({ currency: 'EUR', from: 1990, to: 2026 }))).categories,
+    ).toHaveLength(20);
   });
 
   it('comparison of two years returns quickly', () => {

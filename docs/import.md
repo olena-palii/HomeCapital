@@ -24,6 +24,9 @@ every import (categories, rates, expenses).
       header; a column matching no field is ignored.
 - [ ] The error table shows each failed row with the file's own header and
       cells, whatever columns were assigned.
+- [ ] The duplicates table shows each row skipped as a duplicate with the
+      file's own header and cells, in file order, without an extra column,
+      so it can be imported again as is.
 - [ ] A date or number format the user gives is used as is; only a format
       the user did not give is recognised from the file.
 - [ ] The date format is recognised from the first date column that has
@@ -36,7 +39,7 @@ every import (categories, rates, expenses).
 - [ ] Recognised number formats are `1234.5`, `1,234.5`, `1234,5`,
       `1 234,5`, `1.234,5`, `1 234.5`, and `1'234.5`. A space between
       thousands may also be a no-break space. A leading minus (`-` or `−`)
-      makes a number negative; a field that takes only positive numbers
+      makes a number negative; a field that does not take negative numbers
       then rejects the row with its own reason.
 - [ ] The format that reads the most values wins, but only if it reads more
       than half of them; otherwise dates are read as `YYYY-MM-DD` and

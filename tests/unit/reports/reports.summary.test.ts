@@ -23,6 +23,15 @@ describe('ExpenseReportService.summary', () => {
     ]);
   });
 
+  it('rows carry their category color, and the Total row a null color', () => {
+    const services = newReportServices();
+    const food = unwrap(services.categories.create({ name: 'Food', color: '#16a34a' })).id;
+    spend(services, food, '2026-03-10', 80);
+    const report = summary(services);
+    expect(report.rows[0]).toMatchObject({ category: 'Food', color: '#16a34a' });
+    expect(report.totals.color).toBeNull();
+  });
+
   it('sums only expenses inside the inclusive date range', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');
@@ -99,6 +108,7 @@ describe('ExpenseReportService.summary', () => {
     expect(summary(services).totals).toEqual({
       category_id: null,
       category: 'Total',
+      color: null,
       total: 1000,
       total_percent: 100,
       mandatory: 200,
@@ -131,5 +141,55 @@ describe('ExpenseReportService.summary', () => {
       [rent, 'Rent'],
       [food, 'Food'],
     ]);
+  });
+});
+
+describe('ExpenseReportService.summary donut slices', () => {
+  it('with up to 10 categories makes every category with spending a slice, largest first', () => {
+    const services = newReportServices();
+    const food = unwrap(services.categories.create({ name: 'Food', color: '#16a34a' })).id;
+    const rent = unwrap(services.categories.create({ name: 'Rent', color: '#dc2626' })).id;
+    spend(services, food, '2026-03-10', 250);
+    spend(services, rent, '2026-03-10', 750);
+    expect(summary(services).slices).toEqual([
+      { category_id: rent, category: 'Rent', color: '#dc2626', total: 750, total_percent: 75 },
+      { category_id: food, category: 'Food', color: '#16a34a', total: 250, total_percent: 25 },
+    ]);
+  });
+
+  it('with more than 10 categories makes the 9 largest slices and the rest one Other slice', () => {
+    const services = newReportServices();
+    // 11 categories spending 110, 100, ..., 10: total 660.
+    for (let i = 11; i >= 1; i--) spend(services, categoryId(services, `Cat ${i}`), '2026-03-10', i * 10);
+    const slices = summary(services).slices;
+    expect(slices.map((s) => s.category)).toEqual([...Array.from({ length: 9 }, (_, i) => `Cat ${11 - i}`), 'Other']);
+    expect(slices[9]).toEqual({
+      category_id: null,
+      category: 'Other',
+      color: null,
+      total: 30,
+      total_percent: (30 / 660) * 100,
+    });
+  });
+
+  it('with exactly 10 categories makes every category a slice', () => {
+    const services = newReportServices();
+    for (let i = 10; i >= 1; i--) spend(services, categoryId(services, `Cat ${i}`), '2026-03-10', i * 10);
+    expect(summary(services).slices.map((s) => s.category)).not.toContain('Other');
+    expect(summary(services).slices).toHaveLength(10);
+  });
+
+  it('leaves out a category whose total is 0, and a period without spending has no slices', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-03-10', 50);
+    spend(services, categoryId(services, 'Gifts'), '2026-03-10', 0);
+    expect(summary(services).slices.map((s) => s.category)).toEqual(['Food']);
+    expect(summary(services, { from: '2020-01-01', to: '2020-12-31' }).slices).toEqual([]);
+  });
+
+  it('monthlySummary returns no slices', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-03-10', 50);
+    expect(unwrap(services.reports.monthlySummary(YEAR))).not.toHaveProperty('slices');
   });
 });

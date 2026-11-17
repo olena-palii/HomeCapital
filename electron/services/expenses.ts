@@ -3,7 +3,7 @@ import type { expenses, ReadRepository, Repository, SortSpec } from '@db';
 import {
   ConvertedService,
   DateField,
-  PositiveNumberField,
+  NonNegativeNumberField,
   CurrencyCodeField,
   ForeignIdField,
   BooleanField,
@@ -18,7 +18,7 @@ import type { RateService } from './rates';
 const fields = (currencyCodes: readonly string[], categories: CategoryService, now: () => Date) =>
   ({
     date: new DateField('date', now).noFuture(),
-    original_amount: new PositiveNumberField('original_amount'),
+    original_amount: new NonNegativeNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes),
     category_id: new ForeignIdField('category_id', categories, 'name').autoCreate(),
     mandatory: new BooleanField('mandatory').optional(),
@@ -54,7 +54,7 @@ export type ExpenseListRow = ExpenseDto & ConvertedColumns;
 
 export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, Fields> {
   protected fields: Fields;
-  protected searchColumns: ExpenseField[] = ['description'];
+  protected searchColumns: ExpenseField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
     return ['date', 'original_currency', 'category_id', 'mandatory', 'regular', 'description'];
   }
@@ -87,17 +87,18 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
    * Writes imported expenses, skipping copies already stored.
    * @param rows - validated rows in file order.
    * @param onDuplicate - ignored; expenses are never overwritten.
-   * @returns imported / duplicate counts (never updated) and the inserted rows.
+   * @returns the imported count (never updated), the given rows already stored, and the inserted rows.
    */
-  protected write(rows: ExpenseInsert[], onDuplicate: DuplicatePolicy): WriteCounts<ExpenseDto> {
+  protected write(rows: ExpenseInsert[], onDuplicate: DuplicatePolicy): WriteCounts<ExpenseDto, ExpenseInsert> {
     void onDuplicate;
-    if (rows.length === 0) return { imported: 0, updated: 0, duplicates: 0, rows: [] };
+    if (rows.length === 0) return { imported: 0, updated: 0, duplicates: [], rows: [] };
     const fresh = this.freshRows(rows);
+    const kept = new Set(fresh);
     const { inserted } = this.repository.insert(fresh);
     return {
       imported: inserted.length,
       updated: 0,
-      duplicates: rows.length - fresh.length,
+      duplicates: rows.filter((row) => !kept.has(row)),
       rows: inserted,
     };
   }

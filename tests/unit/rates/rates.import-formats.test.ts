@@ -237,7 +237,7 @@ describe('RateService.import unrecognized values', () => {
       ['32.03.2026', 'USD', 'UAH', '41.7'],
     ]);
     expect(res).toMatchObject({ imported: 2, failed: 1, dateFormat: 'DD.MM.YYYY' });
-    expect(res.errors).toEqual([
+    expect(res.failedRows).toEqual([
       [...HEADER, 'Error'],
       ['32.03.2026', 'USD', 'UAH', '41.7', 'Invalid date: 32.03.2026. Cannot recognize the date format'],
     ]);
@@ -252,7 +252,7 @@ describe('RateService.import unrecognized values', () => {
       ['soon', 'USD', 'UAH', '41.7'],
     ]);
     expect(res).toMatchObject({ imported: 0, failed: 3, dateFormat: 'YYYY-MM-DD' });
-    expect(res.errors.slice(1).map((row) => row[4])).toEqual([
+    expect(res.failedRows.slice(1).map((row) => row[4])).toEqual([
       'Invalid date: 10.03.2026. Cannot recognize the date format',
       'Invalid date: n/a. Cannot recognize the date format',
       'Invalid date: soon. Cannot recognize the date format',
@@ -268,7 +268,7 @@ describe('RateService.import unrecognized values', () => {
       ['2026-03-12', 'USD', 'UAH', '1.2.3'],
     ]);
     expect(res).toMatchObject({ imported: 2, failed: 1, numberFormat: { decimal: '.', group: '' } });
-    expect(res.errors).toEqual([
+    expect(res.failedRows).toEqual([
       [...HEADER, 'Error'],
       ['2026-03-12', 'USD', 'UAH', '1.2.3', 'Invalid rate: 1.2.3. Cannot recognize the number format'],
     ]);
@@ -283,7 +283,7 @@ describe('RateService.import unrecognized values', () => {
       ['2026-03-12', 'USD', 'UAH', '0,0'],
     ]);
     expect(res).toMatchObject({ imported: 2, failed: 1, numberFormat: { decimal: ',', group: ' ' } });
-    expect(res.errors[1]).toEqual(['2026-03-12', 'USD', 'UAH', '0,0', 'Rate must be greater than 0']);
+    expect(res.failedRows[1]).toEqual(['2026-03-12', 'USD', 'UAH', '0,0', 'Rate must be greater than 0']);
   });
 });
 
@@ -325,7 +325,7 @@ function negativeRateError(rate: string) {
     ['2026-03-13', 'USD', 'UAH', rate],
   ]);
   expect(res).toMatchObject({ imported: 3, failed: 1 });
-  return res.errors[1][4];
+  return res.failedRows[1][4];
 }
 
 describe('RateService.import negative numbers', () => {

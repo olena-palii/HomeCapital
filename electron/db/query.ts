@@ -56,13 +56,14 @@ export class Query {
   /**
    * Maps sort specs to Drizzle ORDER BY clauses in the given order.
    * When `nulls` is set, emits a raw `<col> <dir> NULLS FIRST|LAST` fragment;
-   * otherwise delegates to Drizzle's `asc()` / `desc()` helpers.
-   * @param sort - list of column + direction (+ optional nulls) tuples.
+   * otherwise delegates to Drizzle's `asc()` / `desc()` helpers. An `alphanumeric` spec sorts by `sort_key(<col>)`.
+   * @param sort - list of column + direction (+ optional nulls and alphanumeric) tuples.
    * @returns array of SQL ORDER BY clauses.
    */
   orderByClauses<T>(sort: SortSpec<T>[]): SQL[] {
     return sort.map((s) => {
-      const column = this.columns[s.column as string];
+      const source = this.columns[s.column as string];
+      const column = s.alphanumeric ? sql`sort_key(${source})` : source;
       if (s.nulls) {
         const direction = s.order === 'desc' ? sql`desc` : sql`asc`;
         const nullsClause = s.nulls === 'first' ? sql`nulls first` : sql`nulls last`;
@@ -89,6 +90,7 @@ export class Query {
 
   /**
    * Builds a case-insensitive, Unicode-aware LIKE condition with literal `%`/`_`/`\` escaping.
+   * Values are compared as text, so number columns match as SQLite stores them (`1234.5`, `100.0`).
    * Multiple columns are OR-joined so the term can match in any of them.
    * @param search - columns to match and term to search for.
    * @returns the LIKE condition, or undefined if the trimmed term is empty or no columns are given.
@@ -98,7 +100,7 @@ export class Query {
     if (!term || search.columns.length === 0) return undefined;
     const pattern = `%${escapeLike(term.normalize('NFC').toLowerCase())}%`;
     const clauses = search.columns.map((c) =>
-      like(sql`lower(${this.columns[c as string]})`, sql`${pattern} ESCAPE '\\'`),
+      like(sql`lower(cast(${this.columns[c as string]} as text))`, sql`${pattern} ESCAPE '\\'`),
     );
     return or(...clauses);
   }

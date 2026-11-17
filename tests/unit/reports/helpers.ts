@@ -38,11 +38,3 @@ export function spend(
     }),
   );
 }
-
-/**
- * Adds an expense dated today that has no converted amount, so the data months run to today without changing any
- * report amount or row.
- */
-export function recordedToday(services: ExpenseServices): void {
-  spend(services, categoryId(services, 'Unconverted'), '2026-10-14', 1, { original_currency: 'CZK' });
-}

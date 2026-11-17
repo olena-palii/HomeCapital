@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ClientError } from '@services/clients/errors';
 import { setOnlineCheck } from '@services/clients/network';
 import { unwrap } from '../helpers';
-import { newRateService, newRateServiceWithCurrencies, FakeRatesClient, SYNC_NOW, days } from './helpers';
+import { newRateService, newRateServiceWithCurrencies, FakeRatesClient, HeldClient, SYNC_NOW, days } from './helpers';
+import { newExpenseServices, categoryId } from '../expenses/helpers';
 
 const HEADER = ['date', 'from_currency', 'to_currency', 'rate'];
 
@@ -17,7 +18,12 @@ describe('RateService.syncAll', () => {
     expect(new Set(client.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2021-01-01..2021-01-10']));
     expect(client.calls.map((c) => `${c.base}-${c.quotes.join(',')}`)).toContain('UAH-CZK');
     expect(res).toEqual({ inserted: 120, failed: [] });
-    expect(service.syncStatus().every((s) => s.synced)).toBe(true);
+    expect(
+      service
+        .syncStatus()
+        .currencies.filter((s) => s.status !== null)
+        .every((s) => s.status === 'synced'),
+    ).toBe(true);
   });
 
   it('syncAll skips pairs that are already synced', async () => {
@@ -71,13 +77,9 @@ describe('RateService.syncAll', () => {
     await service.syncAll();
     const gbp = currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
     currencies.favorite(gbp.id);
-    expect(service.syncStatus().find((s) => s.code === 'GBP')).toEqual({
-      code: 'GBP',
-      lastSyncDate: null,
-      synced: false,
-    });
+    expect(service.syncStatus().currencies.find((s) => s.code === 'GBP')?.status).not.toBe('synced');
     await service.syncAll();
-    expect(service.syncStatus().find((s) => s.code === 'GBP')?.synced).toBe(true);
+    expect(service.syncStatus().currencies.find((s) => s.code === 'GBP')?.status).toBe('synced');
   });
 
   it('syncAll reports failed pairs and still stores the others', async () => {
@@ -122,5 +124,69 @@ describe('RateService.syncAll', () => {
     now = new Date(SYNC_NOW.getTime() + 61 * 60_000);
     await service.syncAll();
     expect(client.calls.map((c) => `${c.base}-${c.quotes.join(',')}`)).toEqual(['EUR-USD']);
+  });
+});
+
+describe('RateService.syncAll with records', () => {
+  it('fetches the default pairs from the earliest record when it is before the history start', async () => {
+    const client = new FakeRatesClient();
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    unwrap(
+      services.expenses.create({
+        date: '2020-12-30',
+        original_amount: 1,
+        original_currency: 'EUR',
+        category_id: categoryId(services),
+      }),
+    );
+    await services.rates.syncAll();
+    const ranges = new Set(client.calls.filter((c) => c.quotes.length === 1).map((c) => `${c.from}..${c.to}`));
+    expect(ranges).toEqual(new Set(['2020-12-30..2021-01-10']));
+    expect(services.rates.syncStatus().currencies.find((c) => c.code === 'EUR')?.status).toBe('synced');
+  });
+
+  it('also fetches the rates records in non-default currencies lack, against every default currency', async () => {
+    const client = new FakeRatesClient();
+    client.failFor = (base) => (base === 'PLN' ? new ClientError('server', 'down') : undefined);
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    const category_id = categoryId(services);
+    for (const date of ['2021-01-03', '2021-01-07']) {
+      unwrap(services.expenses.create({ date, original_amount: 1, original_currency: 'PLN', category_id }));
+    }
+    // The background fetch after the writes fails; syncAll asks again.
+    await vi.waitFor(() => expect(client.calls.some((c) => c.base === 'PLN')).toBe(true));
+    client.failFor = () => undefined;
+    client.calls = [];
+    await services.rates.syncAll();
+    expect(client.calls.filter((c) => c.base === 'PLN')).toEqual([
+      { base: 'PLN', quotes: ['EUR', 'USD', 'UAH', 'CZK'], from: '2021-01-03', to: '2021-01-07' },
+    ]);
+    expect(services.rates.syncStatus().currencies.find((c) => c.code === 'PLN')?.status).toBe('synced');
+  });
+
+  it('a currency becoming default starts a sync in the background that fetches its pairs', async () => {
+    const client = new FakeRatesClient();
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    await services.rates.syncAll();
+    client.calls = [];
+    const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
+    services.currencies.favorite(gbp.id);
+    await vi.waitFor(() =>
+      expect(services.rates.syncStatus().currencies.find((c) => c.code === 'GBP')?.status).toBe('synced'),
+    );
+    expect(client.calls.map((c) => `${c.base}-${c.quotes.join(',')}`)).toContain('GBP-EUR');
+  });
+
+  it('a currency becoming default while a sync runs is fetched by that same sync', async () => {
+    const client = new HeldClient();
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    const running = services.rates.syncAll();
+    const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
+    services.currencies.favorite(gbp.id);
+    const shared = services.rates.syncAll();
+    await client.release();
+    expect(unwrap(await running)).toEqual(unwrap(await shared));
+    expect(services.rates.syncStatus().currencies.find((c) => c.code === 'GBP')?.status).toBe('synced');
+    expect(unwrap(await running).inserted).toBe(20 * 10);
   });
 });

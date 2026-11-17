@@ -53,6 +53,26 @@ describe('RateService.import', () => {
     ]);
   });
 
+  it('import returns a row equal to the stored rate in duplicateRows, but not a row with a changed rate', () => {
+    const service = newRateService();
+    unwrap(service.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'UAH', rate: 41.5 }));
+    unwrap(service.create({ date: '2026-03-10', from_currency: 'EUR', to_currency: 'UAH', rate: 45 }));
+    const res = service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-10', 'EUR', 'UAH', '46']]);
+    expect(res).toMatchObject({ updated: 1, duplicates: 1 });
+    expect(res.duplicateRows).toEqual([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5']]);
+  });
+
+  it('import returns the later row of a date and pair repeated within the file in duplicateRows', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['2026-03-10', 'USD', 'UAH', '41'],
+      ['2026-03-10', 'EUR', 'UAH', '45'],
+      ['2026-03-10', 'USD', 'UAH', '42'],
+    ]);
+    expect(res.duplicateRows).toEqual([HEADER, ['2026-03-10', 'USD', 'UAH', '42']]);
+  });
+
   it('import keeps one row when a file repeats a date and pair', () => {
     const service = newRateService();
     const res = service.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41'], ['2026-03-10', 'USD', 'UAH', '42']]);
@@ -90,7 +110,7 @@ describe('RateService.import', () => {
     ]);
     expect(res.failed).toBe(4);
     expect(res.imported).toBe(1);
-    expect(res.errors).toEqual([
+    expect(res.failedRows).toEqual([
       [...HEADER, 'Error'],
       ['10.03.2026', 'USD', 'UAH', '41', 'Invalid date: 10.03.2026. Cannot recognize the date format'],
       ['2026-03-10', 'USD', 'UAH', 'abc', 'Invalid rate: abc. Cannot recognize the number format'],

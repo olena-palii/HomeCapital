@@ -87,7 +87,7 @@ describe('CategoryService.list — sort chain', () => {
 
   it('uses [name asc, type asc] when no sort is provided', () => {
     expect(service.testToRepoSort()).toEqual([
-      { column: 'name', order: 'asc' },
+      { column: 'name', order: 'asc', alphanumeric: true },
       { column: 'type', order: 'asc' },
     ]);
   });
@@ -95,26 +95,26 @@ describe('CategoryService.list — sort chain', () => {
   it('prepends a non-default column to the full default chain', () => {
     expect(service.testToRepoSort('mandatory', 'asc')).toEqual([
       { column: 'mandatory', order: 'asc' },
-      { column: 'name', order: 'asc' },
+      { column: 'name', order: 'asc', alphanumeric: true },
       { column: 'type', order: 'asc' },
     ]);
   });
 
   it('keeps the user-picked direction and applies the rest of the defaults as tie-breakers when picking a default column', () => {
     expect(service.testToRepoSort('name', 'desc')).toEqual([
-      { column: 'name', order: 'desc' },
+      { column: 'name', order: 'desc', alphanumeric: true },
       { column: 'type', order: 'asc' },
     ]);
     expect(service.testToRepoSort('type', 'desc')).toEqual([
       { column: 'type', order: 'desc' },
-      { column: 'name', order: 'asc' },
+      { column: 'name', order: 'asc', alphanumeric: true },
     ]);
   });
 
   it('defaults sortOrder to asc when only sortBy is given', () => {
     expect(service.testToRepoSort('regular')).toEqual([
       { column: 'regular', order: 'asc' },
-      { column: 'name', order: 'asc' },
+      { column: 'name', order: 'asc', alphanumeric: true },
       { column: 'type', order: 'asc' },
     ]);
   });
@@ -281,5 +281,46 @@ describe('CategoryService.list — pagination', () => {
     expect(result.total).toBe(9);
     expect(result.totalPages).toBe(2);
     expect(result.items).toHaveLength(5);
+  });
+});
+
+describe('CategoryService.list — alphanumeric order', () => {
+  it('orders names alphanumerically ignoring case: numbers, Latin, then Cyrillic in the Ukrainian alphabet', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const names = ['Яблуко', 'Їжа', 'іній', 'исток', 'єнот', 'ель', 'ґанок', 'гора', 'Zoo', 'Food', 'apple', '10 кг'];
+    for (const name of names) unwrap(service.create({ name }));
+    expect(service.list().items.map((c) => c.name)).toEqual([
+      '10 кг',
+      'apple',
+      'Food',
+      'Zoo',
+      'гора',
+      'ґанок',
+      'ель',
+      'єнот',
+      'исток',
+      'іній',
+      'Їжа',
+      'Яблуко',
+    ]);
+  });
+});
+
+describe('CategoryService.list — unknown sort column', () => {
+  it('throws an error naming the column and listing the sortable columns', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    expect(() => service.list({ sortBy: 'foo' as never })).toThrow(
+      'Cannot sort by "foo". Sortable columns: id, created_at, updated_at, origin, name, mandatory, regular, type, color',
+    );
+  });
+});
+
+describe('CategoryService.list — sortable columns', () => {
+  it('sorts by every column of a listed row', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    unwrap(service.create({ name: 'Food' }));
+    for (const sortBy of Object.keys(service.list().items[0])) {
+      expect(() => service.list({ sortBy: sortBy as never })).not.toThrow();
+    }
   });
 });

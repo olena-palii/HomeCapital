@@ -20,6 +20,9 @@ export default defineConfig({
       },
       preload: {
         input: path.join(import.meta.dirname, 'electron/preload.ts'),
+        vite: {
+          resolve: { tsconfigPaths: true },
+        },
       },
     }),
   ],

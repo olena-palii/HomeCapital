@@ -4,3 +4,5 @@ export * from './currencies';
 export { RateService } from './rates';
 export * from './expenses';
 export * from './expense-reports';
+export * from './years';
+export * from './services';

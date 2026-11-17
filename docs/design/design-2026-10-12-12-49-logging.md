@@ -69,26 +69,14 @@ Not logged: requests rejected by a cooldown (the failure that started it is alre
 
 `setAppMenu(logsPath: string)` (`electron/menu.ts`) sets the native menu: the standard sections by role (app menu on macOS, Edit, View, Window) plus Help → Open Logs Folder, which opens `logsPath` with `shell.openPath`. No UI button.
 
-### Contract for the IPC feature (not built here)
+### Contract for the IPC feature
 
-User actions are logged once, where IPC handlers are registered, never inside services, so internal calls never reach the log. Example:
+User actions are logged once, where IPC handlers are registered (`registerHandlers` in `electron/ipc/handlers.ts`), never inside services, so internal calls never reach the log. Built in [design-2026-10-24-17-37-ipc-bridge.md](design-2026-10-24-17-37-ipc-bridge.md).
 
-```ts
-ipcMain.handle(channel, async (_e, ...args) => {
-  try {
-    const result = await fn(...args);
-    log.info(`${channel} args=${JSON.stringify(args)} -> ${summarize(result)}`);
-    return result;
-  } catch (err) {
-    log.error(`${channel} failed args=${JSON.stringify(args)}`, err);
-    throw err;
-  }
-});
-```
-
-- Success: `info` with the arguments and a short result summary (for example import counts).
-- Failure: `error` with the arguments and the error. User data is not hidden (personal app).
-- When adding IPC `import` / `export`, check their log lines: arguments must not flood the log (for example, with file contents).
+- A user action is any call except those the renderer makes on its own (`reads`: lists, descriptions, statuses, reports). On success it is logged with `info`: `${channel} args=<arguments> -> <result>`. A read is not logged on success, nor when it returns a failed `Result`.
+- A thrown error is always logged with `error`, with the arguments and the error. User data is not hidden (personal app).
+- Arguments never flood the log: an imported file is written as its row count, header, and options; an id selection as its number of ids.
+- The result is written as its issues when it failed, `rows=N` for an array, `id=N` for a row, otherwise its top-level numbers and array lengths, or `ok`.
 - Renderer errors may move from `console-message` to an `api.log.error` channel with full stacks.
 
 ## Data model

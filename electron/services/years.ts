@@ -1,0 +1,49 @@
+import type { ReadRepository } from '@db';
+import { localDate, overlap, yearsInRange } from './core';
+import type { DateRange } from './core';
+
+/** A table read by its `date` column. */
+type DatedTable = Pick<ReadRepository<{ date: string }>, 'min' | 'max'>;
+
+/** One year of the year list and its part inside the data range. */
+export type YearPeriod = DateRange & { year: number };
+
+/** Years shared by every page, across the dated records of every convertible table. Reads only. */
+export class YearService {
+  /**
+   * @param tables - every convertible table, read by its `date`.
+   * @param now - today = `localDate(now())`.
+   */
+  constructor(
+    private readonly tables: DatedTable[],
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  /**
+   * Every year from the earliest to the latest record across the tables, including years without records, each
+   * with its calendar year narrowed to the data range: from the 1st of the month of the earliest record to today.
+   * @returns the years, oldest first; `[]` when there are no records.
+   */
+  list(): YearPeriod[] {
+    const bounds = this.bounds();
+    if (!bounds) return [];
+    const data = { from: `${bounds.first.slice(0, 7)}-01`, to: localDate(this.now()) };
+    const years = yearsInRange({ from: Number(bounds.first.slice(0, 4)), to: Number(bounds.last.slice(0, 4)) });
+    return years.map((year) => {
+      const range = { from: `${year}-01-01`, to: `${year}-12-31` };
+      return { year, ...(overlap(range, data) ?? range) };
+    });
+  }
+
+  /**
+   * Dates of the earliest and the latest record across the tables.
+   * @returns both dates; `null` when there are no records.
+   */
+  private bounds(): { first: string; last: string } | null {
+    const dates = this.tables
+      .flatMap((t) => [t.min('date'), t.max('date')])
+      .filter((date) => date !== null)
+      .sort();
+    return dates.length === 0 ? null : { first: dates[0], last: dates[dates.length - 1] };
+  }
+}

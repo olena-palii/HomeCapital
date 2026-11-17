@@ -2,7 +2,7 @@ import type { DrizzleDB } from './connection';
 import * as schema from './schema';
 import { baseColumns } from './schema';
 import type { ReadRepository, Repository } from './repository';
-import type { ExportOptions, ListOptions, Selection, SumOptions, SumRow } from './repository';
+import type { ExportOptions, FilterOptions, ListOptions, Selection, SumOptions, SumRow, Totals } from './repository';
 import type { DeleteResult, InsertResult, ListResult, UpdateResult, UpsertResult } from './repository';
 import { and, count, eq, inArray, max, min, or, placeholder, sql } from 'drizzle-orm';
 import { getTableColumns, getViewSelectedFields, is, isSQLWrapper } from 'drizzle-orm';
@@ -69,11 +69,12 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
   /**
    * Paginated, filtered, sortable listing.
    * @param options - filter/search/excludeIds plus required sort, 1-based page, and page size.
+   * @param knownTotal - number of rows matching the same filter, when the caller already has it; skips the count.
    * @returns items for the requested page, total matching rows, and total page count.
    */
-  list(options: ListOptions<InferSelectModel<T>>): ListResult<InferSelectModel<T>> {
+  list(options: ListOptions<InferSelectModel<T>>, knownTotal?: number): ListResult<InferSelectModel<T>> {
     const where = this.query.whereFromFilter(options);
-    const total = this.countRows(where);
+    const total = knownTotal ?? this.countRows(where);
     const items = this.db
       .select()
       .from(this.dbTable)
@@ -130,6 +131,21 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
       .where(this.query.whereFromFilter(options))
       .groupBy(...groups)
       .all();
+  }
+
+  /**
+   * Sums one column over all matching rows, in one pass.
+   * @param options - filter, and the column to sum.
+   * @returns the sum (0 when every value is empty), the number of matching rows, and how many of them have a value.
+   */
+  totals(options: FilterOptions<InferSelectModel<T>> & { column: keyof InferSelectModel<T> }): Totals {
+    const column = this.dbColumns[options.column as string] as SQLiteColumn;
+    const [row] = this.db
+      .select({ sum: sql<number>`coalesce(sum(${column}), 0)`, count: count(), filled: count(column) })
+      .from(this.dbTable)
+      .where(this.query.whereFromFilter(options))
+      .all();
+    return row;
   }
 
   /**

@@ -63,21 +63,23 @@ describe('ExpenseService.create', () => {
     });
   });
 
-  it('rejects original_amount of zero or below', () => {
+  it('accepts original_amount 0 and returns it as 0', () => {
     const services = newExpenseServices();
-    const category_id = categoryId(services);
-    for (const original_amount of [0, -5]) {
-      const res = services.expenses.create({
-        date: '2026-03-10',
-        original_amount,
-        original_currency: 'EUR',
-        category_id,
-      });
-      expect(res).toEqual({
-        ok: false,
-        issues: [{ field: 'original_amount', message: 'Original_amount must be greater than 0' }],
-      });
-    }
+    expect(addExpense(services, { original_amount: 0 })).toMatchObject({ original_amount: 0 });
+  });
+
+  it('rejects a negative original_amount', () => {
+    const services = newExpenseServices();
+    const res = services.expenses.create({
+      date: '2026-03-10',
+      original_amount: -5,
+      original_currency: 'EUR',
+      category_id: categoryId(services),
+    });
+    expect(res).toEqual({
+      ok: false,
+      issues: [{ field: 'original_amount', message: 'Original_amount must be 0 or greater' }],
+    });
   });
 
   it('rejects an unknown original_currency', () => {
@@ -149,6 +151,12 @@ describe('ExpenseService.update', () => {
       description: 'Taxi',
     };
     expect(unwrap(services.expenses.update(a.id, patch))).toMatchObject({ ...patch, origin: 'manual' });
+  });
+
+  it('accepts original_amount 0', () => {
+    const services = newExpenseServices();
+    const a = addExpense(services);
+    expect(unwrap(services.expenses.update(a.id, { original_amount: 0 }))).toMatchObject({ original_amount: 0 });
   });
 
   it("changing a category's mandatory does not change its existing expenses", () => {

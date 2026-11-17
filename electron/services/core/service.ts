@@ -3,7 +3,7 @@ import type { FilterOptions, ListResult, OneOfSpec, Origin, RangeSpec, Selection
 import { z } from 'zod';
 import pluralize from 'pluralize';
 import { log } from '@logger';
-import { DateField, PositiveNumberField } from './fields';
+import { DateField, NumberField, StringField } from './fields';
 import { ForeignFields } from './foreign-fields';
 import type { CreateInputOf, Field, FilterDtoOf, LabelsOf } from './fields';
 import {
@@ -15,6 +15,7 @@ import {
   errorNotFound,
   errorReferenced,
   errorRequired,
+  errorSortColumn,
   errorUnknownExportColumn,
 } from './errors';
 import type { Issue, Result } from './errors';
@@ -41,8 +42,11 @@ export interface ImportResult {
   imported: number;
   updated: number;
   duplicates: number;
+  /** The file's header, then each row skipped as a duplicate with its cells as in the file, in file order; empty when none. */
+  duplicateRows: string[][];
   failed: number;
-  errors: string[][];
+  /** The file's header plus an `Error` column, then each failed row with its reason, in file order; empty when none. */
+  failedRows: string[][];
   /** Date format the file was read with. */
   dateFormat: string;
   /** Number format the file was read with. */
@@ -63,7 +67,13 @@ export interface ImportOptions<TFields extends Record<string, Field> = Record<st
 export type Status = { ok: true } | { ok: false; issues: Issue[] };
 export type DeleteResult = { deleted: number };
 /** Outcome of writing validated import rows. */
-export type WriteCounts<TRow> = { imported: number; updated: number; duplicates: number; rows: TRow[] };
+/** `duplicates` are the very input rows that were not written. */
+export type WriteCounts<TRow, TInsert = unknown> = {
+  imported: number;
+  updated: number;
+  duplicates: TInsert[];
+  rows: TRow[];
+};
 export type ServiceDescription = {
   batchFields: string[];
   importFields: { required: string[]; optional: string[] };
@@ -205,14 +215,28 @@ export abstract class ReadService<
 
   /**
    * Builds a sort chain: the chosen column first, followed by default sort.
+   * `StringField` columns sort alphanumerically.
    * @param sortBy - primary sort column, or undefined for the default chain.
    * @param sortOrder - direction for the primary column; defaults to `asc`.
+   * @param sortable - columns `sortBy` may name; default: the table's columns.
    * @returns ordered sort spec list.
+   * @throws Error when `sortBy` is not one of `sortable`; the message lists them.
    */
-  protected toRepoSort(sortBy?: keyof TRow, sortOrder?: SortOrder): SortSpec<TRow>[] {
-    if (!sortBy) return this.defaultSort;
-    const primary: SortSpec<TRow> = { column: sortBy, order: sortOrder ?? 'asc' };
-    return [primary, ...this.defaultSort.filter((s) => s.column !== sortBy)];
+  protected toRepoSort(
+    sortBy?: keyof TRow,
+    sortOrder?: SortOrder,
+    sortable: readonly PropertyKey[] = this.repository.columns,
+  ): SortSpec<TRow>[] {
+    if (sortBy && !sortable.includes(sortBy)) throw new Error(errorSortColumn(String(sortBy), sortable.map(String)));
+    const chain = sortBy
+      ? [
+          { column: sortBy, order: sortOrder ?? 'asc' } as SortSpec<TRow>,
+          ...this.defaultSort.filter((s) => s.column !== sortBy),
+        ]
+      : this.defaultSort;
+    return chain.map((s) =>
+      this.fields[s.column as string] instanceof StringField ? { ...s, alphanumeric: true } : s,
+    );
   }
 }
 
@@ -267,7 +291,7 @@ export abstract class CrudService<
     const issues = [...this.foreignFields.issues(parsed.data), ...this.rowIssues(parsed.data)];
     if (issues.length > 0) return { ok: false, issues };
     const row = { ...this.completeRow(parsed.data), origin };
-    if (this.splitTakenUnique([row]).taken > 0) return DUPLICATE;
+    if (this.splitTakenUnique([row]).taken.length > 0) return DUPLICATE;
     const { inserted, duplicates } = this.repository.insert([row as TInsert]);
     if (duplicates.length > 0) return DUPLICATE;
     this.afterWrite(inserted);
@@ -305,24 +329,28 @@ export abstract class CrudService<
    * Used by import for the whole file, and by `create` / `update` for one row.
    * @param rows - validated rows, in order.
    * @param id - id of the row being updated, which is not compared with itself.
-   * @returns rows to write, and how many were dropped as duplicates.
+   * @returns rows to write, and the rows dropped as duplicates.
    */
   protected splitTakenUnique(
     rows: Record<string, unknown>[],
     id?: number,
-  ): { fresh: Record<string, unknown>[]; taken: number } {
+  ): { fresh: Record<string, unknown>[]; taken: Record<string, unknown>[] } {
     const unique = Object.entries(this.fields).filter(([, field]) => field.isUnique);
-    if (unique.length === 0 || rows.length === 0) return { fresh: rows, taken: 0 };
+    if (unique.length === 0 || rows.length === 0) return { fresh: rows, taken: [] };
     const stored = this.repository.find({}).filter((r) => r.id !== id) as Record<string, unknown>[];
     const seen = unique.map(([key, field]) => new Set(stored.map((r) => field.matchKey(r[key]))));
     const fresh: Record<string, unknown>[] = [];
+    const taken: Record<string, unknown>[] = [];
     for (const row of rows) {
       const keys = unique.map(([key, field]) => (row[key] === undefined ? undefined : field.matchKey(row[key])));
-      if (keys.some((k, i) => k !== undefined && seen[i].has(k))) continue;
+      if (keys.some((k, i) => k !== undefined && seen[i].has(k))) {
+        taken.push(row);
+        continue;
+      }
       keys.forEach((k, i) => k !== undefined && seen[i].add(k));
       fresh.push(row);
     }
-    return { fresh, taken: rows.length - fresh.length };
+    return { fresh, taken };
   }
 
   /**
@@ -351,7 +379,7 @@ export abstract class CrudService<
     const changes = parsed.data;
     const issues = [...this.foreignFields.issues(changes), ...this.rowIssues({ ...existing, ...changes })];
     if (issues.length > 0) return { ok: false, issues };
-    if (this.splitTakenUnique([changes], id).taken > 0) return DUPLICATE;
+    if (this.splitTakenUnique([changes], id).taken.length > 0) return DUPLICATE;
     const { updated, duplicated } = this.repository.update([id], manualPatch(changes) as Partial<TInsert>);
     if (duplicated) return DUPLICATE;
     if (updated.length > 0) this.afterWrite(updated);
@@ -542,7 +570,7 @@ export abstract class ImportService<
    * Imports a user-supplied CSV-shaped table. Rows get `origin = 'imported'`; existing keys follow `onDuplicate`.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
    * @param options - column mapping and formats of the file's date and number cells; a format left out is guessed.
-   * @returns counts of inserted, updated, duplicate, and failed rows; `errors` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed; the formats the file was read with.
+   * @returns counts of inserted, updated, duplicate, and failed rows; `duplicateRows` is a CSV-shaped table of the rows skipped as duplicates; `failedRows` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed; the formats the file was read with.
    */
   import(data: string[][], options: ImportOptions<TFields> = {}): ImportResult {
     const result = this.importRows(data, { ...options, onDuplicate: this.onDuplicate, origin: 'imported' });
@@ -574,7 +602,7 @@ export abstract class ImportService<
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
    * @param opts - duplicate handling, the origin stamped on every written row, the column mapping, and the formats
    * cells are read with; a format left out is guessed from the file.
-   * @returns counts plus the CSV-shaped error table and the formats used.
+   * @returns counts plus the CSV-shaped duplicates and error tables and the formats used.
    */
   protected importRows(
     data: string[][],
@@ -585,7 +613,16 @@ export abstract class ImportService<
     const records = rawRows.map((rawRow) => toRecord(keys, rawRow));
     const formats = this.resolveFormats(records, opts);
     if (rawRows.length === 0)
-      return { imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [], ...formats, created: {} };
+      return {
+        imported: 0,
+        updated: 0,
+        duplicates: 0,
+        duplicateRows: [],
+        failed: 0,
+        failedRows: [],
+        ...formats,
+        created: {},
+      };
     const schema = this.importSchema(formats);
 
     const errors: { index: number; error: string }[] = [];
@@ -599,17 +636,21 @@ export abstract class ImportService<
 
     const { results, created } = this.foreignFields.resolveLabels(parsed.map(({ data }) => data));
     const validRows: Record<string, unknown>[] = [];
+    const validIndexes: number[] = [];
     for (const [i, resolved] of results.entries()) {
-      if (resolved.ok) validRows.push(resolved.data);
-      else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
+      if (resolved.ok) {
+        validRows.push(resolved.data);
+        validIndexes.push(parsed[i].index);
+      } else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
     }
     const completed = this.completeRows(validRows);
     const validDtos = completed.map((data) => ({ ...data, origin: opts.origin }));
+    const fileIndex = new Map<unknown, number>(validDtos.map((dto, i) => [dto, validIndexes[i]]));
     errors.sort((a, b) => a.index - b.index);
 
     const { fresh, taken } = this.splitTakenUnique(validDtos);
-    const { rows, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
-    const counts = { ...written, duplicates: written.duplicates + taken };
+    const { rows, duplicates, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
+    const duplicateIndexes = [...taken, ...duplicates].map((row) => fileIndex.get(row) as number).sort((a, b) => a - b);
     if (rows.length > 0) this.afterWrite(rows);
 
     for (const [column, labels] of Object.entries(created)) {
@@ -617,9 +658,11 @@ export abstract class ImportService<
     }
 
     return {
-      ...counts,
+      ...written,
+      duplicates: duplicateIndexes.length,
+      duplicateRows: duplicateTable(header, rawRows, duplicateIndexes),
       failed: errors.length,
-      errors: errorTable(header, rawRows, errors),
+      failedRows: errorTable(header, rawRows, errors),
       ...formats,
       created: Object.fromEntries(Object.entries(created).map(([column, labels]) => [column, labels.length])),
     };
@@ -645,7 +688,7 @@ export abstract class ImportService<
   private resolveFormats(records: Record<string, string>[], passed: Partial<Formats>): Formats {
     return {
       dateFormat: passed.dateFormat ?? guessDateFormat(this.firstColumn(records, DateField), this.today()),
-      numberFormat: passed.numberFormat ?? guessNumberFormat(this.firstColumn(records, PositiveNumberField)),
+      numberFormat: passed.numberFormat ?? guessNumberFormat(this.firstColumn(records, NumberField)),
     };
   }
 
@@ -668,18 +711,18 @@ export abstract class ImportService<
    * Writes validated rows: `skip` inserts only new keys, `overwrite` also replaces changed existing rows.
    * @param rows - validated rows ready for the repository.
    * @param onDuplicate - what to do with keys that already exist.
-   * @returns imported / updated / duplicate counts, and the rows inserted or updated.
+   * @returns imported / updated counts, the given rows not written as duplicates, and the rows inserted or updated.
    */
-  protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow> {
+  protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow, TInsert> {
     if (onDuplicate === 'skip') {
       const { inserted, duplicates } = this.repository.insert(rows);
-      return { imported: inserted.length, updated: 0, duplicates: duplicates.length, rows: inserted };
+      return { imported: inserted.length, updated: 0, duplicates, rows: inserted };
     }
     const { inserted, updated, duplicates } = this.repository.upsert(rows);
     return {
       imported: inserted.length,
       updated: updated.length,
-      duplicates: duplicates.length,
+      duplicates,
       rows: [...inserted, ...updated],
     };
   }
@@ -773,6 +816,18 @@ function toRecord(keys: string[], rawRow: string[]): Record<string, string> {
 function errorTable(header: string[], rawRows: string[][], errors: { index: number; error: string }[]): string[][] {
   if (errors.length === 0) return [];
   return [[...header, 'Error'], ...errors.map(({ index, error }) => [...rawRows[index], error])];
+}
+
+/**
+ * CSV-shaped table of the rows import skipped as duplicates.
+ * @param header - file header.
+ * @param rawRows - file data rows.
+ * @param indexes - indexes of the skipped rows, in file order.
+ * @returns the header, then each skipped row as in the file; empty when nothing was skipped.
+ */
+function duplicateTable(header: string[], rawRows: string[][], indexes: number[]): string[][] {
+  if (indexes.length === 0) return [];
+  return [header, ...indexes.map((index) => rawRows[index])];
 }
 
 /**

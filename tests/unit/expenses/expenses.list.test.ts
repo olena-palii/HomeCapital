@@ -100,3 +100,181 @@ describe('ExpenseService.list with conversion', () => {
     expect(page.items.map((r) => r.date)).toEqual(['2026-03-03', '2026-03-02']);
   });
 });
+
+describe('ExpenseService.list search', () => {
+  const ids = (page: { items: { id: number }[] }) => page.items.map((r) => r.id);
+
+  it('matches the original amount as stored', () => {
+    const services = newExpenseServices();
+    const fraction = add(services, { original_amount: 1234.5 });
+    const whole = add(services, { original_amount: 100 });
+    add(services, { original_amount: 7 });
+    expect(ids(services.expenses.list({ search: '1234.5' }))).toEqual([fraction.id]);
+    expect(ids(services.expenses.list({ search: '100' }))).toEqual([whole.id]);
+  });
+
+  it('matches part of the date', () => {
+    const services = newExpenseServices();
+    const early = add(services, { date: '2025-03-01' });
+    const late = add(services, { date: '2025-03-31' });
+    add(services, { date: '2025-04-03' });
+    expect(ids(services.expenses.list({ search: '2025-03' }))).toEqual([late.id, early.id]);
+  });
+
+  it('matches the description case-insensitively in Cyrillic', () => {
+    const services = newExpenseServices();
+    const coffee = add(services, { description: 'КАВА з собою' });
+    add(services, { description: 'Таксі' });
+    expect(ids(services.expenses.list({ search: 'кава' }))).toEqual([coffee.id]);
+  });
+
+  it('does not match the original currency or the currency', () => {
+    const services = newExpenseServices();
+    add(services, { original_currency: 'CZK' });
+    expect(services.expenses.list({ search: 'czk' }).total).toBe(0);
+    expect(services.expenses.list({ currency: 'EUR', search: 'czk' }).total).toBe(0);
+    expect(services.expenses.list({ currency: 'EUR', search: 'eur' }).total).toBe(0);
+  });
+
+  it('does not match the converted amount', () => {
+    const services = newExpenseServices();
+    unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
+    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
+    expect(services.expenses.list({ currency: 'EUR', search: '15' }).total).toBe(0);
+    expect(services.expenses.list({ search: '15' }).total).toBe(0);
+  });
+
+  it('does not match the Mandatory and Regular flags', () => {
+    const services = newExpenseServices();
+    add(services, { date: '2026-03-05', original_amount: 2, mandatory: true, regular: true });
+    expect(services.expenses.list({ search: '1' }).total).toBe(0);
+    expect(services.expenses.list({ currency: 'EUR', search: '1' }).total).toBe(0);
+  });
+});
+
+describe('ExpenseService.list alphanumeric order', () => {
+  const ALPHANUMERIC = [
+    '10 кг',
+    'apple',
+    'Food',
+    'Zoo',
+    'гора',
+    'ґанок',
+    'ель',
+    'єнот',
+    'исток',
+    'іній',
+    'Їжа',
+    'Яблуко',
+  ];
+  const descriptions = (page: { items: { description: string | null }[] }) => page.items.map((r) => r.description);
+
+  function addInByteOrder(services: ExpenseServices) {
+    for (const description of [...ALPHANUMERIC].sort()) add(services, { description });
+  }
+
+  it('sorts by description ascending, in a default currency and without one', () => {
+    const services = newExpenseServices();
+    addInByteOrder(services);
+    expect(descriptions(services.expenses.list({ sortBy: 'description', sortOrder: 'asc' }))).toEqual(ALPHANUMERIC);
+    expect(descriptions(services.expenses.list({ currency: 'EUR', sortBy: 'description', sortOrder: 'asc' }))).toEqual(
+      ALPHANUMERIC,
+    );
+  });
+
+  it('sorts by description descending in the reverse order', () => {
+    const services = newExpenseServices();
+    addInByteOrder(services);
+    expect(descriptions(services.expenses.list({ sortBy: 'description', sortOrder: 'desc' }))).toEqual(
+      [...ALPHANUMERIC].reverse(),
+    );
+  });
+
+  it('keeps the default order, newest first, for descriptions equal but for case', () => {
+    const services = newExpenseServices();
+    const older = add(services, { date: '2026-03-01', description: 'КАВА' });
+    const newer = add(services, { date: '2026-03-05', description: 'кава' });
+    const page = services.expenses.list({ sortBy: 'description', sortOrder: 'asc' });
+    expect(page.items.map((r) => r.id)).toEqual([newer.id, older.id]);
+  });
+
+  it('sorts a Latin letter with a diacritic next to its base letter', () => {
+    const services = newExpenseServices();
+    for (const description of ['Food', 'éclair', 'eclair']) add(services, { description });
+    expect(descriptions(services.expenses.list({ sortBy: 'description' }))).toEqual(['eclair', 'éclair', 'Food']);
+  });
+
+  it('sorts numbers inside the description by value', () => {
+    const services = newExpenseServices();
+    for (const description of ['Кава 10', '100 кг', 'Кава 2', '9 кг', '10 кг', 'кава']) add(services, { description });
+    expect(descriptions(services.expenses.list({ sortBy: 'description' }))).toEqual([
+      '9 кг',
+      '10 кг',
+      '100 кг',
+      'кава',
+      'Кава 2',
+      'Кава 10',
+    ]);
+  });
+
+  it('sorts other Cyrillic letters among the Cyrillic letters', () => {
+    const services = newExpenseServices();
+    for (const description of ['Яблуко', 'Эскимо', 'єнот', 'ёлка', 'ель', 'apple']) add(services, { description });
+    expect(descriptions(services.expenses.list({ sortBy: 'description' }))).toEqual([
+      'apple',
+      'ель',
+      'ёлка',
+      'єнот',
+      'Эскимо',
+      'Яблуко',
+    ]);
+  });
+});
+
+describe('ExpenseService.list sort by category', () => {
+  it('orders expenses by category id, not by the category name, in a default currency and without one', () => {
+    const services = newExpenseServices();
+    const zeta = categoryId(services, 'Zeta');
+    const alpha = categoryId(services, 'Alpha');
+    const inAlpha = add(services, { category_id: alpha });
+    const inZeta = add(services, { category_id: zeta });
+    const ids = (currency?: string) =>
+      services.expenses.list({ currency, sortBy: 'category_id', sortOrder: 'asc' }).items.map((r) => r.id);
+    expect(ids()).toEqual([inZeta.id, inAlpha.id]);
+    expect(ids('EUR')).toEqual([inZeta.id, inAlpha.id]);
+  });
+});
+
+describe('ExpenseService.list unknown sort column', () => {
+  const SORTABLE =
+    'id, created_at, updated_at, origin, date, original_amount, original_currency, category_id, mandatory, regular, ' +
+    'description, currency, amount, rate_match';
+
+  it('throws an error naming the column and listing the sortable columns', () => {
+    const services = newExpenseServices();
+    expect(() => services.expenses.list({ sortBy: 'foo' as never })).toThrow(
+      `Cannot sort by "foo". Sortable columns: ${SORTABLE}`,
+    );
+    expect(() => services.expenses.list({ currency: 'EUR', sortBy: 'foo' as never })).toThrow(
+      `Cannot sort by "foo". Sortable columns: ${SORTABLE}`,
+    );
+  });
+
+  it('sorts by every column of a listed row except the category label, in a default currency and without one', () => {
+    const services = newExpenseServices();
+    add(services, { description: 'Lunch' });
+    const columns = Object.keys(services.expenses.list({ currency: 'EUR' }).items[0]).filter((c) => c !== 'category');
+    expect(columns).toContain('amount');
+    for (const sortBy of columns) {
+      expect(() => services.expenses.list({ currency: 'EUR', sortBy: sortBy as never })).not.toThrow();
+      expect(() => services.expenses.list({ sortBy: sortBy as never })).not.toThrow();
+    }
+  });
+
+  it('throws the same error for the category label', () => {
+    const services = newExpenseServices();
+    expect(() => services.expenses.list({ sortBy: 'category' as never })).toThrow(
+      `Cannot sort by "category". Sortable columns: ${SORTABLE}`,
+    );
+  });
+});

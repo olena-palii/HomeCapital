@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { newReportServices, categoryId, spend, unwrap } from './helpers';
 
+const Y2025_2026 = { from: 2025, to: 2026 };
+
 describe('ExpenseReportService.categoryHistory', () => {
   it('lists categories with spending in any year, sorted by name', () => {
     const services = newReportServices();
@@ -11,7 +13,7 @@ describe('ExpenseReportService.categoryHistory', () => {
     spend(services, rent, '2025-03-10', 10);
     spend(services, food, '2026-03-10', 10);
     spend(services, travel, '2026-03-10', 10, { original_currency: 'CZK' });
-    expect(unwrap(services.reports.categoryHistory({ currency: 'UAH' })).categories).toEqual([
+    expect(unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 })).categories).toEqual([
       { category_id: food, category: 'Food' },
       { category_id: rent, category: 'Rent' },
     ]);
@@ -26,7 +28,7 @@ describe('ExpenseReportService.categoryHistory', () => {
     spend(services, rent, '2025-03-10', 100);
     spend(services, food, '2026-03-10', 20);
     spend(services, rent, '2026-03-10', 200);
-    const { points } = unwrap(services.reports.categoryHistory({ currency: 'UAH' }));
+    const { points } = unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 }));
     expect(points).toEqual([
       expect.objectContaining({ year: 2025, [food]: 15, [rent]: 100 }),
       expect.objectContaining({ year: 2026, [food]: 20, [rent]: 200 }),
@@ -39,24 +41,24 @@ describe('ExpenseReportService.categoryHistory', () => {
     const rent = categoryId(services, 'Rent');
     spend(services, food, '2025-03-10', 10);
     spend(services, rent, '2026-03-10', 200);
-    const { points } = unwrap(services.reports.categoryHistory({ currency: 'UAH' }));
+    const { points } = unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 }));
     expect(points).toEqual([
       expect.objectContaining({ year: 2025, [food]: 10, [rent]: 0 }),
       expect.objectContaining({ year: 2026, [food]: 0, [rent]: 200 }),
     ]);
   });
 
-  it('returns from and to per year like history', () => {
+  it('returns one point per year of the range, with 0 for every category without spending in it', () => {
     const services = newReportServices();
-    const food = categoryId(services);
-    spend(services, food, '2024-06-10', 1);
-    spend(services, food, '2026-03-10', 1);
-    const history = unwrap(services.reports.history({ currency: 'UAH' })).map((p) => [p.year, p.from, p.to]);
-    const points = unwrap(services.reports.categoryHistory({ currency: 'UAH' })).points.map((p) => [
-      p.year,
-      p.from,
-      p.to,
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    spend(services, food, '2023-03-10', 10);
+    spend(services, rent, '2025-03-10', 200);
+    const range = { currency: 'UAH', from: 2023, to: 2025 };
+    expect(unwrap(services.reports.categoryHistory(range)).points).toEqual([
+      { year: 2023, [food]: 10, [rent]: 0 },
+      { year: 2024, [food]: 0, [rent]: 0 },
+      { year: 2025, [food]: 0, [rent]: 200 },
     ]);
-    expect(points).toEqual(history);
   });
 });

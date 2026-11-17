@@ -1,13 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Papa from 'papaparse';
-import { CategoryService, RateService } from '@services';
-import type { ImportResult } from '@services';
-import { FrankfurterClient } from '@services/clients';
+import type { CategoryService, ImportResult, RateService } from '@services';
 import { log } from '@logger';
-import { openDb } from '../connection';
-import { DrizzleRepository } from '../drizzle';
-import { categories, currencies, rates } from '../schema';
 
 // The only db module that uses services: seeds go through the services' import validation.
 // It is deliberately not exported from the db barrel, so `@db` -> `@services` -> `@db` never forms a cycle.
@@ -46,29 +41,4 @@ export function loadSeeds(services: SeedServices, seedDir: string): Partial<Reco
     }
   }
   return results;
-}
-
-/**
- * Loads first-launch default data into a database file that was just created by `runMigrations`.
- * Call it only when `runMigrations` reports `newDatabaseCreated`, so existing data is never touched.
- * @param dbPath - SQLite file path.
- * @param seedDir - folder holding the seed CSV files.
- * @returns import counts per seeded service; a failed seed has no entry.
- */
-export function seedNewDatabase(dbPath: string, seedDir: string): Partial<Record<keyof SeedServices, ImportResult>> {
-  const db = openDb(dbPath);
-  try {
-    const services: SeedServices = {
-      categories: new CategoryService(new DrizzleRepository(db, categories)),
-      rates: new RateService(
-        new DrizzleRepository(db, rates),
-        new DrizzleRepository(db, currencies),
-        new FrankfurterClient(),
-        () => new Date(),
-      ),
-    };
-    return loadSeeds(services, seedDir);
-  } finally {
-    db.close();
-  }
 }

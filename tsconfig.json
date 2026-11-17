@@ -23,7 +23,9 @@
       "@db/*": ["./electron/db/*"],
       "@services": ["./electron/services/index"],
       "@services/*": ["./electron/services/*"],
-      "@logger": ["./electron/logger"]
+      "@logger": ["./electron/logger"],
+      "@ipc": ["./electron/ipc/index"],
+      "@ipc/*": ["./electron/ipc/*"]
     }
   },
   "include": ["src", "electron", "scripts", "tests"],

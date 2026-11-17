@@ -83,3 +83,44 @@ describe('ExpenseService.describe', () => {
     });
   });
 });
+
+describe('ExpenseService.export sort', () => {
+  it('sorts by description in alphanumeric order, in a default currency and without one', () => {
+    const services = newExpenseServices();
+    const food = categoryId(services, 'Food');
+    for (const description of ['Яблуко', 'Їжа', 'іній', 'Zoo', 'apple'])
+      add(services, { category_id: food, description });
+    const columns = ['description'] as ExpenseField[];
+    const expected = [['description'], ['apple'], ['Zoo'], ['іній'], ['Їжа'], ['Яблуко']];
+    expect(unwrap(services.expenses.export({ sortBy: 'description' }, columns))).toEqual(expected);
+    expect(unwrap(services.expenses.export({ currency: 'EUR', sortBy: 'description' }, columns))).toEqual(expected);
+  });
+});
+
+describe('ExpenseService.export sort by a converted column without a default currency', () => {
+  it('uses the default order, newest first', () => {
+    const services = newExpenseServices();
+    const food = categoryId(services, 'Food');
+    add(services, { category_id: food, date: '2026-03-01', original_amount: 5 });
+    add(services, { category_id: food, date: '2026-03-05', original_amount: 1 });
+    const columns = ['date'] as ExpenseField[];
+    const expected = [['date'], ['2026-03-05'], ['2026-03-01']];
+    expect(unwrap(services.expenses.export({ sortBy: 'amount', sortOrder: 'asc' }, columns))).toEqual(expected);
+    expect(unwrap(services.expenses.export({ currency: 'PLN', sortBy: 'amount', sortOrder: 'asc' }, columns))).toEqual(
+      expected,
+    );
+  });
+});
+
+describe('ExpenseService.export unknown sort column', () => {
+  it('throws an error naming the column and listing the sortable columns', () => {
+    const services = newExpenseServices();
+    const columns = ['description'] as ExpenseField[];
+    expect(() => services.expenses.export({ sortBy: 'foo' as never }, columns)).toThrow(
+      'Cannot sort by "foo". Sortable columns: id, created_at',
+    );
+    expect(() => services.expenses.export({ currency: 'EUR', sortBy: 'foo' as never }, columns)).toThrow(
+      'Cannot sort by "foo". Sortable columns: id, created_at',
+    );
+  });
+});

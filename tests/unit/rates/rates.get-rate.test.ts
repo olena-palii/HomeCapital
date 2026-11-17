@@ -65,7 +65,12 @@ describe('RateService.getRate', () => {
   it('getRate runs syncAll when the rate is not stored and returns the synced rate', async () => {
     const service = newRateService(() => SYNC_NOW, new FakeRatesClient(() => 1.17));
     expect(await service.getRate('EUR', 'USD', '2021-01-05')).toEqual({ ok: true, data: { rate: 1.17 } });
-    expect(service.syncStatus().every((s) => s.synced)).toBe(true);
+    expect(
+      service
+        .syncStatus()
+        .currencies.filter((s) => s.status !== null)
+        .every((s) => s.status === 'synced'),
+    ).toBe(true);
   });
 
   it('getRate for a non-default currency makes one targeted request for that date against all defaults and stores the results', async () => {

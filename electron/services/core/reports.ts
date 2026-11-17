@@ -28,10 +28,12 @@ export function divide(value: number, divisor: number): number {
  * Change from a first value to a second one.
  * @param first - the base value.
  * @param second - the compared value.
- * @returns `diff = second - first` and its percentage of `first`.
+ * @returns `diff = second - first` and its percentage of `first`; a change from 0 to another value is 100%, and from 0
+ * to 0 is 0%.
  */
 export function compare(first: number, second: number): Difference {
   const diff = second - first;
+  if (first === 0) return { diff, diff_percent: diff === 0 ? 0 : 100 };
   return { diff, diff_percent: percentage(diff, first) };
 }
 

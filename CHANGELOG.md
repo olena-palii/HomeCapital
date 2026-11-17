@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-11-17 - Backend for the Interface
+
+### Added
+
+- Typed IPC bridge to the backend, with events for background data changes.
+- Year list with report periods across all records.
+- Totals of converted amounts on expense lists.
+- Expense list of original currencies and search by date, amount, and description.
+- Cross rates through another default currency when a pair has no stored rate.
+- Sync status for every currency, with events when a sync starts and ends.
+- Import returns the skipped duplicate rows as a table.
+- Category colors and donut slices in expense reports.
+
+### Changed
+
+- Text sorts alphanumerically, ignoring case, with numbers by value.
+- Expense amounts may be zero.
+- The last default currency cannot be removed from the defaults.
+- Sync also fetches rates for records in other currencies and for new default currencies.
+- Expense comparison is sorted by the size of the change.
+- A change from zero in expense comparison is 100%.
+
 ## [0.8.0] - 2026-10-18 - Expense Reports
 
 ### Added

@@ -8,7 +8,7 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 ## Capabilities
 
 - [Single-expense CRUD](#single-expense-crud) — add, update, delete one expense at a time
-- [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency
+- [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
 - [Batch update](#batch-update) — change category, flags, date, currency, or description on many expenses
 - [Batch delete](#batch-delete) — delete many expenses in one call
 - [Export](#export) — export selected expenses as a table with chosen columns
@@ -19,7 +19,7 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [ ] An expense has a date, an original amount, an original currency, and a category; mandatory, regular, and
       description are optional.
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be later than today.
-- [ ] The original amount must be greater than 0.
+- [ ] The original amount must be 0 or greater.
 - [ ] The original currency must exist in the currency catalog.
 - [ ] The category must be an existing category.
 - [ ] When mandatory or regular is not given, the expense takes the value of its category. Changing a category later
@@ -43,11 +43,16 @@ Every expense is kept converted into each default currency, using the exchange r
 
 - The rate of that date is used, in either direction; an expense dated today uses yesterday's rate.
 - Every converted amount is marked with the rate it used: `exact` for the rate of the expense's date, `nearest` for
-  the rate of the closest date, `missing` when there is no rate.
+  the rate of the closest date, `cross` for a rate through another default currency, `missing` when there is no rate.
 - Without a rate on that date, the rate of the closest date is used, the earlier one first, and the amount is marked
   `nearest`.
+- When the pair has no rate on any date, the amount is converted through another default currency, in default order:
+  the first one with a rate (of that date or the closest one) to both currencies is used, for example UAH to USD to
+  CZK, and the amount is marked `cross`. A `cross` amount counts in totals and reports like any converted amount.
 - Without any rate, the converted amount is empty and marked `missing`.
-- Missing rates are fetched online in the background; when they arrive, the converted amounts are updated.
+- Missing rates, and the direct rates of `nearest` and `cross` amounts, are fetched online in the background; when
+  they arrive, the converted amounts are updated.
+- Adding, removing, or moving a default currency updates the `cross` and `missing` amounts.
 - Adding, changing, or deleting a rate, by hand, by import, or by a fetch, updates the converted amounts that use it.
 - When a currency becomes default, every expense gets a converted amount in it. Converted amounts in a currency that
   stops being default are kept and stay up to date, so they are ready if it becomes default again.
@@ -80,7 +85,8 @@ Every expense is kept converted into each default currency, using the exchange r
 
 1. User picks a default currency, for example UAH, and browses expenses, newest first.
 2. User sorts by the converted amount to find the largest expenses.
-3. User filters by a date range, by original currency, by category, and by mandatory or regular.
+3. User filters by a date range, by original currency (picked from the currencies their expenses use), by category,
+   and by mandatory or regular.
 4. User searches for "latte".
 
 **Rules.**
@@ -91,13 +97,28 @@ Every expense is kept converted into each default currency, using the exchange r
 - [ ] Listing returns expenses by date descending, then by the order they were added, newest first, by default.
 - [ ] Sort supports any field and the converted amount; expenses without a converted amount come last in either
       direction. Sorting by the converted amount without a default currency uses the default order.
+- [ ] The description sorts in alphanumeric order ignoring case: numbers first, then Latin, then Cyrillic
+      letters, Ukrainian ones in the order of the Ukrainian alphabet. Numbers inside the text sort by value
+      (`9 кг` before `10 кг`).
+- [ ] Sorting by category orders expenses by category id, not by the category name.
+- [ ] Sorting by a column the list does not have is an error that names the column and lists the sortable
+      columns.
 - [ ] The date range filter includes both end dates; either end can be left open.
 - [ ] The original currency and category filters each accept any number of values and show expenses with any
       selected value; selecting none shows all expenses.
 - [ ] Mandatory and regular filters accept all, yes, or no.
-- [ ] Search is a partial, case-insensitive match on the description.
+- [ ] The original currencies to filter by are those of every expense, whatever the year or the filters, each once:
+      default currencies first, in their default order, then the others A→Z. With no expenses, there are none.
+- [ ] Search is a partial, case-insensitive match, Cyrillic included, on the date, the original amount, and the
+      description. The original amount matches as stored, for example `1234.5` or `100.0`. The converted amount and the
+      currencies are not searched.
 - [ ] Pagination uses `page` (1-based) and `size`; the response includes the total number of matching expenses and
       the total number of pages.
+- [ ] With a currency chosen, the response includes a summary of all matching expenses, whatever the page and the
+      sort: the sum of their converted amounts in that currency, and the number of unconverted expenses (no rate).
+      Expenses converted with a `nearest` rate count in the sum; unconverted ones count as zero.
+- [ ] In a currency that is not default, the sum is zero and every matching expense is unconverted. Without a
+      currency, there is no summary.
 
 ---
 
@@ -174,7 +195,7 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 2. The app validates each row. Categories are found by name, and a category that does not exist yet is created.
 3. Rows already stored are skipped; the rest are added and converted.
 4. The app reports how many rows were imported, skipped as duplicates, and failed, how many categories were created,
-   and an error table with each failed row and the reason.
+   a table of the rows skipped as duplicates, and an error table with each failed row and the reason.
 
 **Rules.**
 
@@ -193,6 +214,6 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] With some identical expenses already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time, while several identical purchases in one file are all kept.
 - [ ] An imported expense never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad or future date, a bad or non-positive amount, or an unknown currency is not imported; the import
+- [ ] A row with a bad or future date, a bad or negative amount, or an unknown currency is not imported; the import
       continues with the next row. The error table lists all of these problems of the row at once.
 - [ ] Files covering ten years of daily expenses import in one go.

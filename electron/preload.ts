@@ -1,27 +1,35 @@
-import { ipcRenderer, contextBridge } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
+import { DATA_CHANGED, SYNC_CHANGED, methods } from '@ipc/contract';
+import type { Api } from '@ipc/contract';
 
-// --------- Expose some API to the Renderer process ---------
-contextBridge.exposeInMainWorld('ipcRenderer', {
-  on(...args: Parameters<typeof ipcRenderer.on>) {
-    const [channel, listener] = args;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    return ipcRenderer.on(channel, (event, ...args) => listener(event, ...args));
-  },
-  off(...args: Parameters<typeof ipcRenderer.off>) {
-    const [channel, ...omit]: Parameters<typeof ipcRenderer.off> = args;
-    return ipcRenderer.off(channel, ...omit);
-  },
-  send(...args: Parameters<typeof ipcRenderer.send>) {
-    const [channel, ...omit]: Parameters<typeof ipcRenderer.send> = args;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    return ipcRenderer.send(channel, ...omit);
-  },
-  invoke(...args: Parameters<typeof ipcRenderer.invoke>) {
-    const [channel, ...omit]: Parameters<typeof ipcRenderer.invoke> = args;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    return ipcRenderer.invoke(channel, ...omit);
-  },
+// Imports only `@ipc/contract`: the rest of `@ipc` is main-process code.
 
-  // You can expose other APTs you need here.
-  // ...
-});
+/** One function per method in `methods`, invoking the channel `service:method`. */
+const invokers = Object.fromEntries(
+  Object.entries(methods).map(([name, names]) => [
+    name,
+    Object.fromEntries(
+      names.map((method: string) => [method, (...args: unknown[]) => ipcRenderer.invoke(`${name}:${method}`, ...args)]),
+    ),
+  ]),
+) as Omit<Api, 'onDataChanged' | 'onSyncChanged'>;
+
+/**
+ * Subscribes `cb` to a main-to-renderer event. `cb` gets no arguments, so the IPC event never reaches the page.
+ * @param channel - event channel.
+ * @param cb - called on every event.
+ * @returns unsubscribe.
+ */
+function subscribe(channel: string, cb: () => void): () => void {
+  const listener = () => cb();
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.off(channel, listener);
+}
+
+const api: Api = {
+  ...invokers,
+  onDataChanged: (cb) => subscribe(DATA_CHANGED, cb),
+  onSyncChanged: (cb) => subscribe(SYNC_CHANGED, cb),
+};
+
+contextBridge.exposeInMainWorld('api', api);

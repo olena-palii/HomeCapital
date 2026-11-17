@@ -23,7 +23,7 @@ to use in the UI.
       clear error.
 - [ ] A category that has expenses cannot be deleted; the reason is
       `Categories with related expenses cannot be deleted. Please delete or
-  reassign the expenses first.`
+reassign the expenses first.`
 - [ ] Saving a category without changing its name is allowed and does not
       trigger the uniqueness error; neither does renaming it to another form
       of its own name (`Gifts` to `Gift`).
@@ -87,6 +87,12 @@ filter, search, and pagination.
       ascending, by default.
 - [ ] Sort supports name, mandatory, regular, or type, in ascending or
       descending order.
+- [ ] The name sorts in alphanumeric order ignoring case: numbers first, then
+      Latin, then Cyrillic letters, Ukrainian ones in the order of the
+      Ukrainian alphabet. Numbers inside the name sort by value (`Gift 9`
+      before `Gift 10`).
+- [ ] Sorting by a column the list does not have is an error that names the
+      column and lists the sortable columns.
 - [ ] When the user picks a sort column, results are ordered by that column
       first, with the default chain (name ascending, then type ascending)
       applied as tie-breakers; the user's column is not repeated in the
@@ -203,8 +209,9 @@ rest.
    repeats a name, only one of those rows is imported. Invalid rows are
    collected into an error report.
 3. The app reports how many rows were imported, how many were skipped as
-   duplicates, and how many failed, plus a downloadable error table with
-   the original failed rows and a human-readable reason for each.
+   duplicates, and how many failed, plus a downloadable table of the rows
+   skipped as duplicates and a downloadable error table with the original
+   failed rows and a human-readable reason for each.
 
 **Rules.**
 

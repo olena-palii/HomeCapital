@@ -3,9 +3,10 @@
  * `order` is `asc` (ascending, smallest first) or `desc` (descending, largest first).
  * `nulls` puts empty values `first` or `last`; when omitted,
  * SQLite's default applies (nulls first for `asc`, last for `desc`).
- * @example { column: 'name', order: 'asc', nulls: 'last' }
+ * `alphanumeric` sorts text in alphanumeric order ignoring case, Cyrillic included, numbers by value; otherwise values sort as stored.
+ * @example { column: 'name', order: 'asc', nulls: 'last', alphanumeric: true }
  */
-export type SortSpec<T> = { column: keyof T; order: 'asc' | 'desc'; nulls?: 'first' | 'last' };
+export type SortSpec<T> = { column: keyof T; order: 'asc' | 'desc'; nulls?: 'first' | 'last'; alphanumeric?: boolean };
 
 /**
  * Text search across several columns.
@@ -107,6 +108,13 @@ export type SumOptions<T, K extends keyof T> = FilterOptions<T> & {
 /** One group of a sum: its `groupBy` values, its `year` when grouped by year, and the sum. */
 export type SumRow<T, K extends keyof T> = Pick<T, K> & { year?: number; sum: number | null };
 
+/**
+ * Total of one column over all matching rows.
+ * `count` is the number of matching rows; `filled` the number of them whose value is not empty.
+ * @example { sum: 1250.5, count: 40, filled: 38 }
+ */
+export type Totals = { sum: number; count: number; filled: number };
+
 export type InsertResult<TRow, TInsert> = { inserted: TRow[]; duplicates: TInsert[] };
 export type UpdateResult<TRow> = { updated: TRow[]; duplicated: boolean };
 export type UpsertResult<TRow, TInsert> = { inserted: TRow[]; updated: TRow[]; duplicates: TInsert[] };
@@ -119,9 +127,12 @@ export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
   readonly columns: readonly TColumn[];
 
   find(filter: Partial<TRow>): TRow[];
-  list(options: ListOptions<TRow>): ListResult<TRow>;
+  /** One page of rows; a `total` already known for the same filter skips counting the rows again. */
+  list(options: ListOptions<TRow>, total?: number): ListResult<TRow>;
   export(options: ExportOptions<TRow>): TRow[];
   sum<K extends keyof TRow>(options: SumOptions<TRow, K>): SumRow<TRow, K>[];
+  /** Sum of one column over all matching rows, with the row counts. */
+  totals(options: FilterOptions<TRow> & { column: keyof TRow }): Totals;
   /** Smallest value of a column; `null` when there are no rows. */
   min<K extends keyof TRow>(column: K): TRow[K] | null;
   /** Largest value of a column; `null` when there are no rows. */

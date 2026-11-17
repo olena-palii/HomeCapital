@@ -1,1 +1,1 @@
-export { seedNewDatabase } from './seed';
+export { loadSeeds } from './seed';

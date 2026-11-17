@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { newReportServices, categoryId, spend, unwrap, recordedToday } from './helpers';
+import { newReportServices, categoryId, spend, unwrap } from './helpers';
 import type { ExpenseServices } from './helpers';
 
 const Y2024 = { from: '2024-01-01', to: '2024-12-31' };
 const Y2025 = { from: '2025-01-01', to: '2025-12-31' };
-const Y2026 = { from: '2026-01-01', to: '2026-12-31' };
+/** The current year as the year list gives it: up to today. */
+const Y2026 = { from: '2026-01-01', to: '2026-10-14' };
 
 function compare(services: ExpenseServices, first = Y2024, second = Y2025) {
   return unwrap(services.reports.comparison({ currency: 'UAH', first, second }));
@@ -28,9 +29,17 @@ describe('ExpenseReportService.comparison', () => {
     ]);
   });
 
+  it('rows carry their category color, and the Total row a null color', () => {
+    const services = newReportServices();
+    const food = unwrap(services.categories.create({ name: 'Food', color: '#16a34a' })).id;
+    spend(services, food, '2024-01-10', 1200);
+    const report = compare(services);
+    expect(report.rows[0].color).toBe('#16a34a');
+    expect(report.totals.color).toBeNull();
+  });
+
   it('returns first_monthly, second_monthly, monthly_diff, and monthly_diff_percent over whole months', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     spend(services, food, '2024-01-10', 1200);
     spend(services, food, '2025-01-10', 1800);
@@ -60,7 +69,6 @@ describe('ExpenseReportService.comparison', () => {
 
   it('returns 0 for a category missing from one side', () => {
     const services = newReportServices();
-    recordedToday(services);
     const food = categoryId(services, 'Food');
     const rent = categoryId(services, 'Rent');
     spend(services, food, '2024-01-10', 1200);
@@ -80,16 +88,23 @@ describe('ExpenseReportService.comparison', () => {
     });
   });
 
-  it('returns diff_percent 0 when the first side is 0', () => {
+  it('returns a change of 100% for a category with spending only in the second period, plain and monthly', () => {
     const services = newReportServices();
-    recordedToday(services);
     spend(services, categoryId(services, 'Rent'), '2025-01-10', 2400);
     expect(compare(services).rows[0]).toMatchObject({
       diff: 2400,
-      diff_percent: 0,
+      diff_percent: 100,
       monthly_diff: 200,
-      monthly_diff_percent: 0,
+      monthly_diff_percent: 100,
     });
+  });
+
+  it('returns -100% for a category with spending only in the first period, and 0% for the totals of two empty periods', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Rent'), '2024-01-10', 2400);
+    expect(compare(services).rows[0]).toMatchObject({ diff_percent: -100, monthly_diff_percent: -100 });
+    const empty = compare(services, { from: '2020-01-01', to: '2020-12-31' }, { from: '2021-01-01', to: '2021-12-31' });
+    expect(empty.totals).toMatchObject({ diff: 0, diff_percent: 0, monthly_diff: 0, monthly_diff_percent: 0 });
   });
 
   it('of the same range twice returns diff 0 everywhere', () => {
@@ -101,22 +116,30 @@ describe('ExpenseReportService.comparison', () => {
     }
   });
 
-  it('sorts rows by category name', () => {
+  it('sorts rows by the absolute difference, largest first, a decrease and an increase alike', () => {
     const services = newReportServices();
-    spend(services, categoryId(services, 'Rent'), '2024-01-10', 9000);
     spend(services, categoryId(services, 'Books'), '2025-01-10', 10);
-    spend(services, categoryId(services, 'Food'), '2024-01-10', 500);
+    spend(services, categoryId(services, 'Rent'), '2024-01-10', 9000);
+    spend(services, categoryId(services, 'Food'), '2025-01-10', 500);
+    expect(compare(services).rows.map((r) => r.category)).toEqual(['Rent', 'Food', 'Books']);
+  });
+
+  it('sorts rows with the same absolute difference by name', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Rent'), '2024-01-10', 100);
+    spend(services, categoryId(services, 'Books'), '2025-01-10', 100);
+    spend(services, categoryId(services, 'Food'), '2024-01-10', 100);
     expect(compare(services).rows.map((r) => r.category)).toEqual(['Books', 'Food', 'Rent']);
   });
 
   it('totals row covers all categories', () => {
     const services = newReportServices();
-    recordedToday(services);
     spend(services, categoryId(services, 'Food'), '2024-01-10', 1200);
     spend(services, categoryId(services, 'Rent'), '2025-01-10', 2400);
     expect(compare(services).totals).toEqual({
       category_id: null,
       category: 'Total',
+      color: null,
       first: 1200,
       second: 2400,
       diff: 1200,
@@ -128,11 +151,10 @@ describe('ExpenseReportService.comparison', () => {
     });
   });
 
-  it("returns each side's period inside the data months and its whole-months period", () => {
+  it("returns each side's requested range and its whole-months period", () => {
     const services = newReportServices();
-    recordedToday(services);
     spend(services, categoryId(services), '2024-06-10', 1);
-    const report = compare(services, Y2024, Y2026);
+    const report = compare(services, { from: '2024-06-01', to: '2024-12-31' }, Y2026);
     expect(report.first).toEqual({
       from: '2024-06-01',
       to: '2024-12-31',
@@ -143,6 +165,21 @@ describe('ExpenseReportService.comparison', () => {
       to: '2026-10-14',
       monthly: { from: '2026-01-01', to: '2026-09-30', months: 9 },
     });
+  });
+
+  it('side of a past year whose expenses stop in August covers the whole year, in total and per month', () => {
+    const services = newReportServices();
+    const food = categoryId(services);
+    spend(services, food, '2024-01-05', 600);
+    spend(services, food, '2024-08-10', 600);
+    spend(services, food, '2025-03-10', 1200);
+    const report = compare(services, Y2024, Y2025);
+    expect(report.first).toEqual({
+      from: '2024-01-01',
+      to: '2024-12-31',
+      monthly: { from: '2024-01-01', to: '2024-12-31', months: 12 },
+    });
+    expect(report.totals).toMatchObject({ first: 1200, first_monthly: 100 });
   });
 
   it('reports date issues under first.from and second.to', () => {

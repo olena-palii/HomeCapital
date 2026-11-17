@@ -1,0 +1,55 @@
+import type { IpcMainInvokeEvent } from 'electron';
+import { createServices } from '@services';
+import type { Services } from '@services';
+import { memoryDb } from '@db';
+import type { DrizzleDB } from '@db';
+import { registerHandlers } from '@ipc/handlers';
+import { FakeRatesClient, NOW } from '../rates/helpers';
+
+type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
+
+/** Sender event; the test's `isTrusted` decides whether it is trusted. */
+export const EVENT = {} as IpcMainInvokeEvent;
+
+export type Ipc = {
+  services: Services;
+  /** Closes the database, so every service call throws. */
+  closeDb(): void;
+  /** Registered channels, in registration order. */
+  channels: string[];
+  /** Calls a channel as the renderer would; rejects for an unknown channel. */
+  call(channel: string, ...args: unknown[]): Promise<unknown>;
+};
+
+/**
+ * Every service on one in-memory DB, with today at `NOW` and no rates online.
+ * @param db - the DB the services use.
+ */
+export function newServices(db: DrizzleDB = memoryDb()): Services {
+  return createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+}
+
+/**
+ * Handlers registered on a fake `ipcMain.handle`, over services on an in-memory DB.
+ * @param trusted - whether every sender is trusted.
+ */
+export function newIpc(trusted = true): Ipc {
+  const db = memoryDb();
+  const services = newServices(db);
+  const handlers = new Map<string, Handler>();
+  registerHandlers(
+    (channel, fn) => handlers.set(channel, fn),
+    services,
+    () => trusted,
+  );
+  return {
+    services,
+    closeDb: () => db.close(),
+    channels: [...handlers.keys()],
+    call(channel, ...args) {
+      const handler = handlers.get(channel);
+      if (!handler) return Promise.reject(new Error(`No handler for ${channel}`));
+      return Promise.resolve(handler(EVENT, ...args));
+    },
+  };
+}

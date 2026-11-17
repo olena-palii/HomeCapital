@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "seed:rates": "tsx scripts/generate-rates-seed.ts",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,tsx}\" \"tests/**/*.ts\"",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "check:circular": "madge --circular --extensions ts,tsx --ts-config tsconfig.json src electron",
     "preview": "vite preview",

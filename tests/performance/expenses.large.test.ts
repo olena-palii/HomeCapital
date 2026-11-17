@@ -18,7 +18,8 @@ function expenseRows(): string[][] {
     .flatMap((date, d) =>
       Array.from({ length: PER_DAY }, (_, i) => {
         const n = d * PER_DAY + i;
-        return [date, String(1 + (n % 997) / 10), CURRENCIES[n % 4], CATEGORIES[n % 20], `Purchase ${n % 50}`];
+        const description = n % 2 === 0 ? `Purchase ${n % 50}` : `Кава з собою ${n % 50}`;
+        return [date, String(1 + (n % 997) / 10), CURRENCIES[n % 4], CATEGORIES[n % 20], description];
       }),
     );
 }
@@ -33,6 +34,17 @@ function loadRates(services: ExpenseServices): void {
       [date, 'EUR', 'CZK', '25'],
     ]);
   services.rates.import([['date', 'from_currency', 'to_currency', 'rate'], ...rates]);
+}
+
+/**
+ * UAH total of the rows: EUR rows at 45, UAH rows as they are; USD and CZK rows have no rate to UAH, so they convert
+ * through EUR (the inverse of the EUR rate, then 45).
+ */
+function uahSummary(rows: string[][]) {
+  const amount = (currency: string) =>
+    rows.filter((row) => row[2] === currency).reduce((sum, row) => sum + Number(row[1]), 0);
+  const totalAmount = amount('EUR') * 45 + amount('UAH') + (amount('USD') / 1.1) * 45 + (amount('CZK') / 25) * 45;
+  return { totalAmount, unconverted: 0 };
 }
 
 /** One 55,000-row dataset shared in order: the import test fills it, the next tests read it, one request per test so each reports its own duration. */
@@ -56,6 +68,23 @@ describe('ExpenseService on 55,000 rows', () => {
     const elapsed = performance.now() - start;
     expect(page.total).toBe(rows.length);
     expect(page.items).toHaveLength(50);
+    expect(page.summary?.totalAmount).toBeCloseTo(uahSummary(rows).totalAmount, 2);
+    expect(page.summary?.unconverted).toBe(uahSummary(rows).unconverted);
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it('expense list of 55,000 rows sorted by description returns a page of 50 quickly', () => {
+    const start = performance.now();
+    const page = services.expenses.list({
+      currency: 'UAH',
+      sortBy: 'description',
+      sortOrder: 'asc',
+      page: 3,
+      size: 50,
+    });
+    const elapsed = performance.now() - start;
+    expect(page.total).toBe(rows.length);
+    expect(page.items).toHaveLength(50);
     expect(elapsed).toBeLessThan(500);
   });
 
@@ -65,6 +94,8 @@ describe('ExpenseService on 55,000 rows', () => {
     const elapsed = performance.now() - start;
     expect(page.total).toBe(rows.length);
     expect(page.items).toHaveLength(50);
+    expect(page.summary?.totalAmount).toBeCloseTo(uahSummary(rows).totalAmount, 2);
+    expect(page.summary?.unconverted).toBe(uahSummary(rows).unconverted);
     expect(elapsed).toBeLessThan(500);
   });
 

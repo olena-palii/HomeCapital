@@ -23,8 +23,8 @@ export type ConvertibleRow = { id: number; date: string; original_amount: number
 /** A rate that was added, changed, or deleted. */
 export type RateChange = { date: string; from: string; to: string };
 
-/** Rate of one conversion: `exact` is false when the nearest-date rate was used. */
-export type StoredRate = { rate: number; exact: boolean };
+/** Rate of one conversion and how it was found. */
+export type StoredRate = { rate: number; match: Exclude<RateMatch, 'missing'> };
 
 /** Rates for a run of conversions; built for one run, since it may hold rates in memory. */
 export interface RateLookup {
@@ -58,7 +58,7 @@ export class Converter {
   /**
    * Rewrites the converted rows of the given source rows for every default currency.
    * @param rows - source rows, as just written.
-   * @returns the rates the written rows lacked: those converted by the nearest-date rate or not at all.
+   * @returns the rates the written rows lacked: those converted by the nearest-date rate, a cross rate, or not at all.
    */
   refresh(rows: ConvertibleRow[]): RateChange[] {
     const currencies = this.defaults();
@@ -92,11 +92,21 @@ export class Converter {
   }
 
   /**
+   * Recomputes every row converted through a cross rate or not at all: the default currencies a cross rate may go
+   * through, and their order, have changed.
+   */
+  onDefaultsChanged(): void {
+    this.rewrite(this.withoutDirectRate());
+  }
+
+  /**
    * Recomputes converted rows a rate change may affect: rows of the changed pair, in either direction, on a changed
-   * date, plus rows of that pair that used the nearest-date rate or had none. Pairs without converted rows are skipped.
+   * date, plus rows of that pair that used the nearest-date rate; and, whatever pair changed, every row converted
+   * through a cross rate or not at all, since a rate of another pair may be one of their steps.
    * @param changes - rates that were added, changed, or deleted.
    */
   onRatesChanged(changes: RateChange[]): void {
+    if (changes.length === 0) return;
     const stored = new Set(
       this.converted.distinct(['original_currency', 'currency']).map((r) => `${r.original_currency}:${r.currency}`),
     );
@@ -111,15 +121,26 @@ export class Converter {
         datesByPair.set(key, (datesByPair.get(key) ?? new Set()).add(date));
       }
     }
+    const rows = new Map<number, ConvertedRow>();
     for (const [key, dates] of datesByPair) {
       const [from, to] = key.split(':');
-      this.rewrite(this.affectedRows(from, to, [...dates]));
+      for (const row of this.affectedRows(from, to, [...dates])) rows.set(row.id, row);
     }
+    for (const row of this.withoutDirectRate()) rows.set(row.id, row);
+    this.rewrite([...rows.values()]);
+  }
+
+  /**
+   * Converted rows found through a cross rate or not found at all.
+   * @returns the rows, each once.
+   */
+  private withoutDirectRate(): ConvertedRow[] {
+    return [...this.converted.find({ rate_match: 'cross' }), ...this.converted.find({ rate_match: 'missing' })];
   }
 
   /**
    * Converted rows of one pair that a rate change on the given dates may affect: rows on those dates, and rows that
-   * used the nearest-date rate or had none.
+   * used the nearest-date rate.
    * @param from - original currency.
    * @param to - converted currency.
    * @param dates - dates whose rate changed.
@@ -127,10 +148,7 @@ export class Converter {
    */
   private affectedRows(from: string, to: string, dates: string[]): ConvertedRow[] {
     const pair = { original_currency: from, currency: to };
-    const rows = [
-      ...this.converted.find({ ...pair, rate_match: 'nearest' }),
-      ...this.converted.find({ ...pair, rate_match: 'missing' }),
-    ];
+    const rows = [...this.converted.find({ ...pair, rate_match: 'nearest' })];
     for (let i = 0; i < dates.length; i += CHUNK_SIZE) {
       rows.push(
         ...this.converted.export({
@@ -174,7 +192,7 @@ export class Converter {
       original_currency: row.original_currency,
       currency,
       amount: found ? row.original_amount * found.rate : null,
-      rate_match: found ? (found.exact ? 'exact' : 'nearest') : 'missing',
+      rate_match: found ? found.match : 'missing',
     };
   }
 }

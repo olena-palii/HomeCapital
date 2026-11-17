@@ -1,17 +1,20 @@
 # Currencies
 
 ## Purpose
+
 Provide a fixed catalog of world currencies and let the user pick a small
 subset as their defaults, ordered by personal preference. Future features
 (balances, reports, conversions) will draw from this catalog.
 
 ## Capabilities
+
 - [Browse the catalog](#browse-the-catalog) — sort, filter, search, paginate
 - [Mark a currency as default](#mark-a-currency-as-default) — promote one currency to the defaults
 - [Remove a currency from defaults](#remove-a-currency-from-defaults) — demote a default back to a regular catalog entry
 - [Reorder defaults](#reorder-defaults) — move a default one position up or down
 
 ## Global rules
+
 - [ ] The catalog is read-only: users cannot add, edit, rename, or delete
       currency entries.
 - [ ] The catalog comes pre-populated with roughly 155 currencies drawn
@@ -26,6 +29,7 @@ subset as their defaults, ordered by personal preference. Future features
       ascending.
 
 ## Shared concept: defaults
+
 A currency is either a **default** (a favourite the user pinned for quick
 access, with a position in an ordered list) or a regular catalog entry.
 The four mark/remove/reorder capabilities below operate on this default
@@ -43,6 +47,7 @@ the gap by shifting every later default up by one.
 filter, search, and pagination.
 
 **Workflow.**
+
 1. User browses the currency list, with defaults pinned at the top in the
    user's chosen order and non-defaults below in alphabetical order.
 2. User filters the list to show only their defaults, or only the
@@ -51,12 +56,15 @@ filter, search, and pagination.
 4. User pages through the results.
 
 **Rules.**
+
 - [ ] Listing returns currencies with defaults first (ordered by their
       position) and non-defaults after (ordered by code ascending), by
       default.
 - [ ] When the user picks a sort column, results are ordered by that column
       first, with the default chain (defaults first by position, then code
       ascending) applied as tie-breakers.
+- [ ] Sorting by a column the list does not have is an error that names the
+      column and lists the sortable columns.
 - [ ] Filter by default status accepts `yes` (defaults only), `no`
       (non-defaults only), or `all` (everything); `all` and an omitted
       filter behave the same.
@@ -85,15 +93,16 @@ filter, search, and pagination.
 **Purpose.** Let the user promote a currency to their defaults list.
 
 **Workflow.**
+
 1. User picks a non-default currency (e.g. `GBP`) and marks it as
    default.
 2. The currency joins the defaults at the bottom of the list.
 
 **Rules.**
+
 - [ ] Marking a non-default currency adds it to the defaults list at the
       end (its position becomes one greater than the highest current
       default position).
-- [ ] When no defaults exist yet, the marked currency takes position 1.
 - [ ] Marking a currency that is already a default succeeds with no
       change to its position or to any other default.
 - [ ] Marking an unknown currency fails with a clear error.
@@ -106,6 +115,7 @@ filter, search, and pagination.
 entry.
 
 **Workflow.**
+
 1. User picks one of their defaults (e.g. `CZK`) and removes it from
    defaults.
 2. The currency drops back into the alphabetical non-default section;
@@ -113,14 +123,15 @@ entry.
    list dense.
 
 **Rules.**
+
 - [ ] Removing a default clears its position and demotes it to a regular
       catalog entry.
 - [ ] Defaults positioned below the removed one each shift up by one so
       positions remain dense (`1..N-1`).
 - [ ] Removing a currency that is not a default succeeds with no change.
 - [ ] Removing an unknown currency fails with a clear error.
-- [ ] The last remaining default can be removed; the defaults list is
-      then empty.
+- [ ] The last remaining default cannot be removed; the error says that
+      at least one currency must stay default.
 
 ---
 
@@ -130,12 +141,14 @@ entry.
 a time.
 
 **Workflow.**
+
 1. User picks one of their defaults and moves it up one position; it
    swaps with the default immediately above.
-2. *Alternatively:* user moves it down one position and it swaps with
+2. _Alternatively:_ user moves it down one position and it swaps with
    the default immediately below.
 
 **Rules.**
+
 - [ ] Moving a default up swaps its position with the default
       immediately above it.
 - [ ] Moving a default down swaps its position with the default

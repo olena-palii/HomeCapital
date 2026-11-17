@@ -106,32 +106,50 @@ any date, using stored rates first and going online only when needed.
 
 ### Sync rates
 
-**Purpose.** Show which default currencies have complete rates up to
-yesterday, and fetch whatever is missing in one go.
+**Purpose.** Show which currencies have every rate they need, and fetch
+whatever is missing in one go.
 
 **Workflow.**
 
-1. User opens the currency list and sees, for each default currency, the
-   last date its rates are complete up to.
-2. User adds a new default currency; it shows as not synced.
+1. User opens the currency list and sees, for each currency that needs
+   rates, whether it is synced, not up to date, or missing rates.
+2. User adds a new default currency; its rates download in the background,
+   and it shows as syncing until they arrive.
 3. User starts a sync (or a conversion starts it).
-4. The app fetches every default pair that is not complete, from
-   the history start date to yesterday, and stores the missing days.
+4. The app fetches every default pair that is not complete over the
+   period, and the rates that records in other currencies lack, and stores
+   the missing days.
 5. The app reports how many rates were added and which pairs failed.
 
 **Rules.**
 
-- [ ] A pair is complete up to its latest stored date when it has a rate
-      for every day from the history start date to that date.
-- [ ] A currency's last synced date is the earliest of those dates across
-      its pairs to every other default currency; it is empty when any of
-      those pairs has no rates, starts after the history start date, or has a missing
-      day.
-- [ ] A currency is synced when its last synced date is yesterday.
+- [ ] The period runs from the history start date, or from the earliest
+      record when it is earlier, to yesterday.
+- [ ] A pair is complete when it has a rate in its direction for every day
+      of the period.
+- [ ] A default currency is synced when its pairs to every other default
+      currency are complete; it is missing rates when one of those pairs
+      has no rate in either direction; otherwise it is not up to date.
+- [ ] A default currency without any rate to another default currency, in
+      either direction, is reported as having no rates yet.
+- [ ] A currency that is not default but has records is synced when every
+      record converts with the rate of its date into every default
+      currency; it is missing rates when a record converts through a cross
+      rate or not at all; otherwise (a record uses the rate of another date)
+      it is not up to date. Conversions into a currency that is no longer
+      default do not count.
+- [ ] A currency that is not default and has no records needs no rates and
+      has no status.
 - [ ] "Yesterday" follows the clock, so a currency that was synced becomes
-      not synced the next day until the next sync.
+      not up to date the next day until the next sync.
+- [ ] A currency is syncing while its rates are being downloaded; the app
+      announces when a download starts and when it ends.
+- [ ] Adding a default currency starts a sync in the background.
 - [ ] Only pairs that are not complete are fetched; complete pairs cause no
       online request.
+- [ ] A sync also fetches, for every currency that is not default but has
+      records lacking a rate of their date, the range of those dates
+      against every default currency.
 - [ ] A sync adds only missing days and never changes stored rates.
 - [ ] When some pairs fail, the others are still stored and the failed
       pairs are listed with a reason.
@@ -139,6 +157,9 @@ yesterday, and fetch whatever is missing in one go.
       failed with the same offline reason, and nothing is sent.
 - [ ] Starting a sync while one is running returns the running sync's
       result instead of syncing again.
+- [ ] Pairs that become needed while a sync runs (a currency becomes
+      default) are fetched by the same sync; each pair is tried once per
+      sync.
 - [ ] A pair that is still incomplete after a successful fetch is not
       fetched again for 1 hour.
 
@@ -182,6 +203,8 @@ yesterday, and fetch whatever is missing in one go.
 
 - [ ] Listing returns rates by date descending, then `from` currency and
       `to` currency ascending, by default.
+- [ ] Sorting by a column the list does not have is an error that names the column and lists the sortable
+      columns.
 - [ ] The `from` and `to` currency filters each accept any number of
       currencies and show rates with any selected currency; selecting no
       currencies shows all rates. Codes are matched case-insensitively,
@@ -245,8 +268,9 @@ bad rows never block the rest.
 2. The app validates each row. New rates are added, changed rates replace
    the stored ones, and rows equal to what is stored are skipped.
 3. The app reports how many rows were imported, updated, skipped as
-   duplicates, and failed, plus an error table with each failed row and the
-   reason, and the date and number formats it read the file with.
+   duplicates, and failed, plus a table of the rows skipped as duplicates,
+   an error table with each failed row and the reason, and the date and
+   number formats it read the file with.
 
 **Rules.**
 

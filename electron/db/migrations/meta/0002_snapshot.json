@@ -80,9 +80,7 @@
       "indexes": {
         "categories_name_unique": {
           "name": "categories_name_unique",
-          "columns": [
-            "name"
-          ],
+          "columns": ["name"],
           "isUnique": true
         }
       },
@@ -164,16 +162,12 @@
       "indexes": {
         "currencies_code_unique": {
           "name": "currencies_code_unique",
-          "columns": [
-            "code"
-          ],
+          "columns": ["code"],
           "isUnique": true
         },
         "currencies_name_unique": {
           "name": "currencies_name_unique",
-          "columns": [
-            "name"
-          ],
+          "columns": ["name"],
           "isUnique": true
         }
       },
@@ -247,11 +241,7 @@
       "indexes": {
         "rates_pair_date": {
           "name": "rates_pair_date",
-          "columns": [
-            "from_currency",
-            "to_currency",
-            "date"
-          ],
+          "columns": ["from_currency", "to_currency", "date"],
           "isUnique": true
         }
       },
@@ -260,12 +250,8 @@
           "name": "rates_from_currency_currencies_code_fk",
           "tableFrom": "rates",
           "tableTo": "currencies",
-          "columnsFrom": [
-            "from_currency"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["from_currency"],
+          "columnsTo": ["code"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -273,12 +259,8 @@
           "name": "rates_to_currency_currencies_code_fk",
           "tableFrom": "rates",
           "tableTo": "currencies",
-          "columnsFrom": [
-            "to_currency"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["to_currency"],
+          "columnsTo": ["code"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }

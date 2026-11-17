@@ -1,0 +1,37 @@
+import type { Services } from '@services';
+
+/** Service methods as the renderer calls them: same arguments, the result in a promise. */
+type Remote<S, K extends PropertyKey> = {
+  [M in K & keyof S]: S[M] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
+};
+
+const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import', 'export', 'describe'] as const;
+
+/** Service methods the renderer may call; each gets the channel `service:method`. Nothing else is reachable. */
+export const methods = {
+  categories: crud,
+  expenses: [...crud, 'originalCurrencies'],
+  currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
+  rates: ['syncStatus', 'syncAll'],
+  years: ['list'],
+  expenseReports: ['summary', 'monthlySummary', 'history', 'comparison'],
+} as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
+
+type Methods = typeof methods;
+
+export type ServiceName = keyof Methods;
+export type MethodName = Methods[ServiceName][number];
+
+/** What the preload exposes as `window.api`. */
+export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> } & {
+  /** Calls `cb` whenever rates written in the background may have changed converted amounts; returns unsubscribe. */
+  onDataChanged(cb: () => void): () => void;
+  /** Calls `cb` whenever a rate download starts or ends, so `rates.syncStatus` changed; returns unsubscribe. */
+  onSyncChanged(cb: () => void): () => void;
+};
+
+/** Event sent to the renderer when rates written in the background may have changed converted amounts. */
+export const DATA_CHANGED = 'data-changed';
+
+/** Event sent to the renderer when a rate download starts or ends. */
+export const SYNC_CHANGED = 'sync-changed';

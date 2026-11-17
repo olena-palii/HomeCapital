@@ -7,6 +7,7 @@ import {
   errorMaxLength,
   errorMinLength,
   errorPositive,
+  errorNonNegative,
   errorUnsupportedCurrency,
   errorUnrecognized,
 } from './errors';
@@ -275,13 +276,23 @@ export class EnumField<T extends string> extends Field {
   }
 }
 
-export class PositiveNumberField extends Field {
-  constructor(private readonly name: string) {
-    const schema = z
-      .number({
+/**
+ * Number cell. Subclasses only set the lower bound; parsing, `matchKey`, and export format are shared.
+ */
+export abstract class NumberField extends Field {
+  /**
+   * @param name - field name used in error messages.
+   * @param bound - adds the lower bound check to a number schema.
+   */
+  constructor(
+    private readonly name: string,
+    private readonly bound: (schema: z.ZodNumber) => z.ZodNumber,
+  ) {
+    const schema = bound(
+      z.number({
         error: (i) => errorFormat(name, i.input, 'number'),
-      })
-      .gt(0, errorPositive(name));
+      }),
+    );
     super(schema, schema.optional());
   }
 
@@ -290,12 +301,12 @@ export class PositiveNumberField extends Field {
    * The error does not name a format, since the format may have been guessed.
    */
   schemaImport({ numberFormat }: Formats): z.ZodType {
-    const schema = z
-      .number({
+    const schema = this.bound(
+      z.number({
         error: (i) =>
           i.input === undefined ? errorRequired(this.name) : errorUnrecognized(this.name, i.input, 'number'),
-      })
-      .gt(0, errorPositive(this.name));
+      }),
+    );
     return z.preprocess(parseNumber(numberFormat), this.isOptional ? schema.optional() : schema);
   }
 
@@ -306,6 +317,20 @@ export class PositiveNumberField extends Field {
 
   exportFormat(value: unknown): string {
     return typeof value === 'number' ? String(value) : '';
+  }
+}
+
+/** Number greater than 0. */
+export class PositiveNumberField extends NumberField {
+  constructor(name: string) {
+    super(name, (schema) => schema.gt(0, errorPositive(name)));
+  }
+}
+
+/** Number 0 or greater. */
+export class NonNegativeNumberField extends NumberField {
+  constructor(name: string) {
+    super(name, (schema) => schema.gte(0, errorNonNegative(name)));
   }
 }
 

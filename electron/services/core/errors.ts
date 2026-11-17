@@ -27,6 +27,10 @@ export function errorMinLength(name: string, min: number): string {
 
 export const errorDuplicate = 'Duplicate entry';
 
+export function errorSortColumn(column: string, sortable: readonly string[]): string {
+  return `Cannot sort by "${column}". Sortable columns: ${sortable.join(', ')}`;
+}
+
 export function errorNotFound(id?: number): string {
   return id === undefined ? 'Not found' : `Not found id=${id}`;
 }
@@ -42,6 +46,12 @@ export function errorSameCurrency(code: string): string {
 export function errorPositive(name: string): string {
   return `${capitalize(name)} must be greater than 0`;
 }
+
+export function errorNonNegative(name: string): string {
+  return `${capitalize(name)} must be 0 or greater`;
+}
+
+export const errorLastDefault = 'At least one currency must stay default';
 
 export function errorFutureDate(date: string): string {
   return `Date cannot be in the future: ${date}`;
@@ -80,3 +90,5 @@ export function errorNotDefaultCurrency(code: string): string {
 }
 
 export const errorDateOrder = 'Date from cannot be later than date to';
+
+export const errorYearOrder = 'Year from cannot be later than year to';

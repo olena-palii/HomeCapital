@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import type { ExpenseDto, Result } from '@services';
+import { unwrap } from '../helpers';
+import { newIpc } from './helpers';
+
+describe('registerHandlers', () => {
+  it('categories:list returns the same result as the service', async () => {
+    const ipc = newIpc();
+    ipc.services.categories.create({ name: 'Food' });
+    expect(await ipc.call('categories:list', { size: 10 })).toEqual(ipc.services.categories.list({ size: 10 }));
+  });
+
+  it('registers one channel per allowed method, named service:method', () => {
+    const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import', 'export', 'describe'];
+    expect(newIpc().channels.sort()).toEqual(
+      [
+        ...crud.map((m) => `categories:${m}`),
+        ...crud.map((m) => `expenses:${m}`),
+        'expenses:originalCurrencies',
+        ...['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'].map((m) => `currencies:${m}`),
+        'rates:syncStatus',
+        'rates:syncAll',
+        'years:list',
+        ...['summary', 'monthlySummary', 'history', 'comparison'].map((m) => `expenseReports:${m}`),
+      ].sort(),
+    );
+  });
+
+  it('expenses:create passes the input to the service and returns the created expense', async () => {
+    const ipc = newIpc();
+    const category = unwrap(ipc.services.categories.create({ name: 'Food' }));
+    const input = { date: '2026-03-01', original_amount: 12.5, original_currency: 'EUR', category_id: category.id };
+    const res = (await ipc.call('expenses:create', input)) as Result<ExpenseDto>;
+    expect(unwrap(res)).toMatchObject(input);
+    expect(ipc.services.expenses.get(unwrap(res).id)).toMatchObject(input);
+  });
+
+  it('expenses:originalCurrencies returns the original currencies of the expenses', async () => {
+    const ipc = newIpc();
+    const category = unwrap(ipc.services.categories.create({ name: 'Food' }));
+    ipc.services.expenses.create({
+      date: '2026-03-01',
+      original_amount: 1,
+      original_currency: 'CZK',
+      category_id: category.id,
+    });
+    expect(await ipc.call('expenses:originalCurrencies')).toEqual(['CZK']);
+  });
+
+  it('categories:batchDelete deletes the rows of an id selection', async () => {
+    const ipc = newIpc();
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => unwrap(ipc.services.categories.create({ name })));
+    await ipc.call('categories:batchDelete', [a.id, c.id]);
+    expect(ipc.services.categories.list().items.map((r) => r.id)).toEqual([b.id]);
+  });
+
+  it('returns a failed Result unchanged', async () => {
+    const ipc = newIpc();
+    expect(await ipc.call('categories:create', {})).toEqual(ipc.services.categories.create({}));
+    expect(await ipc.call('categories:create', {})).toMatchObject({ ok: false });
+  });
+
+  it('rejects a call from an untrusted sender without calling the service', async () => {
+    const ipc = newIpc(false);
+    await expect(ipc.call('categories:create', { name: 'Food' })).rejects.toThrow('Untrusted IPC sender');
+    expect(ipc.services.categories.list().total).toBe(0);
+  });
+
+  it('rethrows an error thrown by a service', async () => {
+    const ipc = newIpc();
+    ipc.closeDb();
+    await expect(ipc.call('categories:list')).rejects.toThrow('The database connection is not open');
+  });
+
+  it.each(['categories:seed', 'categories:createImported', 'categories:delete', 'expenses:get', 'rates:ensure'])(
+    'has no channel for %s',
+    async (channel) => {
+      await expect(newIpc().call(channel)).rejects.toThrow(`No handler for ${channel}`);
+    },
+  );
+});

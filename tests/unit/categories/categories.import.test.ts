@@ -11,7 +11,7 @@ function newService() {
 describe('CategoryService.import — basic counts', () => {
   it('returns all-zero result for empty input', () => {
     const service = newService();
-    expect(service.import([])).toMatchObject({ imported: 0, updated: 0, duplicates: 0, failed: 0, errors: [] });
+    expect(service.import([])).toMatchObject({ imported: 0, updated: 0, duplicates: 0, failed: 0, failedRows: [] });
   });
 
   it('returns all-zero result for header-only input', () => {
@@ -21,7 +21,7 @@ describe('CategoryService.import — basic counts', () => {
       updated: 0,
       duplicates: 0,
       failed: 0,
-      errors: [],
+      failedRows: [],
     });
   });
 
@@ -32,15 +32,15 @@ describe('CategoryService.import — basic counts', () => {
       ['Food', 'expenses'],
       ['Transport', 'taxes'],
     ]);
-    expect(result).toMatchObject({ imported: 2, updated: 0, duplicates: 0, failed: 0, errors: [] });
+    expect(result).toMatchObject({ imported: 2, updated: 0, duplicates: 0, failed: 0, failedRows: [] });
     expect(service.list({ search: 'Food' }).items).toHaveLength(1);
     expect(service.list({ search: 'Transport' }).items).toHaveLength(1);
   });
 
-  it('returns empty errors array when every row is valid', () => {
+  it('returns empty failedRows when every row is valid', () => {
     const service = newService();
     const result = service.import([['name'], ['Food']]);
-    expect(result.errors).toEqual([]);
+    expect(result.failedRows).toEqual([]);
   });
 });
 
@@ -49,14 +49,14 @@ describe('CategoryService.import — name validation', () => {
     const service = newService();
     const result = service.import([['name'], ['']]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][1]).toBe('Name is required');
+    expect(result.failedRows[1][1]).toBe('Name is required');
   });
 
   it('reports max-length error when name exceeds 100 characters', () => {
     const service = newService();
     const result = service.import([['name'], ['a'.repeat(101)]]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][1]).toBe('Name must be 100 characters or less');
+    expect(result.failedRows[1][1]).toBe('Name must be 100 characters or less');
   });
 
   it('accepts a name of exactly 100 characters', () => {
@@ -97,7 +97,7 @@ describe('CategoryService.import — boolean fields', () => {
       ['Cat', 'maybe'],
     ]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][2]).toContain('Invalid mandatory');
+    expect(result.failedRows[1][2]).toContain('Invalid mandatory');
   });
 
   it('rejects an invalid boolean value in regular column', () => {
@@ -107,7 +107,7 @@ describe('CategoryService.import — boolean fields', () => {
       ['Cat', 'sometimes'],
     ]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][2]).toContain('Invalid regular');
+    expect(result.failedRows[1][2]).toContain('Invalid regular');
   });
 
   it('treats empty boolean cell as "not provided" (column omitted, default applies)', () => {
@@ -171,7 +171,7 @@ describe('CategoryService.import — type field', () => {
       ['Cat', 'salary'],
     ]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][2]).toContain('Invalid type');
+    expect(result.failedRows[1][2]).toContain('Invalid type');
   });
 
   it('treats empty type cell as "not provided" (column omitted, default applies)', () => {
@@ -205,7 +205,7 @@ describe('CategoryService.import — color field', () => {
       ['Cat', 'red'],
     ]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][2]).toContain('Invalid color');
+    expect(result.failedRows[1][2]).toContain('Invalid color');
   });
 
   it('rejects a 3-digit hex color', () => {
@@ -215,7 +215,7 @@ describe('CategoryService.import — color field', () => {
       ['Cat', '#fff'],
     ]);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][2]).toContain('Invalid color');
+    expect(result.failedRows[1][2]).toContain('Invalid color');
   });
 
   it('treats empty color cell as "not provided" (column omitted, default applies)', () => {
@@ -253,7 +253,7 @@ describe('CategoryService.import — duplicates', () => {
     const result = service.import([['name'], ['   '], ['Кава']]);
     expect(result.imported).toBe(1);
     expect(result.failed).toBe(1);
-    expect(result.errors[1][1]).toBe('Name is required');
+    expect(result.failedRows[1][1]).toBe('Name is required');
   });
 
   it('counts "gift" as a duplicate of a stored "Gifts"', () => {
@@ -270,6 +270,32 @@ describe('CategoryService.import — duplicates', () => {
     const result = service.import([['name'], ['Existing']]);
     expect(result.imported).toBe(0);
     expect(result.duplicates).toBe(1);
+  });
+
+  it('returns a name already stored in duplicateRows as in the file, with the header', () => {
+    const service = newService();
+    unwrap(service.create({ name: 'Gifts' }));
+    const result = service.import([
+      ['name', 'color'],
+      ['Food', '#ff0000'],
+      [' gift ', '#00ff00'],
+    ]);
+    expect(result.duplicateRows).toEqual([
+      ['name', 'color'],
+      [' gift ', '#00ff00'],
+    ]);
+  });
+
+  it('returns the later copies of a name repeated within the file in duplicateRows', () => {
+    const service = newService();
+    const result = service.import([['name'], ['Gifts'], ['Rent'], ['gift'], ['GIFTS']]);
+    expect(result.duplicateRows).toEqual([['name'], ['gift'], ['GIFTS']]);
+  });
+
+  it('returns an empty duplicateRows when nothing is a duplicate', () => {
+    const service = newService();
+    const result = service.import([['name'], ['Gifts'], ['Rent']]);
+    expect(result.duplicateRows).toEqual([]);
   });
 
   it('inserts nothing when every row matches an existing DB name', () => {
@@ -290,7 +316,7 @@ describe('CategoryService.import — error CSV', () => {
       ['name', 'color'],
       ['', 'red'],
     ]);
-    expect(result.errors[0]).toEqual(['name', 'color', 'Error']);
+    expect(result.failedRows[0]).toEqual(['name', 'color', 'Error']);
   });
 
   it('preserves original raw cell values (pre-trim) in error rows', () => {
@@ -299,9 +325,9 @@ describe('CategoryService.import — error CSV', () => {
       ['name', 'mandatory'],
       ['  Cat  ', '  oops  '],
     ]);
-    expect(result.errors[1][0]).toBe('  Cat  ');
-    expect(result.errors[1][1]).toBe('  oops  ');
-    expect(result.errors[1][2]).toContain('Invalid mandatory');
+    expect(result.failedRows[1][0]).toBe('  Cat  ');
+    expect(result.failedRows[1][1]).toBe('  oops  ');
+    expect(result.failedRows[1][2]).toContain('Invalid mandatory');
   });
 });
 
@@ -383,7 +409,7 @@ describe('CategoryService.import — columns option', () => {
       { columns: { Назва: 'name', Колір: 'color' } },
     );
     expect(result).toMatchObject({ imported: 0, failed: 1 });
-    expect(result.errors).toEqual([
+    expect(result.failedRows).toEqual([
       ['Назва', 'Колір', 'Нотатки', 'Error'],
       ['Food', 'red', 'for groceries', expect.stringContaining('Invalid color')],
     ]);

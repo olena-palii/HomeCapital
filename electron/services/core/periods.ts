@@ -1,8 +1,6 @@
-import type { ReadRepository } from '@db';
-import { errorDateOrder, errorRequired } from './errors';
+import { errorDateOrder, errorFormat, errorRequired, errorYearOrder } from './errors';
 import type { Issue } from './errors';
 import { DateField } from './fields';
-import { localDate } from './formats';
 
 /** Inclusive date range, `YYYY-MM-DD`. */
 export type DateRange = { from: string; to: string };
@@ -52,19 +50,6 @@ function previousMonthEnd(date: string): string {
 }
 
 /**
- * Months that hold data: from the 1st of the first record's month to the last day of the last record's month,
- * not later than today. The first and the last month count as whole; the current month ends today.
- * @param first - date of the first record.
- * @param last - date of the last record.
- * @param today - today's date.
- * @returns the range of those months.
- */
-export function dataMonths(first: string, last: string, today: string): DateRange {
-  const end = monthEnd(last);
-  return { from: monthStart(first), to: end < today ? end : today };
-}
-
-/**
  * Dates two ranges share.
  * @param a - one range.
  * @param b - another range.
@@ -100,59 +85,6 @@ export function wholeMonths(period: DateRange): MonthlyDateRange {
   return { ...whole, months: monthsTouched(whole) };
 }
 
-/** Data months and years of one table of dated records (see `dataMonths`). */
-export class DataPeriods<TRow extends { date: string }> {
-  /**
-   * @param rows - the records, read by their `date`.
-   * @param now - today = `localDate(now())`.
-   */
-  constructor(
-    private readonly rows: ReadRepository<TRow>,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
-
-  /**
-   * The part of a requested range inside the data months.
-   * @param range - requested range.
-   * @returns that part, or `null` when there are no records or the range shares no date with them.
-   */
-  within(range: DateRange): DateRange | null {
-    const data = this.dataMonths();
-    return data && overlap(range, data);
-  }
-
-  /**
-   * Years that have records.
-   * @returns the years, oldest first; `[]` when there are no records.
-   */
-  years(): number[] {
-    return this.rows.years('date');
-  }
-
-  /**
-   * Every year that has records, oldest first, with the part of it inside the data months.
-   * @returns years and their ranges.
-   */
-  yearPeriods(): { year: number; period: DateRange }[] {
-    const data = this.dataMonths();
-    return this.years().map((year) => {
-      const range = { from: `${year}-01-01`, to: `${year}-12-31` };
-      return { year, period: (data && overlap(range, data)) ?? range };
-    });
-  }
-
-  /**
-   * The data months of the records.
-   * @returns their range, or `null` when there are no records.
-   */
-  private dataMonths(): DateRange | null {
-    const first = this.rows.min('date');
-    const last = this.rows.max('date');
-    if (first === null || last === null) return null;
-    return dataMonths(first, last, localDate(this.now()));
-  }
-}
-
 /**
  * Checks one date of a requested range: required, a real day.
  * @param fieldName - `from` or `to`.
@@ -175,6 +107,44 @@ export function rangeIssues(range: Partial<DateRange>): Issue[] {
   const issues = [...dateIssues('from', range.from), ...dateIssues('to', range.to)];
   if (issues.length === 0 && range.from! > range.to!) {
     issues.push({ field: 'from', message: errorDateOrder });
+  }
+  return issues;
+}
+
+/** Inclusive range of years. */
+export type YearRange = { from: number; to: number };
+
+/**
+ * Every year of a range, both ends included.
+ * @param range - inclusive range of years.
+ * @returns the years, oldest first: `{ from: 2023, to: 2025 }` gives `[2023, 2024, 2025]`.
+ */
+export function yearsInRange(range: YearRange): number[] {
+  return Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i);
+}
+
+/**
+ * Checks one year of a requested range: required, an integer.
+ * @param fieldName - `from` or `to`.
+ * @param fieldValue - the requested year, possibly missing.
+ * @returns issues on that field.
+ */
+function yearIssues(fieldName: string, fieldValue: unknown): Issue[] {
+  const name = `year ${fieldName}`;
+  if (fieldValue === undefined || fieldValue === null) return [{ field: fieldName, message: errorRequired(name) }];
+  if (!Number.isInteger(fieldValue)) return [{ field: fieldName, message: errorFormat(name, fieldValue, 'YYYY') }];
+  return [];
+}
+
+/**
+ * Checks a requested range of years: both years required integers, `from` not later than `to`.
+ * @param range - requested range, possibly incomplete.
+ * @returns issues on `from` and `to`.
+ */
+export function yearRangeIssues(range: Partial<YearRange>): Issue[] {
+  const issues = [...yearIssues('from', range.from), ...yearIssues('to', range.to)];
+  if (issues.length === 0 && range.from! > range.to!) {
+    issues.push({ field: 'from', message: errorYearOrder });
   }
   return issues;
 }

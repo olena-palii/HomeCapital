@@ -16,13 +16,19 @@ npm run db:generate  # generate a Drizzle SQL migration from schema changes
 npm run rebuild      # rebuild native modules (better-sqlite3) for Electron
 npm test             # unit tests (Vitest, run once)
 npm run test:watch   # unit tests (Vitest, watch mode)
-npm run test:e2e     # end-to-end tests (Playwright)
+npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 ```
+
+## Tests
+
+- **Unit** (`tests/unit/`, Vitest in Node): services on an in-memory database, checked through their method results; IPC handlers on a fake `ipcMain.handle`. `electron` is never imported.
+- **E2E** (`tests/e2e/`, Playwright): the built app with a fresh data folder, the whole chain renderer → preload → main → service. A few smoke tests and main flows, not every UI state.
 
 ## Documentation
 
 - [Expenses](docs/expenses.md) — record expenses and see them in one chosen currency.
 - [Reports](docs/reports.md) — expense summaries, monthly averages, history, and comparisons in one currency.
+- [Years](docs/years.md) — the years every page picks from, and the dates that hold data.
 - [Categories](docs/categories.md) — classify expenses.
 - [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.
 - [Rates](docs/rates.md) — daily exchange rates, stored locally and fetched when missing.
