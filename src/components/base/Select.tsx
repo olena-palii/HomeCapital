@@ -1,0 +1,112 @@
+import { useRef } from 'react';
+import { Select as RadixSelect } from 'radix-ui';
+import { ChevronDown } from 'lucide-react';
+import { DropdownLabel } from './DropdownLabel';
+import { useIsTextCut } from './useIsTextCut';
+import { classes, focusRing } from '../../styles/classes';
+import { popupSpacing } from '../../styles/popups';
+import { Tooltip } from './Tooltip';
+import { FieldFrame } from './FieldFrame';
+import { fieldBorder } from './field-styles';
+import type { FieldProps } from './FieldFrame';
+
+export type Option<V extends string> = {
+  value: V;
+  label: string;
+  disabled?: boolean;
+  /** Shown in a tooltip on hover of the option, for example why it is disabled. */
+  hint?: string;
+};
+
+export type SelectProps<V extends string> = Omit<FieldProps, 'className'> & {
+  /** The chosen value; `undefined` shows the placeholder. */
+  value: V | undefined;
+  onChange: (value: V) => void;
+  options: readonly Option<V>[];
+  placeholder?: string;
+  /** Layout only. */
+  className?: string;
+};
+
+/**
+ * Single-select dropdown of [user-interface.md 2](../../../docs/design/user-interface.md#2-components). The trigger is
+ * as wide as its longest label, up to 240px; a cut label is shown whole in a tooltip.
+ */
+export function Select<V extends string>({
+  label: fieldLabel,
+  required,
+  error,
+  'aria-label': name,
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+  className,
+}: SelectProps<V>) {
+  const label = options.find((option) => option.value === value)?.label ?? placeholder ?? '';
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const truncated = useIsTextCut(labelRef, label);
+  const candidates = [...(placeholder ? [placeholder] : []), ...options.map((option) => option.label)];
+  const labelElement = <DropdownLabel label={label} candidates={candidates} ref={labelRef} />;
+  return (
+    <FieldFrame label={fieldLabel} required={required} error={error}>
+      {(control) => (
+        <RadixSelect.Root value={value ?? ''} onValueChange={(v) => onChange(v as V)} disabled={disabled}>
+          <Tooltip content={label} disabled={!truncated}>
+            <RadixSelect.Trigger
+              {...control}
+              aria-label={name}
+              className={classes(
+                'group font-body inline-flex cursor-pointer items-center justify-between gap-2 rounded-md',
+                // In a form the field fills its place; elsewhere it is as wide as its longest label, up to 240px.
+                fieldLabel ? 'w-full' : 'max-w-60',
+                'bg-surface px-3 py-1.5 text-text',
+                fieldBorder(error),
+                'data-[placeholder]:text-text-faint disabled:pointer-events-none disabled:opacity-50',
+                focusRing,
+                className,
+              )}
+            >
+              {/* Radix shows `placeholder` while there is no value and the children otherwise: the same label in both.
+              No asChild: Radix wraps the label in a fragment, which cannot take the props asChild passes. */}
+              <RadixSelect.Value className="flex min-w-0" placeholder={labelElement}>
+                {labelElement}
+              </RadixSelect.Value>
+              <RadixSelect.Icon className="shrink-0">
+                <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+              </RadixSelect.Icon>
+            </RadixSelect.Trigger>
+          </Tooltip>
+          <RadixSelect.Portal>
+            <RadixSelect.Content
+              position="popper"
+              sideOffset={popupSpacing.listOffset}
+              collisionPadding={popupSpacing.windowPadding}
+              className="z-50 max-h-64 max-w-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border border-border bg-surface shadow-lg"
+            >
+              <RadixSelect.Viewport>
+                {options.map((option) => (
+                  <Tooltip key={option.value} content={option.hint} disabled={!option.hint}>
+                    <RadixSelect.Item
+                      value={option.value}
+                      disabled={option.disabled}
+                      className={classes(
+                        'font-body cursor-pointer px-3 py-2 text-text break-words outline-none select-none',
+                        'data-[highlighted]:bg-surface-muted data-[state=checked]:font-bold',
+                        // A disabled option keeps pointer events, so its hint shows; Radix does not pick it.
+                        'data-[disabled]:cursor-default data-[disabled]:text-text-faint',
+                      )}
+                    >
+                      <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+                    </RadixSelect.Item>
+                  </Tooltip>
+                ))}
+              </RadixSelect.Viewport>
+            </RadixSelect.Content>
+          </RadixSelect.Portal>
+        </RadixSelect.Root>
+      )}
+    </FieldFrame>
+  );
+}

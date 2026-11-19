@@ -2,26 +2,28 @@
 
 Grand Capital is a desktop application for tracking and analyzing personal finances.
 
-Tech Stack: Electron, React, TypeScript, Vite.
+Tech Stack: Electron, React, TypeScript, Vite, Tailwind CSS.
 
 ## Development Commands
 
 ```bash
 npm run dev          # dev server with hot reload
+npm run gallery      # every base component in every state, in the browser
 npm run build        # production build (tsc + vite + electron-builder)
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier on src/ and electron/
 npm run db:generate  # generate a Drizzle SQL migration from schema changes
 npm run rebuild      # rebuild native modules (better-sqlite3) for Electron
-npm test             # unit tests (Vitest, run once)
-npm run test:watch   # unit tests (Vitest, watch mode)
+npm test             # unit and component tests (Vitest, run once)
+npm run test:watch   # unit and component tests (Vitest, watch mode)
 npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 ```
 
 ## Tests
 
 - **Unit** (`tests/unit/`, Vitest in Node): services on an in-memory database, checked through their method results; IPC handlers on a fake `ipcMain.handle`. `electron` is never imported.
+- **Component** (`tests/component/`, Vitest browser mode in Playwright Chromium): renderer components with a fake `window.api`. Needs `npx playwright install chromium` once.
 - **E2E** (`tests/e2e/`, Playwright): the built app with a fresh data folder, the whole chain renderer → preload → main → service. A few smoke tests and main flows, not every UI state.
 
 ## Documentation

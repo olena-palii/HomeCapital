@@ -1,10 +1,11 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "gallery": "vite --config vite.gallery.config.ts",
     "build": "tsc && vite build && electron-builder --publish never",
     "release": "tsc && vite build && electron-builder --publish always",
     "db:generate": "drizzle-kit generate",
@@ -25,11 +26,14 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@tanstack/react-table": "~9.3.1",
     "better-sqlite3": "^13.0.3",
     "dayjs": "^1.11.23",
     "drizzle-orm": "^0.45.3",
+    "lucide-react": "^1.71.0",
     "papaparse": "^5.7.0",
     "pluralize": "^8.0.0",
+    "radix-ui": "^1.8.1",
     "react": "~19.3",
     "react-dom": "~19.3",
     "tokenomics": "^2.3.1",
@@ -39,6 +43,7 @@
     "@electron/rebuild": "^4.2.0",
     "@eslint/js": "~9.39.5",
     "@playwright/test": "^1.63.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/papaparse": "^5.5.2",
     "@types/pluralize": "^0.0.33",
@@ -47,6 +52,7 @@
     "@typescript-eslint/eslint-plugin": "~8.71.0",
     "@typescript-eslint/parser": "~8.71.0",
     "@vitejs/plugin-react": "~6.1.1",
+    "@vitest/browser-playwright": "^5.1.0",
     "drizzle-kit": "^0.31.11",
     "electron": "44.5.1",
     "electron-builder": "26.17.0",
@@ -58,13 +64,15 @@
     "globals": "^17.13.0",
     "madge": "^8.0.0",
     "prettier": "^3.9.9",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.71.0",
     "vite": "8.3.2",
     "vite-plugin-electron": "^1.1.2",
     "vite-plugin-electron-renderer": "^1.0.0",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.0",
+    "vitest-browser-react": "^2.3.0"
   },
   "overrides": {
     "@esbuild-kit/core-utils": {

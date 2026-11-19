@@ -18,3 +18,16 @@ test('the page has no raw ipcRenderer', async ({ window: page }) => {
 test('window.api.onSyncChanged subscribes and returns an unsubscribe function', async ({ window: page }) => {
   expect(await page.evaluate(() => typeof window.api.onSyncChanged(() => {}))).toBe('function');
 });
+
+test('the window opens at 1280 x 800, or at the size of the screen work area when that is smaller', async ({
+  app,
+  window: page,
+}) => {
+  await expect(page.locator('body')).toBeVisible();
+  const { size, workArea } = await app.evaluate(({ BrowserWindow, screen }) => ({
+    size: BrowserWindow.getAllWindows()[0].getSize(),
+    workArea: screen.getPrimaryDisplay().workAreaSize,
+  }));
+
+  expect(size).toEqual([Math.min(1280, workArea.width), Math.min(800, workArea.height)]);
+});

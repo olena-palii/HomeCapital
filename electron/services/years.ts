@@ -22,12 +22,16 @@ export class YearService {
   /**
    * Every year from the earliest to the latest record across the tables, including years without records, each
    * with its calendar year narrowed to the data range: from the 1st of the month of the earliest record to today.
-   * @returns the years, oldest first; `[]` when there are no records.
+   * @returns the years, oldest first; with no records, the current year from January 1 to today.
    */
   list(): YearPeriod[] {
+    const today = localDate(this.now());
     const bounds = this.bounds();
-    if (!bounds) return [];
-    const data = { from: `${bounds.first.slice(0, 7)}-01`, to: localDate(this.now()) };
+    if (!bounds) {
+      const year = Number(today.slice(0, 4));
+      return [{ year, from: `${year}-01-01`, to: today }];
+    }
+    const data = { from: `${bounds.first.slice(0, 7)}-01`, to: today };
     const years = yearsInRange({ from: Number(bounds.first.slice(0, 4)), to: Number(bounds.last.slice(0, 4)) });
     return years.map((year) => {
       const range = { from: `${year}-01-01`, to: `${year}-12-31` };

@@ -1,0 +1,259 @@
+import { useMemo } from 'react';
+import type { MouseEvent } from 'react';
+import { columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table';
+import type { ColumnDef, SortingState, Updater } from '@tanstack/react-table';
+import { ChevronDown, ChevronUp, SquarePen } from 'lucide-react';
+import { Checkbox, EmptyState, RowIconButton, Spinner, useLoadingIndicator } from '../base';
+import { classes, focusRing } from '../../styles/classes';
+import { CellContent } from './table-cells';
+import { kindStyles } from './table-styles';
+import { headerState, isSelected, noSelection, toggleRow } from './selection';
+import type { CellValue, Column, Selection, Sort } from './types';
+
+export type DataTableProps<TRow extends { id: number }> = {
+  /** Accessible name of the table, for example "Expenses". */
+  label: string;
+  columns: Column<TRow>[];
+  /** The rows of the current page, already sorted and cut by the backend. */
+  rows: TRow[];
+  sort?: Sort;
+  /** The next sort of the cycle ascending, descending, unsorted; `undefined` is unsorted. */
+  onSortChange: (sort: Sort | undefined) => void;
+  /** Number of matching records on every page. */
+  total: number;
+  selection: Selection;
+  onSelectionChange: (selection: Selection) => void;
+  /** Ids of the columns not shown. */
+  hidden?: string[];
+  onEdit: (row: TRow) => void;
+  /** True while new rows load; the page keeps passing the previous rows until they arrive. */
+  loading?: boolean;
+};
+
+const features = tableFeatures({ columnVisibilityFeature, rowSortingFeature });
+type Features = typeof features;
+const noColumns: string[] = [];
+
+/** The area of the rows is at least this many rows high, so the table does not jump for few rows or none. */
+const minRows = 5;
+
+/** Padding of every cell; cells never wrap. */
+const cellPadding = 'px-4 py-3 whitespace-nowrap';
+/** A column of values keeps to the width of its content; the filler column takes the rest. */
+const fitContent = 'w-px';
+/** The 28px Edit button fits in the height of a row of text. */
+const editPadding = 'w-px px-2 py-0';
+/** Columns around the shown ones: checkbox, filler, and edit. */
+const ownColumns = 3;
+
+/** Double-clicking the checkbox or the Edit button does not open the row as a double-click on the row does. */
+function stopDoubleClick(event: MouseEvent) {
+  event.stopPropagation();
+}
+
+/** `aria-sort` of a header by the direction TanStack reports; none when unsorted. */
+const ariaSort: Record<string, 'ascending' | 'descending' | undefined> = { asc: 'ascending', desc: 'descending' };
+
+/** The header text of a sortable column as a button, with the arrow of its direction. */
+function SortButton<TRow>({
+  column,
+  sorted,
+  onClick,
+}: {
+  column: Column<TRow>;
+  sorted: false | 'asc' | 'desc';
+  onClick?: (event: unknown) => void;
+}) {
+  const Arrow = sorted === 'asc' ? ChevronUp : ChevronDown;
+  const arrow = sorted && <Arrow className="size-4 shrink-0" aria-hidden />;
+  // Over right-aligned values the arrow comes first, so the text stays above them.
+  const first = column.kind === 'amount';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={classes(
+        'inline-flex cursor-pointer items-center gap-1 rounded-sm uppercase hover:text-text',
+        focusRing,
+      )}
+    >
+      {first && arrow}
+      {column.header}
+      {!first && arrow}
+    </button>
+  );
+}
+
+/** The new value of a TanStack state slice from its updater. */
+function apply<T>(updater: Updater<T>, old: T): T {
+  return typeof updater === 'function' ? (updater as (old: T) => T)(old) : updater;
+}
+
+/** The value a column shows for a row. */
+function valueOf<TRow>(column: Column<TRow>, row: TRow): CellValue {
+  return column.value ? column.value(row) : (row as Record<string, CellValue>)[column.id];
+}
+
+/**
+ * Data table of [user-interface.md 4.1](../../../docs/design/user-interface.md#table-layout): one page of rows
+ * sorted and cut by the backend, with sort headers, row selection, and an edit column.
+ */
+export function DataTable<TRow extends { id: number }>({
+  label,
+  columns,
+  rows,
+  sort,
+  onSortChange,
+  total,
+  selection,
+  onSelectionChange,
+  hidden = noColumns,
+  onEdit,
+  loading = false,
+}: DataTableProps<TRow>) {
+  const showSpinner = useLoadingIndicator(loading);
+  const columnDefs = useMemo<ColumnDef<Features, TRow>[]>(
+    () =>
+      columns.map((column) => ({
+        id: column.id,
+        accessorFn: (row: TRow) => valueOf(column, row),
+        enableSorting: column.sortable ?? false,
+      })),
+    [columns],
+  );
+  const columnVisibility = useMemo(() => Object.fromEntries(hidden.map((id) => [id, false])), [hidden]);
+  const sorting = useMemo<SortingState>(() => (sort ? [{ id: sort.column, desc: sort.order === 'desc' }] : []), [sort]);
+  const table = useTable({
+    features,
+    columns: columnDefs,
+    data: rows,
+    getRowId: (row) => String(row.id),
+    state: { columnVisibility, sorting },
+    // The backend sorts; the table only steps through ascending, descending, unsorted.
+    manualSorting: true,
+    sortDescFirst: false,
+    enableMultiSort: false,
+    onSortingChange: (updater) => {
+      const [next] = apply(updater, sorting);
+      onSortChange(next ? { column: next.id, order: next.desc ? 'desc' : 'asc' } : undefined);
+    },
+  });
+  const byId = new Map(columns.map((column) => [column.id, column]));
+  /** A double-click opens the row; the word it selected is unselected, so text stays selectable for copying. */
+  const openRow = (row: TRow) => {
+    window.getSelection()?.removeAllRanges();
+    onEdit(row);
+  };
+
+  return (
+    <div className="relative">
+      {/* The frame scrolls a table wider than its place; the page does not. */}
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table aria-label={label} className="w-full">
+          <thead>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                <td className={classes(cellPadding, fitContent, 'bg-surface-muted')}>
+                  {/* A block, so the checkbox sits the same in its row whatever it shows. */}
+                  <div className="flex">
+                    <Checkbox
+                      aria-label="Select all rows"
+                      checked={headerState(selection)}
+                      // Checked only when every record is selected, so a click selects all or, then, none.
+                      onChange={(checked) => onSelectionChange(checked ? { all: true, except: [] } : noSelection)}
+                      disabled={rows.length === 0}
+                    />
+                  </div>
+                </td>
+                {group.headers.map((header) => {
+                  const column = byId.get(header.column.id)!;
+                  const { cell, minWidth } = kindStyles[column.kind];
+                  return (
+                    <th
+                      key={header.id}
+                      scope="col"
+                      aria-sort={ariaSort[String(header.column.getIsSorted())]}
+                      className={classes(
+                        cellPadding,
+                        fitContent,
+                        'bg-surface-muted font-overline text-text-secondary',
+                        kindStyles[column.kind].header,
+                      )}
+                    >
+                      {header.column.getCanSort() ? (
+                        <SortButton
+                          column={column}
+                          sorted={header.column.getIsSorted()}
+                          onClick={header.column.getToggleSortingHandler()}
+                        />
+                      ) : (
+                        column.header
+                      )}
+                      {/* No height: it holds the least width of the column, with rows or without. */}
+                      {minWidth && <div aria-hidden className={classes('h-0', cell, minWidth)} />}
+                    </th>
+                  );
+                })}
+                <td aria-hidden className="bg-surface-muted" />
+                <td className={classes(editPadding, 'bg-surface-muted')} />
+              </tr>
+            ))}
+          </thead>
+          <tbody className={classes(showSpinner && rows.length > 0 && 'pointer-events-none opacity-50')}>
+            {table.getRowModel().rows.map((row) => (
+              <tr
+                key={row.id}
+                onDoubleClick={() => openRow(row.original)}
+                // `group` brightens the Edit icon while the row is hovered.
+                className="group cursor-text border-t border-border hover:bg-surface-muted"
+              >
+                <td className={classes(cellPadding, fitContent)} onDoubleClick={stopDoubleClick}>
+                  <div className="flex">
+                    <Checkbox
+                      aria-label="Select row"
+                      checked={isSelected(selection, row.original.id)}
+                      onChange={(checked) => onSelectionChange(toggleRow(selection, row.original.id, checked, total))}
+                    />
+                  </div>
+                </td>
+                {row.getVisibleCells().map((cell) => {
+                  const column = byId.get(cell.column.id)!;
+                  return (
+                    <td key={cell.id} className={classes(cellPadding, fitContent, kindStyles[column.kind].cell)}>
+                      {/* Every cell is one 24px line (a badge with its padding), so every row is 48px high. */}
+                      <div className={classes('flex h-6 items-center', kindStyles[column.kind].content)}>
+                        <CellContent kind={column.kind} value={cell.getValue() as CellValue} />
+                      </div>
+                    </td>
+                  );
+                })}
+                <td aria-hidden />
+                <td className={editPadding} onDoubleClick={stopDoubleClick}>
+                  <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
+                </td>
+              </tr>
+            ))}
+            {/* Blank rows as high as rows, up to 5 rows; the line over the first one closes the last row. */}
+            {Array.from({ length: Math.max(0, minRows - rows.length) }, (_, index) => (
+              <tr
+                key={`blank-${index}`}
+                aria-hidden
+                className={classes('border-t', index === 0 ? 'border-border' : 'border-transparent')}
+              >
+                <td colSpan={table.getVisibleLeafColumns().length + ownColumns} className={cellPadding}>
+                  <div className="h-6" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {/* Over the area of the rows, under the 40px header row: the spinner, or "No data found" with no rows. */}
+      {(showSpinner || rows.length === 0) && (
+        <div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 flex items-center justify-center">
+          {showSpinner ? <Spinner /> : <EmptyState text="No data found" />}
+        </div>
+      )}
+    </div>
+  );
+}

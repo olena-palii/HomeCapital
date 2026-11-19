@@ -1,0 +1,276 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import { Gallery } from '../../src/gallery/Gallery';
+
+describe('component gallery', () => {
+  it('the Base tab shows every section of base components without errors in the console', async () => {
+    const screen = await render(<Gallery />);
+
+    await expect
+      .element(screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Base' }))
+      .toHaveAttribute('aria-selected', 'true');
+    for (const section of [
+      'Buttons',
+      'Dropdowns',
+      'Checkboxes and toggles',
+      'Tabs and icon buttons',
+      'Message boxes',
+      'Dialogs',
+    ]) {
+      await expect.element(screen.getByRole('heading', { name: section })).toBeVisible();
+    }
+  });
+
+  it('the Data tab shows the Sync badge section with all 5 texts; the Reports tab has no components yet', async () => {
+    const screen = await render(<Gallery />);
+    const groups = screen.getByRole('tablist', { name: 'Component groups' });
+
+    await groups.getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Sync badge' });
+    await expect.element(section).toBeVisible();
+    for (const label of ['Checking...', 'Synced rates', 'Outdated rates', 'Missing rates', 'Syncing...'])
+      await expect.element(section.getByText(label, { exact: true })).toBeVisible();
+    await groups.getByRole('tab', { name: 'Reports' }).click();
+    await expect.element(screen.getByRole('tabpanel')).toHaveTextContent('No components yet');
+  });
+
+  it('each button of the Dialogs section opens its dialog without errors in the console', async () => {
+    const screen = await render(<Gallery />);
+
+    for (const [button, title] of [
+      ['Form dialog', 'Add Expense'],
+      ['Dialog without fields', 'Confirm Deletion'],
+      ['Long dialog', 'Import from CSV'],
+    ]) {
+      await screen.getByRole('button', { name: button }).click();
+      await expect.element(screen.getByRole('dialog', { name: title })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+    }
+  });
+
+  it('the gallery keeps room for its scroll bar, so the tabs do not move between a long and a short tab', async () => {
+    const screen = await render(<Gallery />);
+
+    expect(getComputedStyle(screen.getByRole('main').element()).scrollbarGutter).toBe('stable');
+  });
+
+  it('the Base sections come in the order Buttons, Dialogs, Dropdowns, Form fields, ..., Message boxes', async () => {
+    const screen = await render(<Gallery />);
+
+    await expect.element(screen.getByRole('heading', { name: 'Buttons' })).toBeVisible();
+    expect(
+      screen
+        .getByRole('tabpanel')
+        .getByRole('heading', { level: 2 })
+        .elements()
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'Buttons',
+      'Dialogs',
+      'Dropdowns',
+      'Form fields',
+      'Checkboxes and toggles',
+      'Tooltip, spinner, empty state',
+      'Tabs and icon buttons',
+      'Status badges',
+      'Message boxes',
+    ]);
+  });
+
+  it('the Status badges section shows each kind still and turning, as a badge and as a button', async () => {
+    const screen = await render(<Gallery />);
+    const section = screen.getByRole('region', { name: 'Status badges' });
+    await expect.element(section).toBeVisible();
+    const kinds = ['Success', 'Warning', 'Error', 'Neutral'];
+    const badges = (label: string) =>
+      [...section.element().querySelectorAll('span, button')].filter((el) => el.textContent === label);
+    const animations = (label: string) =>
+      badges(label).map(
+        (el) => `${el.tagName.toLowerCase()} ${getComputedStyle(el.querySelector('svg')!).animationName}`,
+      );
+
+    expect(kinds.map(animations)).toEqual(kinds.map(() => ['span none', 'span spin', 'button none']));
+  });
+
+  it('a dropdown has a disabled option whose hint shows on hover', async () => {
+    const screen = await render(<Gallery />);
+
+    await screen.getByRole('combobox', { name: 'Currency with a disabled option' }).click();
+    await screen.getByRole('option', { name: 'CZK' }).hover();
+    await expect
+      .element(screen.getByRole('tooltip'))
+      .toHaveTextContent('Exchange rates for CZK are not downloaded yet.');
+  });
+
+  it('the Form fields section shows every field empty, filled, with an error, and disabled, and fields in a row', async () => {
+    const screen = await render(<Gallery />);
+    const section = screen.getByRole('region', { name: 'Form fields' });
+    await expect.element(section).toBeVisible();
+
+    for (const field of ['Text field', 'Text area', 'Date', 'Amount', 'Dropdown']) {
+      for (const state of ['empty', 'filled', 'with an error *', 'disabled'])
+        await expect.element(section.getByLabelText(`${field} ${state}`, { exact: true })).toBeInTheDocument();
+    }
+    await expect.element(section.getByLabelText('Color', { exact: true })).toBeInTheDocument();
+    await expect.element(section.getByLabelText('Color disabled')).toBeDisabled();
+    await expect.element(section.getByRole('textbox', { name: 'Amount in a row *' })).toBeVisible();
+    await expect.element(section.getByRole('combobox', { name: 'Currency in a row *' })).toBeVisible();
+  });
+
+  it('the Form dialog is Add Expense: Date, Amount and Currency in a row, Category, Mandatory and Regular in a row, Description', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('button', { name: 'Form dialog' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    const top = (element: Element) => Math.round(element.getBoundingClientRect().top);
+    const field = (role: 'textbox' | 'combobox' | 'checkbox', name: string) =>
+      dialog.getByRole(role, { name }).element();
+
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveFocus();
+    const rows = [
+      [field('textbox', 'Date *')],
+      [field('textbox', 'Amount *'), field('combobox', 'Currency *')],
+      [field('combobox', 'Category *')],
+      [field('checkbox', 'Mandatory'), field('checkbox', 'Regular')],
+      [field('textbox', 'Description')],
+    ];
+    const tops = rows.map((row) => row.map(top));
+    for (const row of tops) expect(new Set(row).size).toBe(1);
+    expect(tops.map((row) => row[0])).toEqual([...tops.map((row) => row[0])].sort((a, b) => a - b));
+  });
+
+  it('the Data tab has the sections Sync badge and Data table, in this order', async () => {
+    const screen = await render(<Gallery />);
+
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Data table' })).toBeVisible();
+    expect(
+      screen
+        .getByRole('tabpanel')
+        .getByRole('heading', { level: 2 })
+        .elements()
+        .map((heading) => heading.textContent),
+    ).toEqual(['Sync badge', 'Data table']);
+  });
+
+  it('the working table of the Data table section sorts, selects on every page, pages, and opens a row', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Data table' });
+    const expenses = section.getByRole('table', { name: 'Expenses' });
+    const amounts = () =>
+      expenses
+        .getByRole('cell')
+        .elements()
+        .filter((cell) => getComputedStyle(cell).textAlign === 'right' && cell.textContent !== '')
+        .map((cell) => Number(cell.textContent.replace(/,/g, '')));
+
+    await expect.element(section.getByText('Showing 1-10 of 23')).toBeVisible();
+    await expenses.getByRole('button', { name: 'Amount' }).click();
+    const sorted = amounts();
+    expect(sorted).toEqual([...sorted].sort((a, b) => a - b));
+
+    await expenses.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await expect.element(section.getByText('1 selected')).toBeVisible();
+    await section.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(section.getByText('Showing 11-20 of 23')).toBeVisible();
+    await expect.element(section.getByText('1 selected')).toBeVisible();
+
+    // The header checkbox selects the rows of every page.
+    await expenses.getByRole('checkbox', { name: 'Select all rows' }).click();
+    await expect.element(section.getByText('23 selected')).toBeVisible();
+    await section.getByRole('button', { name: 'Last page' }).click();
+    for (const box of expenses.getByRole('checkbox', { name: 'Select row' }).elements())
+      expect(box.getAttribute('aria-checked')).toBe('true');
+
+    await expenses.getByRole('button', { name: 'Edit' }).first().click();
+    await expect.element(section.getByText(/^Edit: \d{4}-\d{2}-\d{2} [\d,]+\.\d{2}$/)).toBeVisible();
+  });
+
+  it('the working table has a toolbar: the search, a filter, and Columns change the rows and the columns shown', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Data table' });
+    const expenses = section.getByRole('table', { name: 'Expenses' });
+
+    await userEvent.type(section.getByRole('textbox', { name: 'Search' }).first(), 'bus');
+    await expect.element(section.getByText('Showing 1-6 of 6')).toBeVisible();
+    await section.getByRole('button', { name: 'Clear search' }).click();
+
+    await section.getByRole('button', { name: 'Filters' }).click();
+    await section.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
+    await expect.element(section.getByText('Showing 1-10 of 12')).toBeVisible();
+    await section.getByRole('button', { name: 'Reset' }).click();
+    await expect.element(section.getByText('Showing 1-10 of 23')).toBeVisible();
+
+    await section.getByRole('button', { name: 'All columns' }).first().click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Description' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(expenses.getByRole('columnheader', { name: 'Description' })).not.toBeInTheDocument();
+  });
+
+  it('in the working table a change of the search or a filter returns to page 1', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Data table' });
+
+    await section.getByRole('button', { name: 'Next page' }).click();
+    await userEvent.type(section.getByRole('textbox', { name: 'Search' }).first(), '2026');
+    await expect.element(section.getByText('Showing 1-10 of 23')).toBeVisible();
+
+    await section.getByRole('button', { name: 'Next page' }).click();
+    await section.getByRole('button', { name: 'Filters' }).click();
+    await section.getByRole('group', { name: 'Currency' }).getByRole('button', { name: 'EUR' }).click();
+    await expect.element(section.getByText('Showing 1-8 of 8')).toBeVisible();
+  });
+
+  it('selecting rows in the working table shows the selection bar, and Update and Delete get the count', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Data table' });
+    const boxes = section.getByRole('table', { name: 'Expenses' }).getByRole('checkbox', { name: 'Select row' });
+
+    await boxes.nth(0).click();
+    await boxes.nth(1).click();
+    await expect.element(section.getByText('2 selected')).toBeVisible();
+    await section.getByRole('button', { name: 'Update' }).click();
+    await expect.element(section.getByText('Update: 2')).toBeVisible();
+    await section.getByRole('button', { name: 'Delete' }).click();
+    await expect.element(section.getByText('Delete: 2')).toBeVisible();
+    await section.getByRole('button', { name: 'Clear selection' }).click();
+    await expect.element(section.getByRole('textbox', { name: 'Search' }).first()).toBeVisible();
+  });
+
+  it('the read-only toolbar has Columns and Search, no Filters button, and Sync rates on the right', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const example = screen
+      .getByRole('region', { name: 'Data table' })
+      .getByRole('group', { name: 'Toolbar without filters and selection' });
+
+    await expect.element(example.getByRole('button', { name: 'All columns' })).toBeVisible();
+    await expect.element(example.getByRole('textbox', { name: 'Search' })).toBeVisible();
+    await expect.element(example.getByRole('button', { name: 'Sync rates' })).toBeVisible();
+    expect(example.getByRole('button', { name: 'Filters' }).query()).toBeNull();
+  });
+
+  it('the Data table section shows tables with 0, 1, and 5 rows, two loading tables, a scrolling table, and a color table', async () => {
+    const screen = await render(<Gallery />);
+    await screen.getByRole('tablist', { name: 'Component groups' }).getByRole('tab', { name: 'Data' }).click();
+    const section = screen.getByRole('region', { name: 'Data table' });
+    const bodyRows = (name: string) =>
+      section.getByRole('table', { name }).element().querySelectorAll('tbody tr:not([aria-hidden])').length;
+
+    // Only the table with no rows that is not loading says so.
+    await expect.element(section.getByText('No data found')).toBeVisible();
+    expect([bodyRows('One row'), bodyRows('Five rows')]).toEqual([1, 5]);
+    // Both loading tables show their spinner, after the 300 ms delay.
+    await expect.poll(() => section.getByRole('status', { name: 'Loading' }).elements().length).toBe(2);
+    const frame = section.getByRole('table', { name: 'Narrow' }).element().parentElement!;
+    expect([frame.getBoundingClientRect().width, frame.scrollWidth > frame.clientWidth]).toEqual([480, true]);
+    await expect
+      .element(section.getByRole('table', { name: 'Colors' }).getByRole('img', { name: '#2563eb' }))
+      .toBeVisible();
+  });
+});

@@ -1,0 +1,48 @@
+# Renderer
+
+The interface of the app: React, styled with Tailwind CSS. What it shows is described in [docs/design/user-interface.md](../docs/design/user-interface.md).
+
+## Structure
+
+```
+src/
+  main.tsx               # entry: mounts App, imports styles/index.css
+  benign-errors.ts       # browser errors that mean nothing is wrong (ResizeObserver loop): kept out of the console and the log
+  App.tsx                # root component: the open page, the menu tab, whether the sidebar is shown
+  assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
+  components/            # know nothing about the app; every one is in the gallery
+    base/                # general controls of user-interface.md 2: buttons, text link, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, sync badge
+    reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
+  layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
+  pages/                 # what the working area shows, one component per menu item
+  format/
+    configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
+    formatters.ts        # formatAmount, formatPercent, formatDate, countOf
+  styles/
+    index.css            # Tailwind, bundled fonts, color roles, text styles, base styles
+    classes.ts           # classes, focusRing
+    popups.ts            # popupSpacing: placement of dropdown lists and tooltips
+    chart-colors.ts      # fallback palette and fixed series colors for charts
+  gallery/               # every component in every state, in the tabs Base, Data, and Reports (`npm run gallery`, not part of the app)
+```
+
+A folder of the tree that does not exist yet is created with its first file.
+
+## Rules
+
+- The main process is reached only through `window.api` (see [electron/README.md](../electron/README.md)); only types are imported from `@ipc` and `@services`.
+- `components/` knows nothing about the app: no `window.api`, no app state, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`.
+- `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`.
+- Colors only through role classes from `styles/index.css` (`bg-surface`, `text-text-muted`, `border-border-strong`). No Tailwind palette classes (`bg-gray-50`) and no hex values in components; chart colors only from `styles/chart-colors.ts`, category colors as the backend returns them.
+- Text styles only through the `font-*` utilities (`font-title`, `font-body`, `font-numeric`, ...). A text style has no color; set it next to the style. No theme font family is named after a text style.
+- Values shown to the user only through `format/formatters.ts`; components never format numbers or dates themselves.
+- Icons from `lucide-react`, sized with `size-*` classes.
+- A `className` prop of a component in `components/` is for layout only (margins, width), never colors or text styles.
+- Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
+- A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
+
+## Tests
+
+- Pure functions: `tests/unit/renderer/` (Vitest in Node).
+- Components: `tests/component/` (Vitest browser mode, Playwright Chromium), one folder per folder of `src/` (`base/`, `layout/`, ...). `installFakeApi` from `tests/component/fake-api.ts` sets `window.api`; a method the test did not stub throws. `tests/component/setup.ts` loads `styles/index.css`, so components render with the app's styles, and fails any test that writes to `console.error` or `console.warn` (React and Radix warnings included): each points to a defect to fix.

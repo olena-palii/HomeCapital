@@ -1,0 +1,60 @@
+import { ToggleGroup as RadixToggleGroup } from 'radix-ui';
+import type { Option } from './Select';
+import { classes, focusRingInside } from '../../styles/classes';
+
+type Common<V extends string> = {
+  options: readonly Option<V>[];
+  /** Layout only. */
+  className?: string;
+};
+
+export type ToggleGroupProps<V extends string> = Common<V> &
+  (
+    | { type: 'single'; value: V; onChange: (value: V) => void }
+    | { type: 'multiple'; value: readonly V[]; onChange: (values: V[]) => void }
+  );
+
+const groupClass = 'inline-flex divide-x divide-border-strong overflow-hidden rounded-sm border border-border-strong';
+
+const itemClass = classes(
+  'font-label cursor-pointer px-3 py-1 bg-surface text-text',
+  'data-[state=on]:bg-primary data-[state=on]:text-on-primary',
+  'disabled:pointer-events-none disabled:opacity-50',
+  focusRingInside,
+);
+
+/** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
+  const items = props.options.map((option) => (
+    <RadixToggleGroup.Item key={option.value} value={option.value} disabled={option.disabled} className={itemClass}>
+      {option.label}
+    </RadixToggleGroup.Item>
+  ));
+
+  if (props.type === 'single') {
+    const { onChange } = props;
+    return (
+      <RadixToggleGroup.Root
+        type="single"
+        value={props.value}
+        // Radix sends '' when the selected button is clicked again; a single group always keeps its value.
+        onValueChange={(v) => v && onChange(v as V)}
+        className={classes(groupClass, props.className)}
+      >
+        {items}
+      </RadixToggleGroup.Root>
+    );
+  }
+
+  const { onChange } = props;
+  return (
+    <RadixToggleGroup.Root
+      type="multiple"
+      value={[...props.value]}
+      onValueChange={(vs) => onChange(vs as V[])}
+      className={classes(groupClass, props.className)}
+    >
+      {items}
+    </RadixToggleGroup.Root>
+  );
+}

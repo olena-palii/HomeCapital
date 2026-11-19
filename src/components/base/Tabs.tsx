@@ -1,0 +1,62 @@
+import type { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { Tabs as RadixTabs } from 'radix-ui';
+import { classes, focusRingInside } from '../../styles/classes';
+
+export type Tab<V extends string> = {
+  value: V;
+  label: string;
+  icon?: LucideIcon;
+};
+
+export type TabsProps<V extends string> = {
+  /** Accessible name of the tab list. */
+  label: string;
+  value: V;
+  onChange: (value: V) => void;
+  tabs: readonly Tab<V>[];
+  /** Content of the active tab; when the tabs are given a height, it fills the rest of it. */
+  children: ReactNode;
+  /** Layout only. */
+  className?: string;
+};
+
+const tabClass = classes(
+  'font-label -mb-px flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent py-3',
+  'text-text-muted data-[state=active]:border-primary data-[state=active]:text-heading',
+  focusRingInside,
+);
+
+/** Row of tabs above the content of the active one ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+export function Tabs<V extends string>({ label, value, onChange, tabs, children, className }: TabsProps<V>) {
+  return (
+    <RadixTabs.Root
+      value={value}
+      onValueChange={(v) => onChange(v as V)}
+      className={classes('flex flex-col', className)}
+    >
+      <RadixTabs.List aria-label={label} className="flex border-b border-border">
+        {tabs.map(({ value: tab, label: name, icon: Icon }) => (
+          <RadixTabs.Trigger
+            key={tab}
+            value={tab}
+            // Radix focuses the tab from script on mouse down, which the browser may show with the keyboard focus
+            // ring; focusing it first without the ring keeps the ring for the keyboard only.
+            onMouseDown={(event) => event.currentTarget.focus({ focusVisible: false })}
+            className={tabClass}
+          >
+            {Icon && <Icon className="size-4" aria-hidden />}
+            {name}
+          </RadixTabs.Trigger>
+        ))}
+      </RadixTabs.List>
+      {/*
+        Takes the rest of the height the tabs are given, so the content can scroll inside it. Tab goes from the active
+        tab straight to the controls of the content, not to the panel itself.
+      */}
+      <RadixTabs.Content value={value} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {children}
+      </RadixTabs.Content>
+    </RadixTabs.Root>
+  );
+}

@@ -1,0 +1,152 @@
+import {
+  ArrowLeftRight,
+  ChartLine,
+  CircleDollarSign,
+  Coins,
+  FileText,
+  HandCoins,
+  Landmark,
+  PiggyBank,
+  Receipt,
+  Scale,
+  Tag,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type { PageType } from './years';
+
+// The menu of user-interface.md 3.3.
+
+export type MenuTab = 'data' | 'reports';
+
+export type PageId =
+  | 'data/expenses'
+  | 'data/categories'
+  | 'data/incomes'
+  | 'data/balances'
+  | 'data/investments'
+  | 'data/dividends'
+  | 'data/currencies'
+  | 'data/rates'
+  | 'data/stock-prices'
+  | 'data/taxes'
+  | 'data/commissions'
+  | 'reports/expenses'
+  | 'reports/earnings'
+  | 'reports/investments'
+  | 'reports/capital'
+  | 'comparison/expenses'
+  | 'comparison/earnings'
+  | 'comparison/investments'
+  | 'comparison/capital';
+
+export type MenuItem = {
+  id: PageId;
+  /** Name in the menu. */
+  label: string;
+  /** Title of the page (user-interface.md 3.1, Page titles). */
+  title: string;
+  icon: LucideIcon;
+};
+
+export type MenuSection = {
+  /** Written in normal case; the Overline style shows it in capitals. */
+  title: string;
+  items: MenuItem[];
+};
+
+const dataItem = (id: PageId, label: string, icon: LucideIcon): MenuItem => ({ id, label, title: label, icon });
+
+/** The four report subjects, shown both as reports and as comparisons. */
+const subjects = [
+  { key: 'expenses', label: 'Expenses', icon: Receipt },
+  { key: 'earnings', label: 'Earnings', icon: HandCoins },
+  { key: 'investments', label: 'Investments', icon: TrendingUp },
+  { key: 'capital', label: 'Capital', icon: Landmark },
+] as const;
+
+export const menu: Record<MenuTab, MenuSection[]> = {
+  data: [
+    {
+      title: 'Expenses',
+      items: [dataItem('data/expenses', 'Expenses', Receipt), dataItem('data/categories', 'Categories', Tag)],
+    },
+    {
+      title: 'Earnings',
+      items: [dataItem('data/incomes', 'Incomes', Wallet), dataItem('data/balances', 'Balances', PiggyBank)],
+    },
+    {
+      title: 'Investments',
+      items: [
+        dataItem('data/investments', 'Investments', TrendingUp),
+        dataItem('data/dividends', 'Dividends', CircleDollarSign),
+      ],
+    },
+    {
+      title: 'Rates',
+      items: [
+        dataItem('data/currencies', 'Currencies', Coins),
+        dataItem('data/rates', 'Rates', ArrowLeftRight),
+        dataItem('data/stock-prices', 'Stock Prices', ChartLine),
+      ],
+    },
+    {
+      title: 'Fees',
+      items: [dataItem('data/taxes', 'Taxes', FileText), dataItem('data/commissions', 'Commissions', Scale)],
+    },
+  ],
+  reports: [
+    {
+      title: 'Reports',
+      items: subjects.map(({ key, label, icon }) => ({
+        id: `reports/${key}` as const,
+        label,
+        title: `${label} Report`,
+        icon,
+      })),
+    },
+    {
+      title: 'Comparison',
+      items: subjects.map(({ key, label, icon }) => ({
+        id: `comparison/${key}` as const,
+        label,
+        title: `${label} Comparison`,
+        icon,
+      })),
+    },
+  ],
+};
+
+/** The page the app opens on. */
+export const startPage: PageId = 'data/expenses';
+
+/**
+ * The menu item of a page.
+ * @param id - the page.
+ */
+export function findMenuItem(id: PageId): MenuItem {
+  const item = Object.values(menu)
+    .flatMap((sections) => sections.flatMap((section) => section.items))
+    .find((candidate) => candidate.id === id);
+  if (!item) throw new Error(`No menu item for page ${id}`);
+  return item;
+}
+
+/**
+ * The type of a page, which decides its year filter (user-interface.md 3.4).
+ * @param id - the page.
+ */
+export function pageTypeOf(id: PageId): PageType {
+  if (id.startsWith('reports/')) return 'report';
+  if (id.startsWith('comparison/')) return 'comparison';
+  return 'data';
+}
+
+/**
+ * The sidebar tab whose menu holds a page.
+ * @param id - the page.
+ */
+export function tabOf(id: PageId): MenuTab {
+  return pageTypeOf(id) === 'data' ? 'data' : 'reports';
+}

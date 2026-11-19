@@ -1,0 +1,57 @@
+import { methods } from '@ipc/contract';
+import type { Api } from '@ipc/contract';
+
+type Services = Omit<Api, 'onDataChanged' | 'onSyncChanged'>;
+
+/** Methods a test gives the fake: any subset of any service. */
+export type ApiStubs = { [N in keyof Services]?: Partial<Services[N]> };
+
+/** Sends the main-to-renderer events to the listeners the component registered. */
+export type FakeApi = { emitDataChanged(): void; emitSyncChanged(): void };
+
+/** Listeners of one event; `subscribe` returns the unsubscribe function, as the preload does. */
+function eventChannel() {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (cb: () => void): (() => void) => {
+      const listener = () => cb();
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    emit: (): void => {
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+/**
+ * Sets `window.api` to a fake for component tests. Every method of the contract exists; a method the test did not
+ * stub throws, so an unexpected call to the main process fails the test.
+ * @param stubs - the service methods the test expects the component to call.
+ * @returns functions that send the data-changed and sync-changed events.
+ */
+export function installFakeApi(stubs: ApiStubs): FakeApi {
+  const services = Object.fromEntries(
+    Object.entries(methods).map(([service, names]) => {
+      const given: Record<string, unknown> = stubs[service as keyof Services] ?? {};
+      return [
+        service,
+        Object.fromEntries(
+          names.map((method: string) => [
+            method,
+            given[method] ??
+              (() => {
+                throw new Error(`window.api.${service}.${method} is not stubbed`);
+              }),
+          ]),
+        ),
+      ];
+    }),
+  ) as Services;
+
+  const dataChanged = eventChannel();
+  const syncChanged = eventChannel();
+  window.api = { ...services, onDataChanged: dataChanged.subscribe, onSyncChanged: syncChanged.subscribe };
+
+  return { emitDataChanged: dataChanged.emit, emitSyncChanged: syncChanged.emit };
+}

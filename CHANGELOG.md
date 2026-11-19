@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-11-19 - Application Shell
+
+### Added
+
+- Tailwind CSS styles with color roles, text styles, and bundled Inter and JetBrains Mono.
+- Base controls of the interface on Radix UI, with Lucide icons.
+- Shared dialog frame with Enter, Esc, and Tab behavior.
+- Form fields for text, dates, amounts, and colors with labels and errors.
+- Application window with a header, a collapsible sidebar, and the Data and Reports menu.
+- Year and currency selection shared by every page, with a rates sync indicator.
+- Data table on TanStack Table with sorting, selection across pages, and pagination.
+- Data page toolbar with search, column choice, a filter panel, and a selection bar.
+- Component gallery showing every control in every state.
+- Component tests in Vitest browser mode.
+
 ## [0.9.0] - 2026-11-17 - Backend for the Interface
 
 ### Added

@@ -36,3 +36,6 @@ playwright-results
 
 # Vitest
 .vitest
+
+# Claude Code browser preview
+.claude/launch.json

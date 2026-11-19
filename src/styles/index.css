@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+/* Bundled variable fonts, so text looks the same offline. */
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter/Inter-VariableFont_opsz,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Color roles of the light theme (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette. */
+@theme {
+  --color-surface: #ffffff;
+  --color-surface-muted: #f9fafb;
+  --color-surface-subtle: #f3f4f6;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
+  --color-border-hover: #b4bbc5;
+  --color-text-faint: #9ca3af;
+  --color-text-muted: #6b7280;
+  --color-text-secondary: #4b5563;
+  --color-text: #374151;
+  --color-primary-hover: #374151;
+  --color-primary: #1f2937;
+  --color-heading: #111827;
+  --color-on-primary: #ffffff;
+  --color-overlay: rgb(0 0 0 / 50%);
+  --color-focus: #3b82f6;
+
+  --color-accent: #2563eb;
+  --color-accent-strong: #1d4ed8;
+
+  --color-danger-soft: #fee2e2;
+  --color-danger-light: #ef4444;
+  --color-danger: #dc2626;
+  --color-danger-strong: #b91c1c;
+
+  --color-success-light: #22c55e;
+  --color-success: #16a34a;
+  --color-success-text: #15803d;
+
+  --color-warning-light: #fbbf24;
+  --color-warning-medium: #e8a804;
+  --color-warning: #d97706;
+  --color-warning-text: #78350f;
+
+  /* No font family may be named after a text style below (body, title, ...). */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+/* Text styles (docs/design/user-interface.md 1.2). No color: it is set where the style is used. */
+@utility font-display {
+  @apply text-2xl font-semibold;
+}
+@utility font-title {
+  @apply text-xl font-semibold;
+}
+@utility font-heading {
+  @apply text-lg font-semibold;
+}
+@utility font-subheading {
+  @apply text-base font-semibold;
+}
+@utility font-label {
+  @apply text-sm font-medium;
+}
+@utility font-body {
+  @apply text-sm;
+}
+@utility font-caption {
+  @apply text-xs;
+}
+@utility font-overline {
+  @apply text-xs font-semibold tracking-wider uppercase;
+}
+@utility font-numeric {
+  @apply font-mono text-sm tabular-nums;
+}
+
+@layer base {
+  :root {
+    /* Light only until the dark theme exists, so native controls stay light on a dark system. */
+    color-scheme: light;
+  }
+  body {
+    @apply bg-surface font-body text-text font-sans antialiased;
+  }
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -28,8 +28,6 @@ process.env.APP_ROOT = path.join(__dirname, '..');
 export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
 export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron');
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
-
-process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST;
 
 let win: BrowserWindow | null;
 
@@ -71,8 +69,11 @@ app.on('render-process-gone', (_event, _webContents, details) => {
 });
 
 function createWindow() {
+  // 1280 x 800 (user-interface.md 3.1), but never larger than the screen; Electron centers it.
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
+    width: Math.min(1280, workArea.width),
+    height: Math.min(800, workArea.height),
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
     },

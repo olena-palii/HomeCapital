@@ -55,7 +55,11 @@ jobs:
       - name: Circular dependencies
         run: npm run check:circular
         if: ${{ !cancelled() }}
-      - name: Unit tests
+      # Component tests run in Playwright's Chromium
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        if: ${{ !cancelled() }}
+      - name: Unit and component tests
         run: npm test
         if: ${{ !cancelled() }}
       - name: Seed tests

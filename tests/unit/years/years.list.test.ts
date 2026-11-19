@@ -23,8 +23,8 @@ describe('YearService.list', () => {
     expect(await ipc.call('years:list')).toEqual([{ year: 2024, from: '2024-05-01', to: '2024-12-31' }]);
   });
 
-  it('returns an empty list when there are no records', () => {
-    expect(newServices().years.list()).toEqual([]);
+  it('returns the current year from January 1 to today when there are no records', () => {
+    expect(newServices().years.list()).toEqual([{ year: 2026, from: '2026-01-01', to: '2026-03-15' }]);
   });
 
   it('lists every year from the earliest to the latest record, including years without records, oldest first', () => {

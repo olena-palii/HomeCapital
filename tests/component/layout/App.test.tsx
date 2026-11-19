@@ -1,0 +1,525 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import App from '../../../src/App';
+import { installShellApi, syncedStatus } from './shell-api';
+import type { SyncStatus } from '@services';
+
+/** The menu item of a page, inside its section. */
+const menuItem = (screen: Awaited<ReturnType<typeof render>>, section: string, item: string) =>
+  screen.getByRole('region', { name: section }).getByRole('button', { name: item });
+
+/** Title of the page the working area shows. */
+const pageTitle = (screen: Awaited<ReturnType<typeof render>>) =>
+  screen.getByRole('main').getByRole('heading', { level: 1 });
+
+// The size the app window opens at (user-interface.md 3.1), so the header has the room it has in the app.
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+});
+
+afterEach(async () => {
+  await page.viewport(414, 896);
+});
+
+describe('application window', () => {
+  beforeEach(() => {
+    installShellApi();
+  });
+
+  it('the app opens on Data → Expenses with its placeholder', async () => {
+    const screen = await render(<App />);
+
+    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+    await expect
+      .element(screen.getByRole('region', { name: 'Expenses' }).getByRole('button', { name: 'Expenses' }))
+      .toHaveAttribute('aria-current', 'page');
+    const main = screen.getByRole('main');
+    await expect.element(main.getByRole('heading', { level: 1 })).toHaveTextContent('Expenses');
+    await expect.element(main.getByText('This view is not yet implemented')).toBeVisible();
+  });
+
+  it('the header shows the app title and the sidebar toggle', async () => {
+    const screen = await render(<App />);
+
+    const header = screen.getByRole('banner');
+    await expect.element(header.getByText('Grand Capital')).toBeVisible();
+    await expect.element(header.getByRole('button', { name: 'Hide menu' })).toBeVisible();
+  });
+
+  it('clicking a menu item opens its page and marks it as the current one', async () => {
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Rates', 'Currencies').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Currencies');
+    await expect.element(menuItem(screen, 'Rates', 'Currencies')).toHaveAttribute('aria-current', 'page');
+    await expect.element(menuItem(screen, 'Expenses', 'Expenses')).not.toHaveAttribute('aria-current');
+  });
+
+  it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+
+    await expect.element(screen.getByRole('heading', { name: 'Reports', level: 2 })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'Comparison', level: 2 })).toBeVisible();
+    await expect.element(screen.getByRole('region', { name: 'Rates' })).not.toBeInTheDocument();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+  });
+
+  it('COMPARISON → Expenses opens "Expenses Comparison", and REPORTS → Expenses opens "Expenses Report"', async () => {
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+
+    await menuItem(screen, 'Comparison', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Comparison');
+    await expect.element(menuItem(screen, 'Reports', 'Expenses')).not.toHaveAttribute('aria-current');
+
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+  });
+
+  it('Hide menu removes the sidebar and the working area takes the full width; Show menu brings it back', async () => {
+    const screen = await render(<App />);
+    const width = () => screen.getByRole('main').element().getBoundingClientRect().width;
+
+    await screen.getByRole('button', { name: 'Hide menu' }).click();
+    await expect.element(screen.getByRole('navigation', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(width()).toBe(window.innerWidth);
+
+    await screen.getByRole('button', { name: 'Show menu' }).click();
+    await expect.element(screen.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    expect(width()).toBe(window.innerWidth - 224);
+  });
+
+  it('after the sidebar is hidden and shown again, it is on the tab that was last open', async () => {
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+
+    await screen.getByRole('button', { name: 'Hide menu' }).click();
+    await screen.getByRole('button', { name: 'Show menu' }).click();
+
+    await expect.element(screen.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opening another page scrolls the working area back to the top', async () => {
+    const screen = await render(<App />);
+    const main = screen.getByRole('main').element();
+    // Content taller than the working area, so that it can scroll.
+    const tall = document.createElement('div');
+    tall.style.height = '3000px';
+    main.append(tall);
+    main.scrollTop = 500;
+    expect(main.scrollTop).toBe(500);
+
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+
+    expect(main.scrollTop).toBe(0);
+  });
+
+  it('the header is 56px high and the sidebar 224px wide', async () => {
+    const screen = await render(<App />);
+
+    expect(screen.getByRole('banner').element().getBoundingClientRect().height).toBe(56);
+    expect(screen.getByRole('navigation', { name: 'Menu' }).element().getBoundingClientRect().width).toBe(224);
+  });
+
+  it('the menu scrolls under the tabs, which stay in place', async () => {
+    await page.viewport(800, 400);
+    const screen = await render(<App />);
+    const tabs = screen.getByRole('tablist').element();
+    // The scrolling list of sections inside the tab panel.
+    const menu = screen.getByRole('tabpanel').element().firstElementChild as HTMLElement;
+
+    menu.scrollTop = 200;
+    expect(menu.scrollTop).toBeGreaterThan(0);
+    expect(tabs.getBoundingClientRect().top).toBe(screen.getByRole('banner').element().getBoundingClientRect().bottom);
+  });
+
+  // The test browser draws scroll bars over the content, so this checks that the room for a scroll bar is reserved.
+  it('the working area keeps room for its scroll bar, so a page does not move when another page is longer', async () => {
+    const screen = await render(<App />);
+
+    expect(getComputedStyle(screen.getByRole('main').element()).scrollbarGutter).toBe('stable');
+  });
+
+  it('the tabs and menu items, which fill the width of the sidebar, draw the focus ring inside', async () => {
+    const screen = await render(<App />);
+    const ringOffset = () => getComputedStyle(document.activeElement!).outlineOffset;
+
+    await expect.element(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('EUR');
+    await userEvent.tab(); // Hide menu
+    await userEvent.tab(); // Year
+    await userEvent.tab(); // Currency
+    await userEvent.tab(); // sync indicator
+    await userEvent.tab();
+    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
+    expect(ringOffset()).toBe('-2px');
+
+    await userEvent.tab();
+    await expect.element(menuItem(screen, 'Expenses', 'Expenses')).toHaveFocus();
+    expect(ringOffset()).toBe('-2px');
+  });
+});
+
+describe('year and currency selection', () => {
+  beforeEach(() => {
+    installShellApi();
+  });
+
+  it('after start the header shows the latest year and the first default currency', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+
+    await expect.element(header.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+    await expect.element(header.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('EUR');
+  });
+
+  it('on a data page Year lists All, then the years newest first', async () => {
+    const screen = await render(<App />);
+
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+
+    await expect.element(screen.getByRole('option', { name: '2023' })).toBeVisible();
+    expect(
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['All', '2025', '2024', '2023']);
+  });
+
+  it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {
+    const screen = await render(<App />);
+    const year = screen.getByRole('combobox', { name: 'Year' });
+    await year.click();
+    await screen.getByRole('option', { name: 'All' }).click();
+    await expect.element(year).toHaveTextContent('All');
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+
+    await expect.element(year).toHaveTextContent('2025');
+    await year.click();
+    await expect.element(screen.getByRole('option', { name: '2023' })).toBeVisible();
+    expect(
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['2025', '2024', '2023']);
+  });
+
+  it('on a comparison page Year A vs Year B show the previous and the selected year; back on a data page the later one is selected', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    const year = header.getByRole('combobox', { name: 'Year' });
+    await expect.element(year).toHaveTextContent('2025');
+    await year.click();
+    await screen.getByRole('option', { name: '2024' }).click();
+    await expect.element(year).toHaveTextContent('2024');
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Expenses').click();
+
+    await expect.element(header.getByRole('combobox', { name: 'Year A' })).toHaveTextContent('2023');
+    await expect.element(header.getByText('vs')).toBeVisible();
+    await expect.element(header.getByRole('combobox', { name: 'Year B' })).toHaveTextContent('2024');
+    await expect.element(header.getByRole('combobox', { name: 'Year' })).not.toBeInTheDocument();
+
+    await header.getByRole('combobox', { name: 'Year A' }).click();
+    await screen.getByRole('option', { name: '2025' }).click();
+    await screen.getByRole('tab', { name: 'Data' }).click();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+
+    await expect.element(header.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+  });
+});
+
+/** Sync status of the given default currencies, all synced, where `withoutRates` have no rates yet. */
+const statusWithoutRates = (codes: string[], withoutRates: string[]): SyncStatus => ({
+  syncing: false,
+  currencies: syncedStatus(codes).currencies.map((c) => ({ ...c, noRates: withoutRates.includes(c.code) })),
+});
+
+describe('currency selection', () => {
+  it('a default currency without rates is disabled with a hint, and the first enabled currency is selected', async () => {
+    const codes = ['PLN', 'EUR', 'USD'];
+    installShellApi({
+      currencies: { defaultCodes: () => Promise.resolve(codes) },
+      rates: { syncStatus: () => Promise.resolve(statusWithoutRates(codes, ['PLN'])) },
+    });
+    const screen = await render(<App />);
+    const currency = screen.getByRole('combobox', { name: 'Currency' });
+
+    await expect.element(currency).toHaveTextContent('EUR');
+    await currency.click();
+    const zloty = screen.getByRole('option', { name: 'PLN' });
+    await expect.element(zloty).toHaveAttribute('aria-disabled', 'true');
+    await zloty.hover();
+    await expect
+      .element(screen.getByRole('tooltip'))
+      .toHaveTextContent('Exchange rates for PLN are not downloaded yet.');
+  });
+
+  it('with no enabled currency the first default currency is selected', async () => {
+    const codes = ['PLN', 'EUR'];
+    installShellApi({
+      currencies: { defaultCodes: () => Promise.resolve(codes) },
+      rates: { syncStatus: () => Promise.resolve(statusWithoutRates(codes, codes)) },
+    });
+    const screen = await render(<App />);
+
+    await expect.element(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('PLN');
+  });
+
+  it('choosing another currency shows it in Currency', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    const currency = screen.getByRole('combobox', { name: 'Currency' });
+
+    await currency.click();
+    await screen.getByRole('option', { name: 'UAH' }).click();
+
+    await expect.element(currency).toHaveTextContent('UAH');
+  });
+});
+
+/** Lines of the open tooltip, as shown. */
+const tooltipLines = (screen: Awaited<ReturnType<typeof render>>) =>
+  (screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n');
+
+/** The sync indicator: the badge button in the header, named by the text of its state. */
+const syncBadge = (screen: Awaited<ReturnType<typeof render>>) =>
+  screen
+    .getByRole('banner')
+    .getByRole('button', { name: /^(Checking\.\.\.|Synced rates|Outdated rates|Missing rates|Syncing\.\.\.)$/ });
+
+/** Animation of the icon of the sync badge: `spin` while it turns, `none` while it stands still. */
+const iconAnimation = (screen: Awaited<ReturnType<typeof render>>) =>
+  getComputedStyle(syncBadge(screen).element().querySelector('svg')!).animationName;
+
+/** Names of the Lucide icon of the sync badge, as `circle-check-big`; an icon has its aliases too. */
+const iconNames = (screen: Awaited<ReturnType<typeof render>>) =>
+  [...syncBadge(screen).element().querySelector('svg')!.classList]
+    .filter((name) => name.startsWith('lucide-'))
+    .map((name) => name.slice('lucide-'.length));
+
+/** Colors of the sync badge: background, icon, and text. */
+const syncColors = (screen: Awaited<ReturnType<typeof render>>) => {
+  const badge = syncBadge(screen).element();
+  const style = getComputedStyle(badge);
+  return [style.backgroundColor, getComputedStyle(badge.querySelector('svg')!).color, style.color];
+};
+
+describe('sync indicator', () => {
+  it('the header shows a "Synced rates" badge in the success colors with the icon and tooltip of the synced state', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    const sync = screen.getByRole('banner').getByRole('button', { name: 'Synced rates' });
+    await expect.element(sync).toBeVisible();
+    await screen.getByText('Grand Capital').hover(); // away from the badge, whose hover color differs
+
+    await expect
+      .poll(() => syncColors(screen))
+      .toEqual(['rgb(22, 163, 74)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+    expect(iconNames(screen)).toContain('circle-check-big');
+    await sync.hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect(tooltipLines(screen)).toEqual([
+      'All exchange rates are up to date.',
+      'Click to open Currencies for details.',
+    ]);
+  });
+
+  it('Not up to date and Missing rates show "Outdated rates" and "Missing rates" in the warning and error colors with their icons and tooltip lines', async () => {
+    for (const [currencyStatus, label, colors, icon, line] of [
+      [
+        'outdated',
+        'Outdated rates',
+        ['rgb(251, 191, 36)', 'rgb(120, 53, 15)', 'rgb(120, 53, 15)'],
+        'triangle-alert',
+        'Some rates are not up to date.',
+      ],
+      [
+        'missing',
+        'Missing rates',
+        ['rgb(220, 38, 38)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'],
+        'circle-alert',
+        'Some amounts cannot be converted.',
+      ],
+    ] as const) {
+      const status = syncedStatus(['EUR', 'USD', 'UAH']);
+      status.currencies[2].status = currencyStatus;
+      installShellApi({ rates: { syncStatus: () => Promise.resolve(status) } });
+      const screen = await render(<App />);
+      const sync = screen.getByRole('banner').getByRole('button', { name: label });
+      await expect.element(sync).toBeVisible();
+      await screen.getByText('Grand Capital').hover(); // away from the badge, whose hover color differs
+
+      await expect.poll(() => syncColors(screen)).toEqual(colors);
+      expect(iconNames(screen)).toContain(icon);
+      await sync.hover();
+      await expect.element(screen.getByRole('tooltip')).toBeVisible();
+      expect(tooltipLines(screen)).toEqual([line, 'Click to open Currencies for details.']);
+      await screen.unmount();
+    }
+  });
+
+  it('while a sync runs the badge shows "Syncing..." with a turning RefreshCw, the color stays that of the state, and the tooltip says "Syncing exchange rates..."', async () => {
+    const status = { ...syncedStatus(['EUR', 'USD', 'UAH']), syncing: true };
+    status.currencies[1].status = 'outdated';
+    installShellApi({ rates: { syncStatus: () => Promise.resolve(status) } });
+    const screen = await render(<App />);
+    const sync = screen.getByRole('banner').getByRole('button', { name: 'Syncing...' });
+    await expect.element(sync).toBeVisible();
+    await screen.getByText('Grand Capital').hover();
+
+    await expect.poll(() => syncColors(screen)[0]).toBe('rgb(251, 191, 36)');
+    expect(iconAnimation(screen)).toBe('spin');
+    expect(iconNames(screen)).toContain('refresh-cw');
+    await sync.hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect(tooltipLines(screen)).toEqual(['Syncing exchange rates...', 'Click to open Currencies for details.']);
+  });
+
+  it('a sync that ends shows the text, icon, and tooltip of the state again; a currency that got rates becomes enabled', async () => {
+    const codes = ['EUR', 'PLN'];
+    let status: SyncStatus = { ...statusWithoutRates(codes, ['PLN']), syncing: true };
+    const api = installShellApi({
+      currencies: { defaultCodes: () => Promise.resolve(codes) },
+      rates: { syncStatus: () => Promise.resolve(status) },
+    });
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    await expect.element(header.getByRole('button', { name: 'Syncing...' })).toBeVisible();
+    await expect.poll(() => iconAnimation(screen)).toBe('spin');
+
+    status = syncedStatus(codes);
+    api.emitSyncChanged();
+
+    await expect.poll(() => iconAnimation(screen)).toBe('none');
+    expect(iconNames(screen)).toContain('circle-check-big');
+    await header.getByRole('button', { name: 'Synced rates' }).hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect(tooltipLines(screen)).toEqual([
+      'All exchange rates are up to date.',
+      'Click to open Currencies for details.',
+    ]);
+    await header.getByRole('combobox', { name: 'Currency' }).click();
+    await expect.element(screen.getByRole('option', { name: 'PLN' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('the Currency dropdown keeps its place in every state of the badge: Checking..., Synced rates, Outdated rates, Missing rates, Syncing...', async () => {
+    const codes = ['EUR', 'USD', 'UAH'];
+    let answer: (status: SyncStatus) => void = () => {};
+    let status: SyncStatus | undefined;
+    const api = installShellApi({
+      rates: {
+        syncStatus: () => (status ? Promise.resolve(status) : new Promise<SyncStatus>((resolve) => (answer = resolve))),
+      },
+    });
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    /** The right edge of Currency, which a wider or narrower badge would move; Year moves with it. */
+    const currencyEdge = () =>
+      header.getByRole('combobox', { name: 'Currency' }).element().getBoundingClientRect().right;
+    const edgeIn = async (label: string) => {
+      await expect.element(header.getByRole('button', { name: label })).toBeVisible();
+      return currencyEdge();
+    };
+
+    const edges = [await edgeIn('Checking...')];
+    status = syncedStatus(codes);
+    answer(status);
+    edges.push(await edgeIn('Synced rates'));
+    for (const [state, label] of [
+      ['outdated', 'Outdated rates'],
+      ['missing', 'Missing rates'],
+    ] as const) {
+      status = syncedStatus(codes);
+      status.currencies[1].status = state;
+      api.emitSyncChanged();
+      edges.push(await edgeIn(label));
+    }
+    status = { ...status, syncing: true };
+    api.emitSyncChanged();
+    edges.push(await edgeIn('Syncing...'));
+
+    expect(new Set(edges).size).toBe(1);
+  });
+
+  it('clicking the sync badge on the Reports tab opens Data → Currencies and switches the menu to Data', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+
+    await screen.getByRole('banner').getByRole('button', { name: 'Synced rates' }).click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Currencies');
+    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(menuItem(screen, 'Rates', 'Currencies')).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+describe('startup', () => {
+  /** A call that has not returned yet. */
+  const pending = () => new Promise<never>(() => {});
+
+  it('until the data loads, Year and Currency are disabled without a value', async () => {
+    installShellApi({ years: { list: pending } });
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+
+    await expect.element(header.getByRole('combobox', { name: 'Year' })).toBeDisabled();
+    await expect.element(header.getByRole('combobox', { name: 'Year' })).toHaveTextContent('');
+    await expect.element(header.getByRole('combobox', { name: 'Currency' })).toBeDisabled();
+    await expect.element(header.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('');
+  });
+
+  it('until the status loads, the badge shows "Checking...", neutral and turning, with "Checking exchange rates..."', async () => {
+    installShellApi({ rates: { syncStatus: pending } });
+    const screen = await render(<App />);
+    const sync = screen.getByRole('banner').getByRole('button', { name: 'Checking...' });
+    await expect.element(sync).toBeVisible();
+    await screen.getByText('Grand Capital').hover();
+
+    expect(syncColors(screen)).toEqual(['rgb(209, 213, 219)', 'rgb(55, 65, 81)', 'rgb(55, 65, 81)']);
+    expect(iconAnimation(screen)).toBe('spin');
+    await sync.hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect(tooltipLines(screen)).toEqual(['Checking exchange rates...', 'Click to open Currencies for details.']);
+  });
+
+  it('a load that lasts longer than 300 ms shows a spinner in the working area instead of the page', async () => {
+    installShellApi({ years: { list: pending } });
+    const screen = await render(<App />);
+    const main = screen.getByRole('main');
+
+    await expect.element(main.getByRole('status')).toBeVisible();
+    await expect.element(main.getByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('a failed load shows "Could not load the app data" with the error message', async () => {
+    installShellApi({ years: { list: () => Promise.reject(new Error('The database file is damaged.')) } });
+    const screen = await render(<App />);
+    const main = screen.getByRole('main');
+
+    await expect.element(main.getByText('Could not load the app data')).toBeVisible();
+    await expect.element(main.getByText('The database file is damaged.')).toBeVisible();
+  });
+
+  it('a failed first load leaves the badge Checking...', async () => {
+    installShellApi({ years: { list: () => Promise.reject(new Error('The database file is damaged.')) } });
+    const screen = await render(<App />);
+    await expect.element(screen.getByRole('main').getByText('Could not load the app data')).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 500)); // past the least time of Checking
+
+    expect(iconAnimation(screen)).toBe('spin');
+    await screen.getByRole('banner').getByRole('button', { name: 'Checking...' }).hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect(tooltipLines(screen)).toEqual(['Checking exchange rates...', 'Click to open Currencies for details.']);
+  });
+});

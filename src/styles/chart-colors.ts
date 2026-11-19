@@ -1,0 +1,31 @@
+// Chart colors (docs/design/user-interface.md 1.1, Chart Colors). Categories are drawn in their own color from the
+// backend; these are for data without a color of its own.
+
+/** Fallback palette: one color per series or slice, in this order, starting again after the ninth. */
+export const chartFallbackPalette: readonly string[] = [
+  '#2563eb', // Blue
+  '#dc2626', // Red
+  '#16a34a', // Green
+  '#ca8a04', // Mustard
+  '#9333ea', // Purple
+  '#0891b2', // Cyan
+  '#ea580c', // Orange
+  '#db2777', // Pink
+  '#4f46e5', // Indigo
+];
+
+/** Series that are not categories and always have the same color. */
+export const chartSeriesColors = {
+  /** Donut "Other" slice. */
+  other: '#6b7280',
+  /** Total line in Expense History. */
+  total: '#ff8c00',
+  /** Mandatory and Non-mandatory lines in Expense History. */
+  mandatory: '#dc2626',
+  /** Regular and Non-regular lines in Expense History. */
+  regular: '#2563eb',
+  /** First compared year bars. */
+  yearA: '#3b82f6',
+  /** Second compared year bars. */
+  yearB: '#10b981',
+} as const;
