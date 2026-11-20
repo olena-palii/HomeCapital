@@ -21,7 +21,7 @@ How this document is organized:
 
 The interface uses a neutral gray base with a few accent colors that carry meaning. The values are those of the Tailwind v3 default palette.
 
-**Colors are named by role.** A role says what a color is for (`surface`, `text-muted`, `danger-soft`), not how it looks, so that each role can have its own value in each theme. Elsewhere in this document colors are referred to only by their roles. Hex codes appear only in this section. The only exception is a color value that the user sees as data, such as the default category color and the chart colors.
+**Colors are named by role.** A role says what a color is for (`surface`, `text-muted`, `danger-light`), not how it looks, so that each role can have its own value in each theme. Elsewhere in this document colors are referred to only by their roles. Hex codes appear only in this section. The only exception is a color value that the user sees as data, such as the default category color and the chart colors.
 
 **Light and dark themes.** The app will have a light and a dark theme. The values below are the light theme, the only one defined so far. Adding the dark theme means a second set of values for the same roles, not changes to every screen. Category colors are chosen by the user and stay the same in both themes.
 
@@ -52,19 +52,25 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 | Role             | Hex       | Where it is used                                                                                                                    |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `accent`         | `#2563eb` | Update button, Reset and Clear selection links, dot on the Filters button                                                           |
-| `accent-strong`  | `#1d4ed8` | Update button hover, Reset and Clear selection links on hover                                                                       |
-| `danger-soft`    | `#fee2e2` | Circle behind icons in Confirm Deletion and Cannot Delete                                                                           |
+| `accent`         | `#2563eb` | Update button, Reset link, dot on the Filters button                                                                                |
+| `accent-strong`  | `#1d4ed8` | Update button hover, Reset link on hover                                                                                            |
+| `danger-soft`    | `#fee2e2` | Background of error message boxes                                                                                                   |
+| `danger-border`  | `#fecaca` | Border of error message boxes                                                                                                       |
 | `danger-light`   | `#ef4444` | Field validation errors and the border of a field with an error, unfavorable change arrow, unfavorable difference in chart tooltips |
 | `danger`         | `#dc2626` | Delete button, error icons, failed wizard step, unfavorable change, danger status badges                                            |
 | `danger-strong`  | `#b91c1c` | Hover of the Delete button and of clickable danger status badges                                                                    |
+| `danger-text`    | `#991b1b` | Title and text of error message boxes                                                                                               |
+| `success-soft`   | `#dcfce7` | Background of success message boxes                                                                                                 |
+| `success-border` | `#bbf7d0` | Border of success message boxes                                                                                                     |
 | `success-light`  | `#22c55e` | Favorable change arrow, favorable difference in chart tooltips                                                                      |
 | `success`        | `#16a34a` | "Yes" `Check` icon, completed wizard steps, success icons, favorable change, success status badges, Sync rates button               |
-| `success-text`   | `#15803d` | Hover of clickable success status badges and of the Sync rates button                                                               |
+| `success-text`   | `#15803d` | Hover of clickable success status badges and of the Sync rates button, title and text of success message boxes                      |
+| `warning-soft`   | `#fef3c7` | Background of warning message boxes                                                                                                 |
+| `warning-border` | `#fde68a` | Border of warning message boxes                                                                                                     |
 | `warning-light`  | `#fbbf24` | Warning status badges                                                                                                               |
 | `warning-medium` | `#e8a804` | Hover of clickable warning status badges                                                                                            |
 | `warning`        | `#d97706` | Warning icons: mapping incomplete, unconverted amounts next to a total                                                              |
-| `warning-text`   | `#78350f` | Text and icon of warning status badges                                                                                              |
+| `warning-text`   | `#78350f` | Text and icon of warning status badges, title and text of warning message boxes                                                     |
 
 #### Chart Colors
 
@@ -171,16 +177,16 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide (narrow
 
 ### 1.4 Value Formats
 
-| Kind of value                     | Display                                                                                                                                                                                           |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Date                              | `YYYY-MM-DD`, Numeric style                                                                                                                                                                       |
-| Amount                            | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages). |
-| Percentage                        | One decimal (e.g. `12.3%`)                                                                                                                                                                        |
-| Category name / type              | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut like a long description.                                                         |
-| Yes/No flags (Mandatory, Regular) | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                   |
-| Color                             | Square color swatch. Hovering shows the hex code.                                                                                                                                                 |
-| Long description                  | Cut to 30 characters with "...". Hovering shows the full text in a tooltip.                                                                                                                       |
-| Other text in tables              | Body style (names, currency codes). Longer than 30 characters: cut like a long description.                                                                                                       |
+| Kind of value                         | Display                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date                                  | `YYYY-MM-DD`, Numeric style                                                                                                                                                                       |
+| Amount                                | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages). |
+| Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                        |
+| Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.      |
+| Yes/No flags (Mandatory, Regular)     | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                   |
+| Color                                 | Square color swatch. Hovering shows the hex code.                                                                                                                                                 |
+| Long description                      | Its column is 240px wide; a longer text is cut with "..." where it runs out of room. Hovering a cut text shows the full text in a tooltip.                                                        |
+| Other text in tables                  | Body style (names, currency codes). Longer than 30 characters: cut to 30 characters with "...", with the full text in a tooltip.                                                                  |
 
 ### 1.5 Texts and Plurals
 
@@ -223,6 +229,7 @@ All icons come from the Lucide icon set.
 | `Trash2`                                                          | Delete button                                                                                                                                                |
 | `Check` (`success`)                                               | "Yes" in Mandatory and Regular table cells                                                                                                                   |
 | `X` (`border-strong`)                                             | "No" in Mandatory and Regular table cells                                                                                                                    |
+| `X` (selection bar chip)                                          | Clear the selection                                                                                                                                          |
 | `X` (dialog corner)                                               | Close dialog                                                                                                                                                 |
 | `Check` / `Minus` (in a checkbox)                                 | Checked / partly selected                                                                                                                                    |
 | `Inbox`                                                           | Empty table: "No data found"                                                                                                                                 |
@@ -246,8 +253,8 @@ All icons come from the Lucide icon set.
 | Accent button          | `accent`, `accent-strong` on hover. Used for bulk **Update**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Danger button          | `danger`, `danger-strong` on hover. Used for **Delete**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Success button         | `success` with `on-primary` text, `success-text` on hover, like a success status badge. Used for **Sync rates**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Text link              | A button that looks like a link: `accent` text in Label style, `accent-strong` on hover, no underline. Used for **Reset** in the filter panel and **Clear selection** in the selection bar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Row icon button        | A small square (28px, Medium radius) with a 16px icon and no border or background. The icon is `text-faint`, and `text` while the row is hovered. On hover of the button itself it gets a `surface-subtle` background. Used for the row **Edit** button.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Text link              | A button that looks like a link: `accent` text in Label style, `accent-strong` on hover, no underline. Used for **Reset** in the filter panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Row icon button        | A small square (28px, Medium radius) with a 16px icon and no border or background. The icon is `text-faint`, and `text` while the row or the button itself is hovered; the button never gets a background. Used for the row **Edit** button.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Header icon button     | A 36px square with Medium radius and a 20px `text-secondary` icon, no border or background; a `border` background on hover. A tooltip names its action, for example "Hide menu" and "Show menu" for the sidebar toggle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Status badge           | A 28px high pill (full radius) with 10px side padding, a 14px icon, and a Caption-style Medium text 6px after it, with no border. It has a solid background in the color of its status: success has a `success` background with `on-primary` icon and text, danger a `danger` background with `on-primary`, warning a `warning-light` background with `warning-text`, and neutral a `border-strong` background with `text`. Its width follows its text. The icon can turn to show a running process. A tooltip can tell more about the status. A badge that reacts to a click gets a darker background on hover (`success-text`, `danger-strong`, `warning-medium`, `border-hover`) and a focus ring. Used for the sync indicator and the sync status of a currency |
 | Disabled button        | Any button that cannot be used yet is shown dimmed and does not react to clicks or hover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -291,19 +298,28 @@ Sizes and states that apply to every control above:
 
 ### 2.2 Message Boxes
 
-Every message box is a `surface` box with Medium radius, a `border` border, and a 4px bar on the left in the color of its kind. A 20px icon in that color sits before the text. The title is optional, in Label style and `heading`; the text is Body style and `text-secondary`, with and without a title.
+Every message box is a box with Medium radius, a soft background and a 1px border in the color of its kind, and a 4px bar on the left in the strong color of its kind, so it stands out on the white of a dialog. A 20px icon in that color sits before the text. The title is optional, in Label style; the text is Body style. Both are in a darker shade of the kind's color.
 
-| Kind    | Left bar and icon          |
-| ------- | -------------------------- |
-| Success | `success` `CircleCheckBig` |
-| Warning | `warning` `TriangleAlert`  |
-| Error   | `danger` `CircleAlert`     |
+| Kind    | Background     | Border           | Left bar and icon          | Title and text  |
+| ------- | -------------- | ---------------- | -------------------------- | --------------- |
+| Success | `success-soft` | `success-border` | `success` `CircleCheckBig` | `success-text`  |
+| Warning | `warning-soft` | `warning-border` | `warning` `TriangleAlert`  | `warning-text`  |
+| Error   | `danger-soft`  | `danger-border`  | `danger` `CircleAlert`     | `danger-strong` |
 
 ### 2.3 Dialog Frame
 
 All dialogs share the same frame: Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, and the CSV Import Wizard.
 
-- A centered `surface` window over the overlay, with the title at the top left in Heading style. A thin line separates the title row from the content.
+- A centered `surface` window over the overlay, 512px wide; on a small window it keeps 24px from every edge. The title is at the top left in Heading style. A thin line separates the title row from the content.
+- **Alert dialog**: a dialog that warns or tells what went wrong (Confirm Deletion, Cannot Delete, Could not export, Sync Failed) has the same window and X, but no title row. A 20px icon in a 40px circle stands on the left, and the title (Heading style) with the content under it stands beside the circle, 16px from it; paragraphs of the content are 8px apart. The buttons sit at the bottom right under a thin line. The icon and its color are chosen by the dialog:
+
+  | Tone    | Circle           | Icon         |
+  | ------- | ---------------- | ------------ |
+  | Danger  | `danger-soft`    | `danger`     |
+  | Warning | `warning-soft`   | `warning`    |
+  | Success | `success-soft`   | `success`    |
+  | Neutral | `surface-subtle` | `text-muted` |
+
 - A close button (`text-faint` `X` icon) at the top right.
 - The dialog closes when you click **X**, click **Cancel**, or press **Esc** (if a dropdown inside the dialog is open, Esc closes only the dropdown; see [2.4 Keyboard](#24-keyboard)). While the dialog is saving, X and Esc do nothing ([4.2](#42-add--edit-dialog)).
 - Clicking the overlay outside the window does **not** close the dialog, so a missed click never loses what the user entered.
@@ -503,7 +519,7 @@ Total expenses
 248 matching records
 [Filters ▾] [Columns ▾] [🔍 Search...]       ← toolbar (nothing selected)
 ┌ Selection bar (replaces the toolbar while rows are selected) ─────────┐
-│ 3 selected   Clear selection                   [✎ Update] [🗑 Delete] │
+│ [3 selected ✕]                                 [✎ Update] [🗑 Delete] │
 └───────────────────────────────────────────────────────────────────────┘
 ┌ Filter panel (only when expanded) ──────────────────────────────────┐
 │ Filters                                                   Reset   ✕ │
@@ -521,11 +537,11 @@ The page title is in Title style.
 
 #### Page Header Buttons
 
-| Button         | Icon       | Style     | Action                                                                |
-| -------------- | ---------- | --------- | --------------------------------------------------------------------- |
-| **Add**        | `Plus`     | Primary   | Opens the Add dialog ([4.2](#42-add--edit-dialog)).                   |
-| **Import CSV** | `Upload`   | Secondary | Opens the CSV import wizard ([4.5](#45-csv-import-wizard)).           |
-| **Export CSV** | `Download` | Secondary | Downloads all matching records as a CSV file ([4.6](#46-csv-export)). |
+| Button         | Icon       | Style     | Action                                                            |
+| -------------- | ---------- | --------- | ----------------------------------------------------------------- |
+| **Add**        | `Plus`     | Primary   | Opens the Add dialog ([4.2](#42-add--edit-dialog)).               |
+| **Import CSV** | `Upload`   | Secondary | Opens the CSV import wizard ([4.5](#45-csv-import-wizard)).       |
+| **Export CSV** | `Download` | Secondary | Saves all matching records as a CSV file ([4.6](#46-csv-export)). |
 
 #### Toolbar
 
@@ -538,14 +554,14 @@ The toolbar is one row: Filters, Columns, and Search on the left, 8px apart, and
 
 #### Selection Bar
 
-The selection bar replaces the toolbar **while at least one row is selected**. It sits in the same place and has the same height as the toolbar, so the table below does not move. It has no background or border of its own: its count starts 17px from the left edge, in line with the checkboxes of the table and the title of the filter panel.
+The selection bar replaces the toolbar **while at least one row is selected**. It sits in the same place and has the same height as the toolbar, so the table below does not move. It has no background or border of its own. On the left, the count and an `X` that clears the selection sit together in a chip: a 34px box with a `border-strong` border and Medium radius, 12px padding before the count and 4px after the `X`, starting at the left edge like the Filters button.
 
-| Position | Element             | Appearance                                                                                         | Action                                                                                                       |
-| -------- | ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Left     | **N selected**      | Label style, `heading`. The noun follows [1.5](#15-texts-and-plurals): "1 selected", "3 selected". | Shows how many rows are selected across all pages of the table.                                              |
-| Left     | **Clear selection** | Text link ([2. Components](#2-components)), like the Reset link in the filter panel                | Deselects every row on every page. Keyboard focus moves to the first control of the toolbar that comes back. |
-| Right    | **Update**          | `SquarePen` icon, accent button                                                                    | Opens [4.3 Bulk Update](#43-bulk-update).                                                                    |
-| Right    | **Delete**          | `Trash2` icon, danger button                                                                       | Opens [4.4 Deletion](#44-deletion).                                                                          |
+| Position | Element             | Appearance                                                                                                                                           | Action                                                                                                       |
+| -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Left     | **N selected**      | Label style, `heading`, in the chip. The noun follows [1.5](#15-texts-and-plurals): "1 selected", "3 selected".                                      | Shows how many rows are selected across all pages of the table.                                              |
+| Left     | **Clear selection** | `X` icon button in the chip after the count: 28px with a 16px `text-faint` icon that turns `text` on hover, no background, tooltip "Clear selection" | Deselects every row on every page. Keyboard focus moves to the first control of the toolbar that comes back. |
+| Right    | **Update**          | `SquarePen` icon, accent button                                                                                                                      | Opens [4.3 Bulk Update](#43-bulk-update).                                                                    |
+| Right    | **Delete**          | `Trash2` icon, danger button                                                                                                                         | Opens [4.4 Deletion](#44-deletion).                                                                          |
 
 - While the selection bar is shown, the Filters button, the Columns dropdown, and the search field are hidden. Changing any of them would clear the selection anyway ([Row Selection](#row-selection)).
 - An expanded filter panel stays where it is while rows are selected, so the table does not move: its filters and Reset are disabled, and its close button still closes it. When the selection ends, they work again.
@@ -583,7 +599,7 @@ Conversion to the display currency can fail for a record when no exchange rate f
 - Column headers are in Overline style, `text-secondary`, on a `surface-muted` background.
 - The table has no scrolling of its own. It grows with the number of rows on the current page, and the whole working area scrolls, from the page title down to the pagination row. If the columns are wider than the window, the table scrolls horizontally inside its frame.
 - The table always fills the width of the working area. Columns are packed to the left, and any empty space is on the right, before the edit column.
-- A column is as wide as the wider of its header and its widest value on the page; headers and values never wrap, and headers are never cut. Some columns have a minimum width so the table keeps its shape between pages, also when no rows are shown: a date column fits `2026-01-01`, an amount column fits `100,000.00`, a long description column fits about 30 characters (240px), and a category column is at least 160px.
+- A column is as wide as the wider of its header and its widest value on the page; headers and values never wrap, and headers are never cut. Some columns have a minimum width so the table keeps its shape between pages, also when no rows are shown: a date column fits `2026-01-01`, an amount column fits `100,000.00`, a long description column, such as the Name column of Categories, is always 240px wide, and a category column is at least 160px.
 - The **edit column** is always the last column of the table. It has no header text and holds one row icon button (`SquarePen`) per row. If the table scrolls horizontally, the edit column is at the end of the scroll like any other column. It cannot be sorted, is not listed in the Columns dropdown, and is never exported.
 - Rows are separated by `border` lines and get a `surface-muted` background on hover. Rows show the text cursor, and their text can be selected and copied; double-clicking a row opens it and leaves no word selected.
 - The rows take at least the height of 5 rows, so the table does not jump while a search finds few records or none. A line closes the last row; the space under it has no lines.
@@ -598,12 +614,17 @@ If there are no records, or if filters or search hide every row, the area of the
 - While new rows load (on opening the page, or after a change of the search, a filter, the sort, or the page), the table keeps showing the previous rows.
 - If the rows take longer than 300 ms, a spinner appears in the middle of the area of the rows and stays at least 400 ms ([Loading indicator](#2-components)). The previous rows under it fade to 50% and do not react to clicks. Before the first rows arrive, the spinner is shown in the empty area of the rows.
 
+#### Load Error
+
+If the rows cannot be loaded, the area of the rows looks like the empty state, with a `danger` `CircleAlert` icon and the `danger` text "Could not load the records". The header checkbox is disabled, the pagination reads "Showing 0 of 0", and the selection is cleared. The next change of the search, a filter, the sort, or the page tries again.
+
 #### Sorting
 
 - Click a column header to sort by that column. Clicking again cycles through ascending, descending, and unsorted. A header that sorts can also be reached with Tab and pressed with Enter or Space, and it gets darker (`text`) on hover.
-- The sort direction is shown next to the header name: `ChevronUp` for ascending and `ChevronDown` for descending. An unsorted column shows no arrow. In a right-aligned column (amounts) the arrow is on the left of the name, so the name stays above the numbers.
+- The sort direction is shown next to the header name: `ChevronUp` for ascending and `ChevronDown` for descending. An unsorted column shows no arrow but keeps its room, so sorting never changes the width of a column. In a right-aligned column (amounts) the arrow is on the left of the name, so the name stays above the numbers.
 - The default sort is defined in the page card.
 - The checkbox column cannot be sorted.
+- Hiding a sorted column with the Columns dropdown keeps the sort; its arrow shows again when the column is shown.
 
 #### Row Selection
 
@@ -616,7 +637,7 @@ If there are no records, or if filters or search hide every row, the area of the
 - The header checkbox has no state of its own. It always reflects the whole selection: unticking rows after selecting all shows `Minus`, and ticking them again shows `Check`; ticking every record one by one also shows `Check`. Any change to the selection (including **Clear selection**, a bulk update, or a delete) updates it immediately.
 - The selection is kept when you move to another page of the table or change rows per page, so you can select rows across several pages. The "N selected" count in the [selection bar](#selection-bar) includes rows on all pages.
 - **The selection is cleared** when the search, any filter, or the year changes, so a bulk action never applies to rows that are no longer visible.
-- After any change to the records (adding, editing, deleting, a bulk update, or an import), the selection is cleared. The search, filters, sorting, and current page stay.
+- After a bulk update, a delete, or an import, the selection is cleared. Adding or editing a record keeps it. The search, filters, sorting, and current page stay.
 
 #### Editing a Row
 
@@ -663,7 +684,7 @@ Uses the [dialog frame](#23-dialog-frame). The title is "Add {Record}" or "Edit 
 - **Add** opens with the default values from the page card. **Edit** opens with the same fields, filled with the row's current values.
 - The fields are those of [2.5](#25-form-fields). Required fields have `*` after their label.
 - Buttons: **Cancel** and **Save**.
-- **Validation**: Save validates the form. Errors appear in `danger-light` text under the field. An error disappears as soon as you correct the field. The error texts are listed in the page card.
+- **Validation**: Save sends the form to the backend, which checks it. Errors appear in `danger-light` text under the field. An error disappears as soon as you change the field. The error texts are listed in the page card.
 - **Saving**: while saving, all fields and both buttons are disabled, X and Esc do nothing, and Save reads "Saving...".
 - **Success**: the dialog closes and the table refreshes. The table stays on the current page if it still exists ([Pagination](#pagination)).
 - **Save error**: if the backend returns an error, an error message box ([2.2](#22-message-boxes)) without a title, with the error message, appears at the top of the dialog. The dialog stays open with the entered values, so the user can fix them and try again.
@@ -686,7 +707,7 @@ This dialog opens from the **Update** button when at least one row is selected. 
 
 This dialog opens from the **Delete** button. Its title is "Confirm Deletion".
 
-- It shows a `danger-soft` circle with a `danger` `TriangleAlert` icon and the text: "Are you sure you want to delete **N selected record(s)**? This action cannot be undone."
+- An alert dialog ([2.3](#23-dialog-frame)), Danger, with a `Trash2` icon. The text: "Are you sure you want to delete **N selected record(s)**? This action cannot be undone."
 - Buttons: **Cancel** and **Delete** (danger button).
 - Saving and save errors work as in [4.2](#42-add--edit-dialog).
 - **Success**: the dialog closes, the records are removed, the table refreshes, and the selection is cleared. The table stays on the current page if it still exists ([Pagination](#pagination)).
@@ -695,7 +716,7 @@ This dialog opens from the **Delete** button. Its title is "Confirm Deletion".
 
 A page card can define records that cannot be deleted (for example, a category that still has expenses). If such records were part of a delete, the other selected records are still deleted, and then this dialog appears:
 
-- Title: "Cannot Delete". It shows a `danger-soft` circle with a `danger` `CircleAlert` icon.
+- Title: "Cannot Delete", an alert dialog ([2.3](#23-dialog-frame)), Warning, with a `TriangleAlert` icon: the records that were kept are not an error.
 - Message: defined in the page card. It names the records that were not deleted and explains why.
 - Button: **OK**. It also closes with X or Esc.
 
@@ -706,25 +727,30 @@ The wizard opens from **Import CSV**. Its title is "Import from CSV". The import
 A step indicator at the top shows **1 Upload → 2 Map → 3 Confirm → 4 Result**:
 
 - The current step has a `primary` circle with its number in `on-primary`.
-- Completed steps have a `success` circle with a `CircleCheckBig` icon and a `success` connecting line.
-- Future steps have a `border` circle with a `text-muted` number, connected by `border` lines.
+- Completed steps have a `success` circle with a `CircleCheckBig` icon.
+- Future steps have a `border` circle with a `text-muted` number.
+- Between the steps is a 16px `text-faint` `ChevronRight`, 12px from the steps beside it, the same in every state; the indicator is centered.
 - On the Result step, if the import was fully successful, every step turns `success`. If there were errors, the Result circle turns `danger` with an `CircleAlert` icon.
 
 Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step, including while an import is running.
 
-**After an import finishes**, whether or not the wizard is still open:
+**After an import finishes**, whether it worked or failed and whether or not the wizard is still open:
 
 - the table refreshes and returns to page 1;
 - the selection is cleared;
 - the year list is refreshed ([3.4 Year Filter](#34-year-filter)).
 
+The file is read on the user's computer; only its rows and the column mapping are sent to the import.
+
 #### Step 1: Upload
 
-- A dashed drop area with a `border-strong` border, a `text-faint` `Upload` icon, the text "Drop your CSV file here", "or", and a primary **Browse Files** button.
+- A dashed drop area with a `border-strong` border, a 40px `text-faint` `Upload` icon, the text "Drop your CSV file here" in Subheading style, the `text-muted` hint "One .csv file, comma, semicolon, tab, or pipe separated", and a wide primary **Browse Files** button.
 - While a file is dragged over the area, the border turns `primary` and the background `surface-muted`.
-- Only `.csv` files are accepted:
+- Only `.csv` files are accepted, by the `.csv` extension ignoring case:
   - **Browse Files** opens the system file dialog limited to `.csv` files, so other files cannot be picked there.
   - A file of another type dropped on the area is not opened. Instead, the `danger-light` text "Only CSV files can be imported." appears under the drop area. It disappears as soon as a `.csv` file is dropped or picked. Only one file can be imported at a time; if several files are dropped, only the first `.csv` file is used.
+- A file with nothing to import stays on Upload with a `danger-light` text under the drop area: "The file is empty." when it has no rows, "The file has no rows to import." when it has only a header.
+- Headers are trimmed. An empty header is named `Column {N}` (counting from 1), and a header that repeats an earlier one, ignoring case, gets a number: `Name (2)`, `Name (3)`. These names are shown on Map and head the duplicates and errors files.
 - Button: **Cancel**.
 
 #### Step 2: Map
@@ -732,50 +758,54 @@ Closing the wizard in any way resets it to the Upload step. The wizard can be cl
 - A file card (`FileText` icon) shows the file name and "{N} columns detected".
 - **File settings**: two single-select dropdowns in one row, between the file card and the mapping list. Both are detected automatically when the file is uploaded, and the detected value is selected.
 
-  | Setting       | Options                                                                                    | Automatic detection                                                                                                                      |
-  | ------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Separator** | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                | The character that splits the header row and the first rows into the same number of columns most consistently.                           |
-  | **Encoding**  | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western) | UTF-8 if the file starts with a UTF-8 byte order mark or is valid UTF-8; otherwise the Windows encoding whose text looks most plausible. |
+  | Setting       | Options                                                                                    | Automatic detection                                                                                                                                                                                                                                                                                                                              |
+  | ------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | **Separator** | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                | The character that splits the most of the first 10 rows into as many columns as the header. A character that does not split the header does not count. A tie goes to the first in the list; Comma when none splits the header.                                                                                                                   |
+  | **Encoding**  | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western) | UTF-8 if the file starts with a UTF-8 byte order mark or the whole file is valid UTF-8. Otherwise the Windows encoding whose first 64 KB have the most plausible words: words with letters outside ASCII whose letters are all Cyrillic, or all Latin with at most half of them outside ASCII. A tie goes to Windows-1251, then 1252, then 1250. |
   - Changing either setting reads the file again with the new value. Then "{N} columns detected", the mapping list, and the status message are rebuilt: the automatic mapping runs again from scratch, and earlier manual choices are dropped.
   - If only one column is found, a warning message box appears above the mapping list: "Only one column was found. Check the separator."
 
 - A message box shows whether the mapping is complete:
 
   - Success: "All required fields are mapped".
-  - Warning: "Please map all required fields: …".
+  - Warning: "Please map all required fields: …", the missing fields separated by commas.
 
 - A list, "Map CSV columns to {record} fields", has one row per CSV column. Each row shows the column name on the left and a target-field dropdown on the right.
 
-  - Columns whose header matches a field name (ignoring case) are mapped automatically.
-  - Each field can be mapped to only one column. Fields already used by another column are greyed out and cannot be picked.
+  - Columns whose header matches a field name (ignoring case) are mapped automatically. If several columns match one field, it goes to the first of them.
+  - Required fields are marked with `*` (`Name *`).
+  - Each field can be mapped to only one column. Fields already used by another column are greyed out and cannot be picked; a hint names that column: "Mapped to {column}".
   - The option "Do not import" skips a column.
 
 - Buttons: **Back** (returns to Upload) and **Next**. Next is always enabled. If a required field is not mapped, Next stays on Map and the mapping message becomes an error message box listing the fields that are missing.
 
 #### Step 3: Confirm
 
-- "Data Preview (first 5 rows)": a small table that shows only the mapped columns, in the standard field order.
+- "Data Preview (first 5 rows)": a small table that shows only the mapped columns, in the standard field order, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
 - Buttons: **Back** and **Import**.
 
 #### Step 4: Result
 
 The backend parses the rows, converts values, and detects duplicates. It returns statistics (imported, duplicates, errors), and this step shows them.
 
-- While the import runs, a spinner is shown with "Importing data..." and "This may take a few moments". No buttons are shown during this time.
-- **Success** message box: "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the box also shows "N duplicate(s) skipped".
-- **Error** message box: "Import Completed with Errors!" followed by the number imported, the number of skipped duplicates, and "N error(s) occurred".
-- Buttons:
-  - **Download Duplicates** (`Download` icon) appears only if duplicates were skipped.
-  - **Download Errors** (`Download` icon) appears only if some rows failed. The downloaded file contains the original rows plus an `Error` column.
+- While the import runs, the same panel as the outcome, in grey (`surface-muted` background, `border` border), shows a 48px spinner, "Importing data...", the file name and its number of rows ("categories.csv · 124 rows", with a `FileText` icon), and "This may take a few moments". It shows for at least 400 ms, like every loading indicator, so a quick import does not flash. The footer stays, as high as with buttons, but shows no buttons during this time.
+- The outcome is a centered panel with a rounded border, tinted in its color (`success-soft` background with a `success-border` border, or `danger-soft` with `danger-border`): a 48px icon, the title in Heading style, and the details under it, one per line, the icon in the bright color (`success` or `danger`), the title and the details in a darker shade (`success-text` or `danger-strong`).
+- **Success** (`CircleCheckBig`): "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the panel also shows "N duplicate(s) skipped".
+- **Error** (`CircleAlert`): "Import Completed with Errors!" followed by the number imported, the number of skipped duplicates, and "N error(s) occurred".
+- If the import could not run at all, an **error** panel "Import Failed" shows the reason, and the Result circle turns `danger`. Only **Close** is shown.
+- Buttons, in the footer in this order:
+  - **Download Duplicates** (`Download` icon) appears only if duplicates were skipped. It saves `{export file name}-duplicates-{today}.csv`, for example `categories-duplicates-2026-11-20.csv`.
+  - **Download Errors** (`Download` icon) appears only if some rows failed. The downloaded file contains the original rows plus an `Error` column. It saves `{export file name}-errors-{today}.csv`.
+  - Both open the system save dialog and write UTF-8 with a byte order mark and commas, like the export ([4.6](#46-csv-export)), whatever separator and encoding the imported file used. If the file cannot be saved, an error message box appears under the result: "Could not save the skipped duplicates" or "Could not save the rows with errors", with the reason the system gave and then "Choose another folder and try again." A canceled save shows nothing.
   - **Close** closes the wizard.
 
 ### 4.6 CSV Export
 
-**Export CSV** immediately downloads a file. It contains:
+**Export CSV** opens the system save dialog with the file name filled in; the user picks where to save it, or cancels. The file contains:
 
 - all matching records from every page, which reflects the year, filters, and search. **The row selection is ignored**: selected and unselected rows are exported alike;
 - the records in the current sort order;
-- only the columns currently displayed, with a header row.
+- only the columns currently displayed, in table order, with a header row of their headers as the table shows them.
 
 Yes/no values are written as `Yes` / `No`.
 
@@ -783,7 +813,9 @@ Values are exported as the table shows them, with one exception: **amounts are w
 
 A file exported from a data page can be imported back into the same page: its column headers match the import fields, so the Map step maps them automatically.
 
-If no rows or no columns are displayed, nothing is exported.
+The file is UTF-8 with a byte order mark, so spreadsheet programs open Cyrillic text correctly, and comma-separated; a value with a comma, a quote, or a line break is quoted.
+
+While no rows or no columns are displayed, **Export CSV** is disabled. A save shows no notice. If the export or the save fails, a "Could not export" alert dialog ([2.3](#23-dialog-frame)) opens: Danger, with a `CircleAlert` icon, the error message, and an **OK** button; X and Esc close it too.
 
 File names:
 
@@ -943,7 +975,7 @@ What users should know about imported expenses:
 - Name
 - Mandatory
 - Regular
-- Type: `expenses`, `taxes`, or `commissions`
+- Type: `expenses`, `taxes`, or `commissions`, as stored
 
 **Filters**
 
@@ -952,6 +984,8 @@ What users should know about imported expenses:
 | Mandatory | Toggle group `All / Yes / No` (single choice)                   | All                       |       |
 | Regular   | Toggle group `All / Yes / No` (single choice)                   | All                       |       |
 | Type      | Toggle group `Expenses / Taxes / Commissions` (multiple choice) | None selected (shows all) |       |
+
+Search looks at Name and Type only; Color, Mandatory, and Regular are not searched.
 
 **Add / Edit dialog**
 
@@ -963,7 +997,7 @@ What users should know about imported expenses:
 | Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                |
 | Regular   | No       | Unchecked                                 | Checkbox.                                                                                                |
 
-Validation errors: "This field is required" and "Category name must be 100 characters or less".
+Validation errors: "Name is required" and "Name must be 100 characters or less". A name that already exists shows "Duplicate entry" in the message box at the top of the dialog.
 
 **Bulk update fields and defaults**
 
@@ -1050,7 +1084,7 @@ Clicking **Sync rates** downloads the missing rates for all currencies, includin
 
 - While a sync runs, the status icons of the affected currencies turn.
 - **Success**: every row shows its new status. When nothing is missing any more, the control turns into the `success` **Synced**.
-- **Failure**: a "Sync Failed" dialog opens. It looks like [Cannot Delete](#cannot-delete) (`danger-soft` circle, `danger` `CircleAlert`), shows the error message from the backend explaining what went wrong, and has an **OK** button. Rates downloaded before the failure are kept, and the statuses show what is still missing.
+- **Failure**: a "Sync Failed" dialog opens. It is an alert dialog ([2.3](#23-dialog-frame)), Danger, with a `CircleAlert` icon, shows the error message from the backend explaining what went wrong, and has an **OK** button. Rates downloaded before the failure are kept, and the statuses show what is still missing.
 - After a sync, data pages and reports show the newly converted amounts.
 
 #### Currency Table
@@ -1238,16 +1272,18 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 
 ### Release 3: Categories
 
-- [ ] **Data page.** Connects the table, toolbar, and filter panel to the backend: sorting, row selection across pages, pagination, Columns dropdown, search, filters with Reset, selection bar with Update and Delete, state reset on leaving the page, refresh of the year list after data changes ([4.1](#41-data-page), [3.4](#34-year-filter)).
-- [ ] **Add / Edit, Bulk Update, and Deletion dialogs.** Validation, saving state, save errors, Confirm Deletion and Cannot Delete ([4.2](#42-add--edit-dialog)–[4.4](#44-deletion)).
-- [ ] **CSV export.** Matching records in sort order, displayed columns, file names ([4.6](#46-csv-export)).
-- [ ] **CSV import wizard.** Upload, Map with separator and encoding detection, Confirm, Result with duplicate and error downloads ([4.5](#45-csv-import-wizard)).
-- [ ] **Categories page.** Columns, filters, dialog fields, bulk fields, delete message, import fields ([5.2](#52-categories)).
+Each item brings the shared part of every data page and its Categories part, so Categories works after each item.
+
+- [x] **Commissions type.** The third category type is stored as `commissions`, as the interface names it ([5.2](#52-categories)).
+- [x] **Data page.** Connects the table, toolbar, and filter panel to the backend: sorting, row selection across pages, pagination, Columns dropdown, search, filters with Reset, selection bar with Clear selection, load error, state reset on leaving the page ([4.1](#41-data-page)). Opens Data → Categories with its columns, default sort, and filters ([5.2](#52-categories)).
+- [x] **Add / Edit, Bulk Update, and Deletion dialogs.** Add, Edit, Update, and Delete buttons; backend validation, saving state, save errors, Confirm Deletion and Cannot Delete; after a bulk update or a delete, the selection is cleared ([4.2](#42-add--edit-dialog)–[4.4](#44-deletion)). Categories: dialog fields, bulk fields, delete message ([5.2](#52-categories)).
+- [x] **CSV export.** Matching records in sort order, displayed columns, file names ([4.6](#46-csv-export)). Categories: its file name ([5.2](#52-categories)).
+- [x] **CSV import wizard.** Upload, Map with separator and encoding detection, Confirm, Result with duplicate and error downloads ([4.5](#45-csv-import-wizard)). Categories: import fields ([5.2](#52-categories)).
 
 ### Release 4: Expenses
 
 - [ ] **Total block.** Total, scope line, and the unconverted amounts warning ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
-- [ ] **Expenses page.** Columns, filters, Add / Edit with category flags copied into the checkboxes, description up to 500 characters (checked by the backend too), bulk fields, import fields ([5.1](#51-expenses)).
+- [ ] **Expenses page.** Columns, filters, Add / Edit with category flags copied into the checkboxes, description up to 500 characters (checked by the backend too), bulk fields, import fields ([5.1](#51-expenses)). After a write, the year list is refreshed on pages that depend on the year ([3.4](#34-year-filter)).
 
 ### Release 5: Currencies
 

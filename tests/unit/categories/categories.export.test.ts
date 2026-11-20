@@ -40,7 +40,7 @@ describe('CategoryService.export — cell formatting', () => {
 function seedService(service: CategoryService) {
   unwrap(service.create({ name: 'Charlie', mandatory: false, regular: true, type: 'expenses' }));
   unwrap(service.create({ name: 'Alpha', mandatory: true, regular: false, type: 'taxes' }));
-  unwrap(service.create({ name: 'Bravo', mandatory: false, regular: false, type: 'fees' }));
+  unwrap(service.create({ name: 'Bravo', mandatory: false, regular: false, type: 'commissions' }));
   unwrap(service.create({ name: 'Delta', mandatory: true, regular: true, type: 'expenses' }));
 }
 
@@ -222,5 +222,16 @@ describe('CategoryService.export — columns', () => {
       ok: false,
       issues: [{ message: 'Unknown export column: colour' }],
     });
+  });
+});
+
+describe('CategoryService.export — type', () => {
+  it('writes the type commissions', () => {
+    const service = newService();
+    unwrap(service.create({ name: 'Bank', type: 'commissions' }));
+    expect(unwrap(service.export({}, ['name', 'type']))).toEqual([
+      ['name', 'type'],
+      ['Bank', 'commissions'],
+    ]);
   });
 });

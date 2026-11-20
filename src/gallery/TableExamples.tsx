@@ -219,6 +219,7 @@ function StillTable<TRow extends { id: number }>(props: {
   columns: Column<TRow>[];
   rows: TRow[];
   loading?: boolean;
+  error?: boolean;
 }) {
   return (
     <DataTable<TRow>
@@ -273,6 +274,9 @@ export function TableExamples() {
       {/* 0, 1, and 5 rows take the same height. */}
       <Example title="No rows">
         <StillTable label="No rows" columns={expenseColumns} rows={[]} />
+      </Example>
+      <Example title="Load error">
+        <StillTable label="Load error" columns={expenseColumns} rows={[]} error />
       </Example>
       <Example title="One row">
         <StillTable label="One row" columns={expenseColumns} rows={expenses.slice(0, 1)} />

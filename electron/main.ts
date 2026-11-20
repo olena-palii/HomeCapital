@@ -138,7 +138,7 @@ void app.whenReady().then(() => {
   log.info(result.databaseMigrationApplied ? 'Migrations applied' : 'No new migrations');
   const db = openDb(dbPath);
   app.on('will-quit', () => db.close());
-  const services = createServices(db, new FrankfurterClient());
+  const services = createServices(db, new FrankfurterClient(), undefined, chooseSavePath);
   if (result.newDatabaseCreated) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
   else log.info('Seeds skipped: database already existed');
   registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
@@ -147,3 +147,14 @@ void app.whenReady().then(() => {
   });
   createWindow();
 });
+
+/**
+ * Asks where to save a file with the system save dialog, attached to the app window.
+ * @param defaultName - file name the dialog starts with.
+ * @returns the chosen path, or `null` when the user cancels.
+ */
+async function chooseSavePath(defaultName: string): Promise<string | null> {
+  const options = { defaultPath: defaultName, filters: [{ name: 'CSV', extensions: ['csv'] }] };
+  const { canceled, filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  return canceled || !filePath ? null : filePath;
+}

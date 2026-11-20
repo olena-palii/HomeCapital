@@ -13,7 +13,7 @@ class TestCategoryService extends CategoryService {
 function seed(service: CategoryService) {
   unwrap(service.create({ name: 'Charlie', color: '#808080', mandatory: false, regular: true, type: 'expenses' }));
   unwrap(service.create({ name: 'Alpha', color: '#808080', mandatory: true, regular: false, type: 'taxes' }));
-  unwrap(service.create({ name: 'Bravo', color: '#808080', mandatory: false, regular: false, type: 'fees' }));
+  unwrap(service.create({ name: 'Bravo', color: '#808080', mandatory: false, regular: false, type: 'commissions' }));
   unwrap(service.create({ name: 'Delta', color: '#808080', mandatory: true, regular: true, type: 'expenses' }));
 }
 
@@ -71,9 +71,9 @@ describe('CategoryService.list — sorting', () => {
   it('sorts by type ascending, then name', () => {
     const result = service.list({ sortBy: 'type' });
     expect(result.items.map((c) => c.name)).toEqual([
+      'Bravo', // commissions
       'Charlie', // expenses
       'Delta', // expenses
-      'Bravo', // fees
       'Alpha', // taxes
     ]);
   });

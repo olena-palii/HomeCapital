@@ -350,18 +350,29 @@ describe('DataToolbar selection bar', () => {
     await expect.element(plain.getByRole('button', { name: 'All columns' })).toHaveFocus();
   });
 
-  it('the selection bar takes the place and height of the toolbar, with no background, its count 17px from the left edge', async () => {
+  it('the selection bar takes the place and height of the toolbar; the count and an X to clear sit in a bordered chip at its left', async () => {
     const screen = await render(<div className="w-[700px]">{selecting({ all: false, ids: [] })}</div>);
     const root = () => screen.container.firstElementChild!.firstElementChild!;
     const toolbarBox = root().getBoundingClientRect().toJSON() as DOMRect;
 
     await screen.rerender(<div className="w-[700px]">{selecting({ all: false, ids: [3] })}</div>);
-    const style = getComputedStyle(root());
-    const countLeft = screen.getByText('1 selected').element().getBoundingClientRect().left;
+    const clear = screen.getByRole('button', { name: 'Clear selection' }).element();
+    const chip = screen.getByText('1 selected').element().parentElement!;
+    const chipBox = chip.getBoundingClientRect();
+    const chipStyle = getComputedStyle(chip);
 
     expect(root().getBoundingClientRect().toJSON()).toEqual(toolbarBox);
-    expect(toolbarBox.height).toBe(34);
-    expect([style.backgroundColor, countLeft - toolbarBox.left]).toEqual(['rgba(0, 0, 0, 0)', 17]);
+    expect(getComputedStyle(root()).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect([chipBox.left - toolbarBox.left, chipBox.height]).toEqual([0, 34]);
+    expect([chipStyle.borderTopColor, chipStyle.borderTopWidth, chipStyle.borderTopLeftRadius]).toEqual([
+      'rgb(209, 213, 219)',
+      '1px',
+      '6px',
+    ]);
+    expect(chip.contains(clear)).toBe(true);
+    expect(clear.querySelector('svg')!.classList.contains('lucide-x')).toBe(true);
+    await screen.getByRole('button', { name: 'Clear selection' }).hover();
+    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Clear selection');
   });
 
   it('an open filter panel stays in place while rows are selected, with its controls and Reset disabled and dimmed; they work again after', async () => {
@@ -411,7 +422,7 @@ describe('DataToolbar selection bar', () => {
 
     await screen.getByRole('button', { name: 'Close filters' }).click();
     const whileSelected = screen.getByRole('region', { name: 'Filters' }).query();
-    const focused = document.activeElement?.textContent;
+    const focused = document.activeElement?.getAttribute('aria-label');
     await screen.rerender(selecting({ all: false, ids: [] }));
 
     expect(whileSelected).toBeNull();

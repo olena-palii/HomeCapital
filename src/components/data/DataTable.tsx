@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { MouseEvent } from 'react';
 import { columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import type { ColumnDef, SortingState, Updater } from '@tanstack/react-table';
-import { ChevronDown, ChevronUp, SquarePen } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleAlert, SquarePen } from 'lucide-react';
 import { Checkbox, EmptyState, RowIconButton, Spinner, useLoadingIndicator } from '../base';
 import { classes, focusRing } from '../../styles/classes';
 import { CellContent } from './table-cells';
@@ -28,6 +28,8 @@ export type DataTableProps<TRow extends { id: number }> = {
   onEdit: (row: TRow) => void;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
   loading?: boolean;
+  /** True when the rows could not be loaded: the area of the rows says so in place of "No data found". */
+  error?: boolean;
 };
 
 const features = tableFeatures({ columnVisibilityFeature, rowSortingFeature });
@@ -65,7 +67,12 @@ function SortButton<TRow>({
   onClick?: (event: unknown) => void;
 }) {
   const Arrow = sorted === 'asc' ? ChevronUp : ChevronDown;
-  const arrow = sorted && <Arrow className="size-4 shrink-0" aria-hidden />;
+  // Unsorted, the arrow's room stays empty, so sorting never changes the width of the column.
+  const arrow = sorted ? (
+    <Arrow className="size-4 shrink-0" aria-hidden />
+  ) : (
+    <span className="size-4 shrink-0" aria-hidden />
+  );
   // Over right-aligned values the arrow comes first, so the text stays above them.
   const first = column.kind === 'amount';
   return (
@@ -110,6 +117,7 @@ export function DataTable<TRow extends { id: number }>({
   hidden = noColumns,
   onEdit,
   loading = false,
+  error = false,
 }: DataTableProps<TRow>) {
   const showSpinner = useLoadingIndicator(loading);
   const columnDefs = useMemo<ColumnDef<Features, TRow>[]>(
@@ -248,10 +256,17 @@ export function DataTable<TRow extends { id: number }>({
           </tbody>
         </table>
       </div>
-      {/* Over the area of the rows, under the 40px header row: the spinner, or "No data found" with no rows. */}
+      {/* Over the area of the rows, under the 40px header row: the spinner, or with no rows "No data found" or the
+          load error. */}
       {(showSpinner || rows.length === 0) && (
         <div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 flex items-center justify-center">
-          {showSpinner ? <Spinner /> : <EmptyState text="No data found" />}
+          {showSpinner ? (
+            <Spinner />
+          ) : error ? (
+            <EmptyState icon={CircleAlert} tone="danger" text="Could not load the records" />
+          ) : (
+            <EmptyState text="No data found" />
+          )}
         </div>
       )}
     </div>

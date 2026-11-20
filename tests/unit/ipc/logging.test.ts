@@ -32,6 +32,11 @@ describe('IPC logging', () => {
     expect(logLines()).toEqual(['[INFO] categories:create args=[{"name":"Food"}] -> id=1']);
   });
 
+  it('logs a CSV save with the file name and the row count, never the cells', async () => {
+    await newIpc().call('files:saveCsv', 'categories-2026-11-20.csv', [['Name'], ['Secret'], ['Food']]);
+    expect(logLines()).toEqual(['[INFO] files:saveCsv args=name="categories-2026-11-20.csv" rows=2 -> ok']);
+  });
+
   it('does not log a successful read', async () => {
     await newIpc().call('categories:list', { search: 'F' });
     expect(logLines()).toEqual([]);

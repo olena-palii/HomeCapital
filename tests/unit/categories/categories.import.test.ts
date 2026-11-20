@@ -128,8 +128,8 @@ describe('CategoryService.import — type field', () => {
     ['expenses', 'expenses'],
     ['tax', 'taxes'],
     ['taxes', 'taxes'],
-    ['fee', 'fees'],
-    ['fees', 'fees'],
+    ['commission', 'commissions'],
+    ['commissions', 'commissions'],
   ])('normalizes "%s" to "%s"', (input, expected) => {
     const service = newService();
     service.import([
@@ -153,7 +153,7 @@ describe('CategoryService.import — type field', () => {
   it.each([
     ['EXPENSES', 'expenses'],
     [' Taxes ', 'taxes'],
-    ['Fee', 'fees'],
+    ['Commission', 'commissions'],
   ])('matches "%s" to "%s" in any case and number', (input, expected) => {
     const service = newService();
     service.import([

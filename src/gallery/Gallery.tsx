@@ -35,6 +35,8 @@ import { SyncBadge } from '../components/data/SyncBadge';
 import { DialogExamples } from './DialogExamples';
 import { FieldExamples } from './FieldExamples';
 import { TableExamples } from './TableExamples';
+import { RecordDialogExamples } from './RecordDialogExamples';
+import { ImportWizardExamples } from './ImportWizardExamples';
 
 // Every component in every state, opened with `npm run gallery` to review the look after a change.
 
@@ -87,11 +89,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-type GalleryTab = 'base' | 'data' | 'reports';
+type GalleryTab = 'base' | 'table' | 'import' | 'reports';
 
 const galleryTabs = [
   { value: 'base' as const, label: 'Base' },
-  { value: 'data' as const, label: 'Data' },
+  { value: 'table' as const, label: 'Table' },
+  { value: 'import' as const, label: 'Import' },
   { value: 'reports' as const, label: 'Reports' },
 ];
 
@@ -104,15 +107,20 @@ export function Gallery() {
       <h1 className="font-title text-heading">Grand Capital: component gallery</h1>
       <Tabs label="Component groups" value={tab} onChange={setTab} tabs={galleryTabs} className="flex flex-col gap-8">
         {tab === 'base' && <BaseExamples />}
-        {tab === 'data' && <DataExamples />}
+        {tab === 'table' && <TableTab />}
+        {tab === 'import' && (
+          <Section title="Import wizard">
+            <ImportWizardExamples />
+          </Section>
+        )}
         {tab === 'reports' && <EmptyState text="No components yet" className="rounded-lg border border-border p-6" />}
       </Tabs>
     </main>
   );
 }
 
-/** components/data: the parts of data pages. */
-function DataExamples() {
+/** components/data: the table of a data page, its parts, and its dialogs. */
+function TableTab() {
   return (
     <div className="flex flex-col gap-8">
       <Section title="Sync badge">
@@ -121,6 +129,10 @@ function DataExamples() {
         <SyncBadge state="outdated" />
         <SyncBadge state="missing" />
         <SyncBadge state="outdated" syncing />
+      </Section>
+
+      <Section title="Record dialogs">
+        <RecordDialogExamples />
       </Section>
 
       <Section title="Data table">
@@ -212,6 +224,12 @@ function BaseExamples() {
         <Spinner />
         <Spinner className="size-5" />
         <EmptyState text="No data found" className="w-64 rounded-lg border border-border p-6" />
+        <EmptyState
+          icon={CircleAlert}
+          tone="danger"
+          text="Could not load the records"
+          className="w-64 rounded-lg border border-border p-6"
+        />
       </Section>
 
       <Section title="Tabs and icon buttons">

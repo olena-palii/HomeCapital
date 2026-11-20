@@ -13,7 +13,7 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
 
 /**
  * Fake `window.api` with what the app frame loads at start: the years 2023 to 2025, the default currencies EUR, USD,
- * and UAH, all synced. `stubs` replace any of these methods or add others.
+ * and UAH, all synced; and no categories, for the Categories page. `stubs` replace any of these methods or add others.
  */
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
@@ -22,5 +22,9 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     years: { list: () => Promise.resolve([2023, 2024, 2025].map(yearPeriod)), ...stubs.years },
     currencies: { defaultCodes: () => Promise.resolve(codes), ...stubs.currencies },
     rates: { syncStatus: () => Promise.resolve(syncedStatus(codes)), ...stubs.rates },
+    categories: {
+      list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      ...stubs.categories,
+    },
   });
 }

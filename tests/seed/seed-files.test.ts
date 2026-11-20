@@ -30,7 +30,12 @@ describe('seedNewDatabase with the real seed files', () => {
       origin: 'preloaded',
     });
     expect(byName['Taxes']).toMatchObject({ type: 'taxes', mandatory: true, regular: true, color: '#a6a6a4' });
-    expect(byName['Commissions']).toMatchObject({ type: 'fees', mandatory: true, regular: false, color: '#fe616a' });
+    expect(byName['Commissions']).toMatchObject({
+      type: 'commissions',
+      mandatory: true,
+      regular: false,
+      color: '#fe616a',
+    });
     expect(byName['Transportation']).toMatchObject({ mandatory: true, regular: false, color: '#557dff' });
     expect(byName['Dining Out']).toMatchObject({ mandatory: false, regular: false, color: '#ffa81b' });
   });

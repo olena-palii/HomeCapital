@@ -1,6 +1,7 @@
 import { cutText, formatAmount, formatDate } from '../../format/formatters';
 import { Check, X } from 'lucide-react';
-import { Tooltip } from '../base';
+import { useRef } from 'react';
+import { Tooltip, useIsTextCut } from '../base';
 import type { CellValue, ColumnKind } from './types';
 
 /** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/design/user-interface.md#14-value-formats)). */
@@ -25,6 +26,7 @@ export function CellContent({ kind, value }: { kind: ColumnKind; value: CellValu
         />
       </Tooltip>
     );
+  if (kind === 'longText') return <WidthCutText text={String(value)} />;
   if (kind === 'badge')
     return <CutText text={String(value)} className="inline-block rounded-md bg-surface-subtle px-2 py-0.5 text-text" />;
   return <CutText text={String(value)} />;
@@ -36,6 +38,22 @@ function CutText({ text, className }: { text: string; className?: string }) {
   return (
     <Tooltip content={text} disabled={cut === text}>
       <span className={className}>{cut}</span>
+    </Tooltip>
+  );
+}
+
+/**
+ * Text as wide as a long text column (208px of text, 240px with the padding), cut with "..." where it runs out of
+ * room, with the whole text in a tooltip; the column keeps its width whatever the text.
+ */
+function WidthCutText({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const cut = useIsTextCut(ref, text);
+  return (
+    <Tooltip content={text} disabled={!cut}>
+      <span ref={ref} className="block w-52 truncate">
+        {text}
+      </span>
     </Tooltip>
   );
 }

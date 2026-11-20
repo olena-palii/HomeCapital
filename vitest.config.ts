@@ -28,6 +28,7 @@ export default defineConfig({
             'radix-ui',
             'dayjs',
             'pluralize',
+            'papaparse',
             'vitest-browser-react',
           ],
         },

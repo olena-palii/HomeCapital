@@ -11,11 +11,13 @@ src/
   App.tsx                # root component: the open page, the menu tab, whether the sidebar is shown
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
-    base/                # general controls of user-interface.md 2: buttons, text link, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame
-    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, sync badge
+    base/                # general controls of user-interface.md 2: buttons, text link, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), CSV import wizard (import/), sync badge
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
   pages/                 # what the working area shows, one component per menu item
+    data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description
+  csv/                   # reading CSV files for the import wizard: decoding, separator and encoding detection, unique headers, column mapping
   format/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
     formatters.ts        # formatAmount, formatPercent, formatDate, countOf
@@ -24,7 +26,7 @@ src/
     classes.ts           # classes, focusRing
     popups.ts            # popupSpacing: placement of dropdown lists and tooltips
     chart-colors.ts      # fallback palette and fixed series colors for charts
-  gallery/               # every component in every state, in the tabs Base, Data, and Reports (`npm run gallery`, not part of the app)
+  gallery/               # every component in every state, in the tabs Base, Table, Import, and Reports (`npm run gallery`, not part of the app)
 ```
 
 A folder of the tree that does not exist yet is created with its first file.
@@ -33,6 +35,7 @@ A folder of the tree that does not exist yet is created with its first file.
 
 - The main process is reached only through `window.api` (see [electron/README.md](../electron/README.md)); only types are imported from `@ipc` and `@services`.
 - `components/` knows nothing about the app: no `window.api`, no app state, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`.
+- `csv/` holds pure functions: no React, no `window.api`, no app state; `components/data/import` reads files with it.
 - `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`.
 - Colors only through role classes from `styles/index.css` (`bg-surface`, `text-text-muted`, `border-border-strong`). No Tailwind palette classes (`bg-gray-50`) and no hex values in components; chart colors only from `styles/chart-colors.ts`, category colors as the backend returns them.
 - Text styles only through the `font-*` utilities (`font-title`, `font-body`, `font-numeric`, ...). A text style has no color; set it next to the style. No theme font family is named after a text style.

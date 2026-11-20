@@ -77,7 +77,7 @@ export function RowIconButton({ icon: Icon, label, className, type = 'button', .
       aria-label={label}
       className={classes(
         'inline-flex size-7 cursor-pointer items-center justify-center rounded-md',
-        'text-text-faint group-hover:text-text hover:bg-surface-subtle',
+        'text-text-faint group-hover:text-text hover:text-text',
         'disabled:pointer-events-none disabled:opacity-50',
         focusRing,
         className,

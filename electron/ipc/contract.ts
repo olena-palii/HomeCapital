@@ -15,6 +15,7 @@ export const methods = {
   rates: ['syncStatus', 'syncAll'],
   years: ['list'],
   expenseReports: ['summary', 'monthlySummary', 'history', 'comparison'],
+  files: ['saveCsv'],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 
 type Methods = typeof methods;

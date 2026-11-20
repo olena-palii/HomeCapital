@@ -100,6 +100,17 @@ describe('RowIconButton', () => {
 
     expect(onClick).toHaveBeenCalledOnce();
   });
+
+  it('on hover the icon turns text and the button gets no background', async () => {
+    const screen = await render(<RowIconButton icon={SquarePen} label="Edit" />);
+    const button = screen.getByRole('button', { name: 'Edit' });
+
+    await button.hover();
+
+    await expect.poll(() => getComputedStyle(button.element()).color).toBe('rgb(55, 65, 81)');
+    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(button.element()).cursor).toBe('pointer');
+  });
 });
 
 describe('Button height', () => {

@@ -18,7 +18,7 @@ describe('MessageBox', () => {
     await expect.element(screen.getByRole('status')).toHaveTextContent('All required fields are mapped.');
   });
 
-  it('each kind is a white box with a left bar and an icon in its color, a dark title, and neutral text', async () => {
+  it('each kind is a box with a soft background and a border in its color, a left bar and an icon in its color, and its title and text in a darker shade', async () => {
     const kinds: MessageKind[] = ['success', 'warning', 'error'];
     const screen = await render(
       <>
@@ -48,11 +48,37 @@ describe('MessageBox', () => {
       ];
     };
 
-    const shared = ['rgb(255, 255, 255)', 'rgb(229, 231, 235)', '4px'];
     expect(kinds.map(look)).toEqual([
-      [...shared, 'rgb(22, 163, 74)', 'rgb(22, 163, 74)', true, 'rgb(17, 24, 39)', 'rgb(75, 85, 99)'],
-      [...shared, 'rgb(217, 119, 6)', 'rgb(217, 119, 6)', true, 'rgb(17, 24, 39)', 'rgb(75, 85, 99)'],
-      [...shared, 'rgb(220, 38, 38)', 'rgb(220, 38, 38)', true, 'rgb(17, 24, 39)', 'rgb(75, 85, 99)'],
+      [
+        'rgb(220, 252, 231)',
+        'rgb(187, 247, 208)',
+        '4px',
+        'rgb(22, 163, 74)',
+        'rgb(22, 163, 74)',
+        true,
+        'rgb(21, 128, 61)',
+        'rgb(21, 128, 61)',
+      ],
+      [
+        'rgb(254, 243, 199)',
+        'rgb(253, 230, 138)',
+        '4px',
+        'rgb(217, 119, 6)',
+        'rgb(217, 119, 6)',
+        true,
+        'rgb(120, 53, 15)',
+        'rgb(120, 53, 15)',
+      ],
+      [
+        'rgb(254, 226, 226)',
+        'rgb(254, 202, 202)',
+        '4px',
+        'rgb(220, 38, 38)',
+        'rgb(220, 38, 38)',
+        true,
+        'rgb(185, 28, 28)',
+        'rgb(185, 28, 28)',
+      ],
     ]);
   });
 });

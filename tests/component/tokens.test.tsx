@@ -11,7 +11,7 @@ describe('design tokens', () => {
     expect((await styleOf('bg-surface')).backgroundColor).toBe('rgb(255, 255, 255)');
     expect((await styleOf('text-text')).color).toBe('rgb(55, 65, 81)');
     expect((await styleOf('border border-border')).borderTopColor).toBe('rgb(229, 231, 235)');
-    expect((await styleOf('bg-danger-soft')).backgroundColor).toBe('rgb(254, 226, 226)');
+    expect((await styleOf('text-danger-light')).color).toBe('rgb(239, 68, 68)');
   });
 
   it('font-title gives Inter 20px semibold, and font-numeric JetBrains Mono 14px with tabular figures', async () => {

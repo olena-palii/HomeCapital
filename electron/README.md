@@ -32,6 +32,7 @@ electron/
     <domain>.ts           # <Domain>Service extends a generic service tier
     expense-reports.ts    # ExpenseReportService — read-only expense reports in one default currency
     years.ts              # YearService — year list with each year's period, across every convertible table
+    files.ts              # FileService — saves a CSV file where the user picks, through a save dialog main passes in
     core/
       index.ts            # barrel re-exports only
       service.ts          # ReadService / CrudService / ImportService — generic list, CRUD, import, seed, export over Repository

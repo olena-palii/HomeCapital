@@ -98,7 +98,7 @@ filter, search, and pagination.
       applied as tie-breakers; the user's column is not repeated in the
       tie-breakers.
 - [ ] Filter supports mandatory (all/yes/no), regular (all/yes/no), and type
-      (expenses/taxes/fees); filters can be combined.
+      (expenses/taxes/commissions); filters can be combined.
 - [ ] The type filter accepts any number of types and shows categories of
       any selected type; selecting no types shows all categories.
 - [ ] Search is a partial, case-insensitive match on the category name.
@@ -222,7 +222,7 @@ rest.
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
       (case-insensitive); blank cells fall back to the default.
 - [ ] The `type` column matches regardless of case, surrounding spaces,
-      and singular or plural (`expense`, `Taxes`, `FEE`); blank cells
+      and singular or plural (`expense`, `Taxes`, `COMMISSION`); blank cells
       fall back to the default.
 - [ ] Blank colour cells fall back to the default.
 - [ ] A row with fewer cells than the header is treated as if the missing

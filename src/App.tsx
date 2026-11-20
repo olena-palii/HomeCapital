@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
+import { CategoriesPage } from './pages/CategoriesPage';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
 import { findMenuItem, startPage, tabOf } from './layout/menu';
@@ -43,12 +44,21 @@ function App() {
               <Spinner />
             </div>
           ) : (
-            selection.ready && <Placeholder title={findMenuItem(page).title} />
+            selection.ready && <Page key={page} page={page} />
           )}
         </WorkingArea>
       </div>
     </div>
   );
+}
+
+/**
+ * The page the working area shows. `key` is the page, so leaving a page unmounts it and every value it holds (search,
+ * filters, sort, selection, page) starts from its default on return (user-interface.md 4.1, State Persistence).
+ */
+function Page({ page }: { page: PageId }) {
+  if (page === 'data/categories') return <CategoriesPage />;
+  return <Placeholder title={findMenuItem(page).title} />;
 }
 
 export default App;

@@ -43,6 +43,13 @@
       "when": 1792331235076,
       "tag": "0005_converted_rate_match",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795123487359,
+      "tag": "0006_category_type_commissions",
+      "breakpoints": true
     }
   ]
 }

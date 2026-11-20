@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { readCsv } from '../../../../src/csv';
+
+/** Text as UTF-8 bytes. */
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+/** Text of ASCII and Cyrillic letters (А-я) as Windows-1251 bytes. */
+const cp1251 = (text: string) =>
+  Uint8Array.from(text, (char) => {
+    const code = char.charCodeAt(0);
+    return code >= 0x410 && code <= 0x44f ? code - 0x410 + 0xc0 : code;
+  });
+
+/** Text of ASCII and Latin-1 letters as Windows-1252 bytes: those code points are the bytes. */
+const cp1252 = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+
+describe('readCsv encoding', () => {
+  it('reads a file with a UTF-8 byte order mark as UTF-8, without the mark in the first header', () => {
+    const { rows, settings } = readCsv(utf8('﻿Name,Type\nЇжа,expenses\n'));
+
+    expect(settings.encoding).toBe('utf-8');
+    expect(rows).toEqual([
+      ['Name', 'Type'],
+      ['Їжа', 'expenses'],
+    ]);
+  });
+
+  it('reads a valid UTF-8 file without the mark as UTF-8', () => {
+    const { rows, settings } = readCsv(utf8('Name\nCafé\n'));
+
+    expect(settings.encoding).toBe('utf-8');
+    expect(rows).toEqual([['Name'], ['Café']]);
+  });
+
+  it('detects Cyrillic text in Windows-1251', () => {
+    const { rows, settings } = readCsv(cp1251('Name\nПродукти\nОренда\n'));
+
+    expect(settings.encoding).toBe('windows-1251');
+    expect(rows).toEqual([['Name'], ['Продукти'], ['Оренда']]);
+  });
+
+  it('detects Western text with accented letters in Windows-1252', () => {
+    const { rows, settings } = readCsv(cp1252('Name\nCafé\nGröße\nCrème brûlée\n'));
+
+    expect(settings.encoding).toBe('windows-1252');
+    expect(rows).toEqual([['Name'], ['Café'], ['Größe'], ['Crème brûlée']]);
+  });
+
+  it('gives a tie between the Windows encodings to 1251, then 1252, then 1250', () => {
+    // 0x96 is a dash in all three: no word to tell them apart.
+    expect(readCsv(Uint8Array.from([0x4e, 0x61, 0x6d, 0x65, 0x0a, 0x96])).settings.encoding).toBe('windows-1251');
+    // "příliš" in Windows-1250 reads as "pøíliš" in 1252, a plausible word too, and mixes scripts in 1251.
+    const czech = Uint8Array.from([0x4e, 0x0a, 0x70, 0xf8, 0xed, 0x6c, 0x69, 0x9a]);
+    expect(readCsv(czech).settings.encoding).toBe('windows-1252');
+  });
+});
+
+describe('readCsv separator', () => {
+  it.each([
+    [',', 'Name,Type\nFood,expenses\nVat,taxes\n'],
+    [';', 'Name;Type\nFood;expenses\nVat;taxes\n'],
+    ['\t', 'Name\tType\nFood\texpenses\nVat\ttaxes\n'],
+    ['|', 'Name|Type\nFood|expenses\nVat|taxes\n'],
+  ])('detects %j: it splits the header and the first rows into the same number of cells', (separator, text) => {
+    const { rows, settings } = readCsv(utf8(text));
+
+    expect(settings.separator).toBe(separator);
+    expect(rows).toEqual([
+      ['Name', 'Type'],
+      ['Food', 'expenses'],
+      ['Vat', 'taxes'],
+    ]);
+  });
+
+  it('prefers the separator that splits the rows like the header to one that splits only some of them', () => {
+    // Commas inside the names split the rows unevenly; the semicolon splits every row in two.
+    const { settings } = readCsv(utf8('Name;Note\nFood, drinks;a\nRent;b, c, d\nTaxes;e\n'));
+
+    expect(settings.separator).toBe(';');
+  });
+
+  it('gives a tie to the comma, then the semicolon, tab, and pipe, and a file of one column the comma', () => {
+    // Each of these splits every row in two.
+    expect(readCsv(utf8('a,b;c\n1,2;3\n')).settings.separator).toBe(',');
+    expect(readCsv(utf8('a;b\tc|d\n1;2\t3|4\n')).settings.separator).toBe(';');
+    expect(readCsv(utf8('a\tb|c\n1\t2|3\n')).settings.separator).toBe('\t');
+    expect(readCsv(utf8('Name\nFood\n')).settings.separator).toBe(',');
+  });
+});
+
+describe('readCsv settings', () => {
+  it('reads with the passed settings as they are, detecting only the ones left out', () => {
+    const bytes = cp1251('Name;Type\nОренда;expenses\n');
+
+    expect(readCsv(bytes, { separator: ',', encoding: 'windows-1252' })).toEqual({
+      rows: [['Name;Type'], ['Îðåíäà;expenses']],
+      settings: { separator: ',', encoding: 'windows-1252' },
+    });
+    expect(readCsv(bytes, { separator: ',' }).settings).toEqual({ separator: ',', encoding: 'windows-1251' });
+    expect(readCsv(bytes, { encoding: 'windows-1252' }).settings).toEqual({ separator: ';', encoding: 'windows-1252' });
+  });
+});
+
+describe('readCsv headers', () => {
+  it('trims the headers, names an empty one Column {N}, and numbers repeats ignoring case: Name (2), Name (3)', () => {
+    const { rows } = readCsv(utf8(' Name ,,name,Type,NAME,\nFood,a,b,expenses,c,d\n'));
+
+    expect(rows).toEqual([
+      ['Name', 'Column 2', 'name (2)', 'Type', 'NAME (3)', 'Column 6'],
+      ['Food', 'a', 'b', 'expenses', 'c', 'd'],
+    ]);
+  });
+});
+
+describe('readCsv byte order mark', () => {
+  it.each(['windows-1251', 'windows-1250', 'windows-1252'] as const)(
+    'leaves the UTF-8 byte order mark out of the first header when read as %s',
+    (encoding) => {
+      const { rows } = readCsv(utf8('﻿Color,Name\n#2563eb,Food\n'), { encoding });
+
+      expect(rows[0]).toEqual(['Color', 'Name']);
+    },
+  );
+});

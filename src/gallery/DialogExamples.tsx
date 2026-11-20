@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { CircleCheckBig, DatabaseZap, Trash2, TriangleAlert } from 'lucide-react';
 import {
+  AlertDialog,
   AmountInput,
   Button,
   Checkbox,
@@ -12,10 +14,20 @@ import {
   Select,
   TextArea,
 } from '../components/base';
+import type { AlertTone } from '../components/base';
 
-type Example = 'form' | 'confirm' | 'long';
+type Example = 'form' | 'long' | AlertTone;
 
-/** Buttons that open one example of each kind of dialog. */
+const alertTones: AlertTone[] = ['danger', 'warning', 'success', 'neutral'];
+
+/** OK that closes an alert. */
+const ok = (close: () => void) => (
+  <Button variant="primary" onClick={close}>
+    OK
+  </Button>
+);
+
+/** Buttons that open one example of each kind of dialog, and an alert of each tone. */
 export function DialogExamples() {
   const [open, setOpen] = useState<Example | null>(null);
   const close = () => setOpen(null);
@@ -25,30 +37,77 @@ export function DialogExamples() {
       <Button variant="secondary" size="wide" onClick={() => setOpen('form')}>
         Form dialog
       </Button>
-      <Button variant="secondary" size="wide" onClick={() => setOpen('confirm')}>
-        Dialog without fields
-      </Button>
       <Button variant="secondary" size="wide" onClick={() => setOpen('long')}>
         Long dialog
       </Button>
+      {alertTones.map((tone) => (
+        <Button key={tone} variant="secondary" size="wide" onClick={() => setOpen(tone)}>
+          {`Alert: ${tone}`}
+        </Button>
+      ))}
 
       {open === 'form' && <FormExample onClose={close} />}
-      {open === 'confirm' && (
-        <Dialog title="Confirm Deletion" onClose={close}>
-          <DialogBody>
-            <p>
-              Are you sure you want to delete <strong>2 selected records</strong>? This action cannot be undone.
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="secondary" onClick={close}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={close}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </Dialog>
+      {open === 'danger' && (
+        <AlertDialog
+          tone="danger"
+          icon={Trash2}
+          title="Confirm Deletion"
+          onClose={close}
+          actions={
+            <>
+              <Button variant="secondary" onClick={close}>
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={close}>
+                Delete
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Are you sure you want to delete <strong>2 selected records</strong>? This action cannot be undone.
+          </p>
+        </AlertDialog>
+      )}
+      {open === 'warning' && (
+        <AlertDialog tone="warning" icon={TriangleAlert} title="Cannot Delete" onClose={close} actions={ok(close)}>
+          <p>
+            <strong>Cannot delete 2 categories:</strong> Food, Rent.
+          </p>
+          <p>Categories with related expenses cannot be deleted. Please delete or reassign the expenses first.</p>
+        </AlertDialog>
+      )}
+      {open === 'success' && (
+        <AlertDialog
+          tone="success"
+          icon={CircleCheckBig}
+          title="Rates are up to date"
+          onClose={close}
+          actions={ok(close)}
+        >
+          <p>Exchange rates of every default currency were downloaded.</p>
+        </AlertDialog>
+      )}
+      {open === 'neutral' && (
+        <AlertDialog
+          tone="neutral"
+          icon={DatabaseZap}
+          title="Could not load the app data"
+          onClose={close}
+          actions={
+            <>
+              <Button variant="secondary" onClick={close}>
+                Quit
+              </Button>
+              <Button variant="primary" onClick={close}>
+                Try again
+              </Button>
+            </>
+          }
+        >
+          <p>The database could not be opened.</p>
+          <p className="text-text-muted">SQLITE_CANTOPEN: unable to open database file</p>
+        </AlertDialog>
       )}
       {open === 'long' && (
         <Dialog title="Import from CSV" onClose={close}>

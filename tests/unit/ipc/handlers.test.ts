@@ -22,6 +22,7 @@ describe('registerHandlers', () => {
         'rates:syncAll',
         'years:list',
         ...['summary', 'monthlySummary', 'history', 'comparison'].map((m) => `expenseReports:${m}`),
+        'files:saveCsv',
       ].sort(),
     );
   });

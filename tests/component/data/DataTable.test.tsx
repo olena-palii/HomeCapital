@@ -208,6 +208,25 @@ describe('DataTable', () => {
     expect(grid.getBoundingClientRect().right - date.right).toBeGreaterThan(250);
   });
 
+  it('a longText column is 240px wide whatever its text; a longer text is cut at that width with a tooltip', async () => {
+    type Note = { id: number; note: string };
+    const long = 'Weekly shop at the market and the supermarket on the way home from work';
+    const notes = (note: string) =>
+      table<Note>({ columns: [{ id: 'note', header: 'Note', kind: 'longText' }], rows: [{ id: 1, note }] });
+    const screen = await render(<div className="p-16">{notes('Rent')}</div>);
+    const width = () => screen.getByRole('columnheader', { name: 'Note' }).element().getBoundingClientRect().width;
+    const short = width();
+
+    await screen.rerender(<div className="p-16">{notes(long)}</div>);
+
+    expect([short, width()]).toEqual([240, 240]);
+    const cell = screen.getByText(long).element();
+    expect(getComputedStyle(cell).textOverflow).toBe('ellipsis');
+    expect(cell.scrollWidth).toBeGreaterThan(cell.clientWidth);
+    await screen.getByText(long).hover();
+    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+  });
+
   it('an amount column fits 100,000.00, a longText column is at least 240px, a badge column at least 160px, and a text column keeps to its content', async () => {
     type Short = { id: number; amount: number; note: string; name: string; category: string };
     const screen = await render(
@@ -505,6 +524,18 @@ describe('DataTable', () => {
     ]).toEqual(['pointer', 'pointer']);
   });
 
+  it('a sortable header keeps room for its arrow, so sorting does not change the width of its column', async () => {
+    const flag: Column<Row> = { id: 'name', header: 'Mandatory', kind: 'flag', sortable: true };
+    const rows = [{ id: 1, name: 'Food' }];
+    const screen = await render(table<Row>({ columns: [flag], rows }));
+    const width = () => screen.getByRole('columnheader', { name: 'Mandatory' }).element().getBoundingClientRect().width;
+    const unsorted = width();
+
+    await screen.rerender(table<Row>({ columns: [flag], rows, sort: { column: 'name', order: 'asc' } }));
+
+    expect(width()).toBe(unsorted);
+  });
+
   it('with no rows the header stays, "No data found" is shown under it, and the header checkbox is disabled', async () => {
     const screen = await render(table<Row>({ columns: [nameColumn], rows: [] }));
 
@@ -512,6 +543,18 @@ describe('DataTable', () => {
     await expect.element(screen.getByText('No data found')).toBeVisible();
     const header = screen.getByRole('columnheader', { name: 'Name' }).element().getBoundingClientRect();
     expect(screen.getByText('No data found').element().getBoundingClientRect().top).toBeGreaterThan(header.bottom);
+    await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeDisabled();
+  });
+
+  it('with error it shows "Could not load the records" with a danger CircleAlert in place of "No data found"', async () => {
+    const screen = await render(table<Row>({ columns: [nameColumn], rows: [], error: true }));
+
+    const text = screen.getByText('Could not load the records');
+    await expect.element(text).toBeVisible();
+    await expect.element(screen.getByText('No data found')).not.toBeInTheDocument();
+    const icon = text.element().parentElement!.querySelector('svg')!;
+    expect(icon.classList.contains('lucide-circle-alert')).toBe(true);
+    expect(getComputedStyle(icon).color).toBe('rgb(220, 38, 38)');
     await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeDisabled();
   });
 

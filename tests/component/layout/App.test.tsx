@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import App from '../../../src/App';
 import { installShellApi, syncedStatus } from './shell-api';
 import type { SyncStatus } from '@services';
+import type { Api } from '@ipc/contract';
 
 /** The menu item of a page, inside its section. */
 const menuItem = (screen: Awaited<ReturnType<typeof render>>, section: string, item: string) =>
@@ -521,5 +522,73 @@ describe('startup', () => {
     await screen.getByRole('banner').getByRole('button', { name: 'Checking...' }).hover();
     await expect.element(screen.getByRole('tooltip')).toBeVisible();
     expect(tooltipLines(screen)).toEqual(['Checking exchange rates...', 'Click to open Currencies for details.']);
+  });
+});
+
+describe('Data → Categories', () => {
+  /** A `categories.list` over 25 categories "Category 1" to "Category 25", cut into the page asked for. */
+  const pagedList = () =>
+    vi.fn((options?: Parameters<Api['categories']['list']>[0]) => {
+      const size = options?.size ?? 10;
+      const page = options?.page ?? 1;
+      const items = Array.from({ length: 25 }, (_, index) => ({
+        id: index + 1,
+        name: `Category ${index + 1}`,
+        mandatory: false,
+        regular: false,
+        type: 'expenses' as const,
+        color: '#2563eb',
+        created_at: 0,
+        updated_at: 0,
+        origin: 'manual' as const,
+      })).slice((page - 1) * size, page * size);
+      return Promise.resolve({ items, total: 25, totalPages: Math.ceil(25 / size), page, size });
+    });
+
+  it('a change of the year does not reload Categories and keeps its selection and page', async () => {
+    const list = pagedList();
+    installShellApi({ categories: { list } });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    const calls = list.mock.calls.length;
+
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: '2023' }).click();
+
+    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2023');
+    expect(list.mock.calls.length).toBe(calls);
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+  });
+
+  it('leaving Categories and opening it again starts from the defaults', async () => {
+    const list = pagedList();
+    installShellApi({ categories: { list } });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await screen.getByRole('textbox', { name: 'Search' }).fill('Category');
+    // The search applies after a pause and returns to page 1, so the page changes only once it did.
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Category', page: 1 });
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await menuItem(screen, 'Expenses', 'Categories').click();
+
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByRole('textbox', { name: 'Search' })).toHaveValue('');
+    expect(list.mock.lastCall?.[0]).toEqual({
+      mandatory: 'all',
+      regular: 'all',
+      type: [],
+      search: '',
+      sortBy: 'name',
+      sortOrder: 'asc',
+      page: 1,
+      size: 10,
+    });
   });
 });

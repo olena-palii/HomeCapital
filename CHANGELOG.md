@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-11-20 - Categories
+
+### Added
+
+- Categories page with sorting, search, filters, column choice, and selection across pages.
+- Add, Edit, Bulk Update, and Delete dialogs for data pages.
+- CSV export of the matching records through the system save dialog.
+- CSV import wizard with separator and encoding detection and column mapping.
+- Downloads of skipped duplicates and failed rows after an import.
+- Alert dialog with an icon and tone for warnings and errors.
+
+### Changed
+
+- Category type "fees" renamed to "commissions".
+- Message boxes tinted in the color of their kind.
+- Selection bar shows the count as a chip that clears the selection.
+
 ## [0.10.0] - 2026-11-19 - Application Shell
 
 ### Added

@@ -23,11 +23,21 @@ const fieldSelector = ['input', 'textarea', '[role="combobox"]', '[role="checkbo
   .map((field) => `${field}:not([disabled]):not([aria-hidden="true"]):not([tabindex="-1"])`)
   .join(', ');
 
+export type DialogFrameProps = {
+  /** Called on X and Esc. */
+  onClose: () => void;
+  /** While saving: Esc does nothing. */
+  busy?: boolean;
+  /** The top of the window; it or the children hold the `DialogTitle` that names the dialog. */
+  header: ReactNode;
+  children: ReactNode;
+};
+
 /**
- * Dialog frame of [user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame): open while
- * rendered.
+ * The window shared by `Dialog` and `AlertDialog`: overlay, focus, Esc, and clicks outside
+ * ([user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame)); open while rendered.
  */
-export function Dialog({ title, onClose, busy = false, children }: DialogProps) {
+export function DialogFrame({ onClose, busy = false, header, children }: DialogFrameProps) {
   const formRef = useRef<HTMLFormElement>(null);
   // The page opens the dialog with its own button, not a Radix trigger, so the frame remembers where to return.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -54,23 +64,10 @@ export function Dialog({ title, onClose, busy = false, children }: DialogProps) 
           }}
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(512px,calc(100vw-48px))] -translate-1/2 flex-col overflow-hidden rounded-lg bg-surface"
         >
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
-            <RadixDialog.Title className="font-heading text-heading">{title}</RadixDialog.Title>
-            <RadixDialog.Close
-              aria-label="Close"
-              disabled={busy}
-              className={classes(
-                'flex h-7 shrink-0 cursor-pointer items-center rounded-sm text-text-faint hover:text-text',
-                'disabled:pointer-events-none disabled:opacity-50',
-                focusRing,
-              )}
-            >
-              <X className="size-5" aria-hidden />
-            </RadixDialog.Close>
-          </div>
+          {header}
           {/*
             Enter in a single-line field clicks the submit button, which does the work in its onClick.
-            Only DialogBody scrolls: the title row above it and the footer below it stay in place.
+            Only DialogBody scrolls: the top above it and the footer below it stay in place.
           */}
           <form ref={formRef} onSubmit={(event) => event.preventDefault()} className="flex min-h-0 flex-col">
             {children}
@@ -78,6 +75,48 @@ export function Dialog({ title, onClose, busy = false, children }: DialogProps) 
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
+  );
+}
+
+/** The X at the top right of a dialog; disabled while it saves. */
+export function DialogClose({ busy = false, className }: { busy?: boolean; className?: string }) {
+  return (
+    <RadixDialog.Close
+      aria-label="Close"
+      disabled={busy}
+      className={classes(
+        'flex h-7 shrink-0 cursor-pointer items-center rounded-sm text-text-faint hover:text-text',
+        'disabled:pointer-events-none disabled:opacity-50',
+        focusRing,
+        className,
+      )}
+    >
+      <X className="size-5" aria-hidden />
+    </RadixDialog.Close>
+  );
+}
+
+/** The title of a dialog, which names it. */
+export const DialogTitle = RadixDialog.Title;
+
+/**
+ * Dialog frame of [user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame): open while
+ * rendered.
+ */
+export function Dialog({ title, onClose, busy = false, children }: DialogProps) {
+  return (
+    <DialogFrame
+      onClose={onClose}
+      busy={busy}
+      header={
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
+          <DialogTitle className="font-heading text-heading">{title}</DialogTitle>
+          <DialogClose busy={busy} />
+        </div>
+      }
+    >
+      {children}
+    </DialogFrame>
   );
 }
 

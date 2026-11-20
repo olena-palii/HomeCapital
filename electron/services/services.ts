@@ -16,6 +16,8 @@ import { RateService } from './rates';
 import { ExpenseService } from './expenses';
 import { ExpenseReportService } from './expense-reports';
 import { YearService } from './years';
+import { FileService } from './files';
+import type { ChooseSavePath } from './files';
 
 /**
  * Builds every service on one database. Build one set per database: converted services subscribe to rate and
@@ -23,9 +25,15 @@ import { YearService } from './years';
  * @param db - migrated connection.
  * @param client - online source of rates.
  * @param now - clock that sets today's date.
+ * @param chooseSavePath - asks where to save a file; by default the user always cancels, for tests and seeds.
  * @returns the services by name.
  */
-export function createServices(db: DrizzleDB, client: RatesClient, now: () => Date = () => new Date()) {
+export function createServices(
+  db: DrizzleDB,
+  client: RatesClient,
+  now: () => Date = () => new Date(),
+  chooseSavePath: ChooseSavePath = () => Promise.resolve(null),
+) {
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
   const rateService = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now);
@@ -51,6 +59,7 @@ export function createServices(db: DrizzleDB, client: RatesClient, now: () => Da
     expenses: expenseService,
     years: new YearService([expenseRepo], now),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
+    files: new FileService(chooseSavePath),
   };
 }
 

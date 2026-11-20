@@ -84,3 +84,18 @@ describe('unique name validation', () => {
     expect(service.get(c.id)).toEqual(updated);
   });
 });
+
+describe('type validation', () => {
+  it('accepts the type commissions', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    unwrap(service.create({ name: 'Bank', type: 'commissions' }));
+    expect(service.list().items[0].type).toBe('commissions');
+  });
+
+  it('rejects the type fees', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const res = service.create({ name: 'Bank', type: 'fees' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.issues.some((i) => i.field === 'type')).toBe(true);
+  });
+});
