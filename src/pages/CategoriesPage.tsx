@@ -1,7 +1,7 @@
 import type { Api } from '@ipc/contract';
 import type { CategoryDto } from '@services';
 import { Checkbox, ColorField, Select, TextInput, ToggleGroup } from '../components/base';
-import type { Option } from '../components/base';
+import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig } from './data/useDataPage';
@@ -19,7 +19,7 @@ const typeLabels: Record<CategoryDto['type'], string> = {
 };
 
 /** Choices of the Mandatory and Regular filters. */
-const yesNoAll: Option<CategoryFilter['mandatory']>[] = [
+const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
   { value: 'all', label: 'All' },
   { value: 'yes', label: 'Yes' },
   { value: 'no', label: 'No' },

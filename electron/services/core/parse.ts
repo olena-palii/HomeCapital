@@ -2,22 +2,26 @@ import { booleanYesTypes, booleanNoTypes } from './enums';
 import { readDate, readNumber } from './formats';
 import type { NumberFormat } from './formats';
 
-export function parseStringMandatory(v: string | undefined): string {
-  const trimmed = v?.trim();
-  return trimmed || '';
+/** A text value trimmed, and none as `''`; a value that is not text is returned as it is, so the schema reports it. */
+export function parseStringMandatory(v: unknown): unknown {
+  if (v == null) return '';
+  return typeof v === 'string' ? v.trim() : v;
 }
 
-export function parseStringOptional(v: string | undefined): string | undefined {
-  const trimmed = v?.trim();
-  return trimmed || undefined;
+/** A text value trimmed, and none or blank as `undefined`; a value that is not text is returned as it is. */
+export function parseStringOptional(v: unknown): unknown {
+  if (typeof v !== 'string') return v ?? undefined;
+  return v.trim() || undefined;
 }
 
-export function parseCurrencyCodeMandatory(v: string | undefined): string {
-  return parseStringMandatory(v).toUpperCase();
+export function parseCurrencyCodeMandatory(v: unknown): unknown {
+  const code = parseStringMandatory(v);
+  return typeof code === 'string' ? code.toUpperCase() : code;
 }
 
-export function parseCurrencyCodeOptional(v: string | undefined): string | undefined {
-  return parseStringOptional(v)?.toUpperCase();
+export function parseCurrencyCodeOptional(v: unknown): unknown {
+  const code = parseStringOptional(v);
+  return typeof code === 'string' ? code.toUpperCase() : code;
 }
 
 export function parseBool(v: string | undefined): boolean | string | undefined {

@@ -282,14 +282,17 @@ describe('Categories page answers', () => {
   it('an answer to an older request that comes after the newer one does not replace its rows', async () => {
     let answerFirst: (rows: ReturnType<typeof listOf>) => void = () => {};
     const list = vi.fn((options?: ListOptions) =>
-      options?.search
-        ? Promise.resolve(listOf([category(2, 'Newer')]))
-        : new Promise<ReturnType<typeof listOf>>((resolve) => (answerFirst = resolve)),
+      options?.search === 'old'
+        ? new Promise<ReturnType<typeof listOf>>((resolve) => (answerFirst = resolve))
+        : Promise.resolve(listOf([category(2, options?.search ? 'Newer' : 'Start')])),
     );
     installFakeApi({ categories: { list } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
+    await expect.element(table.getByText('Start')).toBeVisible();
 
+    await screen.getByRole('textbox', { name: 'Search' }).fill('old');
+    await expect.poll(() => list.mock.lastCall?.[0]?.search).toBe('old');
     await screen.getByRole('textbox', { name: 'Search' }).fill('new');
     await expect.element(table.getByText('Newer')).toBeVisible();
     answerFirst(listOf([category(1, 'Older')]));
@@ -484,11 +487,11 @@ describe('Categories page writes', () => {
     await screen.getByRole('button', { name: 'Update' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
     for (const field of ['Color', 'Type', 'Mandatory', 'Regular']) {
-      await expect.element(dialog.getByRole('checkbox', { name: field })).toBeVisible();
+      await expect.element(dialog.getByRole('checkbox', { name: `Update ${field}` })).toBeVisible();
     }
-    await expect.element(dialog.getByRole('checkbox', { name: 'Name' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('checkbox', { name: 'Update Name' })).not.toBeInTheDocument();
+    await dialog.getByRole('checkbox', { name: 'Update Mandatory' }).click();
     await dialog.getByRole('checkbox', { name: 'Mandatory' }).click();
-    await dialog.getByRole('checkbox', { name: 'Mandatory' }).nth(1).click();
     const calls = list.mock.calls.length;
     await dialog.getByRole('button', { name: 'Update' }).click();
 
@@ -514,7 +517,7 @@ describe('Categories page writes', () => {
     await screen.getByRole('button', { name: 'Update' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
     await expect.element(dialog.getByText('Update 24 selected records')).toBeVisible();
-    await dialog.getByRole('checkbox', { name: 'Regular' }).click();
+    await dialog.getByRole('checkbox', { name: 'Update Regular' }).click();
     await dialog.getByRole('button', { name: 'Update' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();

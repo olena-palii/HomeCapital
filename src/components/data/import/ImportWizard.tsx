@@ -65,7 +65,13 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
   };
 
   const open = async (file: File) => {
-    const map = await read(file);
+    let map: Awaited<ReturnType<typeof read>>;
+    try {
+      map = await read(file);
+    } catch {
+      // Such as a file deleted or locked after it was picked.
+      return setUploadError('The file could not be read.');
+    }
     if (map.rows.length === 0) return setUploadError('The file is empty.');
     if (map.rows.length === 1) return setUploadError('The file has no rows to import.');
     setStep(map);

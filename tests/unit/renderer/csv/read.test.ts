@@ -110,6 +110,12 @@ describe('readCsv headers', () => {
       ['Food', 'a', 'b', 'expenses', 'c', 'd'],
     ]);
   });
+
+  it('numbers a repeat past a name the file already has: Name, Name (2), Name gives Name (3)', () => {
+    const { rows } = readCsv(utf8('Name,Name (2),name,Column 4,\na,b,c,d,e\n'));
+
+    expect(rows[0]).toEqual(['Name', 'Name (2)', 'name (3)', 'Column 4', 'Column 5']);
+  });
 });
 
 describe('readCsv byte order mark', () => {

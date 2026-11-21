@@ -174,6 +174,44 @@ describe('ImportWizard', () => {
     await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
   });
 
+  it('a file dragged over the drop area highlights its border until it leaves the area, also over the text inside', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
+    const text = dialog.getByText('Drop your CSV file here').element();
+    const area = text.parentElement!;
+    const border = () => getComputedStyle(area).borderColor;
+    const drag = (type: string, target: Element, relatedTarget: Element | null) =>
+      target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, relatedTarget }));
+    const idle = border();
+
+    drag('dragover', area, null);
+    await expect.poll(border).not.toBe(idle);
+    const over = border();
+
+    drag('dragleave', area, text);
+    drag('dragover', text, null);
+    drag('dragleave', text, area);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(border()).toBe(over);
+
+    drag('dragleave', area, document.body);
+    await expect.poll(border).toBe(idle);
+  });
+
+  it('a file that cannot be read stays on Upload with "The file could not be read."', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
+    const unreadable = csvFile(categoriesCsv);
+    unreadable.arrayBuffer = () => Promise.reject(new DOMException('Gone', 'NotReadableError'));
+
+    drop(dialog.element(), [unreadable]);
+
+    await expect.element(dialog.getByText('The file could not be read.')).toBeVisible();
+    await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
+  });
+
   it('Map shows the file name, the number of columns, and the detected separator and encoding', async () => {
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
@@ -243,6 +281,23 @@ describe('ImportWizard', () => {
     const warning = dialog.getByText('Please map all required fields: Name, Mandatory');
     await expect.element(warning).toBeVisible();
     expect(warning.element().closest('[role="status"]')?.querySelector('.lucide-triangle-alert')).not.toBeNull();
+  });
+
+  it('a long column name on Map is cut with "..." and shown whole in a tooltip; a short one has none', async () => {
+    const long = 'A very long column name that does not fit beside the dropdown';
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(`Name,${long}\nFood,x\n`));
+    const name = dialog.getByText(long, { exact: true });
+    await expect.element(name).toBeVisible();
+    expect(name.element().scrollWidth).toBeGreaterThan(name.element().clientWidth);
+
+    await dialog.getByText('Name', { exact: true }).first().hover();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(page.getByRole('tooltip').query()).toBeNull();
+
+    await name.hover();
+    await expect.element(page.getByRole('tooltip')).toHaveTextContent(long);
   });
 
   it('a field mapped to one column is disabled in the others; required fields read "Name *"', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { ChevronRight, Menu } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton } from '../../../src/components/base';
 
 describe('IconButton', () => {
@@ -73,5 +73,34 @@ describe('BorderedIconButton', () => {
     await button.click({ force: true });
 
     expect([getComputedStyle(button.element()).opacity, onClick.mock.calls.length]).toEqual(['0.5', 0]);
+  });
+});
+
+describe('BorderedIconButton as a toggle', () => {
+  it('with pressed it has aria-pressed and is primary with on-primary while pressed, surface with text while not', async () => {
+    const screen = await render(
+      // Room above, so the pointer of an earlier test does not hover a button.
+      <div className="pt-16">
+        <BorderedIconButton icon={ArrowLeftRight} label="On" pressed />
+        <BorderedIconButton icon={ArrowLeftRight} label="Off" pressed={false} />
+        <BorderedIconButton icon={ArrowLeftRight} label="Plain" />
+        <span className="bg-primary text-on-primary">primary</span>
+        <span className="bg-surface text-text">surface</span>
+      </div>,
+    );
+    const look = (element: Element) => {
+      const style = getComputedStyle(element);
+      return [style.backgroundColor, style.color];
+    };
+
+    await expect.element(screen.getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(screen.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Plain' }).element().hasAttribute('aria-pressed')).toBe(false);
+    expect(look(screen.getByRole('button', { name: 'On' }).element())).toEqual(
+      look(screen.getByText('primary').element()),
+    );
+    expect(look(screen.getByRole('button', { name: 'Off' }).element())).toEqual(
+      look(screen.getByText('surface').element()),
+    );
   });
 });

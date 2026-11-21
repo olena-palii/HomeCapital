@@ -19,6 +19,33 @@ describe('autoMap', () => {
   });
 });
 
+describe('autoMap aliases', () => {
+  /** The amount fields of Expenses: the original amount and currency are imported, the converted ones are not. */
+  const expenseFields: ImportField[] = [
+    { key: 'date', label: 'Date', required: true },
+    { key: 'original_amount', label: 'Original Amount', required: true, aliases: ['Amount'] },
+    { key: 'original_currency', label: 'Original Currency', required: true, aliases: ['Currency'] },
+  ];
+
+  it('a field with no column of its key or label is mapped from a column whose header is an alias, ignoring case', () => {
+    expect(autoMap(['Note', 'AMOUNT'], expenseFields)).toEqual({ 1: 'original_amount' });
+  });
+
+  it('a file exported from Expenses maps Original Amount and Original Currency and leaves Amount and Currency unmapped', () => {
+    const header = ['Date', 'Amount', 'Currency', 'Original Amount', 'Original Currency', 'Category'];
+
+    expect(autoMap(header, expenseFields)).toEqual({ 0: 'date', 3: 'original_amount', 4: 'original_currency' });
+  });
+
+  it('a file from another app with only Amount and Currency maps them to Original Amount and Original Currency', () => {
+    expect(autoMap(['Date', 'Amount', 'Currency'], expenseFields)).toEqual({
+      0: 'date',
+      1: 'original_amount',
+      2: 'original_currency',
+    });
+  });
+});
+
 describe('missingRequired', () => {
   const required: ImportField[] = [
     { key: 'date', label: 'Date', required: true },

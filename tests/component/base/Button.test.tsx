@@ -73,6 +73,53 @@ describe('Button width', () => {
     expect(width('Import CSV')).toBeGreaterThan(width('Add'));
   });
 
+  it('a fit button is as wide as its content, narrower than a standard one with the same text', async () => {
+    const screen = await render(
+      <div className="flex gap-2">
+        <Button variant="primary" icon={Plus} size="fit">
+          Add
+        </Button>
+        <Button variant="secondary" icon={Plus}>
+          Add more
+        </Button>
+        <Button variant="secondary" icon={Plus}>
+          Add
+        </Button>
+      </div>,
+    );
+    const [fit, , standard] = screen
+      .getByRole('button')
+      .elements()
+      .map((button) => button.getBoundingClientRect().width);
+
+    expect(fit).toBeLessThan(standard);
+    expect(fit).toBeLessThan(100);
+  });
+
+  it('in a row too narrow for it a button keeps its text on one line and its width', async () => {
+    const screen = await render(
+      <div>
+        <Button variant="secondary" icon={Upload}>
+          Import CSV
+        </Button>
+        <div className="flex w-40 gap-2">
+          <Button variant="secondary" icon={Upload}>
+            Import CSV
+          </Button>
+          <Button variant="secondary" icon={Download}>
+            Export CSV
+          </Button>
+        </div>
+      </div>,
+    );
+    const [free, squeezed] = screen
+      .getByRole('button', { name: 'Import CSV' })
+      .elements()
+      .map((button) => button.getBoundingClientRect());
+
+    expect([squeezed.height, squeezed.width]).toEqual([free.height, free.width]);
+  });
+
   it('standard buttons without an icon share a narrower width of 80px', async () => {
     const screen = await render(
       <div className="flex gap-2">

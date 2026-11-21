@@ -122,4 +122,77 @@ describe('RecordDialog', () => {
     const name = box.getByRole('textbox', { name: 'Name' }).element();
     expect(alert.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(name.getBoundingClientRect().top);
   });
+
+  it('a save that throws shows its error in the message box, and the fields and buttons work again', async () => {
+    const onSave = vi.fn(() => Promise.reject(new Error('Connection lost')));
+    const screen = await render(dialog({ onSave }));
+    const box = screen.getByRole('dialog', { name: 'Edit Record' });
+
+    await box.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(box.getByRole('alert')).toHaveTextContent('Connection lost');
+    await expect.element(box.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await expect.element(box.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await expect.element(box.getByRole('textbox', { name: 'Name' })).toBeEnabled();
+  });
+});
+
+/** Fields where a new name also sets the note: a field that changes others, as a category sets its flags. */
+const linked: FormFields<Values> = [
+  {
+    id: 'name',
+    label: 'Name',
+    defaultValue: '',
+    render: ({ setValues, ...control }) => (
+      <TextInput label="Name" {...control} onChange={(name) => setValues({ name, note: `About ${name}` })} />
+    ),
+  },
+  ...fields.slice(1),
+];
+
+describe('RecordDialog setValues', () => {
+  it('setValues of a field changes the other fields of the patch at once', async () => {
+    const onSave = vi.fn<RecordDialogProps<Values>['onSave']>(() => Promise.resolve(null));
+    const screen = await render(dialog({ fields: linked, onSave }));
+    const box = screen.getByRole('dialog', { name: 'Edit Record' });
+
+    await box.getByRole('textbox', { name: 'Name' }).fill('Rent');
+
+    await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveValue('About Rent');
+    await box.getByRole('button', { name: 'Save' }).click();
+    expect(onSave).toHaveBeenCalledWith({ name: 'Rent', note: 'About Rent', done: true });
+  });
+
+  it('setValues clears the errors of every patched field', async () => {
+    const onSave = vi.fn<RecordDialogProps<Values>['onSave']>(() =>
+      Promise.resolve({ fields: { name: 'Name is taken', note: 'Note is too long' }, message: null }),
+    );
+    const screen = await render(dialog({ fields: linked, onSave }));
+    const box = screen.getByRole('dialog', { name: 'Edit Record' });
+    await box.getByRole('button', { name: 'Save' }).click();
+    await expect.element(box.getByText('Note is too long')).toBeVisible();
+
+    await box.getByRole('textbox', { name: 'Name' }).fill('Rent');
+
+    await expect.element(box.getByText('Name is taken')).not.toBeInTheDocument();
+    await expect.element(box.getByText('Note is too long')).not.toBeInTheDocument();
+  });
+});
+
+describe('RecordDialog rows', () => {
+  it('neighbouring fields with the same row share one row, each half its width; the others have a row of their own', async () => {
+    const rowed: FormFields<Values> = [{ ...fields[0], row: 'pair' }, { ...fields[1], row: 'pair' }, fields[2]];
+    const screen = await render(dialog({ fields: rowed }));
+    const box = screen.getByRole('dialog', { name: 'Edit Record' });
+    const rect = (name: string) => box.getByRole('textbox', { name }).element().getBoundingClientRect();
+    const done = box.getByRole('checkbox', { name: 'Done' }).element().getBoundingClientRect();
+
+    const name = rect('Name');
+    const note = rect('Note');
+
+    expect(note.top).toBe(name.top);
+    expect(note.left).toBeGreaterThan(name.right);
+    expect(note.width).toBeCloseTo(name.width, 0);
+    expect(done.top).toBeGreaterThan(name.bottom);
+  });
 });

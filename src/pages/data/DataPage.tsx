@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CircleAlert, Download, Plus, SquarePen, Trash2, Upload } from 'lucide-react';
-import { AlertDialog, Button, RefreshPill } from '../../components/base';
+import { AlertDialog, Button, RefreshPill, Spinner, useLoadingIndicator } from '../../components/base';
+import { classes } from '../../styles/classes';
 import {
   BulkUpdateDialog,
   CannotDeleteDialog,
@@ -10,16 +11,28 @@ import {
   ImportWizard,
   Pagination,
   RecordDialog,
+  TotalBlock,
   noSelection,
   selectedCount,
 } from '../../components/data';
-import type { SaveErrors } from '../../components/data';
-import type { BatchDeleteResult, Result } from '@services';
+import type { CellValue, SaveErrors } from '../../components/data';
+import type { BatchDeleteResult, ListSummary, Result } from '@services';
 import { useDataPage } from './useDataPage';
-import type { DataPageConfig } from './useDataPage';
+import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
 
-export type DataPageProps<TRow extends { id: number }, TFilter extends object, TValues> = {
-  config: DataPageConfig<TRow, TFilter, TValues>;
+export type DataPageProps<
+  TRow extends { id: number },
+  TFilter extends object,
+  TValues,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery extends object = TFilter,
+  TChoices extends object = object,
+> = {
+  config: DataPageConfig<TRow, TFilter, TValues, TPage, TQuery, TChoices>;
+  /** Left out by a page that does not depend on the year (Categories). */
+  scope?: DataScope;
+  /** Called after every write (add, edit, bulk update, delete, import) of a page with a `scope`. */
+  onWrite?: () => void;
 };
 
 /**
@@ -71,16 +84,43 @@ type OpenDialog<TRow> =
 const titleCase = (noun: string) => noun.charAt(0).toUpperCase() + noun.slice(1);
 
 /** A page of the Data tab: title, toolbar, table, and pagination (user-interface.md 4.1). */
-export function DataPage<TRow extends { id: number }, TFilter extends object, TValues>({
-  config,
-}: DataPageProps<TRow, TFilter, TValues>) {
-  const state = useDataPage(config);
+export function DataPage<
+  TRow extends { id: number },
+  TFilter extends object,
+  TValues,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery extends object = TFilter,
+  TChoices extends object = object,
+>({ config, scope, onWrite }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
+  const state = useDataPage(config, scope);
+  // What the filters and fields see besides their own value.
+  const context = { choices: state.choices, scope };
+  // A page with `total` lists records with a summary.
+  const summary = (state.answer as { summary?: ListSummary } | undefined)?.summary;
+  // The symbol of every currency the scope has had, so while a new currency loads the total keeps the currency and
+  // symbol of the amount it shows.
+  const [symbols, setSymbols] = useState<Record<string, string>>({});
+  if (scope && symbols[scope.currency] !== scope.currencySymbol)
+    setSymbols({ ...symbols, [scope.currency]: scope.currencySymbol });
+  const totalCurrency = summary?.currency ?? scope?.currency ?? '';
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
+  // Until the first answer or load error only the controls show, so the data appears at once: rows, total, and pages.
+  const answered = state.answer !== undefined || state.error;
+  const opening = useLoadingIndicator(!answered);
+  const hidden = !answered && 'invisible';
   const close = () => setOpen(null);
   const defaults = Object.fromEntries(config.fields.map((field) => [field.id, field.defaultValue])) as TValues;
-  /** The values of the fields in a row. */
-  const valuesOf = (row: TRow) =>
-    Object.fromEntries(config.fields.map((field) => [field.id, row[field.id as keyof TRow]])) as TValues;
+  /** The Edit values of a row: by default the row's fields of the same keys. */
+  const valuesOf =
+    config.valuesOf ??
+    ((row: TRow) =>
+      Object.fromEntries(config.fields.map((field) => [field.id, row[field.id as keyof TRow]])) as TValues);
+
+  /** After a write: the rows and choices load again, and the header learns of it, as the years may have changed. */
+  const written = () => {
+    state.reload();
+    if (scope) onWrite?.();
+  };
 
   /**
    * Writes; when it worked, closes the dialog and loads the rows again, otherwise gives the errors to show.
@@ -91,34 +131,54 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
     if (errors) return errors;
     close();
     if (clearSelection) state.setSelection(noSelection);
-    state.reload();
+    written();
     return null;
   };
 
-  /** The wizard's fields: the required, then the optional ones, with the labels of the dialog fields. */
+  /** The wizard's fields: the required, then the optional ones, with their import labels or those of the dialog. */
   const importFields = [
     ...config.import.required.map((key) => ({ key, required: true })),
     ...config.import.optional.map((key) => ({ key, required: false })),
   ].map(({ key, required }) => ({
     key,
     required,
-    label: config.fields.find((field) => field.id === key)?.label ?? key,
+    label: config.import.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
+    aliases: config.import.aliases?.[key],
   }));
 
-  const shownColumns = config.columns.filter((column) => !state.hidden.includes(column.id));
+  /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
+  const original = scope?.converted === false;
+  // One array per state, so the table keeps its column definitions and rows between renders.
+  const columns = useMemo(
+    () =>
+      original
+        ? config.columns.map(({ original: field, ...column }) =>
+            field ? { ...column, value: (row: TRow) => row[field.id as keyof TRow] as CellValue } : column,
+          )
+        : config.columns,
+    [config.columns, original],
+  );
 
-  /** Exports every matching record with the shown columns, headed as the table heads them, and saves the file. */
+  const shownColumns = config.columns.filter((column) => !state.hidden.includes(column.id));
+  /** The field and the file header of a shown column: its original ones with original amounts. */
+  const exportColumns = shownColumns.map((column) =>
+    original && column.original ? column.original : { id: column.id, header: column.exportHeader ?? column.header },
+  );
+
+  /** Exports every matching record with the shown columns, headed by their full names, and saves the file. */
   const exportCsv = async () => {
     const fail = (message: string) => setOpen({ kind: 'exportFailed', message });
     try {
       const exported = await config.export(
         state.matching,
-        shownColumns.map((column) => column.id),
+        exportColumns.map((column) => column.id),
       );
       if (!exported.ok) return fail(messageOf(exported.issues));
       const [, ...rows] = exported.data;
-      const header = shownColumns.map((column) => column.header);
-      const saved = await window.api.files.saveCsv(`${config.fileName}-${today()}.csv`, [header, ...rows]);
+      const header = exportColumns.map((column) => column.header);
+      // The year of the records, when one is selected (user-interface.md 4.6).
+      const year = scope && scope.year !== 'all' ? `-${scope.year}` : '';
+      const saved = await window.api.files.saveCsv(`${config.fileName}${year}-${today()}.csv`, [header, ...rows]);
       if (!saved.ok) fail(messageOf(saved.issues));
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
@@ -132,7 +192,7 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
   const afterImport = () => {
     state.setSelection(noSelection);
     state.setPage(1);
-    state.reload();
+    written();
   };
 
   /** Deletes the selection; when some records were kept, Cannot Delete names them. */
@@ -153,27 +213,42 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
 
   return (
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
-    <div className="flex min-h-full flex-col">
+    <div className="relative flex min-h-full flex-col">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
           <h1 className="font-title text-text">{config.title}</h1>
           <div className="flex items-center gap-2">
-            <Button variant="primary" icon={Plus} onClick={() => setOpen({ kind: 'add' })}>
+            <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
               Add
             </Button>
-            <Button variant="secondary" icon={Upload} onClick={() => setOpen({ kind: 'import' })}>
+            <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
               Import CSV
             </Button>
             <Button
               variant="secondary"
               icon={Download}
+              size="wide"
               onClick={() => void exportCsv()}
-              // Nothing to export: no matching records, or no column shown.
-              disabled={state.total === 0 || shownColumns.length === 0}
+              // Nothing to export: no matching records, or no column shown. Before the first answer it looks as usual,
+              // so the title row stays the same while the page opens.
+              disabled={answered && (state.total === 0 || shownColumns.length === 0)}
             >
               Export CSV
             </Button>
           </div>
+        </div>
+        {/* The data hides until the first answer; its wrappers lay their children out as the page's own. */}
+        <div className={classes('contents', hidden)}>
+          {config.total && scope && (
+            <TotalBlock
+              label={config.total.label}
+              amount={summary?.totalAmount ?? 0}
+              currency={totalCurrency}
+              symbol={symbols[totalCurrency] ?? scope.currencySymbol}
+              count={state.total}
+              unconverted={summary?.unconverted ?? 0}
+            />
+          )}
         </div>
         <DataToolbar
           toolbar={{
@@ -181,7 +256,7 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
             onSearchChange: state.setSearch,
             columns: { all: config.columns, hidden: state.hidden, onChange: state.setHidden },
             filters: {
-              content: config.filters.render(state.filters, state.setFilters),
+              content: config.filters.render(state.filters, state.setFilters, context),
               changed: state.filtersChanged,
               onReset: state.resetFilters,
             },
@@ -204,31 +279,34 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
             ),
           }}
         />
-        <DataTable
-          label={config.title}
-          columns={config.columns}
-          rows={state.rows}
-          sort={state.sort}
-          onSortChange={state.setSort}
-          total={state.total}
-          selection={state.selection}
-          onSelectionChange={state.setSelection}
-          hidden={state.hidden}
-          loading={state.loading}
-          error={state.error}
-          onEdit={(row) => setOpen({ kind: 'edit', row })}
-        />
-        <Pagination
-          page={state.page}
-          pageSize={state.pageSize}
-          total={state.total}
-          onPageChange={state.setPage}
-          onPageSizeChange={state.setPageSize}
-        />
+        <div className={classes('contents', hidden)}>
+          <DataTable
+            label={config.title}
+            columns={columns}
+            rows={state.rows}
+            sort={state.sort}
+            onSortChange={state.setSort}
+            total={state.total}
+            selection={state.selection}
+            onSelectionChange={state.setSelection}
+            hidden={state.hidden}
+            loading={state.loading}
+            error={state.error}
+            onEdit={(row) => setOpen({ kind: 'edit', row })}
+          />
+          <Pagination
+            page={state.page}
+            pageSize={state.pageSize}
+            total={state.total}
+            onPageChange={state.setPage}
+            onPageSizeChange={state.setPageSize}
+          />
+        </div>
         {open?.kind === 'add' && (
           <RecordDialog
             title={`Add ${titleCase(config.recordName)}`}
             fields={config.fields}
+            page={context}
             initial={defaults}
             onSave={(values) => save(() => config.create(values))}
             onClose={close}
@@ -238,6 +316,7 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
           <BulkUpdateDialog
             count={selectedCount(state.selection, state.total)}
             fields={config.fields}
+            page={context}
             bulk={config.bulk}
             onSave={(patch) => save(() => config.batchUpdate(state.selected(), patch), true)}
             onClose={close}
@@ -282,6 +361,7 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
           <RecordDialog
             title={`Edit ${titleCase(config.recordName)}`}
             fields={config.fields}
+            page={context}
             initial={valuesOf(open.row)}
             onSave={(values) => save(() => config.update(open.row.id, values))}
             onClose={close}
@@ -289,6 +369,11 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
         )}
       </div>
       {state.stale && <RefreshPill onRefresh={state.reload} />}
+      {opening && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Spinner />
+        </div>
+      )}
     </div>
   );
 }

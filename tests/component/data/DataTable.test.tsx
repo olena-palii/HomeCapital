@@ -227,7 +227,7 @@ describe('DataTable', () => {
     await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
   });
 
-  it('an amount column fits 100,000.00, a longText column is at least 240px, a badge column at least 160px, and a text column keeps to its content', async () => {
+  it('an amount column fits 100,000.00, a longText column is at least 240px, a badge column at least 192px, and a text column keeps to its content', async () => {
     type Short = { id: number; amount: number; note: string; name: string; category: string };
     const screen = await render(
       <div>
@@ -248,10 +248,29 @@ describe('DataTable', () => {
     const sample = screen.getByText('100,000.00').element().getBoundingClientRect().width;
     // 10ch rounds to a fraction of a pixel under the drawn text.
     expect(width('Sum')).toBeGreaterThanOrEqual(sample + 32 - 0.1);
-    expect([width('Note') >= 240, width('Tag') >= 160, width('Name') < 100]).toEqual([true, true, true]);
+    expect([width('Note') >= 240, width('Tag') >= 192, width('Name') < 100]).toEqual([true, true, true]);
   });
 
-  it('with no rows a date and an amount column fit 2026-01-01 and 100,000.00, a longText column is at least 240px, and a badge column at least 160px', async () => {
+  it('a badge column keeps its width from "Tax" to "Groceries and food"', async () => {
+    type Tagged = { id: number; category: string };
+    const columns: Column<Tagged>[] = [{ id: 'category', header: 'Category', kind: 'badge' }];
+    const screen = await render(
+      <div>
+        {table<Tagged>({ label: 'Short', columns, rows: [{ id: 1, category: 'Tax' }] })}
+        {table<Tagged>({ label: 'Long', columns, rows: [{ id: 1, category: 'Groceries and food' }] })}
+      </div>,
+    );
+    const width = (label: string) =>
+      screen
+        .getByRole('table', { name: label })
+        .getByRole('columnheader', { name: 'Category' })
+        .element()
+        .getBoundingClientRect().width;
+
+    expect(width('Short')).toBe(width('Long'));
+  });
+
+  it('with no rows a date and an amount column fit 2026-01-01 and 100,000.00, a longText column is at least 240px, and a badge column at least 192px', async () => {
     type Short = { id: number; date: string; amount: number; note: string; category: string };
     const screen = await render(
       <div>
@@ -276,7 +295,7 @@ describe('DataTable', () => {
       width('On') >= sample('2026-01-01') + 32 - 0.1,
       width('Sum') >= sample('100,000.00') + 32 - 0.1,
       width('Note') >= 240,
-      width('Tag') >= 160,
+      width('Tag') >= 192,
     ]).toEqual([true, true, true, true]);
   });
 
@@ -591,6 +610,23 @@ describe('DataTable', () => {
     expect(body().opacity).toBe('1');
   });
 
+  it('while the spinner shows, Tab skips the faded rows; after the load it reaches them again', async () => {
+    const rows = [{ id: 1, name: 'Food' }];
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, loading: true }));
+    await expect.element(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+    const rowBox = screen.getByRole('checkbox', { name: 'Select row' });
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(rowBox.element()).not.toBe(document.activeElement);
+
+    await screen.rerender(table<Row>({ columns: [nameColumn], rows, loading: false }));
+    await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+    rowBox.element().focus();
+    expect(rowBox.element()).toBe(document.activeElement);
+  });
+
   it('a load with no rows shows the spinner in place of "No data found", in the middle of the area', async () => {
     const screen = await render(table<Row>({ columns: [nameColumn], rows: [], loading: true }));
 
@@ -601,6 +637,24 @@ describe('DataTable', () => {
     const area = screen.getByRole('table').element().getBoundingClientRect();
     const box = spinner.element().getBoundingClientRect();
     expect(Math.abs(box.left - area.left - (area.right - box.right))).toBeLessThanOrEqual(1);
+  });
+
+  it('in a narrow table the spinner is drawn over the sticky checkbox and Edit cells', async () => {
+    const rows = [{ id: 1, name: 'Food' }];
+    const screen = await render(
+      <div className="w-30">{table<Row>({ columns: [nameColumn], rows, loading: true })}</div>,
+    );
+
+    const spinner = screen.getByRole('status', { name: 'Loading' });
+    await expect.element(spinner).toBeVisible();
+    // The area the spinner is centered in stacks above every sticky cell (a cell of the checkbox or Edit column).
+    const area = spinner.element().parentElement!;
+    const sticky = [...screen.getByRole('table').element().querySelectorAll('th, td')].filter(
+      (cell) => getComputedStyle(cell).position === 'sticky',
+    );
+    expect(sticky.length).toBeGreaterThan(0);
+    for (const cell of sticky)
+      expect(Number(getComputedStyle(area).zIndex)).toBeGreaterThan(Number(getComputedStyle(cell).zIndex));
   });
 
   it('the table keeps its height whatever the state of the header checkbox', async () => {
@@ -648,5 +702,39 @@ describe('DataTable', () => {
     );
 
     expect(lines).toEqual(['rgb(229, 231, 235)', 'rgb(229, 231, 235)', ...Array<string>(3).fill('rgba(0, 0, 0, 0)')]);
+  });
+});
+
+describe('DataTable scrolled sideways', () => {
+  type Wide = { id: number; a: string; b: string; c: string; d: string };
+  const wide: Column<Wide>[] = (['a', 'b', 'c', 'd'] as const).map((id) => ({
+    id,
+    header: id.toUpperCase(),
+    kind: 'longText',
+  }));
+
+  it('keeps the checkbox column at the left edge and the Edit column at the right edge, over the cells, which stay clickable', async () => {
+    const onEdit = vi.fn();
+    const screen = await render(
+      <div className="w-96">
+        {table<Wide>({ columns: wide, rows: [{ id: 1, a: 'a', b: 'b', c: 'c', d: 'd' }], onEdit })}
+      </div>,
+    );
+    const frame = screen.getByRole('table').element().parentElement!;
+    const box = screen.getByRole('checkbox', { name: 'Select row' }).element().closest('td')!;
+    const edit = screen.getByRole('button', { name: 'Edit' }).element().closest('td')!;
+
+    frame.scrollLeft = 200;
+    await expect.poll(() => frame.scrollLeft).toBe(200);
+
+    const inner = frame.getBoundingClientRect();
+    expect(box.getBoundingClientRect().left).toBeCloseTo(inner.left + 1, 0);
+    expect(edit.getBoundingClientRect().right).toBeCloseTo(inner.right - 1, 0);
+    // Opaque, so the cells passing under it do not show through.
+    expect([getComputedStyle(box).backgroundColor, getComputedStyle(edit).backgroundColor]).not.toContain(
+      'rgba(0, 0, 0, 0)',
+    );
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    expect(onEdit).toHaveBeenCalledOnce();
   });
 });

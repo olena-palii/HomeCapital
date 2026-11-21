@@ -49,12 +49,21 @@ export function formatDate(isoDate: string): string {
 }
 
 /**
+ * Word in the form that agrees with a count, without the count: `is` / `are`, `record` / `records`.
+ * @param word - the word in the singular.
+ * @param count - the number it agrees with.
+ */
+export function agree(word: string, count: number): string {
+  return pluralize(word, count);
+}
+
+/**
  * Count with a noun that agrees with it: `1 record`, `1,234 records`.
  * @param count - the number of things.
  * @param noun - the noun in the singular.
  */
 export function countOf(count: number, noun: string): string {
-  return `${formatNumber(count, 0)} ${pluralize(noun, count)}`;
+  return `${formatNumber(count, 0)} ${agree(noun, count)}`;
 }
 
 /**

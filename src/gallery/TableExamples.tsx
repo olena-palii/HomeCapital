@@ -20,7 +20,7 @@ type Expense = {
 const expenseColumns: Column<Expense>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
-  { id: 'currency', header: 'Currency', kind: 'text', sortable: true },
+  { id: 'currency', header: 'Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
   { id: 'category', header: 'Category', kind: 'badge', sortable: true },
   { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
   { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },

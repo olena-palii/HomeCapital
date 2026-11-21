@@ -5,6 +5,11 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** "original_amount" as a person reads it: "Original amount"; "category_id": "Category". */
+function readable(name: string): string {
+  return capitalize(name.replace(/_id$/, '').replace(/_/g, ' '));
+}
+
 export function errorFormat(name: string, value: unknown, expectedFormat: string): string {
   return `Invalid ${name}: ${String(value).trim()}. Expected format: ${expectedFormat}`;
 }
@@ -14,15 +19,15 @@ export function errorUnrecognized(name: string, value: unknown, kind: 'date' | '
 }
 
 export function errorRequired(name: string): string {
-  return `${capitalize(name)} is required`;
+  return `${readable(name)} is required`;
 }
 
 export function errorMaxLength(name: string, max: number): string {
-  return `${capitalize(name)} must be ${max} characters or less`;
+  return `${readable(name)} must be ${max} characters or less`;
 }
 
 export function errorMinLength(name: string, min: number): string {
-  return `${capitalize(name)} must be at least ${min} characters`;
+  return `${readable(name)} must be at least ${min} characters`;
 }
 
 export const errorDuplicate = 'Duplicate entry';
@@ -44,11 +49,11 @@ export function errorSameCurrency(code: string): string {
 }
 
 export function errorPositive(name: string): string {
-  return `${capitalize(name)} must be greater than 0`;
+  return `${readable(name)} must be greater than 0`;
 }
 
 export function errorNonNegative(name: string): string {
-  return `${capitalize(name)} must be 0 or greater`;
+  return `${readable(name)} must be 0 or greater`;
 }
 
 export const errorLastDefault = 'At least one currency must stay default';
@@ -56,6 +61,10 @@ export const errorLastDefault = 'At least one currency must stay default';
 export const errorImmutableCategory = 'Unknown is an immutable built-in category';
 
 export const errorBuiltInCategoryName = 'Unknown is a built-in category name';
+
+export function errorDateBefore(earliest: string): string {
+  return `Date cannot be before ${earliest}`;
+}
 
 export function errorFutureDate(date: string): string {
   return `Date cannot be in the future: ${date}`;

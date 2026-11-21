@@ -2,6 +2,7 @@ import { z } from 'zod';
 import pluralize from 'pluralize';
 import {
   errorFormat,
+  errorDateBefore,
   errorFutureDate,
   errorRequired,
   errorMaxLength,
@@ -295,7 +296,8 @@ export abstract class NumberField extends Field {
   ) {
     const schema = bound(
       z.number({
-        error: (i) => errorFormat(name, i.input, 'number'),
+        // An empty field of a form is sent as `null`.
+        error: (i) => (i.input == null ? errorRequired(name) : errorFormat(name, i.input, 'number')),
       }),
     );
     super(schema, schema.optional());
@@ -347,6 +349,8 @@ export class DateField extends Field {
   declare readonly rangeFilter: true;
 
   isNoFuture = false;
+  /** The earliest date accepted, as `YYYY-MM-DD`; any date when not set. */
+  earliest: string | undefined;
 
   /**
    * @param name - field name used in error messages.
@@ -356,9 +360,12 @@ export class DateField extends Field {
     private readonly name: string,
     private readonly now: () => Date = () => new Date(),
   ) {
-    const schema = z.string().refine(isCalendarDate, {
-      error: (i) => errorFormat(name, i.input, 'YYYY-MM-DD'),
-    });
+    const schema = z
+      .string({ error: (i) => errorFormat(name, i.input, 'YYYY-MM-DD') })
+      .min(1, { error: errorRequired(name), abort: true })
+      .refine(isCalendarDate, {
+        error: (i) => errorFormat(name, i.input, 'YYYY-MM-DD'),
+      });
     const mandatory = z.preprocess(parseStringMandatory, schema);
     const optional = z.preprocess(parseStringOptional, schema.optional());
     super(mandatory, optional);
@@ -370,6 +377,16 @@ export class DateField extends Field {
    */
   noFuture(): this {
     this.isNoFuture = true;
+    return this;
+  }
+
+  /**
+   * Rejects dates before `earliest`.
+   * @param earliest - the earliest date accepted, as `YYYY-MM-DD`.
+   * @returns the field instance for chaining.
+   */
+  notBefore(earliest: string): this {
+    this.earliest = earliest;
     return this;
   }
 
@@ -397,15 +414,22 @@ export class DateField extends Field {
   }
 
   /**
-   * Adds the date rules turned on by `noFuture` to a schema.
+   * Adds the date rules turned on by `notBefore` and `noFuture` to a schema.
    * @param schema - schema that already checks the format.
    * @returns the schema with the rules.
    */
   private withRules(schema: z.ZodType): z.ZodType {
-    if (!this.isNoFuture) return schema;
-    return schema.refine((v) => typeof v !== 'string' || v <= localDate(this.now()), {
-      error: (i) => errorFutureDate(i.input as string),
-    });
+    let ruled = schema;
+    const earliest = this.earliest;
+    if (earliest !== undefined)
+      ruled = ruled.refine((v) => typeof v !== 'string' || v >= earliest, {
+        error: errorDateBefore(earliest),
+      });
+    if (this.isNoFuture)
+      ruled = ruled.refine((v) => typeof v !== 'string' || v <= localDate(this.now()), {
+        error: (i) => errorFutureDate(i.input as string),
+      });
+    return ruled;
   }
 
   toRepoRange(filter: Record<string, unknown>, name: string): { gte?: unknown; lte?: unknown } | undefined {
@@ -500,10 +524,10 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }> extend
     readonly labelKey: keyof TRow & string,
   ) {
     const schema = z
-      .number({ error: (i) => errorFormat(name, i.input, 'id') })
+      .number({ error: (i) => (i.input == null ? errorRequired(name) : errorFormat(name, i.input, 'id')) })
       .int({ error: (i) => errorFormat(name, i.input, 'id') });
     // Import reads the label; the service turns it into the id.
-    const labelSchema = z.string().min(1, errorRequired(name.replace(/_id$/, '')));
+    const labelSchema = z.string().min(1, errorRequired(name));
     super(
       schema,
       schema.optional(),

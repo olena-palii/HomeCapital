@@ -141,8 +141,8 @@ describe('ExpenseService.import', () => {
 
   it.each([
     ['date', 'Date is required'],
-    ['original_amount', 'Original_amount is required'],
-    ['original_currency', 'Original_currency is required'],
+    ['original_amount', 'Original amount is required'],
+    ['original_currency', 'Original currency is required'],
   ])('without the %s column fails every row with "%s"', (missing, message) => {
     const services = newExpenseServices();
     const keep = HEADER.map((h, i) => [h, i] as const).filter(([h]) => h !== missing);
@@ -212,8 +212,8 @@ describe('ExpenseService.import', () => {
     ]);
     expect(result).toMatchObject({ imported: 0, failed: 2 });
     expect(result.failedRows.slice(1).map((r) => r[4])).toEqual([
-      'Original_amount must be 0 or greater',
-      'Original_amount must be 0 or greater',
+      'Original amount must be 0 or greater',
+      'Original amount must be 0 or greater',
     ]);
   });
 
@@ -229,9 +229,20 @@ describe('ExpenseService.import', () => {
     expect(result).toMatchObject({ imported: 1, failed: 3 });
     expect(result.failedRows.slice(1).map((r) => r[4])).toEqual([
       'Date cannot be in the future: 2026-03-16',
-      'Original_amount must be 0 or greater',
+      'Original amount must be 0 or greater',
       'Unsupported currency: XYZ',
     ]);
+  });
+
+  it('rejects a row dated before 1999-01-01', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([
+      HEADER,
+      ['1925-03-01', '3', 'EUR', 'Food'],
+      ['1999-01-01', '3', 'EUR', 'Food'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 1 });
+    expect(result.failedRows[1][4]).toBe('Date cannot be before 1999-01-01');
   });
 
   it('reports a future date together with the other issues of the row', () => {
@@ -239,7 +250,7 @@ describe('ExpenseService.import', () => {
     const result = services.expenses.import([HEADER, ['2026-03-16', '-3', 'EUR', 'Food']]);
     expect(result).toMatchObject({ imported: 0, failed: 1 });
     expect(result.failedRows[1][4]).toBe(
-      'Date cannot be in the future: 2026-03-16; Original_amount must be 0 or greater',
+      'Date cannot be in the future: 2026-03-16; Original amount must be 0 or greater',
     );
   });
 });

@@ -29,8 +29,15 @@ export function useSave(run: () => Promise<SaveErrors | null>): SaveState {
     message,
     save: async () => {
       setSaving(true);
-      const errors = await run();
-      setSaving(false);
+      let errors: SaveErrors | null;
+      try {
+        errors = await run();
+      } catch (error) {
+        // A save that throws is a failed save: the dialog shows why and works again.
+        errors = { fields: {}, message: error instanceof Error ? error.message : String(error) };
+      } finally {
+        setSaving(false);
+      }
       if (!errors) return;
       setFieldErrors(errors.fields);
       setMessage(errors.message);

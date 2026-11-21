@@ -13,17 +13,19 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 /** Minimum width: buttons of one size line up, a longer text makes a button wider. */
-export type ButtonSize = 'standard' | 'wide';
+export type ButtonSize = 'standard' | 'wide' | 'fit';
 
-/** Minimum width: 100px with an icon, 80px for a text-only button, 128px for a wide one. */
+/** Minimum width: 100px with an icon, 80px for a text-only button, 128px for a wide one, none for a fit one. */
 function minWidth(size: ButtonSize, hasIcon: boolean): string {
+  if (size === 'fit') return '';
   if (size === 'wide') return 'min-w-32';
   return hasIcon ? 'min-w-25' : 'min-w-20';
 }
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant: ButtonVariant;
-  /** `standard` by default: 100px with an icon, 80px without; `wide` (128px) for Import CSV and Export CSV. */
+  /** `standard` by default: 100px with an icon, 80px without; `wide` (128px) for Import CSV and Export CSV; `fit`
+   * (as wide as its content) for Add of a data page. */
   size?: ButtonSize;
   /** Lucide icon drawn before the text. */
   icon?: LucideIcon;
@@ -47,6 +49,8 @@ export function Button({
       type={type}
       className={classes(
         'font-label inline-flex cursor-pointer items-center justify-center gap-2 rounded-md px-3',
+        // The text stays on one line and the button keeps its width when its row is narrow.
+        'shrink-0 whitespace-nowrap',
         // A fixed height, so buttons with and without a border are as high as the fields.
         toolbar ? 'h-8.5' : 'py-2',
         minWidth(size, Icon !== undefined),

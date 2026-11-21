@@ -6,12 +6,23 @@ export type CellValue = string | number | boolean | null | undefined;
 export type Column<TRow> = {
   /** Unique; the sort column and the hidden list name it; by default also the field of the row it shows. */
   id: string;
-  /** Header text, shown in Overline style. */
+  /** Header text, shown in Overline style; also the name in Columns and the header in an exported file. */
   header: string;
+  /** A shorter header the table shows in place of `header`: "Ccy" for Currency. */
+  shortHeader?: string;
   kind: ColumnKind;
   /** The value of the cell when it is not `row[id]`, for example a category name looked up by id. */
   value?: (row: TRow) => CellValue;
   sortable?: boolean;
+  /** The field the backend sorts by when it is not `id`: `category_id` for the Category column, which shows `category`. */
+  sortBy?: string;
+  /**
+   * The field this column shows while the page shows original amounts, and the header of that field in an exported
+   * file: Amount shows `original_amount`, Currency `original_currency`.
+   */
+  original?: { id: string; header: string };
+  /** The header in an exported file when it is not `header`: "Converted Amount" for Amount. */
+  exportHeader?: string;
 };
 
 export type Sort = { column: string; order: 'asc' | 'desc' };

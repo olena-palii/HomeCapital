@@ -18,7 +18,8 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 
 - [ ] An expense has a date, an original amount, an original currency, and a category; mandatory, regular, and
       description are optional.
-- [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be later than today.
+- [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be earlier than 1999-01-01, the first
+      day of the exchange rate history, or later than today.
 - [ ] The original amount must be 0 or greater.
 - [ ] The original currency must exist in the currency catalog.
 - [ ] The category must be an existing category; the built-in category Unknown is one of them (see
@@ -218,6 +219,6 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] With some identical expenses already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time, while several identical purchases in one file are all kept.
 - [ ] An imported expense never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad or future date, a bad or negative amount, or an unknown currency is not imported; the import
+- [ ] A row with a bad, too early, or future date, a bad or negative amount, or an unknown currency is not imported; the import
       continues with the next row. The error table lists all of these problems of the row at once.
 - [ ] Files covering ten years of daily expenses import in one go.

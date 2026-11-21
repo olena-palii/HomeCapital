@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-11-21 - Expenses Page
+
+### Added
+
+- Expenses page with month, category, flag, and original currency filters.
+- Total block with the converted total and an unconverted amounts warning.
+- Header toggle between converted and original amounts on data pages.
+- Calendar picker in the date field on react-day-picker.
+- Dropdown with search for long lists, such as every currency.
+
+### Changed
+
+- Data pages follow the header year and currency in lists, totals, and exports.
+- Exported files head converted columns as Converted Amount and Converted Currency.
+- Year list refreshes after records are added, changed, imported, or deleted.
+- Expense descriptions are limited to 500 characters.
+- Expense dates cannot be earlier than 1999-01-01.
+- Checkbox and Edit columns stay in place while a table scrolls sideways.
+- Empty dropdowns show a "No options" row.
+
+### Fixed
+
+- Missing required values report "is required" instead of a format error.
+- Toolbar button labels no longer wrap.
+
 ## [0.13.0] - 2026-11-21 - Unknown Category
 
 ### Added

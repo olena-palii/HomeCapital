@@ -18,13 +18,14 @@ const searchDelay = 300;
 /** Search field of a data page toolbar ([user-interface.md 4.1](../../../docs/design/user-interface.md#toolbar)). */
 export function SearchField({ value, onChange, className }: SearchFieldProps) {
   const [text, setText] = useState(value);
-  // A new search from the page, such as a reset, replaces what is typed.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A new search from the page, such as a reset, replaces what is typed, and what is typed is not sent.
   const [sent, setSent] = useState(value);
   if (value !== sent) {
     setSent(value);
     setText(value);
   }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => clearTimeout(timer.current), [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const input = useRef<HTMLInputElement>(null);
 

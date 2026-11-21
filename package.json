@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,6 +35,7 @@
     "pluralize": "^8.0.0",
     "radix-ui": "^1.8.1",
     "react": "~19.3",
+    "react-day-picker": "10.0.2",
     "react-dom": "~19.3",
     "tokenomics": "^2.3.1",
     "zod": "^4.6.5"

@@ -19,12 +19,6 @@ function Harness({ initial = '', onChange = vi.fn() }: { initial?: string; onCha
   );
 }
 
-/** What the system calendar does when the user picks a date in it, or clears it: '' */
-function pick(calendar: HTMLInputElement, date: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(calendar, date);
-  calendar.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 describe('DateField', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -72,31 +66,80 @@ describe('DateField', () => {
     await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Choose date');
   });
 
-  it('clicking Choose date opens the calendar with the date of the field', async () => {
-    let shown: string | undefined;
-    vi.spyOn(HTMLInputElement.prototype, 'showPicker').mockImplementation(function (this: HTMLInputElement) {
-      shown = `${this.type} ${this.value}`;
-    });
+  it('clicking Choose date opens the calendar on the month of the field, its date selected, weeks from Monday', async () => {
     const screen = await render(<Harness initial="2026-11-19" />);
 
     await screen.getByRole('button', { name: 'Choose date' }).click();
 
-    expect(shown).toBe('date 2026-11-19');
+    const calendar = screen.getByRole('dialog', { name: 'Calendar' });
+    await expect.element(calendar.getByText('November 2026')).toBeVisible();
+    const day = calendar.getByRole('button', { name: /November 19th, 2026/ });
+    await expect.element(day).toBeVisible();
+    expect(day.element().closest('[role="gridcell"]')!.getAttribute('aria-selected')).toBe('true');
+    // The weekday row is hidden from screen readers, which read the day names of the day buttons.
+    const weekdays = [...calendar.getByRole('grid').element().querySelectorAll('th')].map((day) => day.textContent);
+    expect(weekdays).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
   });
 
-  it('a date picked in the calendar reaches onChange as YYYY-MM-DD, and a cleared calendar gives an empty text', async () => {
-    const showPicker = vi.spyOn(HTMLInputElement.prototype, 'showPicker').mockImplementation(() => {});
+  it.each(['2026-1', '0026-01-01'])(
+    'without a valid date (%s) the calendar opens on the current month',
+    async (initial) => {
+      const screen = await render(<Harness initial={initial} />);
+      const now = new Date();
+
+      await screen.getByRole('button', { name: 'Choose date' }).click();
+
+      const month = now.toLocaleString('en-US', { month: 'long' });
+      await expect
+        .element(screen.getByRole('dialog', { name: 'Calendar' }).getByText(`${month} ${now.getFullYear()}`))
+        .toBeVisible();
+    },
+  );
+
+  it('a day picked in the calendar, also of another month, reaches onChange as YYYY-MM-DD and closes the calendar', async () => {
     const onChange = vi.fn();
     const screen = await render(<Harness initial="2026-11-19" onChange={onChange} />);
     await screen.getByRole('button', { name: 'Choose date' }).click();
-    const calendar = showPicker.mock.contexts[0] as HTMLInputElement;
+    const calendar = screen.getByRole('dialog', { name: 'Calendar' });
 
-    pick(calendar, '2026-12-01');
+    await calendar.getByRole('button', { name: /next month/i }).click();
+    await calendar.getByRole('button', { name: /December 1st, 2026/ }).click();
+
     await expect.element(screen.getByRole('textbox', { name: 'Date' })).toHaveValue('2026-12-01');
-    pick(calendar, '');
+    expect(onChange.mock.calls).toEqual([['2026-12-01']]);
+    await expect.element(calendar).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Choose date' })).toHaveFocus();
+  });
 
-    await expect.element(screen.getByRole('textbox', { name: 'Date' })).toHaveValue('');
-    expect(onChange.mock.calls).toEqual([['2026-12-01'], ['']]);
+  it('Esc closes the calendar without a change', async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Harness initial="2026-11-19" onChange={onChange} />);
+    await screen.getByRole('button', { name: 'Choose date' }).click();
+
+    await userEvent.keyboard('{Escape}');
+
+    await expect.element(screen.getByRole('dialog', { name: 'Calendar' })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('the selected day is primary with white text, and today has a ring', async () => {
+    const today = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const iso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const screen = await render(
+      <div>
+        <Harness initial={iso} />
+        <span className="bg-primary text-on-primary">primary</span>
+      </div>,
+    );
+    await screen.getByRole('button', { name: 'Choose date' }).click();
+    const day = screen.getByRole('dialog', { name: 'Calendar' }).getByRole('button', { name: /selected/ });
+    const sample = getComputedStyle(screen.getByText('primary').element());
+
+    const style = getComputedStyle(day.element());
+    expect([style.backgroundColor, style.color]).toEqual([sample.backgroundColor, sample.color]);
+    // The ring of today is drawn as a shadow.
+    expect(style.boxShadow).not.toBe('none');
   });
 
   it('is 144px wide even in a wider place, and a disabled field disables its button and is at 50% opacity', async () => {

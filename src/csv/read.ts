@@ -23,14 +23,15 @@ export function readCsv(
 
 /**
  * Headers the backend can map one by one: trimmed, `Column {N}` for an empty one (1-based), and `Name (2)`,
- * `Name (3)` for repeats, ignoring case.
+ * `Name (3)` for repeats, ignoring case; a repeat skips a number the file already has as a header.
  */
 function uniqueHeaders(header: string[]): string[] {
-  const seen = new Map<string, number>();
+  const used = new Set<string>();
   return header.map((cell, index) => {
     const name = cell.trim() || `Column ${index + 1}`;
-    const count = (seen.get(name.toLowerCase()) ?? 0) + 1;
-    seen.set(name.toLowerCase(), count);
-    return count === 1 ? name : `${name} (${count})`;
+    let unique = name;
+    for (let count = 2; used.has(unique.toLowerCase()); count++) unique = `${name} (${count})`;
+    used.add(unique.toLowerCase());
+    return unique;
   });
 }

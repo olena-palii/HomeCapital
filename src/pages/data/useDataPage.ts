@@ -1,15 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { noSelection } from '../../components/data';
-import type { BulkField, Column, FormFields, Selection, Sort } from '../../components/data';
+import type { BulkField, Column, FormFields, PageContext, Selection, Sort } from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Result, TableSelection, UpdateResult } from '@services';
 import { useDataChanged } from '../useDataChanged';
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
 export type ListPage<TRow> = { items: TRow[]; total: number };
 
-/** What a data page asks its `list` for: its filters, the search, the sort, and the page. */
-export type ListRequest<TRow, TFilter> = TFilter & {
+/** The header's year and currency, for a page that depends on the year. */
+export type DataScope = {
+  year: number | 'all';
+  currency: string;
+  currencySymbol: string;
+  /** True while amounts are shown in `currency`; false shows them as entered (`Column.original`). */
+  converted: boolean;
+};
+
+/** What a data page asks its `list` for: its backend filter, the search, the sort, and the page. */
+export type ListRequest<TRow, TQuery> = TQuery & {
   search: string;
   sortBy?: keyof TRow;
   sortOrder?: 'asc' | 'desc';
@@ -17,50 +26,100 @@ export type ListRequest<TRow, TFilter> = TFilter & {
   size: number;
 };
 
-/** What makes one data page different from another (user-interface.md 4.1, 5). */
-export type DataPageConfig<TRow extends { id: number }, TFilter extends object, TValues = unknown> = {
-  /** Page title and accessible name of the table, for example "Categories". */
-  title: string;
-  /** The backend's list, for example `window.api.categories.list`. */
-  list: (request: ListRequest<TRow, TFilter>) => Promise<ListPage<TRow>>;
-  columns: Column<TRow>[];
+/** The part of a page's description that `useDataPage` reads: how the rows load. */
+export type ListConfig<
+  TRow,
+  TFilter extends object,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery extends object = TFilter,
+  TChoices extends object = object,
+> = {
+  /** The backend's list, for example `window.api.categories.list`; what it returns beyond the rows is in `answer`. */
+  list: (request: ListRequest<TRow, TQuery>) => Promise<TPage>;
+  /**
+   * The backend's filter for the panel's filters and the header's year and currency. The same filter goes to `list`,
+   * to the selection of Bulk Update and Delete, and to Export, so they never reach records the table does not show.
+   * Without it the panel's filters go as they are.
+   */
+  query?: (filters: TFilter, scope: Omit<DataScope, 'converted'> | undefined) => TQuery;
   /** The sort the page opens with; its arrow is shown. Unsorted sends no `sortBy`, so the backend's order applies. */
   defaultSort?: Sort;
+  /** The columns, for the field the backend sorts each by. */
+  columns?: Column<TRow>[];
+  filters?: {
+    /** The filters the page opens with; without them, the request carries none. */
+    defaults: TFilter;
+    /** The filters after the header's year changes; for a filter that means nothing in the new year. */
+    forYear?: (filters: TFilter, year: DataScope['year']) => TFilter;
+  };
+  /** Rows per page when the page opens; 10 when not given (user-interface.md 4.1, Pagination). */
+  pageSize?: number;
+  /** Lists the filters and fields choose from, each loaded by its own call when the page opens and after every write. */
+  choices?: { [K in keyof TChoices]: () => Promise<TChoices[K]> };
+};
+
+/** What makes one data page different from another (user-interface.md 4.1, 5). */
+export type DataPageConfig<
+  TRow extends { id: number },
+  TFilter extends object,
+  TValues = unknown,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery extends object = TFilter,
+  TChoices extends object = object,
+> = ListConfig<TRow, TFilter, TPage, TQuery, TChoices> & {
+  /** Page title and accessible name of the table, for example "Categories". */
+  title: string;
+  /** The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). */
+  total?: { label: string };
+  columns: Column<TRow>[];
   /** The filters of the panel. */
   filters: {
     defaults: TFilter;
     /** The groups of the panel for the current value. */
-    render: (value: TFilter, onChange: (value: TFilter) => void) => ReactNode;
+    render: (value: TFilter, onChange: (value: TFilter) => void, page: PageContext<TChoices>) => ReactNode;
   };
   /** Singular noun: "Add Category", "Edit Category", "Cannot delete 2 categories". */
   recordName: string;
   /** Name of a row in Cannot Delete. */
   rowName: (row: TRow) => string;
+  /** The Edit values of a row, when they are not the row's fields as they are (an amount as typed text). */
+  valuesOf?: (row: TRow) => TValues;
   /** The fields of Add / Edit. */
-  fields: FormFields<TValues>;
+  fields: FormFields<TValues, TChoices>;
   create: (values: TValues) => Promise<Result<TRow>>;
   update: (id: number, values: TValues) => Promise<Result<TRow>>;
   /** Fields of Bulk Update; without it, no Update button. */
-  bulk?: BulkField<TValues>[];
-  batchUpdate: (selection: TableSelection<TFilter, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
-  batchDelete: (selection: TableSelection<TFilter, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
+  bulk?: BulkField<TValues, TChoices>[];
+  batchUpdate: (selection: TableSelection<TQuery, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
+  batchDelete: (selection: TableSelection<TQuery, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
   /** First part of the export file name: `categories` gives `categories-2026-11-20.csv`. */
   fileName: string;
-  export: (selection: TableSelection<TFilter, TRow>, columns: string[]) => Promise<Result<string[][]>>;
+  export: (selection: TableSelection<TQuery, TRow>, columns: string[]) => Promise<Result<string[][]>>;
   /** The fields of the import wizard and the backend's import. */
   import: {
-    /** Field keys in the standard order of the wizard; labels come from `fields`. */
+    /** Field keys in the standard order of the wizard; labels come from `labels`, then from `fields`. */
     required: (keyof TValues & string)[];
     optional: (keyof TValues & string)[];
+    /** Names in the wizard when they differ from the dialog labels. */
+    labels?: Partial<Record<keyof TValues & string, string>>;
+    /** Other headers a field is mapped from when no column has its key or name. */
+    aliases?: Partial<Record<keyof TValues & string, string[]>>;
     /** Imports the rows with the mapping file header -> field key. */
     run: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
   };
 };
 
 /** The state of a data page, in the shape the table, the toolbar, and the pagination take. */
-export type DataPageState<TRow, TFilter> = {
+export type DataPageState<
+  TRow,
+  TFilter,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery = TFilter,
+  TChoices = object,
+> = {
   rows: TRow[];
   total: number;
+  /** The sort, while its column shows the field the rows are sorted by; otherwise none, and no arrow is shown. */
   sort: Sort | undefined;
   setSort: (sort: Sort | undefined) => void;
   /** 1-based. */
@@ -97,50 +156,130 @@ export type DataPageState<TRow, TFilter> = {
    * The selection as the backend takes it: the ids picked one by one, or the current filters, search, and sort with
    * the ids unticked, so a bulk action never reaches rows that no longer match.
    */
-  selected: () => TableSelection<TFilter, TRow>;
+  selected: () => TableSelection<TQuery, TRow>;
   /** Every matching record as the backend takes it: the current filters, search, and sort, ignoring the selection. */
-  matching: TableSelection<TFilter, TRow>;
+  matching: TableSelection<TQuery, TRow>;
+  /**
+   * The whole last answer of `list`, with what it returns beyond the rows; kept while the next one loads, like `rows`.
+   * `undefined` before the first answer and after a failed one.
+   */
+  answer: TPage | undefined;
+  /** The lists loaded by `choices`; a list not loaded yet is missing. */
+  choices: Partial<TChoices>;
 };
 
-/** The rows `list` gave for a request, or that it failed. */
-type Answer<TRow> = { request: object | undefined; rows: TRow[]; total: number; error: boolean };
+/** What `list` gave for a request: its answer, or that it failed. */
+type Answer<TPage> = { request: object | undefined; result: TPage | undefined; error: boolean };
+
+/** The rows before the first answer and after a failed one; one array, so the table sees no new rows. */
+const noRows: never[] = [];
+
+/** The filters of a page without any: the request carries none. */
+const noFilters = <TFilter extends object>() => ({}) as TFilter;
 
 /** Rows per page when the page opens (user-interface.md 4.1, Pagination). */
 const defaultPageSize = 10;
 
 /**
  * The state of one data page, loaded through its `list`.
- * @param config - the page's description.
+ * @param config - how the rows load.
+ * @param scope - the header's year and currency, for a page that depends on the year.
  */
-export function useDataPage<TRow extends { id: number }, TFilter extends object, TValues>(
-  config: DataPageConfig<TRow, TFilter, TValues>,
-): DataPageState<TRow, TFilter> {
-  const { list } = config;
-  const [filters, setFilterValues] = useState(config.filters.defaults);
+export function useDataPage<
+  TRow extends { id: number },
+  TFilter extends object,
+  TPage extends ListPage<TRow> = ListPage<TRow>,
+  TQuery extends object = TFilter,
+  TChoices extends object = object,
+>(
+  config: ListConfig<TRow, TFilter, TPage, TQuery, TChoices>,
+  scope?: DataScope,
+): DataPageState<TRow, TFilter, TPage, TQuery, TChoices> {
+  const { list, query, columns } = config;
+  const defaultFilters = config.filters?.defaults ?? noFilters<TFilter>();
+  const [filters, setFilterValues] = useState(defaultFilters);
   const [search, setSearchText] = useState('');
-  const [sort, setSort] = useState(config.defaultSort);
+  const converted = scope?.converted ?? true;
+  /**
+   * The field the backend sorts a column by: with original amounts the original field it shows, else the field it
+   * names, else its id.
+   */
+  const fieldOf = (id: string) => {
+    const column = columns?.find((c) => c.id === id);
+    return (!converted && column?.original?.id) || column?.sortBy || id;
+  };
+  // The sort keeps the field it was set with, so switching the amounts toggle never sorts the rows again.
+  const [sorted, setSorted] = useState(
+    () => config.defaultSort && { ...config.defaultSort, field: fieldOf(config.defaultSort.column) },
+  );
+  const sort =
+    sorted && fieldOf(sorted.column) === sorted.field ? { column: sorted.column, order: sorted.order } : undefined;
+  const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(defaultPageSize);
+  const [size, setSize] = useState(config.pageSize ?? defaultPageSize);
   const [hidden, setHidden] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection>(noSelection);
   // Counts writes: a new value makes a new request object, so the rows load again.
   const [writes, setWrites] = useState(0);
   // The last answer and the request it answers; the page loads while that is not the current request.
-  const [answer, setAnswer] = useState<Answer<TRow>>({ request: undefined, rows: [], total: 0, error: false });
+  const [answer, setAnswer] = useState<Answer<TPage>>({ request: undefined, result: undefined, error: false });
+  const [choices, setChoices] = useState<Partial<TChoices>>({});
+
+  // Each list loads by its own call, so one that fails or is slow does not hold the others; a write may change any
+  // of them, for example an import that adds categories.
+  const loaders = config.choices;
+  useEffect(() => {
+    if (!loaders) return;
+    // Only the latest loads are shown, so a slow answer to an earlier write never replaces a newer list.
+    let latest = true;
+    for (const key of Object.keys(loaders) as (keyof TChoices)[]) {
+      loaders[key]().then(
+        (value) => {
+          if (latest) setChoices((loaded) => ({ ...loaded, [key]: value }));
+        },
+        // The main process logs the error; the list loaded before stays, and the next write tries again.
+        () => {},
+      );
+    }
+    return () => {
+      latest = false;
+    };
+  }, [loaders, writes]);
 
   const setFilters = (next: TFilter) => {
     setFilterValues(next);
     setPage(1);
   };
 
+  // The parent may build a new scope object on every render; the rows load again only when its values change.
+  const year = scope?.year;
+  const currency = scope?.currency;
+  const currencySymbol = scope?.currencySymbol;
+  const stableScope = useMemo(
+    () =>
+      year === undefined || currency === undefined || currencySymbol === undefined
+        ? undefined
+        : { year, currency, currencySymbol },
+    [year, currency, currencySymbol],
+  );
+  // A new year shows other records: back to page 1 with nothing selected, before the rows of the old page load.
+  const [yearShown, setYearShown] = useState(year);
+  if (year !== yearShown) {
+    setYearShown(year);
+    const forYear = config.filters?.forYear;
+    if (forYear && year !== undefined) setFilterValues(forYear(filters, year));
+    setPage(1);
+    setSelection(noSelection);
+  }
+
   // The records the page shows: its filters, search, and sort, without the page.
   const matching = useMemo(() => {
-    // A sortable column's id is the field of the row it shows.
-    const sortBy = sort && { sortBy: sort.column as keyof TRow, sortOrder: sort.order };
-    return { ...filters, search, ...sortBy };
-  }, [filters, search, sort]);
+    const sortBy = sorted && { sortBy: sorted.field as keyof TRow, sortOrder: sorted.order };
+    const backend = query ? query(filters, stableScope) : (filters as unknown as TQuery);
+    return { ...backend, search, ...sortBy };
+  }, [query, filters, stableScope, search, sorted]);
 
-  const request = useMemo<ListRequest<TRow, TFilter>>(
+  const request = useMemo<ListRequest<TRow, TQuery>>(
     () => ({ ...matching, page, size }),
     // `writes` is not sent: a new object alone loads the rows again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,17 +293,17 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
     // Only the answer to the latest request is shown, so a quick search never shows rows of a previous text.
     let latest = true;
     list(request).then(
-      ({ items, total }) => {
+      (result) => {
         if (!latest) return;
-        setAnswer({ request, rows: items, total, error: false });
+        setAnswer({ request, result, error: false });
         // After a write the current page may be gone, for example when its records were deleted.
-        const last = Math.max(1, Math.ceil(total / request.size));
+        const last = Math.max(1, Math.ceil(result.total / request.size));
         if (request.page > last) setPage(last);
       },
       // The main process logs the error; the page shows no rows and keeps no selection of rows it cannot show.
       () => {
         if (!latest) return;
-        setAnswer({ request, rows: [], total: 0, error: true });
+        setAnswer({ request, result: undefined, error: true });
         setSelection(noSelection);
       },
     );
@@ -174,8 +313,8 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
   }, [list, request]);
 
   return {
-    rows: answer.rows,
-    total: answer.total,
+    rows: answer.result?.items ?? noRows,
+    total: answer.result?.total ?? 0,
     sort,
     setSort,
     page,
@@ -194,8 +333,8 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
     },
     filters,
     setFilters,
-    filtersChanged: JSON.stringify(filters) !== JSON.stringify(config.filters.defaults),
-    resetFilters: () => setFilters(config.filters.defaults),
+    filtersChanged: JSON.stringify(filters) !== JSON.stringify(defaultFilters),
+    resetFilters: () => setFilters(defaultFilters),
     loading: answer.request !== request,
     error: answer.error,
     selection,
@@ -207,5 +346,7 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
       return { ...matching, excludeIds: selection.except };
     },
     matching,
+    answer: answer.result,
+    choices,
   };
 }

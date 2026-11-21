@@ -3,6 +3,7 @@ import type { expenses, ReadRepository, Repository, SortSpec } from '@db';
 import {
   ConvertedService,
   DateField,
+  earliestRecordDate,
   NonNegativeNumberField,
   CurrencyCodeField,
   ForeignIdField,
@@ -18,13 +19,13 @@ import type { RateService } from './rates';
 
 const fields = (currencyCodes: readonly string[], categories: CategoryService, now: () => Date) =>
   ({
-    date: new DateField('date', now).noFuture(),
+    date: new DateField('date', now).notBefore(earliestRecordDate).noFuture(),
     original_amount: new NonNegativeNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes),
     category_id: new ForeignIdField('category_id', categories, 'name').autoCreate().importDefault(UNKNOWN_CATEGORY_ID),
     mandatory: new BooleanField('mandatory').optional(),
     regular: new BooleanField('regular').optional(),
-    description: new StringField('description').nullable(),
+    description: new StringField('description', 500).nullable(),
   }) as const satisfies FieldsOf<ExpenseDto>;
 
 type Fields = ReturnType<typeof fields>;

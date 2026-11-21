@@ -1,23 +1,52 @@
 import type { ReactNode } from 'react';
 
+/**
+ * What the filters and fields of a page see besides their own value: the loaded lists they choose from, and the
+ * header's year and currency of a page that depends on the year.
+ */
+export type PageContext<TChoices> = {
+  choices: Partial<TChoices>;
+  scope: { year: number | 'all'; currency: string } | undefined;
+};
+
 /** What a field's control gets. */
-export type FieldControl<V> = { value: V; onChange: (value: V) => void; error?: string; disabled: boolean };
+export type FieldControl<V, TValues = unknown> = {
+  value: V;
+  onChange: (value: V) => void;
+  error?: string;
+  disabled: boolean;
+  /** Sets several fields at once, for example a category and its flags; in Bulk Update only the field's own value. */
+  setValues: (patch: Partial<TValues>) => void;
+};
 
 /** One field of the Add / Edit form; `id` is the key of the record value it edits. */
-export type FormField<TValues, K extends keyof TValues = keyof TValues> = {
+export type FormField<TValues, K extends keyof TValues = keyof TValues, TChoices = object> = {
   id: K & string;
   /** Label of the field; also the label of its checkbox in Bulk Update. */
   label: string;
   /** Value in a new record. */
   defaultValue: TValues[K];
-  render: (control: FieldControl<TValues[K]>) => ReactNode;
+  /** Fields next to each other with the same `row` share one row of the Add / Edit dialog; Bulk Update ignores it. */
+  row?: string;
+  render: (control: FieldControl<TValues[K], TValues>, page: PageContext<TChoices>) => ReactNode;
 };
 
 /** The fields of a form: each with the value type of its own key. */
-export type FormFields<TValues> = { [K in keyof TValues & string]: FormField<TValues, K> }[keyof TValues & string][];
+export type FormFields<TValues, TChoices = object> = {
+  [K in keyof TValues & string]: FormField<TValues, K, TChoices>;
+}[keyof TValues & string][];
 
-/** A field of Bulk Update: which field, and the value its input starts with when not its `defaultValue`. */
-export type BulkField<TValues> = { field: keyof TValues & string; value?: TValues[keyof TValues] };
+/** The context of a dialog used without a page: nothing loaded, no scope. */
+export const noPageContext = <TChoices>(): PageContext<TChoices> => ({ choices: {}, scope: undefined });
+
+/**
+ * A field of Bulk Update: which field, and the value its input starts with when not its `defaultValue`; the value
+ * may be worked out from the choices when the dialog opens, for example the first category.
+ */
+export type BulkField<TValues, TChoices = object> = {
+  field: keyof TValues & string;
+  value?: TValues[keyof TValues] | ((choices: Partial<TChoices>) => TValues[keyof TValues]);
+};
 
 /** Errors of a failed save: per field, and the rest as one message. `null` from `onSave` means saved. */
 export type SaveErrors = { fields: Partial<Record<string, string>>; message: string | null };

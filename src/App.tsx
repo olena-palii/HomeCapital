@@ -3,11 +3,13 @@ import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { ExpensesPage } from './pages/ExpensesPage';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
 import { findMenuItem, startPage, tabOf } from './layout/menu';
 import { useSelection } from './layout/useSelection';
 import type { MenuTab, PageId } from './layout/menu';
+import type { Selection } from './layout/useSelection';
 
 /** The application window of user-interface.md 3.1. */
 function App() {
@@ -44,7 +46,7 @@ function App() {
               <Spinner />
             </div>
           ) : (
-            selection.ready && <Page key={page} page={page} />
+            selection.ready && <Page key={page} page={page} selection={selection} />
           )}
         </WorkingArea>
       </div>
@@ -56,8 +58,22 @@ function App() {
  * The page the working area shows. `key` is the page, so leaving a page unmounts it and every value it holds (search,
  * filters, sort, selection, page) starts from its default on return (user-interface.md 4.1, State Persistence).
  */
-function Page({ page }: { page: PageId }) {
+function Page({ page, selection }: { page: PageId; selection: Selection }) {
   if (page === 'data/categories') return <CategoriesPage />;
+  // A data page gets the header's year and currency; `useSelection` has switched the year to the page's type.
+  if (page === 'data/expenses' && selection.year?.type === 'data' && selection.currency) {
+    return (
+      <ExpensesPage
+        scope={{
+          year: selection.year.year,
+          currency: selection.currency,
+          currencySymbol: selection.currencies.find((c) => c.code === selection.currency)?.symbol ?? selection.currency,
+          converted: selection.converted,
+        }}
+        onWrite={selection.reloadYears}
+      />
+    );
+  }
   return <Placeholder title={findMenuItem(page).title} />;
 }
 

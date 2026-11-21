@@ -29,6 +29,7 @@ export default defineConfig({
             'dayjs',
             'pluralize',
             'papaparse',
+            'react-day-picker',
             'vitest-browser-react',
           ],
         },

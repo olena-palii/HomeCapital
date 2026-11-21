@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  ArrowLeftRight,
   ChartColumn,
   CircleAlert,
   CircleCheckBig,
@@ -16,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  BorderedIconButton,
   Button,
   Checkbox,
   EmptyState,
@@ -24,6 +26,7 @@ import {
   MultiSelect,
   RefreshPill,
   RowIconButton,
+  SearchSelect,
   Select,
   Spinner,
   StatusBadge,
@@ -33,6 +36,7 @@ import {
 } from '../components/base';
 import type { CheckedState, StatusKind } from '../components/base';
 import { SyncBadge } from '../components/data/SyncBadge';
+import { TotalBlock } from '../components/data/TotalBlock';
 import { DialogExamples } from './DialogExamples';
 import { FieldExamples } from './FieldExamples';
 import { TableExamples } from './TableExamples';
@@ -132,6 +136,35 @@ function TableTab() {
         <SyncBadge state="outdated" syncing />
       </Section>
 
+      <Section title="Total block">
+        {/* Without the warning on the first row, with it on the second. */}
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap gap-12">
+            <TotalBlock
+              label="Total expenses"
+              amount={32919.92}
+              currency="EUR"
+              symbol="€"
+              count={248}
+              unconverted={0}
+            />
+            <TotalBlock label="Total expenses" amount={120} currency="EUR" symbol="€" count={1} unconverted={0} />
+            <TotalBlock label="Total expenses" amount={0} currency="EUR" symbol="€" count={0} unconverted={0} />
+          </div>
+          <div className="flex flex-wrap gap-12">
+            <TotalBlock
+              label="Total expenses"
+              amount={32799.92}
+              currency="EUR"
+              symbol="€"
+              count={248}
+              unconverted={1}
+            />
+            <TotalBlock label="Total expenses" amount={31540.4} currency="EUR" symbol="€" count={248} unconverted={3} />
+          </div>
+        </div>
+      </Section>
+
       <Section title="Record dialogs">
         <RecordDialogExamples />
       </Section>
@@ -153,6 +186,9 @@ function BaseExamples() {
   const [line, setLine] = useState<Line>('total');
   const [shown, setShown] = useState<Line[]>(['total', 'regular']);
   const [mandatory, setMandatory] = useState(false);
+  const [converted, setConverted] = useState(true);
+  const [searched, setSearched] = useState<string | undefined>('EUR');
+  const [original, setOriginal] = useState(false);
   const [partial, setPartial] = useState<CheckedState>('indeterminate');
 
   return (
@@ -181,6 +217,19 @@ function BaseExamples() {
           <span className="font-body">Hover this row</span>
           <RowIconButton icon={SquarePen} label="Edit" />
         </span>
+        {/* The toggle of converted amounts in the header, pressed and not pressed. */}
+        <BorderedIconButton
+          icon={ArrowLeftRight}
+          label="Convert to EUR"
+          pressed={converted}
+          onClick={() => setConverted(!converted)}
+        />
+        <BorderedIconButton
+          icon={ArrowLeftRight}
+          label="Convert to EUR"
+          pressed={original}
+          onClick={() => setOriginal(!original)}
+        />
       </Section>
 
       <Section title="Dialogs">
@@ -204,6 +253,27 @@ function BaseExamples() {
           allLabel="All columns"
         />
         <Select value={category} onChange={setCategory} options={categories} placeholder="Category" />
+        <SearchSelect
+          aria-label="Currency with search"
+          value={searched}
+          onChange={setSearched}
+          options={[
+            { value: 'EUR', label: 'EUR', description: 'Euro' },
+            { value: 'USD', label: 'USD', description: 'US Dollar' },
+            { value: 'UAH', label: 'UAH', description: 'Ukrainian Hryvnia' },
+            { value: 'PLN', label: 'PLN', description: 'Polish Zloty' },
+            { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
+          ]}
+          searchPlaceholder="Search currency..."
+        />
+        <Select
+          aria-label="No options"
+          value={undefined}
+          onChange={() => {}}
+          options={[]}
+          placeholder="Select category..."
+          emptyText="No categories"
+        />
       </Section>
 
       <Section title="Form fields">

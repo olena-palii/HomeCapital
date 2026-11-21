@@ -8,31 +8,28 @@ import type { ExpenseField } from '@services';
 const HEADER = ['date', 'original_amount', 'original_currency', 'category', 'description'];
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
 const CATEGORIES = Array.from({ length: 20 }, (_, i) => `Category ${i + 1}`);
-const PER_DAY = 5;
-const DAYS = 11_000;
+const ROWS = 55_000;
+const DAYS = 9_900;
 
-/** `PER_DAY` purchases a day for `DAYS` days ending before the test clock's today: 55,000 rows. */
+/** Every day the expenses cover: `DAYS` days from 1999, the earliest expense date, to before the test clock's today. */
+const DATES = days('1999-01-01', '2026-03-14').slice(-DAYS);
+
+/** `ROWS` purchases spread evenly over `DATES`, 5 or 6 a day. */
 function expenseRows(): string[][] {
-  return days('1990-01-01', '2026-03-14')
-    .slice(-DAYS)
-    .flatMap((date, d) =>
-      Array.from({ length: PER_DAY }, (_, i) => {
-        const n = d * PER_DAY + i;
-        const description = n % 2 === 0 ? `Purchase ${n % 50}` : `Кава з собою ${n % 50}`;
-        return [date, String(1 + (n % 997) / 10), CURRENCIES[n % 4], CATEGORIES[n % 20], description];
-      }),
-    );
+  return Array.from({ length: ROWS }, (_, n) => {
+    const date = DATES[Math.floor((n * DAYS) / ROWS)];
+    const description = n % 2 === 0 ? `Purchase ${n % 50}` : `Кава з собою ${n % 50}`;
+    return [date, String(1 + (n % 997) / 10), CURRENCIES[n % 4], CATEGORIES[n % 20], description];
+  });
 }
 
 /** EUR rates against the other default currencies for every day the expenses cover. */
 function loadRates(services: ExpenseServices): void {
-  const rates = days('1990-01-01', '2026-03-14')
-    .slice(-DAYS)
-    .flatMap((date) => [
-      [date, 'EUR', 'USD', '1.1'],
-      [date, 'EUR', 'UAH', '45'],
-      [date, 'EUR', 'CZK', '25'],
-    ]);
+  const rates = DATES.flatMap((date) => [
+    [date, 'EUR', 'USD', '1.1'],
+    [date, 'EUR', 'UAH', '45'],
+    [date, 'EUR', 'CZK', '25'],
+  ]);
   services.rates.import([['date', 'from_currency', 'to_currency', 'rate'], ...rates]);
 }
 

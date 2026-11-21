@@ -20,7 +20,7 @@ export const kindStyles: Record<ColumnKind, KindStyle> = {
   amount: { cell: 'font-numeric text-right', header: 'text-right', content: 'justify-end', minWidth: 'min-w-[10ch]' },
   text: { cell: 'font-body', header: 'text-left' },
   longText: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-52' },
-  badge: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-32' },
+  badge: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-40' },
   flag: { cell: 'text-center', header: 'text-center', content: 'justify-center' },
   color: { cell: 'font-body', header: 'text-left' },
 };

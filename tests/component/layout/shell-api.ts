@@ -13,18 +13,60 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
 
 /**
  * Fake `window.api` with what the app frame loads at start: the years 2023 to 2025, the default currencies EUR, USD,
- * and UAH, all synced; and no categories, for the Categories page. `stubs` replace any of these methods or add others.
+ * and UAH, all synced and the only currencies; and no categories and no expenses, for the Categories and Expenses pages. `stubs` replace any of these methods or add others.
  */
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
+  const symbols: Record<string, string> = { EUR: '€', USD: '$', UAH: '₴' };
   return installFakeApi({
     ...stubs,
     years: { list: () => Promise.resolve([2023, 2024, 2025].map(yearPeriod)), ...stubs.years },
-    currencies: { defaultCodes: () => Promise.resolve(codes), ...stubs.currencies },
+    currencies: {
+      defaultCodes: () => Promise.resolve(codes),
+      list: () =>
+        Promise.resolve({
+          items: codes.map((code, index) => ({
+            id: index + 1,
+            code,
+            name: code,
+            symbol: symbols[code],
+            default: true,
+            priority: index,
+            created_at: 0,
+            updated_at: 0,
+            origin: 'preloaded' as const,
+          })),
+          total: codes.length,
+          totalPages: 1,
+          page: 1,
+          size: codes.length,
+        }),
+      ...stubs.currencies,
+    },
     rates: { syncStatus: () => Promise.resolve(syncedStatus(codes)), ...stubs.rates },
     categories: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      // Only the built-in Unknown.
+      choices: () =>
+        Promise.resolve([
+          {
+            id: 0,
+            name: 'Unknown',
+            mandatory: false,
+            regular: false,
+            type: 'expenses' as const,
+            color: '#8b929c',
+            created_at: 0,
+            updated_at: 0,
+            origin: 'preloaded' as const,
+          },
+        ]),
       ...stubs.categories,
+    },
+    expenses: {
+      list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      originalCurrencies: () => Promise.resolve([]),
+      ...stubs.expenses,
     },
   });
 }

@@ -48,6 +48,15 @@ const editPadding = 'w-px px-2 py-0';
 /** Columns around the shown ones: checkbox, filler, and edit. */
 const ownColumns = 3;
 
+/**
+ * The checkbox column stays at the left edge and the Edit column at the right edge of a table scrolled sideways,
+ * over the cells that pass under them, so a row can be selected or opened wherever the table is scrolled.
+ */
+const stickyLeft = 'sticky left-0 z-10';
+const stickyRight = 'sticky right-0 z-10';
+/** The background of a row's sticky cells, as the row has it, hovered too, so cells do not show through. */
+const stickyRowBackground = 'bg-surface group-hover:bg-surface-muted';
+
 /** Double-clicking the checkbox or the Edit button does not open the row as a double-click on the row does. */
 function stopDoubleClick(event: MouseEvent) {
   event.stopPropagation();
@@ -85,7 +94,7 @@ function SortButton<TRow>({
       )}
     >
       {first && arrow}
-      {column.header}
+      {column.shortHeader ?? column.header}
       {!first && arrow}
     </button>
   );
@@ -131,10 +140,14 @@ export function DataTable<TRow extends { id: number }>({
   );
   const columnVisibility = useMemo(() => Object.fromEntries(hidden.map((id) => [id, false])), [hidden]);
   const sorting = useMemo<SortingState>(() => (sort ? [{ id: sort.column, desc: sort.order === 'desc' }] : []), [sort]);
+  // The table keeps the values of a row while its data is the same array; new columns, such as a column that now shows
+  // another field, need their values read again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => [...rows], [rows, columnDefs]);
   const table = useTable({
     features,
     columns: columnDefs,
-    data: rows,
+    data,
     getRowId: (row) => String(row.id),
     state: { columnVisibility, sorting },
     // The backend sorts; the table only steps through ascending, descending, unsorted.
@@ -161,7 +174,7 @@ export function DataTable<TRow extends { id: number }>({
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
-                <td className={classes(cellPadding, fitContent, 'bg-surface-muted')}>
+                <td className={classes(cellPadding, fitContent, stickyLeft, 'bg-surface-muted')}>
                   {/* A block, so the checkbox sits the same in its row whatever it shows. */}
                   <div className="flex">
                     <Checkbox
@@ -195,7 +208,7 @@ export function DataTable<TRow extends { id: number }>({
                           onClick={header.column.getToggleSortingHandler()}
                         />
                       ) : (
-                        column.header
+                        (column.shortHeader ?? column.header)
                       )}
                       {/* No height: it holds the least width of the column, with rows or without. */}
                       {minWidth && <div aria-hidden className={classes('h-0', cell, minWidth)} />}
@@ -203,11 +216,15 @@ export function DataTable<TRow extends { id: number }>({
                   );
                 })}
                 <td aria-hidden className="bg-surface-muted" />
-                <td className={classes(editPadding, 'bg-surface-muted')} />
+                <td className={classes(editPadding, stickyRight, 'bg-surface-muted')} />
               </tr>
             ))}
           </thead>
-          <tbody className={classes(showSpinner && rows.length > 0 && 'pointer-events-none opacity-50')}>
+          {/* Faded rows under the spinner take neither the pointer nor the keyboard. */}
+          <tbody
+            inert={showSpinner && rows.length > 0}
+            className={classes(showSpinner && rows.length > 0 && 'pointer-events-none opacity-50')}
+          >
             {table.getRowModel().rows.map((row) => (
               <tr
                 key={row.id}
@@ -215,7 +232,10 @@ export function DataTable<TRow extends { id: number }>({
                 // `group` brightens the Edit icon while the row is hovered.
                 className="group cursor-text border-t border-border hover:bg-surface-muted"
               >
-                <td className={classes(cellPadding, fitContent)} onDoubleClick={stopDoubleClick}>
+                <td
+                  className={classes(cellPadding, fitContent, stickyLeft, stickyRowBackground)}
+                  onDoubleClick={stopDoubleClick}
+                >
                   <div className="flex">
                     <Checkbox
                       aria-label="Select row"
@@ -236,7 +256,7 @@ export function DataTable<TRow extends { id: number }>({
                   );
                 })}
                 <td aria-hidden />
-                <td className={editPadding} onDoubleClick={stopDoubleClick}>
+                <td className={classes(editPadding, stickyRight, stickyRowBackground)} onDoubleClick={stopDoubleClick}>
                   <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
                 </td>
               </tr>
@@ -256,10 +276,10 @@ export function DataTable<TRow extends { id: number }>({
           </tbody>
         </table>
       </div>
-      {/* Over the area of the rows, under the 40px header row: the spinner, or with no rows "No data found" or the
+      {/* Over the area of the rows and its sticky cells, under the 40px header row: the spinner, or with no rows "No data found" or the
           load error. */}
       {(showSpinner || rows.length === 0) && (
-        <div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 z-20 flex items-center justify-center">
           {showSpinner ? (
             <Spinner />
           ) : error ? (

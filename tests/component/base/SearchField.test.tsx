@@ -35,6 +35,19 @@ describe('SearchField', () => {
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toHaveValue('');
   });
 
+  it('a new value from outside drops the text typed but not sent yet', async () => {
+    const onChange = vi.fn();
+    const screen = await render(search({ value: 'food', onChange }));
+    const field = screen.getByRole('textbox', { name: 'Search' });
+
+    await userEvent.type(field, 's');
+    await screen.rerender(search({ value: '', onChange }));
+    await pause(400);
+
+    await expect.element(field).toHaveValue('');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('with text, Clear search (with a tooltip) empties the field at once, drops the pending call, and keeps focus', async () => {
     const onChange = vi.fn();
     const screen = await render(search({ onChange }));

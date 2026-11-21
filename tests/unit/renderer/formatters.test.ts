@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, cutText, formatAmount, formatDate, formatPercent } from '../../../src/format/formatters';
+import { agree, countOf, cutText, formatAmount, formatDate, formatPercent } from '../../../src/format/formatters';
 
 describe('formatAmount', () => {
   it('shows two decimals with thousands separators', () => {
@@ -32,6 +32,16 @@ describe('formatDate', () => {
   it('shows a stored date in the display date pattern', () => {
     expect(formatDate('2026-11-17')).toBe('2026-11-17');
     expect(formatDate('2026-01-05')).toBe('2026-01-05');
+  });
+});
+
+describe('agree', () => {
+  it('returns is for 1 and are for 0 and 3', () => {
+    expect([agree('is', 1), agree('is', 0), agree('is', 3)]).toEqual(['is', 'are', 'are']);
+  });
+
+  it('returns the noun in the form that agrees with the count, without the count', () => {
+    expect([agree('record', 1), agree('record', 2)]).toEqual(['record', 'records']);
   });
 });
 

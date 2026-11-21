@@ -34,7 +34,10 @@ export function UploadStep({ onFile, error, onError }: UploadStepProps) {
           event.preventDefault();
           setOver(true);
         }}
-        onDragLeave={() => setOver(false)}
+        // Moving onto the icon, a text, or the button inside is still over the area.
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+        }}
         onDrop={(event) => {
           event.preventDefault();
           setOver(false);

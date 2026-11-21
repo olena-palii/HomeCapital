@@ -64,6 +64,18 @@ describe('ExpenseService.create', () => {
     });
   });
 
+  it('rejects a date before 1999-01-01 and accepts 1999-01-01', () => {
+    const services = newExpenseServices();
+    const category_id = categoryId(services);
+    const expense = (date: string) => ({ date, original_amount: 80, original_currency: 'EUR', category_id });
+
+    expect(services.expenses.create(expense('1998-12-31'))).toEqual({
+      ok: false,
+      issues: [{ field: 'date', message: 'Date cannot be before 1999-01-01' }],
+    });
+    expect(services.expenses.create(expense('1999-01-01')).ok).toBe(true);
+  });
+
   it('accepts original_amount 0 and returns it as 0', () => {
     const services = newExpenseServices();
     expect(addExpense(services, { original_amount: 0 })).toMatchObject({ original_amount: 0 });
@@ -79,7 +91,7 @@ describe('ExpenseService.create', () => {
     });
     expect(res).toEqual({
       ok: false,
-      issues: [{ field: 'original_amount', message: 'Original_amount must be 0 or greater' }],
+      issues: [{ field: 'original_amount', message: 'Original amount must be 0 or greater' }],
     });
   });
 
@@ -193,5 +205,80 @@ describe('ExpenseService.update', () => {
     const e = addExpense(services, { category_id: food });
     unwrap(services.categories.update(food, { mandatory: true, regular: true }));
     expect(services.expenses.get(e.id)).toMatchObject({ mandatory: false, regular: false });
+  });
+});
+
+describe('ExpenseService description length', () => {
+  it('a description of 500 characters is saved; one of 501 fails with "Description must be 500 characters or less"', () => {
+    const services = newExpenseServices();
+    const input = {
+      date: '2026-03-10',
+      original_amount: 80,
+      original_currency: 'EUR',
+      category_id: categoryId(services),
+    };
+
+    const saved = services.expenses.create({ ...input, description: 'a'.repeat(500) });
+    const failed = services.expenses.create({ ...input, description: 'a'.repeat(501) });
+
+    expect(saved.ok).toBe(true);
+    expect(failed).toEqual({
+      ok: false,
+      issues: [{ field: 'description', message: 'Description must be 500 characters or less' }],
+    });
+  });
+});
+
+describe('ExpenseService required fields', () => {
+  it('create with an empty date, amount, currency, and category says each is required, by its name', () => {
+    const services = newExpenseServices();
+
+    const result = services.expenses.create({
+      date: '',
+      original_amount: null,
+      original_currency: '',
+      category_id: null,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      issues: [
+        { field: 'date', message: 'Date is required' },
+        { field: 'original_amount', message: 'Original amount is required' },
+        { field: 'original_currency', message: 'Original currency is required' },
+        { field: 'category_id', message: 'Category is required' },
+      ],
+    });
+  });
+
+  it('create with a date that is not text says its format, not that it is required', () => {
+    const services = newExpenseServices();
+
+    const result = services.expenses.create({
+      date: 20250101,
+      original_amount: 12.5,
+      original_currency: 'EUR',
+      category_id: 0,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      issues: [{ field: 'date', message: 'Invalid date: 20250101. Expected format: YYYY-MM-DD' }],
+    });
+  });
+
+  it('create with a currency and a description that are not text answers with an issue for each', () => {
+    const services = newExpenseServices();
+
+    const result = services.expenses.create({
+      date: '2025-01-01',
+      original_amount: 12.5,
+      original_currency: 978,
+      category_id: 0,
+      description: 5,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.issues.map((issue) => issue.field)).toEqual(['original_currency', 'description']);
   });
 });

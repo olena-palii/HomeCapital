@@ -1,18 +1,19 @@
+import { useRef } from 'react';
 import { FileText } from 'lucide-react';
 import { missingRequired } from '../../../csv';
 import type { CsvSettings, Encoding, ImportField, Mapping, Separator } from '../../../csv';
 import { countOf } from '../../../format/formatters';
-import { FormRow, MessageBox, Select } from '../../base';
-import type { Option } from '../../base';
+import { FormRow, MessageBox, Select, Tooltip, useIsTextCut } from '../../base';
+import type { SelectOption } from '../../base';
 
-const separatorOptions: Option<Separator>[] = [
+const separatorOptions: SelectOption<Separator>[] = [
   { value: ',', label: 'Comma ,' },
   { value: ';', label: 'Semicolon ;' },
   { value: '\t', label: 'Tab' },
   { value: '|', label: 'Pipe |' },
 ];
 
-const encodingOptions: Option<Encoding>[] = [
+const encodingOptions: SelectOption<Encoding>[] = [
   { value: 'utf-8', label: 'UTF-8' },
   { value: 'windows-1251', label: 'Windows-1251 (Cyrillic)' },
   { value: 'windows-1250', label: 'Windows-1250 (Central European)' },
@@ -39,6 +40,19 @@ export type MapStepProps = {
   /** True after Next with a required field missing: the message is an error then. */
   checked: boolean;
 };
+
+/** A CSV column name, cut with "..." where it runs out of room and then shown whole in a tooltip. */
+function ColumnName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const cut = useIsTextCut(ref, name);
+  return (
+    <Tooltip content={name} disabled={!cut}>
+      <span ref={ref} className="font-body min-w-0 truncate text-text">
+        {name}
+      </span>
+    </Tooltip>
+  );
+}
 
 /** Step 2 of the import wizard: the file, its settings, and which column goes into which field. */
 export function MapStep({
@@ -90,7 +104,7 @@ export function MapStep({
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {header.map((column, index) => (
             <li key={index} className="flex items-center justify-between gap-4 px-3 py-2">
-              <span className="font-body min-w-0 truncate text-text">{column}</span>
+              <ColumnName name={column} />
               <Select
                 aria-label={`Field for ${column}`}
                 value={mapping[index] ?? skip}

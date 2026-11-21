@@ -7,28 +7,23 @@ import { days } from '../unit/rates/helpers';
 const HEADER = ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular'];
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
 const CATEGORIES = Array.from({ length: 20 }, (_, i) => `Category ${i + 1}`);
-const PER_DAY = 5;
-const DAYS = 11_000;
+const ROWS = 55_000;
+const DAYS = 9_900;
 const LIMIT_MS = 200;
 
-/** Every day the expenses cover: `DAYS` days ending before the test clock's today. */
-const DATES = days('1990-01-01', '2026-03-14').slice(-DAYS);
+/** Every day the expenses cover: `DAYS` days from 1999, the earliest expense date, to before the test clock's today. */
+const DATES = days('1999-01-01', '2026-03-14').slice(-DAYS);
 
-/** `PER_DAY` purchases a day: 55,000 rows over about 30 years. */
+/** `ROWS` purchases spread evenly over `DATES`, 5 or 6 a day: 28 years. */
 function expenseRows(): string[][] {
-  return DATES.flatMap((date, d) =>
-    Array.from({ length: PER_DAY }, (_, i) => {
-      const n = d * PER_DAY + i;
-      return [
-        date,
-        String(1 + (n % 997) / 10),
-        CURRENCIES[n % 4],
-        CATEGORIES[n % 20],
-        String(n % 2 === 0),
-        String(n % 3 === 0),
-      ];
-    }),
-  );
+  return Array.from({ length: ROWS }, (_, n) => [
+    DATES[Math.floor((n * DAYS) / ROWS)],
+    String(1 + (n % 997) / 10),
+    CURRENCIES[n % 4],
+    CATEGORIES[n % 20],
+    String(n % 2 === 0),
+    String(n % 3 === 0),
+  ]);
 }
 
 /** Runs a report and fails when it takes `LIMIT_MS` or longer. */
@@ -70,24 +65,24 @@ describe('ExpenseReportService on 55,000 rows', () => {
     expect(timed(() => unwrap(services.reports.monthlySummary({ currency: 'EUR', ...YEAR }))).period.months).toBe(12);
   });
 
-  it('summary of all 30 years returns quickly', () => {
-    const all = { from: '1990-01-01', to: '2026-12-31' };
+  it('summary of all 28 years returns quickly', () => {
+    const all = { from: '1999-01-01', to: '2026-12-31' };
     expect(timed(() => unwrap(services.reports.summary({ currency: 'EUR', ...all }))).rows).toHaveLength(20);
   });
 
   it('years returns quickly', () => {
-    expect(timed(() => services.years.list()).length).toBeGreaterThanOrEqual(30);
+    expect(timed(() => services.years.list()).length).toBeGreaterThanOrEqual(28);
   });
 
   it('history returns quickly', () => {
     expect(
-      timed(() => unwrap(services.reports.history({ currency: 'EUR', from: 1990, to: 2026 }))).length,
-    ).toBeGreaterThanOrEqual(30);
+      timed(() => unwrap(services.reports.history({ currency: 'EUR', from: 1999, to: 2026 }))).length,
+    ).toBeGreaterThanOrEqual(28);
   });
 
   it('categoryHistory returns quickly', () => {
     expect(
-      timed(() => unwrap(services.reports.categoryHistory({ currency: 'EUR', from: 1990, to: 2026 }))).categories,
+      timed(() => unwrap(services.reports.categoryHistory({ currency: 'EUR', from: 1999, to: 2026 }))).categories,
     ).toHaveLength(20);
   });
 

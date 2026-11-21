@@ -6,7 +6,7 @@ import { CheckboxBox } from './CheckboxBox';
 import type { CheckedState } from './CheckboxBox';
 import { DropdownLabel } from './DropdownLabel';
 import { useIsTextCut } from './useIsTextCut';
-import type { Option } from './Select';
+import type { SelectOption } from './Select';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { Tooltip } from './Tooltip';
@@ -16,7 +16,7 @@ export type MultiSelectProps<V extends string> = {
   /** The chosen values. */
   value: readonly V[];
   onChange: (values: V[]) => void;
-  options: readonly Option<V>[];
+  options: readonly SelectOption<V>[];
   /** Label while nothing is chosen, such as "Columns". */
   placeholder: string;
   /** Label while everything is chosen, such as "All columns". */

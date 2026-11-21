@@ -13,6 +13,9 @@ type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
 
 /** Total of all matching rows in the chosen currency. */
+/** The earliest date of a record with converted amounts: the first day of the exchange rate history. */
+export const earliestRecordDate = '1999-01-01';
+
 export type ListSummary = { totalAmount: number; currency: string; unconverted: number };
 
 /** Stored rates, plus a way to hear about every change to them. */

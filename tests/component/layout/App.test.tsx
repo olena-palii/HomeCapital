@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import App from '../../../src/App';
-import { installShellApi, syncedStatus } from './shell-api';
+import { installShellApi, syncedStatus, yearPeriod } from './shell-api';
 import type { SyncStatus } from '@services';
 import type { Api } from '@ipc/contract';
 
@@ -28,7 +28,7 @@ describe('application window', () => {
     installShellApi();
   });
 
-  it('the app opens on Data → Expenses with its placeholder', async () => {
+  it('the app opens on Data → Expenses', async () => {
     const screen = await render(<App />);
 
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
@@ -37,7 +37,7 @@ describe('application window', () => {
       .toHaveAttribute('aria-current', 'page');
     const main = screen.getByRole('main');
     await expect.element(main.getByRole('heading', { level: 1 })).toHaveTextContent('Expenses');
-    await expect.element(main.getByText('This view is not yet implemented')).toBeVisible();
+    await expect.element(main.getByRole('table', { name: 'Expenses' })).toBeVisible();
   });
 
   it('the header shows the app title and the sidebar toggle', async () => {
@@ -154,6 +154,7 @@ describe('application window', () => {
     await userEvent.tab(); // Hide menu
     await userEvent.tab(); // Year
     await userEvent.tab(); // Currency
+    await userEvent.tab(); // amounts toggle
     await userEvent.tab(); // sync indicator
     await userEvent.tab();
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
@@ -314,6 +315,84 @@ const syncColors = (screen: Awaited<ReturnType<typeof render>>) => {
   const style = getComputedStyle(badge);
   return [style.backgroundColor, getComputedStyle(badge.querySelector('svg')!).color, style.color];
 };
+
+describe('amounts toggle', () => {
+  it('sits right after Currency, as high as it, is pressed when the app opens, and is named by the header currency', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    const toggle = header.getByRole('button', { name: 'Convert to EUR' });
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    const currency = header.getByRole('combobox', { name: 'Currency' }).element().getBoundingClientRect();
+    const box = toggle.element().getBoundingClientRect();
+    expect(box.left - currency.right).toBe(12);
+    expect([box.height, box.top]).toEqual([currency.height, currency.top]);
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await header.getByRole('combobox', { name: 'Currency' }).click();
+    await screen.getByRole('option', { name: 'UAH' }).click();
+    await expect.element(header.getByRole('button', { name: 'Convert to UAH' })).toBeVisible();
+  });
+
+  it('is shown on every page, also on Categories and report pages, and can be switched there', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    const toggle = screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' });
+
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a state switched on another page is the one Expenses opens with', async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({
+        items: [
+          {
+            id: 1,
+            date: '2025-03-10',
+            original_amount: 300,
+            original_currency: 'UAH',
+            amount: 6.5,
+            currency: 'EUR',
+            rate_match: 'exact' as const,
+            category_id: 1,
+            category: 'Food',
+            mandatory: false,
+            regular: false,
+            description: 'Lunch',
+            created_at: 0,
+            updated_at: 0,
+            origin: 'manual' as const,
+          },
+        ],
+        total: 1,
+        totalPages: 1,
+        page: 1,
+        size: 10,
+      }),
+    );
+    installShellApi({ expenses: { list } });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
+
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+
+    const table = screen.getByRole('table', { name: 'Expenses' });
+    await expect.element(table.getByText('300.00')).toBeVisible();
+    await expect.element(table.getByText('6.50')).not.toBeInTheDocument();
+  });
+});
 
 describe('sync indicator', () => {
   it('the header shows a "Synced rates" badge in the success colors with the icon and tooltip of the synced state', async () => {
@@ -480,6 +559,13 @@ describe('startup', () => {
     await expect.element(header.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('');
   });
 
+  it('until the data loads, the amounts toggle is disabled and named "Convert amounts"', async () => {
+    installShellApi({ years: { list: pending } });
+    const screen = await render(<App />);
+
+    await expect.element(screen.getByRole('banner').getByRole('button', { name: 'Convert amounts' })).toBeDisabled();
+  });
+
   it('until the status loads, the badge shows "Checking...", neutral and turning, with "Checking exchange rates..."', async () => {
     installShellApi({ rates: { syncStatus: pending } });
     const screen = await render(<App />);
@@ -590,5 +676,113 @@ describe('Data → Categories', () => {
       page: 1,
       size: 10,
     });
+  });
+});
+
+describe('Data → Expenses', () => {
+  it("shows the Expenses page and asks expenses.list with the header's year and currency", async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({ expenses: { list } });
+
+    const screen = await render(<App />);
+
+    await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ date_from: '2025-01-01', date_to: '2025-12-31', currency: 'EUR' }),
+    );
+  });
+
+  it('changing the year or the currency in the header lists the expenses again with the new values', async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({ expenses: { list } });
+    const screen = await render(<App />);
+    await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
+
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: '2023' }).click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ date_from: '2023-01-01', date_to: '2023-12-31', currency: 'EUR' });
+
+    await screen.getByRole('combobox', { name: 'Currency' }).click();
+    await screen.getByRole('option', { name: 'UAH' }).click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ date_from: '2023-01-01', date_to: '2023-12-31', currency: 'UAH' });
+  });
+
+  it("after a write on Expenses the header's year list loads again", async () => {
+    const years = vi
+      .fn<Api['years']['list']>()
+      .mockResolvedValueOnce([2024, 2025].map(yearPeriod))
+      .mockResolvedValue([2023, 2024, 2025].map(yearPeriod));
+    const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installShellApi({ years: { list: years }, expenses: { create } });
+    const screen = await render(<App />);
+    await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
+
+    await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => years.mock.calls.length).toBe(2);
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await expect.element(screen.getByRole('option', { name: '2023' })).toBeVisible();
+  });
+
+  it('the total block shows the amount with the symbol of the header currency', async () => {
+    const list = vi.fn<Api['expenses']['list']>((options) =>
+      Promise.resolve({
+        items: [],
+        total: 3,
+        totalPages: 1,
+        page: 1,
+        size: 10,
+        summary: { totalAmount: 1250, currency: options?.currency ?? '', unconverted: 0 },
+      }),
+    );
+    installShellApi({ expenses: { list } });
+    const screen = await render(<App />);
+    await expect.element(screen.getByText('1,250.00 €')).toBeVisible();
+
+    await screen.getByRole('combobox', { name: 'Currency' }).click();
+    await screen.getByRole('option', { name: 'UAH' }).click();
+
+    await expect.element(screen.getByText('1,250.00 ₴')).toBeVisible();
+  });
+
+  it('clicking "Convert to EUR" in the header shows the original amounts and currencies in Amount and Ccy', async () => {
+    const row = {
+      id: 1,
+      date: '2025-03-10',
+      original_amount: 300,
+      original_currency: 'UAH',
+      amount: 6.5,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      category_id: 1,
+      category: 'Food',
+      mandatory: false,
+      regular: false,
+      description: 'Lunch',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [row], total: 1, totalPages: 1, page: 1, size: 10 }),
+    );
+    installShellApi({ expenses: { list } });
+    const screen = await render(<App />);
+    const table = screen.getByRole('table', { name: 'Expenses' });
+    await expect.element(table.getByText('6.50')).toBeVisible();
+
+    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
+
+    await expect.element(table.getByText('300.00')).toBeVisible();
+    await expect.element(table.getByText('UAH')).toBeVisible();
+    await expect.element(table.getByText('6.50')).not.toBeInTheDocument();
   });
 });

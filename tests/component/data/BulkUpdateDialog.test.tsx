@@ -43,9 +43,9 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByText('Select the fields you want to update and provide new values.')).toBeVisible();
     const boxes = box.getByRole('checkbox').elements();
     expect(boxes.map((element) => element.getAttribute('aria-checked'))).toEqual(['false', 'false']);
-    await expect.element(box.getByRole('checkbox', { name: 'Note' })).toBeVisible();
-    await expect.element(box.getByRole('checkbox', { name: 'Done' })).toBeVisible();
-    await expect.element(box.getByRole('checkbox', { name: 'Name' })).not.toBeInTheDocument();
+    await expect.element(box.getByRole('checkbox', { name: 'Update Note' })).toBeVisible();
+    await expect.element(box.getByRole('checkbox', { name: 'Update Done' })).toBeVisible();
+    await expect.element(box.getByRole('checkbox', { name: 'Update Name' })).not.toBeInTheDocument();
     await expect.element(box.getByRole('button', { name: 'Update' })).toBeDisabled();
   });
 
@@ -53,17 +53,27 @@ describe('BulkUpdateDialog', () => {
     const screen = await render(dialog());
     const box = screen.getByRole('dialog', { name: 'Bulk Update' });
 
-    await box.getByRole('checkbox', { name: 'Note' }).click();
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
     await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveValue('none');
     await expect.element(box.getByRole('button', { name: 'Update' })).toBeEnabled();
-    await box.getByRole('checkbox', { name: 'Done' }).click();
-    // The value control of Done is the second checkbox named Done, under the one that ticks the field.
-    await expect.element(box.getByRole('checkbox', { name: 'Done' }).nth(1)).toBeChecked();
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
+    // The value control of Done is named Done; the checkbox that ticks the field is Update Done.
+    await expect.element(box.getByRole('checkbox', { name: 'Done' })).toBeChecked();
 
-    await box.getByRole('checkbox', { name: 'Note' }).first().click();
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
     await expect.element(box.getByRole('textbox', { name: 'Note' })).not.toBeInTheDocument();
-    await box.getByRole('checkbox', { name: 'Done' }).first().click();
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
     await expect.element(box.getByRole('button', { name: 'Update' })).toBeDisabled();
+  });
+
+  it('a field checkbox is named "Update {label}", apart from the control under it with the same label', async () => {
+    const screen = await render(dialog());
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    await box.getByRole('checkbox', { name: 'Update Done', exact: true }).click();
+
+    await expect.element(box.getByRole('checkbox', { name: 'Done', exact: true })).toBeChecked();
+    await expect.element(box.getByRole('checkbox', { name: 'Update Done', exact: true })).toBeChecked();
   });
 
   it('Update, or Enter in a single-line field, calls onSave with only the ticked fields and their values', async () => {
@@ -71,12 +81,12 @@ describe('BulkUpdateDialog', () => {
     const screen = await render(dialog({ onSave }));
     const box = screen.getByRole('dialog', { name: 'Bulk Update' });
 
-    await box.getByRole('checkbox', { name: 'Note' }).click();
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
     await box.getByRole('textbox', { name: 'Note' }).fill('monthly');
     await box.getByRole('button', { name: 'Update' }).click();
     expect(onSave).toHaveBeenLastCalledWith({ note: 'monthly' });
 
-    await box.getByRole('checkbox', { name: 'Done' }).click();
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
     await box.getByRole('textbox', { name: 'Note' }).click();
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => onSave.mock.lastCall?.[0]).toEqual({ note: 'monthly', done: true });
@@ -87,14 +97,14 @@ describe('BulkUpdateDialog', () => {
     const onSave = vi.fn(() => new Promise<SaveErrors | null>((resolve) => (finish = resolve)));
     const screen = await render(dialog({ onSave }));
     const box = screen.getByRole('dialog', { name: 'Bulk Update' });
-    await box.getByRole('checkbox', { name: 'Note' }).click();
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
 
     await box.getByRole('button', { name: 'Update' }).click();
     await expect.element(box.getByRole('button', { name: 'Saving...' })).toBeDisabled();
     await expect.element(box.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await expect.element(box.getByRole('button', { name: 'Close' })).toBeDisabled();
     await expect.element(box.getByRole('textbox', { name: 'Note' })).toBeDisabled();
-    await expect.element(box.getByRole('checkbox', { name: 'Done' })).toBeDisabled();
+    await expect.element(box.getByRole('checkbox', { name: 'Update Done' })).toBeDisabled();
 
     finish({ fields: { note: 'Note is too long' }, message: 'Could not update' });
     await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveAccessibleDescription('Note is too long');
@@ -107,10 +117,81 @@ describe('BulkUpdateDialog', () => {
     const screen = await render(dialog());
     const box = screen.getByRole('dialog', { name: 'Bulk Update' });
 
-    await box.getByRole('checkbox', { name: 'Note' }).click();
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
 
     const name = box.getByText('Note', { exact: true }).first().element().getBoundingClientRect();
     const input = box.getByRole('textbox', { name: 'Note' }).element().getBoundingClientRect();
     expect(input.left).toBe(name.left);
+  });
+});
+
+describe('BulkUpdateDialog setValues', () => {
+  it("setValues of a field changes only that field's value", async () => {
+    const linked: FormFields<Values> = [
+      fields[0],
+      {
+        id: 'note',
+        label: 'Note',
+        defaultValue: 'none',
+        render: ({ setValues, ...control }) => (
+          <TextInput label="Note" {...control} onChange={(note) => setValues({ note, done: true })} />
+        ),
+      },
+      fields[2],
+    ];
+    const onSave = vi.fn<BulkUpdateDialogProps<Values>['onSave']>(() => Promise.resolve(null));
+    const screen = await render(dialog({ fields: linked, bulk: [{ field: 'note' }, { field: 'done' }], onSave }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
+
+    await box.getByRole('textbox', { name: 'Note' }).fill('weekly');
+
+    await expect.element(box.getByRole('checkbox', { name: 'Done' })).not.toBeChecked();
+    await box.getByRole('button', { name: 'Update' }).click();
+    expect(onSave).toHaveBeenCalledWith({ note: 'weekly', done: false });
+  });
+
+  it("a bulk value given as a function of the choices fills the field's input when it is ticked", async () => {
+    type Choices = { notes: string[] };
+    const screen = await render(
+      <BulkUpdateDialog<Values, Choices>
+        count={3}
+        fields={fields}
+        page={{ choices: { notes: ['monthly', 'weekly'] }, scope: undefined }}
+        bulk={[{ field: 'note', value: (choices) => choices.notes?.[0] ?? '' }]}
+        onSave={vi.fn(() => Promise.resolve(null))}
+        onClose={vi.fn()}
+      />,
+    );
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
+
+    await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveValue('monthly');
+  });
+});
+
+describe('BulkUpdateDialog layout', () => {
+  it('ticking a checkbox field and then its value checkbox moves nothing in the dialog', async () => {
+    const screen = await render(dialog({ bulk: [{ field: 'note' }, { field: 'done' }] }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
+    const value = box.getByRole('checkbox', { name: 'Done' });
+    await expect.element(value).toBeVisible();
+    // The elements shown before the click; the check mark it adds is new.
+    const elements = [box.element(), ...box.element().querySelectorAll('*')];
+    /** The place of every element shown before the click. */
+    const places = () =>
+      elements.map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+    const before = places();
+
+    await value.click();
+    await expect.element(value).toBeChecked();
+
+    expect(places()).toEqual(before);
   });
 });

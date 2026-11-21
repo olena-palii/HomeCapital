@@ -10,7 +10,7 @@ import { FieldFrame } from './FieldFrame';
 import { fieldBorder } from './field-styles';
 import type { FieldProps } from './FieldFrame';
 
-export type Option<V extends string> = {
+export type SelectOption<V extends string> = {
   value: V;
   label: string;
   disabled?: boolean;
@@ -22,8 +22,10 @@ export type SelectProps<V extends string> = Omit<FieldProps, 'className'> & {
   /** The chosen value; `undefined` shows the placeholder. */
   value: V | undefined;
   onChange: (value: V) => void;
-  options: readonly Option<V>[];
+  options: readonly SelectOption<V>[];
   placeholder?: string;
+  /** Shown in the list while there are no options, such as "No categories"; "No options" when not given. */
+  emptyText?: string;
   /** Layout only. */
   className?: string;
 };
@@ -41,6 +43,7 @@ export function Select<V extends string>({
   onChange,
   options,
   placeholder,
+  emptyText = 'No options',
   disabled,
   className,
 }: SelectProps<V>) {
@@ -86,6 +89,9 @@ export function Select<V extends string>({
               className="z-50 max-h-64 max-w-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border border-border bg-surface shadow-lg"
             >
               <RadixSelect.Viewport>
+                {options.length === 0 && (
+                  <div className="font-body px-3 py-2 text-text-muted select-none">{emptyText}</div>
+                )}
                 {options.map((option) => (
                   <Tooltip key={option.value} content={option.hint} disabled={!option.hint}>
                     <RadixSelect.Item

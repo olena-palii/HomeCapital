@@ -1,9 +1,9 @@
 import { ToggleGroup as RadixToggleGroup } from 'radix-ui';
-import type { Option } from './Select';
+import type { SelectOption } from './Select';
 import { classes, focusRingInside } from '../../styles/classes';
 
 type Common<V extends string> = {
-  options: readonly Option<V>[];
+  options: readonly SelectOption<V>[];
   /** Layout only. */
   className?: string;
 };

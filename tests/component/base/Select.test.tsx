@@ -182,3 +182,35 @@ describe('Select', () => {
     expect(trigger.parentElement!.textContent).not.toContain('Currency');
   });
 });
+
+describe('Select without options', () => {
+  it('opening it shows one muted row "No options", or the text it is given, that cannot be picked', async () => {
+    const onChange = vi.fn();
+    const screen = await render(
+      <div>
+        <Select<Currency> aria-label="Plain" value={undefined} onChange={onChange} options={[]} placeholder="Pick" />
+        <Select<Currency>
+          aria-label="Named"
+          value={undefined}
+          onChange={onChange}
+          options={[]}
+          placeholder="Pick"
+          emptyText="No categories"
+        />
+        <span className="text-text-muted">muted</span>
+      </div>,
+    );
+
+    await screen.getByRole('combobox', { name: 'Plain' }).click();
+    const empty = screen.getByText('No options');
+    await expect.element(empty).toBeVisible();
+    await empty.click();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('option').all()).toHaveLength(0);
+    expect(getComputedStyle(empty.element()).color).toBe(getComputedStyle(screen.getByText('muted').element()).color);
+    await userEvent.keyboard('{Escape}');
+
+    await screen.getByRole('combobox', { name: 'Named' }).click();
+    await expect.element(screen.getByText('No categories')).toBeVisible();
+  });
+});

@@ -3,7 +3,13 @@ import { Button, Checkbox, ColorField, Select, TextInput } from '../components/b
 import { BulkUpdateDialog, CannotDeleteDialog, ConfirmDeleteDialog, RecordDialog } from '../components/data';
 import type { FormFields, SaveErrors } from '../components/data';
 
-type Values = { color: string; name: string; type: 'expenses' | 'taxes' | 'commissions'; mandatory: boolean };
+type Values = {
+  color: string;
+  name: string;
+  type: 'expenses' | 'taxes' | 'commissions';
+  mandatory: boolean;
+  regular: boolean;
+};
 
 const typeOptions = [
   { value: 'expenses' as const, label: 'Expenses' },
@@ -32,17 +38,28 @@ const fields: FormFields<Values> = [
     defaultValue: 'expenses',
     render: (control) => <Select label="Type" options={typeOptions} {...control} />,
   },
+  // Two fields of one row.
   {
     id: 'mandatory',
     label: 'Mandatory',
     defaultValue: false,
+    row: 'flags',
     render: ({ value, onChange, disabled }) => (
       <Checkbox label="Mandatory" checked={value} onChange={onChange} disabled={disabled} />
     ),
   },
+  {
+    id: 'regular',
+    label: 'Regular',
+    defaultValue: false,
+    row: 'flags',
+    render: ({ value, onChange, disabled }) => (
+      <Checkbox label="Regular" checked={value} onChange={onChange} disabled={disabled} />
+    ),
+  },
 ];
 
-const defaults: Values = { color: '#2563eb', name: '', type: 'expenses', mandatory: false };
+const defaults: Values = { color: '#2563eb', name: '', type: 'expenses', mandatory: false, regular: false };
 
 /** Resolves after a second, so the saving state stays in view. */
 const later = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 1000));
