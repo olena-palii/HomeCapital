@@ -26,12 +26,12 @@ what to do with a failed request, such as falling back to stored data or showing
 ### Sending
 
 - [ ] Requests to one source are sent one at a time, in the order they
-  were made.
+      were made.
 - [ ] Requests to different sources do not wait for each other.
 - [ ] Identical requests made while one is already waiting or running
-  share its result, so only one request is sent.
+      share its result, so only one request is sent.
 - [ ] A request that takes too long is stopped and counts as source not
-  reachable.
+      reachable.
 
 ### Kinds of failure
 
@@ -44,23 +44,23 @@ what to do with a failed request, such as falling back to stored data or showing
 | Request error        | HTTP 500, any other non-success status, or an invalid or unexpected answer | Only that exact address      |
 
 - [ ] HTTP 500 counts as a request error, because it is often a problem
-  with that one request (for example, invalid input) rather than the
-  whole source.
+      with that one request (for example, invalid input) rather than the
+      whole source.
 
 ### Offline
 
 - [ ] While the computer reports no network, every request fails at once
-  as offline and nothing is sent.
+      as offline and nothing is sent.
 - [ ] Offline starts no cooldown: as soon as the network is back,
-  requests are sent again, unless a cooldown from an earlier failure is
-  still running.
+      requests are sent again, unless a cooldown from an earlier failure is
+      still running.
 - [ ] Cooldowns are checked before offline: while on cooldown, a request
-  fails as a cooldown error even if the computer is offline.
+      fails as a cooldown error even if the computer is offline.
 
 ### Retry
 
 - [ ] A failed request that only reads data (GET) is retried once right
-  away by default.
+      away by default.
 - [ ] A request that changes data is not retried by default.
 - [ ] Each feature can choose how many times its requests are retried.
 - [ ] Throttled requests are not retried.
@@ -68,16 +68,16 @@ what to do with a failed request, such as falling back to stored data or showing
 ### Cooldowns
 
 - [ ] While on cooldown, a request fails at once as a cooldown error and
-  nothing is sent. Its message says when the cooldown ends and which
-  failure started it, for example: `On cooldown until 14:05:30 after an earlier failure: HTTP 503 https://...`.
+      nothing is sent. Its message says when the cooldown ends and which
+      failure started it, for example: `On cooldown until 14:05:30 after an earlier failure: HTTP 503 https://...`.
 - [ ] When throttled, every request to that source is on cooldown for the time
-  the source asks for (`Retry-After`), or 15 minutes when it does not say.
-  Other cooldowns are not changed.
+      the source asks for (`Retry-After`), or 15 minutes when it does not say.
+      Other cooldowns are not changed.
 - [ ] After a source-not-reachable or server error (and its retries), every
-  request to that source goes on cooldown.
+      request to that source goes on cooldown.
 - [ ] After a request error (and its retries), only requests to that exact
-  address go on cooldown, so other requests to the same source keep working.
+      address go on cooldown, so other requests to the same source keep working.
 - [ ] A cooldown grows with each failure in a row: 2 seconds, 30 seconds,
-  5 minutes, then 15 minutes for every further failure.
+      5 minutes, then 15 minutes for every further failure.
 - [ ] A success resets the cooldown of its source and of its address.
 - [ ] Cooldowns are kept only while the app runs; they reset on restart.

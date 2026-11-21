@@ -28,15 +28,15 @@ Last-remaining-default is not guarded at service level; UI disables the unfavori
 
 New table `currencies`:
 
-| column     | type                  | notes                                                       |
-|------------|-----------------------|-------------------------------------------------------------|
-| id         | INTEGER PK            | auto-increment, from `baseTable`                            |
-| created_at | INTEGER               | unix seconds, from `baseTable`                              |
-| code       | TEXT NOT NULL         | unique, exactly 3 chars, uppercase                          |
-| name       | TEXT NOT NULL         | unique, max 100 chars                                       |
-| symbol     | TEXT NOT NULL         | not unique, max 8 chars                                     |
-| default    | INTEGER NOT NULL      | boolean (drizzle `mode: 'boolean'`), default `false`        |
-| priority   | INTEGER               | nullable, no default, no unique constraint                  |
+| column     | type             | notes                                                |
+| ---------- | ---------------- | ---------------------------------------------------- |
+| id         | INTEGER PK       | auto-increment, from `baseTable`                     |
+| created_at | INTEGER          | unix seconds, from `baseTable`                       |
+| code       | TEXT NOT NULL    | unique, exactly 3 chars, uppercase                   |
+| name       | TEXT NOT NULL    | unique, max 100 chars                                |
+| symbol     | TEXT NOT NULL    | not unique, max 8 chars                              |
+| default    | INTEGER NOT NULL | boolean (drizzle `mode: 'boolean'`), default `false` |
+| priority   | INTEGER          | nullable, no default, no unique constraint           |
 
 Invariant: `default = true ⇔ priority IS NOT NULL`. The four mutations on `CurrencyService` are the only writers and are responsible for keeping both columns in sync. Non-null priorities are dense `1..N` where N is the number of defaults.
 
@@ -45,6 +45,7 @@ The combined order in `list` is `priority ASC NULLS LAST, code ASC`. Ties in pri
 The `default` column lets the `default` filter on `list` reuse the existing `BooleanField` machinery (which emits equality conditions like `default = 1`). Without this column, filtering by default state would have required adding nullability-aware predicates to the generic `FilterOptions`, which is a heavier extension for a single use case.
 
 Migration `0001_seed_currencies.sql`:
+
 - Creates the `currencies` table.
 - Seeds approximately 155 rows from ISO 4217 (active national and fund currencies; metals, SDR, test code, and unit codes excluded).
 - Marks four rows with inline `default = true` and `priority`: EUR=1, USD=2, UAH=3, CZK=4. Other rows use `default = false` and `priority = NULL`.
