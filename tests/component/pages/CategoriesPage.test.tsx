@@ -903,3 +903,132 @@ describe('Categories page import', () => {
     });
   });
 });
+
+describe('Categories page data changed', () => {
+  it('after data-changed shows "Exchange rates were updated" and keeps its rows without a new request', async () => {
+    const list = listStub([category(1, 'Food')]);
+    const api = installFakeApi({ categories: { list } });
+    const screen = await render(<CategoriesPage />);
+    const table = screen.getByRole('table', { name: 'Categories' });
+    await expect.element(table.getByText('Food')).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    api.emitDataChanged();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+    await expect.element(table.getByText('Food')).toBeVisible();
+    expect(list.mock.calls.length).toBe(calls);
+  });
+
+  it('Refresh asks categories.list again with the same request, and the pill goes away', async () => {
+    const list = listStub([category(1, 'Food')]);
+    const api = installFakeApi({ categories: { list } });
+    const screen = await render(<CategoriesPage />);
+    await expect.element(screen.getByRole('table', { name: 'Categories' }).getByText('Food')).toBeVisible();
+    const before = list.mock.lastCall?.[0];
+    const calls = list.mock.calls.length;
+    api.emitDataChanged();
+
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    expect(list.mock.calls.length).toBe(calls + 1);
+    expect(list.mock.lastCall?.[0]).toEqual(before);
+  });
+
+  type Screen = Awaited<ReturnType<typeof render>>;
+  const loads: [string, (screen: Screen) => Promise<unknown>][] = [
+    ['a search', (screen) => screen.getByRole('textbox', { name: 'Search' }).fill('Cat')],
+    [
+      'a filter',
+      async (screen) => {
+        await screen.getByRole('button', { name: 'Filters' }).click();
+        await screen.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
+      },
+    ],
+    [
+      'the sort',
+      (screen) => screen.getByRole('table', { name: 'Categories' }).getByRole('button', { name: 'Name' }).click(),
+    ],
+    ['another page', (screen) => screen.getByRole('button', { name: 'Next page' }).click()],
+    [
+      'rows per page',
+      async (screen) => {
+        await screen.getByRole('combobox', { name: 'Rows per page' }).click();
+        await screen.getByRole('option', { name: '20' }).click();
+      },
+    ],
+  ];
+
+  it.each(loads)('%s loads the rows again and hides the pill', async (_name, load) => {
+    const list = pagedStub();
+    const api = installFakeApi({ categories: { list } });
+    const screen = await render(<CategoriesPage />);
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    api.emitDataChanged();
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    await load(screen);
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it('a write (Add) loads the rows again and hides the pill', async () => {
+    const create = () => Promise.resolve({ ok: true as const, data: category(26, 'Travel') });
+    const api = installFakeApi({ categories: { list: pagedStub(), create } });
+    const screen = await render(<CategoriesPage />);
+    api.emitDataChanged();
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Category' });
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Travel');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+
+  it('Refresh keeps the search, filters, sort, page, and selection', async () => {
+    const list = pagedStub();
+    const api = installFakeApi({ categories: { list } });
+    const screen = await render(<CategoriesPage />);
+    const table = screen.getByRole('table', { name: 'Categories' });
+    await screen.getByRole('textbox', { name: 'Search' }).fill('Cat');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Cat' });
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
+    await table.getByRole('button', { name: 'Name' }).click();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ page: 2 });
+    const before = list.mock.lastCall?.[0];
+    api.emitDataChanged();
+
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    expect(list.mock.lastCall?.[0]).toEqual(before);
+    expect(before).toMatchObject({ search: 'Cat', mandatory: 'yes', sortOrder: 'desc', page: 2 });
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByRole('group', { name: 'Mandatory' })).toBeVisible();
+  });
+
+  it('a page opened after data-changed shows no pill', async () => {
+    const api = installFakeApi({ categories: { list: pagedStub() } });
+    const first = await render(<CategoriesPage />);
+    api.emitDataChanged();
+    await expect.element(first.getByText('Exchange rates were updated')).toBeVisible();
+    await first.unmount();
+
+    const screen = await render(<CategoriesPage />);
+
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+});

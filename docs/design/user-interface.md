@@ -267,6 +267,7 @@ All icons come from the Lucide icon set.
 | Tooltip                | Small `primary` box with `on-primary` text, Caption style, with a large shadow (`shadow-lg`), shown on hover above the element (or below it if there is no room). Charts use the same look with their own layout ([Chart Tooltip](#chart-tooltip)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Empty state            | A `text-faint` `Inbox` icon and `text-muted` text, centered in the area that has no content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Spinner                | A `border` ring with a rotating `primary` segment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Refresh pill           | A pill at the bottom center of the working area that tells that exchange rates were updated: `primary` with `on-primary` text, full radius, large shadow (`shadow-lg`); an `Info` icon, "Exchange rates were updated" in Label style, and a **Refresh** button with a `RefreshCw` icon, outlined in `on-primary`, `primary-hover` on hover. It sticks on the bottom padding (24px) of the working area over the content while the page scrolls; at the end of the page it stands 16px under the content, so it covers none of it. It has no close button. See [4.9](#49-exchange-rates-updated).                                                                                                                                                                    |
 
 Sizes and states that apply to every control above:
 
@@ -637,7 +638,7 @@ If the rows cannot be loaded, the area of the rows looks like the empty state, w
 - The header checkbox has no state of its own. It always reflects the whole selection: unticking rows after selecting all shows `Minus`, and ticking them again shows `Check`; ticking every record one by one also shows `Check`. Any change to the selection (including **Clear selection**, a bulk update, or a delete) updates it immediately.
 - The selection is kept when you move to another page of the table or change rows per page, so you can select rows across several pages. The "N selected" count in the [selection bar](#selection-bar) includes rows on all pages.
 - **The selection is cleared** when the search, any filter, or the year changes, so a bulk action never applies to rows that are no longer visible.
-- After a bulk update, a delete, or an import, the selection is cleared. Adding or editing a record keeps it. The search, filters, sorting, and current page stay.
+- After a bulk update, a delete, or an import, the selection is cleared. Adding or editing a record, or Refresh ([4.9](#49-exchange-rates-updated)), keeps it. The search, filters, sorting, and current page stay.
 
 #### Editing a Row
 
@@ -676,6 +677,10 @@ Filters use toggle button groups and multi-select dropdowns ([2. Components](#2-
 #### State Persistence
 
 Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved.
+
+#### Exchange Rates Updated
+
+When exchange rates change, the page keeps its rows and shows the refresh pill ([4.9](#49-exchange-rates-updated)).
 
 ### 4.2 Add / Edit Dialog
 
@@ -834,6 +839,8 @@ A report page is one long scrolling column of sections. Every section has:
 
 All amounts are in the currency selected in the header. Any change to the year or currency reloads every section, and each section shows "Loading …" while it reloads.
 
+When exchange rates change, the report keeps its numbers and shows the refresh pill ([4.9](#49-exchange-rates-updated)); Refresh reloads every section.
+
 **Report tables**: column headers in Overline style, `text-secondary`; amounts in Numeric style; a bold **Total** row with a `surface-subtle` background at the bottom. The first column stays visible when you scroll the table horizontally. Exported CSV files include the Total row.
 
 **Charts**: grid lines and axes are `border`; axis labels are `text-muted`.
@@ -872,6 +879,17 @@ Pick the two years with the "{Year A} vs {Year B}" dropdowns in the header. Year
 | No change   | `text-secondary` | `Minus`, `text-faint`                                 |
 
 Increases get a `+` prefix and decreases a `-` prefix. A value that was zero in Year A but not in Year B shows **+100.0%**.
+
+### 4.9 Exchange Rates Updated
+
+Converted amounts change after every write of exchange rates: adding, editing, deleting, or importing rates, Sync rates, and rates downloaded in the background (for a new default currency, or for records in a currency without stored rates). Writes often come many in a row, for example during a sync. Each changes the converted amounts of every data, report, and comparison page, but **a page never changes its numbers under the reader**:
+
+- The open page keeps what it shows and the [refresh pill](#2-components) appears. Many writes in a row show one pill.
+- **Refresh** loads the data of the page again with the new rates.
+- The pill goes away when the page loads its data again: Refresh, a change of the year or currency, and on a data page any other load of the rows (a change of the search, a filter, the sort, the page, or rows per page, and a write).
+- On a data page, Refresh keeps the search, filters, the open filter panel, sorting, column choice, rows per page, the current page, and the row selection ([4.1](#41-data-page)). If the current page no longer exists, the table moves to the last page ([Pagination](#pagination)).
+- While the pill is shown, the page works as usual.
+- A page opened after the writes shows no pill: it loads the new rates.
 
 ---
 
@@ -1085,7 +1103,7 @@ Clicking **Sync rates** downloads the missing rates for all currencies, includin
 - While a sync runs, the status icons of the affected currencies turn.
 - **Success**: every row shows its new status. When nothing is missing any more, the control turns into the `success` **Synced**.
 - **Failure**: a "Sync Failed" dialog opens. It is an alert dialog ([2.3](#23-dialog-frame)), Danger, with a `CircleAlert` icon, shows the error message from the backend explaining what went wrong, and has an **OK** button. Rates downloaded before the failure are kept, and the statuses show what is still missing.
-- After a sync, data pages and reports show the newly converted amounts.
+- After a sync, data pages and reports show the newly converted amounts after Refresh ([4.9](#49-exchange-rates-updated)).
 
 #### Currency Table
 
@@ -1280,6 +1298,10 @@ Each item brings the shared part of every data page and its Categories part, so 
 - [x] **CSV export.** Matching records in sort order, displayed columns, file names ([4.6](#46-csv-export)). Categories: its file name ([5.2](#52-categories)).
 - [x] **CSV import wizard.** Upload, Map with separator and encoding detection, Confirm, Result with duplicate and error downloads ([4.5](#45-csv-import-wizard)). Categories: import fields ([5.2](#52-categories)).
 
+### Release 3.1: Data Changed Notice
+
+- [ ] **Refresh pill.** When exchange rates change, the open page keeps its numbers and shows the pill "Exchange rates were updated" with Refresh; the pill goes away when the page loads its data again. Data pages use it; report and comparison pages use it when they are built ([2](#2-components), [4.9](#49-exchange-rates-updated)).
+
 ### Release 4: Expenses
 
 - [ ] **Total block.** Total, scope line, and the unconverted amounts warning ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
@@ -1288,7 +1310,7 @@ Each item brings the shared part of every data page and its Categories part, so 
 ### Release 5: Currencies
 
 - [ ] **Currencies page.** Fixed row order, star and order buttons, Add to Default Currencies dialog, header list updates ([Currency Table](#currency-table), [Default Currencies](#default-currencies)).
-- [ ] **Sync status and Sync rates.** Status icons with tooltips, Sync rates button, turning icons while syncing, Sync Failed dialog, reload of data pages after a sync ([Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
+- [ ] **Sync status and Sync rates.** Status icons with tooltips, Sync rates button, turning icons while syncing, Sync Failed dialog ([Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
 
 ### Release 6: Expense Reports
 

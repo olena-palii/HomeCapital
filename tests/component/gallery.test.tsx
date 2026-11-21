@@ -22,6 +22,14 @@ describe('component gallery', () => {
     }
   });
 
+  it('the Base tab shows the refresh pill in an area that scrolls like the working area', async () => {
+    const screen = await render(<Gallery />);
+    const section = screen.getByRole('region', { name: 'Refresh pill' });
+
+    await expect.element(section.getByRole('status').getByText('Exchange rates were updated')).toBeVisible();
+    await expect.element(section.getByRole('button', { name: 'Refresh' })).toBeVisible();
+  });
+
   it('the Table tab shows the Sync badge section with all 5 texts; the Reports tab has no components yet', async () => {
     const screen = await render(<Gallery />);
     const groups = screen.getByRole('tablist', { name: 'Component groups' });
@@ -59,7 +67,7 @@ describe('component gallery', () => {
     expect(getComputedStyle(screen.getByRole('main').element()).scrollbarGutter).toBe('stable');
   });
 
-  it('the Base sections come in the order Buttons, Dialogs, Dropdowns, Form fields, ..., Message boxes', async () => {
+  it('the Base sections come in the order Buttons, Dialogs, Dropdowns, Form fields, ..., Message boxes, Refresh pill', async () => {
     const screen = await render(<Gallery />);
 
     await expect.element(screen.getByRole('heading', { name: 'Buttons' })).toBeVisible();
@@ -79,6 +87,7 @@ describe('component gallery', () => {
       'Tabs and icon buttons',
       'Status badges',
       'Message boxes',
+      'Refresh pill',
     ]);
   });
 

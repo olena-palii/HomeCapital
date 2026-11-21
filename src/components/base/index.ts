@@ -43,3 +43,5 @@ export type { TextButtonProps } from './TextButton';
 export { SearchField } from './SearchField';
 export type { SearchFieldProps } from './SearchField';
 export { useIsTextCut } from './useIsTextCut';
+export { RefreshPill } from './RefreshPill';
+export type { RefreshPillProps } from './RefreshPill';

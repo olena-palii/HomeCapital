@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { noSelection } from '../../components/data';
 import type { BulkField, Column, FormFields, Selection, Sort } from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Result, TableSelection, UpdateResult } from '@services';
+import { useDataChanged } from '../useDataChanged';
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
 export type ListPage<TRow> = { items: TRow[]; total: number };
@@ -88,8 +89,10 @@ export type DataPageState<TRow, TFilter> = {
   /** The selected records of every page. */
   selection: Selection;
   setSelection: (selection: Selection) => void;
-  /** Loads the rows again with the same request, after a write. */
+  /** Loads the rows again with the same request, after a write or on Refresh. */
   reload: () => void;
+  /** True after exchange rates were written, until the rows load again (user-interface.md 4.9). */
+  stale: boolean;
   /**
    * The selection as the backend takes it: the ids picked one by one, or the current filters, search, and sort with
    * the ids unticked, so a bulk action never reaches rows that no longer match.
@@ -144,6 +147,9 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
     [matching, page, size, writes],
   );
 
+  // Every new request reads the rates as they are now: search, filters, sort, page, a write, and Refresh.
+  const { stale } = useDataChanged([request]);
+
   useEffect(() => {
     // Only the answer to the latest request is shown, so a quick search never shows rows of a previous text.
     let latest = true;
@@ -195,6 +201,7 @@ export function useDataPage<TRow extends { id: number }, TFilter extends object,
     selection,
     setSelection,
     reload: () => setWrites((count) => count + 1),
+    stale,
     selected: () => {
       if (!selection.all) return selection.ids;
       return { ...matching, excludeIds: selection.except };

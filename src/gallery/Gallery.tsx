@@ -22,6 +22,7 @@ import {
   IconButton,
   MessageBox,
   MultiSelect,
+  RefreshPill,
   RowIconButton,
   Select,
   Spinner,
@@ -286,6 +287,22 @@ function BaseExamples() {
             3 rows could not be imported.
           </MessageBox>
           <MessageBox kind="error">The record could not be saved.</MessageBox>
+        </div>
+      </Section>
+
+      <Section title="Refresh pill">
+        {/* Scrolls like the working area, with its 24px bottom padding: the pill stays on that padding. */}
+        <div className="h-64 w-full max-w-xl overflow-y-auto rounded-lg border border-border bg-surface px-6 pt-6 pb-6">
+          <div className="flex min-h-full flex-col">
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 12 }, (_, index) => (
+                <p key={index} className="font-body text-text">
+                  Row {index + 1}
+                </p>
+              ))}
+            </div>
+            <RefreshPill onRefresh={() => {}} />
+          </div>
         </div>
       </Section>
     </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CircleAlert, Download, Plus, SquarePen, Trash2, Upload } from 'lucide-react';
-import { AlertDialog, Button } from '../../components/base';
+import { AlertDialog, Button, RefreshPill } from '../../components/base';
 import {
   BulkUpdateDialog,
   CannotDeleteDialog,
@@ -152,134 +152,143 @@ export function DataPage<TRow extends { id: number }, TFilter extends object, TV
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="font-title text-text">{config.title}</h1>
-        <div className="flex items-center gap-2">
-          <Button variant="primary" icon={Plus} onClick={() => setOpen({ kind: 'add' })}>
-            Add
-          </Button>
-          <Button variant="secondary" icon={Upload} onClick={() => setOpen({ kind: 'import' })}>
-            Import CSV
-          </Button>
-          <Button
-            variant="secondary"
-            icon={Download}
-            onClick={() => void exportCsv()}
-            // Nothing to export: no matching records, or no column shown.
-            disabled={state.total === 0 || shownColumns.length === 0}
-          >
-            Export CSV
-          </Button>
-        </div>
-      </div>
-      <DataToolbar
-        toolbar={{
-          search: state.search,
-          onSearchChange: state.setSearch,
-          columns: { all: config.columns, hidden: state.hidden, onChange: state.setHidden },
-          filters: {
-            content: config.filters.render(state.filters, state.setFilters),
-            changed: state.filtersChanged,
-            onReset: state.resetFilters,
-          },
-        }}
-        selectionToolbar={{
-          selection: state.selection,
-          total: state.total,
-          onChange: state.setSelection,
-          actions: (
-            <>
-              {config.bulk && (
-                <Button variant="accent" toolbar icon={SquarePen} onClick={() => setOpen({ kind: 'bulk' })}>
-                  Update
-                </Button>
-              )}
-              <Button variant="danger" toolbar icon={Trash2} onClick={() => setOpen({ kind: 'delete' })}>
-                Delete
-              </Button>
-            </>
-          ),
-        }}
-      />
-      <DataTable
-        label={config.title}
-        columns={config.columns}
-        rows={state.rows}
-        sort={state.sort}
-        onSortChange={state.setSort}
-        total={state.total}
-        selection={state.selection}
-        onSelectionChange={state.setSelection}
-        hidden={state.hidden}
-        loading={state.loading}
-        error={state.error}
-        onEdit={(row) => setOpen({ kind: 'edit', row })}
-      />
-      <Pagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={state.total}
-        onPageChange={state.setPage}
-        onPageSizeChange={state.setPageSize}
-      />
-      {open?.kind === 'add' && (
-        <RecordDialog
-          title={`Add ${titleCase(config.recordName)}`}
-          fields={config.fields}
-          initial={defaults}
-          onSave={(values) => save(() => config.create(values))}
-          onClose={close}
-        />
-      )}
-      {open?.kind === 'bulk' && config.bulk && (
-        <BulkUpdateDialog
-          count={selectedCount(state.selection, state.total)}
-          fields={config.fields}
-          bulk={config.bulk}
-          onSave={(patch) => save(() => config.batchUpdate(state.selected(), patch), true)}
-          onClose={close}
-        />
-      )}
-      {open?.kind === 'delete' && (
-        <ConfirmDeleteDialog count={selectedCount(state.selection, state.total)} onDelete={remove} onClose={close} />
-      )}
-      {open?.kind === 'exportFailed' && (
-        <AlertDialog
-          tone="danger"
-          icon={CircleAlert}
-          title="Could not export"
-          onClose={close}
-          actions={
-            <Button variant="primary" onClick={close}>
-              OK
+    // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
+    <div className="flex min-h-full flex-col">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="font-title text-text">{config.title}</h1>
+          <div className="flex items-center gap-2">
+            <Button variant="primary" icon={Plus} onClick={() => setOpen({ kind: 'add' })}>
+              Add
             </Button>
-          }
-        >
-          <p className="whitespace-pre-line">{open.message}</p>
-        </AlertDialog>
-      )}
-      {open?.kind === 'import' && (
-        <ImportWizard
-          recordName={config.recordName}
-          fields={importFields}
-          onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
-          onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
-          onClose={close}
+            <Button variant="secondary" icon={Upload} onClick={() => setOpen({ kind: 'import' })}>
+              Import CSV
+            </Button>
+            <Button
+              variant="secondary"
+              icon={Download}
+              onClick={() => void exportCsv()}
+              // Nothing to export: no matching records, or no column shown.
+              disabled={state.total === 0 || shownColumns.length === 0}
+            >
+              Export CSV
+            </Button>
+          </div>
+        </div>
+        <DataToolbar
+          toolbar={{
+            search: state.search,
+            onSearchChange: state.setSearch,
+            columns: { all: config.columns, hidden: state.hidden, onChange: state.setHidden },
+            filters: {
+              content: config.filters.render(state.filters, state.setFilters),
+              changed: state.filtersChanged,
+              onReset: state.resetFilters,
+            },
+          }}
+          selectionToolbar={{
+            selection: state.selection,
+            total: state.total,
+            onChange: state.setSelection,
+            actions: (
+              <>
+                {config.bulk && (
+                  <Button variant="accent" toolbar icon={SquarePen} onClick={() => setOpen({ kind: 'bulk' })}>
+                    Update
+                  </Button>
+                )}
+                <Button variant="danger" toolbar icon={Trash2} onClick={() => setOpen({ kind: 'delete' })}>
+                  Delete
+                </Button>
+              </>
+            ),
+          }}
         />
-      )}
-      {open?.kind === 'kept' && (
-        <CannotDeleteDialog recordName={config.recordName} names={open.names} reasons={open.reasons} onClose={close} />
-      )}
-      {open?.kind === 'edit' && (
-        <RecordDialog
-          title={`Edit ${titleCase(config.recordName)}`}
-          fields={config.fields}
-          initial={valuesOf(open.row)}
-          onSave={(values) => save(() => config.update(open.row.id, values))}
-          onClose={close}
+        <DataTable
+          label={config.title}
+          columns={config.columns}
+          rows={state.rows}
+          sort={state.sort}
+          onSortChange={state.setSort}
+          total={state.total}
+          selection={state.selection}
+          onSelectionChange={state.setSelection}
+          hidden={state.hidden}
+          loading={state.loading}
+          error={state.error}
+          onEdit={(row) => setOpen({ kind: 'edit', row })}
         />
-      )}
+        <Pagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={state.total}
+          onPageChange={state.setPage}
+          onPageSizeChange={state.setPageSize}
+        />
+        {open?.kind === 'add' && (
+          <RecordDialog
+            title={`Add ${titleCase(config.recordName)}`}
+            fields={config.fields}
+            initial={defaults}
+            onSave={(values) => save(() => config.create(values))}
+            onClose={close}
+          />
+        )}
+        {open?.kind === 'bulk' && config.bulk && (
+          <BulkUpdateDialog
+            count={selectedCount(state.selection, state.total)}
+            fields={config.fields}
+            bulk={config.bulk}
+            onSave={(patch) => save(() => config.batchUpdate(state.selected(), patch), true)}
+            onClose={close}
+          />
+        )}
+        {open?.kind === 'delete' && (
+          <ConfirmDeleteDialog count={selectedCount(state.selection, state.total)} onDelete={remove} onClose={close} />
+        )}
+        {open?.kind === 'exportFailed' && (
+          <AlertDialog
+            tone="danger"
+            icon={CircleAlert}
+            title="Could not export"
+            onClose={close}
+            actions={
+              <Button variant="primary" onClick={close}>
+                OK
+              </Button>
+            }
+          >
+            <p className="whitespace-pre-line">{open.message}</p>
+          </AlertDialog>
+        )}
+        {open?.kind === 'import' && (
+          <ImportWizard
+            recordName={config.recordName}
+            fields={importFields}
+            onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
+            onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
+            onClose={close}
+          />
+        )}
+        {open?.kind === 'kept' && (
+          <CannotDeleteDialog
+            recordName={config.recordName}
+            names={open.names}
+            reasons={open.reasons}
+            onClose={close}
+          />
+        )}
+        {open?.kind === 'edit' && (
+          <RecordDialog
+            title={`Edit ${titleCase(config.recordName)}`}
+            fields={config.fields}
+            initial={valuesOf(open.row)}
+            onSave={(values) => save(() => config.update(open.row.id, values))}
+            onClose={close}
+          />
+        )}
+      </div>
+      {state.stale && <RefreshPill onRefresh={state.reload} />}
     </div>
   );
 }
