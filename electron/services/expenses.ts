@@ -11,6 +11,7 @@ import {
 } from './core';
 import type { DuplicatePolicy, WriteCounts } from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf } from './core';
+import { UNKNOWN_CATEGORY_ID } from './categories';
 import type { CategoryService } from './categories';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
@@ -20,7 +21,7 @@ const fields = (currencyCodes: readonly string[], categories: CategoryService, n
     date: new DateField('date', now).noFuture(),
     original_amount: new NonNegativeNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes),
-    category_id: new ForeignIdField('category_id', categories, 'name').autoCreate(),
+    category_id: new ForeignIdField('category_id', categories, 'name').autoCreate().importDefault(UNKNOWN_CATEGORY_ID),
     mandatory: new BooleanField('mandatory').optional(),
     regular: new BooleanField('regular').optional(),
     description: new StringField('description').nullable(),
@@ -145,7 +146,7 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
    */
   protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
     if (rows.every((row) => row.mandatory !== undefined && row.regular !== undefined)) return rows;
-    const categories = new Map(this.categories.list({ size: ALL }).items.map((c) => [c.id, c]));
+    const categories = new Map(this.categories.choices().map((c) => [c.id, c]));
     return rows.map((row) => {
       if (row.mandatory !== undefined && row.regular !== undefined) return row;
       const category = categories.get(row.category_id as number);

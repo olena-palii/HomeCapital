@@ -94,7 +94,7 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 | Name        | Hex       | Where it is used                                     |
 | ----------- | --------- | ---------------------------------------------------- |
-| Gray        | `#6b7280` | Donut "Other" slice                                  |
+| Gray        | `#8b929c` | Donut "Other" slice                                  |
 | Dark orange | `#ff8c00` | Total line in Expense History                        |
 | Red         | `#dc2626` | Mandatory and Non-mandatory lines in Expense History |
 | Blue        | `#2563eb` | Regular and Non-regular lines in Expense History     |
@@ -936,15 +936,15 @@ Sorting by Category orders expenses by category id, not by the category name.
 
 **Add / Edit dialog**
 
-| Field       | Required | Default (Add)                              | Behavior                                                                                                                                                         |
-| ----------- | -------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Date        | Yes      | Today                                      | Date field: typed or picked in the calendar.                                                                                                                     |
-| Amount      | Yes      | Empty (placeholder `0.00`)                 | The original amount. Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored. Must be zero or more.        |
-| Currency    | Yes      | EUR                                        | The original currency: EUR / USD / UAH / CZK.                                                                                                                    |
-| Category    | Yes      | "Select category..."                       | Lists all categories. **Choosing a category copies its Mandatory and Regular values into the checkboxes below.** You can still change the checkboxes afterwards. |
-| Mandatory   | No       | Unchecked                                  | Checkbox.                                                                                                                                                        |
-| Regular     | No       | Unchecked                                  | Checkbox.                                                                                                                                                        |
-| Description | No       | Empty (placeholder "Enter description...") | Multi-line text, up to 500 characters.                                                                                                                           |
+| Field       | Required | Default (Add)                              | Behavior                                                                                                                                                                                                                                           |
+| ----------- | -------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date        | Yes      | Today                                      | Date field: typed or picked in the calendar.                                                                                                                                                                                                       |
+| Amount      | Yes      | Empty (placeholder `0.00`)                 | The original amount. Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored. Must be zero or more.                                                                                          |
+| Currency    | Yes      | EUR                                        | The original currency: EUR / USD / UAH / CZK.                                                                                                                                                                                                      |
+| Category    | Yes      | "Select category..."                       | Lists all categories by name, then the built-in Unknown, which is always last (`categories.choices()`). **Choosing a category copies its Mandatory and Regular values into the checkboxes below.** You can still change the checkboxes afterwards. |
+| Mandatory   | No       | Unchecked                                  | Checkbox.                                                                                                                                                                                                                                          |
+| Regular     | No       | Unchecked                                  | Checkbox.                                                                                                                                                                                                                                          |
+| Description | No       | Empty (placeholder "Enter description...") | Multi-line text, up to 500 characters.                                                                                                                                                                                                             |
 
 Amount and Currency share a row, and so do Mandatory and Regular; every other field has a row of its own.
 
@@ -952,20 +952,20 @@ Validation errors: "This field is required", "Date must be in YYYY-MM-DD format"
 
 **Bulk update fields and defaults**
 
-| Field       | Default                    |
-| ----------- | -------------------------- |
-| Date        | Today                      |
-| Currency    | EUR                        |
-| Category    | First category in the list |
-| Mandatory   | Unchecked                  |
-| Regular     | Unchecked                  |
-| Description | Empty                      |
+| Field       | Default                                                                 |
+| ----------- | ----------------------------------------------------------------------- |
+| Date        | Today                                                                   |
+| Currency    | EUR                                                                     |
+| Category    | First category in the list (Unknown when there are no other categories) |
+| Mandatory   | Unchecked                                                               |
+| Regular     | Unchecked                                                               |
+| Description | Empty                                                                   |
 
 **CSV import**
 
-| Required                                           | Optional                        |
-| -------------------------------------------------- | ------------------------------- |
-| Date, Original Amount, Original Currency, Category | Description, Mandatory, Regular |
+| Required                                 | Optional                                  |
+| ---------------------------------------- | ----------------------------------------- |
+| Date, Original Amount, Original Currency | Category, Description, Mandatory, Regular |
 
 What users should know about imported expenses:
 
@@ -975,6 +975,7 @@ What users should know about imported expenses:
 - Currency codes are not case-sensitive.
 - Yes/no columns accept `true`, `yes`, `y`, and `1` as yes, ignoring case (so the exported `Yes` works). Anything else counts as no.
 - An unknown category name creates a new category automatically.
+- A blank Category, or no Category column, gives the expense the built-in category Unknown.
 - Rows identical to records that already exist are counted as duplicates and skipped. Importing the same file twice therefore adds nothing the second time.
 
 ### 5.2 Categories
@@ -986,6 +987,8 @@ What users should know about imported expenses:
 | Default sort | Name, A→Z                                                                    |
 | Total        | None                                                                         |
 | Export file  | `categories-{today}.csv`                                                     |
+
+The built-in category Unknown is not shown here, and the page never changes or deletes it (see [Categories](../categories.md#unknown-category)).
 
 **Columns**
 
@@ -1301,6 +1304,10 @@ Each item brings the shared part of every data page and its Categories part, so 
 ### Release 3.1: Data Changed Notice
 
 - [ ] **Refresh pill.** When exchange rates change, the open page keeps its numbers and shows the pill "Exchange rates were updated" with Refresh; the pill goes away when the page loads its data again. Data pages use it; report and comparison pages use it when they are built ([2](#2-components), [4.9](#49-exchange-rates-updated)).
+
+### Release 3.2: Unknown Category
+
+- [x] **Unknown category.** A hidden built-in category Unknown (`#d1d5db`) takes imported expenses without a category; it is not on the Categories page, cannot be changed or deleted, and its name is taken. The expense Category field lists every category, then Unknown (`categories.choices()`). Reports show Unknown only when its amount is not 0. The donut "Other" slice becomes `#8b929c` ([1.1](#11-color-palette), [5.1](#51-expenses), [5.2](#52-categories)).
 
 ### Release 4: Expenses
 

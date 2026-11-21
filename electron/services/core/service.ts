@@ -559,8 +559,8 @@ export abstract class ImportService<
     return {
       batchFields: this.batchFields,
       importFields: {
-        required: entries.filter(([, f]) => !f.isOptional).map(([key, f]) => f.importName(key)),
-        optional: entries.filter(([, f]) => f.isOptional).map(([key, f]) => f.importName(key)),
+        required: entries.filter(([, f]) => !f.isImportOptional).map(([key, f]) => f.importName(key)),
+        optional: entries.filter(([, f]) => f.isImportOptional).map(([key, f]) => f.importName(key)),
       },
       exportColumns: this.exportColumns(),
     };

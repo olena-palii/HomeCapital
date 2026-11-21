@@ -98,6 +98,11 @@ export abstract class Field {
     return this;
   }
 
+  /** Whether an import file may leave this field's column out or its cells blank. */
+  get isImportOptional(): boolean {
+    return this.isOptional;
+  }
+
   /** Zod schema used for create/update validation; resolves to the optional variant when `optional()` was called. */
   get schema(): z.ZodType {
     return this.isOptional ? this.schemaOptional : this.schemaMandatory;
@@ -480,6 +485,9 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }> extend
   /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: number[];
   isAutoCreate = false;
+  /** Id an import row gets when its cell is blank; `undefined` when the cell is required. */
+  private importDefaultId?: number;
+  private readonly labelSchema: z.ZodString;
 
   /**
    * @param name - field name used in error messages.
@@ -502,6 +510,7 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }> extend
       z.preprocess(parseStringMandatory, labelSchema),
       z.preprocess(parseStringOptional, labelSchema.optional()),
     );
+    this.labelSchema = labelSchema;
   }
 
   /**
@@ -511,6 +520,26 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }> extend
   autoCreate(): this {
     this.isAutoCreate = true;
     return this;
+  }
+
+  /**
+   * Import reads a blank cell, or a missing column, as `id`; create and update still require a value.
+   * @param id - id of the row such imported rows point at.
+   * @returns the field instance for chaining.
+   */
+  importDefault(id: number): this {
+    this.importDefaultId = id;
+    return this;
+  }
+
+  get isImportOptional(): boolean {
+    return this.importDefaultId !== undefined || super.isImportOptional;
+  }
+
+  schemaImport(formats: Formats): z.ZodType {
+    const id = this.importDefaultId;
+    if (id === undefined) return super.schemaImport(formats);
+    return z.preprocess(parseStringOptional, this.labelSchema.optional()).transform((label) => label ?? id);
   }
 
   /** The column is named without `_id`: `category` for `category_id`. */

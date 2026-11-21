@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newReportServices, categoryId, spend, unwrap } from './helpers';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 
 const Y2025_2026 = { from: 2025, to: 2026 };
 
@@ -16,6 +17,27 @@ describe('ExpenseReportService.categoryHistory', () => {
     expect(unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 })).categories).toEqual([
       { category_id: food, category: 'Food' },
       { category_id: rent, category: 'Rent' },
+    ]);
+  });
+
+  it('leaves out Unknown when it is 0 in every year of the range', () => {
+    const services = newReportServices();
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-03-10', 0);
+    spend(services, UNKNOWN_CATEGORY_ID, '2026-03-10', 0);
+    const report = unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 }));
+    expect(report.categories).toEqual([]);
+    expect(report.points).toEqual([{ year: 2025 }, { year: 2026 }]);
+  });
+
+  it('lists Unknown when it is not 0 in one year of the range', () => {
+    const services = newReportServices();
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-03-10', 0);
+    spend(services, UNKNOWN_CATEGORY_ID, '2026-03-10', 7);
+    const report = unwrap(services.reports.categoryHistory({ currency: 'UAH', ...Y2025_2026 }));
+    expect(report.categories).toEqual([{ category_id: UNKNOWN_CATEGORY_ID, category: 'Unknown' }]);
+    expect(report.points).toEqual([
+      { year: 2025, [UNKNOWN_CATEGORY_ID]: 0 },
+      { year: 2026, [UNKNOWN_CATEGORY_ID]: 7 },
     ]);
   });
 

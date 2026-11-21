@@ -13,6 +13,8 @@ to use in the UI.
 - [Batch delete](#batch-delete) — delete many categories in one call
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
+- [Unknown category](#unknown-category) — built-in category of expenses without a category
+- [Choices](#choices) — every category the expense Category field offers
 
 ## Global rules
 
@@ -243,3 +245,31 @@ rest.
 - [ ] The updated count is always zero for categories, because an existing
       category is never changed by import.
 - [ ] Files with thousands of rows import in one go.
+
+---
+
+### Unknown category
+
+**Purpose.** Give expenses without a category a category of their own, outside the user's categories.
+
+**Rules.**
+
+- [ ] Every installation has the built-in category Unknown: type expenses, not mandatory, not regular,
+      colour `#d1d5db`.
+- [ ] Unknown is not part of the user's categories: list, search, filters, export, batch update, and batch
+      delete act as if it were not stored and leave it out of every count, whether the selection is a filter
+      or a list of ids.
+- [ ] Changing or deleting Unknown fails with `Unknown is an immutable built-in category` and changes nothing.
+- [ ] The name Unknown is taken, compared like every category name: adding a category with it, or renaming one
+      to it, fails with `Unknown is a built-in category name`; an imported row with it counts as a duplicate.
+
+---
+
+### Choices
+
+**Purpose.** Give the expense Category field every category it may offer.
+
+**Rules.**
+
+- [ ] Choices are every category sorted by name in alphanumeric order, then Unknown; with no other
+      categories, Unknown alone.

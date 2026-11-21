@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from './helpers';
 
@@ -92,6 +93,25 @@ describe('ExpenseService.import', () => {
     ]);
   });
 
+  it('gives a row with a blank category the Unknown category and its flags', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([HEADER, ['2026-03-10', '3', 'EUR', '']]);
+    expect(result).toMatchObject({ imported: 1, failed: 0, created: {} });
+    expect(services.expenses.list({}).items[0]).toMatchObject({
+      category_id: UNKNOWN_CATEGORY_ID,
+      mandatory: false,
+      regular: false,
+    });
+  });
+
+  it('gives a row naming Unknown the Unknown category without creating a category', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([HEADER, ['2026-03-10', '3', 'EUR', 'unknown']]);
+    expect(result).toMatchObject({ imported: 1, created: {} });
+    expect(services.expenses.list({}).items[0].category_id).toBe(UNKNOWN_CATEGORY_ID);
+    expect(services.categories.list({}).total).toBe(0);
+  });
+
   it('with only the required columns imports every row', () => {
     const services = newExpenseServices();
     const result = services.expenses.import([
@@ -123,7 +143,6 @@ describe('ExpenseService.import', () => {
     ['date', 'Date is required'],
     ['original_amount', 'Original_amount is required'],
     ['original_currency', 'Original_currency is required'],
-    ['category', 'Category is required'],
   ])('without the %s column fails every row with "%s"', (missing, message) => {
     const services = newExpenseServices();
     const keep = HEADER.map((h, i) => [h, i] as const).filter(([h]) => h !== missing);
@@ -135,6 +154,20 @@ describe('ExpenseService.import', () => {
     ]);
     expect(result).toMatchObject({ imported: 0, failed: 2 });
     expect(result.failedRows.slice(1).map((r) => r[r.length - 1])).toEqual([message, message]);
+  });
+
+  it('without the category column gives every row the Unknown category', () => {
+    const services = newExpenseServices();
+    const result = services.expenses.import([
+      ['date', 'original_amount', 'original_currency'],
+      ['2026-03-10', '3', 'EUR'],
+      ['2026-03-11', '4', 'EUR'],
+    ]);
+    expect(result).toMatchObject({ imported: 2, failed: 0 });
+    expect(services.expenses.list({}).items.map((e) => e.category_id)).toEqual([
+      UNKNOWN_CATEGORY_ID,
+      UNKNOWN_CATEGORY_ID,
+    ]);
   });
 
   it('ignores amount and currency columns', () => {

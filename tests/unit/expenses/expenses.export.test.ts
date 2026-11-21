@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from './helpers';
 import type { ExpenseServices } from './helpers';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 import type { ExpenseField } from '@services';
 
 function add(services: ExpenseServices, input: Record<string, unknown>) {
@@ -18,6 +19,15 @@ describe('ExpenseService.export', () => {
     expect(unwrap(services.expenses.export({}, columns))).toEqual([
       ['date', 'category', 'original_amount', 'mandatory', 'description'],
       ['2026-03-10', 'Food', '10', 'Yes', 'Lunch'],
+    ]);
+  });
+
+  it('writes Unknown as the category of an expense in the Unknown category', () => {
+    const services = newExpenseServices();
+    add(services, { category_id: UNKNOWN_CATEGORY_ID });
+    expect(unwrap(services.expenses.export({}, ['category'] as unknown as ExpenseField[]))).toEqual([
+      ['category'],
+      ['Unknown'],
     ]);
   });
 
@@ -66,8 +76,8 @@ describe('ExpenseService.describe', () => {
     expect(newExpenseServices().expenses.describe()).toEqual({
       batchFields: ['date', 'original_currency', 'category_id', 'mandatory', 'regular', 'description'],
       importFields: {
-        required: ['date', 'original_amount', 'original_currency', 'category'],
-        optional: ['mandatory', 'regular', 'description'],
+        required: ['date', 'original_amount', 'original_currency'],
+        optional: ['category', 'mandatory', 'regular', 'description'],
       },
       exportColumns: [
         'date',

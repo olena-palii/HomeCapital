@@ -1,12 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { newReportServices, categoryId, spend, unwrap } from './helpers';
 import type { ExpenseServices } from './helpers';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 
 function monthly(services: ExpenseServices, from: string, to: string) {
   return unwrap(services.reports.monthlySummary({ currency: 'UAH', from, to }));
 }
 
 describe('ExpenseReportService.monthlySummary', () => {
+  it('has no Unknown row when its total is 0, and has one when it is not', () => {
+    const services = newReportServices();
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-03-10', 0);
+    expect(monthly(services, '2025-01-01', '2025-12-31').rows).toEqual([]);
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-04-10', 1200);
+    expect(monthly(services, '2025-01-01', '2025-12-31').rows).toEqual([
+      expect.objectContaining({ category: 'Unknown', total: 100 }),
+    ]);
+  });
+
   it('rows carry their category color', () => {
     const services = newReportServices();
     const food = unwrap(services.categories.create({ name: 'Food', color: '#16a34a' })).id;

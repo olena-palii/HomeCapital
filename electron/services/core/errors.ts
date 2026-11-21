@@ -53,6 +53,10 @@ export function errorNonNegative(name: string): string {
 
 export const errorLastDefault = 'At least one currency must stay default';
 
+export const errorImmutableCategory = 'Unknown is an immutable built-in category';
+
+export const errorBuiltInCategoryName = 'Unknown is a built-in category name';
+
 export function errorFutureDate(date: string): string {
   return `Date cannot be in the future: ${date}`;
 }

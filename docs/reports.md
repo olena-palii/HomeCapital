@@ -24,6 +24,9 @@ shares per category, monthly averages, year-by-year history, and a side-by-side 
       accepted.
 - [ ] Every category row shows the category's id, name, and color; the totals row is named `Total` and has no
       color.
+- [ ] The Unknown category (see [Categories](categories.md#unknown-category)) is shown only where its amount is not
+      0: a report where Unknown adds up to 0 has no Unknown row, line, or slice. With any other amount it is a
+      category like the others and counts in totals and shares.
 - [ ] A percentage or an average whose base is 0 is 0, except a change from 0 (see
       [Expense comparison](#expense-comparison)).
 - [ ] Amounts and percentages are not rounded.

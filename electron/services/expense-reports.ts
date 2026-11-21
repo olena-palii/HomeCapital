@@ -11,6 +11,7 @@ import {
   yearsInRange,
 } from './core';
 import type { DateRange, Issue, MonthlyDateRange, Result, YearRange } from './core';
+import { UNKNOWN_CATEGORY_ID } from './categories';
 import type { CategoryService } from './categories';
 import type { CurrencyService } from './currencies';
 import type { ExpenseListRow } from './expenses';
@@ -174,6 +175,8 @@ export class ExpenseReportService {
       amounts: byYear.get(year) ?? new Map<number, Amounts>(),
     }));
     const ids = new Set(years.flatMap((y) => [...y.amounts.keys()]));
+    const yearly = (id: number) => years.map((y) => y.amounts.get(id)?.total ?? 0);
+    for (const id of ids) if (isZeroUnknown(id, ...yearly(id))) ids.delete(id);
     const names = this.categories.labelsBy('name');
     const categories = [...ids]
       .map((id) => ({ category_id: id, category: names.get(id) ?? '' }))
@@ -213,6 +216,10 @@ export class ExpenseReportService {
       ...second.monthly.keys(),
     ]);
     const rows = [...ids]
+      .filter((id) => {
+        const [a, b] = [values(first, id), values(second, id)];
+        return !isZeroUnknown(id, a.plain, a.monthly, b.plain, b.monthly);
+      })
       .map((id) =>
         comparisonRow(id, names.get(id) ?? '', colors.get(id) ?? null, values(first, id), values(second, id)),
       )
@@ -239,6 +246,7 @@ export class ExpenseReportService {
     const scale = (a: Amounts) => divideAmounts(a, divisor);
     const all = scale(addAmounts([...amounts.values()]));
     const rows = [...amounts]
+      .filter(([id, a]) => !isZeroUnknown(id, a.total))
       .map(([id, a]) => summaryRow(id, names.get(id) ?? '', colors.get(id) ?? null, scale(a), all.total))
       .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
     return { rows, totals: summaryRow(null, TOTAL, null, all, all.total) };
@@ -327,6 +335,15 @@ export class ExpenseReportService {
   private currencyIssues(currency: string): Issue[] {
     return currencyIssues(currency, this.currencies.defaultCodes());
   }
+}
+
+/**
+ * Whether a category is Unknown with nothing spent: such an Unknown appears in no report.
+ * @param id - category id.
+ * @param amounts - the category's amounts in the report.
+ */
+function isZeroUnknown(id: number, ...amounts: number[]): boolean {
+  return id === UNKNOWN_CATEGORY_ID && amounts.every((a) => a === 0);
 }
 
 /** Amounts of several categories added together. */

@@ -15,6 +15,7 @@ describe('registerHandlers', () => {
     expect(newIpc().channels.sort()).toEqual(
       [
         ...crud.map((m) => `categories:${m}`),
+        'categories:choices',
         ...crud.map((m) => `expenses:${m}`),
         'expenses:originalCurrencies',
         ...['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'].map((m) => `currencies:${m}`),
@@ -46,6 +47,12 @@ describe('registerHandlers', () => {
       category_id: category.id,
     });
     expect(await ipc.call('expenses:originalCurrencies')).toEqual(['CZK']);
+  });
+
+  it('categories:choices returns the categories of the Category field, Unknown last', async () => {
+    const ipc = newIpc();
+    unwrap(ipc.services.categories.create({ name: 'Food' }));
+    expect(await ipc.call('categories:choices')).toEqual(ipc.services.categories.choices());
   });
 
   it('categories:batchDelete deletes the rows of an id selection', async () => {

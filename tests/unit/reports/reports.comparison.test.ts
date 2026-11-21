@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newReportServices, categoryId, spend, unwrap } from './helpers';
 import type { ExpenseServices } from './helpers';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 
 const Y2024 = { from: '2024-01-01', to: '2024-12-31' };
 const Y2025 = { from: '2025-01-01', to: '2025-12-31' };
@@ -12,6 +13,20 @@ function compare(services: ExpenseServices, first = Y2024, second = Y2025) {
 }
 
 describe('ExpenseReportService.comparison', () => {
+  it('has no Unknown row when it is 0 on both sides', () => {
+    const services = newReportServices();
+    spend(services, UNKNOWN_CATEGORY_ID, '2024-01-10', 0);
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-01-10', 0);
+    expect(compare(services).rows).toEqual([]);
+  });
+
+  it('has an Unknown row when it is not 0 on one side', () => {
+    const services = newReportServices();
+    spend(services, UNKNOWN_CATEGORY_ID, '2024-01-10', 0);
+    spend(services, UNKNOWN_CATEGORY_ID, '2025-01-10', 1200);
+    expect(compare(services).rows).toEqual([expect.objectContaining({ category: 'Unknown', first: 0, second: 1200 })]);
+  });
+
   it('returns first, second, diff, and diff_percent per category', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');

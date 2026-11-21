@@ -21,7 +21,8 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be later than today.
 - [ ] The original amount must be 0 or greater.
 - [ ] The original currency must exist in the currency catalog.
-- [ ] The category must be an existing category.
+- [ ] The category must be an existing category; the built-in category Unknown is one of them (see
+      [Categories](categories.md#unknown-category)).
 - [ ] When mandatory or regular is not given, the expense takes the value of its category. Changing a category later
       does not change its existing expenses.
 - [ ] Every expense records its source: entered or imported. Adding or editing an expense by hand marks it as
@@ -189,10 +190,11 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 
 **Workflow.**
 
-1. User picks a table file whose header names the columns `date`, `original_amount`, `original_currency`, and
-   `category`, and optionally `mandatory`, `regular`, and `description`, or says which file column holds each of
-   them (see [Import formats](import.md)).
-2. The app validates each row. Categories are found by name, and a category that does not exist yet is created.
+1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
+   optionally `category`, `mandatory`, `regular`, and `description`, or says which file column holds each of them
+   (see [Import formats](import.md)).
+2. The app validates each row. Categories are found by name, and a category that does not exist yet is created; a
+   row without a category gets Unknown.
 3. Rows already stored are skipped; the rest are added and converted.
 4. The app reports how many rows were imported, skipped as duplicates, and failed, how many categories were created,
    a table of the rows skipped as duplicates, and an error table with each failed row and the reason.
@@ -208,6 +210,8 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] A category name that matches no category creates one with default values, once per name; it is marked as
       imported. A row that fails validation creates no category. A row whose new category is not a valid category
       (for example, a name over 100 characters) fails with the reason from Categories.
+- [ ] A blank or missing category cell gives the row the Unknown category. A category name that matches Unknown
+      (`unknown`) gives Unknown too and creates no category.
 - [ ] Blank or missing mandatory and regular cells take the value of the row's category.
 - [ ] Two expenses are the same when date, original amount (to 2 decimals), original currency, category, and
       description (ignoring surrounding spaces; blank and missing are the same) match.

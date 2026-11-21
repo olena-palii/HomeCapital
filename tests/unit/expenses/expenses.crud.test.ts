@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from './helpers';
 import type { ExpenseServices } from './helpers';
@@ -105,6 +106,26 @@ describe('ExpenseService.create', () => {
     expect(services.expenses.list({}).total).toBe(0);
   });
 
+  it('accepts the Unknown category', () => {
+    const services = newExpenseServices();
+    expect(addExpense(services, { category_id: UNKNOWN_CATEGORY_ID })).toMatchObject({
+      category_id: UNKNOWN_CATEGORY_ID,
+      mandatory: false,
+      regular: false,
+    });
+  });
+
+  it('without category_id fails on category_id', () => {
+    const services = newExpenseServices();
+    const res = services.expenses.create({
+      date: '2026-03-10',
+      original_amount: 80,
+      original_currency: 'EUR',
+    });
+    expect(res).toMatchObject({ ok: false, issues: [{ field: 'category_id' }] });
+    expect(services.expenses.list({}).total).toBe(0);
+  });
+
   it('without mandatory and regular takes them from the category', () => {
     const services = newExpenseServices();
     const rent = unwrap(services.categories.create({ name: 'Rent', mandatory: true, regular: true }));
@@ -151,6 +172,13 @@ describe('ExpenseService.update', () => {
       description: 'Taxi',
     };
     expect(unwrap(services.expenses.update(a.id, patch))).toMatchObject({ ...patch, origin: 'manual' });
+  });
+
+  it('accepts the Unknown category', () => {
+    const services = newExpenseServices();
+    const a = addExpense(services);
+    const res = unwrap(services.expenses.update(a.id, { category_id: UNKNOWN_CATEGORY_ID }));
+    expect(res).toMatchObject({ category_id: UNKNOWN_CATEGORY_ID });
   });
 
   it('accepts original_amount 0', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newReportServices, categoryId, spend, rate, unwrap } from './helpers';
 import type { ExpenseServices } from './helpers';
+import { UNKNOWN_CATEGORY_ID } from '@services';
 
 const YEAR = { currency: 'UAH', from: '2026-01-01', to: '2026-12-31' };
 
@@ -21,6 +22,26 @@ describe('ExpenseReportService.summary', () => {
     expect(summary(services).rows).toEqual([
       expect.objectContaining({ category_id: food, category: 'Food', total: 80 }),
     ]);
+  });
+
+  it('has an Unknown row counted in totals and shares when its total is not 0', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-03-10', 75);
+    spend(services, UNKNOWN_CATEGORY_ID, '2026-03-10', 25);
+    const report = summary(services);
+    expect(report.rows.find((r) => r.category_id === UNKNOWN_CATEGORY_ID)).toMatchObject({
+      category: 'Unknown',
+      total: 25,
+      total_percent: 25,
+    });
+    expect(report.totals.total).toBe(100);
+  });
+
+  it('has no Unknown row when its expenses in the period are 0, while another category keeps its 0 row', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-03-10', 0);
+    spend(services, UNKNOWN_CATEGORY_ID, '2026-03-10', 0);
+    expect(totals(services)).toEqual({ Food: 0 });
   });
 
   it('rows carry their category color, and the Total row a null color', () => {
