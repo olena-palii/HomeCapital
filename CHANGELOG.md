@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-11-22 - Currencies Page
+
+### Added
+
+- Currencies page for choosing and ordering the default currencies.
+- Sync status of each currency on the Currencies page.
+- Sync rates button that downloads missing exchange rates for all currencies.
+- Switch control for toggling default currencies.
+- Exchange rates sync once in the background when the app opens.
+
+### Changed
+
+- Header sync indicator stays quiet when synced or syncing and escalates to alert pills for issues.
+- Header app title styled with a Landmark icon between Grand and Capital.
+- Component gallery reorganized with sidebar navigation and preview width switcher.
+
+### Fixed
+
+- Pagination row wraps neatly on narrow pages.
+- Header keeps its controls on one line in a narrow window.
+- Page title row keeps a consistent height across pages.
+- Header sync status updates after records are added, edited, or deleted.
+- Currencies with working-day rates only no longer stay outdated.
+- Rate syncs download only the days not asked for yet.
+- Refresh notice appears once per rate download instead of after every batch.
+
 ## [0.14.0] - 2026-11-21 - Expenses Page
 
 ### Added

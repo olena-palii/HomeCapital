@@ -8,4 +8,9 @@ describe('Frankfurter contract', () => {
     expect(rows).toEqual([{ date: '2025-01-02', from: 'EUR', to: 'USD', rate: expect.any(Number) as number }]);
     expect(rows[0].rate).toBeGreaterThan(0);
   });
+
+  it('Frankfurter returns the Friday rate for a Saturday of ANG to USD, which has working-day rates only', async () => {
+    const rows = await new FrankfurterClient().fetchRates('ANG', ['USD'], '2026-11-14', '2026-11-14');
+    expect(rows).toEqual([{ date: '2026-11-13', from: 'ANG', to: 'USD', rate: expect.any(Number) as number }]);
+  });
 });

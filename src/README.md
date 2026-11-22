@@ -16,6 +16,7 @@ src/
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
   pages/                 # what the working area shows, one component per menu item
+    PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
     useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description
   csv/                   # reading CSV files for the import wizard: decoding, separator and encoding detection, unique headers, column mapping
@@ -27,7 +28,7 @@ src/
     classes.ts           # classes, focusRing
     popups.ts            # popupSpacing: placement of dropdown lists and tooltips
     chart-colors.ts      # fallback palette and fixed series colors for charts
-  gallery/               # every component in every state, in the tabs Base, Table, Import, and Reports (`npm run gallery`, not part of the app)
+  gallery/               # every component in every state, with sidebar navigation, hash links, and a width switcher (`npm run gallery`, not part of the app)
 ```
 
 A folder of the tree that does not exist yet is created with its first file.

@@ -21,11 +21,13 @@ export type DataTableProps<TRow extends { id: number }> = {
   onSortChange: (sort: Sort | undefined) => void;
   /** Number of matching records on every page. */
   total: number;
-  selection: Selection;
-  onSelectionChange: (selection: Selection) => void;
+  /** The selected records; without it and `onSelectionChange`, no checkbox column. */
+  selection?: Selection;
+  onSelectionChange?: (selection: Selection) => void;
   /** Ids of the columns not shown. */
   hidden?: string[];
-  onEdit: (row: TRow) => void;
+  /** Opens a row; without it, no edit column, and a double-click on a row does nothing. */
+  onEdit?: (row: TRow) => void;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
   loading?: boolean;
   /** True when the rows could not be loaded: the area of the rows says so in place of "No data found". */
@@ -45,8 +47,6 @@ const cellPadding = 'px-4 py-3 whitespace-nowrap';
 const fitContent = 'w-px';
 /** The 28px Edit button fits in the height of a row of text. */
 const editPadding = 'w-px px-2 py-0';
-/** Columns around the shown ones: checkbox, filler, and edit. */
-const ownColumns = 3;
 
 /**
  * The checkbox column stays at the left edge and the Edit column at the right edge of a table scrolled sideways,
@@ -160,11 +160,15 @@ export function DataTable<TRow extends { id: number }>({
     },
   });
   const byId = new Map(columns.map((column) => [column.id, column]));
+  const select = selection && onSelectionChange && { selection, onChange: onSelectionChange };
   /** A double-click opens the row; the word it selected is unselected, so text stays selectable for copying. */
   const openRow = (row: TRow) => {
+    if (!onEdit) return;
     window.getSelection()?.removeAllRanges();
     onEdit(row);
   };
+  // Columns around the shown ones: the filler, and the checkbox and edit columns when the table has them.
+  const ownColumns = 1 + (select ? 1 : 0) + (onEdit ? 1 : 0);
 
   return (
     <div className="relative">
@@ -174,18 +178,20 @@ export function DataTable<TRow extends { id: number }>({
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
-                <td className={classes(cellPadding, fitContent, stickyLeft, 'bg-surface-muted')}>
-                  {/* A block, so the checkbox sits the same in its row whatever it shows. */}
-                  <div className="flex">
-                    <Checkbox
-                      aria-label="Select all rows"
-                      checked={headerState(selection)}
-                      // Checked only when every record is selected, so a click selects all or, then, none.
-                      onChange={(checked) => onSelectionChange(checked ? { all: true, except: [] } : noSelection)}
-                      disabled={rows.length === 0}
-                    />
-                  </div>
-                </td>
+                {select && (
+                  <td className={classes(cellPadding, fitContent, stickyLeft, 'bg-surface-muted')}>
+                    {/* A block, so the checkbox sits the same in its row whatever it shows. */}
+                    <div className="flex">
+                      <Checkbox
+                        aria-label="Select all rows"
+                        checked={headerState(select.selection)}
+                        // Checked only when every record is selected, so a click selects all or, then, none.
+                        onChange={(checked) => select.onChange(checked ? { all: true, except: [] } : noSelection)}
+                        disabled={rows.length === 0}
+                      />
+                    </div>
+                  </td>
+                )}
                 {group.headers.map((header) => {
                   const column = byId.get(header.column.id)!;
                   const { cell, minWidth } = kindStyles[column.kind];
@@ -207,6 +213,8 @@ export function DataTable<TRow extends { id: number }>({
                           sorted={header.column.getIsSorted()}
                           onClick={header.column.getToggleSortingHandler()}
                         />
+                      ) : column.headerHidden ? (
+                        <span className="sr-only">{column.header}</span>
                       ) : (
                         (column.shortHeader ?? column.header)
                       )}
@@ -216,7 +224,7 @@ export function DataTable<TRow extends { id: number }>({
                   );
                 })}
                 <td aria-hidden className="bg-surface-muted" />
-                <td className={classes(editPadding, stickyRight, 'bg-surface-muted')} />
+                {onEdit && <td className={classes(editPadding, stickyRight, 'bg-surface-muted')} />}
               </tr>
             ))}
           </thead>
@@ -232,33 +240,46 @@ export function DataTable<TRow extends { id: number }>({
                 // `group` brightens the Edit icon while the row is hovered.
                 className="group cursor-text border-t border-border hover:bg-surface-muted"
               >
-                <td
-                  className={classes(cellPadding, fitContent, stickyLeft, stickyRowBackground)}
-                  onDoubleClick={stopDoubleClick}
-                >
-                  <div className="flex">
-                    <Checkbox
-                      aria-label="Select row"
-                      checked={isSelected(selection, row.original.id)}
-                      onChange={(checked) => onSelectionChange(toggleRow(selection, row.original.id, checked, total))}
-                    />
-                  </div>
-                </td>
+                {select && (
+                  <td
+                    className={classes(cellPadding, fitContent, stickyLeft, stickyRowBackground)}
+                    onDoubleClick={stopDoubleClick}
+                  >
+                    <div className="flex">
+                      <Checkbox
+                        aria-label="Select row"
+                        checked={isSelected(select.selection, row.original.id)}
+                        onChange={(checked) =>
+                          select.onChange(toggleRow(select.selection, row.original.id, checked, total))
+                        }
+                      />
+                    </div>
+                  </td>
+                )}
                 {row.getVisibleCells().map((cell) => {
                   const column = byId.get(cell.column.id)!;
                   return (
                     <td key={cell.id} className={classes(cellPadding, fitContent, kindStyles[column.kind].cell)}>
                       {/* Every cell is one 24px line (a badge with its padding), so every row is 48px high. */}
                       <div className={classes('flex h-6 items-center', kindStyles[column.kind].content)}>
-                        <CellContent kind={column.kind} value={cell.getValue() as CellValue} />
+                        {column.render ? (
+                          column.render(row.original)
+                        ) : (
+                          <CellContent kind={column.kind} value={cell.getValue() as CellValue} />
+                        )}
                       </div>
                     </td>
                   );
                 })}
                 <td aria-hidden />
-                <td className={classes(editPadding, stickyRight, stickyRowBackground)} onDoubleClick={stopDoubleClick}>
-                  <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
-                </td>
+                {onEdit && (
+                  <td
+                    className={classes(editPadding, stickyRight, stickyRowBackground)}
+                    onDoubleClick={stopDoubleClick}
+                  >
+                    <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
+                  </td>
+                )}
               </tr>
             ))}
             {/* Blank rows as high as rows, up to 5 rows; the line over the first one closes the last row. */}

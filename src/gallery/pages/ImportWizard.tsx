@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ImportResult } from '@services';
-import { autoMap, readCsv } from '../csv';
-import type { CsvSettings, Mapping } from '../csv';
-import { Button } from '../components/base';
+import { autoMap, readCsv } from '../../csv';
+import type { CsvSettings, Mapping } from '../../csv';
+import { Button } from '../../components/base';
 import {
   ConfirmStep,
   FailedStep,
@@ -13,8 +13,9 @@ import {
   RunningStep,
   StepIndicator,
   UploadStep,
-} from '../components/data';
-import type { StepState } from '../components/data';
+} from '../../components/data';
+import type { StepState } from '../../components/data';
+import { Section } from '../chrome';
 
 const fields = [
   { key: 'color', label: 'Color', required: false },
@@ -86,7 +87,7 @@ const later = (result: ImportResult | null) =>
 /** One screen of the wizard, as wide as the dialog (512px) with its padding, with its name above. */
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex w-128 flex-col gap-2">
+    <div className="flex w-128 max-w-full flex-col gap-2">
       <p className="font-caption text-text-muted">{title}</p>
       <div className="rounded-lg border border-border px-6 py-4">{children}</div>
     </div>
@@ -123,92 +124,95 @@ const sampleMapping = autoMap(sample.rows[0], fields);
  * Every screen of the wizard side by side, the step indicator in every state, and buttons that open the working
  * wizard on Map with a sample file, for each outcome.
  */
-export function ImportWizardExamples() {
+export function ImportWizardPage() {
   const [open, setOpen] = useState<Outcome | null>(null);
   // The Upload example starts on step 1; the others on Map with the sample file.
   const [fromUpload, setFromUpload] = useState(false);
   const noop = () => undefined;
+
   return (
-    <div className="flex w-full flex-col gap-6">
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setFromUpload(true);
-            setOpen('success');
-          }}
-        >
-          Import: From Upload
-        </Button>
-        {(Object.keys(outcomes) as Outcome[]).map((outcome) => (
+    <Section title="Import wizard">
+      <div className="flex w-full flex-col gap-6">
+        <div className="flex flex-wrap gap-2">
           <Button
-            key={outcome}
             variant="secondary"
             onClick={() => {
-              setFromUpload(false);
-              setOpen(outcome);
+              setFromUpload(true);
+              setOpen('success');
             }}
           >
-            {`Import: ${outcomes[outcome].label}`}
+            Import: From Upload
           </Button>
+          {(Object.keys(outcomes) as Outcome[]).map((outcome) => (
+            <Button
+              key={outcome}
+              variant="secondary"
+              onClick={() => {
+                setFromUpload(false);
+                setOpen(outcome);
+              }}
+            >
+              {`Import: ${outcomes[outcome].label}`}
+            </Button>
+          ))}
+        </div>
+        {indicators.map(({ title, states }) => (
+          <div key={title} className="flex flex-col gap-2">
+            <p className="font-caption text-text-muted">{title}</p>
+            <StepIndicator steps={names.map((name, index) => ({ name, state: states[index] }))} />
+          </div>
         ))}
+        {/* One row per step, so screens of a step sit side by side. */}
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Upload">
+              <UploadStep onFile={noop} error={null} onError={noop} />
+            </Screen>
+            <Screen title="Upload: not a CSV file">
+              <UploadStep onFile={noop} error="Only CSV files can be imported." onError={noop} />
+            </Screen>
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Map">
+              <MapExample />
+            </Screen>
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Confirm: 2 rows">
+              <ConfirmStep fields={fields} rows={sample.rows.slice(0, 3)} mapping={sampleMapping} />
+            </Screen>
+            <Screen title="Confirm: 5 rows of 7">
+              <ConfirmStep fields={fields} rows={sample.rows} mapping={sampleMapping} />
+            </Screen>
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Importing">
+              <RunningStep fileName="categories.csv" rowCount={7} />
+            </Screen>
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Imported, with duplicates">
+              <ResultStep result={withDuplicates} notSaved={null} />
+            </Screen>
+            <Screen title="With errors, and the rows with errors could not be saved">
+              <ResultStep result={withErrors} notSaved={{ kind: 'errors', reason: 'EACCES: permission denied' }} />
+            </Screen>
+            <Screen title="Failed">
+              <FailedStep message="SQLITE_BUSY: database is locked" />
+            </Screen>
+          </div>
+        </div>
+        {open && (
+          <ImportWizard
+            recordName="category"
+            fields={fields}
+            file={fromUpload ? undefined : sampleFile()}
+            onImport={() => later(outcomes[open].result)}
+            onDownload={() => Promise.resolve({ ok: false, issues: [{ message: 'EACCES: permission denied' }] })}
+            onClose={() => setOpen(null)}
+          />
+        )}
       </div>
-      {indicators.map(({ title, states }) => (
-        <div key={title} className="flex flex-col gap-2">
-          <p className="font-caption text-text-muted">{title}</p>
-          <StepIndicator steps={names.map((name, index) => ({ name, state: states[index] }))} />
-        </div>
-      ))}
-      {/* One row per step, so screens of a step sit side by side. */}
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-start gap-6">
-          <Screen title="Upload">
-            <UploadStep onFile={noop} error={null} onError={noop} />
-          </Screen>
-          <Screen title="Upload: not a CSV file">
-            <UploadStep onFile={noop} error="Only CSV files can be imported." onError={noop} />
-          </Screen>
-        </div>
-        <div className="flex flex-wrap items-start gap-6">
-          <Screen title="Map">
-            <MapExample />
-          </Screen>
-        </div>
-        <div className="flex flex-wrap items-start gap-6">
-          <Screen title="Confirm: 2 rows">
-            <ConfirmStep fields={fields} rows={sample.rows.slice(0, 3)} mapping={sampleMapping} />
-          </Screen>
-          <Screen title="Confirm: 5 rows of 7">
-            <ConfirmStep fields={fields} rows={sample.rows} mapping={sampleMapping} />
-          </Screen>
-        </div>
-        <div className="flex flex-wrap items-start gap-6">
-          <Screen title="Importing">
-            <RunningStep fileName="categories.csv" rowCount={7} />
-          </Screen>
-        </div>
-        <div className="flex flex-wrap items-start gap-6">
-          <Screen title="Imported, with duplicates">
-            <ResultStep result={withDuplicates} notSaved={null} />
-          </Screen>
-          <Screen title="With errors, and the rows with errors could not be saved">
-            <ResultStep result={withErrors} notSaved={{ kind: 'errors', reason: 'EACCES: permission denied' }} />
-          </Screen>
-          <Screen title="Failed">
-            <FailedStep message="SQLITE_BUSY: database is locked" />
-          </Screen>
-        </div>
-      </div>
-      {open && (
-        <ImportWizard
-          recordName="category"
-          fields={fields}
-          file={fromUpload ? undefined : sampleFile()}
-          onImport={() => later(outcomes[open].result)}
-          onDownload={() => Promise.resolve({ ok: false, issues: [{ message: 'EACCES: permission denied' }] })}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </div>
+    </Section>
   );
 }

@@ -3,6 +3,7 @@ import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { CurrenciesPage } from './pages/CurrenciesPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
@@ -60,6 +61,9 @@ function App() {
  */
 function Page({ page, selection }: { page: PageId; selection: Selection }) {
   if (page === 'data/categories') return <CategoriesPage />;
+  if (page === 'data/currencies') {
+    return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
+  }
   // A data page gets the header's year and currency; `useSelection` has switched the year to the page's type.
   if (page === 'data/expenses' && selection.year?.type === 'data' && selection.currency) {
     return (
@@ -70,7 +74,11 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
           currencySymbol: selection.currencies.find((c) => c.code === selection.currency)?.symbol ?? selection.currency,
           converted: selection.converted,
         }}
-        onWrite={selection.reloadYears}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
       />
     );
   }

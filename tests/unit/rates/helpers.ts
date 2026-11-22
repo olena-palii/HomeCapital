@@ -2,7 +2,7 @@ import { RateService, CurrencyService } from '@services';
 import { isOnline } from '@services/clients/network';
 import { ClientError } from '@services/clients/errors';
 import type { FetchedRate, RatesClient } from '@services/clients/rates/client';
-import { memoryDb, DrizzleRepository, rates, currencies } from '@db';
+import { memoryDb, DrizzleRepository, rates, rateSyncs, currencies } from '@db';
 
 /** Fixed "now" for rate tests: today is 2026-03-15, yesterday is 2026-03-14. */
 export const NOW = new Date(2026, 2, 15, 12, 0, 0);
@@ -15,7 +15,8 @@ export type FetchCall = { base: string; quotes: string[]; from: string; to: stri
 /**
  * In-memory rates source. `rateFor` decides which rates exist (undefined = no rate that day);
  * `failFor` makes matching requests throw. Like the real httpRequest, it rejects as offline without recording a call while
- * the OS reports no network.
+ * the OS reports no network. Like Frankfurter, when `from` has no rate it also returns the last rate before it, within
+ * `LOOKBACK_DAYS`, with its own date.
  */
 export class FakeRatesClient implements RatesClient {
   calls: FetchCall[] = [];
@@ -29,6 +30,13 @@ export class FakeRatesClient implements RatesClient {
     const error = this.failFor(base, quotes);
     if (error) return Promise.reject(error);
     const out: FetchedRate[] = [];
+    for (const quote of quotes) {
+      if (this.rateFor(base, quote, from) !== undefined) continue;
+      const before = days(shift(from, -LOOKBACK_DAYS), shift(from, -1))
+        .reverse()
+        .find((date) => this.rateFor(base, quote, date) !== undefined);
+      if (before) out.push({ date: before, from: base, to: quote, rate: this.rateFor(base, quote, before)! });
+    }
     for (const date of days(from, to)) {
       for (const quote of quotes) {
         const rate = this.rateFor(base, quote, date);
@@ -37,6 +45,15 @@ export class FakeRatesClient implements RatesClient {
     }
     return Promise.resolve(out);
   }
+}
+
+/** How far back the fake looks for the last rate before `from`. */
+const LOOKBACK_DAYS = 10;
+
+function shift(date: string, by: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
+  return d.toISOString().slice(0, 10);
 }
 
 export function days(from: string, to: string): string[] {
@@ -58,7 +75,13 @@ export function newRateServiceWithCurrencies(
 ): { service: RateService; currencies: CurrencyService } {
   const db = memoryDb();
   const currencyRepo = new DrizzleRepository(db, currencies);
-  const service = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now);
+  const service = new RateService(
+    new DrizzleRepository(db, rates),
+    currencyRepo,
+    new DrizzleRepository(db, rateSyncs),
+    client,
+    now,
+  );
   return { service, currencies: new CurrencyService(currencyRepo) };
 }
 

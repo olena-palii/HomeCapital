@@ -15,7 +15,7 @@ const look = (screen: Awaited<ReturnType<typeof render>>, label: string, icon: s
 };
 
 describe('SyncBadge', () => {
-  it('each state shows its color, icon, and text: Checking... turning, Synced rates, Outdated rates, Missing rates', async () => {
+  it('each state shows its escalating header style: ghost Checking... and Synced rates, soft Outdated rates, solid Missing rates', async () => {
     const states: SyncBadgeState[] = ['checking', 'synced', 'outdated', 'missing'];
     const screen = await render(
       <div>
@@ -27,21 +27,27 @@ describe('SyncBadge', () => {
 
     expect([
       look(screen, 'Checking...', 'refresh-cw'),
-      look(screen, 'Synced rates', 'circle-check-big'),
+      look(screen, 'Synced rates', 'circle-check'),
       look(screen, 'Outdated rates', 'triangle-alert'),
       look(screen, 'Missing rates', 'circle-alert'),
     ]).toEqual([
-      ['rgb(209, 213, 219)', true, 'spin'],
-      ['rgb(22, 163, 74)', true, 'none'],
-      ['rgb(251, 191, 36)', true, 'none'],
+      ['rgba(0, 0, 0, 0)', true, 'spin'],
+      ['rgba(0, 0, 0, 0)', true, 'none'],
+      ['rgb(254, 243, 199)', true, 'none'],
       ['rgb(220, 38, 38)', true, 'none'],
+    ]);
+
+    const synced = screen.getByText('Synced rates').element();
+    expect([getComputedStyle(synced.querySelector('svg')!).color, getComputedStyle(synced).color]).toEqual([
+      'rgb(22, 163, 74)',
+      'rgb(107, 114, 128)',
     ]);
   });
 
-  it('syncing shows a turning RefreshCw and "Syncing..." in the color of the state', async () => {
+  it('syncing shows a quiet ghost badge with turning RefreshCw and "Syncing...", whatever the state', async () => {
     const screen = await render(<SyncBadge state="outdated" syncing />);
 
-    expect(look(screen, 'Syncing...', 'refresh-cw')).toEqual(['rgb(251, 191, 36)', true, 'spin']);
+    expect(look(screen, 'Syncing...', 'refresh-cw')).toEqual(['rgba(0, 0, 0, 0)', true, 'spin']);
   });
 
   it('with tooltip and onClick it is a button with that tooltip; without them it is not a button', async () => {
@@ -58,5 +64,20 @@ describe('SyncBadge', () => {
     await screen.getByRole('button', { name: 'Synced rates' }).click();
     expect(onClick).toHaveBeenCalledOnce();
     expect(screen.getByRole('button').all()).toHaveLength(1);
+  });
+
+  it('dot variant shows short 1-word labels (Synced, Outdated, Missing) and turning Syncing...', async () => {
+    const screen = await render(
+      <div>
+        <SyncBadge state="synced" variant="dot" />
+        <SyncBadge state="outdated" variant="dot" />
+        <SyncBadge state="missing" variant="dot" />
+        <SyncBadge state="outdated" syncing variant="dot" />
+      </div>,
+    );
+
+    for (const label of ['Synced', 'Outdated', 'Missing', 'Syncing...'])
+      await expect.element(screen.getByText(label, { exact: true })).toBeVisible();
+    expect(getComputedStyle(screen.getByText('Syncing...').element().querySelector('svg')!).animationName).toBe('spin');
   });
 });

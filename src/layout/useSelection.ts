@@ -30,6 +30,8 @@ export type Selection = {
   setConverted: (converted: boolean) => void;
   /** Loads the year list again; a selected data year no longer in it becomes the latest one. "All" stays. */
   reloadYears: () => void;
+  /** Loads the default currencies and the sync status again, after the Currencies page changed the defaults. */
+  reloadCurrencies: () => void;
 };
 
 /**
@@ -65,6 +67,13 @@ export function useSelection(page: PageId): Selection {
     setCurrency((current) => chooseCurrency(current, options));
   }, []);
 
+  // A failed reload keeps what is shown; the next change or event tries again.
+  const reloadCurrencies = useCallback(() => {
+    loadCurrencies()
+      .then(showCurrencies)
+      .catch(() => {});
+  }, [showCurrencies]);
+
   useEffect(() => {
     Promise.all([window.api.years.list(), loadCurrencies()])
       .then(([list, loaded]) => {
@@ -76,12 +85,8 @@ export function useSelection(page: PageId): Selection {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     // A download that starts or ends changes the sync status, and may give a currency its first rates. A failed
     // reload keeps what is shown; the next event or change tries again.
-    return window.api.onSyncChanged(() => {
-      loadCurrencies()
-        .then(showCurrencies)
-        .catch(() => {});
-    });
-  }, [showCurrencies]);
+    return window.api.onSyncChanged(reloadCurrencies);
+  }, [showCurrencies, reloadCurrencies]);
 
   // After a write of a data page, which may add or remove the last records of a year. A failed reload keeps the
   // list shown; the next write tries again.
@@ -112,6 +117,7 @@ export function useSelection(page: PageId): Selection {
     currency,
     setCurrency,
     sync,
+    reloadCurrencies,
     reloadYears,
     converted,
     setConverted,

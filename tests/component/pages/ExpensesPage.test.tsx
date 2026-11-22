@@ -349,6 +349,7 @@ const currencyApi = {
       totalPages: 1,
       page: 1,
       size: 6,
+      defaultCount: 3,
     }),
   defaultCodes: () => Promise.resolve(['EUR', 'USD', 'UAH']),
 };

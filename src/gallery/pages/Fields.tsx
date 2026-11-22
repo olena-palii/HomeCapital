@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { AmountInput, ColorField, DateField, FormRow, Select, TextArea, TextInput } from '../components/base';
+import { AmountInput, ColorField, DateField, FormRow, Select, TextArea, TextInput } from '../../components/base';
+import { Section } from '../chrome';
 
 const currencies = [
   { value: 'EUR', label: 'EUR' },
@@ -73,8 +74,11 @@ const kinds: Kind[] = [
   },
 ];
 
+/** 1 column at 480px, 2 columns at 720px, and 4 columns on a full canvas. */
+const fieldGrid = 'grid w-full grid-cols-1 items-start gap-4 @xl:grid-cols-2 @4xl:grid-cols-4';
+
 /** A field that keeps what the user enters. */
-function Example({ kind, state }: { kind: Kind; state: (typeof states)[number] }) {
+function FieldExample({ kind, state }: { kind: Kind; state: (typeof states)[number] }) {
   const [value, setValue] = useState(state.filled ? kind.value : '');
   return kind.render({
     label: `${kind.name} ${state.name}`,
@@ -86,30 +90,39 @@ function Example({ kind, state }: { kind: Kind; state: (typeof states)[number] }
   });
 }
 
-/** Every form field in every state, the color field, and two fields in a row. */
-export function FieldExamples() {
+/** Every form field grouped into its own section, adapting to the canvas width. */
+export function FieldsPage() {
   const [color, setColor] = useState('#2563eb');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('EUR');
+
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex flex-col gap-8">
       {kinds.map((kind) => (
-        <div key={kind.name} className="grid grid-cols-4 items-start gap-4">
-          {states.map((state) => (
-            <Example key={state.name} kind={kind} state={state} />
-          ))}
-        </div>
+        <Section key={kind.name} title={kind.name}>
+          <div className={fieldGrid}>
+            {states.map((state) => (
+              <FieldExample key={state.name} kind={kind} state={state} />
+            ))}
+          </div>
+        </Section>
       ))}
-      <div className="grid grid-cols-4 items-start gap-4">
-        <ColorField label="Color" value={color} onChange={setColor} />
-        <ColorField label="Color disabled" value="#16a34a" onChange={() => {}} disabled />
-        <div className="col-span-2">
+
+      <Section title="Color">
+        <div className={fieldGrid}>
+          <ColorField label="Color" value={color} onChange={setColor} />
+          <ColorField label="Color disabled" value="#16a34a" onChange={() => {}} disabled />
+        </div>
+      </Section>
+
+      <Section title="Fields in a row">
+        <div className="w-full max-w-lg">
           <FormRow>
             <AmountInput label="Amount in a row" required value={amount} onChange={setAmount} placeholder="0.00" />
             <Select label="Currency in a row" required value={currency} onChange={setCurrency} options={currencies} />
           </FormRow>
         </div>
-      </div>
+      </Section>
     </div>
   );
 }

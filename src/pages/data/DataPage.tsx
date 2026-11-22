@@ -17,6 +17,7 @@ import {
 } from '../../components/data';
 import type { CellValue, SaveErrors } from '../../components/data';
 import type { BatchDeleteResult, ListSummary, Result } from '@services';
+import { PageTitle } from '../PageTitle';
 import { useDataPage } from './useDataPage';
 import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
 
@@ -215,28 +216,30 @@ export function DataPage<
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
     <div className="relative flex min-h-full flex-col">
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="font-title text-text">{config.title}</h1>
-          <div className="flex items-center gap-2">
-            <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
-              Add
-            </Button>
-            <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
-              Import CSV
-            </Button>
-            <Button
-              variant="secondary"
-              icon={Download}
-              size="wide"
-              onClick={() => void exportCsv()}
-              // Nothing to export: no matching records, or no column shown. Before the first answer it looks as usual,
-              // so the title row stays the same while the page opens.
-              disabled={answered && (state.total === 0 || shownColumns.length === 0)}
-            >
-              Export CSV
-            </Button>
-          </div>
-        </div>
+        <PageTitle
+          title={config.title}
+          actions={
+            <>
+              <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
+                Add
+              </Button>
+              <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
+                Import CSV
+              </Button>
+              <Button
+                variant="secondary"
+                icon={Download}
+                size="wide"
+                onClick={() => void exportCsv()}
+                // Nothing to export: no matching records, or no column shown. Before the first answer it looks as usual,
+                // so the title row stays the same while the page opens.
+                disabled={answered && (state.total === 0 || shownColumns.length === 0)}
+              >
+                Export CSV
+              </Button>
+            </>
+          }
+        />
         {/* The data hides until the first answer; its wrappers lay their children out as the page's own. */}
         <div className={classes('contents', hidden)}>
           {config.total && scope && (

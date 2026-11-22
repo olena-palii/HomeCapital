@@ -52,8 +52,6 @@ export type ListConfig<
     /** The filters after the header's year changes; for a filter that means nothing in the new year. */
     forYear?: (filters: TFilter, year: DataScope['year']) => TFilter;
   };
-  /** Rows per page when the page opens; 10 when not given (user-interface.md 4.1, Pagination). */
-  pageSize?: number;
   /** Lists the filters and fields choose from, each loaded by its own call when the page opens and after every write. */
   choices?: { [K in keyof TChoices]: () => Promise<TChoices[K]> };
 };
@@ -216,7 +214,7 @@ export function useDataPage<
     sorted && fieldOf(sorted.column) === sorted.field ? { column: sorted.column, order: sorted.order } : undefined;
   const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(config.pageSize ?? defaultPageSize);
+  const [size, setSize] = useState(defaultPageSize);
   const [hidden, setHidden] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection>(noSelection);
   // Counts writes: a new value makes a new request object, so the rows load again.

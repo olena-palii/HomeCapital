@@ -4,10 +4,12 @@ import type { currencies, RateMatch, rates, Repository, SortSpec } from '@db';
 import { RATES_HISTORY_START } from '../config';
 import { log } from '@logger';
 import type { FetchedRate, RatesClient } from './clients';
+import { RateCoverage, TRAIL_OVERLAP_DAYS } from './rate-coverage';
+import type { RateSyncDto, RateSyncInsert } from './rate-coverage';
 import type { RateChange, RateLookup, RecordsSource, StoredRate } from './core';
-import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues } from './core';
+import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues, addDays } from './core';
 import { errorDuplicate, errorSameCurrency, errorFutureDate, errorRateNotFound } from './core';
-import type { CreateInputOf, DuplicatePolicy, FieldsOf, Issue, Result } from './core';
+import type { CreateInputOf, DateRange, DuplicatePolicy, FieldsOf, Issue, Result } from './core';
 
 const fields = (currencyCodes: readonly string[]) =>
   ({
@@ -23,7 +25,7 @@ export type RateDto = InferSelectModel<typeof rates>;
 export type RateInsert = InferInsertModel<typeof rates>;
 export type RateField = keyof RateDto;
 
-/** How long a fetch that succeeded but left data missing is not repeated. */
+/** How long a one-day fetch of `getRate` that succeeded but left its rate missing is not repeated. */
 const MISSING_RETRY_MS = 60 * 60_000;
 
 /** Outcome of `syncAll`: rows stored, and pairs whose fetch failed. */
@@ -66,6 +68,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   private readonly syncing = new Map<string, number>();
   /** Called whenever the set of syncing currencies changes. */
   private readonly syncListeners: (() => void)[] = [];
+  /** Days the source was asked for, per pair. */
+  private readonly coverage: RateCoverage;
   protected searchColumns: RateField[] = ['from_currency', 'to_currency'];
   protected defaultSort: SortSpec<RateDto>[] = [
     { column: 'date', order: 'desc' },
@@ -76,10 +80,12 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   constructor(
     repository: Repository<RateDto, RateInsert>,
     protected readonly currencies: Repository<CurrencyRow, CurrencyInsert>,
+    syncs: Repository<RateSyncDto, RateSyncInsert>,
     private readonly client: RatesClient,
     now: () => Date,
   ) {
     super(repository, now);
+    this.coverage = new RateCoverage(syncs);
     this.fields = fields(currencies.find({}).map((c) => c.code));
   }
 
@@ -162,6 +168,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   protected afterDelete(rows: RateDto[]): void {
+    for (const row of rows) this.coverage.forget(row.from_currency, row.to_currency, row.date);
     this.notifyRates(rows);
   }
 
@@ -202,9 +209,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
-   * Fetches rates that conversions lack: syncs the default pairs, then fetches, once per other currency, the range
-   * from its earliest to its latest needed date against every default currency. Failures are left to later calls;
-   * a range already fetched is not asked for again for `MISSING_RETRY_MS`.
+   * Fetches rates that conversions lack: syncs the default pairs, then fetches the days of the other currencies that
+   * the source was not asked for yet (see `fetchLacking`). Failures are left to later calls.
    * @param needs - rates that were missing or only found for a nearby date.
    */
   async ensure(needs: RateChange[]): Promise<void> {
@@ -214,41 +220,55 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
-   * Fetches, once per non-default currency, the range from its earliest to its latest needed date against every
-   * default currency. Failures are left to later calls; a range already fetched is not asked for again for
-   * `MISSING_RETRY_MS`.
+   * Fetches, per pair of a non-default currency into a default currency, the days its conversions lack that the
+   * source was not asked for yet: one request per range from the pair's earliest to its latest such day. Each range
+   * that succeeds is covered; a failure leaves the pair to a later call.
    * @param needs - rates that were missing or only found for a nearby date.
    */
   private async fetchLacking(needs: RateChange[]): Promise<void> {
     const defaults = this.defaultCodes();
     const yesterday = addDays(this.today(), -1);
-    const ranges = new Map<string, { from: string; to: string }>();
+    const spans = new Map<string, DateRange & { code: string; quote: string }>();
     for (const need of needs) {
-      const date = need.date > yesterday ? yesterday : need.date;
-      for (const code of [need.from, need.to]) {
-        if (defaults.includes(code)) continue;
-        const range = ranges.get(code);
-        ranges.set(code, {
-          from: range && range.from < date ? range.from : date,
-          to: range && range.to > date ? range.to : date,
-        });
-      }
+      if (defaults.includes(need.from) || !defaults.includes(need.to) || this.asked(need, yesterday)) continue;
+      const day = need.date > yesterday ? yesterday : need.date;
+      const key = `${need.from}:${need.to}`;
+      const span = spans.get(key);
+      spans.set(key, {
+        code: need.from,
+        quote: need.to,
+        from: span && span.from < day ? span.from : day,
+        to: span && span.to > day ? span.to : day,
+      });
     }
-    const fetches = [...ranges].filter(([code, { from, to }]) => !this.recentlyMissing(`range:${code}:${from}:${to}`));
-    const syncing = fetches.map(([code]) => code);
+    const fetches = [...spans.values()].flatMap(({ code, quote, from, to }) =>
+      this.coverage.missing(code, quote, from, to).map((range) => ({ code, quote, ...range })),
+    );
+    const syncing = fetches.map(({ code }) => code);
     this.startSyncing(syncing);
     try {
-      for (const [code, { from, to }] of fetches) {
+      for (const { code, quote, from, to } of fetches) {
         try {
-          this.storeFetched(await this.client.fetchRates(code, defaults, from, to));
-          this.markMissing(`range:${code}:${from}:${to}`);
+          this.storeFetched(await this.client.fetchRates(code, [quote], from, to));
+          this.coverage.add(code, [quote], from, to);
         } catch {
-          // The client's queue applies its waits after a failure; a later write asks again.
+          // The client's queue applies its waits after a failure; a later write or sync asks again.
         }
       }
     } finally {
       this.endSyncing(syncing);
     }
+  }
+
+  /**
+   * Whether the source was already asked for the day of a conversion; today and later use yesterday.
+   * @param need - the conversion's date and pair.
+   * @param yesterday - last day with rates.
+   * @returns true when the pair's coverage holds the day.
+   */
+  private asked(need: RateChange, yesterday: string): boolean {
+    const day = need.date > yesterday ? yesterday : need.date;
+    return this.coverage.covers(need.from, need.to, day, day);
   }
 
   /**
@@ -335,6 +355,14 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
+   * Whether any rates are being downloaded; cheaper than `syncStatus` for callers that only need this.
+   * @returns true while a download runs.
+   */
+  isSyncing(): boolean {
+    return this.syncing.size > 0;
+  }
+
+  /**
    * Adds records whose dates and conversions decide which rates are needed.
    * @param source - a table of convertible records.
    */
@@ -369,13 +397,20 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       return { code, status: this.defaultStatus(code, pairs, yesterday), syncing: this.syncing.has(code), noRates };
     });
     const matches = this.records.flatMap((r) => r.rateMatches());
+    // A rate of another date counts as exact when the source was already asked for that day.
+    const lacking = this.records
+      .flatMap((r) => r.lackingRates())
+      .filter((l) => !(l.match === 'nearest' && this.asked(l, yesterday)));
     return {
       syncing: this.syncing.size > 0,
       currencies: [
         ...defaults,
         ...others.map((code) => ({
           code,
-          status: recordsStatus(matches.filter((m) => m.currency === code).map((m) => m.match)),
+          status: recordsStatus(
+            matches.some((m) => m.currency === code),
+            lacking.filter((l) => l.from === code).map((l) => l.match),
+          ),
           syncing: this.syncing.has(code),
         })),
       ],
@@ -392,8 +427,22 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    */
   private defaultStatus(code: string, others: string[], yesterday: string): CurrencySyncStatus {
     const start = this.periodStart();
-    if (others.every((to) => this.pairLastSyncDate(code, to, yesterday, start) === yesterday)) return 'synced';
+    if (others.every((to) => this.pairComplete(code, to, yesterday, start))) return 'synced';
     return others.some((to) => !this.hasAnyRate(code, to)) ? 'missing' : 'outdated';
+  }
+
+  /**
+   * Whether a directed pair needs nothing more over the period: it has a rate for every day, or it has a rate and the
+   * source was asked for every day.
+   * @param from - base currency code.
+   * @param to - quote currency code.
+   * @param yesterday - last day of the period.
+   * @param start - first day of the period.
+   * @returns true when the pair is complete.
+   */
+  private pairComplete(from: string, to: string, yesterday: string, start: string): boolean {
+    if (this.pairLastSyncDate(from, to, yesterday, start) === yesterday) return true;
+    return this.hasAnyRate(from, to) && this.coverage.covers(from, to, start, yesterday);
   }
 
   /**
@@ -410,8 +459,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
-   * Fetches the period (see `periodStart`) up to yesterday for every directed default pair that is not synced and stores
-   * the dates that are missing. Stored rates are never overwritten.
+   * Fetches, for every directed default pair that is not complete over the period (see `periodStart`) up to
+   * yesterday, the days the source was not asked for yet, and stores the dates that are missing. Stored rates are
+   * never overwritten.
    * A call while a sync is running returns that sync's result instead of starting another.
    * @returns rows inserted and pairs that failed, each with its error message.
    */
@@ -443,12 +493,13 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
         this.startSyncing(fresh);
         for (const { from, to } of pairs) {
           tried.add(`${from}:${to}`);
-          try {
-            const fetched = await this.client.fetchRates(from, [to], start, yesterday);
-            inserted += this.storeFetched(fetched);
-            if (this.pairLastSyncDate(from, to, yesterday, start) !== yesterday) this.markMissing(`sync:${from}:${to}`);
-          } catch (err) {
-            failed.push({ from, to, message: err instanceof Error ? err.message : String(err) });
+          for (const { fetch, cover } of this.pairRanges(from, to, start, yesterday)) {
+            try {
+              inserted += this.storeFetched(await this.client.fetchRates(from, [to], fetch.from, fetch.to));
+              this.coverage.add(from, [to], cover.from, cover.to);
+            } catch (err) {
+              failed.push({ from, to, message: err instanceof Error ? err.message : String(err) });
+            }
           }
         }
       }
@@ -461,7 +512,58 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
-   * Directed default pairs that are not complete over the period and were not fetched in vain within the last hour.
+   * Ranges a sync asks the source for, for one default pair, and the coverage each gives on success. A pair without
+   * coverage is not asked for the days it has without a gap from the period start (a seeded or imported history):
+   * it is asked from the day after them, with the trail overlap, and covers the whole period.
+   * @param from - base currency code.
+   * @param to - quote currency code.
+   * @param start - first day of the period.
+   * @param yesterday - last day of the period.
+   * @returns each range to fetch with the range it covers.
+   */
+  private pairRanges(
+    from: string,
+    to: string,
+    start: string,
+    yesterday: string,
+  ): { fetch: DateRange; cover: DateRange }[] {
+    const missing = this.coverage.missing(from, to, start, yesterday);
+    const whole = missing.length === 1 && missing[0].from === start && missing[0].to === yesterday;
+    const known = whole ? this.gaplessUntil(from, to, start, yesterday) : null;
+    if (known === null) return missing.map((range) => ({ fetch: range, cover: range }));
+    const after = addDays(known, 1 - TRAIL_OVERLAP_DAYS);
+    return [{ fetch: { from: after < start ? start : after, to: yesterday }, cover: { from: start, to: yesterday } }];
+  }
+
+  /**
+   * Last day of a pair's rates that have no gap from the period start.
+   * @param from - base currency code.
+   * @param to - quote currency code.
+   * @param start - first day of the period.
+   * @param yesterday - last day of the period.
+   * @returns the day, or null when the pair has no rate on the start day.
+   */
+  private gaplessUntil(from: string, to: string, start: string, yesterday: string): string | null {
+    const dates = this.repository
+      .list({
+        filter: { from_currency: from, to_currency: to },
+        ranges: [{ column: 'date', gte: start, lte: yesterday }],
+        sort: [{ column: 'date', order: 'asc' }],
+        page: 1,
+        size: daysBetween(start, yesterday) + 1,
+      })
+      .items.map((r) => r.date);
+    let day: string | null = null;
+    for (const date of dates) {
+      const next: string = day === null ? start : addDays(day, 1);
+      if (date !== next) break;
+      day = date;
+    }
+    return day;
+  }
+
+  /**
+   * Directed default pairs that are not complete over the period.
    * @param yesterday - last day of the period.
    * @param start - first day of the period.
    * @returns the pairs, in default order.
@@ -470,8 +572,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     const codes = this.defaultCodes();
     return codes
       .flatMap((from) => codes.map((to) => ({ from, to })))
-      .filter(({ from, to }) => from !== to && this.pairLastSyncDate(from, to, yesterday, start) !== yesterday)
-      .filter(({ from, to }) => !this.recentlyMissing(`sync:${from}:${to}`));
+      .filter(({ from, to }) => from !== to && !this.pairComplete(from, to, yesterday, start))
+      .filter(({ from, to }) => this.coverage.missing(from, to, start, yesterday).length > 0);
   }
 
   /**
@@ -596,18 +698,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
 }
 
 /**
- * Shifts a `YYYY-MM-DD` date by whole days.
- * @param date - calendar date.
- * @param days - days to add (negative to subtract).
- * @returns the shifted calendar date.
- */
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
  * Whole days from one `YYYY-MM-DD` date to another.
  * @param from - start date.
  * @param to - end date.
@@ -652,11 +742,12 @@ function crossRate(
 
 /**
  * Sync status of a non-default currency from how its records convert into the default currencies.
- * @param matches - rate matches of that currency's conversions.
+ * @param converted - whether the currency has conversions.
+ * @param matches - rate matches of its conversions without the rate of their date that still count.
  * @returns null without conversions; `missing` with a cross rate or none; `outdated` with a nearest-date rate.
  */
-function recordsStatus(matches: RateMatch[]): CurrencySyncStatus | null {
-  if (matches.length === 0) return null;
+function recordsStatus(converted: boolean, matches: RateMatch[]): CurrencySyncStatus | null {
+  if (!converted) return null;
   if (matches.some((m) => m === 'cross' || m === 'missing')) return 'missing';
   return matches.includes('nearest') ? 'outdated' : 'synced';
 }

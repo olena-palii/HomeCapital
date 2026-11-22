@@ -114,3 +114,16 @@ describe('CurrencyService.list sortable columns', () => {
     }
   });
 });
+
+describe('CurrencyService.list defaultCount', () => {
+  it('returns the number of default currencies', () => {
+    const service = new CurrencyService(new DrizzleRepository(memoryDb(), currencies));
+    expect(service.list().defaultCount).toBe(4);
+  });
+
+  it('counts every default currency when a search or a page shows only some of them', () => {
+    const service = new CurrencyService(new DrizzleRepository(memoryDb(), currencies));
+    expect(service.list({ search: 'czech' }).defaultCount).toBe(4);
+    expect(service.list({ page: 2, size: 2 }).defaultCount).toBe(4);
+  });
+});

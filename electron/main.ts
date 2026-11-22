@@ -5,7 +5,7 @@ import path from 'node:path';
 import { openDb } from '@db';
 import { runMigrations } from './db/migrator';
 import { loadSeeds } from './db/seed';
-import { createServices } from '@services';
+import { createServices, startServices } from '@services';
 import { FrankfurterClient, setOnlineCheck } from './services/clients';
 import { forwardEvents, registerHandlers } from '@ipc';
 import { setAppMenu } from './menu';
@@ -146,6 +146,7 @@ void app.whenReady().then(() => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel);
   });
   createWindow();
+  void startServices(services);
 });
 
 /**

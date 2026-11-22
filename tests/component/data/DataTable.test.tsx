@@ -705,6 +705,98 @@ describe('DataTable', () => {
   });
 });
 
+describe('DataTable without selection or edit', () => {
+  const rows = [
+    { id: 1, name: 'Food' },
+    { id: 2, name: 'Rent' },
+  ];
+
+  it('without selection has no checkbox column and no header checkbox', async () => {
+    const screen = await render(
+      <DataTable<Row>
+        label="Records"
+        columns={[nameColumn]}
+        rows={rows}
+        onSortChange={vi.fn()}
+        total={2}
+        onEdit={vi.fn()}
+      />,
+    );
+
+    await expect.element(screen.getByRole('cell', { name: 'Food' })).toBeVisible();
+    expect(screen.getByRole('checkbox').elements()).toHaveLength(0);
+  });
+
+  it('without onEdit has no edit column, and a double-click on a row does nothing', async () => {
+    const screen = await render(
+      <DataTable<Row>
+        label="Records"
+        columns={[nameColumn]}
+        rows={rows}
+        onSortChange={vi.fn()}
+        total={2}
+        selection={some()}
+        onSelectionChange={vi.fn()}
+      />,
+    );
+
+    await screen.getByRole('cell', { name: 'Food' }).dblClick();
+
+    expect(screen.getByRole('button', { name: 'Edit' }).elements()).toHaveLength(0);
+    // Checkbox, Name, and the filler: no edit cell after it.
+    expect(screen.getByRole('row').nth(1).element().querySelectorAll('td')).toHaveLength(3);
+  });
+
+  it('a column with render shows what render returns for each row', async () => {
+    const screen = await render(
+      table<Row>({
+        columns: [
+          nameColumn,
+          { id: 'action', header: 'Action', kind: 'text', render: (row) => <button>Open {row.name}</button> },
+        ],
+        rows,
+      }),
+    );
+
+    await expect.element(screen.getByRole('button', { name: 'Open Food' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Open Rent' })).toBeVisible();
+  });
+
+  it('hides a column with render when its id is hidden', async () => {
+    const screen = await render(
+      table<Row>({
+        columns: [
+          nameColumn,
+          { id: 'action', header: 'Action', kind: 'text', render: (row) => <button>Open {row.name}</button> },
+        ],
+        rows,
+        hidden: ['action'],
+      }),
+    );
+
+    await expect.element(screen.getByRole('cell', { name: 'Food' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Open/ }).elements()).toHaveLength(0);
+    expect(screen.getByRole('columnheader', { name: 'Action' }).elements()).toHaveLength(0);
+  });
+});
+
+describe('DataTable hidden header', () => {
+  it('a column with headerHidden keeps its header as the accessible name but takes no room for its text', async () => {
+    const star = (row: Row) => <button style={{ width: 28 }}>Star {row.name}</button>;
+    const screen = await render(
+      table<Row>({
+        columns: [{ id: 'default', header: 'Default', headerHidden: true, kind: 'text', render: star }, nameColumn],
+        rows: [{ id: 1, name: 'Food' }],
+      }),
+    );
+
+    const header = screen.getByRole('columnheader', { name: 'Default' });
+    await expect.element(header).toBeInTheDocument();
+    // 28px of the button and 16px of padding on each side; the text "DEFAULT" alone is wider than the button.
+    expect(header.element().getBoundingClientRect().width).toBe(60);
+  });
+});
+
 describe('DataTable scrolled sideways', () => {
   type Wide = { id: number; a: string; b: string; c: string; d: string };
   const wide: Column<Wide>[] = (['a', 'b', 'c', 'd'] as const).map((id) => ({

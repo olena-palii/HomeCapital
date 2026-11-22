@@ -7,6 +7,7 @@ import {
   expensesConverted,
   expensesView,
   rates,
+  rateSyncs,
 } from '@db';
 import type { DrizzleDB } from '@db';
 import type { RatesClient } from './clients';
@@ -36,7 +37,13 @@ export function createServices(
 ) {
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
-  const rateService = new RateService(new DrizzleRepository(db, rates), currencyRepo, client, now);
+  const rateService = new RateService(
+    new DrizzleRepository(db, rates),
+    currencyRepo,
+    new DrizzleRepository(db, rateSyncs),
+    client,
+    now,
+  );
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
   const expenseRepo = new DrizzleRepository(db, expenses);
   const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
@@ -64,3 +71,13 @@ export function createServices(
 }
 
 export type Services = ReturnType<typeof createServices>;
+
+/**
+ * Background work when the app opens: one sync of the rates, for the days that passed since the last run and the
+ * rates that records written before the last close still lack.
+ * @param services - the services of `createServices`.
+ * @returns resolves when the sync is done; it never rejects.
+ */
+export async function startServices(services: Services): Promise<void> {
+  await services.rates.syncAll();
+}

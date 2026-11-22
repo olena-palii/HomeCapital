@@ -40,6 +40,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
           totalPages: 1,
           page: 1,
           size: codes.length,
+          defaultCount: codes.length,
         }),
       ...stubs.currencies,
     },

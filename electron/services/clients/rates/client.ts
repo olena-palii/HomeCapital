@@ -4,7 +4,8 @@ export type FetchedRate = { date: string; from: string; to: string; rate: number
 /** Contract every online rates source implements. */
 export interface RatesClient {
   /**
-   * Daily rates for `base` against each quote, dated within `[from, to]` inclusive.
+   * Daily rates for `base` against each quote, dated within `[from, to]` inclusive. When `from` has no rate, a pair
+   * may also get one row dated before `from`: the last rate the source knows before it.
    * @throws ClientError on any failure.
    * @example
    * // USD against UAH and EUR for two days

@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { RefreshCw, SquarePen, Trash2 } from 'lucide-react';
-import { Button, ToggleGroup } from '../components/base';
-import { DataTable, DataToolbar, FilterGroup, Pagination } from '../components/data';
-import type { Column, Selection, Sort } from '../components/data';
-import { formatAmount } from '../format/formatters';
+import { ArrowDown, ArrowUp, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
+import { Button, RowIconButton, Switch, ToggleGroup } from '../../components/base';
+import { DataTable, DataToolbar, FilterGroup, Pagination, TotalBlock } from '../../components/data';
+import type { Column, Selection, Sort } from '../../components/data';
+import { SyncBadge } from '../../components/data/SyncBadge';
+import type { SyncBadgeState } from '../../components/data/SyncBadge';
+import { formatAmount } from '../../format/formatters';
+import { Example, Section } from '../chrome';
 
 type Expense = {
   id: number;
@@ -233,15 +235,59 @@ function StillTable<TRow extends { id: number }>(props: {
   );
 }
 
-/** A state of the table with its name above it. */
-function Example({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={title} className="flex flex-col gap-2">
-      <p className="font-label text-text-secondary">{title}</p>
-      {children}
-    </div>
-  );
-}
+type Currency = {
+  id: number;
+  code: string;
+  name: string;
+  default: boolean;
+  status: SyncBadgeState | null;
+  syncing?: boolean;
+};
+
+/** A column whose cells are switches, as the default toggle of the Currencies page. */
+const currencyColumns: Column<Currency>[] = [
+  {
+    id: 'default',
+    header: 'Default',
+    kind: 'flag',
+    render: (row) => (
+      <Switch
+        checked={row.default}
+        aria-label={row.default ? 'Remove from default currencies' : 'Add to default currencies'}
+        tooltip={row.default ? 'Remove from default currencies' : 'Add to default currencies'}
+        onChange={ignore}
+      />
+    ),
+  },
+  {
+    id: 'order',
+    header: 'Order',
+    kind: 'buttons',
+    render: (row) =>
+      row.default && (
+        <div className="flex gap-1">
+          <RowIconButton icon={ArrowUp} label="Move up" frame="bordered" />
+          <RowIconButton icon={ArrowDown} label="Move down" frame="bordered" />
+        </div>
+      ),
+  },
+  { id: 'code', header: 'Code', kind: 'text' },
+  { id: 'name', header: 'Name', kind: 'text' },
+  {
+    id: 'status',
+    header: 'Status',
+    kind: 'status',
+    render: (row) => row.status && <SyncBadge state={row.status} syncing={row.syncing} variant="dot" />,
+  },
+];
+
+const sampleCurrencies: Currency[] = [
+  { id: 1, code: 'EUR', name: 'Euro', default: true, status: 'synced' },
+  { id: 2, code: 'USD', name: 'US Dollar', default: true, status: 'outdated' },
+  { id: 3, code: 'UAH', name: 'Ukrainian Hryvnia', default: true, status: 'missing', syncing: true },
+  { id: 4, code: 'GBP', name: 'Pound Sterling', default: false, status: 'missing' },
+  { id: 5, code: 'JPY', name: 'Yen', default: false, status: null },
+];
 
 /** A toolbar as on a page without filters and row selection, with its own control on the right. */
 function ReadOnlyToolbar() {
@@ -263,42 +309,68 @@ function ReadOnlyToolbar() {
   );
 }
 
-/** The data table, its toolbar, and the pagination row in every state. */
-export function TableExamples() {
+/** Total blocks with and without unconverted warnings. */
+export function TotalBlockPage() {
   return (
-    <div className="flex w-full flex-col gap-6">
-      <WorkingTable />
-      <Example title="Toolbar without filters and selection">
-        <ReadOnlyToolbar />
-      </Example>
-      {/* 0, 1, and 5 rows take the same height. */}
-      <Example title="No rows">
-        <StillTable label="No rows" columns={expenseColumns} rows={[]} />
-      </Example>
-      <Example title="Load error">
-        <StillTable label="Load error" columns={expenseColumns} rows={[]} error />
-      </Example>
-      <Example title="One row">
-        <StillTable label="One row" columns={expenseColumns} rows={expenses.slice(0, 1)} />
-      </Example>
-      <Example title="Five rows">
-        <StillTable label="Five rows" columns={expenseColumns} rows={expenses.slice(0, 5)} />
-      </Example>
-      {/* Always loading, so the spinner stays on after its delay. */}
-      <Example title="Loading the first rows">
-        <StillTable label="Loading first rows" columns={expenseColumns} rows={[]} loading />
-      </Example>
-      <Example title="Loading over rows">
-        <StillTable label="Loading over rows" columns={expenseColumns} rows={expenses.slice(0, 3)} loading />
-      </Example>
-      <Example title="Wider than its place">
-        <div className="w-[480px]">
-          <StillTable label="Narrow" columns={expenseColumns} rows={expenses.slice(0, 3)} />
+    <Section title="Total block">
+      {/* Without the warning on the first row, with it on the second. */}
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap gap-12">
+          <TotalBlock label="Total expenses" amount={32919.92} currency="EUR" symbol="€" count={248} unconverted={0} />
+          <TotalBlock label="Total expenses" amount={120} currency="EUR" symbol="€" count={1} unconverted={0} />
+          <TotalBlock label="Total expenses" amount={0} currency="EUR" symbol="€" count={0} unconverted={0} />
         </div>
-      </Example>
-      <Example title="Colors">
-        <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />
-      </Example>
-    </div>
+        <div className="flex flex-wrap gap-12">
+          <TotalBlock label="Total expenses" amount={32799.92} currency="EUR" symbol="€" count={248} unconverted={1} />
+          <TotalBlock label="Total expenses" amount={31540.4} currency="EUR" symbol="€" count={248} unconverted={3} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** The data table, its toolbar, and the pagination row in every state. */
+export function DataTablePage() {
+  return (
+    <Section title="Data table">
+      <div className="flex w-full flex-col gap-6">
+        <WorkingTable />
+        <Example title="Toolbar without filters and selection">
+          <ReadOnlyToolbar />
+        </Example>
+        {/* 0, 1, and 5 rows take the same height. */}
+        <Example title="No rows">
+          <StillTable label="No rows" columns={expenseColumns} rows={[]} />
+        </Example>
+        <Example title="Load error">
+          <StillTable label="Load error" columns={expenseColumns} rows={[]} error />
+        </Example>
+        <Example title="One row">
+          <StillTable label="One row" columns={expenseColumns} rows={expenses.slice(0, 1)} />
+        </Example>
+        <Example title="Five rows">
+          <StillTable label="Five rows" columns={expenseColumns} rows={expenses.slice(0, 5)} />
+        </Example>
+        {/* Always loading, so the spinner stays on after its delay. */}
+        <Example title="Loading the first rows">
+          <StillTable label="Loading first rows" columns={expenseColumns} rows={[]} loading />
+        </Example>
+        <Example title="Loading over rows">
+          <StillTable label="Loading over rows" columns={expenseColumns} rows={expenses.slice(0, 3)} loading />
+        </Example>
+        <Example title="Without selection and edit">
+          <DataTable<Currency>
+            label="Currencies"
+            columns={currencyColumns}
+            rows={sampleCurrencies}
+            total={sampleCurrencies.length}
+            onSortChange={ignore}
+          />
+        </Example>
+        <Example title="Colors">
+          <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />
+        </Example>
+      </div>
+    </Section>
   );
 }

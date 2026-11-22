@@ -14,7 +14,7 @@ const lines: Record<SyncState, string> = {
 
 /** The tooltip while the status is not known yet. */
 const checkingLine = 'Checking exchange rates...';
-/** The tooltip while a sync runs; only the color still shows the state. */
+/** The tooltip while rates are being downloaded. */
 const syncingLine = 'Syncing exchange rates...';
 /** The last line of every tooltip. */
 const openLine = 'Click to open Currencies for details.';
@@ -37,25 +37,34 @@ export type SyncIndicatorProps = {
 
 /** The sync indicator of user-interface.md 3.2: the combined sync status of all currencies. */
 export function SyncIndicator({ status, onOpen }: SyncIndicatorProps) {
-  // Both last at least 400 ms, so a quick answer or a short sync is still seen.
+  // Both last at least 400 ms, so a quick startup answer or a short sync does not flash.
   const checking = useLoadingIndicator(status === undefined, { showAfter: 0 });
-  const turning = useLoadingIndicator(status?.syncing === true, { showAfter: 0 });
+  const syncing = useLoadingIndicator(status?.syncing === true, { showAfter: 0 });
   const state = checking || !status ? undefined : syncState(status);
-  const line = !state ? checkingLine : turning ? syncingLine : lines[state];
+  const line = !state ? checkingLine : syncing ? syncingLine : lines[state];
+
+  const badge = {
+    state: state ?? 'checking',
+    // Syncing... looks like Checking...: a quiet turning badge, whatever the state underneath.
+    syncing: state !== undefined && syncing,
+    tooltip: [line, openLine],
+    onClick: onOpen,
+  } satisfies SyncBadgeProps;
 
   return (
-    // The invisible badges of every text keep room for the widest, so the dropdowns do not move.
-    <span className="grid">
-      {reserved.map((badge, i) => (
-        <SyncBadge key={i} {...badge} className="invisible col-start-1 row-start-1" />
-      ))}
-      <SyncBadge
-        state={state ?? 'checking'}
-        syncing={state !== undefined && turning}
-        tooltip={[line, openLine]}
-        onClick={onOpen}
-        className="col-start-1 row-start-1 justify-self-start"
-      />
-    </span>
+    <>
+      {/* From 720px of header: the invisible badges of every text keep room for the widest, so the dropdowns do not
+          move. */}
+      <span className="hidden @min-[45rem]:grid">
+        {reserved.map((props, i) => (
+          <SyncBadge key={i} {...props} className="invisible col-start-1 row-start-1" />
+        ))}
+        <SyncBadge {...badge} className="col-start-1 row-start-1 justify-self-start" />
+      </span>
+      {/* Narrower: a circle with the icon; the tooltip still tells the state. */}
+      <span className="flex @min-[45rem]:hidden">
+        <SyncBadge {...badge} compact />
+      </span>
+    </>
   );
 }

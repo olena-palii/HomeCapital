@@ -109,22 +109,6 @@ describe('RateService.syncAll', () => {
     expect(second).toEqual(first);
     expect(client.calls).toHaveLength(12);
   });
-
-  it('syncAll waits 1 hour before refetching a pair that came back with gaps', async () => {
-    let now = SYNC_NOW;
-    const client = new FakeRatesClient((from, to, date) =>
-      from === 'EUR' && to === 'USD' && date === '2021-01-05' ? undefined : 1,
-    );
-    const service = newRateService(() => now, client);
-    await service.syncAll();
-    client.calls = [];
-    now = new Date(SYNC_NOW.getTime() + 10 * 60_000);
-    await service.syncAll();
-    expect(client.calls).toHaveLength(0);
-    now = new Date(SYNC_NOW.getTime() + 61 * 60_000);
-    await service.syncAll();
-    expect(client.calls.map((c) => `${c.base}-${c.quotes.join(',')}`)).toEqual(['EUR-USD']);
-  });
 });
 
 describe('RateService.syncAll with records', () => {
@@ -145,7 +129,7 @@ describe('RateService.syncAll with records', () => {
     expect(services.rates.syncStatus().currencies.find((c) => c.code === 'EUR')?.status).toBe('synced');
   });
 
-  it('also fetches the rates records in non-default currencies lack, against every default currency', async () => {
+  it('also fetches the rates records in non-default currencies lack, one request per default currency', async () => {
     const client = new FakeRatesClient();
     client.failFor = (base) => (base === 'PLN' ? new ClientError('server', 'down') : undefined);
     const services = newExpenseServices(() => SYNC_NOW, client);
@@ -158,9 +142,9 @@ describe('RateService.syncAll with records', () => {
     client.failFor = () => undefined;
     client.calls = [];
     await services.rates.syncAll();
-    expect(client.calls.filter((c) => c.base === 'PLN')).toEqual([
-      { base: 'PLN', quotes: ['EUR', 'USD', 'UAH', 'CZK'], from: '2021-01-03', to: '2021-01-07' },
-    ]);
+    expect(client.calls.filter((c) => c.base === 'PLN')).toEqual(
+      ['EUR', 'USD', 'UAH', 'CZK'].map((to) => ({ base: 'PLN', quotes: [to], from: '2021-01-03', to: '2021-01-07' })),
+    );
     expect(services.rates.syncStatus().currencies.find((c) => c.code === 'PLN')?.status).toBe('synced');
   });
 

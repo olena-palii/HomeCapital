@@ -27,43 +27,50 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
   // With no records there is no page to be on: "0 / 0".
   const current = total === 0 ? 0 : page;
   return (
-    <div className="font-body flex items-center justify-between gap-4 text-text-muted">
-      <span>
+    // On a narrow page the parts wrap as wholes: the range, Rows per page, and the buttons with the page between them.
+    <div className="font-body flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-text-muted">
+      <span className="whitespace-nowrap">
         Showing <span className="font-numeric">{range}</span> of <span className="font-numeric">{count(total)}</span>
       </span>
-      <span className="flex items-center gap-2">
-        <span>Rows per page</span>
-        <Select
-          aria-label="Rows per page"
-          value={String(pageSize)}
-          onChange={(size) => onPageSizeChange(Number(size))}
-          options={pageSizes}
-        />
-        <BorderedIconButton
-          icon={ChevronsLeft}
-          label="First page"
-          disabled={page <= 1}
-          onClick={() => onPageChange(1)}
-        />
-        <BorderedIconButton
-          icon={ChevronLeft}
-          label="Previous page"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-        />
-        <span className="font-numeric">{`${count(current)} / ${count(pageCount)}`}</span>
-        <BorderedIconButton
-          icon={ChevronRight}
-          label="Next page"
-          disabled={page >= pageCount}
-          onClick={() => onPageChange(page + 1)}
-        />
-        <BorderedIconButton
-          icon={ChevronsRight}
-          label="Last page"
-          disabled={page >= pageCount}
-          onClick={() => onPageChange(pageCount)}
-        />
+      <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <span className="flex items-center gap-2">
+          <span className="whitespace-nowrap">Rows per page</span>
+          <Select
+            aria-label="Rows per page"
+            value={String(pageSize)}
+            onChange={(size) => onPageSizeChange(Number(size))}
+            options={pageSizes}
+            // Never narrower than its longest choice, so 100 is never cut.
+            className="shrink-0"
+          />
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <BorderedIconButton
+            icon={ChevronsLeft}
+            label="First page"
+            disabled={page <= 1}
+            onClick={() => onPageChange(1)}
+          />
+          <BorderedIconButton
+            icon={ChevronLeft}
+            label="Previous page"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          />
+          <span className="font-numeric whitespace-nowrap">{`${count(current)} / ${count(pageCount)}`}</span>
+          <BorderedIconButton
+            icon={ChevronRight}
+            label="Next page"
+            disabled={page >= pageCount}
+            onClick={() => onPageChange(page + 1)}
+          />
+          <BorderedIconButton
+            icon={ChevronsRight}
+            label="Last page"
+            disabled={page >= pageCount}
+            onClick={() => onPageChange(pageCount)}
+          />
+        </span>
       </span>
     </div>
   );

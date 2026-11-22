@@ -119,4 +119,133 @@ describe('StatusBadge', () => {
     expect(short.getBoundingClientRect().width).toBeLessThan(long.getBoundingClientRect().width);
     expect(long.getBoundingClientRect().width).toBeLessThan(384);
   });
+
+  it('compact is a 28px circle with only its icon, still named by its label and showing its tooltip', async () => {
+    const onClick = vi.fn();
+    const screen = await render(
+      <div className="p-16">
+        <StatusBadge kind="success" icon={RefreshCw} label="Synced rates" tooltip={lines} onClick={onClick} compact />
+      </div>,
+    );
+    const badge = screen.getByRole('button', { name: 'Synced rates' });
+    await expect.element(badge).toBeVisible();
+
+    const box = badge.element().getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([28, 28]);
+    expect(parseFloat(getComputedStyle(badge.element()).borderTopLeftRadius)).toBeGreaterThanOrEqual(14);
+    await badge.hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
+    await badge.click();
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('compact without onClick is a 28px circle with role img named by its label and showing its tooltip', async () => {
+    const screen = await render(
+      <div className="p-16">
+        <StatusBadge kind="warning" icon={RefreshCw} label="Outdated rates" tooltip={lines} compact />
+      </div>,
+    );
+    const badge = screen.getByRole('img', { name: 'Outdated rates' });
+    await expect.element(badge).toBeVisible();
+
+    const box = badge.element().getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([28, 28]);
+    expect(badge.element().textContent).toBe('');
+    await badge.hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
+  });
+
+  it('dot variant shows a 6px colored dot in a 14px soft halo with its label, or a turning icon while spinning', async () => {
+    const screen = await render(
+      <div className="flex gap-4 p-16">
+        <StatusBadge kind="success" icon={RefreshCw} label="Synced" variant="dot" tooltip={lines} />
+        <StatusBadge kind="warning" icon={RefreshCw} label="Outdated" variant="dot" />
+        <StatusBadge kind="error" icon={RefreshCw} label="Missing" variant="dot" />
+        <StatusBadge kind="neutral" icon={RefreshCw} label="Syncing..." variant="dot" spinning />
+      </div>,
+    );
+    const dotOf = (label: string) => {
+      const el = screen.getByText(label).element();
+      const halo = el.querySelector(':scope > span')!;
+      const dot = halo.querySelector('span')!;
+      return [
+        getComputedStyle(halo).backgroundColor,
+        getComputedStyle(dot).backgroundColor,
+        getComputedStyle(el).color,
+        halo.getBoundingClientRect().width,
+        dot.getBoundingClientRect().width,
+      ];
+    };
+
+    expect(dotOf('Synced')).toEqual(['rgb(220, 252, 231)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)', 14, 6]);
+    expect(dotOf('Outdated')).toEqual(['rgb(254, 243, 199)', 'rgb(232, 168, 4)', 'rgb(107, 114, 128)', 14, 6]);
+    expect(dotOf('Missing')).toEqual(['rgb(254, 226, 226)', 'rgb(220, 38, 38)', 'rgb(107, 114, 128)', 14, 6]);
+    const syncing = screen.getByText('Syncing...').element();
+    expect(getComputedStyle(syncing.querySelector('svg')!).animationName).toBe('spin');
+
+    await screen.getByText('Synced').hover();
+    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+  });
+
+  it('soft variant uses a tinted background, 1px border, and darker hover when clickable', async () => {
+    const screen = await render(
+      <div>
+        {kinds.map((kind) => (
+          <StatusBadge key={kind} kind={kind} icon={RefreshCw} label={kind} variant="soft" onClick={vi.fn()} />
+        ))}
+      </div>,
+    );
+    const look = (kind: StatusKind) => {
+      const badge = screen.getByRole('button', { name: kind }).element();
+      const style = getComputedStyle(badge);
+      return [style.backgroundColor, style.borderTopColor, style.color, style.borderTopWidth];
+    };
+
+    expect(kinds.map(look)).toEqual([
+      ['rgb(220, 252, 231)', 'rgb(187, 247, 208)', 'rgb(21, 128, 61)', '1px'],
+      ['rgb(254, 243, 199)', 'rgb(253, 230, 138)', 'rgb(120, 53, 15)', '1px'],
+      ['rgb(254, 226, 226)', 'rgb(254, 202, 202)', 'rgb(153, 27, 27)', '1px'],
+      ['rgb(243, 244, 246)', 'rgb(209, 213, 219)', 'rgb(55, 65, 81)', '1px'],
+    ]);
+
+    const hovered: string[] = [];
+    for (const kind of kinds) {
+      const badge = screen.getByRole('button', { name: kind });
+      await badge.hover();
+      hovered.push(getComputedStyle(badge.element()).backgroundColor);
+    }
+    expect(hovered).toEqual(['rgb(187, 247, 208)', 'rgb(253, 230, 138)', 'rgb(254, 202, 202)', 'rgb(229, 231, 235)']);
+  });
+
+  it('ghost variant is transparent with muted text and a colored icon, fills on hover, and shrinks to 28px when compact', async () => {
+    const screen = await render(
+      <div className="flex gap-4 p-16">
+        <StatusBadge kind="success" icon={RefreshCw} label="Synced rates" variant="ghost" onClick={vi.fn()} />
+        <StatusBadge kind="neutral" icon={RefreshCw} label="Checking..." variant="ghost" spinning onClick={vi.fn()} />
+        <StatusBadge kind="success" icon={RefreshCw} label="Compact synced" variant="ghost" compact onClick={vi.fn()} />
+      </div>,
+    );
+    const synced = screen.getByRole('button', { name: 'Synced rates' });
+    const syncedEl = synced.element();
+    expect([
+      getComputedStyle(syncedEl).backgroundColor,
+      getComputedStyle(syncedEl.querySelector('svg')!).color,
+      getComputedStyle(syncedEl).color,
+      syncedEl.getBoundingClientRect().height,
+    ]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)', 28]);
+
+    await synced.hover();
+    expect([getComputedStyle(syncedEl).backgroundColor, getComputedStyle(syncedEl).color]).toEqual([
+      'rgb(243, 244, 246)',
+      'rgb(55, 65, 81)',
+    ]);
+
+    const checking = screen.getByRole('button', { name: 'Checking...' }).element();
+    expect(getComputedStyle(checking.querySelector('svg')!).animationName).toBe('spin');
+
+    const compact = screen.getByRole('button', { name: 'Compact synced' }).element().getBoundingClientRect();
+    expect([compact.width, compact.height]).toEqual([28, 28]);
+  });
 });

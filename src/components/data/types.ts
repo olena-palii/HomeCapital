@@ -1,6 +1,9 @@
 // Types shared by the parts of the data table and the toolbar.
 
-export type ColumnKind = 'date' | 'amount' | 'text' | 'longText' | 'badge' | 'flag' | 'color';
+import type { ReactNode } from 'react';
+
+/** `buttons` is a column of row icon buttons drawn by `render`, as the order buttons of Currencies. */
+export type ColumnKind = 'date' | 'amount' | 'text' | 'longText' | 'badge' | 'flag' | 'color' | 'buttons' | 'status';
 export type CellValue = string | number | boolean | null | undefined;
 
 export type Column<TRow> = {
@@ -14,6 +17,10 @@ export type Column<TRow> = {
   /** The value of the cell when it is not `row[id]`, for example a category name looked up by id. */
   value?: (row: TRow) => CellValue;
   sortable?: boolean;
+  /** The header is read by screen readers and named in Columns, but not shown, for example over a column of bookmarks. */
+  headerHidden?: boolean;
+  /** Own content of the cell in place of the format of its kind, for example a button. */
+  render?: (row: TRow) => ReactNode;
   /** The field the backend sorts by when it is not `id`: `category_id` for the Category column, which shows `category`. */
   sortBy?: string;
   /**

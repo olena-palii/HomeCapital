@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Menu } from 'lucide-react';
+import { ArrowLeftRight, Landmark, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
 import { SyncIndicator } from './SyncIndicator';
 import type { Selection } from './useSelection';
@@ -16,9 +16,14 @@ export type HeaderProps = {
 export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrencies }: HeaderProps) {
   const { ready, currencies, currency, setCurrency, sync, converted, setConverted } = selection;
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface pr-6 pl-3">
+    // A container, so the title and the sync indicator give up their room as the window narrows.
+    <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface pr-6 pl-3">
       <IconButton icon={Menu} label={sidebarOpen ? 'Hide menu' : 'Show menu'} onClick={onToggleSidebar} />
-      <span className="font-heading tracking-tight text-heading">Grand Capital</span>
+      {/* Below 600px of header the title gives its room to the controls, rather than wrapping. */}
+      <span className="font-heading hidden items-center gap-1.5 tracking-tight whitespace-nowrap text-heading @min-[37.5rem]:inline-flex">
+        <span>Grand</span> <Landmark className="size-4.5 text-primary" strokeWidth={1.9} aria-hidden />
+        <span className="font-medium text-text-muted">Capital</span>
+      </span>
       <div className="ml-auto flex items-center gap-3">
         <YearFilter selection={selection} />
         <Select
@@ -26,6 +31,8 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
           disabled={!ready}
           value={ready ? currency : undefined}
           onChange={setCurrency}
+          // Never narrower than its longest code, so the chosen currency is never cut.
+          className="shrink-0"
           options={currencies.map(({ code, disabled }) => ({
             value: code,
             label: code,
@@ -49,7 +56,10 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
 
 /** The year filter of user-interface.md 3.4: one dropdown, or two separated by "vs" on comparison pages. */
 function YearFilter({ selection: { ready, years, year, setYear } }: { selection: Selection }) {
-  if (!ready) return <Select aria-label="Year" disabled value={undefined} onChange={() => {}} options={[]} />;
+  if (!ready)
+    return (
+      <Select aria-label="Year" disabled value={undefined} onChange={() => {}} options={[]} className="shrink-0" />
+    );
   const options = [...years].reverse().map(({ year: y }) => ({ value: String(y), label: String(y) }));
   const pick = (label: string, value: number | undefined, onChange: (value: number) => void) => (
     <Select
@@ -57,6 +67,7 @@ function YearFilter({ selection: { ready, years, year, setYear } }: { selection:
       value={value === undefined ? undefined : String(value)}
       onChange={(v) => onChange(Number(v))}
       options={options}
+      className="shrink-0"
     />
   );
 
@@ -75,6 +86,8 @@ function YearFilter({ selection: { ready, years, year, setYear } }: { selection:
         value={String(year.year)}
         onChange={(v) => setYear({ type: 'data', year: v === 'all' ? 'all' : Number(v) })}
         options={[{ value: 'all', label: 'All' }, ...options]}
+        // Never narrower than its longest year, so the chosen year is never cut.
+        className="shrink-0"
       />
     );
   return pick('Year', year?.year, (y) => setYear({ type: 'report', year: y }));

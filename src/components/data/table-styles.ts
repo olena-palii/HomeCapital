@@ -23,4 +23,8 @@ export const kindStyles: Record<ColumnKind, KindStyle> = {
   badge: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-40' },
   flag: { cell: 'text-center', header: 'text-center', content: 'justify-center' },
   color: { cell: 'font-body', header: 'text-left' },
+  // Two 28px row icon buttons side by side, so the column keeps its width in rows without them.
+  buttons: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-14' },
+  // Dot + short status label ("Outdated" / "Syncing..."), so the column keeps its width when changing or empty.
+  status: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-20' },
 };

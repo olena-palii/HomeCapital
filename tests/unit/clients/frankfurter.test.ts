@@ -43,14 +43,16 @@ describe('FrankfurterClient', () => {
     ]);
   });
 
-  it('FrankfurterClient drops rows dated outside the requested range', async () => {
+  it('FrankfurterClient keeps the latest row before from per pair, and drops older rows and rows after to', async () => {
     stubJson([
+      { date: '2025-12-30', base: 'EUR', quote: 'USD', rate: 1.174 },
       { date: '2025-12-31', base: 'EUR', quote: 'USD', rate: 1.175 },
+      { date: '2025-12-29', base: 'EUR', quote: 'CZK', rate: 24.1 },
       { date: '2026-01-02', base: 'EUR', quote: 'USD', rate: 1.1721 },
       { date: '2026-01-06', base: 'EUR', quote: 'USD', rate: 1.1707 },
     ]);
-    const rows = await new FrankfurterClient().fetchRates('EUR', ['USD'], '2026-01-01', '2026-01-05');
-    expect(rows.map((r) => r.date)).toEqual(['2026-01-02']);
+    const rows = await new FrankfurterClient().fetchRates('EUR', ['USD', 'CZK'], '2026-01-01', '2026-01-05');
+    expect(rows.map((r) => `${r.date} ${r.to}`)).toEqual(['2025-12-31 USD', '2025-12-29 CZK', '2026-01-02 USD']);
   });
 
   it('FrankfurterClient drops rows for a base or quote that was not requested', async () => {

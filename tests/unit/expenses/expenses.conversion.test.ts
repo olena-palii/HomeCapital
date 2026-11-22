@@ -217,16 +217,16 @@ describe('ExpenseService conversion on default currency changes', () => {
 });
 
 describe('ExpenseService background refinement', () => {
-  it('create with an inexact conversion asks rates to fetch the missing range once per currency in the background', async () => {
+  it('create with an inexact conversion asks rates to fetch the missing day once per pair in the background', async () => {
     const client = new FakeRatesClient((from, to, date) =>
       from === 'PLN' && date === '2026-03-10' && to === 'UAH' ? 10 : undefined,
     );
     const services = newExpenseServices(undefined, client);
     const e = add(services, { original_currency: 'PLN' });
     await vi.waitFor(() => expect(converted(services, e.id, 'UAH')).toEqual({ amount: 100, rate_match: 'exact' }));
-    expect(client.calls.filter((c) => c.base === 'PLN')).toEqual([
-      { base: 'PLN', quotes: ['EUR', 'USD', 'UAH', 'CZK'], from: '2026-03-10', to: '2026-03-10' },
-    ]);
+    expect(client.calls.filter((c) => c.base === 'PLN')).toEqual(
+      ['EUR', 'USD', 'UAH', 'CZK'].map((to) => ({ base: 'PLN', quotes: [to], from: '2026-03-10', to: '2026-03-10' })),
+    );
   });
 });
 

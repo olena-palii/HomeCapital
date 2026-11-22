@@ -5,6 +5,18 @@ import { DateField } from './fields';
 /** Inclusive date range, `YYYY-MM-DD`. */
 export type DateRange = { from: string; to: string };
 
+/**
+ * Shifts a `YYYY-MM-DD` date by whole days.
+ * @param date - calendar date.
+ * @param days - days to add (negative to subtract).
+ * @returns the shifted calendar date.
+ */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 /** Range with the number of months it is averaged over. */
 export type MonthlyDateRange = DateRange & { months: number };
 

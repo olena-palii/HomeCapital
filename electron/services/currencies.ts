@@ -1,7 +1,7 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { currencies, SortSpec } from '@db';
+import type { currencies, ListResult, SortSpec } from '@db';
 import { ReadService, BooleanField, errorNotFound, errorLastDefault } from './core';
-import type { Status } from './core';
+import type { FilterDtoOf, ListOptions, Status } from './core';
 
 const fields = {
   default: new BooleanField('default').optional(),
@@ -22,6 +22,17 @@ export class CurrencyService extends ReadService<CurrencyDto, CurrencyInsert, ty
     { column: 'priority', order: 'asc', nulls: 'last' },
     { column: 'code', order: 'asc' },
   ];
+
+  /**
+   * Lists currencies like every service, plus the number of default currencies whatever the search and the page.
+   * @param options - filter DTO, search, sort, and pagination.
+   * @returns paginated result with totals and `defaultCount`.
+   */
+  override list(
+    options: ListOptions<FilterDtoOf<typeof fields>, CurrencyDto> = {},
+  ): ListResult<CurrencyDto> & { defaultCount: number } {
+    return { ...super.list(options), defaultCount: this.repository.find({ default: true }).length };
+  }
 
   /**
    * Codes of the default currencies, in the user's priority order.

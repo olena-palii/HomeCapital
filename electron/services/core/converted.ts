@@ -25,14 +25,17 @@ export interface RatesSource extends StoredRates {
   ensure(needs: RateChange[]): Promise<void>;
 }
 
+/** A conversion without the rate of its date, and how its amount was found instead. */
+export type LackingRate = RateChange & { match: Exclude<RateMatch, 'exact'> };
+
 /** Records whose amounts are kept converted into the default currencies. */
 export interface RecordsSource {
   /** Earliest record date; null when there are no records. */
   earliestDate(): string | null;
   /** How the amounts of each original currency into the current default currencies were found, each pair once. */
   rateMatches(): { currency: string; match: RateMatch }[];
-  /** Conversions into the current default currencies without the rate of their date. */
-  lackingRates(): RateChange[];
+  /** Conversions into the current default currencies without the rate of their date, with how they were found. */
+  lackingRates(): LackingRate[];
 }
 
 /** Default currencies, in priority order. */
@@ -80,14 +83,16 @@ export abstract class ConvertedService<TRow extends ConvertibleRow, TInsert, TFi
 
   /**
    * Conversions into the current default currencies without the rate of their date.
-   * @returns the date and pair of each such conversion.
+   * @returns the date, pair, and rate match of each such conversion.
    */
-  lackingRates(): RateChange[] {
+  lackingRates(): LackingRate[] {
     const defaults = new Set(this.defaultCurrencies.defaultCodes());
-    return (['nearest', 'cross', 'missing'] as const)
-      .flatMap((match) => this.readRepository.find({ rate_match: match } as Partial<TRow & ConvertedColumns>))
-      .filter((row) => defaults.has(row.currency))
-      .map((row) => ({ date: row.date, from: row.original_currency, to: row.currency }));
+    return (['nearest', 'cross', 'missing'] as const).flatMap((match) =>
+      this.readRepository
+        .find({ rate_match: match } as Partial<TRow & ConvertedColumns>)
+        .filter((row) => defaults.has(row.currency))
+        .map((row) => ({ date: row.date, from: row.original_currency, to: row.currency, match })),
+    );
   }
 
   /**

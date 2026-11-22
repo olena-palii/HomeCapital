@@ -57,6 +57,13 @@
       "when": 1795264104484,
       "tag": "0007_unknown_category",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795313824792,
+      "tag": "0008_rate_syncs",
+      "breakpoints": true
     }
   ]
 }

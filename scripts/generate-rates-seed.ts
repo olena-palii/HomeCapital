@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import Papa from 'papaparse';
-import { memoryDb, DrizzleRepository, rates, currencies } from '@db';
+import { memoryDb, DrizzleRepository, rates, rateSyncs, currencies } from '@db';
 import { RateService } from '@services';
 import { FrankfurterClient } from '@services/clients';
 
@@ -27,6 +27,7 @@ async function main() {
   const service = new RateService(
     new DrizzleRepository(db, rates),
     new DrizzleRepository(db, currencies),
+    new DrizzleRepository(db, rateSyncs),
     new FrankfurterClient(),
     () => dayAfterEnd,
   );

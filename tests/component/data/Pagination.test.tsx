@@ -86,3 +86,42 @@ describe('Pagination', () => {
     );
   });
 });
+
+describe('Pagination on a narrow page', () => {
+  /** Vertical middle of an element, to tell whether elements stand on one line. */
+  const middle = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return Math.round(box.top + box.height / 2);
+  };
+
+  it('the page of the page count stays on one line with the four buttons around it', async () => {
+    const screen = await render(<div className="w-72">{pagination({ page: 12, total: 1248 })}</div>);
+    const page = screen.getByText('12 / 125', { exact: true });
+    await expect.element(page).toBeVisible();
+
+    const buttons = ['First page', 'Previous page', 'Next page', 'Last page'].map((name) =>
+      screen.getByRole('button', { name }).element(),
+    );
+    expect(new Set([page.element(), ...buttons].map(middle)).size).toBe(1);
+    expect(page.element().getBoundingClientRect().height).toBeLessThan(24);
+  });
+
+  it('with less room it wraps into three lines: Showing, Rows per page with 100 whole, and the buttons', async () => {
+    const screen = await render(<div className="w-64">{pagination({ pageSize: 100, total: 1248 })}</div>);
+    const select = screen.getByRole('combobox', { name: 'Rows per page' });
+    await expect.element(select).toHaveTextContent('100');
+
+    const label = screen.getByText('Rows per page', { exact: true });
+    await expect.element(label).toBeVisible();
+    const value = select.getByText('100').element() as HTMLElement;
+    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+    const lines = [
+      screen.getByText('Showing 1-100 of 1,248').element(),
+      label.element(),
+      screen.getByRole('button', { name: 'First page' }).element(),
+    ].map(middle);
+    expect(lines[0]).toBeLessThan(lines[1]);
+    expect(lines[1]).toBeLessThan(lines[2]);
+    expect(middle(select.element())).toBe(lines[1]);
+  });
+});

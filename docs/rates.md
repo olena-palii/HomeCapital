@@ -115,7 +115,7 @@ whatever is missing in one go.
    rates, whether it is synced, not up to date, or missing rates.
 2. User adds a new default currency; its rates download in the background,
    and it shows as syncing until they arrive.
-3. User starts a sync (or a conversion starts it).
+3. User opens the app, starts a sync, or a conversion starts it.
 4. The app fetches every default pair that is not complete over the
    period, and the rates that records in other currencies lack, and stores
    the missing days.
@@ -126,17 +126,22 @@ whatever is missing in one go.
 - [ ] The period runs from the history start date, or from the earliest
       record when it is earlier, to yesterday.
 - [ ] A pair is complete when it has a rate in its direction for every day
-      of the period.
+      of the period, or when it has any rate in either direction and the
+      source was asked for every day of the period.
+- [ ] The app remembers which days the source answered a request for, per
+      pair, even when it returned no rate. A failed request is not
+      remembered.
 - [ ] A default currency is synced when its pairs to every other default
       currency are complete; it is missing rates when one of those pairs
       has no rate in either direction; otherwise it is not up to date.
 - [ ] A default currency without any rate to another default currency, in
       either direction, is reported as having no rates yet.
 - [ ] A currency that is not default but has records is synced when every
-      record converts with the rate of its date into every default
+      record converts with the rate of its date, or with the rate of another
+      date for a day the source was already asked for, into every default
       currency; it is missing rates when a record converts through a cross
-      rate or not at all; otherwise (a record uses the rate of another date)
-      it is not up to date. Conversions into a currency that is no longer
+      rate or not at all; otherwise (a record uses the rate of another date
+      that the source was not asked for yet) it is not up to date. Conversions into a currency that is no longer
       default do not count.
 - [ ] A currency that is not default and has no records needs no rates and
       has no status.
@@ -145,11 +150,20 @@ whatever is missing in one go.
 - [ ] A currency is syncing while its rates are being downloaded; the app
       announces when a download starts and when it ends.
 - [ ] Adding a default currency starts a sync in the background.
+- [ ] Opening the app starts one sync in the background, so the days that
+      passed since the last run, and the rates that records written before
+      the app was closed still lack, are fetched.
 - [ ] Only pairs that are not complete are fetched; complete pairs cause no
       online request.
+- [ ] A sync asks only for the days the source was not asked for yet, plus
+      the last 3 asked days; days a pair has without a gap from the period
+      start are not asked for.
+- [ ] When the first asked day has no rate, the sync also stores the last
+      rate the source knows before it.
+- [ ] Deleting a rate makes the next sync ask again for the days around it.
 - [ ] A sync also fetches, for every currency that is not default but has
-      records lacking a rate of their date, the range of those dates
-      against every default currency.
+      records lacking a rate of their date, the range of those dates that
+      the source was not asked for yet, one request per default currency.
 - [ ] A sync adds only missing days and never changes stored rates.
 - [ ] When some pairs fail, the others are still stored and the failed
       pairs are listed with a reason.
@@ -160,8 +174,6 @@ whatever is missing in one go.
 - [ ] Pairs that become needed while a sync runs (a currency becomes
       default) are fetched by the same sync; each pair is tried once per
       sync.
-- [ ] A pair that is still incomplete after a successful fetch is not
-      fetched again for 1 hour.
 
 ---
 
