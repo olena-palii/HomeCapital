@@ -140,17 +140,8 @@ describe('CategoryService.import — type field', () => {
     expect(row.type).toBe(expected);
   });
 
-  it('is case-insensitive for type aliases', () => {
-    const service = newService();
-    service.import([
-      ['name', 'type'],
-      ['Cat', 'EXPENSE'],
-    ]);
-    const [row] = service.list({}).items;
-    expect(row.type).toBe('expenses');
-  });
-
   it.each([
+    ['EXPENSE', 'expenses'],
     ['EXPENSES', 'expenses'],
     [' Taxes ', 'taxes'],
     ['Commission', 'commissions'],

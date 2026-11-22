@@ -33,11 +33,75 @@ export function formatAmount(value: number): string {
 }
 
 /**
+ * A formatted amount with the currency symbol after a space: `147.7k ₴`, `700.67 €`.
+ * @param amount - the amount as `formatAmount` or `formatCompactAmount` shows it.
+ * @param symbol - the currency symbol.
+ */
+export function withSymbol(amount: string, symbol: string): string {
+  return `${amount} ${symbol}`;
+}
+
+/**
+ * Amount shortened to thousands, millions, or billions: `801`, `1k`, `147.7k`, `1.22M`, `2.5B`.
+ * Below 1,000 a whole number; in `k` one decimal; in `M` and `B` two; trailing zeros dropped.
+ * @param value - the amount.
+ */
+export function formatCompactAmount(value: number): string {
+  // A unit is left for the next one when the value, rounded to the unit's decimals, reaches 1,000 of it: 999.49
+  // stays 999, while 999.5 is 1k and 999,950 is 1M, not 1,000k.
+  const units = formatConfigs.compactUnits;
+  let index = 0;
+  while (index < units.length - 1 && roundTo(Math.abs(value) / units[index].size, units[index].decimals) >= 1000) {
+    index += 1;
+  }
+  const unit = units[index];
+  return `${dropTrailingZeros(formatNumber(value / unit.size, unit.decimals))}${unit.suffix}`;
+}
+
+function roundTo(value: number, decimals: number): number {
+  return Number(value.toFixed(decimals));
+}
+
+/** `150.00` → `150`, `1.50` → `1.5`: zeros at the end of the decimals and a separator left without decimals. */
+function dropTrailingZeros(number: string): string {
+  const separator = formatConfigs.decimalSeparator;
+  if (!number.includes(separator)) return number;
+  const trimmed = number.replace(/0+$/, '');
+  return trimmed.endsWith(separator) ? trimmed.slice(0, -separator.length) : trimmed;
+}
+
+/**
  * Percentage as shown to the user: `12.3%`.
  * @param value - the percentage, 0–100 as the backend returns it.
  */
 export function formatPercent(value: number): string {
   return `${formatNumber(value, formatConfigs.percentDecimals)}%`;
+}
+
+/**
+ * A number as files have it: a point, no thousands separators; a value that rounds to zero has no sign.
+ * @param value - the number.
+ * @param decimals - digits after the point.
+ */
+function fileNumber(value: number, decimals: number): string {
+  const fixed = value.toFixed(decimals);
+  return /^-0(\.0+)?$/.test(fixed) ? fixed.slice(1) : fixed;
+}
+
+/**
+ * An amount as files have it (user-interface.md 4.6), so they can be read again: `-1234.50`.
+ * @param value - the amount.
+ */
+export function fileAmount(value: number): string {
+  return fileNumber(value, formatConfigs.amountDecimals);
+}
+
+/**
+ * A percentage as files have it, without the sign: `66.7`.
+ * @param value - the percentage, 0–100 as the backend returns it.
+ */
+export function filePercent(value: number): string {
+  return fileNumber(value, formatConfigs.percentDecimals);
 }
 
 /**

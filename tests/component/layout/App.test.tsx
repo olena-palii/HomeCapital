@@ -193,6 +193,42 @@ describe('year and currency selection', () => {
     ).toEqual(['All', '2025', '2024', '2023']);
   });
 
+  it('Reports → Expenses opens "Expenses Report" for the year and currency of the header, the symbol in the donut', async () => {
+    const total = { category_id: null, category: 'Total', color: null, total: 1500, total_percent: 100 };
+    const amounts = {
+      mandatory: 1500,
+      mandatory_percent: 100,
+      non_mandatory: 0,
+      non_mandatory_percent: 0,
+      regular: 0,
+      regular_percent: 0,
+      non_regular: 1500,
+      non_regular_percent: 100,
+    };
+    const summary = vi.fn<Api['expenseReports']['summary']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          period: { from: '2025-01-01', to: '2025-12-31' },
+          rows: [{ ...total, category_id: 1, category: 'Bills', color: '#2563eb', ...amounts }],
+          totals: { ...total, ...amounts },
+          slices: [{ ...total, category_id: 1, category: 'Bills', color: '#2563eb' }],
+        },
+      }),
+    );
+    installShellApi({ expenseReports: { summary } });
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    const currency = screen.getByRole('combobox', { name: 'Currency' });
+    await currency.click();
+    await screen.getByRole('option', { name: 'USD' }).click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await expect.element(screen.getByRole('main').getByText('1.5k $', { exact: true })).toBeVisible();
+    expect(summary).toHaveBeenLastCalledWith({ from: '2025-01-01', to: '2025-12-31', currency: 'USD' });
+  });
+
   it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {
     const screen = await render(<App />);
     const year = screen.getByRole('combobox', { name: 'Year' });

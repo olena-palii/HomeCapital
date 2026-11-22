@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { agree, countOf, cutText, formatAmount, formatDate, formatPercent } from '../../../src/format/formatters';
+import {
+  agree,
+  countOf,
+  cutText,
+  fileAmount,
+  filePercent,
+  formatAmount,
+  formatCompactAmount,
+  formatDate,
+  formatPercent,
+  withSymbol,
+} from '../../../src/format/formatters';
 
 describe('formatAmount', () => {
   it('shows two decimals with thousands separators', () => {
@@ -64,5 +75,66 @@ describe('cutText', () => {
     expect(cutText('Food')).toBe('Food');
     expect(cutText(thirty)).toBe(thirty);
     expect(cutText(`${thirty}the supermarket`)).toBe(`${thirty}...`);
+  });
+});
+
+describe('formatCompactAmount', () => {
+  it('rounds a value below 1,000 to a whole number without a unit', () => {
+    expect(formatCompactAmount(750)).toBe('750');
+    expect(formatCompactAmount(800.65)).toBe('801');
+    expect(formatCompactAmount(845.1)).toBe('845');
+  });
+
+  it('shows values from 1,000 in k with one decimal, and from 1,000,000 and 1,000,000,000 in M and B with two', () => {
+    expect(formatCompactAmount(1000)).toBe('1k');
+    expect(formatCompactAmount(147675.48)).toBe('147.7k');
+    expect(formatCompactAmount(1222776.45)).toBe('1.22M');
+    expect(formatCompactAmount(2.5e9)).toBe('2.5B');
+    expect(formatCompactAmount(3456789012)).toBe('3.46B');
+  });
+
+  it('drops trailing zeros and a separator left without decimals', () => {
+    expect(formatCompactAmount(150000)).toBe('150k');
+    expect(formatCompactAmount(1200)).toBe('1.2k');
+  });
+
+  it('uses the next unit for a value that rounds up to it', () => {
+    expect(formatCompactAmount(999.5)).toBe('1k');
+    expect(formatCompactAmount(999.49)).toBe('999');
+    expect(formatCompactAmount(999950)).toBe('1M');
+    expect(formatCompactAmount(999949)).toBe('999.9k');
+    expect(formatCompactAmount(999995000)).toBe('1B');
+  });
+
+  it('shows a negative value with ASCII minus and zero as 0', () => {
+    expect(formatCompactAmount(-1500)).toBe('-1.5k');
+    expect(formatCompactAmount(-999950)).toBe('-1M');
+    expect(formatCompactAmount(0)).toBe('0');
+    expect(formatCompactAmount(-0.001)).toBe('0');
+  });
+});
+
+describe('withSymbol', () => {
+  it('writes the currency symbol after a formatted amount with a space', () => {
+    expect(withSymbol('147.7k', '₴')).toBe('147.7k ₴');
+    expect(withSymbol('700.67', '€')).toBe('700.67 €');
+    expect(withSymbol('845', 'Kč')).toBe('845 Kč');
+  });
+});
+
+describe('fileAmount', () => {
+  it('writes two decimals with a point and no thousands separators, a negative with a minus, a rounded zero without', () => {
+    expect(fileAmount(1234.5)).toBe('1234.50');
+    expect(fileAmount(1234567)).toBe('1234567.00');
+    expect(fileAmount(-1234.5)).toBe('-1234.50');
+    expect(fileAmount(-0.004)).toBe('0.00');
+  });
+});
+
+describe('filePercent', () => {
+  it('writes one decimal without the percent sign', () => {
+    expect(filePercent(66.666)).toBe('66.7');
+    expect(filePercent(100)).toBe('100.0');
+    expect(filePercent(0)).toBe('0.0');
   });
 });

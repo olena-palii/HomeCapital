@@ -151,11 +151,14 @@ void app.whenReady().then(() => {
 
 /**
  * Asks where to save a file with the system save dialog, attached to the app window.
- * @param defaultName - file name the dialog starts with.
+ * @param defaultName - file name the dialog starts with; its extension (`csv`, `png`) gives the file type of the dialog.
  * @returns the chosen path, or `null` when the user cancels.
  */
 async function chooseSavePath(defaultName: string): Promise<string | null> {
-  const options = { defaultPath: defaultName, filters: [{ name: 'CSV', extensions: ['csv'] }] };
+  const extension = path.extname(defaultName).slice(1).toLowerCase();
+  // A name without an extension gets a dialog without a file type.
+  const filters = extension ? [{ name: extension.toUpperCase(), extensions: [extension] }] : [];
+  const options = { defaultPath: defaultName, filters };
   const { canceled, filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
   return canceled || !filePath ? null : filePath;
 }

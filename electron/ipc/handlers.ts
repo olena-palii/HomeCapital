@@ -63,7 +63,7 @@ function isLogged(method: string): boolean {
  * @param method - called method.
  * @param args - the call's arguments.
  * @returns for `import`, the row count, the header, and the options; for `saveCsv`, the file name and the row count,
- * never the cells; for a batch call on an id list, the number of ids (and the patch); otherwise the arguments as JSON.
+ * never the cells; for `savePng`, the file name and the length of the image data, never the image; for a batch call on an id list, the number of ids (and the patch); otherwise the arguments as JSON.
  */
 function summarizeArgs(method: string, args: unknown[]): string {
   const [first, second] = args;
@@ -73,6 +73,8 @@ function summarizeArgs(method: string, args: unknown[]): string {
   }
   if (method === 'saveCsv')
     return `name=${JSON.stringify(first)} rows=${Math.max(0, ((second ?? []) as unknown[]).length - 1)}`;
+  if (method === 'savePng')
+    return `name=${JSON.stringify(first)} chars=${typeof second === 'string' ? second.length : 0}`;
   if (method === 'batchDelete' && Array.isArray(first)) return `ids=${first.length}`;
   if (method === 'batchUpdate' && Array.isArray(first)) return `ids=${first.length} patch=${JSON.stringify(second)}`;
   return JSON.stringify(args);

@@ -5,6 +5,7 @@ import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { ExpensesPage } from './pages/ExpensesPage';
+import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
 import { findMenuItem, startPage, tabOf } from './layout/menu';
@@ -71,7 +72,7 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
         scope={{
           year: selection.year.year,
           currency: selection.currency,
-          currencySymbol: selection.currencies.find((c) => c.code === selection.currency)?.symbol ?? selection.currency,
+          currencySymbol: symbolOf(selection, selection.currency),
           converted: selection.converted,
         }}
         onWrite={() => {
@@ -82,7 +83,28 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
       />
     );
   }
+  // A report page gets the header's year and currency; the year is of the report type.
+  if (page === 'reports/expenses' && selection.year?.type === 'report' && selection.currency) {
+    return (
+      <ExpensesReportPage
+        scope={{
+          year: selection.year.year,
+          currency: selection.currency,
+          currencySymbol: symbolOf(selection, selection.currency),
+        }}
+      />
+    );
+  }
   return <Placeholder title={findMenuItem(page).title} />;
+}
+
+/**
+ * The symbol of a default currency, for amounts shown in it.
+ * @param selection - the selection, whose default currencies carry their symbols.
+ * @param currency - the currency; a currency without a symbol shows its code.
+ */
+function symbolOf(selection: Selection, currency: string): string {
+  return selection.currencies.find((c) => c.code === currency)?.symbol ?? currency;
 }
 
 export default App;

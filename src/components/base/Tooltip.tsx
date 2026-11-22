@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { Tooltip as RadixTooltip } from 'radix-ui';
+import { classes, tooltipBox } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 
 export type TooltipProps = {
@@ -25,7 +26,7 @@ export function Tooltip({ content, children, disabled }: TooltipProps) {
             side="top"
             sideOffset={popupSpacing.tooltipOffset}
             collisionPadding={popupSpacing.windowPadding}
-            className="font-caption z-50 max-w-xs rounded-sm bg-primary px-3 py-2 text-on-primary shadow-lg"
+            className={classes(tooltipBox, 'z-50 max-w-xs')}
           >
             {content}
           </RadixTooltip.Content>

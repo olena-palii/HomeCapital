@@ -22,6 +22,34 @@ describe('Tooltip', () => {
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('is a primary box with on-primary Caption text, Small radius, and a large shadow', async () => {
+    const screen = await render(
+      <div className="p-16">
+        <Tooltip content="Groceries">
+          <span>G</span>
+        </Tooltip>
+      </div>,
+    );
+
+    await screen.getByText('G').hover();
+    await expect.element(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    const box = getComputedStyle(document.querySelector('[data-radix-popper-content-wrapper] > *')!);
+    expect({
+      background: box.backgroundColor,
+      color: box.color,
+      fontSize: box.fontSize,
+      radius: box.borderTopLeftRadius,
+      shadow: box.boxShadow !== 'none',
+    }).toEqual({
+      background: 'rgb(31, 41, 55)',
+      color: 'rgb(255, 255, 255)',
+      fontSize: '12px',
+      radius: '4px',
+      shadow: true,
+    });
+  });
+
   it('a tooltip near the edge of the window keeps 8px from it', async () => {
     const screen = await render(
       <div className="pt-16">

@@ -50,6 +50,30 @@ describe('ExpenseService clearing optional fields', () => {
 });
 
 describe('ExpenseService.create', () => {
+  it('stores a row with origin manual and returns it', () => {
+    const services = newExpenseServices();
+    const category_id = categoryId(services);
+    const created = unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 80,
+        original_currency: 'EUR',
+        category_id,
+        description: 'Lunch',
+      }),
+    );
+    expect(services.expenses.get(created.id)).toMatchObject({
+      date: '2026-03-10',
+      original_amount: 80,
+      original_currency: 'EUR',
+      category_id,
+      mandatory: false,
+      regular: false,
+      description: 'Lunch',
+      origin: 'manual',
+    });
+  });
+
   it('rejects a future date', () => {
     const services = newExpenseServices();
     const res = services.expenses.create({

@@ -30,6 +30,7 @@ export default defineConfig({
             'pluralize',
             'papaparse',
             'react-day-picker',
+            'recharts',
             'vitest-browser-react',
           ],
         },

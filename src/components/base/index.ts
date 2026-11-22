@@ -46,6 +46,8 @@ export { TextButton } from './TextButton';
 export type { TextButtonProps } from './TextButton';
 export { SearchField } from './SearchField';
 export type { SearchFieldProps } from './SearchField';
+export { ToggleButton } from './ToggleButton';
+export type { ToggleButtonProps } from './ToggleButton';
 export { useIsTextCut } from './useIsTextCut';
 export { RefreshPill } from './RefreshPill';
 export type { RefreshPillProps } from './RefreshPill';

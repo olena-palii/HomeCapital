@@ -105,3 +105,5 @@ export function errorNotDefaultCurrency(code: string): string {
 export const errorDateOrder = 'Date from cannot be later than date to';
 
 export const errorYearOrder = 'Year from cannot be later than year to';
+
+export const errorNotPng = 'The image is not a PNG';

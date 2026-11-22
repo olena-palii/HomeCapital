@@ -37,6 +37,15 @@ describe('IPC logging', () => {
     expect(logLines()).toEqual(['[INFO] files:saveCsv args=name="categories-2026-11-20.csv" rows=2 -> ok']);
   });
 
+  it('logs a PNG save with the file name and the size of the image, never the image', async () => {
+    await newIpc().call(
+      'files:savePng',
+      'expenses-pie-chart-2025-EUR.png',
+      `data:image/png;base64,${'A'.repeat(4000)}`,
+    );
+    expect(logLines()).toEqual(['[INFO] files:savePng args=name="expenses-pie-chart-2025-EUR.png" chars=4022 -> ok']);
+  });
+
   it('does not log a successful read', async () => {
     await newIpc().call('categories:list', { search: 'F' });
     expect(logLines()).toEqual([]);

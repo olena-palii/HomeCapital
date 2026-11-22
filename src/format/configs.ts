@@ -6,6 +6,13 @@ export const formatConfigs = {
   groupSeparator: ',',
   amountDecimals: 2,
   percentDecimals: 1,
+  /** Units of compact amounts (donut center, chart axes), smallest first, with the decimals shown in each. */
+  compactUnits: [
+    { size: 1, suffix: '', decimals: 0 },
+    { size: 1e3, suffix: 'k', decimals: 1 },
+    { size: 1e6, suffix: 'M', decimals: 2 },
+    { size: 1e9, suffix: 'B', decimals: 2 },
+  ],
   /** Characters of a long text shown in a table before it is cut with "...". */
   cutLength: 30,
 } as const;

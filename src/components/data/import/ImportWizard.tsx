@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import type { ImportResult, Result, SaveCsvResult } from '@services';
+import type { ImportResult, Result, SaveFileResult } from '@services';
 import { autoMap, missingRequired, readCsv } from '../../../csv';
 import type { CsvSettings, ImportField, Mapping } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
@@ -21,7 +21,7 @@ export type ImportWizardProps = {
   /** Imports the rows with the backend mapping header -> field key. */
   onImport: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
   /** Saves the duplicates or the errors table; the page picks the file name. */
-  onDownload: (kind: DownloadKind, rows: string[][]) => Promise<Result<SaveCsvResult>>;
+  onDownload: (kind: DownloadKind, rows: string[][]) => Promise<Result<SaveFileResult>>;
   onClose: () => void;
   /** A file to start with, read at once as if it was dropped: the wizard opens on Map. For the gallery. */
   file?: File;

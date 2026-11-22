@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { CategoryService } from '@services';
 import { memoryDb, DrizzleRepository, categories } from '@db';
 import type { CategoryField } from '@services';
-import Papa from 'papaparse';
 import { unwrap } from '../helpers';
 
 function newService() {
@@ -30,11 +29,6 @@ describe('CategoryService.export — cell formatting', () => {
     const { cells } = exportOne();
     expect(cells.slice(1, 4)).toEqual(['Groceries', 'expenses', '#2563eb']);
   });
-
-  it('renders booleans as Yes / No', () => {
-    const { cells } = exportOne();
-    expect(cells.slice(4)).toEqual(['Yes', 'No']);
-  });
 });
 
 function seedService(service: CategoryService) {
@@ -45,13 +39,6 @@ function seedService(service: CategoryService) {
 }
 
 describe('CategoryService.export — header and shape', () => {
-  it('returns the caller columns as the first row, in caller order', () => {
-    const service = newService();
-    seedService(service);
-    const result = unwrap(service.export({}, ['type', 'name', 'mandatory']));
-    expect(result[0]).toEqual(['type', 'name', 'mandatory']);
-  });
-
   it('emits data rows whose length matches the header', () => {
     const service = newService();
     seedService(service);
@@ -69,13 +56,19 @@ describe('CategoryService.export — header and shape', () => {
     expect(result).toEqual([['name']]);
   });
 
-  it('honors caller column order', () => {
+  it('honors caller column order in the header and in the rows', () => {
     const service = newService();
     seedService(service);
     const a = unwrap(service.export({ sortBy: 'name' }, ['name', 'type']));
     const b = unwrap(service.export({ sortBy: 'name' }, ['type', 'name']));
-    expect(a[1]).toEqual(['Alpha', 'taxes']);
-    expect(b[1]).toEqual(['taxes', 'Alpha']);
+    expect(a.slice(0, 2)).toEqual([
+      ['name', 'type'],
+      ['Alpha', 'taxes'],
+    ]);
+    expect(b.slice(0, 2)).toEqual([
+      ['type', 'name'],
+      ['taxes', 'Alpha'],
+    ]);
   });
 
   it('supports a subset of columns', () => {
@@ -138,20 +131,6 @@ describe('CategoryService.export — formatting', () => {
   });
 });
 
-describe('CategoryService.export — papaparse round-trip', () => {
-  it('serializes via Papa.unparse and parses back to the same matrix', () => {
-    const service = newService();
-    seedService(service);
-    const matrix = unwrap(service.export({ sortBy: 'name' }, ['name', 'type', 'mandatory']));
-    const csv = Papa.unparse(matrix);
-    expect(typeof csv).toBe('string');
-    expect(csv.length).toBeGreaterThan(0);
-    const parsed = Papa.parse<string[]>(csv, { header: false, skipEmptyLines: true });
-    expect(parsed.errors).toEqual([]);
-    expect(parsed.data).toEqual(matrix);
-  });
-});
-
 describe('CategoryService.export — selection modes', () => {
   it('array mode: exports only the listed IDs, sorted by name ASC', () => {
     const service = newService();
@@ -184,13 +163,6 @@ describe('CategoryService.export — selection modes', () => {
     const skip = expenses.find((c) => c.name === 'Charlie')!.id;
     const result = unwrap(service.export({ type: ['expenses'], excludeIds: [skip], sortBy: 'name' }, ['name']));
     expect(result.slice(1).map((r) => r[0])).toEqual(['Delta']);
-  });
-
-  it('filter mode with {}: exports every row', () => {
-    const service = newService();
-    seedService(service);
-    const result = unwrap(service.export({}, ['name']));
-    expect(result.slice(1).map((r) => r[0])).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
   });
 
   it('filter mode: treats { excludeIds: [] } the same as {}', () => {

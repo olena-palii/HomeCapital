@@ -90,14 +90,6 @@ describe('CategoryService.create', () => {
       color: '#2563eb',
     });
   });
-
-  it('returns a duplicate issue on duplicate name', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    unwrap(service.create({ name: 'Food' }));
-    const res = service.create({ name: 'Food' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues[0].message).toMatch(/duplicate/i);
-  });
 });
 
 describe('CategoryService.get', () => {

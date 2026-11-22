@@ -19,6 +19,7 @@ src/
     PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
     useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description
+    reports/             # the shared report page state (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; reportYears gives the ranges a report asks for; useReportExport saves a section as PNG or CSV; the columns of report tables
   csv/                   # reading CSV files for the import wizard: decoding, separator and encoding detection, unique headers, column mapping
   format/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
@@ -36,7 +37,7 @@ A folder of the tree that does not exist yet is created with its first file.
 ## Rules
 
 - The main process is reached only through `window.api` (see [electron/README.md](../electron/README.md)); only types are imported from `@ipc` and `@services`.
-- `components/` knows nothing about the app: no `window.api`, no app state, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`.
+- `components/` knows nothing about the app: no `window.api`, no app state, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`, Recharts only in `components/reports`, html-to-image only in `pages/reports`.
 - `csv/` holds pure functions: no React, no `window.api`, no app state; `components/data/import` reads files with it.
 - `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`.
 - Colors only through role classes from `styles/index.css` (`bg-surface`, `text-text-muted`, `border-border-strong`). No Tailwind palette classes (`bg-gray-50`) and no hex values in components; chart colors only from `styles/chart-colors.ts`, category colors as the backend returns them.

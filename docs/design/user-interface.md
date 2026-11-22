@@ -38,7 +38,7 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 | `border-strong`  | `#d1d5db`        | Input, dropdown, checkbox and secondary button borders; "No" `X` icon; drop area border; neutral status badges |
 | `border-hover`   | `#b4bbc5`        | Hover of clickable neutral status badges                                                                       |
 | `text-faint`     | `#9ca3af`        | Placeholders, search icon, search clear icon, empty-state icon, "no change" icon, dialog close icon            |
-| `text-muted`     | `#6b7280`        | Secondary text, notes under reports, percentages, inactive sidebar tab, axis labels                            |
+| `text-muted`     | `#6b7280`        | Secondary text, percentages, inactive sidebar tab, axis labels                                                 |
 | `text-secondary` | `#4b5563`        | Table header text, header icons, "no change" difference text                                                   |
 | `text`           | `#374151`        | Body text, labels, menu items                                                                                  |
 | `primary-hover`  | `#374151`        | Hover of primary buttons                                                                                       |
@@ -125,12 +125,12 @@ The fonts are bundled with the app so they display the same way offline. Text is
 | Style      | Font, size, weight                                   | Tailwind                                         | Used for                                                                                                              |
 | ---------- | ---------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | Display    | Inter 24px, semibold                                 | `text-2xl font-semibold`                         | Totals in comparison cards                                                                                            |
-| Title      | Inter 20px, semibold                                 | `text-xl font-semibold`                          | Page titles, report section titles, placeholder page title, total amount on data pages                                |
-| Heading    | Inter 18px, semibold                                 | `text-lg font-semibold`                          | Dialog titles; app title in the header (with tight letter spacing, `tracking-tight`)                                  |
+| Title      | Inter 20px, semibold                                 | `text-xl font-semibold`                          | Page titles, placeholder page title, total amount on data pages                                                       |
+| Heading    | Inter 18px, semibold                                 | `text-lg font-semibold`                          | Dialog titles; report section titles; app title in the header (with tight letter spacing, `tracking-tight`)           |
 | Subheading | Inter 16px, semibold                                 | `text-base font-semibold`                        | Titles of import result boxes                                                                                         |
 | Label      | Inter 14px, medium                                   | `text-sm font-medium`                            | Buttons, form field labels, filter titles, sidebar tabs, wizard step labels, "N selected", legend buttons, Reset link |
 | Body       | Inter 14px, regular                                  | `text-sm`                                        | Default text: table cells, inputs, dropdown options, menu items, messages                                             |
-| Caption    | Inter 12px, regular                                  | `text-xs`                                        | Notes under reports, total label and scope line, tooltips, "{N} columns detected", field error texts                  |
+| Caption    | Inter 12px, regular                                  | `text-xs`                                        | Total label and scope line, tooltips, "{N} columns detected", field error texts                                       |
 | Overline   | Inter 12px, semibold, uppercase, wide letter spacing | `text-xs font-semibold uppercase tracking-wider` | Table column headers, sidebar section titles                                                                          |
 | Numeric    | JetBrains Mono 14px, regular, tabular figures        | `font-mono text-sm tabular-nums`                 | Dates and amounts in tables, date and amount fields, hex codes next to color swatches                                 |
 
@@ -142,26 +142,26 @@ All sizes come from the default Tailwind scale, where one spacing step is 4px.
 
 #### Corner Radius
 
-| Radius        | Value | Used for                                                                                                                                                                                                                                       |
-| ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Small         | 4px   | Checkboxes, toggle button groups, tooltips                                                                                                                                                                                                     |
-| Medium        | 6px   | Buttons, header icon buttons, inputs, search field, dropdowns and their option lists, date and text areas, category badges, color swatches, legend buttons                                                                                     |
-| Large         | 8px   | Every bordered area that groups content: data tables, report tables, filter panel, total block, chart frames, comparison cards, dialogs, and the boxes in the import wizard (drop area, file card, status messages, preview table, result box) |
-| Full (circle) | 50%   | Wizard step numbers, icon circles in Confirm Deletion and Cannot Delete, color dots in chart legends and tooltips, the import spinner                                                                                                          |
+| Radius        | Value | Used for                                                                                                                                                                                                                         |
+| ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Small         | 4px   | Checkboxes, toggle button groups, tooltips                                                                                                                                                                                       |
+| Medium        | 6px   | Buttons, header icon buttons, inputs, search field, dropdowns and their option lists, date and text areas, category badges, color swatches, legend buttons                                                                       |
+| Large         | 8px   | Every bordered area that groups content: data tables, report tables, filter panel, total block, comparison cards, dialogs, and the boxes in the import wizard (drop area, file card, status messages, preview table, result box) |
+| Full (circle) | 50%   | Wizard step numbers, icon circles in Confirm Deletion and Cannot Delete, color dots in chart legends and tooltips, the import spinner                                                                                            |
 
 The header, the sidebar, menu items, and sidebar tabs have square corners.
 
 #### Spacing
 
-| Spacing | Value | Used for                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| XXS     | 2px   | Vertical padding of category badges                                                                                                                                                                                                                                                                                                                                                                                        |
-| XS      | 4px   | Label → field, field → error text, field → its dropdown list; vertical padding of toggle buttons                                                                                                                                                                                                                                                                                                                           |
-| S       | 8px   | Between buttons and controls in one row (page header, toolbar, dialog button row); icon → text in buttons; filter title → control; vertical padding of buttons, text areas, dropdown options, menu items, and tooltips (6px for dropdowns and single-line fields); horizontal padding of badges; tooltip → its element                                                                                                     |
-| M       | 12px  | Toolbar → filter panel; between header controls; icon → text in menu items; horizontal padding of buttons, inputs, dropdowns, options, toggle buttons, and tooltips; vertical padding of table cells and sidebar tabs; report table cells on all sides; between legend buttons; filter panel title row → filter groups                                                                                                     |
-| L       | 16px  | Default gap between stacked blocks: title row → total block → toolbar → table → pagination row, section title → content → note, between form fields, dialog content → button row, between comparison cards and between sidebar sections; padding of filter panels, chart frames, cards, and message boxes; horizontal padding of table cells and sidebar items; dialog vertical padding; right padding of the working area |
-| XL      | 24px  | Working area padding (top, left, bottom); header right padding; dialog horizontal padding; between the parts of the import wizard; import result box padding                                                                                                                                                                                                                                                               |
-| XXL     | 32px  | Between report sections; between filter groups in a row                                                                                                                                                                                                                                                                                                                                                                    |
+| Spacing | Value | Used for                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| XXS     | 2px   | Vertical padding of category badges                                                                                                                                                                                                                                                                                                                                                                       |
+| XS      | 4px   | Label → field, field → error text, field → its dropdown list; vertical padding of toggle buttons                                                                                                                                                                                                                                                                                                          |
+| S       | 8px   | Between buttons and controls in one row (page header, toolbar, dialog button row); icon → text in buttons; filter title → control; vertical padding of buttons, text areas, dropdown options, menu items, and tooltips (6px for dropdowns and single-line fields); horizontal padding of badges; tooltip → its element                                                                                    |
+| M       | 12px  | Toolbar → filter panel; between header controls; icon → text in menu items; horizontal padding of buttons, inputs, dropdowns, options, toggle buttons, and tooltips; vertical padding of table cells and sidebar tabs; report table cells on all sides; between legend buttons; filter panel title row → filter groups                                                                                    |
+| L       | 16px  | Default gap between stacked blocks: title row → total block → toolbar → table → pagination row, section title row → content, between form fields, dialog content → button row, between comparison cards and between sidebar sections; padding of filter panels, cards, and message boxes; horizontal padding of table cells and sidebar items; dialog vertical padding; right padding of the working area |
+| XL      | 24px  | Working area padding (top, left, bottom); header right padding; dialog horizontal padding; between the parts of the import wizard; import result box padding                                                                                                                                                                                                                                              |
+| XXL     | 32px  | Between report sections; between filter groups in a row                                                                                                                                                                                                                                                                                                                                                   |
 
 Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide (narrower if the window is) and at least 24px from every edge of the window (if the content is longer, it scrolls between the title and the button row, which stay in place); dropdown lists up to 256px high.
 
@@ -177,16 +177,17 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide (narrow
 
 ### 1.4 Value Formats
 
-| Kind of value                         | Display                                                                                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Date                                  | `YYYY-MM-DD`, Numeric style                                                                                                                                                                       |
-| Amount                                | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages). |
-| Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                        |
-| Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.      |
-| Yes/No flags (Mandatory, Regular)     | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                   |
-| Color                                 | Square color swatch. Hovering shows the hex code.                                                                                                                                                 |
-| Long description                      | Its column is 240px wide; a longer text is cut with "..." where it runs out of room. Hovering a cut text shows the full text in a tooltip.                                                        |
-| Other text in tables                  | Body style (names, currency codes). Longer than 30 characters: cut to 30 characters with "...", with the full text in a tooltip.                                                                  |
+| Kind of value                         | Display                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date                                  | `YYYY-MM-DD`, Numeric style                                                                                                                                                                                                                                                                                                                                                                             |
+| Amount                                | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages).                                                                                                                                                                                                       |
+| Compact amount                        | In the donut center and on chart axes: below 1,000 a whole number (`801`); `k` from 1,000 with one decimal (`147.7k`); `M` from 1,000,000 and `B` from 1,000,000,000 with two decimals (`1.22M`); trailing zeros dropped (`150k`, `1.5M`). A value that rounds up to the next unit uses it (`999.5` is `1k`, `999,950` is `1M`). With a currency symbol, the symbol follows after a space (`147.7k ₴`). |
+| Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                                                                                                                                                                                                                              |
+| Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.                                                                                                                                                                                                            |
+| Yes/No flags (Mandatory, Regular)     | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                                                                                                                                                                                                                         |
+| Color                                 | Square color swatch. Hovering shows the hex code.                                                                                                                                                                                                                                                                                                                                                       |
+| Long description                      | Its column is 240px wide; a longer text is cut with "..." where it runs out of room. Hovering a cut text shows the full text in a tooltip.                                                                                                                                                                                                                                                              |
+| Other text in tables                  | Body style (names, currency codes). Longer than 30 characters: cut to 30 characters with "...", with the full text in a tooltip.                                                                                                                                                                                                                                                                        |
 
 ### 1.5 Texts and Plurals
 
@@ -843,21 +844,34 @@ File names:
 
 ### 4.7 Report Page
 
-A report page is one long scrolling column of sections. Every section has:
+A report page is one long scrolling column: the page title, then the sections, with spacing XXL between all of them. A section has no frame. Every section has:
 
-- a title on the left in Title style;
-- an export button on the right (`Download` icon; "Export PNG" for charts, "Export CSV" for tables);
-- a `text-muted` note in Caption style under the content that tells which currency and year the data is in.
+- a title row: the title on the left in Heading style, `text`; an export button on the right (Secondary, `Download` icon; "Export PNG" for charts, "Export CSV" for tables), enabled only while the section shows its data;
+- its content, spacing L under the title row.
+
+**Export**: the export button opens the system save dialog with the file name of the section filled in; the user picks where to save it, or cancels. While the export runs, the button is disabled. A save or a cancel shows nothing. If the export or the save fails, the "Could not export" alert dialog of data pages opens ([4.6](#46-csv-export)).
 
 **All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, and the order of rows. The interface only rounds and formats them ([1.4 Value Formats](#14-value-formats)).
 
-All amounts are in the currency selected in the header. Any change to the year or currency reloads every section, and each section shows "Loading …" while it reloads.
+All amounts are in the currency selected in the header. Any change to the year or currency reloads every section.
+
+**Loading**: as on data tables, a section keeps showing its previous content while it reloads; if the load takes longer than 300 ms, the content fades to 50%, does not react to the pointer, and a spinner shows over it ([Loading indicator](#2-components)). Before the first content arrives, the spinner is shown in an empty area as high as the content will be.
+
+**Empty and error**: a section with nothing to show has its empty state (the text is listed with each section). If a section cannot be loaded, it shows the empty state with a `danger` `CircleAlert` icon and the `danger` text "Could not load the report". The next change of the year or currency, or Refresh, tries again.
 
 When exchange rates change, the report keeps its numbers and shows the refresh pill ([4.9](#49-exchange-rates-updated)); Refresh reloads every section.
 
-**Report tables**: column headers in Overline style, `text-secondary`; amounts in Numeric style; a bold **Total** row with a `surface-subtle` background at the bottom. The first column stays visible when you scroll the table horizontally. Exported CSV files include the Total row.
+**Report tables**:
 
-**Charts**: grid lines and axes are `border`; axis labels are `text-muted`.
+- The table fills the width of the section, in a `border` frame with a Large radius. Columns are packed to the left, and any empty space is on the right. A column is as wide as its widest header or value; nothing wraps.
+- Column headers are in Overline style, `text-secondary`, on a `surface-muted` background. Rows are separated by `border` lines. Every cell has M (12px) padding on all sides.
+- The first column (Category) is Body `text`, left aligned; a value longer than 30 characters is cut with "..." and shows the whole text in a tooltip. The other columns are amounts and percentages in Numeric style, right aligned, and fit at least `-12,345.67`. Percentages are `text-muted`.
+- A bold **Total** row with a `surface-subtle` background is at the bottom, every value in `text`.
+- If the columns are wider than the section, the table scrolls horizontally inside its frame; the first column stays at the left edge.
+- Rows do not react to the pointer (no hover background); their text can be selected and copied.
+- An exported CSV file has the columns of the table with their full names (Mandatory %, Non-Mandatory), the currency in the headers of amounts (Total (EUR)), one row per row, and the Total row. Amounts and percentages are written as numbers, without thousands separators and with a point: amounts with two decimals (`1234.50`), percentages with one decimal and no `%` sign (`66.7`).
+
+**Charts**: axes are solid `border`; grid lines run horizontally and vertically, dashed, in `border` at 60% opacity; axis labels are `text-muted` in Caption style. An exported PNG is the chart as the section shows it, legend included, on `surface`, at twice the screen resolution; its file name tells the year and the currency.
 
 #### Chart Tooltip
 
@@ -866,8 +880,8 @@ All charts use one tooltip component. It looks the same everywhere; only its con
 ```
 ┌───────────────────────────┐
 │ 2025                      │  ← title
-│ ● Total: 12,345.67 EUR    │  ← one row per value
-│ ● Mandatory: 8,000.00 EUR │
+│ ● Total: 12,345.67 €      │  ← one row per value
+│ ● Mandatory: 8,000.00 €   │
 └───────────────────────────┘
 ```
 
@@ -875,7 +889,7 @@ All charts use one tooltip component. It looks the same everywhere; only its con
 - **Title**: the first line, semibold. What it shows depends on the chart.
 - **Rows**: one per value, as "Name: value". A row about a series starts with an 8px color dot.
 - **Colors**: every dot has exactly the color of its slice, line, or bar in the chart, including category colors and the "Other" slice.
-- **Values**: amounts as in [1.4 Value Formats](#14-value-formats), followed by the currency code (`1,234.56 EUR`); percentages with one decimal.
+- **Values**: amounts as in [1.4 Value Formats](#14-value-formats), followed by a space and the currency symbol of the [Currencies](#53-currencies) page (`1,234.56 €`, `845.10 Kč`); percentages with one decimal.
 - **Positioning**: the tooltip follows the cursor, offset from it by spacing S, so it never covers the hovered point. It opens on the side that has room: to the right of the cursor by default, to the left near the right edge, and above or below depending on the vertical space. It is never cut off by the chart frame or the window edge.
 - **Hover highlight**: in bar charts a band of `border` at 50% opacity is drawn behind the hovered group; in line charts a vertical `border` line marks the hovered point.
 - The tooltip disappears when the cursor leaves the chart.
@@ -1155,18 +1169,20 @@ Clicking **Sync rates** downloads the missing rates for all currencies, includin
 
 Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page](#47-report-page) pattern.
 
-#### Expenses (Donut Chart)
+#### Expenses by Category (Donut Chart)
 
-- A donut chart of spending by category for the selected year. The legend next to it lists each category with a colored dot and its percentage of the total.
+- A donut chart of spending by category for the selected year. The legend next to it lists each category with a colored dot, its name in `text`, and its percentage of the total in `text-muted`, in two columns filled row by row; a name that does not fit is cut with "..." and shows the whole name in a tooltip on hover.
+- The donut is square, 70% of its half of the section, at least 180px and at most 260px across. The hole is 45% of the donut. The slices start at 3 o'clock and go counterclockwise, separated by a thin `surface` line. From a section width of 640px the donut and the legend sit side by side, each centered in its half; narrower, the legend is under the donut.
+- The center of the donut shows the total of the year as a compact amount with the currency symbol ([1.4](#14-value-formats)), for example `147.7k ₴`, in Numeric `text-muted`. Its size grows with the donut, from about 11.7px to 18px, so the longest amount, such as `999.99M Kč`, fits inside the hole. A tooltip over the center covers it.
+- Hovering a slice shows only the tooltip; the slice does not change.
 - Only categories with spending are shown, from largest to smallest.
 - If there are more than 10 categories, the top 9 are shown and the rest are grouped into **"Other"**, which is drawn in gray. Every other slice, and its dot in the legend, uses the category's own color ([Category Colors](#category-colors)).
 - **Tooltip** on hover of a slice ([Chart Tooltip](#chart-tooltip)):
   - title: color dot and category name ("Other" with a gray dot for the grouped slice);
-  - "Amount: 1,234.56 EUR";
+  - "Amount: 1,234.56 €";
   - "Share: 12.3%".
-- Note: "All amounts in {CUR} for {year}. Hover over segments for details."
-- Empty state: "No expense data available for {year}".
-- **Export PNG** downloads `expenses-pie-chart-{year}.png`.
+- Empty state: "No data available for {year}".
+- **Export PNG** downloads `expenses-pie-chart-{year}-{currency}.png`, for example `expenses-pie-chart-2025-EUR.png`.
 
 #### Expense Summary (Table)
 
@@ -1180,7 +1196,7 @@ Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page]
   - Non-Reg., Non-R. %
 - Percentages are relative to total expenses for the year. They are shown in `text-muted` (`text` in the Total row).
 - **Export CSV** downloads `expense-summary-{year}.csv`.
-- Empty state: "No expense data available for {year}".
+- Empty state: "No data available for {year}".
 
 #### Expense Monthly (Table)
 
@@ -1190,7 +1206,7 @@ Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page]
 #### Expense History (Line Chart)
 
 - Yearly totals for **every year in the year list** ([3.4](#34-year-filter)), including years without expenses, which are drawn as zero. This chart is not affected by the year filter.
-- The chart has five lines. A row of legend buttons above it switches each line on or off. A `primary` button means the line is visible. A `surface-subtle` button with `text-secondary` text means it is hidden. All lines are visible by default.
+- The chart has five lines, straight between the years, with a solid dot of the line color on every year. A row of legend buttons above it switches each line on or off. Each button is `surface` with a `border-strong` border and starts with a sample of its line (its color, solid or dashed). A visible line's button has `text` text; a hidden line's button has `text-faint` text and its sample is faded. All lines are visible by default; any of them, all included, can be hidden. With every line hidden the axes stay and no tooltip shows.
 
 | Line          | Style             |
 | ------------- | ----------------- |
@@ -1203,10 +1219,9 @@ Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page]
 - The Y axis shortens thousands to "k" (for example `12k`).
 - **Tooltip** on hover of a year ([Chart Tooltip](#chart-tooltip)):
   - title: the year;
-  - one row per **visible** line, in legend order: color dot, line name, amount (for example "● Non-mandatory: 4,345.67 EUR"). Hidden lines are not listed. Solid and dashed lines of the same color are told apart by their names.
-- Note: "All amounts in {CUR}. Click legend items above to toggle visibility."
+  - one row per **visible** line, in legend order: color dot, line name, amount (for example "● Non-mandatory: 4,345.67 €"). Hidden lines are not listed. Solid and dashed lines of the same color are told apart by their names.
 - Empty state: "No expense history available".
-- **Export PNG** downloads `expense-history.png`.
+- **Export PNG** downloads `expense-history-{first year}-{last year}-{currency}.png`, for example `expense-history-2011-2025-EUR.png`. Hidden lines are hidden in the image too.
 
 ### 6.2 Comparison: Expenses
 
@@ -1231,9 +1246,9 @@ A year without expenses is compared as zero. Both dropdowns may show the same ye
 - Category names are written at an angle under the bars. A legend under the chart shows which color belongs to which year.
 - **Tooltip** on hover of a category group ([Chart Tooltip](#chart-tooltip)):
   - title: the category name;
-  - "● {Year A}: 1,234.56 EUR" with a bright blue dot;
-  - "● {Year B}: 2,345.67 EUR" with an emerald dot;
-  - "Difference: +1,111.11 EUR (+90.0%)" without a dot. The difference text uses the comparison conventions ([4.8](#48-comparison-page)) in their light variants, which stay readable on the dark tooltip: `danger-light` for an increase, `success-light` for a decrease, `text-faint` for no change.
+  - "● {Year A}: 1,234.56 €" with a bright blue dot;
+  - "● {Year B}: 2,345.67 €" with an emerald dot;
+  - "Difference: +1,111.11 € (+90.0%)" without a dot. The difference text uses the comparison conventions ([4.8](#48-comparison-page)) in their light variants, which stay readable on the dark tooltip: `danger-light` for an increase, `success-light` for a decrease, `text-faint` for no change.
 - Empty state (no expenses in either year): "No expense data available for the selected years".
 - **Export PNG** downloads `top-10-categories-{A}-vs-{B}.png`.
 
@@ -1336,8 +1351,10 @@ Each item brings the shared part of every data page and its Categories part, so 
 
 ### Release 6: Expense Reports
 
-- [ ] **Report page pattern.** Sections with title, export button, and note; report tables with a Total row and a sticky first column; chart tooltip; Export PNG and Export CSV ([4.7](#47-report-page)).
-- [ ] **Expenses report.** Donut chart, Expense Summary, Expense Monthly, Expense History with legend toggles ([6.1](#61-reports-expenses)).
+- [x] **Chart components.** Donut chart with legend and the total in the center, line chart with legend toggle buttons, chart tooltip, compact amounts; shown in the gallery ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
+- [x] **Report page pattern.** Report page with its title and sections; sections with title, export button, loading, empty, and error states; the Refresh pill after rates are updated in the background; shown in the gallery ([4.7](#47-report-page)).
+- [x] **Report export.** Export PNG for charts and Export CSV for report tables, with the Total row; file names of each section; an exported PNG tells the currency and the year ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
+- [x] **Expenses report.** Donut chart, Expense Summary and Expense Monthly tables with a Total row and a sticky first column, Expense History with legend toggles ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 
 ### Release 7: Expense Comparison
 

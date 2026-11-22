@@ -344,39 +344,17 @@ describe('RateService.import negative numbers', () => {
     });
   });
 
-  it('import rejects a number with an en dash "\u2013"', () => {
-    expect(negativeRateError('\u201341.8')).toBe('Invalid rate: \u201341.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with an em dash "\u2014"', () => {
-    expect(negativeRateError('\u201441.8')).toBe('Invalid rate: \u201441.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a hyphen "\u2010"', () => {
-    expect(negativeRateError('\u201041.8')).toBe('Invalid rate: \u201041.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a non-breaking hyphen "\u2011"', () => {
-    expect(negativeRateError('\u201141.8')).toBe('Invalid rate: \u201141.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a small hyphen-minus "\uFE63"', () => {
-    expect(negativeRateError('\uFE6341.8')).toBe('Invalid rate: \uFE6341.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a fullwidth hyphen-minus "\uFF0D"', () => {
-    expect(negativeRateError('\uFF0D41.8')).toBe('Invalid rate: \uFF0D41.8. Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a trailing minus', () => {
-    expect(negativeRateError('41.8-')).toBe('Invalid rate: 41.8-. Cannot recognize the number format');
-  });
-
-  it('import rejects a number in accounting parentheses', () => {
-    expect(negativeRateError('(41.8)')).toBe('Invalid rate: (41.8). Cannot recognize the number format');
-  });
-
-  it('import rejects a number with a minus after a space', () => {
-    expect(negativeRateError('- 41.8')).toBe('Invalid rate: - 41.8. Cannot recognize the number format');
+  it.each([
+    ['an en dash', '\u201341.8'],
+    ['an em dash', '\u201441.8'],
+    ['a hyphen', '\u201041.8'],
+    ['a non-breaking hyphen', '\u201141.8'],
+    ['a small hyphen-minus', '\uFE6341.8'],
+    ['a fullwidth hyphen-minus', '\uFF0D41.8'],
+    ['a trailing minus', '41.8-'],
+    ['accounting parentheses', '(41.8)'],
+    ['a minus after a space', '- 41.8'],
+  ])('import rejects a number with %s: "%s"', (_, value) => {
+    expect(negativeRateError(value)).toBe(`Invalid rate: ${value}. Cannot recognize the number format`);
   });
 });
