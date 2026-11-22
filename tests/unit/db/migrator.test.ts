@@ -266,3 +266,65 @@ describe('defaultCreateBackup', () => {
     expect(fs.readFileSync(dest, 'utf-8')).toBe('content');
   });
 });
+
+describe('app migrations', () => {
+  const appFolder = path.resolve('electron/db/migrations');
+
+  /** A copy of the app's migrations up to and including `lastTag`, as an older version shipped them. */
+  function appMigrationsUpTo(lastTag: string): string {
+    const journal = JSON.parse(fs.readFileSync(path.join(appFolder, 'meta/_journal.json'), 'utf-8')) as {
+      entries: { tag: string }[];
+    };
+    const last = journal.entries.findIndex((e) => e.tag === lastTag);
+    const entries = journal.entries.slice(0, last + 1);
+    const folder = path.join(tmpDir, 'older');
+    fs.mkdirSync(path.join(folder, 'meta'), { recursive: true });
+    fs.writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));
+    for (const e of entries) fs.copyFileSync(path.join(appFolder, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+    return folder;
+  }
+
+  it('a new database has every country, the broker IBKR, and the income category Unknown, all preloaded', () => {
+    runMigrations(dbPath(), appFolder);
+    const db = new Database(dbPath());
+    const countries = db.prepare('SELECT code, name, origin FROM countries').all() as {
+      code: string;
+      name: string;
+      origin: string;
+    }[];
+    expect(countries).toHaveLength(249);
+    expect(countries).toContainEqual({ code: 'UA', name: 'Ukraine', origin: 'preloaded' });
+    expect(new Set(countries.map((c) => c.origin))).toEqual(new Set(['preloaded']));
+    expect(db.prepare('SELECT code, name, origin FROM brokers').all()).toEqual([
+      { code: 'IBKR', name: 'Interactive Brokers', origin: 'preloaded' },
+    ]);
+    expect(db.prepare('SELECT id, name, color, origin FROM income_categories').all()).toEqual([
+      { id: 0, name: 'Unknown', color: '#d1d5db', origin: 'preloaded' },
+    ]);
+    db.close();
+  });
+
+  it('a database of the previous version keeps its categories and loses only their type', () => {
+    runMigrations(dbPath(), appMigrationsUpTo('0008_rate_syncs'));
+    const old = new Database(dbPath());
+    old
+      .prepare(
+        "INSERT INTO categories (name, type, mandatory, regular, color) VALUES ('Rent', 'taxes', 1, 0, '#123456')",
+      )
+      .run();
+    old.close();
+
+    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+
+    const db = new Database(dbPath());
+    const columns = (db.prepare('PRAGMA table_info(categories)').all() as { name: string }[]).map((c) => c.name);
+    expect(columns).not.toContain('type');
+    expect(db.prepare("SELECT name, mandatory, regular, color FROM categories WHERE name = 'Rent'").get()).toEqual({
+      name: 'Rent',
+      mandatory: 1,
+      regular: 0,
+      color: '#123456',
+    });
+    db.close();
+  });
+});

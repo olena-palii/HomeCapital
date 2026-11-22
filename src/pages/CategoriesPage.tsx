@@ -1,22 +1,13 @@
 import type { Api } from '@ipc/contract';
 import type { CategoryDto } from '@services';
-import { Checkbox, ColorField, Select, TextInput, ToggleGroup } from '../components/base';
+import { Checkbox, ColorField, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
-import type { DataPageConfig } from './data/useDataPage';
+import type { DataPageConfig, ListPage } from './data/useDataPage';
 
 /** The filters of the Categories page, as the backend's `list` takes them. */
-type CategoryFilter = Required<
-  Pick<NonNullable<Parameters<Api['categories']['list']>[0]>, 'mandatory' | 'regular' | 'type'>
->;
-
-/** How a category type is shown. */
-const typeLabels: Record<CategoryDto['type'], string> = {
-  expenses: 'Expenses',
-  taxes: 'Taxes',
-  commissions: 'Commissions',
-};
+type CategoryFilter = Required<Pick<NonNullable<Parameters<Api['categories']['list']>[0]>, 'mandatory' | 'regular'>>;
 
 /** Choices of the Mandatory and Regular filters. */
 const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
@@ -25,16 +16,20 @@ const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
   { value: 'no', label: 'No' },
 ];
 
-/** Choices of the Type filter, in the order of the types. */
-const typeOptions = Object.entries(typeLabels).map(([value, label]) => ({
-  value: value as CategoryDto['type'],
-  label,
-}));
-
 /** The values of the Add / Edit form, as the backend's `create` takes them. */
-type CategoryValues = Pick<CategoryDto, 'color' | 'name' | 'type' | 'mandatory' | 'regular'>;
+type CategoryValues = Pick<CategoryDto, 'color' | 'name' | 'mandatory' | 'regular'>;
 
-const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
+/** The lists of the page: a color for the next new category, far from the colors of the others. */
+type ColorChoices = { newColor: string };
+
+const config: DataPageConfig<
+  CategoryDto,
+  CategoryFilter,
+  CategoryValues,
+  ListPage<CategoryDto>,
+  CategoryFilter,
+  ColorChoices
+> = {
   title: 'Categories',
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.categories.list(request),
@@ -44,12 +39,12 @@ const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
     { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
     { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
-    // The type as stored, as the export writes it.
-    { id: 'type', header: 'Type', kind: 'badge', sortable: true },
   ],
   defaultSort: { column: 'name', order: 'asc' },
+  // Loaded again after every write, so the next new category gets a color unlike the one just added.
+  choices: { newColor: () => window.api.categories.randomColor() },
   filters: {
-    defaults: { mandatory: 'all', regular: 'all', type: [] },
+    defaults: { mandatory: 'all', regular: 'all' },
     render: (value, onChange) => (
       <>
         <FilterGroup title="Mandatory">
@@ -68,14 +63,6 @@ const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
             options={yesNoAll}
           />
         </FilterGroup>
-        <FilterGroup title="Type">
-          <ToggleGroup
-            type="multiple"
-            value={value.type}
-            onChange={(type) => onChange({ ...value, type })}
-            options={typeOptions}
-          />
-        </FilterGroup>
       </>
     ),
   },
@@ -86,8 +73,16 @@ const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
       id: 'color',
       label: 'Color',
       defaultValue: '#2563eb',
+      // A new category starts with a color of its own; the dice asks for another one.
+      initialValue: (choices) => choices.newColor ?? '#2563eb',
       render: ({ value, onChange, disabled }) => (
-        <ColorField label="Color" value={value} onChange={onChange} disabled={disabled} />
+        <ColorField
+          label="Color"
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          onRandom={() => void window.api.categories.randomColor().then(onChange)}
+        />
       ),
     },
     {
@@ -95,12 +90,6 @@ const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
       label: 'Name',
       defaultValue: '',
       render: (control) => <TextInput label="Name" required placeholder="Enter category name" {...control} />,
-    },
-    {
-      id: 'type',
-      label: 'Type',
-      defaultValue: 'expenses',
-      render: (control) => <Select label="Type" options={typeOptions} {...control} />,
     },
     {
       id: 'mandatory',
@@ -121,14 +110,14 @@ const config: DataPageConfig<CategoryDto, CategoryFilter, CategoryValues> = {
   ],
   create: (values) => window.api.categories.create(values),
   update: (id, values) => window.api.categories.update(id, values),
-  bulk: [{ field: 'color' }, { field: 'type' }, { field: 'mandatory' }, { field: 'regular' }],
+  bulk: [{ field: 'color' }, { field: 'mandatory' }, { field: 'regular' }],
   batchUpdate: (selection, patch) => window.api.categories.batchUpdate(selection, patch),
   batchDelete: (selection) => window.api.categories.batchDelete(selection),
   fileName: 'categories',
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),
   import: {
     required: ['name'],
-    optional: ['color', 'type', 'mandatory', 'regular'],
+    optional: ['color', 'mandatory', 'regular'],
     run: (rows, columns) =>
       window.api.categories.import(rows, { columns: columns as Record<string, keyof CategoryValues> }),
   },

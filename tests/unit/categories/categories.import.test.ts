@@ -16,7 +16,7 @@ describe('CategoryService.import — basic counts', () => {
 
   it('returns all-zero result for header-only input', () => {
     const service = newService();
-    expect(service.import([['name', 'type']])).toMatchObject({
+    expect(service.import([['name', 'color']])).toMatchObject({
       imported: 0,
       updated: 0,
       duplicates: 0,
@@ -28,9 +28,9 @@ describe('CategoryService.import — basic counts', () => {
   it('imports valid rows and reports correct counts', () => {
     const service = newService();
     const result = service.import([
-      ['name', 'type'],
-      ['Food', 'expenses'],
-      ['Transport', 'taxes'],
+      ['name', 'mandatory'],
+      ['Food', 'yes'],
+      ['Transport', 'no'],
     ]);
     expect(result).toMatchObject({ imported: 2, updated: 0, duplicates: 0, failed: 0, failedRows: [] });
     expect(service.list({ search: 'Food' }).items).toHaveLength(1);
@@ -99,61 +99,6 @@ describe('CategoryService.import — boolean fields', () => {
   });
 });
 
-describe('CategoryService.import — type field', () => {
-  it.each([
-    ['expense', 'expenses'],
-    ['expenses', 'expenses'],
-    ['tax', 'taxes'],
-    ['taxes', 'taxes'],
-    ['commission', 'commissions'],
-    ['commissions', 'commissions'],
-  ])('normalizes "%s" to "%s"', (input, expected) => {
-    const service = newService();
-    service.import([
-      ['name', 'type'],
-      ['Cat', input],
-    ]);
-    const [row] = service.list({}).items;
-    expect(row.type).toBe(expected);
-  });
-
-  it.each([
-    ['EXPENSE', 'expenses'],
-    ['EXPENSES', 'expenses'],
-    [' Taxes ', 'taxes'],
-    ['Commission', 'commissions'],
-  ])('matches "%s" to "%s" in any case and number', (input, expected) => {
-    const service = newService();
-    service.import([
-      ['name', 'type'],
-      ['Cat', input],
-    ]);
-    const [row] = service.list({}).items;
-    expect(row.type).toBe(expected);
-  });
-
-  it('rejects an unrecognized type with "Invalid type"', () => {
-    const service = newService();
-    const result = service.import([
-      ['name', 'type'],
-      ['Cat', 'salary'],
-    ]);
-    expect(result.failed).toBe(1);
-    expect(result.failedRows[1][2]).toContain('Invalid type');
-  });
-
-  it('treats empty type cell as "not provided" (column omitted, default applies)', () => {
-    const service = newService();
-    const result = service.import([
-      ['name', 'type'],
-      ['Cat', ''],
-    ]);
-    expect(result.imported).toBe(1);
-    const [row] = service.list({}).items;
-    expect(row.type).toBe('expenses');
-  });
-});
-
 describe('CategoryService.import — color field', () => {
   it('accepts a valid 6-digit hex color', () => {
     const service = newService();
@@ -186,7 +131,7 @@ describe('CategoryService.import — color field', () => {
     expect(result.failedRows[1][2]).toContain('Invalid color');
   });
 
-  it('treats empty color cell as "not provided" (column omitted, default applies)', () => {
+  it('treats an empty color cell as "not provided": the category gets a color of its own', () => {
     const service = newService();
     const result = service.import([
       ['name', 'color'],
@@ -194,7 +139,7 @@ describe('CategoryService.import — color field', () => {
     ]);
     expect(result.imported).toBe(1);
     const [row] = service.list({}).items;
-    expect(row.color).toBe('#2563eb');
+    expect(row.color).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 
@@ -314,8 +259,8 @@ describe('CategoryService.import — column handling', () => {
   it('pads short rows with empty strings for missing trailing cells', () => {
     const service = newService();
     const result = service.import([
-      ['name', 'type'],
-      ['Food'], // type cell missing
+      ['name', 'color'],
+      ['Food'], // color cell missing
     ]);
     expect(result.imported).toBe(1);
     const [row] = service.list({}).items;
@@ -345,26 +290,26 @@ describe('CategoryService.import — columns option', () => {
     const service = newService();
     const result = service.import(
       [
-        ['Назва', 'Тип'],
-        ['Food', 'tax'],
+        ['Назва', 'Обовʼязкова'],
+        ['Food', 'yes'],
       ],
-      { columns: { Назва: 'name', Тип: 'type' } },
+      { columns: { Назва: 'name', Обовʼязкова: 'mandatory' } },
     );
     expect(result).toMatchObject({ imported: 1, failed: 0 });
-    expect(service.list().items.map((c) => [c.name, c.type])).toEqual([['Food', 'taxes']]);
+    expect(service.list().items.map((c) => [c.name, c.mandatory])).toEqual([['Food', true]]);
   });
 
   it('import with columns maps unlisted headers to fields of the same name', () => {
     const service = newService();
     const result = service.import(
       [
-        ['Назва', 'type'],
-        ['Food', 'tax'],
+        ['Назва', 'mandatory'],
+        ['Food', 'yes'],
       ],
       { columns: { Назва: 'name' } },
     );
     expect(result).toMatchObject({ imported: 1, failed: 0 });
-    expect(service.list().items.map((c) => [c.name, c.type])).toEqual([['Food', 'taxes']]);
+    expect(service.list().items.map((c) => [c.name, c.mandatory])).toEqual([['Food', true]]);
   });
 
   it("import with columns reports failed rows with the file's original header and cells", () => {
@@ -381,5 +326,18 @@ describe('CategoryService.import — columns option', () => {
       ['Назва', 'Колір', 'Нотатки', 'Error'],
       ['Food', 'red', 'for groceries', expect.stringContaining('Invalid color')],
     ]);
+  });
+});
+
+describe('CategoryService.import — no type', () => {
+  it('imports the categories of a file with a Type column and ignores the column', () => {
+    const service = newService();
+    const result = service.import([
+      ['name', 'type'],
+      ['Food', 'taxes'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 0 });
+    expect(service.list().items.map((c) => c.name)).toEqual(['Food']);
+    expect(service.list().items[0]).not.toHaveProperty('type');
   });
 });

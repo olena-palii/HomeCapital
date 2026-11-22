@@ -31,12 +31,11 @@ describe('ExpenseService.import', () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
       name: 'Gym',
-      type: 'expenses',
       mandatory: false,
       regular: false,
-      color: '#2563eb',
       origin: 'imported',
     });
+    expect(created[0].color).toMatch(/^#[0-9a-f]{6}$/);
     expect(services.expenses.list({}).items.map((e) => e.category_id)).toEqual([created[0].id, created[0].id]);
   });
 

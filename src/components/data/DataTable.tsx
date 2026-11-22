@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { MouseEvent } from 'react';
 import { columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import type { ColumnDef, SortingState, Updater } from '@tanstack/react-table';
-import { ChevronDown, ChevronUp, CircleAlert, SquarePen } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleAlert, SquarePen, Trash2 } from 'lucide-react';
 import { Checkbox, EmptyState, RowIconButton, Spinner, useLoadingIndicator } from '../base';
 import { classes, focusRing } from '../../styles/classes';
 import { CellContent } from './table-cells';
@@ -28,6 +28,8 @@ export type DataTableProps<TRow extends { id: number }> = {
   hidden?: string[];
   /** Opens a row; without it, no edit column, and a double-click on a row does nothing. */
   onEdit?: (row: TRow) => void;
+  /** Deletes a row, after Edit in the same last column; without it, no Delete button. */
+  onDelete?: (row: TRow) => void;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
   loading?: boolean;
   /** True when the rows could not be loaded: the area of the rows says so in place of "No data found". */
@@ -125,6 +127,7 @@ export function DataTable<TRow extends { id: number }>({
   onSelectionChange,
   hidden = noColumns,
   onEdit,
+  onDelete,
   loading = false,
   error = false,
 }: DataTableProps<TRow>) {
@@ -167,8 +170,10 @@ export function DataTable<TRow extends { id: number }>({
     window.getSelection()?.removeAllRanges();
     onEdit(row);
   };
+  // The last column holds the row's own buttons: Edit, then Delete.
+  const rowButtons = Boolean(onEdit || onDelete);
   // Columns around the shown ones: the filler, and the checkbox and edit columns when the table has them.
-  const ownColumns = 1 + (select ? 1 : 0) + (onEdit ? 1 : 0);
+  const ownColumns = 1 + (select ? 1 : 0) + (rowButtons ? 1 : 0);
 
   return (
     <div className="relative">
@@ -224,7 +229,7 @@ export function DataTable<TRow extends { id: number }>({
                   );
                 })}
                 <td aria-hidden className="bg-surface-muted" />
-                {onEdit && <td className={classes(editPadding, stickyRight, 'bg-surface-muted')} />}
+                {rowButtons && <td className={classes(editPadding, stickyRight, 'bg-surface-muted')} />}
               </tr>
             ))}
           </thead>
@@ -265,19 +270,28 @@ export function DataTable<TRow extends { id: number }>({
                         {column.render ? (
                           column.render(row.original)
                         ) : (
-                          <CellContent kind={column.kind} value={cell.getValue() as CellValue} />
+                          <CellContent
+                            kind={column.kind}
+                            value={cell.getValue() as CellValue}
+                            color={column.color?.(row.original)}
+                          />
                         )}
                       </div>
                     </td>
                   );
                 })}
                 <td aria-hidden />
-                {onEdit && (
+                {rowButtons && (
                   <td
                     className={classes(editPadding, stickyRight, stickyRowBackground)}
                     onDoubleClick={stopDoubleClick}
                   >
-                    <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
+                    <div className="flex gap-1">
+                      {onEdit && <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />}
+                      {onDelete && (
+                        <RowIconButton icon={Trash2} label="Delete" onClick={() => onDelete(row.original)} />
+                      )}
+                    </div>
                   </td>
                 )}
               </tr>

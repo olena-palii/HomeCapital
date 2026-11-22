@@ -197,11 +197,101 @@ describe('DataPage scope', () => {
     expect(batchUpdate).toHaveBeenCalledWith({ ...matching, excludeIds: [] }, { name: '' });
 
     await screen.getByRole('checkbox', { name: 'Select all rows' }).click();
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect.element(confirm).not.toBeInTheDocument();
     expect(batchDelete).toHaveBeenCalledWith({ ...matching, excludeIds: [] });
+  });
+
+  it("a row's Delete asks to confirm with its name, then deletes that row only and keeps the rest of the selection", async () => {
+    const list = listStub([row(1, 'Apple'), row(2, 'Pear'), row(3, 'Plum')]);
+    const batchDelete = vi.fn(() =>
+      Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+    );
+    const screen = await render(<DataPage config={testConfig({ list, batchDelete })} />);
+    await screen.getByRole('checkbox', { name: 'Select row' }).nth(0).click();
+    await screen.getByRole('checkbox', { name: 'Select row' }).nth(1).click();
+    const calls = list.mock.calls.length;
+
+    await screen.getByRole('table').getByRole('button', { name: 'Delete' }).nth(1).click();
+    const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect
+      .element(confirm.getByText(/Are you sure/))
+      .toHaveTextContent('Are you sure you want to delete Pear? This action cannot be undone.');
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+
+    await expect.element(confirm).not.toBeInTheDocument();
+    expect(batchDelete).toHaveBeenCalledWith([2]);
+    expect(list.mock.calls.length).toBe(calls + 1);
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+  });
+
+  it("a row's Delete of an unticked row while all rows are selected keeps every remaining row selected", async () => {
+    const list = listStub([row(1, 'Apple'), row(2, 'Pear'), row(3, 'Plum')]);
+    const batchDelete = vi.fn(() => {
+      list.mockResolvedValue({ items: [row(1, 'Apple'), row(2, 'Pear')], total: 2 });
+      return Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } });
+    });
+    const screen = await render(<DataPage config={testConfig({ list, batchDelete })} />);
+    await screen.getByRole('checkbox', { name: 'Select all rows' }).click();
+    await screen.getByRole('checkbox', { name: 'Select row' }).nth(2).click();
+    await expect.element(screen.getByText('2 selected')).toBeVisible();
+
+    await screen.getByRole('table').getByRole('button', { name: 'Delete' }).nth(2).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+
+    await expect.element(screen.getByText('Plum')).not.toBeInTheDocument();
+    await expect.element(screen.getByText('2 selected')).toBeVisible();
+    await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeChecked();
+  });
+
+  it('a row kept by its own Delete stays selected', async () => {
+    const batchDelete = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        data: {
+          deleted: 0,
+          failed: 1,
+          errors: [{ row: row(1, 'Apple'), message: 'Things in use cannot be deleted.' }],
+        },
+      }),
+    );
+    const list = listStub([row(1, 'Apple'), row(2, 'Pear')]);
+    const screen = await render(<DataPage config={testConfig({ list, batchDelete })} />);
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    await screen.getByRole('table').getByRole('button', { name: 'Delete' }).first().click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+
+    await screen.getByRole('dialog', { name: 'Cannot Delete' }).getByRole('button', { name: 'OK' }).click();
+
+    await expect.element(screen.getByRole('checkbox', { name: 'Select row' }).first()).toBeChecked();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+  });
+
+  it("Cancel of a row's Delete deletes nothing, and a kept row is named in Cannot Delete", async () => {
+    const batchDelete = vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        data: {
+          deleted: 0,
+          failed: 1,
+          errors: [{ row: row(1, 'Apple'), message: 'Things in use cannot be deleted.' }],
+        },
+      }),
+    );
+    const screen = await render(<DataPage config={testConfig({ list: listStub([row(1, 'Apple')]), batchDelete })} />);
+
+    await screen.getByRole('table').getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Cancel' }).click();
+    expect(batchDelete).not.toHaveBeenCalled();
+
+    await screen.getByRole('table').getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    const kept = screen.getByRole('dialog', { name: 'Cannot Delete' });
+    await expect.element(kept.getByText(/Apple/)).toBeVisible();
+    await expect.element(kept.getByText('Things in use cannot be deleted.')).toBeVisible();
   });
 
   it('a column with sortBy sends it to list, and its header shows the sort arrow', async () => {
@@ -255,6 +345,26 @@ describe('DataPage short headers', () => {
   });
 });
 
+describe('DataPage dialog titles', () => {
+  it('a record name of two words is written with both in capitals: "Add Income Category"', async () => {
+    const screen = await render(<DataPage config={testConfig({ recordName: 'income category' })} />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    await expect.element(screen.getByRole('dialog', { name: 'Add Income Category' })).toBeVisible();
+  });
+});
+
+describe('DataPage without filters', () => {
+  it('a page without filters has no Filters button and asks for its rows without a filter', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const screen = await render(<DataPage config={testConfig({ list, filters: undefined })} />);
+
+    await expect.element(screen.getByText('Apple')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'All columns' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('kind');
+  });
+});
+
 describe('DataPage total', () => {
   it('with total, the block between the title and the toolbar shows the label, the summary with the symbol of the scope currency, and the count', async () => {
     const list = summaryList({ totalAmount: 1234.5, unconverted: 0, total: 7 });
@@ -270,6 +380,23 @@ describe('DataPage total', () => {
     const search = screen.getByRole('textbox', { name: 'Search' }).element().getBoundingClientRect();
     expect(label.top).toBeGreaterThan(title.bottom);
     expect(label.bottom).toBeLessThan(search.top);
+  });
+
+  it('a summary with a count shows that count in the scope line with the noun of the total, not the number of matching rows', async () => {
+    const list = vi.fn<(request: object) => Promise<ListPage<Row>>>(() =>
+      Promise.resolve({
+        items: [row(1, 'Apple')],
+        total: 7,
+        summary: { totalAmount: 10, currency: 'EUR', unconverted: 0, count: 3 },
+      }),
+    );
+
+    const screen = await render(
+      <DataPage config={testConfig({ list, total: { label: 'Total balance', noun: 'balance' } })} scope={scope} />,
+    );
+
+    await expect.element(screen.getByText('3 balances', { exact: true })).toBeVisible();
+    await expect.element(screen.getByText('7 matching records')).not.toBeInTheDocument();
   });
 
   it('before the first answer only the title row, its buttons, and the toolbar are shown, a spinner in the middle after 300 ms; then the page appears at once', async () => {
@@ -403,6 +530,29 @@ describe('DataPage choices', () => {
     expect(choices.sizes).toHaveBeenCalledOnce();
   });
 
+  it('a field with an initial value from the choices opens Add with it, and Edit with the value of the row', async () => {
+    const config = testConfig<Choices>({
+      choices: choicesStub(['green', 'red']),
+      fields: [
+        {
+          id: 'name',
+          label: 'Name',
+          defaultValue: '',
+          initialValue: (choices) => choices.colors?.[0] ?? '',
+          render: (control) => <TextInput label="Name" {...control} />,
+        },
+      ],
+    });
+    const screen = await render(<DataPage config={config} />);
+    await expect.element(screen.getByText('Apple')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    await expect.element(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('green');
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByRole('table').getByRole('button', { name: 'Edit' }).click();
+    await expect.element(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Apple');
+  });
+
   it('a field of Add / Edit sees the loaded choices and the scope', async () => {
     const config = testConfig<Choices>({
       choices: choicesStub(),
@@ -450,7 +600,7 @@ describe('DataPage choices', () => {
     await expect.poll(loads).toEqual([4, 4]);
 
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.poll(loads).toEqual([5, 5]);
 
@@ -545,7 +695,7 @@ describe('DataPage writes', () => {
     await expect.poll(() => onWrite.mock.calls.length).toBe(3);
 
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.poll(() => onWrite.mock.calls.length).toBe(4);
 
@@ -966,7 +1116,7 @@ describe('DataPage pagination and selection', () => {
     await expect.element(screen.getByText('Showing 21-25 of 25')).toBeVisible();
 
     for (const index of [0, 1, 2, 3, 4]) await table.getByRole('checkbox', { name: 'Select row' }).nth(index).click();
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
 
     await expect.element(screen.getByText('Showing 11-20 of 20')).toBeVisible();

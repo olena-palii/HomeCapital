@@ -40,6 +40,10 @@ export function errorNotFound(id?: number): string {
   return id === undefined ? 'Not found' : `Not found id=${id}`;
 }
 
+export function errorUnknownCode(name: string, code: string): string {
+  return `Unknown ${name}: ${code}`;
+}
+
 export function errorUnsupportedCurrency(code: string): string {
   return `Unsupported currency: ${code}`;
 }

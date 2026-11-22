@@ -3,8 +3,14 @@ import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
+import { DividendsPage } from './pages/DividendsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
+import { IncomesPage } from './pages/IncomesPage';
+import { TaxesPage } from './pages/TaxesPage';
+import { CommissionsPage } from './pages/CommissionsPage';
+import { BalancesPage } from './pages/BalancesPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { RatesPage } from './pages/RatesPage';
 import { Sidebar } from './layout/Sidebar';
@@ -63,6 +69,7 @@ function App() {
  */
 function Page({ page, selection }: { page: PageId; selection: Selection }) {
   if (page === 'data/categories') return <CategoriesPage />;
+  if (page === 'data/income-categories') return <IncomeCategoriesPage />;
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
   }
@@ -86,6 +93,66 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
   if (page === 'data/expenses' && scope) {
     return (
       <ExpensesPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/incomes' && scope) {
+    return (
+      <IncomesPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/dividends' && scope) {
+    return (
+      <DividendsPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/taxes' && scope) {
+    return (
+      <TaxesPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/commissions' && scope) {
+    return (
+      <CommissionsPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/balances' && scope) {
+    return (
+      <BalancesPage
         scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.

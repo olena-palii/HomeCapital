@@ -68,10 +68,14 @@ export type DataPageConfig<
   /** Page title and accessible name of the table, for example "Categories". */
   title: string;
   /** The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). */
-  total?: { label: string };
+  total?: {
+    label: string;
+    /** What the scope line counts when not matching records, singular: "balance" (`ListSummary.count`). */
+    noun?: string;
+  };
   columns: Column<TRow>[];
-  /** The filters of the panel. */
-  filters: {
+  /** The filters of the panel; without them, no Filters button. */
+  filters?: {
     defaults: TFilter;
     /** The groups of the panel for the current value. */
     render: (value: TFilter, onChange: (value: TFilter) => void, page: PageContext<TChoices>) => ReactNode;

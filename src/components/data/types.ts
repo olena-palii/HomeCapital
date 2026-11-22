@@ -31,6 +31,8 @@ export type Column<TRow> = {
   original?: { id: string; header: string };
   /** The header in an exported file when it is not `header`: "Converted Amount" for Amount. */
   exportHeader?: string;
+  /** A badge's color, shown as a dot before its text, such as the color of a category; none for no dot. */
+  color?: (row: TRow) => string | null | undefined;
 };
 
 export type Sort = { column: string; order: 'asc' | 'desc' };

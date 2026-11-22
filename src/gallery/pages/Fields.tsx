@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { AmountInput, ColorField, DateField, FormRow, Select, TextArea, TextInput } from '../../components/base';
+import {
+  AmountInput,
+  ColorField,
+  ComboInput,
+  DateField,
+  FormRow,
+  Select,
+  TextArea,
+  TextInput,
+} from '../../components/base';
 import { Section } from '../chrome';
 
 const currencies = [
@@ -41,6 +50,15 @@ const kinds: Kind[] = [
     render: (props) => <TextInput {...props} placeholder="Enter category name" />,
   },
   {
+    name: 'Text field with suggestions',
+    value: 'Bank A',
+    error: 'Name is required',
+    // Type "ba" to see the list.
+    render: (props) => (
+      <ComboInput {...props} placeholder="Enter balance name..." suggestions={['Bank A', 'Bank B', 'Cash Wallet']} />
+    ),
+  },
+  {
     name: 'Text area',
     value: 'Weekly shop at the market and the supermarket',
     error: 'Description must be 500 characters or less',
@@ -73,6 +91,12 @@ const kinds: Kind[] = [
     ),
   },
 ];
+
+/** A color for the gallery's dice; the app asks the backend for one far from the colors in use. */
+const randomColor = () =>
+  `#${Math.floor(Math.random() * 0xffffff)
+    .toString(16)
+    .padStart(6, '0')}`;
 
 /** 1 column at 480px, 2 columns at 720px, and 4 columns on a full canvas. */
 const fieldGrid = 'grid w-full grid-cols-1 items-start gap-4 @xl:grid-cols-2 @4xl:grid-cols-4';
@@ -111,7 +135,13 @@ export function FieldsPage() {
       <Section title="Color">
         <div className={fieldGrid}>
           <ColorField label="Color" value={color} onChange={setColor} />
-          <ColorField label="Color disabled" value="#16a34a" onChange={() => {}} disabled />
+          <ColorField
+            label="Color with a random one"
+            value={color}
+            onChange={setColor}
+            onRandom={() => setColor(randomColor())}
+          />
+          <ColorField label="Color disabled" value="#16a34a" onChange={() => {}} onRandom={() => {}} disabled />
         </div>
       </Section>
 

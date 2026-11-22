@@ -59,10 +59,10 @@ Sections:
 
 - `Status: Draft` at the top.
 - **Reference.** Link design doc.
-- **Behaviors to test.** Ordered list. Each = observable outcome phrased as test name (e.g. `returns empty list when no accounts exist`). First = thinnest tracer bullet that proves the path works end-to-end.
+- **Behaviors to test.** Ordered list. Each = observable outcome phrased as test name (e.g. `returns empty list when no accounts exist`), followed by the test file that owns it. First = thinnest behavior that proves the path works end-to-end. Assign owners by [test ownership](references/test-ownership.md).
 - **Out of scope.** What user said NOT to build now.
 
-Keep behaviors small. If a line reads like "implement the whole feature", split it.
+Keep behaviors small. If a line reads like "implement the whole feature", split it. Drop a behavior that an existing test or another line already owns.
 
 **Definition of done:** plan doc is created with `Status: Draft`.
 

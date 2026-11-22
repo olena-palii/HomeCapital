@@ -41,17 +41,29 @@ export class ForeignFields<TFields extends Record<string, Field>> {
   }
 
   /**
-   * Adds to every row the label of the row each id points at, under the column name (`category` for `category_id`);
-   * null when the id is empty or points at no row.
+   * Adds to every row the label of the row each id points at, under the column name (`category` for `category_id`),
+   * and for a field `withColor` its color under that name and `_color`; null when the id is empty or points at no row.
    * @param rows - rows with ids.
    * @returns the rows with labels.
    */
   addLabels<R extends object>(rows: R[]): (R & LabelsOf<TFields>)[] {
     if (this.refs.length === 0) return rows as (R & LabelsOf<TFields>)[];
-    const labels = this.refs.map((ref) => ({ ...ref, byId: ref.field.source.labelsBy(ref.field.labelKey) }));
+    const labels = this.refs.map((ref) => {
+      const colorKey = ref.field.colorKey as string | undefined;
+      return {
+        ...ref,
+        byId: ref.field.source.labelsBy(ref.field.labelKey),
+        colorById: colorKey === undefined ? undefined : ref.field.source.labelsBy(colorKey),
+      };
+    });
     return rows.map((row) => {
       const out = { ...row } as Record<string, unknown>;
-      for (const { key, column, byId } of labels) out[column] = byId.get(out[key] as number) ?? null;
+      for (const { key, column, field, byId, colorById } of labels) {
+        const id = out[key] as number;
+        out[column] = byId.get(id) ?? null;
+        // The row a blank cell points at, such as Unknown, has no color of its own.
+        if (colorById) out[`${column}_color`] = id === field.importDefaultId ? null : (colorById.get(id) ?? null);
+      }
       return out as R & LabelsOf<TFields>;
     });
   }

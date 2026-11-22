@@ -30,13 +30,16 @@ electron/
     index.ts              # barrel re-exports only
     services.ts           # createServices — the only place services are built: every service on one database
     <domain>.ts           # <Domain>Service extends a generic service tier
+    catalogs.ts           # CatalogService — fixed catalogs (countries, brokers): read only, searched by code and name
     expense-reports.ts    # ExpenseReportService — read-only expense reports in one default currency
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
     core/
       index.ts            # barrel re-exports only
       service.ts          # ReadService / CrudService / ImportService — generic list, CRUD, import, seed, export over Repository
-      converted.ts        # ConvertedService — ImportService whose rows are listed and exported in a chosen default currency
+      categories.ts       # CategoryServiceBase — ImportService of a category table with the built-in Unknown
+      colors.ts           # distinctColor — a clear color far from the hues already used, for imported categories
+      converted.ts        # ConvertedService — ImportService whose rows are listed and exported in a chosen default currency; the shared fields, duplicate counting, and options of record tables
       converter.ts        # Converter — keeps one <source>_converted table up to date from stored rates
       formats.ts          # date and number formats of imported files, and their guessing
       periods.ts          # date and year ranges: overlap, whole months, years in a range, range checks

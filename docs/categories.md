@@ -31,8 +31,8 @@ reassign the expenses first.`
       of its own name (`Gifts` to `Gift`).
 - [ ] Colour values, when provided, must match `#RRGGBB` (e.g. `#2563eb`);
       invalid colours are rejected with a clear error.
-- [ ] A category defaults to type=expenses, mandatory=false, regular=false,
-      and colour="#2563eb".
+- [ ] A category defaults to mandatory=false, regular=false, and
+      colour="#2563eb".
 - [ ] A new installation comes with preloaded default categories (see
       [Seed data](data-storage.md#seed-data)).
 
@@ -56,8 +56,8 @@ selection is expressed is the same everywhere.
 
 **Workflow.**
 
-1. User adds a category "Rent" with type=expenses, mandatory=true,
-   regular=true, colour="#2563eb".
+1. User adds a category "Rent" with mandatory=true, regular=true,
+   colour="#2563eb".
 2. User updates the colour of "Rent" to "#ff0000".
 3. User deletes a category they no longer need.
 
@@ -85,9 +85,8 @@ filter, search, and pagination.
 
 **Rules.**
 
-- [ ] Listing returns categories sorted by name ascending, then by type
-      ascending, by default.
-- [ ] Sort supports name, mandatory, regular, or type, in ascending or
+- [ ] Listing returns categories sorted by name ascending by default.
+- [ ] Sort supports name, mandatory, or regular, in ascending or
       descending order.
 - [ ] The name sorts in alphanumeric order ignoring case: numbers first, then
       Latin, then Cyrillic letters, Ukrainian ones in the order of the
@@ -96,13 +95,10 @@ filter, search, and pagination.
 - [ ] Sorting by a column the list does not have is an error that names the
       column and lists the sortable columns.
 - [ ] When the user picks a sort column, results are ordered by that column
-      first, with the default chain (name ascending, then type ascending)
-      applied as tie-breakers; the user's column is not repeated in the
-      tie-breakers.
-- [ ] Filter supports mandatory (all/yes/no), regular (all/yes/no), and type
-      (expenses/taxes/commissions); filters can be combined.
-- [ ] The type filter accepts any number of types and shows categories of
-      any selected type; selecting no types shows all categories.
+      first, with name ascending applied as the tie-breaker; the user's
+      column is not repeated as the tie-breaker.
+- [ ] Filter supports mandatory (all/yes/no) and regular (all/yes/no);
+      filters can be combined.
 - [ ] Search is a partial, case-insensitive match on the category name.
 - [ ] Special characters in the search term (e.g. `%`, `_`) are matched
       literally and are not interpreted as wildcards — searching `50%` finds
@@ -129,7 +125,7 @@ filter, search, and pagination.
 
 **Rules.**
 
-- [ ] The user can update mandatory, regular, type, and colour on many
+- [ ] The user can update mandatory, regular, and colour on many
       categories at once. Names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of categories actually updated, and
@@ -203,8 +199,8 @@ rest.
 **Workflow.**
 
 1. User picks a table file (CSV, Excel, …). The header row names the
-   columns; `Name` is required, `mandatory`, `regular`, `type`, and
-   `color` are optional. Alternatively, the user says which file column
+   columns; `Name` is required, `mandatory`, `regular`, and `color` are
+   optional. Alternatively, the user says which file column
    holds which field (see [Import formats](import.md)).
 2. The app validates each row independently. Valid rows are inserted. Rows
    whose name duplicates an existing category are skipped; when a file
@@ -218,15 +214,13 @@ rest.
 **Rules.**
 
 - [ ] The header row names the columns; `Name` is required,
-      `mandatory`, `regular`, `type`, and `color` are optional.
+      `mandatory`, `regular`, and `color` are optional.
 - [ ] Columns whose header is not recognised are ignored, unless the user
       assigned them to a field (see [Import formats](import.md)).
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
       (case-insensitive); blank cells fall back to the default.
-- [ ] The `type` column matches regardless of case, surrounding spaces,
-      and singular or plural (`expense`, `Taxes`, `COMMISSION`); blank cells
-      fall back to the default.
-- [ ] Blank colour cells fall back to the default.
+- [ ] A category imported with a blank or missing colour gets a colour of its own: a clear, not grey colour whose hue is far from the colours of the other categories; so does a category an expense import creates. A category created without a colour any other way gets `#2563eb`.
+- [ ] The app gives a new colour for a category on request, by the same rule, so the Add dialog can start with one and offer another on demand.
 - [ ] A row with fewer cells than the header is treated as if the missing
       trailing cells were blank; defaults apply where applicable rather than
       failing the row.
@@ -235,7 +229,7 @@ rest.
       category is left unchanged. When a file repeats a name, only one of
       those rows is imported; the others count as duplicates.
 - [ ] A row that fails validation (missing name, name too long, invalid
-      boolean/type/colour) is not inserted; the import continues with the
+      boolean/colour) is not inserted; the import continues with the
       next row.
 - [ ] Import returns counts for imported, updated, duplicate, and failed
       rows, and an error table containing each failed row exactly as the user provided
@@ -254,7 +248,7 @@ rest.
 
 **Rules.**
 
-- [ ] Every installation has the built-in category Unknown: type expenses, not mandatory, not regular,
+- [ ] Every installation has the built-in category Unknown: not mandatory, not regular,
       colour `#d1d5db`.
 - [ ] Unknown is not part of the user's categories: list, search, filters, export, batch update, and batch
       delete act as if it were not stored and leave it out of every count, whether the selection is a filter

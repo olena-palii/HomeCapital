@@ -3,6 +3,8 @@ export type { ButtonProps, ButtonSize, ButtonVariant, RowIconButtonProps } from 
 export { Select } from './Select';
 export type { SelectOption, SelectProps } from './Select';
 export { SearchSelect } from './SearchSelect';
+export { ComboInput } from './ComboInput';
+export type { ComboInputProps } from './ComboInput';
 export type { SearchOption, SearchSelectProps } from './SearchSelect';
 export { SearchMultiSelect } from './SearchMultiSelect';
 export type { SearchMultiOption, SearchMultiSelectProps } from './SearchMultiSelect';

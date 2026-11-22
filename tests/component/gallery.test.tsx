@@ -163,7 +163,7 @@ describe('controls in the gallery', () => {
   it('Form fields groups each field kind in its own section and adapts cleanly to 720px and 480px widths', async () => {
     const screen = await render(<Gallery initialPage="controls/fields" />);
 
-    for (const field of ['Text field', 'Text area', 'Date', 'Amount', 'Dropdown']) {
+    for (const field of ['Text field', 'Text field with suggestions', 'Text area', 'Date', 'Amount', 'Dropdown']) {
       const section = screen.getByRole('region', { name: field });
       await expect.element(section).toBeVisible();
       for (const state of ['empty', 'filled', 'with an error *', 'disabled'])
@@ -172,6 +172,7 @@ describe('controls in the gallery', () => {
     const colorSection = screen.getByRole('region', { name: 'Color' });
     await expect.element(colorSection.getByLabelText('Color', { exact: true })).toBeInTheDocument();
     await expect.element(colorSection.getByLabelText('Color disabled')).toBeDisabled();
+    await expect.element(colorSection.getByRole('button', { name: 'Random color' }).first()).toBeVisible();
 
     const rowSection = screen.getByRole('region', { name: 'Fields in a row' });
     await expect.element(rowSection.getByRole('textbox', { name: 'Amount in a row *' })).toBeVisible();
@@ -317,6 +318,12 @@ describe('dialogs in the gallery', () => {
     await expect.element(screen.getByRole('dialog', { name: 'Confirm Deletion' })).toBeVisible();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Cancel' }).click();
 
+    await examples.getByRole('button', { name: 'Confirm Deletion of a row' }).click();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByText(/Are you sure/))
+      .toHaveTextContent('Are you sure you want to delete Groceries? This action cannot be undone.');
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Cancel' }).click();
+
     await examples.getByRole('button', { name: 'Cannot Delete' }).click();
     await expect
       .element(screen.getByRole('dialog', { name: 'Cannot Delete' }).getByText('Cannot delete 30 categories:'))
@@ -383,6 +390,8 @@ describe('data components in the gallery', () => {
     expect(new Set(tops.slice(0, 3)).size).toBe(1);
     expect(tops[3]).toBe(tops[4]);
     expect(tops[3]).toBeGreaterThan(tops[0]);
+    await expect.element(section.getByText('Total balance')).toBeVisible();
+    await expect.element(section.getByText('3 balances', { exact: true })).toBeVisible();
   });
 
   it('the working table sorts, selects across pages, filters, searches, hides columns, and edits rows', async () => {
@@ -413,7 +422,7 @@ describe('data components in the gallery', () => {
     await expect.element(section.getByText('23 selected')).toBeVisible();
     await section.getByRole('button', { name: 'Update' }).click();
     await expect.element(section.getByText('Update: 23')).toBeVisible();
-    await section.getByRole('button', { name: 'Delete' }).click();
+    await section.getByRole('button', { name: 'Delete' }).first().click();
     await expect.element(section.getByText('Delete: 23')).toBeVisible();
     await section.getByRole('button', { name: 'Clear selection' }).click();
 
@@ -435,6 +444,10 @@ describe('data components in the gallery', () => {
 
     await expenses.getByRole('button', { name: 'Edit' }).first().click();
     await expect.element(section.getByText(/^Edit: \d{4}-\d{2}-\d{2} [\d,]+\.\d{2}$/)).toBeVisible();
+    const food = expenses.getByText('Food').first().element().closest('[data-badge]')!;
+    expect(food.querySelector('[data-dot]')).not.toBeNull();
+    await expenses.getByRole('button', { name: 'Delete' }).first().click();
+    await expect.element(section.getByText(/^Delete: \d{4}-\d{2}-\d{2} [\d,]+\.\d{2}$/)).toBeVisible();
   });
 
   it('Data table shows read-only toolbar, empty/error/loading/colors/rates states, Currencies with compact statuses, and scrolls at 480px', async () => {

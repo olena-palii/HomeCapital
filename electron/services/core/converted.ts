@@ -1,9 +1,10 @@
 import type { FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { ImportService } from './service';
-import type { ListOptions, TableSelection } from './service';
+import type { DuplicatePolicy, ListOptions, TableSelection, WriteCounts } from './service';
 import type { Result } from './errors';
 import { Converter } from './converter';
 import type { ConvertedInsert, ConvertedRow, ConvertibleRow, RateChange, StoredRates } from './converter';
+import { CurrencyCodeField, DateField, NonNegativeNumberField, StringField } from './fields';
 import type { Field, FilterDtoOf, LabelsOf } from './fields';
 
 /** Sort chosen by the caller. */
@@ -12,11 +13,39 @@ type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 /** Converted columns a list row gains when a currency is chosen. */
 export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
 
-/** Total of all matching rows in the chosen currency. */
 /** The earliest date of a record with converted amounts: the first day of the exchange rate history. */
 export const earliestRecordDate = '1999-01-01';
 
-export type ListSummary = { totalAmount: number; currency: string; unconverted: number };
+/** Total of all matching rows in the chosen currency. */
+export type ListSummary = {
+  totalAmount: number;
+  currency: string;
+  unconverted: number;
+  /** What the total counts when it is not the matching records: the balances of Balances. */
+  count?: number;
+};
+
+/**
+ * Date, Original Amount, and Original Currency: the fields of every convertible table.
+ * @param currencyCodes - every currency code.
+ * @param now - clock that sets today's date.
+ * @returns the three fields.
+ */
+export function convertibleFields(currencyCodes: readonly string[], now: () => Date) {
+  return {
+    date: new DateField('date', now).notBefore(earliestRecordDate).noFuture(),
+    original_amount: new NonNegativeNumberField('original_amount'),
+    original_currency: new CurrencyCodeField('original_currency', currencyCodes),
+  };
+}
+
+/**
+ * Description of every record: optional, up to 500 characters.
+ * @returns the field.
+ */
+export function descriptionField(): StringField {
+  return new StringField('description', 500).nullable();
+}
 
 /** Stored rates, plus a way to hear about every change to them. */
 export interface RatesSource extends StoredRates {
@@ -55,6 +84,10 @@ export abstract class ConvertedService<TRow extends ConvertibleRow, TInsert, TFi
   implements RecordsSource
 {
   protected readonly converter: Converter;
+  /** Fields that make two imported records the same; rows already stored are counted. */
+  protected abstract duplicateKey: readonly (keyof TInsert & keyof TFields & string)[];
+  /** Columns `options` answers for; none by default. */
+  protected optionColumns: readonly (keyof TRow & string)[] = [];
 
   constructor(
     repository: Repository<TRow, TInsert>,
@@ -150,8 +183,21 @@ export abstract class ConvertedService<TRow extends ConvertibleRow, TInsert, TFi
       { ...filter, sort: this.convertedSort(rest as SortOptions<TRow>), page, size },
       totals.count,
     );
-    const summary = { totalAmount: totals.sum, currency, unconverted: totals.count - totals.filled };
-    return { ...result, items: this.foreignFields.addLabels(result.items), summary };
+    return { ...result, items: this.foreignFields.addLabels(result.items), summary: this.summary(filter, totals) };
+  }
+
+  /**
+   * The summary of `list`: the sum and the unconverted count of the matching rows. A service may count otherwise.
+   * @param filter - repository filter of the list view, with the chosen currency.
+   * @param totals - sum and counts of the matching rows' converted amounts.
+   * @returns the summary.
+   */
+  protected summary(
+    filter: FilterOptions<TRow & ConvertedColumns>,
+    totals: { sum: number; count: number; filled: number },
+  ): ListSummary {
+    const currency = String(filter.filter?.currency);
+    return { totalAmount: totals.sum, currency, unconverted: totals.count - totals.filled };
   }
 
   /**
@@ -198,6 +244,73 @@ export abstract class ConvertedService<TRow extends ConvertibleRow, TInsert, TFi
       ...defaults.filter((code) => codes.includes(code)),
       ...codes.filter((code) => !defaults.includes(code)).sort(),
     ];
+  }
+
+  /**
+   * Distinct values of an option column over every row of the table, whatever its year or the list's filters.
+   * @param column - a column of `optionColumns`.
+   * @returns the values in alphanumeric order, each once; empty for any other column.
+   */
+  options(column: string): string[] {
+    if (!this.optionColumns.includes(column as keyof TRow & string)) return [];
+    const key = column as keyof TRow;
+    const rows = this.repository.export({ selection: {}, sort: [{ column: key, order: 'asc', alphanumeric: true }] });
+    const values = rows.map((row) => row[key]).filter((v): v is TRow[keyof TRow] & string => typeof v === 'string');
+    return [...new Set(values)];
+  }
+
+  /**
+   * Writes imported records, skipping copies already stored.
+   * Records have no unique key, and the same record can happen twice a day, so rows are counted: with M stored and
+   * N imported rows of the same `duplicateKey` values, `max(0, N - M)` rows are kept.
+   * @param rows - validated rows in file order.
+   * @param onDuplicate - ignored; records are never overwritten.
+   * @returns the imported count (never updated), the given rows already stored, and the inserted rows.
+   */
+  protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow, TInsert> {
+    void onDuplicate;
+    if (rows.length === 0) return { imported: 0, updated: 0, duplicates: [], rows: [] };
+    const fresh = this.freshRows(rows);
+    const kept = new Set(fresh);
+    const { inserted } = this.repository.insert(fresh);
+    return {
+      imported: inserted.length,
+      updated: 0,
+      duplicates: rows.filter((row) => !kept.has(row)),
+      rows: inserted,
+    };
+  }
+
+  /**
+   * Drops imported rows already stored, counting rows of the same `duplicateKey` values.
+   * @param rows - non-empty validated rows in file order.
+   * @returns rows not yet stored, in file order.
+   */
+  private freshRows(rows: TInsert[]): TInsert[] {
+    const dates = rows.map((r) => (r as { date: string }).date).sort();
+    const stored = this.repository.export({
+      selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
+      sort: [],
+    });
+    const left = new Map<string, number>();
+    for (const row of stored) left.set(this.signature(row), (left.get(this.signature(row)) ?? 0) + 1);
+    return rows.filter((row) => {
+      const key = this.signature(row);
+      const count = left.get(key) ?? 0;
+      if (count === 0) return true;
+      left.set(key, count - 1);
+      return false;
+    });
+  }
+
+  /**
+   * Values that make two records the same, each compared by its field's `matchKey`.
+   * @param row - stored or imported record.
+   * @returns the comparison key.
+   */
+  private signature(row: unknown): string {
+    const values = row as Record<string, unknown>;
+    return JSON.stringify(this.duplicateKey.map((key) => this.fields[key].matchKey(values[key])));
   }
 
   /**

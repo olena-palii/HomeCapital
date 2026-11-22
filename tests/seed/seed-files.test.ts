@@ -22,16 +22,15 @@ describe('seedNewDatabase with the real seed files', () => {
     expect(results.categories).toMatchObject({ imported: 20, failed: 0 });
     const byName = Object.fromEntries(cats.list({ size: 100 }).items.map((c) => [c.name, c]));
     expect(Object.keys(byName)).toHaveLength(20);
+    expect(byName['Groceries']).not.toHaveProperty('type');
     expect(byName['Groceries']).toMatchObject({
-      type: 'expenses',
       mandatory: true,
       regular: true,
       color: '#6fd2cf',
       origin: 'preloaded',
     });
-    expect(byName['Taxes']).toMatchObject({ type: 'taxes', mandatory: true, regular: true, color: '#a6a6a4' });
+    expect(byName['Taxes']).toMatchObject({ mandatory: true, regular: true, color: '#a6a6a4' });
     expect(byName['Commissions']).toMatchObject({
-      type: 'commissions',
       mandatory: true,
       regular: false,
       color: '#fe616a',

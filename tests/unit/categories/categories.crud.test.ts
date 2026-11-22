@@ -11,7 +11,6 @@ describe('CategoryService.update', () => {
     expect(updated).toMatchObject({
       id: c.id,
       name: 'Food',
-      type: 'expenses',
       color: '#aabbcc',
       mandatory: true,
       regular: false,
@@ -39,12 +38,8 @@ describe('CategoryService.update', () => {
 
   it('succeeds when all fields are sent unchanged', () => {
     const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    const c = unwrap(
-      service.create({ name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }),
-    );
-    const updated = unwrap(
-      service.update(c.id, { name: 'Rent', mandatory: true, regular: true, type: 'expenses', color: '#aabbcc' }),
-    );
+    const c = unwrap(service.create({ name: 'Rent', mandatory: true, regular: true, color: '#aabbcc' }));
+    const updated = unwrap(service.update(c.id, { name: 'Rent', mandatory: true, regular: true, color: '#aabbcc' }));
     expect(service.get(c.id)).toEqual(updated);
   });
 
@@ -64,7 +59,6 @@ describe('CategoryService.create', () => {
       name: 'Food',
       mandatory: false,
       regular: false,
-      type: 'expenses',
       color: '#2563eb',
     });
     expect(c.id).toBeGreaterThan(0);
@@ -78,7 +72,6 @@ describe('CategoryService.create', () => {
         name: 'Rent',
         mandatory: true,
         regular: true,
-        type: 'expenses',
         color: '#2563eb',
       }),
     );
@@ -86,7 +79,6 @@ describe('CategoryService.create', () => {
       name: 'Rent',
       mandatory: true,
       regular: true,
-      type: 'expenses',
       color: '#2563eb',
     });
   });
@@ -166,5 +158,16 @@ describe('CategoryService name matching', () => {
     unwrap(service.create({ name: 'Кава' }));
     expect(service.create({ name: 'кава' })).toEqual({ ok: false, issues: [{ message: 'Duplicate entry' }] });
     expect(unwrap(service.create({ name: 'Чай' })).name).toBe('Чай');
+  });
+});
+
+describe('CategoryService — no type', () => {
+  it('creates, lists, and exports a category without a type', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const created = unwrap(service.create({ name: 'Rent', mandatory: true }));
+    expect(created).not.toHaveProperty('type');
+    expect(service.list().items[0]).not.toHaveProperty('type');
+    expect(service.describe().exportColumns).not.toContain('type');
+    expect(service.export({}, ['type' as never])).toMatchObject({ ok: false });
   });
 });

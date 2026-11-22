@@ -10,13 +10,11 @@ function newService() {
 }
 
 describe('CategoryService.export — cell formatting', () => {
-  const columns: CategoryField[] = ['id', 'name', 'type', 'color', 'mandatory', 'regular'];
+  const columns: CategoryField[] = ['id', 'name', 'color', 'mandatory', 'regular'];
 
   function exportOne() {
     const service = newService();
-    const { id } = unwrap(
-      service.create({ name: 'Groceries', mandatory: true, regular: false, type: 'expenses', color: '#2563eb' }),
-    );
+    const { id } = unwrap(service.create({ name: 'Groceries', mandatory: true, regular: false, color: '#2563eb' }));
     return { id, cells: unwrap(service.export([id], columns))[1] };
   }
 
@@ -25,24 +23,24 @@ describe('CategoryService.export — cell formatting', () => {
     expect(cells[0]).toBe(String(id));
   });
 
-  it('passes name, type, color through as-is', () => {
+  it('passes name and color through as-is', () => {
     const { cells } = exportOne();
-    expect(cells.slice(1, 4)).toEqual(['Groceries', 'expenses', '#2563eb']);
+    expect(cells.slice(1, 3)).toEqual(['Groceries', '#2563eb']);
   });
 });
 
 function seedService(service: CategoryService) {
-  unwrap(service.create({ name: 'Charlie', mandatory: false, regular: true, type: 'expenses' }));
-  unwrap(service.create({ name: 'Alpha', mandatory: true, regular: false, type: 'taxes' }));
-  unwrap(service.create({ name: 'Bravo', mandatory: false, regular: false, type: 'commissions' }));
-  unwrap(service.create({ name: 'Delta', mandatory: true, regular: true, type: 'expenses' }));
+  unwrap(service.create({ name: 'Charlie', mandatory: false, regular: true }));
+  unwrap(service.create({ name: 'Alpha', mandatory: true, regular: false }));
+  unwrap(service.create({ name: 'Bravo', mandatory: false, regular: false }));
+  unwrap(service.create({ name: 'Delta', mandatory: true, regular: true }));
 }
 
 describe('CategoryService.export — header and shape', () => {
   it('emits data rows whose length matches the header', () => {
     const service = newService();
     seedService(service);
-    const result = unwrap(service.export({}, ['name', 'type']));
+    const result = unwrap(service.export({}, ['name', 'color']));
     expect(result.slice(1)).toHaveLength(4);
     for (const row of result.slice(1)) {
       expect(row).toHaveLength(2);
@@ -59,15 +57,15 @@ describe('CategoryService.export — header and shape', () => {
   it('honors caller column order in the header and in the rows', () => {
     const service = newService();
     seedService(service);
-    const a = unwrap(service.export({ sortBy: 'name' }, ['name', 'type']));
-    const b = unwrap(service.export({ sortBy: 'name' }, ['type', 'name']));
+    const a = unwrap(service.export({ sortBy: 'name' }, ['name', 'mandatory']));
+    const b = unwrap(service.export({ sortBy: 'name' }, ['mandatory', 'name']));
     expect(a.slice(0, 2)).toEqual([
-      ['name', 'type'],
-      ['Alpha', 'taxes'],
+      ['name', 'mandatory'],
+      ['Alpha', 'Yes'],
     ]);
     expect(b.slice(0, 2)).toEqual([
-      ['type', 'name'],
-      ['taxes', 'Alpha'],
+      ['mandatory', 'name'],
+      ['Yes', 'Alpha'],
     ]);
   });
 
@@ -104,7 +102,7 @@ describe('CategoryService.export — filter and sort', () => {
   it('combines multiple filters (AND)', () => {
     const service = newService();
     seedService(service);
-    const result = unwrap(service.export({ mandatory: 'yes', regular: 'yes', type: ['expenses'] }, ['name']));
+    const result = unwrap(service.export({ mandatory: 'yes', regular: 'yes' }, ['name']));
     expect(result.slice(1).map((r) => r[0])).toEqual(['Delta']);
   });
 
@@ -159,9 +157,9 @@ describe('CategoryService.export — selection modes', () => {
   it('filter mode + excludeIds: exports matches minus exclusions', () => {
     const service = newService();
     seedService(service);
-    const expenses = service.list({ type: ['expenses'] }).items;
+    const expenses = service.list({ regular: 'yes' }).items;
     const skip = expenses.find((c) => c.name === 'Charlie')!.id;
-    const result = unwrap(service.export({ type: ['expenses'], excludeIds: [skip], sortBy: 'name' }, ['name']));
+    const result = unwrap(service.export({ regular: 'yes', excludeIds: [skip], sortBy: 'name' }, ['name']));
     expect(result.slice(1).map((r) => r[0])).toEqual(['Delta']);
   });
 
@@ -182,7 +180,7 @@ describe('CategoryService.export — columns', () => {
 
   it('rejects a repeated column', () => {
     const service = newService();
-    expect(service.export({}, ['name', 'type', 'name'])).toEqual({
+    expect(service.export({}, ['name', 'color', 'name'])).toEqual({
       ok: false,
       issues: [{ message: 'Duplicate export column: name' }],
     });
@@ -194,16 +192,5 @@ describe('CategoryService.export — columns', () => {
       ok: false,
       issues: [{ message: 'Unknown export column: colour' }],
     });
-  });
-});
-
-describe('CategoryService.export — type', () => {
-  it('writes the type commissions', () => {
-    const service = newService();
-    unwrap(service.create({ name: 'Bank', type: 'commissions' }));
-    expect(unwrap(service.export({}, ['name', 'type']))).toEqual([
-      ['name', 'type'],
-      ['Bank', 'commissions'],
-    ]);
   });
 });

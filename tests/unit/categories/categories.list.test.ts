@@ -4,10 +4,10 @@ import { memoryDb, DrizzleRepository, categories } from '@db';
 import { unwrap } from '../helpers';
 
 function seed(service: CategoryService) {
-  unwrap(service.create({ name: 'Charlie', color: '#808080', mandatory: false, regular: true, type: 'expenses' }));
-  unwrap(service.create({ name: 'Alpha', color: '#808080', mandatory: true, regular: false, type: 'taxes' }));
-  unwrap(service.create({ name: 'Bravo', color: '#808080', mandatory: false, regular: false, type: 'commissions' }));
-  unwrap(service.create({ name: 'Delta', color: '#808080', mandatory: true, regular: true, type: 'expenses' }));
+  unwrap(service.create({ name: 'Charlie', color: '#808080', mandatory: false, regular: true }));
+  unwrap(service.create({ name: 'Alpha', color: '#808080', mandatory: true, regular: false }));
+  unwrap(service.create({ name: 'Bravo', color: '#808080', mandatory: false, regular: false }));
+  unwrap(service.create({ name: 'Delta', color: '#808080', mandatory: true, regular: true }));
 }
 
 describe('CategoryService.list — defaults', () => {
@@ -60,16 +60,6 @@ describe('CategoryService.list — sorting', () => {
     expect(names.slice(0, 2)).toEqual(['Charlie', 'Delta']);
     expect(names.slice(2)).toEqual(['Alpha', 'Bravo']);
   });
-
-  it('sorts by type ascending, then name', () => {
-    const result = service.list({ sortBy: 'type' });
-    expect(result.items.map((c) => c.name)).toEqual([
-      'Bravo', // commissions
-      'Charlie', // expenses
-      'Delta', // expenses
-      'Alpha', // taxes
-    ]);
-  });
 });
 
 describe('CategoryService.list — filtering', () => {
@@ -95,27 +85,10 @@ describe('CategoryService.list — filtering', () => {
     expect(result.items.map((c) => c.name)).toEqual(['Charlie', 'Delta']);
   });
 
-  it('filters by type=expenses', () => {
-    const result = service.list({ type: ['expenses'] });
-    expect(result.items.map((c) => c.name)).toEqual(['Charlie', 'Delta']);
-  });
-
-  it('filters by several types at once', () => {
-    const result = service.list({ type: ['expenses', 'taxes'] });
-    expect(result.items.map((c) => c.name)).toEqual(['Alpha', 'Charlie', 'Delta']);
-    expect(result.total).toBe(3);
-  });
-
-  it('treats an empty type list as no filter', () => {
-    const result = service.list({ type: [] });
-    expect(result.total).toBe(4);
-  });
-
   it('combines all filters together', () => {
     const result = service.list({
       mandatory: 'yes',
       regular: 'yes',
-      type: ['expenses'],
     });
     expect(result.items.map((c) => c.name)).toEqual(['Delta']);
     expect(result.total).toBe(1);
@@ -262,7 +235,7 @@ describe('CategoryService.list — unknown sort column', () => {
   it('throws an error naming the column and listing the sortable columns', () => {
     const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
     expect(() => service.list({ sortBy: 'foo' as never })).toThrow(
-      'Cannot sort by "foo". Sortable columns: id, created_at, updated_at, origin, name, mandatory, regular, type, color',
+      'Cannot sort by "foo". Sortable columns: id, created_at, updated_at, origin, name, mandatory, regular, color',
     );
   });
 });
@@ -274,5 +247,15 @@ describe('CategoryService.list — sortable columns', () => {
     for (const sortBy of Object.keys(service.list().items[0])) {
       expect(() => service.list({ sortBy: sortBy as never })).not.toThrow();
     }
+  });
+});
+
+describe('CategoryService.list — name filter', () => {
+  it('a list of names limits the rows to those names; an empty list is no filter', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    for (const name of ['Bank A', 'Bank B', 'Cash']) unwrap(service.create({ name }));
+
+    expect(service.list({ name: ['Bank A', ' Cash '] }).items.map((c) => c.name)).toEqual(['Bank A', 'Cash']);
+    expect(service.list({ name: [] }).total).toBe(3);
   });
 });

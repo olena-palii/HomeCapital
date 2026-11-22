@@ -41,4 +41,28 @@ describe('ColorField', () => {
     await expect.element(screen.getByLabelText('Disabled')).toBeDisabled();
     expect(getComputedStyle(screen.getByLabelText('Disabled').element()).opacity).toBe('0.5');
   });
+
+  it('with onRandom, a dice button "Random color" stands left of the swatch, as high as it, and calls onRandom', async () => {
+    const onRandom = vi.fn();
+    const screen = await render(<ColorField label="Color" value="#2563eb" onChange={vi.fn()} onRandom={onRandom} />);
+    const dice = screen.getByRole('button', { name: 'Random color' });
+    const swatch = screen.getByLabelText('Color').element().getBoundingClientRect();
+    const button = dice.element().getBoundingClientRect();
+
+    expect(button.right).toBeLessThanOrEqual(swatch.left);
+    expect(button.height).toBe(swatch.height);
+    await dice.click();
+    expect(onRandom).toHaveBeenCalledTimes(1);
+  });
+
+  it('without onRandom there is no dice button, and a disabled field disables it', async () => {
+    const screen = await render(
+      <div>
+        <ColorField label="Color" value="#2563eb" onChange={vi.fn()} />
+        <ColorField label="Disabled" value="#2563eb" onChange={vi.fn()} onRandom={vi.fn()} disabled />
+      </div>,
+    );
+    expect(screen.getByRole('button', { name: 'Random color' }).elements()).toHaveLength(1);
+    await expect.element(screen.getByRole('button', { name: 'Random color' })).toBeDisabled();
+  });
 });

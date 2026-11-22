@@ -20,6 +20,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   rate_match: 'exact',
   category_id: 1,
   category: 'Food',
+  category_color: '#16a34a',
   mandatory: false,
   regular: false,
   description: 'Lunch',
@@ -50,7 +51,6 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   name,
   mandatory: false,
   regular: false,
-  type: 'expenses',
   color: '#2563eb',
   created_at: 0,
   updated_at: 0,
@@ -734,7 +734,7 @@ describe('Expenses page delete', () => {
     const screen = await render(page());
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
 
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
 
     await expect

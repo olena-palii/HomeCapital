@@ -16,7 +16,6 @@ describe('CategoryService — Unknown and choices', () => {
       expect.objectContaining({
         id: 0,
         name: 'Unknown',
-        type: 'expenses',
         mandatory: false,
         regular: false,
         color: '#d1d5db',
@@ -41,7 +40,7 @@ describe('CategoryService — Unknown and choices', () => {
   it('list with a filter that Unknown matches still leaves it out', () => {
     const service = newService();
     unwrap(service.create({ name: 'Gifts' }));
-    const result = service.list({ type: ['expenses'], mandatory: 'no', regular: 'no', search: 'unk' });
+    const result = service.list({ mandatory: 'no', regular: 'no', search: 'unk' });
     expect(result.items).toEqual([]);
     expect(result.total).toBe(0);
   });
@@ -104,7 +103,7 @@ describe('CategoryService — Unknown in batch operations and export', () => {
   it('batchUpdate by a filter Unknown matches leaves it unchanged and out of the count', () => {
     const service = newService();
     const gifts = unwrap(service.create({ name: 'Gifts' }));
-    const res = unwrap(service.batchUpdate({ type: ['expenses'], excludeIds: [gifts.id] }, { color: '#ff0000' }));
+    const res = unwrap(service.batchUpdate({ excludeIds: [gifts.id] }, { color: '#ff0000' }));
     expect(res).toEqual({ updated: 0 });
     expect(service.get(UNKNOWN_CATEGORY_ID)?.color).toBe('#d1d5db');
   });
@@ -120,7 +119,7 @@ describe('CategoryService — Unknown in batch operations and export', () => {
   it('batchDelete by a filter Unknown matches keeps it and leaves it out of the counts', () => {
     const service = newService();
     unwrap(service.create({ name: 'Gifts' }));
-    expect(unwrap(service.batchDelete({ type: ['expenses'] }))).toEqual({ deleted: 1, failed: 0, errors: [] });
+    expect(unwrap(service.batchDelete({ mandatory: 'no' }))).toEqual({ deleted: 1, failed: 0, errors: [] });
     expect(service.get(UNKNOWN_CATEGORY_ID)).not.toBeNull();
   });
 
@@ -129,6 +128,6 @@ describe('CategoryService — Unknown in batch operations and export', () => {
     const gifts = unwrap(service.create({ name: 'Gifts' }));
     const header = ['name'];
     expect(unwrap(service.export([UNKNOWN_CATEGORY_ID, gifts.id], ['name']))).toEqual([header, ['Gifts']]);
-    expect(unwrap(service.export({ type: ['expenses'] }, ['name']))).toEqual([header, ['Gifts']]);
+    expect(unwrap(service.export({ mandatory: 'no' }, ['name']))).toEqual([header, ['Gifts']]);
   });
 });

@@ -6,13 +6,15 @@ import type { CategoryDto, ImportResult } from '@services';
 import { CategoriesPage } from '../../../src/pages/CategoriesPage';
 import { installFakeApi } from '../fake-api';
 
+/** A `randomColor` that answers a fresh color each call. */
+const randomColor = vi.fn(() => Promise.resolve('#c2410c'));
+
 /** A stored category with the defaults of the table. */
 const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): CategoryDto => ({
   id,
   name,
   mandatory: false,
   regular: false,
-  type: 'expenses',
   color: '#2563eb',
   created_at: 0,
   updated_at: 0,
@@ -33,7 +35,9 @@ const listStub = (items: CategoryDto[], total = items.length) =>
 
 describe('Categories page', () => {
   it('shows the title and the rows categories.list returns', async () => {
-    installFakeApi({ categories: { list: () => Promise.resolve(listOf([category(1, 'Food'), category(2, 'Rent')])) } });
+    installFakeApi({
+      categories: { randomColor, list: () => Promise.resolve(listOf([category(1, 'Food'), category(2, 'Rent')])) },
+    });
 
     const screen = await render(<CategoriesPage />);
 
@@ -43,13 +47,8 @@ describe('Categories page', () => {
     await expect.element(table.getByText('Rent')).toBeVisible();
   });
 
-  it('shows Color, Name, Mandatory, Regular, and Type, with the type as stored: expenses, taxes, or commissions', async () => {
-    const rows = [
-      category(1, 'Bank', { type: 'commissions' }),
-      category(2, 'Food', { type: 'expenses' }),
-      category(3, 'Vat', { type: 'taxes' }),
-    ];
-    installFakeApi({ categories: { list: () => Promise.resolve(listOf(rows)) } });
+  it('shows Color, Name, Mandatory, and Regular, and no Type column, filter, dialog field, bulk field, or import field', async () => {
+    installFakeApi({ categories: { randomColor, list: () => Promise.resolve(listOf([category(1, 'Bank')])) } });
 
     const screen = await render(<CategoriesPage />);
 
@@ -59,14 +58,27 @@ describe('Categories page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Color', 'Name', 'Mandatory', 'Regular', 'Type']);
-    await expect.element(table.getByText('commissions', { exact: true })).toBeVisible();
-    await expect.element(table.getByText('expenses', { exact: true })).toBeVisible();
-    await expect.element(table.getByText('taxes', { exact: true })).toBeVisible();
+    expect(headers).toEqual(['Color', 'Name', 'Mandatory', 'Regular']);
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await expect.element(screen.getByRole('group', { name: 'Mandatory' })).toBeVisible();
+    await expect.element(screen.getByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const add = screen.getByRole('dialog', { name: 'Add Category' });
+    await expect.element(add.getByRole('textbox', { name: 'Name *' })).toBeVisible();
+    await expect.element(add.getByRole('combobox', { name: 'Type' })).not.toBeInTheDocument();
+    await add.getByRole('button', { name: 'Cancel' }).click();
+
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const bulk = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await expect.element(bulk.getByRole('checkbox', { name: 'Update Color' })).toBeVisible();
+    await expect.element(bulk.getByRole('checkbox', { name: 'Update Type' })).not.toBeInTheDocument();
   });
 
   it('the Name column is at least 240px wide with short names, so it keeps its width between pages', async () => {
-    installFakeApi({ categories: { list: listStub([category(1, 'Tax')]) } });
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Tax')]) } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     await expect.element(table.getByText('Tax')).toBeVisible();
@@ -75,13 +87,13 @@ describe('Categories page', () => {
     expect(name.width).toBeGreaterThanOrEqual(240);
   });
 
-  it('sorts by Name, Mandatory, Regular, and Type, not by Color', async () => {
-    installFakeApi({ categories: { list: () => Promise.resolve(listOf([category(1, 'Food')])) } });
+  it('sorts by Name, Mandatory, and Regular, not by Color', async () => {
+    installFakeApi({ categories: { randomColor, list: () => Promise.resolve(listOf([category(1, 'Food')])) } });
 
     const screen = await render(<CategoriesPage />);
 
     const table = screen.getByRole('table', { name: 'Categories' });
-    for (const header of ['Name', 'Mandatory', 'Regular', 'Type']) {
+    for (const header of ['Name', 'Mandatory', 'Regular']) {
       await expect.element(table.getByRole('button', { name: header, exact: true })).toBeVisible();
     }
     await expect.element(table.getByRole('columnheader', { name: 'Color' })).toBeVisible();
@@ -92,7 +104,7 @@ describe('Categories page', () => {
 describe('Categories page requests', () => {
   it('first asks for the default filters, no search, Name ascending, page 1 of 10 rows, and shows the arrow on Name', async () => {
     const list = listStub([category(1, 'Food')]);
-    installFakeApi({ categories: { list } });
+    installFakeApi({ categories: { randomColor, list } });
 
     const screen = await render(<CategoriesPage />);
 
@@ -102,7 +114,6 @@ describe('Categories page requests', () => {
     expect(list).toHaveBeenCalledWith({
       mandatory: 'all',
       regular: 'all',
-      type: [],
       search: '',
       sortBy: 'name',
       sortOrder: 'asc',
@@ -116,7 +127,7 @@ describe('Categories page requests', () => {
 describe('Categories page search and filters', () => {
   it('typing in the search asks for the text after the pause, on page 1', async () => {
     const list = listStub([category(1, 'Food')], 25);
-    installFakeApi({ categories: { list } });
+    installFakeApi({ categories: { randomColor, list } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Next page' }).click();
     await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
@@ -128,7 +139,7 @@ describe('Categories page search and filters', () => {
 
   it('each filter goes into the request, on page 1', async () => {
     const list = listStub([category(1, 'Food')], 25);
-    installFakeApi({ categories: { list } });
+    installFakeApi({ categories: { randomColor, list } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Next page' }).click();
     await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
@@ -136,18 +147,13 @@ describe('Categories page search and filters', () => {
     await screen.getByRole('button', { name: 'Filters' }).click();
     await screen.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
     await screen.getByRole('group', { name: 'Regular' }).getByRole('radio', { name: 'No' }).click();
-    const type = screen.getByRole('group', { name: 'Type' });
-    await type.getByRole('button', { name: 'Taxes' }).click();
-    await type.getByRole('button', { name: 'Commissions' }).click();
 
-    await expect
-      .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ mandatory: 'yes', regular: 'no', type: ['taxes', 'commissions'], page: 1 });
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ mandatory: 'yes', regular: 'no', page: 1 });
   });
 
   it('while a filter differs from its default, Filters shows it changed and Reset asks with the defaults again', async () => {
     const list = listStub([category(1, 'Food')]);
-    installFakeApi({ categories: { list } });
+    installFakeApi({ categories: { randomColor, list } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Filters' }).click();
     await expect.element(screen.getByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
@@ -157,7 +163,7 @@ describe('Categories page search and filters', () => {
     await screen.getByRole('button', { name: 'Reset' }).click();
 
     await expect.element(screen.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
-    expect(list.mock.lastCall?.[0]).toMatchObject({ mandatory: 'all', regular: 'all', type: [] });
+    expect(list.mock.lastCall?.[0]).toMatchObject({ mandatory: 'all', regular: 'all' });
   });
 });
 
@@ -176,7 +182,7 @@ describe('Categories page writes', () => {
     const create = vi.fn<Api['categories']['create']>(() =>
       Promise.resolve({ ok: true as const, data: category(2, 'Travel') }),
     );
-    installFakeApi({ categories: { list, create } });
+    installFakeApi({ categories: { randomColor, list, create } });
     const screen = await render(<CategoriesPage />);
     await expect.element(screen.getByText('Food')).toBeVisible();
 
@@ -187,27 +193,25 @@ describe('Categories page writes', () => {
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
-      color: '#2563eb',
+      color: '#c2410c',
       name: 'Travel',
-      type: 'expenses',
       mandatory: false,
       regular: false,
     });
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('Add opens with color #2563eb, an empty name with its placeholder, type Expenses, and both flags unticked', async () => {
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]) } });
+  it('Add opens with a color from randomColor, an empty name with its placeholder, and both flags unticked', async () => {
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]) } });
     const screen = await render(<CategoriesPage />);
 
     await screen.getByRole('button', { name: 'Add' }).click();
 
     const dialog = screen.getByRole('dialog', { name: 'Add Category' });
-    await expect.element(dialog.getByText('#2563eb')).toBeVisible();
+    await expect.element(dialog.getByText('#c2410c')).toBeVisible();
     const name = dialog.getByRole('textbox', { name: 'Name *' });
     await expect.element(name).toHaveValue('');
     await expect.element(name).toHaveAttribute('placeholder', 'Enter category name');
-    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Expenses');
     await expect.element(dialog.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
     await expect.element(dialog.getByRole('checkbox', { name: 'Regular' })).not.toBeChecked();
   });
@@ -215,19 +219,18 @@ describe('Categories page writes', () => {
   it('the Edit button of a row opens "Edit Category" with its values; Save updates it by id with every field', async () => {
     const list = listStub([
       category(1, 'Food'),
-      category(7, 'Tax office', { color: '#808080', type: 'taxes', mandatory: true, regular: true }),
+      category(7, 'Tax office', { color: '#808080', mandatory: true, regular: true }),
     ]);
     const update = vi.fn<Api['categories']['update']>(() =>
       Promise.resolve({ ok: true as const, data: category(7, 'Taxes') }),
     );
-    installFakeApi({ categories: { list, update } });
+    installFakeApi({ categories: { randomColor, list, update } });
     const screen = await render(<CategoriesPage />);
 
     await screen.getByRole('button', { name: 'Edit' }).nth(1).click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Category' });
     await expect.element(dialog.getByRole('textbox', { name: 'Name *' })).toHaveValue('Tax office');
     await expect.element(dialog.getByText('#808080')).toBeVisible();
-    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Taxes');
     await expect.element(dialog.getByRole('checkbox', { name: 'Mandatory' })).toBeChecked();
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Taxes');
     await dialog.getByRole('button', { name: 'Save' }).click();
@@ -236,7 +239,6 @@ describe('Categories page writes', () => {
     expect(update).toHaveBeenCalledWith(7, {
       color: '#808080',
       name: 'Taxes',
-      type: 'taxes',
       mandatory: true,
       regular: true,
     });
@@ -244,7 +246,7 @@ describe('Categories page writes', () => {
   });
 
   it('a double-click on a row opens Edit too', async () => {
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]) } });
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]) } });
     const screen = await render(<CategoriesPage />);
 
     await screen.getByRole('table', { name: 'Categories' }).getByText('Food').dblClick();
@@ -260,7 +262,7 @@ describe('Categories page writes', () => {
       .mockResolvedValueOnce({ ok: false, issues: [{ field: 'name', message: 'Name is required' }] })
       .mockResolvedValueOnce({ ok: false, issues: [{ message: 'Duplicate entry' }] })
       .mockRejectedValueOnce(new Error('database is locked'));
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]), create } });
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]), create } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Category' });
@@ -282,7 +284,7 @@ describe('Categories page writes', () => {
 
   it('Add and Edit keep the selection', async () => {
     const saved = () => Promise.resolve({ ok: true as const, data: category(9, 'Saved') });
-    installFakeApi({ categories: { list: pagedStub(), create: saved, update: saved } });
+    installFakeApi({ categories: { randomColor, list: pagedStub(), create: saved, update: saved } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
@@ -302,7 +304,7 @@ describe('Categories page writes', () => {
     const batchUpdate = vi.fn<Api['categories']['batchUpdate']>(() =>
       Promise.resolve({ ok: true as const, data: { updated: 2 } }),
     );
-    installFakeApi({ categories: { list, batchUpdate } });
+    installFakeApi({ categories: { randomColor, list, batchUpdate } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     await table.getByRole('checkbox', { name: 'Select row' }).nth(0).click();
@@ -310,7 +312,7 @@ describe('Categories page writes', () => {
 
     await screen.getByRole('button', { name: 'Update' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-    for (const field of ['Color', 'Type', 'Mandatory', 'Regular']) {
+    for (const field of ['Color', 'Mandatory', 'Regular']) {
       await expect.element(dialog.getByRole('checkbox', { name: `Update ${field}` })).toBeVisible();
     }
     await expect.element(dialog.getByRole('checkbox', { name: 'Update Name' })).not.toBeInTheDocument();
@@ -330,7 +332,7 @@ describe('Categories page writes', () => {
       Promise.resolve({ ok: true as const, data: { updated: 24 } }),
     );
     const list = pagedStub();
-    installFakeApi({ categories: { list, batchUpdate } });
+    installFakeApi({ categories: { randomColor, list, batchUpdate } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     await screen.getByRole('textbox', { name: 'Search' }).fill('Category');
@@ -349,7 +351,6 @@ describe('Categories page writes', () => {
       {
         mandatory: 'all',
         regular: 'all',
-        type: [],
         search: 'Category',
         sortBy: 'name',
         sortOrder: 'asc',
@@ -364,13 +365,13 @@ describe('Categories page writes', () => {
     const batchDelete = vi.fn<Api['categories']['batchDelete']>(() =>
       Promise.resolve({ ok: true as const, data: { deleted: 2, failed: 0, errors: [] } }),
     );
-    installFakeApi({ categories: { list, batchDelete } });
+    installFakeApi({ categories: { randomColor, list, batchDelete } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     await table.getByRole('checkbox', { name: 'Select row' }).nth(0).click();
     await table.getByRole('checkbox', { name: 'Select row' }).nth(1).click();
 
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     const dialog = screen.getByRole('dialog', { name: 'Confirm Deletion' });
     await expect.element(dialog.getByText('2 selected records')).toBeVisible();
     const calls = list.mock.calls.length;
@@ -399,13 +400,13 @@ describe('Categories page writes', () => {
         },
       }),
     );
-    installFakeApi({ categories: { list, batchDelete } });
+    installFakeApi({ categories: { randomColor, list, batchDelete } });
     const screen = await render(<CategoriesPage />);
     const table = screen.getByRole('table', { name: 'Categories' });
     for (const index of [0, 1, 2]) await table.getByRole('checkbox', { name: 'Select row' }).nth(index).click();
     const calls = list.mock.calls.length;
 
-    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
 
     const kept = screen.getByRole('dialog', { name: 'Cannot Delete' });
@@ -434,15 +435,18 @@ describe('Categories page export', () => {
       Promise.resolve({
         ok: true as const,
         data: [
-          ['color', 'name', 'mandatory', 'regular', 'type'],
-          ['#2563eb', 'Food', 'No', 'No', 'expenses'],
+          ['color', 'name', 'mandatory', 'regular'],
+          ['#2563eb', 'Food', 'No', 'No'],
         ],
       }),
     );
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/categories.csv' } }),
     );
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]), export: exportRows }, files: { saveCsv } });
+    installFakeApi({
+      categories: { randomColor, list: listStub([category(1, 'Food')]), export: exportRows },
+      files: { saveCsv },
+    });
     const screen = await render(<CategoriesPage />);
     await expect.element(screen.getByText('Food')).toBeVisible();
 
@@ -450,12 +454,12 @@ describe('Categories page export', () => {
 
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(exportRows).toHaveBeenCalledWith(
-      { mandatory: 'all', regular: 'all', type: [], search: '', sortBy: 'name', sortOrder: 'asc' },
-      ['color', 'name', 'mandatory', 'regular', 'type'],
+      { mandatory: 'all', regular: 'all', search: '', sortBy: 'name', sortOrder: 'asc' },
+      ['color', 'name', 'mandatory', 'regular'],
     );
     expect(saveCsv).toHaveBeenCalledWith(`categories-${today()}.csv`, [
-      ['Color', 'Name', 'Mandatory', 'Regular', 'Type'],
-      ['#2563eb', 'Food', 'No', 'No', 'expenses'],
+      ['Color', 'Name', 'Mandatory', 'Regular'],
+      ['#2563eb', 'Food', 'No', 'No'],
     ]);
   });
 });
@@ -480,7 +484,7 @@ const csvFile = (text: string, name = 'categories.csv') => new File([text], name
 describe('Categories page import', () => {
   it('Import CSV goes through Map, Confirm, and Import and shows how many categories were imported', async () => {
     const importRows = vi.fn<Api['categories']['import']>(() => Promise.resolve(importResult({ imported: 2 })));
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]), import: importRows } });
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]), import: importRows } });
     const screen = await render(<CategoriesPage />);
 
     await screen.getByRole('button', { name: 'Import CSV' }).click();
@@ -497,17 +501,18 @@ describe('Categories page import', () => {
         ['Food', 'expenses'],
         ['Vat', 'taxes'],
       ],
-      { columns: { Name: 'name', Type: 'type' } },
+      // A Type column matches no field and is not imported.
+      { columns: { Name: 'name' } },
     );
   });
 
   it('an exported Categories file maps all its columns automatically', async () => {
     const importRows = vi.fn<Api['categories']['import']>(() => Promise.resolve(importResult({ imported: 1 })));
-    installFakeApi({ categories: { list: listStub([category(1, 'Food')]), import: importRows } });
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]), import: importRows } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const exported = '\uFEFFColor,Name,Mandatory,Regular,Type\n#2563eb,Food,No,No,expenses\n';
+    const exported = '\uFEFFColor,Name,Mandatory,Regular\n#2563eb,Food,No,No\n';
 
     await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(exported));
     await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
@@ -516,7 +521,7 @@ describe('Categories page import', () => {
 
     await expect.poll(() => importRows.mock.calls.length).toBe(1);
     expect(importRows.mock.lastCall?.[1]).toEqual({
-      columns: { Color: 'color', Name: 'name', Mandatory: 'mandatory', Regular: 'regular', Type: 'type' },
+      columns: { Color: 'color', Name: 'name', Mandatory: 'mandatory', Regular: 'regular' },
     });
   });
 });

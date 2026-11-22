@@ -5,7 +5,7 @@ import { Tooltip, useIsTextCut } from '../base';
 import type { CellValue, ColumnKind } from './types';
 
 /** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/design/user-interface.md#14-value-formats)). */
-export function CellContent({ kind, value }: { kind: ColumnKind; value: CellValue }) {
+export function CellContent({ kind, value, color }: { kind: ColumnKind; value: CellValue; color?: string | null }) {
   if (value === null || value === undefined) return null;
   if (kind === 'date') return formatDate(String(value));
   if (kind === 'amount') return formatAmount(Number(value));
@@ -29,7 +29,15 @@ export function CellContent({ kind, value }: { kind: ColumnKind; value: CellValu
     );
   if (kind === 'longText') return <WidthCutText text={String(value)} />;
   if (kind === 'badge')
-    return <CutText text={String(value)} className="inline-block rounded-md bg-surface-subtle px-2 py-0.5 text-text" />;
+    return (
+      <span data-badge className="inline-flex items-center gap-1.5 rounded-md bg-surface-subtle px-2 py-0.5 text-text">
+        {/* The color as the backend returns it, such as a category's. */}
+        {color && (
+          <span data-dot aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+        )}
+        <CutText text={String(value)} />
+      </span>
+    );
   return <CutText text={String(value)} />;
 }
 

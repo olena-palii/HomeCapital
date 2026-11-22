@@ -76,13 +76,14 @@ type OpenDialog<TRow> =
   | { kind: 'edit'; row: TRow }
   | { kind: 'bulk' }
   | { kind: 'delete' }
+  | { kind: 'deleteRow'; row: TRow }
   | { kind: 'kept'; names: string[]; reasons: string[] }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
   | null;
 
-/** "category" as a title word: "Category". */
-const titleCase = (noun: string) => noun.charAt(0).toUpperCase() + noun.slice(1);
+/** A record name as title words: "category" is "Category", "income category" "Income Category". */
+const titleCase = (noun: string) => noun.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 /** A page of the Data tab: title, toolbar, table, and pagination (user-interface.md 4.1). */
 export function DataPage<
@@ -110,7 +111,10 @@ export function DataPage<
   const opening = useLoadingIndicator(!answered);
   const hidden = !answered && 'invisible';
   const close = () => setOpen(null);
-  const defaults = Object.fromEntries(config.fields.map((field) => [field.id, field.defaultValue])) as TValues;
+  // The values Add opens with, from the choices loaded by now.
+  const defaults = Object.fromEntries(
+    config.fields.map((field) => [field.id, field.initialValue?.(state.choices) ?? field.defaultValue]),
+  ) as TValues;
   /** The Edit values of a row: by default the row's fields of the same keys. */
   const valuesOf =
     config.valuesOf ??
@@ -196,14 +200,23 @@ export function DataPage<
     written();
   };
 
-  /** Deletes the selection; when some records were kept, Cannot Delete names them. */
-  const remove = async () => {
+  /**
+   * Deletes the selection, or one row by its own Delete button; when some records were kept, Cannot Delete names them.
+   * One row leaves the rest of the selection as it is; the selection ends after deleting the selection.
+   */
+  const remove = async (row?: TRow) => {
     let kept: BatchDeleteResult<TRow>['errors'] = [];
     const errors = await save(async () => {
-      const result = await config.batchDelete(state.selected());
+      const result = await config.batchDelete(row ? [row.id] : state.selected());
       if (result.ok) kept = result.data.errors;
       return result;
-    }, true);
+    }, !row);
+    // A deleted row leaves the selection; a kept one stays as it was.
+    if (!errors && row && kept.length === 0) {
+      if (state.selection.all)
+        state.setSelection({ all: true, except: state.selection.except.filter((id) => id !== row.id) });
+      else state.setSelection({ all: false, ids: state.selection.ids.filter((id) => id !== row.id) });
+    }
     if (errors) return errors.message;
     if (kept.length > 0) {
       const reasons = [...new Set(kept.map((error) => error.message))];
@@ -248,8 +261,9 @@ export function DataPage<
               amount={summary?.totalAmount ?? 0}
               currency={totalCurrency}
               symbol={symbols[totalCurrency] ?? scope.currencySymbol}
-              count={state.total}
+              count={summary?.count ?? state.total}
               unconverted={summary?.unconverted ?? 0}
+              noun={config.total.noun}
             />
           )}
         </div>
@@ -258,7 +272,7 @@ export function DataPage<
             search: state.search,
             onSearchChange: state.setSearch,
             columns: { all: config.columns, hidden: state.hidden, onChange: state.setHidden },
-            filters: {
+            filters: config.filters && {
               content: config.filters.render(state.filters, state.setFilters, context),
               changed: state.filtersChanged,
               onReset: state.resetFilters,
@@ -296,6 +310,7 @@ export function DataPage<
             loading={state.loading}
             error={state.error}
             onEdit={(row) => setOpen({ kind: 'edit', row })}
+            onDelete={(row) => setOpen({ kind: 'deleteRow', row })}
           />
           <Pagination
             page={state.page}
@@ -326,7 +341,19 @@ export function DataPage<
           />
         )}
         {open?.kind === 'delete' && (
-          <ConfirmDeleteDialog count={selectedCount(state.selection, state.total)} onDelete={remove} onClose={close} />
+          <ConfirmDeleteDialog
+            count={selectedCount(state.selection, state.total)}
+            onDelete={() => remove()}
+            onClose={close}
+          />
+        )}
+        {open?.kind === 'deleteRow' && (
+          <ConfirmDeleteDialog
+            count={1}
+            name={config.rowName(open.row)}
+            onDelete={() => remove(open.row)}
+            onClose={close}
+          />
         )}
         {open?.kind === 'exportFailed' && (
           <AlertDialog

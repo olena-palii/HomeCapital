@@ -12,15 +12,17 @@ export type TotalBlockProps = {
   currency: string;
   /** Its symbol, after the amount: "€". */
   symbol: string;
-  /** Number of matching records (`ListResult.total`). */
+  /** Number of what the total counts: matching records (`ListResult.total`), or `ListSummary.count`. */
   count: number;
-  /** Number of matching records that could not be converted (`ListSummary.unconverted`). */
+  /** How many of them could not be converted (`ListSummary.unconverted`). */
   unconverted: number;
+  /** What the total counts when it is not matching records, singular: "balance". */
+  noun?: string;
 };
 
 /** Total of the matching records of a data page ([user-interface.md Total](../../../docs/design/user-interface.md#total)). */
-export function TotalBlock({ label, amount, currency, symbol, count, unconverted }: TotalBlockProps) {
-  const message = `${countOf(unconverted, 'record')} could not be converted to ${currency} and ${agree('is', unconverted)} not included in the total.`;
+export function TotalBlock({ label, amount, currency, symbol, count, unconverted, noun }: TotalBlockProps) {
+  const message = `${countOf(unconverted, noun ?? 'record')} could not be converted to ${currency} and ${agree('is', unconverted)} not included in the total.`;
   return (
     // A card like the filter panel, so the total reads as one summary of the page. 272px fits "100,000,000.00 CHF"
     // with the warning, so the card keeps its width whatever the total.
@@ -42,7 +44,7 @@ export function TotalBlock({ label, amount, currency, symbol, count, unconverted
           </Tooltip>
         )}
       </span>
-      <span className="font-caption text-text-muted">{countOf(count, 'matching record')}</span>
+      <span className="font-caption text-text-muted">{countOf(count, noun ?? 'matching record')}</span>
     </div>
   );
 }

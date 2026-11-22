@@ -1,0 +1,215 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import type { Api } from '@ipc/contract';
+import { IncomesPage } from '../../../src/pages/IncomesPage';
+import type { IncomesPageProps } from '../../../src/pages/IncomesPage';
+import { installFakeApi } from '../fake-api';
+import type { ApiStubs } from '../fake-api';
+
+type IncomeRow = Awaited<ReturnType<Api['incomes']['list']>>['items'][number];
+
+/** A stored income of 2025, in EUR, converted into EUR. */
+const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
+  id,
+  date: '2025-03-10',
+  original_amount: 1500,
+  original_currency: 'EUR',
+  amount: 1500,
+  currency: 'EUR',
+  rate_match: 'exact',
+  category_id: 1,
+  category: 'Salary',
+  category_color: '#16a34a',
+  description: 'March pay',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+  ...fields,
+});
+
+/** An `incomes.list` that answers with these rows, a summary in EUR, and records every request. */
+const listStub = (items: IncomeRow[] = [income(1)]) =>
+  vi.fn<Api['incomes']['list']>(() =>
+    Promise.resolve({
+      items,
+      total: items.length,
+      totalPages: 1,
+      page: 1,
+      size: 10,
+      summary: { totalAmount: 1500, currency: 'EUR', unconverted: 0 },
+    }),
+  );
+
+type IncomeCategoryDto = Awaited<ReturnType<Api['incomeCategories']['list']>>['items'][number];
+
+/** A stored income category. */
+const category = (id: number, name: string, fields: Partial<IncomeCategoryDto> = {}): IncomeCategoryDto => ({
+  id,
+  name,
+  color: '#2563eb',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+  ...fields,
+});
+
+/** The built-in income category without one, always the last choice. */
+const unknown = category(0, 'Unknown', { origin: 'preloaded' });
+
+/** An `incomeCategories.choices` that answers with these categories, then Unknown, as the backend does. */
+const categoriesStub = (items: IncomeCategoryDto[] = [category(1, 'Salary'), category(2, 'Gifts')]) =>
+  vi.fn<Api['incomeCategories']['choices']>(() => Promise.resolve([...items, unknown]));
+
+/** Sets `window.api` with an `incomes.list` of one income, the categories Salary, Gifts, and Unknown, and these stubs. */
+const installApi = (stubs: ApiStubs = {}) =>
+  installFakeApi({
+    ...stubs,
+    incomes: { list: listStub(), originalCurrencies: () => Promise.resolve([]), ...stubs.incomes },
+    incomeCategories: { choices: categoriesStub(), ...stubs.incomeCategories },
+  });
+
+/** Opens the filter panel. */
+const openFilters = (screen: Awaited<ReturnType<typeof render>>) =>
+  screen.getByRole('button', { name: 'Filters' }).click();
+
+/** The page for 2025 in EUR. */
+const page = (props: Partial<IncomesPageProps> = {}) => (
+  <IncomesPage
+    scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
+    onWrite={() => {}}
+    {...props}
+  />
+);
+
+/** Today's local date as `YYYY-MM-DD`. */
+const today = () => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** Every currency of the backend, in its order, and the defaults EUR, USD, UAH. */
+const currencyApi = {
+  list: () =>
+    Promise.resolve({
+      items: ['EUR', 'UAH', 'USD'].map((code, index) => ({
+        id: index + 1,
+        code,
+        name: code,
+        symbol: code,
+        default: true,
+        priority: null,
+        created_at: 0,
+        updated_at: 0,
+        origin: 'preloaded' as const,
+      })),
+      total: 3,
+      totalPages: 1,
+      page: 1,
+      size: 3,
+      defaultCount: 3,
+    }),
+  defaultCodes: () => Promise.resolve(['EUR', 'USD', 'UAH']),
+};
+
+describe('Incomes page', () => {
+  it('shows the title, the total "Total incomes", and the columns Date, Amount, Currency, Category, Description', async () => {
+    installApi();
+
+    const screen = await render(page());
+
+    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Incomes');
+    await expect.element(screen.getByText('Total incomes')).toBeVisible();
+    const table = screen.getByRole('table', { name: 'Incomes' });
+    await expect.element(table.getByText('March pay')).toBeVisible();
+    const headers = table
+      .getByRole('columnheader')
+      .elements()
+      .map((header) => header.textContent);
+    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Category', 'Description']);
+  });
+});
+
+describe('Incomes page filters', () => {
+  it('the Categories filter lists every income category A→Z and sends the chosen ids as numbers', async () => {
+    const list = listStub();
+    const categories = categoriesStub([category(3, 'Bonus'), category(1, 'Gifts'), category(2, 'Salary')]);
+    installApi({ incomes: { list }, incomeCategories: { choices: categories } });
+    const screen = await render(page());
+    await openFilters(screen);
+
+    await screen.getByRole('group', { name: 'Categories' }).getByRole('button').click();
+    const names = screen
+      .getByRole('menuitemcheckbox')
+      .elements()
+      .map((item) => item.textContent);
+    await screen.getByRole('menuitemcheckbox', { name: 'Gifts' }).click();
+
+    expect(names.filter((name) => name !== 'Select all')).toEqual(['Bonus', 'Gifts', 'Salary', 'Unknown']);
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ category_id: [1] });
+  });
+});
+
+/** Opens Add Income. */
+async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
+  await screen.getByRole('button', { name: 'Add' }).click();
+  return screen.getByRole('dialog', { name: 'Add Income' });
+}
+
+describe('Incomes page Add / Edit', () => {
+  it('Add opens with no category, and the Category field lists the income categories, then Unknown', async () => {
+    installApi({ currencies: currencyApi });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Select category...');
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+
+    expect(
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Salary', 'Gifts', 'Unknown']);
+  });
+
+  it('Save sends the category id as a number', async () => {
+    const create = vi.fn<Api['incomes']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ currencies: currencyApi, incomes: { create } });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('99.5');
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Gifts' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith({
+      date: today(),
+      original_amount: 99.5,
+      original_currency: 'EUR',
+      category_id: 2,
+      description: null,
+    });
+  });
+});
+
+describe('Incomes page Bulk Update', () => {
+  it('offers Date, Original Currency, Category, and Description; Category starts at the first category', async () => {
+    installApi({ currencies: currencyApi });
+    const screen = await render(page());
+    await expect.element(screen.getByText('March pay')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    const offered = dialog
+      .getByRole('checkbox')
+      .elements()
+      .map((box) => box.closest('span')?.textContent);
+    expect(offered).toEqual(['Date', 'Original Currency', 'Category', 'Description']);
+    await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Salary');
+  });
+});

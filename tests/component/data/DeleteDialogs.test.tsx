@@ -34,6 +34,17 @@ describe('ConfirmDeleteDialog', () => {
     expect(getComputedStyle(remove.element()).backgroundColor).toBe('rgb(220, 38, 38)');
   });
 
+  it('for one record named by the row, the question names it', async () => {
+    const screen = await render(
+      <ConfirmDeleteDialog count={1} name="Food" onDelete={vi.fn(() => Promise.resolve(null))} onClose={vi.fn()} />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect
+      .element(dialog.getByText(/Are you sure you want to delete/))
+      .toHaveTextContent('Are you sure you want to delete Food? This action cannot be undone.');
+    await expect.element(dialog.getByText('Food', { exact: true })).toBeVisible();
+  });
+
   it('Delete calls onDelete; while it runs everything is disabled; an error shows in a message box and it stays open', async () => {
     let finish: (error: string | null) => void = () => {};
     const onDelete = vi.fn(() => new Promise<string | null>((resolve) => (finish = resolve)));

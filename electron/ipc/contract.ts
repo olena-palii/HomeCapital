@@ -9,8 +9,16 @@ const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import'
 
 /** Service methods the renderer may call; each gets the channel `service:method`. Nothing else is reachable. */
 export const methods = {
-  categories: [...crud, 'choices'],
+  categories: [...crud, 'choices', 'randomColor'],
+  incomeCategories: [...crud, 'choices', 'randomColor'],
   expenses: [...crud, 'originalCurrencies'],
+  incomes: [...crud, 'originalCurrencies'],
+  dividends: [...crud, 'originalCurrencies', 'options'],
+  taxes: [...crud, 'originalCurrencies', 'options'],
+  commissions: [...crud, 'originalCurrencies'],
+  balances: [...crud, 'originalCurrencies', 'options'],
+  countries: ['list'],
+  brokers: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
   years: ['list'],

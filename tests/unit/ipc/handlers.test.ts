@@ -16,8 +16,22 @@ describe('registerHandlers', () => {
       [
         ...crud.map((m) => `categories:${m}`),
         'categories:choices',
+        'categories:randomColor',
+        ...crud.map((m) => `incomeCategories:${m}`),
+        'incomeCategories:choices',
+        'incomeCategories:randomColor',
         ...crud.map((m) => `expenses:${m}`),
         'expenses:originalCurrencies',
+        ...crud.map((m) => `incomes:${m}`),
+        'incomes:originalCurrencies',
+        ...crud.map((m) => `dividends:${m}`),
+        'dividends:originalCurrencies',
+        'dividends:options',
+        ...crud.map((m) => `taxes:${m}`),
+        'taxes:originalCurrencies',
+        'taxes:options',
+        ...crud.map((m) => `commissions:${m}`),
+        'commissions:originalCurrencies',
         ...['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'].map((m) => `currencies:${m}`),
         ...crud.map((m) => `rates:${m}`),
         'rates:currencies',
@@ -26,9 +40,20 @@ describe('registerHandlers', () => {
         'years:list',
         ...['summary', 'monthlySummary', 'history', 'comparison'].map((m) => `expenseReports:${m}`),
         'files:saveCsv',
+        'countries:list',
+        'brokers:list',
+        ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         'files:savePng',
       ].sort(),
     );
+  });
+
+  it('countries:list and brokers:list return the catalogs', async () => {
+    const ipc = newIpc();
+    expect(await ipc.call('countries:list', { search: 'Ukraine' })).toEqual(
+      ipc.services.countries.list({ search: 'Ukraine' }),
+    );
+    expect(await ipc.call('brokers:list', {})).toEqual(ipc.services.brokers.list({}));
   });
 
   it('expenses:create passes the input to the service and returns the created expense', async () => {

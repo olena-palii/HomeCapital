@@ -134,12 +134,34 @@ describe('DataTable', () => {
       </div>,
     );
 
-    const badge = screen.getByText('Household goods, repairs, and ...').element();
+    const badge = screen.getByText('Household goods, repairs, and ...').element().closest('[data-badge]')!;
     expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
     await screen.getByText('Household goods, repairs, and ...').hover();
     await expect
       .element(screen.getByRole('tooltip'))
       .toHaveTextContent('Household goods, repairs, and everything else');
+  });
+
+  it('a badge with a color shows a dot of that color before its text, inside the pill; a row without one has no dot', async () => {
+    type Category = { id: number; category: string; category_color: string | null };
+    const screen = await render(
+      table<Category>({
+        columns: [{ id: 'category', header: 'Category', kind: 'badge', color: (row) => row.category_color }],
+        rows: [
+          { id: 1, category: 'Food', category_color: '#16a34a' },
+          { id: 2, category: 'Unknown', category_color: null },
+        ],
+      }),
+    );
+
+    const food = screen.getByText('Food').element();
+    const pill = food.closest('[data-badge]')!;
+    const dot = pill.querySelector('[data-dot]')!;
+    expect(getComputedStyle(dot).backgroundColor).toBe('rgb(22, 163, 74)');
+    expect(dot.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(getComputedStyle(pill).backgroundColor).toBe('rgb(243, 244, 246)');
+    const unknown = screen.getByText('Unknown').element().closest('[data-badge]')!;
+    expect(unknown.querySelector('[data-dot]')).toBeNull();
   });
 
   it('a flag cell shows a success Check named "Yes" for true and a border-strong X named "No" for false, centered', async () => {
@@ -523,6 +545,35 @@ describe('DataTable', () => {
 
     expect(onEdit).toHaveBeenCalledWith(rows[1]);
     expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('the Delete button of a row sits after Edit and calls onDelete with that row without changing the selection or opening the row', async () => {
+    const onEdit = vi.fn();
+    const onDelete = vi.fn();
+    const onSelectionChange = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+    ];
+    const screen = await render(
+      table<Row>({ columns: [nameColumn], rows, selection: some(1), onEdit, onDelete, onSelectionChange }),
+    );
+
+    const buttons = screen.getByRole('row').nth(2).getByRole('button').elements();
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit', 'Delete']);
+    await screen.getByRole('button', { name: 'Delete' }).nth(1).dblClick();
+
+    expect(onDelete.mock.calls).toEqual([[rows[1]], [rows[1]]]);
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('without onDelete a row has no Delete button', async () => {
+    const screen = await render(
+      table<Row>({ columns: [nameColumn], rows: [{ id: 1, name: 'Food' }], onEdit: vi.fn() }),
+    );
+    await expect.element(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
   it('double-clicking a row calls onEdit and leaves no text selected, but not on its checkbox or its Edit button; a single click does nothing', async () => {

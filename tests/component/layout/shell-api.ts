@@ -69,6 +69,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     },
     categories: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      randomColor: () => Promise.resolve('#c2410c'),
       // Only the built-in Unknown.
       choices: () =>
         Promise.resolve([
@@ -77,7 +78,6 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
             name: 'Unknown',
             mandatory: false,
             regular: false,
-            type: 'expenses' as const,
             color: '#8b929c',
             created_at: 0,
             updated_at: 0,

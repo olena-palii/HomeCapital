@@ -27,9 +27,7 @@ describe('name length validation', () => {
 describe('color validation', () => {
   it('accepts a valid #RRGGBB color with all fields set', () => {
     const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    expect(
-      service.create({ name: 'Food', color: '#2563eb', mandatory: false, regular: false, type: 'expenses' }).ok,
-    ).toBe(true);
+    expect(service.create({ name: 'Food', color: '#2563eb', mandatory: false, regular: false }).ok).toBe(true);
   });
 
   it.each([
@@ -82,20 +80,5 @@ describe('unique name validation', () => {
     const c = unwrap(service.create({ name: 'Food' }));
     const updated = unwrap(service.update(c.id, { name: 'Food' }));
     expect(service.get(c.id)).toEqual(updated);
-  });
-});
-
-describe('type validation', () => {
-  it('accepts the type commissions', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    unwrap(service.create({ name: 'Bank', type: 'commissions' }));
-    expect(service.list().items[0].type).toBe('commissions');
-  });
-
-  it('rejects the type fees', () => {
-    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    const res = service.create({ name: 'Bank', type: 'fees' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.issues.some((i) => i.field === 'type')).toBe(true);
   });
 });

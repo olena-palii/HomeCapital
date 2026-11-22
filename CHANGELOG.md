@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0] - 2026-11-22 - Record Pages
+
+### Added
+
+- Incomes, Balances, Dividends, Taxes, and Commissions pages.
+- Income Categories page with its own built-in Unknown category.
+- Balances total adds the latest value of every balance.
+- Fixed catalogs of countries and brokers for dropdowns with search.
+- Balance names and dividend stocks suggest the values already stored.
+- Delete button on every row of data tables, after a confirmation.
+- New and imported categories get a distinct, non-grey color; a dice button picks another.
+- Category badges of Expenses and Incomes show the category color.
+
+### Removed
+
+- Type of expense categories.
+
 ## [0.17.0] - 2026-11-22 - Rates
 
 ### Added

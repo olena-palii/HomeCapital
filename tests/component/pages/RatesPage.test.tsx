@@ -354,7 +354,7 @@ describe('Rates page selection', () => {
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
 
     await expect.element(screen.getByText('1 selected')).toBeVisible();
-    await expect.element(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Delete' }).first()).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 });

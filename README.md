@@ -32,6 +32,12 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 - [Reports](docs/reports.md) — expense summaries, monthly averages, history, and comparisons in one currency.
 - [Years](docs/years.md) — the years every page picks from, and the dates that hold data.
 - [Categories](docs/categories.md) — classify expenses.
+- [Incomes](docs/incomes.md) — record incomes and see them in one chosen currency.
+- [Income Categories](docs/income-categories.md) — classify incomes.
+- [Balances](docs/balances.md) — record balances; the total adds the latest value of every balance.
+- [Dividends](docs/dividends.md) — record dividends by broker and stock.
+- [Taxes](docs/taxes.md) — record taxes by country and type.
+- [Commissions](docs/commissions.md) — record fees by type.
 - [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.
 - [Rates](docs/rates.md) — daily exchange rates, stored locally and fetched when missing.
 - [Import formats](docs/import.md) — date and number formats and column names of imported files, given or recognised.

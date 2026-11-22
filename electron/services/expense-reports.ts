@@ -9,9 +9,9 @@ import {
   wholeMonths,
   yearRangeIssues,
   yearsInRange,
+  UNKNOWN_CATEGORY_ID,
 } from './core';
 import type { DateRange, Issue, MonthlyDateRange, Result, YearRange } from './core';
-import { UNKNOWN_CATEGORY_ID } from './categories';
 import type { CategoryService } from './categories';
 import type { CurrencyService } from './currencies';
 import type { ExpenseListRow } from './expenses';

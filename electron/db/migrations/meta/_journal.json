@@ -64,6 +64,13 @@
       "when": 1795313824792,
       "tag": "0008_rate_syncs",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795348069950,
+      "tag": "0009_record_pages",
+      "breakpoints": true
     }
   ]
 }

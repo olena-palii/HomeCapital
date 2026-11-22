@@ -10,7 +10,7 @@ describe('CategoryService.batchUpdate', () => {
   beforeEach(() => {
     service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
     ids = [
-      unwrap(service.create({ name: 'A', color: '#808080', mandatory: false, regular: false, type: 'expenses' })).id,
+      unwrap(service.create({ name: 'A', color: '#808080', mandatory: false, regular: false })).id,
       unwrap(service.create({ name: 'B' })).id,
       unwrap(service.create({ name: 'C' })).id,
     ];
@@ -20,14 +20,14 @@ describe('CategoryService.batchUpdate', () => {
     const { updated } = unwrap(
       service.batchUpdate(ids, {
         mandatory: true,
-        type: 'taxes',
+        color: '#123456',
       }),
     );
     expect(updated).toBe(3);
     for (const id of ids) {
       const c = service.get(id);
       expect(c?.mandatory).toBe(true);
-      expect(c?.type).toBe('taxes');
+      expect(c?.color).toBe('#123456');
     }
   });
 
@@ -92,23 +92,23 @@ describe('CategoryService.batchUpdate — filter mode', () => {
 
   beforeEach(() => {
     service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    unwrap(service.create({ name: 'Alpha', type: 'expenses', mandatory: false, regular: false }));
-    unwrap(service.create({ name: 'Bravo', type: 'expenses', mandatory: true, regular: false }));
-    unwrap(service.create({ name: 'Charlie', type: 'taxes', mandatory: false, regular: true }));
-    unwrap(service.create({ name: 'Delta', type: 'taxes', mandatory: true, regular: true }));
+    unwrap(service.create({ name: 'Alpha', mandatory: false, regular: false }));
+    unwrap(service.create({ name: 'Bravo', mandatory: true, regular: false }));
+    unwrap(service.create({ name: 'Charlie', mandatory: false, regular: true }));
+    unwrap(service.create({ name: 'Delta', mandatory: true, regular: true }));
   });
 
   it('updates every row matching the filter', () => {
-    const { updated } = unwrap(service.batchUpdate({ type: ['expenses'] }, { color: '#abcdef' }));
+    const { updated } = unwrap(service.batchUpdate({ regular: 'no' }, { color: '#abcdef' }));
     expect(updated).toBe(2);
-    expect(service.list({ type: ['expenses'] }).items.every((c) => c.color === '#abcdef')).toBe(true);
-    expect(service.list({ type: ['taxes'] }).items.every((c) => c.color !== '#abcdef')).toBe(true);
+    expect(service.list({ regular: 'no' }).items.every((c) => c.color === '#abcdef')).toBe(true);
+    expect(service.list({ regular: 'yes' }).items.every((c) => c.color !== '#abcdef')).toBe(true);
   });
 
   it('excludes excludeIds from the matched set', () => {
-    const expenses = service.list({ type: ['expenses'] }).items;
+    const expenses = service.list({ regular: 'no' }).items;
     const skip = expenses[0].id;
-    const { updated } = unwrap(service.batchUpdate({ type: ['expenses'], excludeIds: [skip] }, { color: '#abcdef' }));
+    const { updated } = unwrap(service.batchUpdate({ regular: 'no', excludeIds: [skip] }, { color: '#abcdef' }));
     expect(updated).toBe(1);
     expect(service.get(skip)?.color).not.toBe('#abcdef');
   });
@@ -138,7 +138,7 @@ describe('CategoryService.batchUpdate — filter mode', () => {
   });
 
   it('validates color in filter mode', () => {
-    const res = service.batchUpdate({ type: ['expenses'] }, { color: 'red' });
+    const res = service.batchUpdate({ regular: 'no' }, { color: 'red' });
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.issues.some((i) => i.field === 'color' && /Invalid color/.test(i.message))).toBe(true);
@@ -192,23 +192,23 @@ describe('CategoryService.batchDelete — filter mode', () => {
 
   beforeEach(() => {
     service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
-    unwrap(service.create({ name: 'Alpha', type: 'expenses' }));
-    unwrap(service.create({ name: 'Bravo', type: 'expenses' }));
-    unwrap(service.create({ name: 'Charlie', type: 'taxes' }));
-    unwrap(service.create({ name: 'Delta', type: 'taxes' }));
+    unwrap(service.create({ name: 'Alpha' }));
+    unwrap(service.create({ name: 'Bravo' }));
+    unwrap(service.create({ name: 'Charlie', regular: true }));
+    unwrap(service.create({ name: 'Delta', regular: true }));
   });
 
   it('deletes every row matching the filter', () => {
-    const { deleted } = unwrap(service.batchDelete({ type: ['expenses'] }));
+    const { deleted } = unwrap(service.batchDelete({ regular: 'no' }));
     expect(deleted).toBe(2);
-    expect(service.list({ type: ['expenses'] }).items).toEqual([]);
-    expect(service.list({ type: ['taxes'] }).total).toBe(2);
+    expect(service.list({ regular: 'no' }).items).toEqual([]);
+    expect(service.list({ regular: 'yes' }).total).toBe(2);
   });
 
   it('excludes excludeIds from the matched set', () => {
-    const expenses = service.list({ type: ['expenses'] }).items;
+    const expenses = service.list({ regular: 'no' }).items;
     const keep = expenses[0].id;
-    const { deleted } = unwrap(service.batchDelete({ type: ['expenses'], excludeIds: [keep] }));
+    const { deleted } = unwrap(service.batchDelete({ regular: 'no', excludeIds: [keep] }));
     expect(deleted).toBe(1);
     expect(service.get(keep)).not.toBeNull();
   });

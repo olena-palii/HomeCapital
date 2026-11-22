@@ -1,0 +1,122 @@
+import { useMemo } from 'react';
+import type { IncomeCategoryDto } from '@services';
+import { MultiSelect, Select } from '../components/base';
+import { FilterGroup } from '../components/data';
+import { DataPage } from './data/DataPage';
+import type { DataScope } from './data/useDataPage';
+import { recordPage } from './data/records';
+
+/** The own filters of Incomes; MultiSelect takes strings. */
+type IncomeFilter = {
+  category_id: string[];
+};
+
+/** The own Add / Edit values: the category as a Select value. */
+type IncomeValues = {
+  category_id: string;
+};
+
+/** The own lists of Incomes. */
+type IncomeChoices = {
+  /** Every income category A→Z, then Unknown. */
+  categories: IncomeCategoryDto[];
+};
+
+/** The description of the page (user-interface.md 5.5). */
+const incomesConfig = () =>
+  recordPage<typeof window.api.incomes, IncomeFilter, IncomeValues, IncomeChoices>({
+    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
+    api: () => window.api.incomes,
+    title: 'Incomes',
+    total: { label: 'Total incomes' },
+    recordName: 'income',
+    fileName: 'incomes',
+    columns: ({ date, amount, currency, description }) => [
+      date,
+      amount,
+      currency,
+      // The backend sorts incomes by category id, not by the category name (user-interface.md 5.5).
+      // A dot of the category color before its name; the backend gives Unknown none.
+      {
+        id: 'category',
+        header: 'Category',
+        kind: 'badge',
+        sortable: true,
+        sortBy: 'category_id',
+        color: (row) => row.category_color,
+      },
+      description,
+    ],
+    choices: {
+      // A→Z, then the built-in Unknown.
+      categories: () => window.api.incomeCategories.choices(),
+    },
+    filters: {
+      defaults: { category_id: [] },
+      query: ({ category_id }) => ({ category_id: category_id.map(Number) }),
+      render: (value, onChange, { choices }) => (
+        <FilterGroup title="Categories">
+          <MultiSelect
+            value={value.category_id}
+            onChange={(category_id) => onChange({ ...value, category_id })}
+            options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+            placeholder="All categories"
+            allLabel="All categories"
+          />
+        </FilterGroup>
+      ),
+    },
+    own: {
+      valuesOf: (row) => ({ category_id: String(row.category_id) }),
+      // An empty category is `null`, so the backend answers that it is required.
+      toInput: (values) =>
+        'category_id' in values ? { category_id: values.category_id ? Number(values.category_id) : null } : {},
+    },
+    fields: ({ date, amount, description }) => [
+      date,
+      ...amount,
+      {
+        id: 'category_id',
+        label: 'Category',
+        defaultValue: '',
+        render: ({ value, onChange, error, disabled }, { choices }) => (
+          <Select
+            label="Category"
+            required
+            placeholder="Select category..."
+            emptyText="No categories"
+            options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+            value={value || undefined}
+            onChange={onChange}
+            error={error}
+            disabled={disabled}
+          />
+        ),
+      },
+      description,
+    ],
+    bulk: [
+      { field: 'date' },
+      { field: 'original_currency' },
+      { field: 'category_id', value: (choices) => String(choices.categories?.[0]?.id ?? '') },
+      { field: 'description' },
+    ],
+    import: {
+      required: [],
+      // A blank or missing Category gives Unknown.
+      optional: ['category_id', 'description'],
+    },
+  });
+
+export type IncomesPageProps = {
+  /** The header's year and currency. */
+  scope: DataScope;
+  /** Called after every write, as the year list may have changed. */
+  onWrite: () => void;
+};
+
+/** Data → Incomes (user-interface.md 5.5). */
+export function IncomesPage({ scope, onWrite }: IncomesPageProps) {
+  const config = useMemo(() => incomesConfig(), []);
+  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+}

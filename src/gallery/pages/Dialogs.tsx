@@ -289,7 +289,7 @@ const failed: SaveErrors = { fields: { name: 'Name is required' }, message: 'Dup
 
 const keptNames = Array.from({ length: 30 }, (_, index) => `Category ${index + 1}`);
 
-type RecordExample = 'record' | 'bulk' | 'confirm' | 'kept';
+type RecordExample = 'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept';
 
 /** Buttons that open each record dialog with Categories fields; saving takes a second, then shows errors or closes. */
 export function RecordDialogsPage() {
@@ -306,6 +306,9 @@ export function RecordDialogsPage() {
       </Button>
       <Button variant="secondary" onClick={() => setOpen('confirm')}>
         Confirm Deletion
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('confirmRow')}>
+        Confirm Deletion of a row
       </Button>
       <Button variant="secondary" onClick={() => setOpen('kept')}>
         Cannot Delete
@@ -335,6 +338,15 @@ export function RecordDialogsPage() {
       )}
       {open === 'confirm' && (
         <ConfirmDeleteDialog count={2} onDelete={() => later('Could not delete the records')} onClose={close} />
+      )}
+      {/* The Delete button of a row names the record it deletes. */}
+      {open === 'confirmRow' && (
+        <ConfirmDeleteDialog
+          count={1}
+          name="Groceries"
+          onDelete={() => later('Could not delete the record')}
+          onClose={close}
+        />
       )}
       {open === 'kept' && (
         <CannotDeleteDialog

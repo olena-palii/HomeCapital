@@ -290,12 +290,25 @@ export abstract class CrudService<
     if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
     const issues = [...this.foreignFields.issues(parsed.data), ...this.rowIssues(parsed.data)];
     if (issues.length > 0) return { ok: false, issues };
-    const row = { ...this.completeRow(parsed.data), origin };
+    const row = { ...this.completeRow(this.withDefaults(parsed.data)), origin };
     if (this.splitTakenUnique([row]).taken.length > 0) return DUPLICATE;
     const { inserted, duplicates } = this.repository.insert([row as TInsert]);
     if (duplicates.length > 0) return DUPLICATE;
     this.afterWrite(inserted);
     return { ok: true, data: inserted[0] };
+  }
+
+  /**
+   * Gives a new row the `default` of every field it leaves out.
+   * @param row - parsed row values.
+   * @returns the row with the defaults.
+   */
+  protected withDefaults(row: Record<string, unknown>): Record<string, unknown> {
+    const filled = { ...row };
+    for (const [key, field] of Object.entries(this.fields)) {
+      if (filled[key] === undefined && field.defaultValue !== undefined) filled[key] = field.defaultValue;
+    }
+    return filled;
   }
 
   /**
@@ -496,7 +509,12 @@ export abstract class CrudService<
    * @returns the message.
    */
   private referencedMessage(referencedBy: string): string {
-    return errorReferenced(this.repository.name, referencedBy);
+    return errorReferenced(this.rowsName, referencedBy);
+  }
+
+  /** The service's rows as the reason of a kept row names them; default: the table's name. */
+  protected get rowsName(): string {
+    return this.repository.name;
   }
 
   /**
@@ -643,7 +661,7 @@ export abstract class ImportService<
         validIndexes.push(parsed[i].index);
       } else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
     }
-    const completed = this.completeRows(validRows);
+    const completed = this.completeRows(validRows.map((row) => this.withDefaults(row)));
     const validDtos = completed.map((data) => ({ ...data, origin: opts.origin }));
     const fileIndex = new Map<unknown, number>(validDtos.map((dto, i) => [dto, validIndexes[i]]));
     errors.sort((a, b) => a.index - b.index);

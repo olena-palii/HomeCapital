@@ -10,9 +10,9 @@ Status: Draft
 
 ## Behaviors to test
 
-1. [First behavior — the thinnest tracer bullet that proves the end-to-end wiring works].
-2. [Next observable behavior, phrased as a test name].
-3. [Next observable behavior, phrased as a test name].
+1. [First behavior — the thinnest one that proves the end-to-end wiring works] → [owning test file].
+2. [Next observable behavior, phrased as a test name] → [owning test file].
+3. [Next observable behavior, phrased as a test name] → [owning test file].
 
 ## Out of scope
 

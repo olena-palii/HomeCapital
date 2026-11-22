@@ -14,6 +14,8 @@ type Expense = {
   amount: number | null;
   currency: string;
   category: string;
+  /** None for Unknown, which shows no dot. */
+  category_color: string | null;
   mandatory: boolean;
   regular: boolean;
   description: string;
@@ -23,13 +25,20 @@ const expenseColumns: Column<Expense>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
   { id: 'currency', header: 'Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
-  { id: 'category', header: 'Category', kind: 'badge', sortable: true },
+  { id: 'category', header: 'Category', kind: 'badge', sortable: true, color: (row) => row.category_color },
   { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
   { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   { id: 'description', header: 'Description', kind: 'longText', sortable: true },
 ];
 
-const categories = ['Food', 'Transport', 'Household goods, repairs, and everything else for the apartment', 'Health'];
+/** Sample categories with their colors; Unknown has none, so its badge shows no dot. */
+const categories: { name: string; color: string | null }[] = [
+  { name: 'Food', color: '#16a34a' },
+  { name: 'Transport', color: '#2563eb' },
+  { name: 'Household goods, repairs, and everything else for the apartment', color: '#f59e0b' },
+  { name: 'Health', color: '#dc2626' },
+  { name: 'Unknown', color: null },
+];
 const descriptions = ['Weekly shop at the market and the supermarket', 'Bus pass', 'New lamp', ''];
 
 /** 23 sample expenses: every kind of cell, a long category name, a long description, and one unconverted amount. */
@@ -38,7 +47,8 @@ const expenses: Expense[] = Array.from({ length: 23 }, (_, index) => ({
   date: `2026-${String((index % 11) + 1).padStart(2, '0')}-${String((index % 27) + 1).padStart(2, '0')}`,
   amount: index === 4 ? null : ((index * 7919) % 150000) + 12.5,
   currency: ['EUR', 'UAH', 'USD'][index % 3],
-  category: categories[index % categories.length],
+  category: categories[index % categories.length].name,
+  category_color: categories[index % categories.length].color,
   mandatory: index % 2 === 0,
   regular: index % 3 === 0,
   description: descriptions[index % descriptions.length],
@@ -183,6 +193,7 @@ function WorkingTable() {
         onSelectionChange={setSelection}
         hidden={hidden}
         onEdit={(row) => setDone(`Edit: ${row.date} ${row.amount === null ? '' : formatAmount(row.amount)}`)}
+        onDelete={(row) => setDone(`Delete: ${row.date} ${row.amount === null ? '' : formatAmount(row.amount)}`)}
       />
       <Pagination
         page={page}
@@ -339,6 +350,18 @@ export function TotalBlockPage() {
         <div className="flex flex-wrap gap-12">
           <TotalBlock label="Total expenses" amount={32799.92} currency="EUR" symbol="€" count={248} unconverted={1} />
           <TotalBlock label="Total expenses" amount={31540.4} currency="EUR" symbol="€" count={248} unconverted={3} />
+        </div>
+        {/* A total that counts balances, not matching records. */}
+        <div className="flex flex-wrap gap-12">
+          <TotalBlock
+            label="Total balance"
+            amount={15200}
+            currency="EUR"
+            symbol="€"
+            count={3}
+            unconverted={0}
+            noun="balance"
+          />
         </div>
       </div>
     </Section>

@@ -6,13 +6,15 @@ import { useSave } from './useSave';
 export type ConfirmDeleteDialogProps = {
   /** Number of selected records. */
   count: number;
+  /** The record when one row is deleted by its own Delete button, as Cannot Delete names it. */
+  name?: string;
   /** Resolves to an error message, or `null` when done; the caller then closes the dialog. */
   onDelete: () => Promise<string | null>;
   onClose: () => void;
 };
 
 /** Confirm Deletion of [user-interface.md 4.4](../../../docs/design/user-interface.md#confirm-deletion). */
-export function ConfirmDeleteDialog({ count, onDelete, onClose }: ConfirmDeleteDialogProps) {
+export function ConfirmDeleteDialog({ count, name, onDelete, onClose }: ConfirmDeleteDialogProps) {
   const { saving, message, save } = useSave(async () => {
     const error = await onDelete();
     return error === null ? null : { fields: {}, message: error };
@@ -41,8 +43,8 @@ export function ConfirmDeleteDialog({ count, onDelete, onClose }: ConfirmDeleteD
         </MessageBox>
       )}
       <p>
-        Are you sure you want to delete <strong>{countOf(count, 'selected record')}</strong>? This action cannot be
-        undone.
+        Are you sure you want to delete <strong>{name ?? countOf(count, 'selected record')}</strong>? This action cannot
+        be undone.
       </p>
     </AlertDialog>
   );

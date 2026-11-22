@@ -116,6 +116,15 @@ describe('TotalBlock', () => {
       .toHaveAccessibleName('3 records could not be converted to EUR and are not included in the total.');
   });
 
+  it('with the noun "balance" the scope line and the warning count balances', async () => {
+    const screen = await render(<TotalBlock {...props} noun="balance" count={3} unconverted={1} />);
+
+    await expect.element(screen.getByText('3 balances', { exact: true })).toBeVisible();
+    await expect
+      .element(screen.getByRole('img'))
+      .toHaveAccessibleName('1 balance could not be converted to EUR and is not included in the total.');
+  });
+
   it('for 1 record the message reads "1 record ... is not included"', async () => {
     const screen = await render(<TotalBlock {...props} unconverted={1} />);
 

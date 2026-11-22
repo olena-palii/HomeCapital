@@ -58,6 +58,27 @@ describe('application window', () => {
     await expect.element(menuItem(screen, 'Expenses', 'Expenses')).not.toHaveAttribute('aria-current');
   });
 
+  it('EARNINGS shows Categories after Incomes, and it opens the page titled "Income Categories"', async () => {
+    installShellApi({
+      incomeCategories: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+        randomColor: () => Promise.resolve('#c2410c'),
+      },
+    });
+    const screen = await render(<App />);
+    const items = screen
+      .getByRole('region', { name: 'Earnings' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items).toEqual(['Incomes', 'Categories', 'Balances']);
+
+    await menuItem(screen, 'Earnings', 'Categories').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Income Categories');
+    await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
     const screen = await render(<App />);
 
@@ -403,6 +424,7 @@ describe('amounts toggle', () => {
             rate_match: 'exact' as const,
             category_id: 1,
             category: 'Food',
+            category_color: '#16a34a',
             mandatory: false,
             regular: false,
             description: 'Lunch',
@@ -660,7 +682,6 @@ describe('Data → Categories', () => {
         name: `Category ${index + 1}`,
         mandatory: false,
         regular: false,
-        type: 'expenses' as const,
         color: '#2563eb',
         created_at: 0,
         updated_at: 0,
@@ -707,7 +728,6 @@ describe('Data → Categories', () => {
     expect(list.mock.lastCall?.[0]).toEqual({
       mandatory: 'all',
       regular: 'all',
-      type: [],
       search: '',
       sortBy: 'name',
       sortOrder: 'asc',
@@ -1027,6 +1047,7 @@ describe('Data → Expenses', () => {
       rate_match: 'exact' as const,
       category_id: 1,
       category: 'Food',
+      category_color: '#16a34a',
       mandatory: false,
       regular: false,
       description: 'Lunch',

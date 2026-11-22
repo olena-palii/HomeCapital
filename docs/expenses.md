@@ -95,7 +95,7 @@ Every expense is kept converted into each default currency, using the exchange r
 
 - [ ] With a default currency chosen, every expense shows its converted amount, its currency, and which rate it
       used (`exact`, `nearest`, or `missing`). Without one, or with a currency that is not default, expenses show only their original amount.
-- [ ] Every listed expense shows its category name.
+- [ ] Every listed expense shows its category name and color; an expense of Unknown has no color.
 - [ ] Listing returns expenses by date descending, then by the order they were added, newest first, by default.
 - [ ] Sort supports any field and the converted amount; expenses without a converted amount come last in either
       direction. Sorting by the converted amount without a default currency uses the default order.

@@ -1,10 +1,17 @@
 export * from './core';
+export * from './catalogs';
 export * from './categories';
+export * from './income-categories';
 export * from './currencies';
 export { RateService } from './rates';
 export type { CurrencySyncStatus, SyncStatus } from './rates';
 export * from './expenses';
+export * from './dividends';
 export * from './expense-reports';
+export * from './incomes';
+export * from './taxes';
+export * from './commissions';
+export * from './balances';
 export * from './years';
 export * from './files';
 export * from './services';

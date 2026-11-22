@@ -26,6 +26,8 @@ export type FormField<TValues, K extends keyof TValues = keyof TValues, TChoices
   label: string;
   /** Value in a new record. */
   defaultValue: TValues[K];
+  /** Value in a new record worked out from the loaded choices when Add opens, such as a fresh color; else `defaultValue`. */
+  initialValue?: (choices: Partial<TChoices>) => TValues[K];
   /** Fields next to each other with the same `row` share one row of the Add / Edit dialog; Bulk Update ignores it. */
   row?: string;
   render: (control: FieldControl<TValues[K], TValues>, page: PageContext<TChoices>) => ReactNode;

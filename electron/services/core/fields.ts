@@ -10,6 +10,7 @@ import {
   errorPositive,
   errorNonNegative,
   errorUnsupportedCurrency,
+  errorUnknownCode,
   errorUnrecognized,
 } from './errors';
 import type { Result } from './errors';
@@ -40,9 +41,15 @@ type RangeFilters<F extends Record<string, Field>> = {
 
 export type FilterDtoOf<F extends Record<string, Field>> = ValueFilters<F> & RangeFilters<F> & { search?: string };
 
-/** Labels a listed row gains: one per `ForeignIdField`, under its key without `_id` (`category` for `category_id`). */
+/**
+ * Labels a listed row gains: one per `ForeignIdField`, under its key without `_id` (`category` for `category_id`), and
+ * the color of a field `withColor` under that name and `_color` (`category_color`).
+ */
 export type LabelsOf<F extends Record<string, Field>> = {
   [K in keyof F & string as F[K] extends { labelKey: string } ? (K extends `${infer B}_id` ? B : K) : never]:
+    string | null;
+} & {
+  [K in keyof F & string as F[K] extends { colorKey: string } ? `${K extends `${infer B}_id` ? B : K}_color` : never]:
     string | null;
 };
 
@@ -64,6 +71,8 @@ export abstract class Field {
   isOptional = false;
   isNullable = false;
   isUnique = false;
+  /** Value of a new row that leaves the field out; `undefined` when there is none. */
+  defaultValue: unknown = undefined;
 
   constructor(
     protected readonly schemaMandatory: z.ZodType,
@@ -87,6 +96,17 @@ export abstract class Field {
    */
   nullable(): this {
     this.isNullable = true;
+    return this.optional();
+  }
+
+  /**
+   * Makes the field optional with a value for new rows: create and import write `value` when the field is left
+   * out; update keeps the stored value.
+   * @param value - the value of a new row without one.
+   * @returns the field instance for chaining.
+   */
+  default(value: unknown): this {
+    this.defaultValue = value;
     return this.optional();
   }
 
@@ -181,6 +201,9 @@ export abstract class Field {
 }
 
 export class StringField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key: stored values to keep. */
+  declare readonly filterInput: string[];
+
   /**
    * @param name - field name used in error messages.
    * @param maxLength - longest allowed value; no limit when omitted.
@@ -206,6 +229,12 @@ export class StringField extends Field {
 
   exportFormat(value: unknown): string {
     return typeof value === 'string' ? value : '';
+  }
+
+  /** Keeps rows whose value is one of the given stored values, trimmed; none is no filter. */
+  toRepoOneOf(input: string[] | undefined): string[] | undefined {
+    const values = input?.map((value) => value.trim()).filter(Boolean);
+    return values && values.length > 0 ? values : undefined;
   }
 }
 
@@ -488,6 +517,61 @@ export class CurrencyCodeField extends Field {
   }
 }
 
+/** Code of a catalog row (country, broker): trimmed and upper-cased; a code not in the catalog is rejected. */
+export class CatalogCodeField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: string[];
+
+  /**
+   * @param name - field name used in error messages.
+   * @param codes - every code of the catalog.
+   */
+  constructor(name: string, codes: readonly string[]) {
+    const known = new Set(codes);
+    const schema = z
+      .string()
+      .min(1, { error: errorRequired(name), abort: true })
+      .refine((code) => known.has(code), { error: (i) => errorUnknownCode(name, String(i.input)) });
+    super(z.preprocess(parseCurrencyCodeMandatory, schema), z.preprocess(parseCurrencyCodeOptional, schema.optional()));
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  toRepoOneOf(input: string[] | undefined): string[] | undefined {
+    const codes = input?.map((code) => code.trim().toUpperCase()).filter(Boolean);
+    return codes && codes.length > 0 ? codes : undefined;
+  }
+}
+
+/** Ticker of a stock: 1-6 letters or digits, optionally `.` or `-` and 1-4 more (AAPL, BRK.B, VOW3.DE, RDS-A). */
+const TICKER = /^[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?$/;
+
+/** Stock ticker: trimmed and upper-cased; sorts as stored. */
+export class TickerField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: string[];
+
+  /** @param name - field name used in error messages. */
+  constructor(name: string) {
+    const schema = z
+      .string()
+      .min(1, { error: errorRequired(name), abort: true })
+      .regex(TICKER, { error: (i) => errorFormat(name, i.input, 'AAPL') });
+    super(z.preprocess(parseCurrencyCodeMandatory, schema), z.preprocess(parseCurrencyCodeOptional, schema.optional()));
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  toRepoOneOf(input: string[] | undefined): string[] | undefined {
+    const tickers = input?.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean);
+    return tickers && tickers.length > 0 ? tickers : undefined;
+  }
+}
+
 /**
  * The service a `ForeignIdField` points at, as the core service uses it: every `CrudService` is one.
  * `TRow` is the type of that service's rows.
@@ -505,12 +589,14 @@ export interface ForeignIdSource<TRow extends { id: number } = { id: number }> {
  * The field only records which service it points at; it never calls it. The owning service does every lookup.
  * `TRow` is the type of that service's rows, inferred from `source`.
  */
-export class ForeignIdField<TRow extends { id: number } = { id: number }> extends Field {
+export class ForeignIdField<TRow extends { id: number } = { id: number }, TColorKey = undefined> extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: number[];
   isAutoCreate = false;
   /** Id an import row gets when its cell is blank; `undefined` when the cell is required. */
-  private importDefaultId?: number;
+  importDefaultId?: number;
+  /** Field of the pointed rows whose value `list` adds as the color of the label; `undefined` for none. */
+  colorKey: TColorKey = undefined as TColorKey;
   private readonly labelSchema: z.ZodString;
 
   /**
@@ -554,6 +640,18 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }> extend
   importDefault(id: number): this {
     this.importDefaultId = id;
     return this;
+  }
+
+  /**
+   * Lets `list` add the color of the pointed row next to its label (`category_color`); a row pointing at the
+   * `importDefault` row, such as the built-in Unknown, has none.
+   * @param key - field of the pointed rows that holds the color.
+   * @returns the field instance for chaining.
+   */
+  withColor(key: keyof TRow & string): ForeignIdField<TRow, string> {
+    const field = this as unknown as ForeignIdField<TRow, string>;
+    field.colorKey = key;
+    return field;
   }
 
   get isImportOptional(): boolean {

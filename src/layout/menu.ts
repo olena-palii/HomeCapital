@@ -24,6 +24,7 @@ export type PageId =
   | 'data/expenses'
   | 'data/categories'
   | 'data/incomes'
+  | 'data/income-categories'
   | 'data/balances'
   | 'data/investments'
   | 'data/dividends'
@@ -74,7 +75,12 @@ export const menu: Record<MenuTab, MenuSection[]> = {
     },
     {
       title: 'Earnings',
-      items: [dataItem('data/incomes', 'Incomes', Wallet), dataItem('data/balances', 'Balances', PiggyBank)],
+      items: [
+        dataItem('data/incomes', 'Incomes', Wallet),
+        // Named in the menu like the expense categories; the title tells them apart.
+        { id: 'data/income-categories', label: 'Categories', title: 'Income Categories', icon: Tag },
+        dataItem('data/balances', 'Balances', PiggyBank),
+      ],
     },
     {
       title: 'Investments',
