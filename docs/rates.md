@@ -12,7 +12,7 @@ offline.
 - [Get a rate](#get-a-rate) — the rate between two currencies on a date
 - [Sync rates](#sync-rates) — see which default currencies are up to date, and fill what is missing
 - [Single-rate CRUD](#single-rate-crud) — add, update, delete one rate at a time
-- [List and browse](#list-and-browse) — sort, filter, search, paginate
+- [List and browse](#list-and-browse) — sort, filter, search, paginate, and the currencies with stored rates
 - [Batch delete](#batch-delete) — delete many rates in one call
 - [Export](#export) — export selected rates as a table with chosen columns
 - [Import](#import) — load rates from a table file, row by row
@@ -208,8 +208,9 @@ whatever is missing in one go.
 **Workflow.**
 
 1. User browses the rate list, newest dates first.
-2. User filters by `from` and `to` currency and by a date range.
-3. User searches for `czk`.
+2. User filters by `from` and `to` currency, by a date range, and by source.
+3. User searches for `czk`, or for `2026-03`.
+4. User picks the currencies to filter by from those that have stored rates.
 
 **Rules.**
 
@@ -221,9 +222,17 @@ whatever is missing in one go.
       currencies and show rates with any selected currency; selecting no
       currencies shows all rates. Codes are matched case-insensitively,
       surrounding spaces are ignored, and blank codes are skipped.
+- [ ] The source filter accepts any number of sources (entered, fetched,
+      imported, preloaded) and shows rates of any selected source; selecting
+      none shows all rates, and a value that is not a source is ignored. It
+      applies to batch delete and export too.
 - [ ] The date range filter includes both end dates; either end can be
       left open.
-- [ ] Search is a partial, case-insensitive match on either currency code.
+- [ ] Search is a partial, case-insensitive match on the date as written
+      (`YYYY-MM-DD`) or on either currency code.
+- [ ] The currencies with stored rates are every currency that has a rate,
+      as `from` or `to`, each once: the default currencies first in default
+      order, then the others A→Z. With no rates the list is empty.
 
 ---
 
@@ -263,6 +272,8 @@ columns.
       rejected with a clear error before anything is exported.
 - [ ] An export with the columns `date`, `from_currency`, `to_currency`,
       and `rate` can be imported back as is.
+- [ ] The source is exported as `Entered`, `Fetched`, `Imported`, or
+      `Preloaded`.
 
 ---
 

@@ -6,6 +6,7 @@ import { CategoriesPage } from './pages/CategoriesPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
+import { RatesPage } from './pages/RatesPage';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
 import { findMenuItem, startPage, tabOf } from './layout/menu';
@@ -66,15 +67,26 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
   }
   // A data page gets the header's year and currency; `useSelection` has switched the year to the page's type.
-  if (page === 'data/expenses' && selection.year?.type === 'data' && selection.currency) {
+  const scope = selection.year?.type === 'data' &&
+    selection.currency && {
+      year: selection.year.year,
+      currency: selection.currency,
+      currencySymbol: symbolOf(selection, selection.currency),
+      converted: selection.converted,
+    };
+  if (page === 'data/rates' && scope) {
+    return (
+      <RatesPage
+        scope={scope}
+        defaultCodes={selection.currencies.map((c) => c.code)}
+        onWrite={selection.reloadCurrencies}
+      />
+    );
+  }
+  if (page === 'data/expenses' && scope) {
     return (
       <ExpensesPage
-        scope={{
-          year: selection.year.year,
-          currency: selection.currency,
-          currencySymbol: symbolOf(selection, selection.currency),
-          converted: selection.converted,
-        }}
+        scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();

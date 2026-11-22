@@ -84,25 +84,16 @@ describe('component gallery shell', () => {
       await expect.element(screen.getByText(token, { exact: true })).toBeVisible();
   });
 
-  it('Reports shows the donut, line chart, tooltip, report table, report section, and report page examples', async () => {
-    const screen = await render(<Gallery initialPage="reports/overview" />);
-
-    await expect.element(screen.getByRole('heading', { name: 'Donut chart' })).toBeVisible();
-    // The sections of the gallery page, not the report sections inside its examples.
-    expect(
-      screen
-        .getByRole('main')
-        .getByRole('region')
-        .elements()
-        .filter((region) => !region.parentElement!.closest('section'))
-        .map((region) => document.getElementById(region.getAttribute('aria-labelledby')!)!.textContent),
-    ).toEqual(['Donut chart', 'Line chart', 'Chart tooltip', 'Report table', 'Report section', 'Report page']);
+  it('Reports splits charts & tooltips, report table, and report section & page into subpages', async () => {
+    const screen = await render(<Gallery initialPage="reports/charts" />);
     const examples = (section: string) =>
       screen
         .getByRole('region', { name: section })
         .getByRole('group')
         .elements()
         .map((group) => group.getAttribute('aria-label'));
+
+    await expect.element(screen.getByRole('heading', { name: 'Donut chart' })).toBeVisible();
     expect(examples('Donut chart')).toEqual([
       '6 categories',
       'More than 10 categories',
@@ -112,7 +103,16 @@ describe('component gallery shell', () => {
     ]);
     expect(examples('Line chart')).toEqual(['5 lines over 6 years', 'One year', 'All amounts zero', '15 years']);
     expect(examples('Chart tooltip')).toEqual(['Title and row dots', 'Without dots', 'Long name']);
+    const donuts = screen.getByRole('region', { name: 'Donut chart' });
+    for (const center of ['147.7k ₴', '1.22M $', '845 Kč'])
+      await expect.element(donuts.getByText(center, { exact: true })).toBeVisible();
+
+    await navItem(screen, 'Reports', 'Report table').click();
+    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Report table');
     expect(examples('Report table')).toEqual(['Expense Summary', 'Long category names', 'Narrow, 400px']);
+
+    await navItem(screen, 'Reports', 'Report section & page').click();
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Report section & page' })).toBeVisible();
     expect(examples('Report section')).toEqual([
       'Ready',
       'First load',
@@ -125,9 +125,6 @@ describe('component gallery shell', () => {
     const reportPage = screen.getByRole('region', { name: 'Report page' });
     await expect.element(reportPage.getByRole('heading', { level: 1, name: 'Expenses Report' }).first()).toBeVisible();
     await expect.element(reportPage.getByRole('status').getByText('Exchange rates were updated')).toBeInTheDocument();
-    const donuts = screen.getByRole('region', { name: 'Donut chart' });
-    for (const center of ['147.7k ₴', '1.22M $', '845 Kč'])
-      await expect.element(donuts.getByText(center, { exact: true })).toBeVisible();
   });
 });
 
@@ -150,11 +147,16 @@ describe('controls in the gallery', () => {
     await expect.element(toggles.first()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('Dropdowns has a dropdown with a disabled option, a searchable dropdown, and an empty dropdown', async () => {
+  it('Dropdowns has a dropdown with a disabled option, a searchable dropdown, an empty dropdown, and a searchable multi-select', async () => {
     const screen = await render(<Gallery initialPage="controls/dropdowns" />);
     const section = screen.getByRole('region', { name: 'Dropdowns' });
 
-    for (const name of ['Currency with a disabled option', 'Currency with search', 'No options'])
+    for (const name of [
+      'Currency with a disabled option',
+      'Currency with search',
+      'No options',
+      'Currencies with search',
+    ])
       await expect.element(section.getByRole('combobox', { name })).toBeVisible();
   });
 
@@ -435,7 +437,7 @@ describe('data components in the gallery', () => {
     await expect.element(section.getByText(/^Edit: \d{4}-\d{2}-\d{2} [\d,]+\.\d{2}$/)).toBeVisible();
   });
 
-  it('Data table shows read-only toolbar, empty/error/loading/colors states, Currencies with compact statuses, and scrolls at 480px', async () => {
+  it('Data table shows read-only toolbar, empty/error/loading/colors/rates states, Currencies with compact statuses, and scrolls at 480px', async () => {
     const screen = await render(<Gallery initialPage="data/table" />);
     const section = screen.getByRole('region', { name: 'Data table' });
 
@@ -457,6 +459,8 @@ describe('data components in the gallery', () => {
     await expect
       .element(section.getByRole('table', { name: 'Colors' }).getByRole('img', { name: '#2563eb' }))
       .toBeVisible();
+
+    await expect.element(section.getByRole('table', { name: 'Rates' })).toBeVisible();
 
     const currencies = section
       .getByRole('group', { name: 'Without selection and edit' })

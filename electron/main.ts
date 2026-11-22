@@ -123,7 +123,7 @@ void app.whenReady().then(() => {
     `GrandCapital ${app.getVersion()} started (${process.platform} ${process.arch}, ${app.isPackaged ? 'packaged' : 'dev'})`,
   );
   setAppMenu(logsPath);
-  setOnlineCheck(() => net.isOnline());
+  setOnlineCheck(() => !app.commandLine.hasSwitch('offline') && net.isOnline());
   const dbPath = path.join(app.getPath('userData'), 'data.db');
   const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
   const result = runMigrations(dbPath, migrationsFolder);
@@ -143,7 +143,9 @@ void app.whenReady().then(() => {
   else log.info('Seeds skipped: database already existed');
   registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
   forwardEvents(services, (channel) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel);
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel);
+    }
   });
   createWindow();
   void startServices(services);

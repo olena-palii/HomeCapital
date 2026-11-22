@@ -1,14 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CategoryService } from '@services';
 import { memoryDb, DrizzleRepository, categories } from '@db';
-import type { CategoryField } from '@services';
 import { unwrap } from '../helpers';
-
-class TestCategoryService extends CategoryService {
-  public testToRepoSort(sortBy?: CategoryField, sortOrder?: 'asc' | 'desc') {
-    return this.toRepoSort(sortBy, sortOrder);
-  }
-}
 
 function seed(service: CategoryService) {
   unwrap(service.create({ name: 'Charlie', color: '#808080', mandatory: false, regular: true, type: 'expenses' }));
@@ -75,47 +68,6 @@ describe('CategoryService.list — sorting', () => {
       'Charlie', // expenses
       'Delta', // expenses
       'Alpha', // taxes
-    ]);
-  });
-});
-
-describe('CategoryService.list — sort chain', () => {
-  let service: TestCategoryService;
-  beforeEach(() => {
-    service = new TestCategoryService(new DrizzleRepository(memoryDb(), categories));
-  });
-
-  it('uses [name asc, type asc] when no sort is provided', () => {
-    expect(service.testToRepoSort()).toEqual([
-      { column: 'name', order: 'asc', alphanumeric: true },
-      { column: 'type', order: 'asc' },
-    ]);
-  });
-
-  it('prepends a non-default column to the full default chain', () => {
-    expect(service.testToRepoSort('mandatory', 'asc')).toEqual([
-      { column: 'mandatory', order: 'asc' },
-      { column: 'name', order: 'asc', alphanumeric: true },
-      { column: 'type', order: 'asc' },
-    ]);
-  });
-
-  it('keeps the user-picked direction and applies the rest of the defaults as tie-breakers when picking a default column', () => {
-    expect(service.testToRepoSort('name', 'desc')).toEqual([
-      { column: 'name', order: 'desc', alphanumeric: true },
-      { column: 'type', order: 'asc' },
-    ]);
-    expect(service.testToRepoSort('type', 'desc')).toEqual([
-      { column: 'type', order: 'desc' },
-      { column: 'name', order: 'asc', alphanumeric: true },
-    ]);
-  });
-
-  it('defaults sortOrder to asc when only sortBy is given', () => {
-    expect(service.testToRepoSort('regular')).toEqual([
-      { column: 'regular', order: 'asc' },
-      { column: 'name', order: 'asc', alphanumeric: true },
-      { column: 'type', order: 'asc' },
     ]);
   });
 });

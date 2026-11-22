@@ -6,10 +6,14 @@ import { formatConfigs } from './configs';
  * Number with grouped digits and a fixed number of decimals, with the separators of `formatConfigs`. A negative
  * value has ASCII minus; a value that rounds to zero has no sign.
  * @param value - the number.
- * @param decimals - digits after the decimal separator.
+ * @param decimals - digits after the decimal separator, at most.
+ * @param minDecimals - digits after the decimal separator, at least; trailing zeros past them are dropped.
  */
-export function formatNumber(value: number, decimals: number): string {
-  const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+export function formatNumber(value: number, decimals: number, minDecimals = decimals): string {
+  const format = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: minDecimals,
+    maximumFractionDigits: decimals,
+  });
   const parts = format.formatToParts(value);
   const zero = parts.every((part) =>
     part.type === 'integer' || part.type === 'fraction' ? /^0+$/.test(part.value) : true,
@@ -30,6 +34,14 @@ export function formatNumber(value: number, decimals: number): string {
  */
 export function formatAmount(value: number): string {
   return formatNumber(value, formatConfigs.amountDecimals);
+}
+
+/**
+ * Rate as shown to the user: up to six decimals without trailing zeros, `48.9`, `0.020449`.
+ * @param value - the rate.
+ */
+export function formatRate(value: number): string {
+  return formatNumber(value, formatConfigs.rateDecimals, 0);
 }
 
 /**

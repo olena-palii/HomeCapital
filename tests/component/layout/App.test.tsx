@@ -1050,6 +1050,77 @@ describe('Data → Expenses', () => {
   });
 });
 
+describe('Data → Rates', () => {
+  const rate = {
+    id: 1,
+    date: '2025-03-10',
+    from_currency: 'USD',
+    to_currency: 'UAH',
+    rate: 41.5,
+    created_at: 0,
+    updated_at: 0,
+    origin: 'fetched' as const,
+  };
+
+  it('shows the Rates page with the rows rates.list returns', async () => {
+    const list = vi.fn<Api['rates']['list']>(() =>
+      Promise.resolve({ items: [rate], total: 1, totalPages: 1, page: 1, size: 10 }),
+    );
+    installShellApi({ rates: { list } });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Rates', 'Rates').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Rates');
+    const table = screen.getByRole('table', { name: 'Rates' });
+    await expect.element(table.getByText('2025-03-10')).toBeVisible();
+    await expect.element(table.getByText('USD')).toBeVisible();
+    await expect.element(table.getByText('UAH')).toBeVisible();
+  });
+
+  it('after a write on Rates the header loads the currencies and the sync status again, but not the year list', async () => {
+    const codes = ['EUR', 'USD', 'UAH'];
+    const missing: SyncStatus = {
+      syncing: false,
+      currencies: [...syncedStatus(['EUR', 'USD']).currencies, { code: 'UAH', status: 'missing', syncing: false }],
+    };
+    const syncStatus = vi
+      .fn<Api['rates']['syncStatus']>()
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValue(syncedStatus(codes));
+    const years = vi.fn<Api['years']['list']>(() => Promise.resolve([2023, 2024, 2025].map(yearPeriod)));
+    const create = vi.fn<Api['rates']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installShellApi({ years: { list: years }, rates: { syncStatus, create } });
+    const screen = await render(<App />);
+    await expect.element(syncBadge(screen)).toHaveAccessibleName('Missing rates');
+    await menuItem(screen, 'Rates', 'Rates').click();
+    await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Rate' });
+    await dialog.getByRole('textbox', { name: 'Rate *' }).fill('41.5');
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(syncBadge(screen)).toHaveAccessibleName('Synced rates');
+    expect(create.mock.lastCall?.[0]).toMatchObject({ from_currency: 'EUR', to_currency: 'USD' });
+    expect(years).toHaveBeenCalledTimes(1);
+  });
+
+  it('changing the year in the header on Rates asks for the rates of the new year', async () => {
+    const list = vi.fn<Api['rates']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({ rates: { list } });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Rates', 'Rates').click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ date_from: '2025-01-01', date_to: '2025-12-31' });
+
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: '2023' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ date_from: '2023-01-01', date_to: '2023-12-31' });
+  });
+});
+
 describe('header on a narrow window', () => {
   /** Widths of the Year and Currency dropdowns. */
   const dropdownWidths = (screen: Awaited<ReturnType<typeof render>>) =>

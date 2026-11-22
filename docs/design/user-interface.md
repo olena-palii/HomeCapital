@@ -183,6 +183,7 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide (narrow
 | Amount                                | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages).                                                                                                                                                                                                       |
 | Compact amount                        | In the donut center and on chart axes: below 1,000 a whole number (`801`); `k` from 1,000 with one decimal (`147.7k`); `M` from 1,000,000 and `B` from 1,000,000,000 with two decimals (`1.22M`); trailing zeros dropped (`150k`, `1.5M`). A value that rounds up to the next unit uses it (`999.5` is `1k`, `999,950` is `1M`). With a currency symbol, the symbol follows after a space (`147.7k ₴`). |
 | Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                                                                                                                                                                                                                              |
+| Rate                                  | Up to six decimals without trailing zeros, with thousands separators (e.g. `48.9`, `0.020449`, `1,234.5`). In tables: Numeric style, right-aligned.                                                                                                                                                                                                                                                     |
 | Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.                                                                                                                                                                                                            |
 | Yes/No flags (Mandatory, Regular)     | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                                                                                                                                                                                                                         |
 | Color                                 | Square color swatch. Hovering shows the hex code.                                                                                                                                                                                                                                                                                                                                                       |
@@ -302,6 +303,7 @@ Sizes and states that apply to every control above:
   - One option selected: that option's name
   - Several options selected: "{N} selected"
 - The dropdown stays open while you tick boxes. It closes when you click outside it.
+- **With search**, for a long list such as currencies: a search field at the top of the list, like the dropdown with search ([2](#2-components)); each option may show a name after it in `text-muted`, such as a currency's name. The search matches the option or its name, partly and ignoring case; options that do not match are hidden and stay as they were ticked. Select all is shown only while the search is empty. "No matches" is shown when nothing matches.
 
 ### 2.2 Message Boxes
 
@@ -1161,6 +1163,72 @@ Clicking **Sync rates** downloads the missing rates for all currencies, includin
 - If the change cannot be saved, the "Could not Update Currencies" dialog opens. It is an alert dialog ([2.3](#23-dialog-frame)), Danger, with a `CircleAlert` icon, shows the error message from the backend, and has an **OK** button. The table and the header show the default currencies as they are stored.
 - If the currency selected in the header stops being default, the header switches to the first default currency.
 
+### 5.4 Rates
+
+Rates are the stored exchange rates: how many units of the To currency 1 unit of the From currency was worth on a day ([Rates](../rates.md)). Most are downloaded by the app; the user can enter a rate by hand to correct one, delete rates, and import or export them.
+
+| Property           | Value                                                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Record name        | Rate (in texts: "rate")                                                                                                                                                                                  |
+| Year               | **Depends on the year.** When a year is selected, only rates from that year are loaded. "All" loads every rate.                                                                                          |
+| Default sort       | Date, newest first; rates of the same date by From, then To, A→Z                                                                                                                                         |
+| Total              | None                                                                                                                                                                                                     |
+| Row selection      | As on every data page; the selection bar has **Delete** only, since rates have no bulk update                                                                                                            |
+| Delete constraints | None. A deleted rate of a default pair, or one that a record needs, is downloaded again by the next sync. To correct a downloaded rate, edit it instead: an edited rate is never replaced by a download. |
+| Export file        | `rates-{year}-{today}.csv` / `rates-{today}.csv`                                                                                                                                                         |
+
+**Columns**
+
+- Date
+- From
+- To
+- Rate: see [1.4](#14-value-formats)
+- Source: Entered, Fetched, Imported, or Preloaded. It is set by the app: a rate added or edited in the dialog is Entered, an imported one Imported, a downloaded one Fetched, and one that came with the app Preloaded. It is not a field of the dialog or of the import.
+
+**Filters**
+
+| Filter | Control                                                                   | Default                   | Notes                                                                                                                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| From   | Multi-select dropdown with search ([2.1](#21-multi-select-dropdown))      | None selected (shows all) | Every currency that has a stored rate, as From or To, the same for every year: the default currencies first in default order, then A→Z, each with its name. Placeholder "All currencies". Reloaded after rates are written and on Refresh. Not shown while there are no rates. |
+| To     | Multi-select dropdown with search                                         | None selected (shows all) | The same currencies as From.                                                                                                                                                                                                                                                   |
+| Source | Toggle group `Entered / Fetched / Imported / Preloaded` (multiple choice) | None selected (shows all) |                                                                                                                                                                                                                                                                                |
+
+Search looks at Date, From, and To only, so `2026-03` finds the rates of March 2026; Rate and Source are not searched.
+
+**Add / Edit dialog**
+
+| Field | Required | Default (Add)               | Behavior                                                                                                                                                                              |
+| ----- | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date  | Yes      | Yesterday                   | Date field: typed or picked in the calendar. From 1999-01-01 to today. Yesterday is the latest rate the online source has published; conversions of today use it too.                 |
+| From  | Yes      | The first default currency  | A dropdown with search over every currency, the default currencies first in default order, then A→Z; each shows its name after the code, and the search matches the code or the name. |
+| To    | Yes      | The second default currency | The same dropdown. Empty when there is only one default currency.                                                                                                                     |
+| Rate  | Yes      | Empty (placeholder `0.00`)  | Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored. Must be greater than 0.                                                |
+
+From and To share a row; Date and Rate each have a row of their own.
+
+Validation errors: "Date is required", "From currency is required", "To currency is required", "Rate is required", "Rate must be greater than 0", "Date cannot be in the future: {date}", and "Cannot convert {CODE} to {CODE}: currencies must differ" under To.
+
+Adding a rate for a date and pair that already has one replaces the stored rate. Editing a rate onto the date and pair of another stored rate shows "Duplicate entry" in the message box at the top of the dialog.
+
+**CSV import**
+
+| Required             | Optional |
+| -------------------- | -------- |
+| Date, From, To, Rate | None     |
+
+What users should know about imported rates:
+
+- Many date formats are recognized (e.g. `2025-01-31`, `31/01/2025`, `31.01.25`), and rates may use a comma or a point as the decimal separator.
+- A file exported from this page is mapped as is; its Source column is set to "Do not import". A file from another app may name From and To **From Currency** and **To Currency**, or **Base** and **Quote**.
+- Currency codes are not case-sensitive. An unknown code or the same currency on both sides fails the row.
+- A row with a different rate than the stored one for its date and pair replaces it, whatever its source, and is counted as updated. A row equal to the stored rate is a duplicate.
+
+#### Exchange Rates Updated
+
+Rates written in the background (Sync rates, a new default currency, the start of the app) keep the rows and show the refresh pill ([4.9](#49-exchange-rates-updated)). After a write of the page itself the table loads again, so no pill is left.
+
+After every write the header loads the default currencies and the sync indicator again, since rates decide which default currencies are enabled and the sync status ([3.2](#32-header)).
+
 ---
 
 ## 6. Report Pages
@@ -1292,9 +1360,11 @@ These libraries shape what the user sees and interacts with:
 
 ## 8. Roadmap
 
-Each release is one branch and one pull request. Each item is one commit in it, with its own design and plan. Releases ship in the order listed. Release 1 changes the backend so that it provides everything the interface in this document needs; the later releases build the interface on top of it.
+Each release is one branch and one pull request. Each item is one commit in it, with its own design and plan. Releases not done yet are independent of each other and ship in any order; a release gets its version when it ships. Backend for the Interface changed the backend so that it provides everything the interface in this document needs; the other releases build the interface on top of it.
 
-### Release 1: Backend for the Interface
+### Done
+
+#### Backend for the Interface
 
 - [x] **IPC bridge.** Typed API in the preload script that exposes the services (categories, expenses, currencies, rates, expense reports) to the renderer and returns their `Result` values unchanged. A main-to-renderer event channel tells the interface when data changed in the background (conversions, rate downloads) so it can reload.
 - [x] **Year list and report periods.** One backend call that returns every year from the earliest to the latest record date across all convertible tables, including years without records, oldest first, each with its period: the calendar year from the 1st of the month of the earliest record in any convertible table to today, so a past year counts to December 31 and monthly averages of the current year use its whole months; an empty list when there is no data ([3.4](#34-year-filter)). Reports cover the periods the interface sends, usually those of the year list. Expense history and history by category take a first and a last year and return one point for every year between them, with zero amounts for years without expenses ([Expense History](#expense-history-line-chart)).
@@ -1308,7 +1378,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Currency sync status.** Per-currency status Synced / Not up to date / Missing rates for default currencies and for non-default currencies with convertible records; empty for the others. Sync rates also downloads conversions of those non-default currencies into every default currency. Adding a default currency downloads its rate history in the background. The status reports which currencies are syncing and which default currencies have no stored rate to any other default currency yet; the event channel announces when a sync starts and ends ([Sync Indicator](#sync-indicator), [Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
 - [x] **Report data for charts.** Summary and comparison rows carry the category color. Comparison rows are ordered by the absolute change, largest first. A change from zero to a non-zero amount is +100%. The summary also returns the donut slices: the top 9 categories and "Other" when there are more than 10 ([6.1](#61-reports-expenses), [6.2](#62-comparison-expenses)).
 
-### Release 2: Application Shell
+#### Application Shell
 
 - [x] **Design tokens and fonts.** Tailwind with the palette as role-ready tokens ([1.1](#11-color-palette)), text styles, bundled Inter and JetBrains Mono, Lucide icons, value formatters ([1.4](#14-value-formats)) and plurals ([1.5](#15-texts-and-plurals)); component tests in Vitest browser mode with a fake `window.api`.
 - [x] **Base components.** Buttons, row icon button, single- and multi-select dropdowns, checkbox, toggle button group, tooltip, empty state, spinner, message boxes ([2](#2-components)).
@@ -1319,7 +1389,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Table components.** Data table with sort headers, row selection, edit column, column widths, empty state, and loading; pagination; shown in the gallery with sample data, with 0, 1, and 5 rows, loading, and horizontal scroll ([Table Layout](#table-layout), [Empty State](#empty-state), [Loading](#loading), [Sorting](#sorting), [Row Selection](#row-selection), [Editing a Row](#editing-a-row), [Pagination](#pagination)).
 - [x] **Toolbar and filter panel components.** Toolbar with the Filters button and its changed dot, Columns dropdown, search field with clear, and the page's own controls; filter panel with filter groups and Reset; selection bar with the count, Clear selection, Update, and Delete in place of the toolbar; text link and 34px toolbar buttons; shown in the gallery with the sample table, and without filters and selection ([Toolbar](#toolbar), [Selection Bar](#selection-bar), [Filter Panel](#filter-panel)).
 
-### Release 3: Categories
+#### Categories
 
 Each item brings the shared part of every data page and its Categories part, so Categories works after each item.
 
@@ -1329,34 +1399,40 @@ Each item brings the shared part of every data page and its Categories part, so 
 - [x] **CSV export.** Matching records in sort order, displayed columns, file names ([4.6](#46-csv-export)). Categories: its file name ([5.2](#52-categories)).
 - [x] **CSV import wizard.** Upload, Map with separator and encoding detection, Confirm, Result with duplicate and error downloads ([4.5](#45-csv-import-wizard)). Categories: import fields ([5.2](#52-categories)).
 
-### Release 3.1: Data Changed Notice
+#### Data Changed Notice
 
-- [ ] **Refresh pill.** When exchange rates change, the open page keeps its numbers and shows the pill "Exchange rates were updated" with Refresh; the pill goes away when the page loads its data again. Data pages use it; report and comparison pages use it when they are built ([2](#2-components), [4.9](#49-exchange-rates-updated)).
+- [x] **Refresh pill.** When exchange rates change, the open page keeps its numbers and shows the pill "Exchange rates were updated" with Refresh; the pill goes away when the page loads its data again. Data pages use it; report and comparison pages use it when they are built ([2](#2-components), [4.9](#49-exchange-rates-updated)).
 
-### Release 3.2: Unknown Category
+#### Unknown Category
 
 - [x] **Unknown category.** A hidden built-in category Unknown (`#d1d5db`) takes imported expenses without a category; it is not on the Categories page, cannot be changed or deleted, and its name is taken. The expense Category field lists every category, then Unknown (`categories.choices()`). Reports show Unknown only when its amount is not 0. The donut "Other" slice becomes `#8b929c` ([1.1](#11-color-palette), [5.1](#51-expenses), [5.2](#52-categories)).
 
-### Release 4: Expenses
+#### Expenses
 
 - [x] **Total block.** Total, scope line, and the unconverted amounts warning ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
 - [x] **Data page context.** Data pages that depend on the header's year and currency: the year range and currency in every request and in bulk actions and export, the total block, lists loaded for filters and fields, fields that set other fields, import headers under other names, the export file name with the year; after a write, the year list is refreshed ([3.4](#34-year-filter), [4.1](#41-data-page), [4.5](#45-csv-import-wizard), [4.6](#46-csv-export)).
 - [x] **Expenses page.** Columns, filters, Add / Edit with category flags copied into the checkboxes, description up to 500 characters (checked by the backend too), bulk fields, import fields ([5.1](#51-expenses)).
 - [x] **Original amounts toggle.** The amounts toggle in the header, kept between pages; Amount and Currency of converted data pages show converted or original amounts, sort and export by them; Converted / Original headers in exported files ([3.2](#32-header), [4.1](#41-data-page), [4.6](#46-csv-export), [5.1](#51-expenses)).
 
-### Release 5: Currencies
+#### Currencies
 
 - [x] **Currencies page.** Fixed row order, bookmark and order buttons, Add to Default Currencies dialog, header list updates ([Currency Table](#currency-table), [Default Currencies](#default-currencies)).
 - [x] **Sync status and Sync rates.** Status icons with tooltips, Sync rates button, turning icons while syncing ([Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
 
-### Release 6: Expense Reports
+#### Expense Reports
 
 - [x] **Chart components.** Donut chart with legend and the total in the center, line chart with legend toggle buttons, chart tooltip, compact amounts; shown in the gallery ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 - [x] **Report page pattern.** Report page with its title and sections; sections with title, export button, loading, empty, and error states; the Refresh pill after rates are updated in the background; shown in the gallery ([4.7](#47-report-page)).
 - [x] **Report export.** Export PNG for charts and Export CSV for report tables, with the Total row; file names of each section; an exported PNG tells the currency and the year ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 - [x] **Expenses report.** Donut chart, Expense Summary and Expense Monthly tables with a Total row and a sticky first column, Expense History with legend toggles ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 
-### Release 7: Expense Comparison
+### Planned
+
+#### Rates
+
+- [x] **Rates page.** Columns with the rate format and Source, From and To filters with search over the currencies with stored rates, Source filter, search by date and codes, Add / Edit with From and To in one row, Delete without bulk update, import with Base / Quote aliases, export with the source named, refresh pill ([1.4](#14-value-formats), [5.4](#54-rates)).
+
+#### Expense Comparison
 
 - [ ] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows ([4.8](#48-comparison-page)).
 - [ ] **Expenses comparison.** Total cards, Top 10 Categories bar chart, All Categories table ([6.2](#62-comparison-expenses)).

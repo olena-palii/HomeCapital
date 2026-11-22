@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react';
 
 /** `buttons` is a column of row icon buttons drawn by `render`, as the order buttons of Currencies. */
-export type ColumnKind = 'date' | 'amount' | 'text' | 'longText' | 'badge' | 'flag' | 'color' | 'buttons' | 'status';
+export type ColumnKind =
+  'date' | 'amount' | 'text' | 'longText' | 'badge' | 'flag' | 'color' | 'buttons' | 'status' | 'rate';
 export type CellValue = string | number | boolean | null | undefined;
 
 export type Column<TRow> = {

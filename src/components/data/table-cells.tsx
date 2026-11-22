@@ -1,4 +1,4 @@
-import { cutText, formatAmount, formatDate } from '../../format/formatters';
+import { cutText, formatAmount, formatDate, formatRate } from '../../format/formatters';
 import { Check, X } from 'lucide-react';
 import { useRef } from 'react';
 import { Tooltip, useIsTextCut } from '../base';
@@ -9,6 +9,7 @@ export function CellContent({ kind, value }: { kind: ColumnKind; value: CellValu
   if (value === null || value === undefined) return null;
   if (kind === 'date') return formatDate(String(value));
   if (kind === 'amount') return formatAmount(Number(value));
+  if (kind === 'rate') return formatRate(Number(value));
   if (kind === 'flag')
     return value ? (
       <Check role="img" aria-label="Yes" className="inline-block size-4 text-success" />

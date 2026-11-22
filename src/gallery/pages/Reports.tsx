@@ -312,8 +312,8 @@ function ReportPageExamples() {
   );
 }
 
-/** components/reports: the parts of report pages. */
-export function ReportsPage() {
+/** components/reports: donut chart, line chart, and chart tooltip. */
+export function ReportChartsPage() {
   return (
     <div className="flex flex-col gap-8">
       <Section title="Donut chart">
@@ -325,9 +325,23 @@ export function ReportsPage() {
       <Section title="Chart tooltip">
         <TooltipExamples />
       </Section>
-      <Section title="Report table">
-        <TableExamples />
-      </Section>
+    </div>
+  );
+}
+
+/** components/reports: the report table. */
+export function ReportTablePage() {
+  return (
+    <Section title="Report table">
+      <TableExamples />
+    </Section>
+  );
+}
+
+/** components/reports: report section states and report page layout. */
+export function ReportLayoutPage() {
+  return (
+    <div className="flex flex-col gap-8">
       <Section title="Report section">
         <ReportSectionExamples />
       </Section>

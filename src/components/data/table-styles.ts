@@ -18,6 +18,8 @@ type KindStyle = {
 export const kindStyles: Record<ColumnKind, KindStyle> = {
   date: { cell: 'font-numeric', header: 'text-left', minWidth: 'min-w-[10ch]' },
   amount: { cell: 'font-numeric text-right', header: 'text-right', content: 'justify-end', minWidth: 'min-w-[10ch]' },
+  // Fits 100,000.000000, so the column keeps its width between pages.
+  rate: { cell: 'font-numeric text-right', header: 'text-right', content: 'justify-end', minWidth: 'min-w-[14ch]' },
   text: { cell: 'font-body', header: 'text-left' },
   longText: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-52' },
   badge: { cell: 'font-body', header: 'text-left', minWidth: 'min-w-40' },

@@ -14,6 +14,7 @@ import {
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { formatAmount, formatDate } from '../format/formatters';
+import { currencyChoices } from './currency-choices';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 
@@ -74,9 +75,6 @@ type ExpenseConfig = DataPageConfig<
   ExpenseQuery,
   ExpenseChoices
 >;
-
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
 
 /** Choices of the Mandatory and Regular filters. */
 const yesNoAll: SelectOption<ExpenseFilter['mandatory']>[] = [
@@ -199,15 +197,7 @@ function expensesConfig(): ExpenseConfig {
       // A→Z, then the built-in Unknown.
       categories: () => window.api.categories.choices(),
       originalCurrencies: () => window.api.expenses.originalCurrencies(),
-      currencies: async () => {
-        const [all, defaults] = await Promise.all([
-          window.api.currencies.list({ size: ALL }),
-          window.api.currencies.defaultCodes(),
-        ]);
-        const byCode = new Map(all.items.map((c) => [c.code, { code: c.code, name: c.name }]));
-        const others = [...byCode.keys()].filter((code) => !defaults.includes(code)).sort();
-        return [...defaults, ...others].flatMap((code) => byCode.get(code) ?? []);
-      },
+      currencies: currencyChoices,
     },
     filters: {
       defaults: defaultFilters,

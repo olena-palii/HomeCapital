@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MultiSelect, SearchSelect, Select } from '../../components/base';
+import { MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
 import { Section } from '../chrome';
 
 type Currency = 'EUR' | 'UAH' | 'USD' | 'CZK';
@@ -24,6 +24,15 @@ const categories = [
   { value: 'home' as const, label: 'Household goods, repairs, and everything else for the apartment' },
 ];
 
+/** Every currency of the searchable dropdowns, with its name. */
+const namedCurrencies = [
+  { value: 'EUR', label: 'EUR', description: 'Euro' },
+  { value: 'USD', label: 'USD', description: 'US Dollar' },
+  { value: 'UAH', label: 'UAH', description: 'Ukrainian Hryvnia' },
+  { value: 'PLN', label: 'PLN', description: 'Polish Zloty' },
+  { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
+];
+
 /** Single-select, multi-select, and searchable dropdowns. */
 export function DropdownsPage() {
   const [currency, setCurrency] = useState<Currency | undefined>('EUR');
@@ -31,6 +40,7 @@ export function DropdownsPage() {
   const [visible, setVisible] = useState<Column[]>(['date', 'amount']);
   const [category, setCategory] = useState<'food' | 'home' | undefined>('home');
   const [searched, setSearched] = useState<string | undefined>('EUR');
+  const [chosen, setChosen] = useState<string[]>(['USD', 'PLN']);
 
   return (
     <Section title="Dropdowns">
@@ -54,13 +64,16 @@ export function DropdownsPage() {
         aria-label="Currency with search"
         value={searched}
         onChange={setSearched}
-        options={[
-          { value: 'EUR', label: 'EUR', description: 'Euro' },
-          { value: 'USD', label: 'USD', description: 'US Dollar' },
-          { value: 'UAH', label: 'UAH', description: 'Ukrainian Hryvnia' },
-          { value: 'PLN', label: 'PLN', description: 'Polish Zloty' },
-          { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
-        ]}
+        options={namedCurrencies}
+        searchPlaceholder="Search currency..."
+      />
+      <SearchMultiSelect
+        aria-label="Currencies with search"
+        value={chosen}
+        onChange={setChosen}
+        options={namedCurrencies}
+        placeholder="All currencies"
+        allLabel="All currencies"
         searchPlaceholder="Search currency..."
       />
       <Select

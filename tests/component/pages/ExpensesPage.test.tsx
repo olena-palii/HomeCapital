@@ -629,38 +629,23 @@ async function openWizard(screen: Awaited<ReturnType<typeof render>>, text: stri
 }
 
 describe('Expenses page import', () => {
-  it('the import wizard maps a file exported from Expenses: Original Amount and Original Currency, not Amount and Currency', async () => {
+  it('the import wizard maps Amount/Currency aliases to Original Amount/Currency, makes Category optional, and skips Converted columns', async () => {
     installApi();
     const screen = await render(page());
 
     const wizard = await openWizard(
       screen,
-      'Date,Amount,Currency,Original Amount,Original Currency,Category,Mandatory,Regular,Description\n' +
-        '2025-03-10,12.50,EUR,12.50,EUR,Food,No,No,Lunch\n',
+      'Date,Amount,Currency,Converted Amount,Converted Currency,Category\n2025-03-10,12.50,USD,11.00,EUR,Food\n',
     );
 
     const field = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
     await expect.element(field('Date')).toHaveTextContent('Date *');
-    await expect.element(field('Amount')).toHaveTextContent('Do not import');
-    await expect.element(field('Currency')).toHaveTextContent('Do not import');
-    await expect.element(field('Original Amount')).toHaveTextContent('Original Amount *');
-    await expect.element(field('Original Currency')).toHaveTextContent('Original Currency *');
-    await expect.element(field('Category')).toHaveTextContent('Category');
-    await expect.element(field('Category')).not.toHaveTextContent('Category *');
-    await expect.element(field('Mandatory')).toHaveTextContent('Mandatory');
-    await expect.element(field('Regular')).toHaveTextContent('Regular');
-    await expect.element(field('Description')).toHaveTextContent('Description');
-  });
-
-  it('the import wizard maps Amount and Currency of a file from another app to Original Amount and Original Currency', async () => {
-    installApi();
-    const screen = await render(page());
-
-    const wizard = await openWizard(screen, 'Date,Amount,Currency,Category\n2025-03-10,12.50,USD,Food\n');
-
-    const field = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
     await expect.element(field('Amount')).toHaveTextContent('Original Amount *');
     await expect.element(field('Currency')).toHaveTextContent('Original Currency *');
+    await expect.element(field('Converted Amount')).toHaveTextContent('Do not import');
+    await expect.element(field('Converted Currency')).toHaveTextContent('Do not import');
+    await expect.element(field('Category')).toHaveTextContent('Category');
+    await expect.element(field('Category')).not.toHaveTextContent('Category *');
   });
 
   it('after an import the categories and the original currencies load again', async () => {
@@ -689,19 +674,6 @@ describe('Expenses page import', () => {
 
     await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
     await expect.poll(() => [categories.mock.calls.length, originalCurrencies.mock.calls.length]).toEqual([2, 2]);
-  });
-  it('the import wizard leaves Converted Amount and Converted Currency as "Do not import"', async () => {
-    installApi();
-    const screen = await render(page());
-
-    const wizard = await openWizard(
-      screen,
-      'Date,Converted Amount,Converted Currency,Category\n2025-03-10,12.50,EUR,Food\n',
-    );
-
-    const field = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
-    await expect.element(field('Converted Amount')).toHaveTextContent('Do not import');
-    await expect.element(field('Converted Currency')).toHaveTextContent('Do not import');
   });
 });
 

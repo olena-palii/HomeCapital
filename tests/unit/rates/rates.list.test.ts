@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
 import { newRateService } from './helpers';
 
 const HEADER = ['date', 'from_currency', 'to_currency', 'rate'];
@@ -86,6 +87,19 @@ describe('RateService.list', () => {
     expect(service.list({ search: 'czk' }).items.map(key)).toEqual(['2026-03-12 CZK-EUR', '2026-03-10 EUR-CZK']);
   });
 
+  it('list search matches part of the date', () => {
+    const service = seeded();
+    service.import([HEADER, ['2026-02-28', 'USD', 'UAH', '40']]);
+
+    expect(service.list({ search: '2026-03' }).total).toBe(5);
+    expect(service.list({ search: '03-1' }).items.map(key)).toEqual([
+      '2026-03-12 CZK-EUR',
+      '2026-03-10 EUR-CZK',
+      '2026-03-10 EUR-UAH',
+      '2026-03-10 USD-UAH',
+    ]);
+  });
+
   it('list search matches part of a currency code', () => {
     expect(seeded().list({ search: 'Cz' }).items.map(key)).toEqual(['2026-03-12 CZK-EUR', '2026-03-10 EUR-CZK']);
   });
@@ -105,5 +119,58 @@ describe('RateService.list sortable columns', () => {
     for (const sortBy of Object.keys(service.list().items[0])) {
       expect(() => service.list({ sortBy: sortBy as never })).not.toThrow();
     }
+  });
+});
+
+describe('RateService origin filter', () => {
+  /** One rate of each source, on its own date. */
+  function sourced() {
+    const service = newRateService();
+    service.create({ date: '2026-03-01', from_currency: 'USD', to_currency: 'UAH', rate: 41 });
+    service.import([HEADER, ['2026-03-02', 'USD', 'UAH', '41.1']]);
+    service.seed([HEADER, ['2026-03-03', 'USD', 'UAH', '41.2']]);
+    return service;
+  }
+
+  it('list with origin returns only the rates of those sources', () => {
+    expect(
+      sourced()
+        .list({ origin: ['manual', 'imported'] })
+        .items.map((r) => [r.date, r.origin]),
+    ).toEqual([
+      ['2026-03-02', 'imported'],
+      ['2026-03-01', 'manual'],
+    ]);
+  });
+
+  it('list with an empty origin, or with only values that are not sources, returns every rate', () => {
+    const service = sourced();
+
+    expect(service.list({ origin: [] }).total).toBe(3);
+    expect(service.list({ origin: ['entered' as never] }).total).toBe(3);
+  });
+
+  it('batchDelete and export of a filter with origin reach only the rates of those sources', () => {
+    const service = sourced();
+
+    expect(unwrap(service.export({ origin: ['preloaded'] }, ['date', 'origin']))).toEqual([
+      ['date', 'origin'],
+      ['2026-03-03', 'Preloaded'],
+    ]);
+    expect(unwrap(service.batchDelete({ origin: ['manual'] }))).toMatchObject({ deleted: 1 });
+    expect(service.list().items.map((r) => r.origin)).toEqual(['preloaded', 'imported']);
+  });
+});
+
+describe('RateService.currencies', () => {
+  it('currencies lists every currency with a stored rate once: default ones in default order, then A→Z', () => {
+    const service = seeded();
+    service.import([HEADER, ['2026-03-11', 'PLN', 'GBP', '0.2'], ['2026-03-11', 'CHF', 'EUR', '1.05']]);
+
+    expect(service.currencies()).toEqual(['EUR', 'USD', 'UAH', 'CZK', 'CHF', 'GBP', 'PLN']);
+  });
+
+  it('currencies returns an empty list when no rate is stored', () => {
+    expect(newRateService().currencies()).toEqual([]);
   });
 });

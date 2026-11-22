@@ -19,6 +19,8 @@ describe('registerHandlers', () => {
         ...crud.map((m) => `expenses:${m}`),
         'expenses:originalCurrencies',
         ...['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'].map((m) => `currencies:${m}`),
+        ...crud.map((m) => `rates:${m}`),
+        'rates:currencies',
         'rates:syncStatus',
         'rates:syncAll',
         'years:list',

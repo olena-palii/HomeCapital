@@ -5,6 +5,8 @@ export const formatConfigs = {
   decimalSeparator: '.',
   groupSeparator: ',',
   amountDecimals: 2,
+  /** Rates show up to this many decimals, without trailing zeros. */
+  rateDecimals: 6,
   percentDecimals: 1,
   /** Units of compact amounts (donut center, chart axes), smallest first, with the decimals shown in each. */
   compactUnits: [

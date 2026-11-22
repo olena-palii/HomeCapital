@@ -18,6 +18,7 @@ src/
   pages/                 # what the working area shows, one component per menu item
     PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
     useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
+    currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description
     reports/             # the shared report page state (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; reportYears gives the ranges a report asks for; useReportExport saves a section as PNG or CSV; the columns of report tables
   csv/                   # reading CSV files for the import wizard: decoding, separator and encoding detection, unique headers, column mapping

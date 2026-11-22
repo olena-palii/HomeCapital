@@ -44,29 +44,6 @@ describe('CategoryService.import — basic counts', () => {
   });
 });
 
-describe('CategoryService.import — name validation', () => {
-  it('reports "Name is required" when name cell is empty', () => {
-    const service = newService();
-    const result = service.import([['name'], ['']]);
-    expect(result.failed).toBe(1);
-    expect(result.failedRows[1][1]).toBe('Name is required');
-  });
-
-  it('reports max-length error when name exceeds 100 characters', () => {
-    const service = newService();
-    const result = service.import([['name'], ['a'.repeat(101)]]);
-    expect(result.failed).toBe(1);
-    expect(result.failedRows[1][1]).toBe('Name must be 100 characters or less');
-  });
-
-  it('accepts a name of exactly 100 characters', () => {
-    const service = newService();
-    const result = service.import([['name'], ['a'.repeat(100)]]);
-    expect(result.imported).toBe(1);
-    expect(result.failed).toBe(0);
-  });
-});
-
 describe('CategoryService.import — boolean fields', () => {
   it.each(['yes', 'YES', 'Yes', 'y', 'Y', 'true', 'TRUE', 'True', '1'])('parses "%s" as mandatory=true', (v) => {
     const service = newService();

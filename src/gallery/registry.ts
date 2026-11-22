@@ -7,7 +7,7 @@ import { BadgesPage, IndicatorsPage, MessagesPage, RefreshPillPage } from './pag
 import { FieldsPage } from './pages/Fields';
 import { ColorsPage, TypographyPage } from './pages/Foundations';
 import { ImportWizardPage } from './pages/ImportWizard';
-import { ReportsPage } from './pages/Reports';
+import { ReportChartsPage, ReportLayoutPage, ReportTablePage } from './pages/Reports';
 import { SelectionControlsPage } from './pages/SelectionControls';
 
 export type GalleryPage = {
@@ -67,7 +67,11 @@ export const galleryGroups: GalleryGroup[] = [
   },
   {
     title: 'Reports',
-    items: [{ id: 'reports/overview', label: 'Reports', component: ReportsPage }],
+    items: [
+      { id: 'reports/charts', label: 'Charts & tooltips', component: ReportChartsPage },
+      { id: 'reports/table', label: 'Report table', component: ReportTablePage },
+      { id: 'reports/layout', label: 'Report section & page', component: ReportLayoutPage },
+    ],
   },
 ];
 

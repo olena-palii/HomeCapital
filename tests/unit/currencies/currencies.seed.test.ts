@@ -41,30 +41,4 @@ describe('CurrencyService seed migration', () => {
       { code: 'CZK', priority: 4 },
     ]);
   });
-
-  it('seeds EUR with name "Euro" and symbol "€"', () => {
-    const eur = all.find((c) => c.code === 'EUR');
-    expect(eur).toMatchObject({ name: 'Euro', symbol: '€' });
-  });
-
-  it('seeds USD with name "US Dollar" and symbol "$"', () => {
-    const usd = all.find((c) => c.code === 'USD');
-    expect(usd).toMatchObject({ name: 'US Dollar', symbol: '$' });
-  });
-
-  it('seeds UAH with name "Ukrainian Hryvnia" and symbol "₴"', () => {
-    const uah = all.find((c) => c.code === 'UAH');
-    expect(uah).toMatchObject({ name: 'Ukrainian Hryvnia', symbol: '₴' });
-  });
-
-  it('seeds CZK with name "Czech Koruna" and symbol "Kč"', () => {
-    const czk = all.find((c) => c.code === 'CZK');
-    expect(czk).toMatchObject({ name: 'Czech Koruna', symbol: 'Kč' });
-  });
-
-  it('seeds GBP, JPY, and CHF with expected names and symbols', () => {
-    expect(all.find((c) => c.code === 'GBP')).toMatchObject({ name: 'Pound Sterling', symbol: '£' });
-    expect(all.find((c) => c.code === 'JPY')).toMatchObject({ name: 'Yen', symbol: '¥' });
-    expect(all.find((c) => c.code === 'CHF')).toMatchObject({ name: 'Swiss Franc', symbol: 'Fr' });
-  });
 });

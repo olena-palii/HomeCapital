@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-11-22 - Rates
+
+### Added
+
+- Rates page for browsing, editing, deleting, importing, and exporting exchange rates.
+- Rate filters by currency, searchable by name, and by source.
+- Searchable multi-select dropdown for long lists.
+- Rate search by date as well as currency code.
+
+### Changed
+
+- Exported rates name their source as Entered, Fetched, Imported, or Preloaded.
+
 ## [0.16.0] - 2026-11-22 - Expense Reports
 
 ### Added

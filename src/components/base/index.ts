@@ -4,6 +4,8 @@ export { Select } from './Select';
 export type { SelectOption, SelectProps } from './Select';
 export { SearchSelect } from './SearchSelect';
 export type { SearchOption, SearchSelectProps } from './SearchSelect';
+export { SearchMultiSelect } from './SearchMultiSelect';
+export type { SearchMultiOption, SearchMultiSelectProps } from './SearchMultiSelect';
 export { MultiSelect } from './MultiSelect';
 export type { MultiSelectProps } from './MultiSelect';
 export { Checkbox } from './Checkbox';

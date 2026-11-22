@@ -12,7 +12,7 @@ export const methods = {
   categories: [...crud, 'choices'],
   expenses: [...crud, 'originalCurrencies'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
-  rates: ['syncStatus', 'syncAll'],
+  rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
   years: ['list'],
   expenseReports: ['summary', 'monthlySummary', 'history', 'comparison'],
   files: ['saveCsv', 'savePng'],

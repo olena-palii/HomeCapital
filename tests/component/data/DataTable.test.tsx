@@ -82,6 +82,25 @@ describe('DataTable', () => {
     expect(rows[2].textContent).toBe('');
   });
 
+  it('a rate cell shows the formatted rate in Numeric style, right-aligned, with the sort arrow before the header text', async () => {
+    const screen = await render(
+      table<{ id: number; rate: number }>({
+        columns: [{ id: 'rate', header: 'Rate', kind: 'rate', sortable: true }],
+        rows: [{ id: 1, rate: 0.02044872 }],
+        sort: { column: 'rate', order: 'asc' },
+      }),
+    );
+
+    const cell = screen.getByRole('cell', { name: '0.020449' }).element();
+    const header = screen.getByRole('columnheader', { name: 'Rate' }).element();
+    expect([
+      getComputedStyle(cell).fontFamily.startsWith('"JetBrains Mono"'),
+      getComputedStyle(cell).textAlign,
+      getComputedStyle(header).textAlign,
+      header.querySelector('button')!.firstElementChild!.tagName,
+    ]).toEqual([true, 'right', 'right', 'svg']);
+  });
+
   it('a text cell longer than 30 characters is cut with "..." and shows the whole text in a tooltip; a shorter one has none', async () => {
     const long = 'Weekly shop at the market and the supermarket';
     const screen = await render(

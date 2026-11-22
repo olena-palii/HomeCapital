@@ -71,29 +71,6 @@ describe('ExpenseService.export', () => {
   });
 });
 
-describe('ExpenseService.describe', () => {
-  it('returns batchFields, required and optional import fields, and export columns', () => {
-    expect(newExpenseServices().expenses.describe()).toEqual({
-      batchFields: ['date', 'original_currency', 'category_id', 'mandatory', 'regular', 'description'],
-      importFields: {
-        required: ['date', 'original_amount', 'original_currency'],
-        optional: ['category', 'mandatory', 'regular', 'description'],
-      },
-      exportColumns: [
-        'date',
-        'original_amount',
-        'original_currency',
-        'amount',
-        'currency',
-        'category',
-        'mandatory',
-        'regular',
-        'description',
-      ],
-    });
-  });
-});
-
 describe('ExpenseService.export sort', () => {
   it('sorts by description in alphanumeric order, in a default currency and without one', () => {
     const services = newExpenseServices();

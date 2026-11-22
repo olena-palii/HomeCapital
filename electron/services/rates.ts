@@ -1,6 +1,7 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
-import type { currencies, RateMatch, rates, Repository, SortSpec } from '@db';
+import { origins } from '@db';
+import type { currencies, FilterOptions, ListResult, Origin, RateMatch, rates, Repository, SortSpec } from '@db';
 import { RATES_HISTORY_START } from '../config';
 import { log } from '@logger';
 import type { FetchedRate, RatesClient } from './clients';
@@ -9,7 +10,18 @@ import type { RateSyncDto, RateSyncInsert } from './rate-coverage';
 import type { RateChange, RateLookup, RecordsSource, StoredRate } from './core';
 import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues, addDays } from './core';
 import { errorDuplicate, errorSameCurrency, errorFutureDate, errorRateNotFound } from './core';
-import type { CreateInputOf, DateRange, DuplicatePolicy, FieldsOf, Issue, Result } from './core';
+import type {
+  BatchDeleteResult,
+  CreateInputOf,
+  DateRange,
+  DuplicatePolicy,
+  FieldsOf,
+  FilterDtoOf,
+  Issue,
+  ListOptions,
+  Result,
+  TableSelection,
+} from './core';
 
 const fields = (currencyCodes: readonly string[]) =>
   ({
@@ -50,6 +62,9 @@ export type SyncStatus = {
   }[];
 };
 
+/** The filter of the rate list: the fields' filters, and the sources to keep (none: every source). */
+export type RateFilter = FilterDtoOf<Fields> & { origin?: Origin[] };
+
 type CurrencyRow = InferSelectModel<typeof currencies>;
 type CurrencyInsert = InferInsertModel<typeof currencies>;
 
@@ -70,7 +85,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   private readonly syncListeners: (() => void)[] = [];
   /** Days the source was asked for, per pair. */
   private readonly coverage: RateCoverage;
-  protected searchColumns: RateField[] = ['from_currency', 'to_currency'];
+  protected searchColumns: RateField[] = ['date', 'from_currency', 'to_currency'];
   protected defaultSort: SortSpec<RateDto>[] = [
     { column: 'date', order: 'desc' },
     { column: 'from_currency', order: 'asc' },
@@ -79,14 +94,14 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
 
   constructor(
     repository: Repository<RateDto, RateInsert>,
-    protected readonly currencies: Repository<CurrencyRow, CurrencyInsert>,
+    protected readonly currencyRepository: Repository<CurrencyRow, CurrencyInsert>,
     syncs: Repository<RateSyncDto, RateSyncInsert>,
     private readonly client: RatesClient,
     now: () => Date,
   ) {
     super(repository, now);
     this.coverage = new RateCoverage(syncs);
-    this.fields = fields(currencies.find({}).map((c) => c.code));
+    this.fields = fields(currencyRepository.find({}).map((c) => c.code));
   }
 
   /**
@@ -137,6 +152,19 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     const nearest = this.nearestRate(base, quote, day);
     if (nearest !== null) return { ok: true, data: { rate: nearest } };
     return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
+  }
+
+  /**
+   * Every currency with a stored rate, in either column: the Rates page filters by them.
+   * @returns default currencies in default order, then the others A→Z; each once.
+   */
+  currencies(): string[] {
+    const stored = new Set([
+      ...this.repository.distinct(['from_currency']).map((r) => r.from_currency),
+      ...this.repository.distinct(['to_currency']).map((r) => r.to_currency),
+    ]);
+    const defaults = this.defaultCodes().filter((code) => stored.has(code));
+    return [...defaults, ...[...stored].filter((code) => !defaults.includes(code)).sort()];
   }
 
   /**
@@ -387,7 +415,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   syncStatus(): SyncStatus {
     const codes = this.defaultCodes();
     const yesterday = addDays(this.today(), -1);
-    const others = this.currencies
+    const others = this.currencyRepository
       .find({ default: false })
       .map((c) => c.code)
       .sort();
@@ -667,10 +695,68 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @returns default currency codes.
    */
   private defaultCodes(): string[] {
-    return this.currencies
+    return this.currencyRepository
       .find({ default: true })
       .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
       .map((c) => c.code);
+  }
+
+  /**
+   * Lists rates; `origin` keeps only the rates of those sources.
+   * @param options - filter, sort, and pagination.
+   * @returns paginated result with totals.
+   */
+  override list(options: ListOptions<RateFilter, RateDto> = {}): ListResult<RateDto> {
+    return super.list(options);
+  }
+
+  /**
+   * Deletes the selected rates; a filter with `origin` reaches only the rates of those sources.
+   * @param selection - explicit id list, or filter with optional `excludeIds`.
+   * @returns `Result` with the number of rates deleted.
+   */
+  override batchDelete(selection: TableSelection<RateFilter, RateDto>): Result<BatchDeleteResult<RateDto>> {
+    return super.batchDelete(selection);
+  }
+
+  /**
+   * Exports the selected rates; a filter with `origin` reaches only the rates of those sources.
+   * @param selection - explicit id list, or filter with optional `excludeIds` and sort.
+   * @param columns - ordered column keys.
+   * @returns header row plus one row per rate, or issues when the columns are invalid.
+   */
+  override export(selection: TableSelection<RateFilter, RateDto>, columns: RateField[]): Result<string[][]> {
+    return super.export(selection, columns);
+  }
+
+  /**
+   * Adds the `origin` filter to the filters of the fields; values that are not sources are ignored.
+   * @param filter - the list filter.
+   * @returns repository filter options.
+   */
+  protected override toRepoFilter(filter: RateFilter): FilterOptions<RateDto> {
+    const repo = super.toRepoFilter(filter);
+    const values = (filter?.origin ?? []).filter((o): o is Origin => origins.includes(o));
+    if (values.length === 0) return repo;
+    return { ...repo, oneOf: [...(repo.oneOf ?? []), { column: 'origin', values }] };
+  }
+
+  /** The source of a rate as an exported file names it, like the Rates page: `manual` is a rate the user entered. */
+  private static readonly originNames: Record<Origin, string> = {
+    manual: 'Entered',
+    fetched: 'Fetched',
+    imported: 'Imported',
+    preloaded: 'Preloaded',
+  };
+
+  /**
+   * Formats one export column: `origin` by its name, every other column as the base does.
+   * @param column - export column name.
+   * @returns formatter of that column's cell.
+   */
+  protected formatField(column: string): (row: Record<string, unknown>) => string {
+    if (column !== 'origin') return super.formatField(column);
+    return (row) => RateService.originNames[row.origin as Origin];
   }
 
   /** Not supported for rates: setting one rate on many dates and pairs is never meaningful. */

@@ -83,7 +83,7 @@ function SortButton<TRow>({
     <span className="size-4 shrink-0" aria-hidden />
   );
   // Over right-aligned values the arrow comes first, so the text stays above them.
-  const first = column.kind === 'amount';
+  const first = column.kind === 'amount' || column.kind === 'rate';
   return (
     <button
       type="button"

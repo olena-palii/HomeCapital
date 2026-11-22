@@ -818,3 +818,497 @@ describe('DataPage original amounts', () => {
     await expect.element(screen.getByText('1,234.50 €')).toBeVisible();
   });
 });
+
+/** A `list` over 25 rows "Thing 1" to "Thing 25", cut into the page asked for. */
+const pagedStub = () =>
+  vi.fn(
+    (request: {
+      page?: number;
+      size?: number;
+      search?: string;
+      kind?: string;
+      sortBy?: string;
+      sortOrder?: string;
+    }) => {
+      const size = request.size ?? 10;
+      const page = request.page ?? 1;
+      const all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
+      return Promise.resolve({ items: all.slice((page - 1) * size, page * size), total: 25 });
+    },
+  );
+
+/** Two-column config for column visibility and export column tests. */
+const twoColConfig = (overrides: Partial<TestConfig> = {}) =>
+  testConfig({
+    columns: [
+      { id: 'name', header: 'Name', kind: 'text', sortable: true },
+      { id: 'kind', header: 'Kind', kind: 'text', sortable: true, value: () => 'default' },
+    ],
+    defaultSort: { column: 'name', order: 'asc' },
+    ...overrides,
+  });
+
+describe('DataPage sorting and column visibility', () => {
+  it('clicking the sorted column asks for descending, then for no sort, and the arrow follows', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const screen = await render(<DataPage config={twoColConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    const name = table.getByRole('columnheader', { name: 'Name' });
+
+    await table.getByRole('button', { name: 'Name' }).click();
+    await expect.element(name).toHaveAttribute('aria-sort', 'descending');
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'name', sortOrder: 'desc' }));
+
+    await table.getByRole('button', { name: 'Name' }).click();
+    await expect.element(name).not.toHaveAttribute('aria-sort');
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('sortBy');
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('sortOrder');
+  });
+
+  it('a sort change keeps the current page', async () => {
+    const list = listStub([row(1, 'Apple')], 25);
+    const screen = await render(<DataPage config={twoColConfig({ list })} />);
+
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ page: 2 });
+    await screen.getByRole('table', { name: 'Things' }).getByRole('button', { name: 'Name' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ sortOrder: 'desc', page: 2 });
+  });
+
+  it('hiding the sorted column keeps the sort, and its arrow is back when it is shown again', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const screen = await render(<DataPage config={twoColConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await expect.element(table.getByText('Apple')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Name' }).click();
+    await expect
+      .element(table.getByRole('columnheader', { name: 'Name', includeHidden: true }))
+      .not.toBeInTheDocument();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc' });
+
+    await screen.getByRole('menuitemcheckbox', { name: 'Name' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(table.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+  });
+});
+
+describe('DataPage pagination and selection', () => {
+  it('shows the range and the page count of the total, and Next asks for page 2', async () => {
+    const list = listStub([row(1, 'Apple')], 25);
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1 / 3')).toBeVisible();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ page: 2, size: 10 });
+  });
+
+  it('changing rows per page asks for page 1 with the new size', async () => {
+    const list = listStub([row(1, 'Apple')], 25);
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+
+    await screen.getByRole('combobox', { name: 'Rows per page' }).click();
+    await screen.getByRole('option', { name: '20' }).click();
+
+    await expect.element(screen.getByText('Showing 1-20 of 25')).toBeVisible();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1, size: 20 });
+  });
+
+  it('rows ticked on two pages count together, and Clear selection brings the toolbar back', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(table.getByText('Thing 11', { exact: true })).toBeVisible();
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    await expect.element(screen.getByText('2 selected')).toBeVisible();
+    await screen.getByRole('button', { name: 'Clear selection' }).click();
+    await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeVisible();
+    await expect.element(screen.getByText('2 selected')).not.toBeInTheDocument();
+  });
+
+  it('a change of rows per page keeps the selection', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    await screen.getByRole('combobox', { name: 'Rows per page' }).click();
+    await screen.getByRole('option', { name: '20' }).click();
+
+    await expect.element(table.getByText('Thing 20', { exact: true })).toBeVisible();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+  });
+
+  it('when the current page no longer exists after a write, the table moves to the last page', async () => {
+    let all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
+    const list = vi.fn((request: { page?: number; size?: number }) => {
+      const size = request.size ?? 10;
+      const page = request.page ?? 1;
+      return Promise.resolve({ items: all.slice((page - 1) * size, page * size), total: all.length });
+    });
+    const batchDelete = vi.fn((selection: number[] | object) => {
+      const ids = selection as number[];
+      all = all.filter((r) => !ids.includes(r.id));
+      return Promise.resolve({ ok: true as const, data: { deleted: ids.length, failed: 0, errors: [] } });
+    });
+    const screen = await render(<DataPage config={testConfig({ list, batchDelete })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await screen.getByRole('button', { name: 'Last page' }).click();
+    await expect.element(screen.getByText('Showing 21-25 of 25')).toBeVisible();
+
+    for (const index of [0, 1, 2, 3, 4]) await table.getByRole('checkbox', { name: 'Select row' }).nth(index).click();
+    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+
+    await expect.element(screen.getByText('Showing 11-20 of 20')).toBeVisible();
+    await expect.element(screen.getByText('2 / 2')).toBeVisible();
+  });
+});
+
+describe('DataPage loading and errors', () => {
+  it('an answer to an older request that comes after the newer one does not replace its rows', async () => {
+    let answerFirst: (rows: ListPage<Row>) => void = () => {};
+    const list = vi.fn((request: { search?: string }) =>
+      request.search === 'old'
+        ? new Promise<ListPage<Row>>((resolve) => (answerFirst = resolve))
+        : Promise.resolve({ items: [row(2, request.search ? 'Newer' : 'Start')], total: 1 }),
+    );
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await expect.element(table.getByText('Start')).toBeVisible();
+
+    await screen.getByRole('textbox', { name: 'Search' }).fill('old');
+    await expect.poll(() => (list.mock.lastCall?.[0] as { search?: string })?.search).toBe('old');
+    await screen.getByRole('textbox', { name: 'Search' }).fill('new');
+    await expect.element(table.getByText('Newer')).toBeVisible();
+    answerFirst({ items: [row(1, 'Older')], total: 1 });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(table.getByText('Older')).not.toBeInTheDocument();
+    await expect.element(table.getByText('Newer')).toBeVisible();
+  });
+
+  it('a failed load shows "Could not load the records" and "Showing 0 of 0", and the next search asks again', async () => {
+    const list = vi.fn((request: { search?: string }) =>
+      request.search
+        ? Promise.resolve({ items: [row(1, 'Apple')], total: 1 })
+        : Promise.reject(new Error('database is locked')),
+    );
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+
+    await expect.element(screen.getByText('Could not load the records')).toBeVisible();
+    await expect.element(screen.getByText('Showing 0 of 0')).toBeVisible();
+    await screen.getByRole('textbox', { name: 'Search' }).fill('Ap');
+
+    await expect.element(table.getByText('Apple')).toBeVisible();
+    await expect.element(screen.getByText('Could not load the records')).not.toBeInTheDocument();
+  });
+
+  it('a failed load clears the selection', async () => {
+    let fail = false;
+    const paged = pagedStub();
+    const list = vi.fn((request: { page?: number; size?: number }) =>
+      fail ? Promise.reject(new Error('database is locked')) : paged(request),
+    );
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+
+    fail = true;
+    await screen.getByRole('button', { name: 'Next page' }).click();
+
+    await expect.element(screen.getByText('Could not load the records')).toBeVisible();
+    await expect.element(screen.getByText('1 selected')).not.toBeInTheDocument();
+  });
+
+  it('while the rows load the table shows the spinner', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: () => new Promise(() => {}) })} />);
+
+    await expect.element(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+  });
+});
+
+describe('DataPage export edge cases', () => {
+  const exportStub = () =>
+    vi.fn((_selection: object, columns: string[]) =>
+      Promise.resolve({ ok: true as const, data: [columns.map(String), columns.map(() => 'x')] }),
+    );
+
+  it('ignores the selection: with rows ticked it exports every matching record with the filters, search, and sort', async () => {
+    const list = pagedStub();
+    const exportRows = exportStub();
+    installFakeApi({ files: { saveCsv: savedStub() } });
+    const screen = await render(<DataPage config={twoColConfig({ list, export: exportRows })} />);
+    await screen.getByRole('textbox', { name: 'Search' }).fill('Thing');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Thing' });
+    await screen.getByRole('table', { name: 'Things' }).getByRole('button', { name: 'Kind' }).click();
+    await screen.getByRole('table', { name: 'Things' }).getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect
+      .poll(() => exportRows.mock.lastCall?.[0])
+      .toEqual({ kind: 'all', search: 'Thing', sortBy: 'kind', sortOrder: 'asc' });
+  });
+
+  it('leaves hidden columns out of the request and of the header, in table order', async () => {
+    const exportRows = exportStub();
+    const saveCsv = savedStub();
+    installFakeApi({ files: { saveCsv } });
+    const screen = await render(<DataPage config={twoColConfig({ export: exportRows })} />);
+    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
+    await userEvent.keyboard('{Escape}');
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+    expect(exportRows.mock.lastCall?.[1]).toEqual(['name']);
+    expect(saveCsv.mock.lastCall?.[1][0]).toEqual(['Name']);
+  });
+
+  it('Export CSV is disabled with every column hidden and when nothing matches', async () => {
+    const screen = await render(<DataPage config={twoColConfig()} />);
+    const exportButton = screen.getByRole('button', { name: 'Export CSV' });
+    await expect.element(exportButton).toBeEnabled();
+
+    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Name' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(exportButton).toBeDisabled();
+    await screen.unmount();
+
+    const empty = await render(<DataPage config={testConfig({ list: listStub([]) })} />);
+    await expect.element(empty.getByText('No data found')).toBeVisible();
+    await expect.element(empty.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
+  });
+
+  it('a canceled save shows nothing', async () => {
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true as const, data: { saved: false as const } }),
+    );
+    installFakeApi({ files: { saveCsv } });
+    const screen = await render(<DataPage config={testConfig({ export: exportStub() })} />);
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a failed export', { export: 'issue' }, 'Column foo cannot be exported'],
+    ['a failed save', { save: 'issue' }, 'EACCES: permission denied'],
+    ['a rejected call', { save: 'reject' }, 'Error invoking remote method'],
+  ] as const)('%s opens "Could not export" with the message; OK, X, and Esc close it', async (_case, fail, message) => {
+    const exportRows =
+      'export' in fail ? vi.fn(() => Promise.resolve({ ok: false as const, issues: [{ message }] })) : exportStub();
+    const saveCsv =
+      'save' in fail && fail.save === 'issue'
+        ? vi.fn<Api['files']['saveCsv']>(() => Promise.resolve({ ok: false as const, issues: [{ message }] }))
+        : 'save' in fail
+          ? vi.fn<Api['files']['saveCsv']>(() => Promise.reject(new Error(message)))
+          : savedStub();
+    installFakeApi({ files: { saveCsv } });
+    const screen = await render(<DataPage config={testConfig({ export: exportRows })} />);
+
+    for (const close of ['OK', 'Close', 'Escape']) {
+      await screen.getByRole('button', { name: 'Export CSV' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Could not export' });
+      await expect.element(dialog.getByText(message)).toBeVisible();
+      if (close === 'Escape') await userEvent.keyboard('{Escape}');
+      else await dialog.getByRole('button', { name: close }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+    }
+  });
+});
+
+describe('DataPage import lifecycle', () => {
+  it.each([
+    ['an import that worked', 'close after', () => Promise.resolve(importResult({ imported: 2 }))],
+    ['a rejected import', 'close after', () => Promise.reject(new Error('database is locked'))],
+    ['an import the wizard was closed during', 'close during', () => Promise.resolve(importResult({ imported: 2 }))],
+  ] as const)('after %s, the table reloads on page 1 with the selection cleared', async (_case, when, answer) => {
+    const list = pagedStub();
+    let settle: () => void = () => undefined;
+    const run = vi.fn(
+      () => new Promise<ImportResult>((resolve, reject) => (settle = () => void answer().then(resolve, reject))),
+    );
+    const screen = await render(
+      <DataPage config={testConfig({ list, import: { required: ['name'], optional: [], run } })} />,
+    );
+    const table = screen.getByRole('table', { name: 'Things' });
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+
+    const wizard = await importCsv(screen, 'Name\nApple\n');
+    await expect.element(wizard.getByText('Importing data...')).toBeVisible();
+    if (when === 'close during') await userEvent.keyboard('{Escape}');
+    const calls = list.mock.calls.length;
+    settle();
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
+    if (when === 'close after') await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1 selected')).not.toBeInTheDocument();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1 });
+
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    await expect.element(wizard.getByText('Drop your CSV file here')).toBeVisible();
+  });
+});
+
+describe('DataPage data changed', () => {
+  const filterableConfig = (overrides: Partial<TestConfig> = {}) =>
+    twoColConfig({
+      filters: {
+        defaults: { kind: 'all' },
+        render: (_value, onChange) => (
+          <button type="button" onClick={() => onChange({ kind: 'special' })}>
+            Special only
+          </button>
+        ),
+      },
+      ...overrides,
+    });
+
+  it('after data-changed shows "Exchange rates were updated" and keeps its rows without a new request', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const api = installFakeApi({});
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await expect.element(table.getByText('Apple')).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    api.emitDataChanged();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+    await expect.element(table.getByText('Apple')).toBeVisible();
+    expect(list.mock.calls.length).toBe(calls);
+  });
+
+  it('Refresh asks list again with the same request, and the pill goes away', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const api = installFakeApi({});
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    await expect.element(screen.getByRole('table', { name: 'Things' }).getByText('Apple')).toBeVisible();
+    const before = list.mock.lastCall?.[0];
+    const calls = list.mock.calls.length;
+    api.emitDataChanged();
+
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    expect(list.mock.calls.length).toBe(calls + 1);
+    expect(list.mock.lastCall?.[0]).toEqual(before);
+  });
+
+  type Screen = Awaited<ReturnType<typeof render>>;
+  const loads: [string, (screen: Screen) => Promise<unknown>][] = [
+    ['a search', (screen) => screen.getByRole('textbox', { name: 'Search' }).fill('Thing')],
+    [
+      'a filter',
+      async (screen) => {
+        await screen.getByRole('button', { name: 'Filters' }).click();
+        await screen.getByRole('button', { name: 'Special only' }).click();
+      },
+    ],
+    [
+      'the sort',
+      (screen) => screen.getByRole('table', { name: 'Things' }).getByRole('button', { name: 'Name' }).click(),
+    ],
+    ['another page', (screen) => screen.getByRole('button', { name: 'Next page' }).click()],
+    [
+      'rows per page',
+      async (screen) => {
+        await screen.getByRole('combobox', { name: 'Rows per page' }).click();
+        await screen.getByRole('option', { name: '20' }).click();
+      },
+    ],
+  ];
+
+  it.each(loads)('%s loads the rows again and hides the pill', async (_name, load) => {
+    const list = pagedStub();
+    const api = installFakeApi({});
+    const screen = await render(<DataPage config={filterableConfig({ list })} />);
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    api.emitDataChanged();
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    await load(screen);
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it('a write (Add) loads the rows again and hides the pill', async () => {
+    const api = installFakeApi({});
+    const screen = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
+    api.emitDataChanged();
+    await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Thing' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('New');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+
+  it('Refresh keeps the search, filters, sort, page, and selection', async () => {
+    const list = pagedStub();
+    const api = installFakeApi({});
+    const screen = await render(<DataPage config={filterableConfig({ list })} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await screen.getByRole('textbox', { name: 'Search' }).fill('Thing');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Thing' });
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('button', { name: 'Special only' }).click();
+    await table.getByRole('button', { name: 'Name' }).click();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ page: 2 });
+    const before = list.mock.lastCall?.[0];
+    api.emitDataChanged();
+
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+    expect(list.mock.lastCall?.[0]).toEqual(before);
+    expect(before).toMatchObject({ search: 'Thing', kind: 'special', sortOrder: 'desc', page: 2 });
+    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Special only' })).toBeVisible();
+  });
+
+  it('a page opened after data-changed shows no pill', async () => {
+    const api = installFakeApi({});
+    const first = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
+    api.emitDataChanged();
+    await expect.element(first.getByText('Exchange rates were updated')).toBeVisible();
+    await first.unmount();
+
+    const screen = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
+
+    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+});

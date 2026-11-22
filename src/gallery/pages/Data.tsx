@@ -212,6 +212,22 @@ const sampleCategories: Category[] = [
   { id: 3, name: 'Health', color: '#dc2626' },
 ];
 
+type Rate = { id: number; date: string; from: string; to: string; rate: number };
+
+const rateColumns: Column<Rate>[] = [
+  { id: 'date', header: 'Date', kind: 'date' },
+  { id: 'from', header: 'From', kind: 'text' },
+  { id: 'to', header: 'To', kind: 'text' },
+  { id: 'rate', header: 'Rate', kind: 'rate' },
+];
+
+/** Rates of very different sizes: a small one cut to six decimals, a large one with a thousands separator. */
+const sampleRates: Rate[] = [
+  { id: 1, date: '2026-11-20', from: 'UAH', to: 'EUR', rate: 0.02044872 },
+  { id: 2, date: '2026-11-20', from: 'EUR', to: 'UAH', rate: 48.9 },
+  { id: 3, date: '2026-11-20', from: 'EUR', to: 'KRW', rate: 1234.5 },
+];
+
 const ignore = () => {};
 const nothing: Selection = { all: false, ids: [] };
 
@@ -369,6 +385,9 @@ export function DataTablePage() {
         </Example>
         <Example title="Colors">
           <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />
+        </Example>
+        <Example title="Rates">
+          <StillTable label="Rates" columns={rateColumns} rows={sampleRates} />
         </Example>
       </div>
     </Section>

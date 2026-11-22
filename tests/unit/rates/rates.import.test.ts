@@ -132,6 +132,24 @@ describe('RateService.export', () => {
     ]);
   });
 
+  it('export writes the origin as Entered, Fetched, Imported, or Preloaded', async () => {
+    const service = newRateService(() => SYNC_NOW);
+    await service.syncAll();
+    service.create({ date: '2020-12-01', from_currency: 'USD', to_currency: 'PLN', rate: 4 });
+    service.import([HEADER, ['2020-12-02', 'USD', 'PLN', '4.1']]);
+    service.seed([HEADER, ['2020-12-03', 'USD', 'PLN', '4.2']]);
+
+    const [header, ...rows] = unwrap(service.export({}, ['date', 'origin']));
+
+    expect(header).toEqual(['date', 'origin']);
+    expect(new Set(rows.map(([, origin]) => origin))).toEqual(new Set(['Entered', 'Fetched', 'Imported', 'Preloaded']));
+    expect(rows.filter(([date]) => date.startsWith('2020-12'))).toEqual([
+      ['2020-12-03', 'Preloaded'],
+      ['2020-12-02', 'Imported'],
+      ['2020-12-01', 'Entered'],
+    ]);
+  });
+
   it('export with date, from_currency, to_currency, and rate imports back as is', () => {
     const source = newRateService();
     source.import([HEADER, ['2026-03-10', 'USD', 'UAH', '41.5'], ['2026-03-11', 'EUR', 'CZK', '24.123456']]);

@@ -9,6 +9,7 @@ import {
   formatCompactAmount,
   formatDate,
   formatPercent,
+  formatRate,
   withSymbol,
 } from '../../../src/format/formatters';
 
@@ -27,6 +28,18 @@ describe('formatAmount', () => {
   it('shows a value that rounds to zero without a sign', () => {
     expect(formatAmount(-0.004)).toBe('0.00');
     expect(formatAmount(-0)).toBe('0.00');
+  });
+});
+
+describe('formatRate', () => {
+  it('keeps up to six decimals and drops trailing zeros', () => {
+    expect(formatRate(48.9)).toBe('48.9');
+    expect(formatRate(0.02044872)).toBe('0.020449');
+    expect(formatRate(41)).toBe('41');
+  });
+
+  it('groups thousands', () => {
+    expect(formatRate(1234.5)).toBe('1,234.5');
   });
 });
 

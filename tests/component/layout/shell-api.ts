@@ -30,7 +30,7 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
 
 /**
  * Fake `window.api` with what the app frame loads at start: the years 2023 to 2025, the default currencies EUR, USD,
- * and UAH, all synced and the only currencies; and no categories and no expenses, for the Categories and Expenses pages and the Expenses report. `stubs` replace any of these methods or add others.
+ * and UAH, all synced and the only currencies; and no categories, expenses, and rates, for the Categories, Expenses, and Rates pages and the Expenses report. `stubs` replace any of these methods or add others.
  */
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
@@ -61,7 +61,12 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
         }),
       ...stubs.currencies,
     },
-    rates: { syncStatus: () => Promise.resolve(syncedStatus(codes)), ...stubs.rates },
+    rates: {
+      syncStatus: () => Promise.resolve(syncedStatus(codes)),
+      list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      currencies: () => Promise.resolve([]),
+      ...stubs.rates,
+    },
     categories: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       // Only the built-in Unknown.

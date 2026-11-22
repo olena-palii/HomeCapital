@@ -786,7 +786,7 @@ export abstract class ImportService<
    * @param column - export column name.
    * @returns formatter of that column's cell.
    */
-  private formatField(column: string): (row: Record<string, unknown>) => string {
+  protected formatField(column: string): (row: Record<string, unknown>) => string {
     const field = this.fields[column];
     if (!field) return (row) => plainCell(row[column]);
     return (row) => field.exportFormat(row[column]);
