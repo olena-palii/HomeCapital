@@ -34,7 +34,7 @@ function monthStart(date: string): string {
  * @param date - `YYYY-MM-DD`.
  * @returns `YYYY-MM-DD` of the month's last day.
  */
-function monthEnd(date: string): string {
+export function monthEnd(date: string): string {
   const days = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0).getDate();
   return `${date.slice(0, 7)}-${String(days).padStart(2, '0')}`;
 }

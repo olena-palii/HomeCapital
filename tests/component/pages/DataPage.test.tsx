@@ -374,7 +374,7 @@ describe('DataPage total', () => {
     );
 
     await expect.element(screen.getByText('1,234.50 €')).toBeVisible();
-    await expect.element(screen.getByText('7 matching records')).toBeVisible();
+    await expect.element(screen.getByText('7 records')).toBeVisible();
     const label = screen.getByText('Total things').element().getBoundingClientRect();
     const title = screen.getByRole('heading', { level: 1 }).element().getBoundingClientRect();
     const search = screen.getByRole('textbox', { name: 'Search' }).element().getBoundingClientRect();
@@ -396,7 +396,7 @@ describe('DataPage total', () => {
     );
 
     await expect.element(screen.getByText('3 balances', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('7 matching records')).not.toBeInTheDocument();
+    await expect.element(screen.getByText('7 records')).not.toBeInTheDocument();
   });
 
   it('before the first answer only the title row, its buttons, and the toolbar are shown, a spinner in the middle after 300 ms; then the page appears at once', async () => {
@@ -458,7 +458,7 @@ describe('DataPage total', () => {
     await expect.poll(() => list.mock.calls.length).toBe(2);
 
     await expect.element(screen.getByText('1,234.50 €')).toBeVisible();
-    await expect.element(screen.getByText('7 matching records')).toBeVisible();
+    await expect.element(screen.getByText('7 records')).toBeVisible();
     await expect.element(screen.getByRole('img', { name: /could not be converted/ })).toBeVisible();
   });
 

@@ -31,7 +31,7 @@ const balancesConfig = () =>
     api: () => window.api.balances,
     title: 'Balances',
     // The total counts balances, not the matching records (user-interface.md 5.7).
-    total: { label: 'Total balance', noun: 'balance' },
+    total: { label: 'Total Balances', noun: 'balance' },
     recordName: 'balance',
     fileName: 'balances',
     columns: ({ date, amount, currency, description }) => [

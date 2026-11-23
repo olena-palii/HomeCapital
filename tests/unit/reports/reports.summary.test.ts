@@ -130,16 +130,49 @@ describe('ExpenseReportService.summary', () => {
       category_id: null,
       category: 'Total',
       color: null,
+      count: 2,
       total: 1000,
       total_percent: 100,
       mandatory: 200,
       mandatory_percent: 20,
+      mandatory_of_category: 20,
       non_mandatory: 800,
       non_mandatory_percent: 80,
+      non_mandatory_of_category: 80,
       regular: 800,
       regular_percent: 80,
+      regular_of_category: 80,
       non_regular: 200,
       non_regular_percent: 20,
+      non_regular_of_category: 20,
+      mandatory_regular: 0,
+      mandatory_non_regular: 200,
+      non_mandatory_regular: 800,
+      non_mandatory_non_regular: 0,
+    });
+  });
+
+  it('tracks converted expense count, *_of_category, and all 4 quadrant amounts per row', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    spend(services, food, '2026-03-10', 100, { mandatory: true, regular: true });
+    spend(services, food, '2026-03-11', 300, { mandatory: true, regular: false });
+    spend(services, food, '2026-03-12', 50, { original_currency: 'CZK' });
+    spend(services, rent, '2026-03-10', 600, { mandatory: false, regular: true });
+    const row = summary(services).rows.find((r) => r.category === 'Food');
+    expect(row).toMatchObject({
+      count: 2,
+      total: 400,
+      total_percent: 40,
+      mandatory_of_category: 100,
+      non_mandatory_of_category: 0,
+      regular_of_category: 25,
+      non_regular_of_category: 75,
+      mandatory_regular: 100,
+      mandatory_non_regular: 300,
+      non_mandatory_regular: 0,
+      non_mandatory_non_regular: 0,
     });
   });
 
@@ -212,5 +245,110 @@ describe('ExpenseReportService.summary donut slices', () => {
     const services = newReportServices();
     spend(services, categoryId(services, 'Food'), '2026-03-10', 50);
     expect(unwrap(services.reports.monthlySummary(YEAR))).not.toHaveProperty('slices');
+  });
+
+  it('returns empty other_categories when <= 10 categories, and folded tail largest first when > 10', () => {
+    const services = newReportServices();
+    for (let i = 11; i >= 1; i--) spend(services, categoryId(services, `Cat ${i}`), '2026-03-10', i * 10);
+    const report = summary(services);
+    expect(report.other_categories.map((c) => [c.category, c.total])).toEqual([
+      ['Cat 2', 20],
+      ['Cat 1', 10],
+    ]);
+
+    const ten = newReportServices();
+    for (let i = 10; i >= 1; i--) spend(ten, categoryId(ten, `Cat ${i}`), '2026-03-10', i * 10);
+    expect(summary(ten).other_categories).toEqual([]);
+  });
+});
+
+describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => {
+  it('returns whole_months, is_partial, annualized_total, previous_year_total, and yoy_percent for a partial year', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2025-04-10', 1000);
+    spend(services, food, '2026-02-10', 900);
+    spend(services, food, '2026-10-05', 5000);
+    const report = summary(services, { from: '2026-01-01', to: '2026-10-14' });
+    expect(report.whole_months).toEqual({ from: '2026-01-01', to: '2026-09-30', months: 9 });
+    expect(report.is_partial).toBe(true);
+    expect(report.annualized_total).toBe(1200);
+    expect(report.previous_year_total).toBe(1000);
+    expect(report.yoy_percent).toBe(20);
+  });
+
+  it('returns is_partial false, annualized_total null, and null previous_year_total/yoy_percent when no prior year spend', () => {
+    const services = newReportServices();
+    spend(services, categoryId(services, 'Food'), '2026-05-10', 600);
+    const report = summary(services);
+    expect(report.is_partial).toBe(false);
+    expect(report.annualized_total).toBeNull();
+    expect(report.previous_year_total).toBeNull();
+    expect(report.yoy_percent).toBeNull();
+  });
+
+  it('summarizes unconverted expenses and rate_matches across all expenses in the period', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    rate(services, '2026-03-01', 'EUR', 'UAH', 45);
+    spend(services, food, '2026-03-01', 100);
+    spend(services, food, '2026-03-01', 10, { original_currency: 'EUR' });
+    spend(services, food, '2026-03-05', 10, { original_currency: 'EUR' });
+    spend(services, food, '2026-03-10', 10, { original_currency: 'USD' });
+    spend(services, food, '2026-03-11', 20, { original_currency: 'CZK' });
+    spend(services, food, '2026-03-12', 30, { original_currency: 'CZK' });
+    const report = summary(services);
+    expect(report.unconverted).toEqual({ count: 3, currencies: ['CZK', 'USD'] });
+    expect(report.rate_matches).toEqual({
+      exact: 2,
+      nearest: 1,
+      cross: 0,
+      missing: 3,
+      exact_percent: (2 / 6) * 100,
+    });
+  });
+
+  it('computes 4 quadrants with whole-month averages and top 3 categories each', () => {
+    const services = newReportServices();
+    const rent = unwrap(services.categories.create({ name: 'Rent', color: '#111111' })).id;
+    const food = unwrap(services.categories.create({ name: 'Food', color: '#222222' })).id;
+    const utilities = unwrap(services.categories.create({ name: 'Utilities', color: '#333333' })).id;
+    const health = unwrap(services.categories.create({ name: 'Health', color: '#444444' })).id;
+    spend(services, rent, '2026-02-01', 450, { mandatory: true, regular: true });
+    spend(services, utilities, '2026-02-02', 270, { mandatory: true, regular: true });
+    spend(services, food, '2026-02-03', 180, { mandatory: true, regular: true });
+    spend(services, health, '2026-02-04', 90, { mandatory: true, regular: true });
+    // Partial month Oct spending should count in total/share/top_categories, not whole-month monthly_average.
+    spend(services, health, '2026-10-05', 10, { mandatory: true, regular: false });
+    const report = summary(services, { from: '2026-01-01', to: '2026-10-14' });
+    expect(report.quadrants.map((q) => q.key)).toEqual([
+      'fixed_essentials',
+      'irregular_essentials',
+      'recurring_lifestyle',
+      'one_off_discretionary',
+    ]);
+    expect(report.quadrants[0]).toEqual({
+      key: 'fixed_essentials',
+      mandatory: true,
+      regular: true,
+      total: 990,
+      share: 99,
+      monthly_average: 110,
+      top_categories: [
+        { category_id: rent, category: 'Rent', color: '#111111', amount: 450 },
+        { category_id: utilities, category: 'Utilities', color: '#333333', amount: 270 },
+        { category_id: food, category: 'Food', color: '#222222', amount: 180 },
+      ],
+    });
+    expect(report.quadrants[1]).toEqual({
+      key: 'irregular_essentials',
+      mandatory: true,
+      regular: false,
+      total: 10,
+      share: 1,
+      monthly_average: 0,
+      top_categories: [{ category_id: health, category: 'Health', color: '#444444', amount: 10 }],
+    });
+    expect(report.quadrants[2]).toMatchObject({ total: 0, share: 0, monthly_average: 0, top_categories: [] });
   });
 });

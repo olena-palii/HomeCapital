@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
 import { Button, RowIconButton, Switch, ToggleGroup } from '../../components/base';
-import { DataTable, DataToolbar, FilterGroup, Pagination, TotalBlock } from '../../components/data';
+import { DataTable, DataToolbar, FilterGroup, Pagination } from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
+import { TotalCard } from '../../components/reports';
 import { SyncBadge } from '../../components/data/SyncBadge';
 import type { SyncBadgeState } from '../../components/data/SyncBadge';
 import { formatAmount } from '../../format/formatters';
@@ -343,24 +344,71 @@ export function TotalBlockPage() {
       {/* Without the warning on the first row, with it on the second. */}
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap gap-12">
-          <TotalBlock label="Total expenses" amount={32919.92} currency="EUR" symbol="€" count={248} unconverted={0} />
-          <TotalBlock label="Total expenses" amount={120} currency="EUR" symbol="€" count={1} unconverted={0} />
-          <TotalBlock label="Total expenses" amount={0} currency="EUR" symbol="€" count={0} unconverted={0} />
+          <TotalCard
+            title="Total Expenses"
+            amount={32919.92}
+            currency="EUR"
+            currencySymbol="€"
+            count={248}
+            unconverted={0}
+            countPosition="bottom"
+            className="min-w-80 self-start"
+          />
+          <TotalCard
+            title="Total Expenses"
+            amount={120}
+            currency="EUR"
+            currencySymbol="€"
+            count={1}
+            unconverted={0}
+            countPosition="bottom"
+            className="min-w-80 self-start"
+          />
+          <TotalCard
+            title="Total Expenses"
+            amount={0}
+            currency="EUR"
+            currencySymbol="€"
+            count={0}
+            unconverted={0}
+            countPosition="bottom"
+            className="min-w-80 self-start"
+          />
         </div>
         <div className="flex flex-wrap gap-12">
-          <TotalBlock label="Total expenses" amount={32799.92} currency="EUR" symbol="€" count={248} unconverted={1} />
-          <TotalBlock label="Total expenses" amount={31540.4} currency="EUR" symbol="€" count={248} unconverted={3} />
+          <TotalCard
+            title="Total Expenses"
+            amount={32799.92}
+            currency="EUR"
+            currencySymbol="€"
+            count={248}
+            unconverted={1}
+            countPosition="bottom"
+            className="min-w-80 self-start"
+          />
+          <TotalCard
+            title="Total Expenses"
+            amount={31540.4}
+            currency="EUR"
+            currencySymbol="€"
+            count={248}
+            unconverted={3}
+            countPosition="bottom"
+            className="min-w-80 self-start"
+          />
         </div>
         {/* A total that counts balances, not matching records. */}
         <div className="flex flex-wrap gap-12">
-          <TotalBlock
-            label="Total balance"
+          <TotalCard
+            title="Total Balances"
             amount={15200}
             currency="EUR"
-            symbol="€"
+            currencySymbol="€"
             count={3}
             unconverted={0}
             noun="balance"
+            countPosition="bottom"
+            className="min-w-80 self-start"
           />
         </div>
       </div>

@@ -127,13 +127,13 @@ const today = () => {
 };
 
 describe('Taxes page', () => {
-  it('shows "Total taxes" and the columns Date, Amount, Currency, Country, Type, Description; Type shows its label', async () => {
+  it('shows "Total Taxes" and the columns Date, Amount, Currency, Country, Type, Description; Type shows its label', async () => {
     installApi();
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Taxes');
-    await expect.element(screen.getByText('Total taxes')).toBeVisible();
+    await expect.element(screen.getByText('Total Taxes')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Taxes' });
     await expect.element(table.getByText('Contribution')).toBeVisible();
     await expect.element(table.getByText('Social', { exact: true })).toBeVisible();

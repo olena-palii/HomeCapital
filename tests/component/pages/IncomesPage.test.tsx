@@ -113,13 +113,13 @@ const currencyApi = {
 };
 
 describe('Incomes page', () => {
-  it('shows the title, the total "Total incomes", and the columns Date, Amount, Currency, Category, Description', async () => {
+  it('shows the title, the total "Total Incomes", and the columns Date, Amount, Currency, Category, Description', async () => {
     installApi();
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Incomes');
-    await expect.element(screen.getByText('Total incomes')).toBeVisible();
+    await expect.element(screen.getByText('Total Incomes')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Incomes' });
     await expect.element(table.getByText('March pay')).toBeVisible();
     const headers = table

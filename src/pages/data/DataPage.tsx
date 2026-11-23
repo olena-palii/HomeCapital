@@ -11,10 +11,10 @@ import {
   ImportWizard,
   Pagination,
   RecordDialog,
-  TotalBlock,
   noSelection,
   selectedCount,
 } from '../../components/data';
+import { TotalCard } from '../../components/reports';
 import type { CellValue, SaveErrors } from '../../components/data';
 import type { BatchDeleteResult, ListSummary, Result } from '@services';
 import { PageTitle } from '../PageTitle';
@@ -34,6 +34,8 @@ export type DataPageProps<
   scope?: DataScope;
   /** Called after every write (add, edit, bulk update, delete, import) of a page with a `scope`. */
   onWrite?: () => void;
+  /** Filters applied on mount (for example when deep-linking from a report). */
+  initialFilters?: Partial<TFilter>;
 };
 
 /**
@@ -93,8 +95,8 @@ export function DataPage<
   TPage extends ListPage<TRow> = ListPage<TRow>,
   TQuery extends object = TFilter,
   TChoices extends object = object,
->({ config, scope, onWrite }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
-  const state = useDataPage(config, scope);
+>({ config, scope, onWrite, initialFilters }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
+  const state = useDataPage(config, scope, initialFilters);
   // What the filters and fields see besides their own value.
   const context = { choices: state.choices, scope };
   // A page with `total` lists records with a summary.
@@ -256,15 +258,18 @@ export function DataPage<
         {/* The data hides until the first answer; its wrappers lay their children out as the page's own. */}
         <div className={classes('contents', hidden)}>
           {config.total && scope && (
-            <TotalBlock
-              label={config.total.label}
-              amount={summary?.totalAmount ?? 0}
-              currency={totalCurrency}
-              symbol={symbols[totalCurrency] ?? scope.currencySymbol}
-              count={summary?.count ?? state.total}
-              unconverted={summary?.unconverted ?? 0}
-              noun={config.total.noun}
-            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <TotalCard
+                title={config.total.label}
+                amount={summary?.totalAmount ?? 0}
+                currency={totalCurrency}
+                currencySymbol={symbols[totalCurrency] ?? scope.currencySymbol}
+                count={summary?.count ?? state.total}
+                unconverted={summary?.unconverted ?? 0}
+                noun={config.total.noun}
+                countPosition="bottom"
+              />
+            </div>
           )}
         </div>
         <DataToolbar
@@ -276,6 +281,7 @@ export function DataPage<
               content: config.filters.render(state.filters, state.setFilters, context),
               changed: state.filtersChanged,
               onReset: state.resetFilters,
+              initialOpen: Boolean(initialFilters && Object.keys(initialFilters).length > 0),
             },
           }}
           selectionToolbar={{

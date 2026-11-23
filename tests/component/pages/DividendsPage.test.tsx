@@ -82,13 +82,13 @@ const today = () => {
 };
 
 describe('Dividends page', () => {
-  it('shows "Total dividends" and the columns Date, Broker, Stock, Amount, Ccy, Description', async () => {
+  it('shows "Total Dividends" and the columns Date, Broker, Stock, Amount, Ccy, Description', async () => {
     installApi();
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dividends');
-    await expect.element(screen.getByText('Total dividends')).toBeVisible();
+    await expect.element(screen.getByText('Total Dividends')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Dividends' });
     await expect.element(table.getByText('Q1')).toBeVisible();
     const headers = table

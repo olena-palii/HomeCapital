@@ -29,7 +29,7 @@ const commissionsConfig = () =>
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api: () => window.api.commissions,
     title: 'Commissions',
-    total: { label: 'Total commissions' },
+    total: { label: 'Total Commissions' },
     recordName: 'commission',
     fileName: 'commissions',
     columns: ({ date, amount, currency, description }) => [

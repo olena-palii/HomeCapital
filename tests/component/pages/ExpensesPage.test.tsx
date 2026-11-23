@@ -90,13 +90,13 @@ const page = (props: Partial<ExpensesPageProps> = {}) => (
 );
 
 describe('Expenses page', () => {
-  it('shows the title, the total "Total expenses", and the columns of 5.1 but the original ones, Currency headed Ccy', async () => {
+  it('shows the title, the total "Total Expenses", and the columns of 5.1 but the original ones, Currency headed Ccy', async () => {
     installApi();
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Expenses');
-    await expect.element(screen.getByText('Total expenses')).toBeVisible();
+    await expect.element(screen.getByText('Total Expenses')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Expenses' });
     await expect.element(table.getByText('Lunch')).toBeVisible();
     const headers = table
@@ -310,6 +310,50 @@ describe('Expenses page filters', () => {
 
     await expect.element(screen.getByRole('group', { name: 'Regular' })).toBeVisible();
     await expect.element(screen.getByRole('group', { name: 'Original Currency' })).not.toBeInTheDocument();
+  });
+
+  it('initialFilters sends the filtered query on first load, opens the filter panel, shows changed, and Reset restores defaults', async () => {
+    const list = listStub();
+    installApi({ expenses: { list } });
+
+    const screen = await render(page({ initialFilters: { category_id: ['1'], month: '3' } }));
+
+    await expect.element(screen.getByText('Lunch')).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith({
+      date_from: '2025-03-01',
+      date_to: '2025-03-31',
+      currency: 'EUR',
+      category_id: [1],
+      mandatory: 'all',
+      regular: 'all',
+      original_currency: [],
+      search: '',
+      sortBy: 'date',
+      sortOrder: 'desc',
+      page: 1,
+      size: 10,
+    });
+    const filtersButton = screen.getByRole('button', { name: 'Filters, changed' });
+    await expect.element(filtersButton).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(screen.getByRole('region', { name: 'Filters' })).toBeVisible();
+    await expect.element(screen.getByRole('combobox', { name: 'Months' })).toHaveTextContent('March');
+
+    await screen.getByRole('button', { name: 'Reset' }).click();
+
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({
+        date_from: '2025-01-01',
+        date_to: '2025-12-31',
+        category_id: [],
+        mandatory: 'all',
+        regular: 'all',
+        original_currency: [],
+      });
+    await expect.element(screen.getByRole('combobox', { name: 'Months' })).toHaveTextContent('All');
+    await expect.element(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Filters, changed' }).elements()).toHaveLength(0);
   });
 });
 

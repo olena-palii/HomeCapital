@@ -31,7 +31,7 @@ const dividendsConfig = () =>
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api: () => window.api.dividends,
     title: 'Dividends',
-    total: { label: 'Total dividends' },
+    total: { label: 'Total Dividends' },
     recordName: 'dividend',
     fileName: 'dividends',
     columns: ({ date, amount, currency, description }) => [

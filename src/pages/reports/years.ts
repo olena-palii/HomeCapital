@@ -7,10 +7,15 @@ import type { YearPeriod, YearRange } from '@services';
  *   calendar year when the list has no such year; `range`: the first and last year of the list, `year` for both when
  *   the list is empty.
  */
-export async function reportYears(year: number): Promise<{ period: YearPeriod; range: YearRange }> {
+export async function reportYears(
+  year: number,
+): Promise<{ period: YearPeriod; range: YearRange; latestPeriod: YearPeriod }> {
   const list = await window.api.years.list();
+  const period = list.find((p) => p.year === year) ?? { year, from: `${year}-01-01`, to: `${year}-12-31` };
+  const latestPeriod = list[list.length - 1] ?? period;
   return {
-    period: list.find((p) => p.year === year) ?? { year, from: `${year}-01-01`, to: `${year}-12-31` },
-    range: { from: list[0]?.year ?? year, to: list[list.length - 1]?.year ?? year },
+    period,
+    range: { from: list[0]?.year ?? year, to: latestPeriod.year },
+    latestPeriod,
   };
 }

@@ -28,7 +28,7 @@ const incomesConfig = () =>
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api: () => window.api.incomes,
     title: 'Incomes',
-    total: { label: 'Total incomes' },
+    total: { label: 'Total Incomes' },
     recordName: 'income',
     fileName: 'incomes',
     columns: ({ date, amount, currency, description }) => [

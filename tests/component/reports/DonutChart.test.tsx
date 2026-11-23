@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { DonutChart } from '../../../src/components/reports';
@@ -43,7 +43,7 @@ describe('DonutChart', () => {
     ]);
   });
 
-  it('legend rows are in slice order, each with a dot of the slice color, the name in text, and the share in text-muted', async () => {
+  it('legend rows are in slice order, each with a dot of the slice color, the name in text, compact amount in text, and the share in text-muted', async () => {
     const screen = await render(donut());
 
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
@@ -52,17 +52,33 @@ describe('DonutChart', () => {
       .getByRole('listitem')
       .elements()
       .map((item) => {
-        const [name, share] = [...item.querySelectorAll('span:not([data-dot])')];
+        const [name, amount, share] = [...item.querySelectorAll('span:not([data-dot])')];
         return {
           dot: getComputedStyle(item.querySelector('[data-dot]')!).backgroundColor,
           name: `${name.textContent} ${color(name)}`,
+          amount: `${amount.textContent} ${color(amount)}`,
           share: `${share.textContent} ${color(share)}`,
         };
       });
     expect(rows).toEqual([
-      { dot: 'rgb(37, 99, 235)', name: 'Bills rgb(55, 65, 81)', share: '52.0% rgb(107, 114, 128)' },
-      { dot: 'rgb(220, 38, 38)', name: 'Groceries rgb(55, 65, 81)', share: '22.5% rgb(107, 114, 128)' },
-      { dot: 'rgb(234, 88, 12)', name: 'Software rgb(55, 65, 81)', share: '2.1% rgb(107, 114, 128)' },
+      {
+        dot: 'rgb(37, 99, 235)',
+        name: 'Bills rgb(55, 65, 81)',
+        amount: '17.3k € rgb(55, 65, 81)',
+        share: '52.0% rgb(107, 114, 128)',
+      },
+      {
+        dot: 'rgb(220, 38, 38)',
+        name: 'Groceries rgb(55, 65, 81)',
+        amount: '7.5k € rgb(55, 65, 81)',
+        share: '22.5% rgb(107, 114, 128)',
+      },
+      {
+        dot: 'rgb(234, 88, 12)',
+        name: 'Software rgb(55, 65, 81)',
+        amount: '701 € rgb(55, 65, 81)',
+        share: '2.1% rgb(107, 114, 128)',
+      },
     ]);
   });
 
@@ -100,23 +116,25 @@ describe('DonutChart', () => {
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('the center shows the total in compact form with the symbol, Numeric regular, text-muted', async () => {
+  it('the center shows the total in compact form with the symbol, Numeric regular, text, and 100.0% below it', async () => {
     const screen = await render(donut({ total: 1222776.45, currencySymbol: '$' }));
 
     const center = screen.getByText('1.22M $');
+    const centerShare = screen.getByText('100.0%');
     await expect.element(center).toBeVisible();
+    await expect.element(centerShare).toBeVisible();
     const style = getComputedStyle(center.element());
     expect({ color: style.color, weight: style.fontWeight, mono: style.fontFamily.includes('JetBrains Mono') }).toEqual(
       {
-        color: 'rgb(107, 114, 128)',
+        color: 'rgb(55, 65, 81)',
         weight: '400',
         mono: true,
       },
     );
     const hole = sectors(screen.container)[0].closest('svg')!.getBoundingClientRect();
-    const box = center.element().getBoundingClientRect();
-    expect(Math.abs(box.left + box.width / 2 - (hole.left + hole.width / 2))).toBeLessThan(2);
-    expect(Math.abs(box.top + box.height / 2 - (hole.top + hole.height / 2))).toBeLessThan(2);
+    const centerBox = center.element().parentElement!.getBoundingClientRect();
+    expect(Math.abs(centerBox.left + centerBox.width / 2 - (hole.left + hole.width / 2))).toBeLessThan(2);
+    expect(Math.abs(centerBox.top + centerBox.height / 2 - (hole.top + hole.height / 2))).toBeLessThan(2);
   });
 
   it('sectors are filled with the slice colors and separated by a 2px surface stroke', async () => {
@@ -167,6 +185,8 @@ describe('DonutChart', () => {
     const center = screen.getByText('33.2k €');
     await expect.element(center).toBeVisible();
 
+    // The tooltip and the center text ignore the pointer, and elementFromPoint skips what ignores it.
+    const centerEl = center.element();
     // Upper left of the hole, on the first slice: the tooltip opens right and down of the pointer, over the center.
     const svg = sectors(screen.container)[0].closest('svg')!;
     const size = svg.getBoundingClientRect().width;
@@ -174,11 +194,10 @@ describe('DonutChart', () => {
     await page.elementLocator(svg).hover({ position: { x: size / 2 - offset, y: size / 2 - offset } });
     await expect.element(page.getByText('Amount: 17,280.00 €')).toBeVisible();
 
-    // The tooltip and the center text ignore the pointer, and elementFromPoint skips what ignores it.
     const wrapper = screen.container.querySelector<HTMLElement>('.recharts-tooltip-wrapper')!;
     wrapper.style.pointerEvents = 'auto';
-    center.element().parentElement!.style.pointerEvents = 'auto';
-    const text = center.element().getBoundingClientRect();
+    centerEl.parentElement!.style.pointerEvents = 'auto';
+    const text = centerEl.getBoundingClientRect();
     const box = page.getByText('Amount: 17,280.00 €').element().closest('ul')!.parentElement!.getBoundingClientRect();
     const overlap = {
       left: Math.max(text.left, box.left),
@@ -246,5 +265,82 @@ describe('DonutChart', () => {
       const { measured, details } = await measure(width);
       expect(measured, details).toEqual({ size, font: fontSize, centered: true, fits: true });
     }
+  });
+
+  it('hovering a legend item or sector dims others and updates the center readout to that slice', async () => {
+    const screen = await render(
+      <div>
+        {donut()}
+        <p>elsewhere</p>
+      </div>,
+    );
+
+    await expect.element(screen.getByRole('listitem').first()).toBeVisible();
+    await screen.getByText('Groceries').hover();
+
+    expect(sectors(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual(['0.3', '1', '0.3']);
+    expect(
+      screen
+        .getByRole('listitem')
+        .elements()
+        .map((li) => getComputedStyle(li).opacity),
+    ).toEqual(['0.45', '1', '0.45']);
+    await expect.element(screen.getByText('7.5k €', { exact: true }).first()).toBeVisible();
+
+    const centerBox = screen.container.querySelector('.pointer-events-none.absolute.inset-0')!;
+    expect(centerBox.textContent).toBe('7.5k €22.5%');
+
+    await screen.getByText('elsewhere').hover();
+    expect(centerBox.textContent).toBe('33.2k €100.0%');
+    expect(sectors(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual(['1', '1', '1']);
+    expect(
+      screen
+        .getByRole('listitem')
+        .elements()
+        .map((li) => getComputedStyle(li).opacity),
+    ).toEqual(['1', '1', '1']);
+
+    await page.elementLocator(sectors(screen.container)[2]).hover();
+    expect(centerBox.textContent).toBe('701 €2.1%');
+    const legendItems = [...screen.container.querySelectorAll('ul')]
+      .find((ul) => ul.textContent?.includes('Bills'))!
+      .querySelectorAll('li');
+    expect([...legendItems].map((li) => getComputedStyle(li).opacity)).toEqual(['0.45', '0.45', '1']);
+  });
+
+  it('shows Other (N) when otherSlices is provided and ignores clicks on it', async () => {
+    const otherSlices: DonutSlice[] = [
+      { key: '10', name: 'Travel', color: '#16a34a', amount: 1000, share: 3 },
+      { key: '11', name: 'Gifts', color: '#9333ea', amount: 500, share: 1.5 },
+    ];
+    const withOther: DonutSlice[] = [
+      ...slices,
+      { key: 'other', name: 'Other', color: '#8b929c', amount: 1500, share: 4.5 },
+    ];
+    const onSelectSlice = vi.fn();
+    const screen = await render(donut({ slices: withOther, otherSlices, onSelectSlice }));
+
+    const otherLabel = screen.getByText('Other (2)');
+    await expect.element(otherLabel).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: /Other \(2\)/ })).not.toBeInTheDocument();
+
+    await otherLabel.click();
+    await page.elementLocator(sectors(screen.container)[3]).click();
+    expect(onSelectSlice).not.toHaveBeenCalled();
+    await expect.element(screen.getByText('Travel')).not.toBeInTheDocument();
+  });
+
+  it('calls onSelectSlice when clicking a non-Other legend item or sector', async () => {
+    const onSelectSlice = vi.fn();
+    const screen = await render(donut({ onSelectSlice }));
+
+    await expect.element(screen.getByRole('listitem').first()).toBeVisible();
+    await screen.getByRole('button', { name: /Bills/ }).click();
+    expect(onSelectSlice).toHaveBeenCalledTimes(1);
+    expect(onSelectSlice).toHaveBeenCalledWith('1');
+
+    await page.elementLocator(sectors(screen.container)[1]).click();
+    expect(onSelectSlice).toHaveBeenCalledTimes(2);
+    expect(onSelectSlice).toHaveBeenLastCalledWith('2');
   });
 });

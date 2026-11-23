@@ -10,6 +10,10 @@ export type ReportData<T> =
 
 export type ReportSectionProps<T> = {
   title: string;
+  /** Optional muted caption shown below the title. */
+  subtitle?: string;
+  /** Optional controls in the title row next to the export button, excluded from PNG captures. */
+  controls?: ReactNode;
   data: ReportData<T>;
   /** Text of the empty state, for example "No data available for 2025". */
   empty: string;
@@ -30,6 +34,8 @@ const exportLabels = { png: 'Export PNG', csv: 'Export CSV' };
 /** A section of a report page ([user-interface.md 4.7](../../../docs/design/user-interface.md#47-report-page)). */
 export function ReportSection<T>({
   title,
+  subtitle,
+  controls,
   data,
   empty,
   minHeight,
@@ -46,19 +52,33 @@ export function ReportSection<T>({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
-        <h2 id={headingId} className="font-heading text-text">
-          {title}
-        </h2>
-        {exportAs && (
-          <Button
-            variant="secondary"
-            size="wide"
-            icon={Download}
-            disabled={data.status !== 'ready' || exporting || showSpinner}
-            onClick={() => capture.current && onExport?.(capture.current)}
-          >
-            {exportLabels[exportAs]}
-          </Button>
+        {subtitle ? (
+          <div className="flex flex-col gap-0.5">
+            <h2 id={headingId} className="font-heading text-text">
+              {title}
+            </h2>
+            <p className="font-caption text-text-muted">{subtitle}</p>
+          </div>
+        ) : (
+          <h2 id={headingId} className="font-heading text-text">
+            {title}
+          </h2>
+        )}
+        {(controls || exportAs) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {controls}
+            {exportAs && (
+              <Button
+                variant="secondary"
+                size="wide"
+                icon={Download}
+                disabled={data.status !== 'ready' || exporting || showSpinner}
+                onClick={() => capture.current && onExport?.(capture.current)}
+              >
+                {exportLabels[exportAs]}
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {shown !== undefined ? (

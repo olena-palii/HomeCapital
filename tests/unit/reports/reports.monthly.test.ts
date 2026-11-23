@@ -138,5 +138,30 @@ describe('ExpenseReportService.monthlySummary', () => {
     expect(report.period).toEqual({ from: '2030-01-01', to: '2030-12-31', months: 12 });
     expect(report.rows).toEqual([]);
     expect(report.totals.total).toBe(0);
+    expect(report.totals.count).toBe(0);
+  });
+
+  it('averages count over whole months and computes *_of_category against row total', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-01-10', 900, { mandatory: true, regular: true });
+    spend(services, food, '2026-02-10', 1800, { mandatory: false, regular: false });
+    spend(services, food, '2026-03-10', 500, { original_currency: 'CZK' });
+    spend(services, food, '2026-10-05', 5000, { mandatory: true, regular: true });
+    const report = monthly(services, '2026-01-01', '2026-10-14');
+    expect(report.rows[0]).toMatchObject({
+      category: 'Food',
+      count: 2 / 9,
+      total: 300,
+      mandatory: 100,
+      non_mandatory: 200,
+      mandatory_of_category: (100 / 300) * 100,
+      non_mandatory_of_category: (200 / 300) * 100,
+      regular_of_category: (100 / 300) * 100,
+      non_regular_of_category: (200 / 300) * 100,
+      mandatory_regular: 100,
+      non_mandatory_non_regular: 200,
+    });
+    expect(report.totals.count).toBeCloseTo(2 / 9);
   });
 });

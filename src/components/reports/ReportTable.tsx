@@ -1,17 +1,14 @@
-import { cutText, formatAmount, formatPercent } from '../../format/formatters';
-import { classes } from '../../styles/classes';
+import { Fragment, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { cutText, formatAmount, formatNumber, formatPercent, withSymbol } from '../../format/formatters';
+import { classes, focusRing } from '../../styles/classes';
 import { Tooltip } from '../base';
+import { ColorDot } from './ColorDot';
+import { sortReportRows } from './report-csv';
+import type { ReportColumn, ReportSort } from './report-csv';
 
-export type ReportColumn<Row> = {
-  key: string;
-  /** In the table: "Mand. %". */
-  header: string;
-  /** In the file: "Mandatory %", "Mandatory (EUR)"; `header` when not set. */
-  fileHeader?: string;
-  /** How the value is shown: text as is, cut; amounts and percentages through the formatters, percentages muted. */
-  kind: 'text' | 'amount' | 'percent';
-  value: (row: Row) => string | number;
-};
+export type { ReportColumn, ReportSort };
 
 export type ReportTableProps<Row> = {
   /** In order; the first (Category) stays at the left edge while the table scrolls. */
@@ -19,6 +16,20 @@ export type ReportTableProps<Row> = {
   rows: Row[];
   /** The Total row at the bottom. */
   total: Row;
+  /** Unique key per row; defaults to row index. */
+  rowKey?: (row: Row, index: number) => string;
+  /** Key of the selected/expanded row. */
+  selectedKey?: string | null;
+  /** Called when a data row is clicked; enables hover highlight and pointer cursor. */
+  onRowClick?: (row: Row) => void;
+  /** Optional detail panel rendered directly below the selected row. */
+  renderExpanded?: (row: Row) => ReactNode;
+  /** Controlled sort state; omit for uncontrolled client-side sorting. */
+  sort?: ReportSort | null;
+  /** Called when a sortable header is clicked. */
+  onSortChange?: (sort: ReportSort) => void;
+  /** Optional currency symbol appended to displayed `amount` cells (e.g. `€`). */
+  currencySymbol?: string;
 };
 
 /** Padding and no wrapping of every cell; a column keeps to the width of its content. */
@@ -27,13 +38,35 @@ const cell = 'w-px p-3 whitespace-nowrap';
 /** The empty space after the columns, so they are packed to the left of a table as wide as the section. */
 const filler = <td aria-hidden className="border-t border-border" />;
 
-/** Text is left aligned; amounts and percentages are right aligned. */
-const alignOf = (column: ReportColumn<never>) => (column.kind === 'text' ? 'text-left' : 'text-right');
+/** Minimum content width per column kind so switching modes (e.g. Yearly / Monthly Avg) never shifts columns. */
+const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
+  if (column.kind === 'amount') return 'min-w-[14ch]';
+  if (column.kind === 'count') return 'min-w-[8ch]';
+  if (column.kind === 'percent') return 'min-w-[10ch]';
+  if (column.kind === 'shareBar') return 'min-w-[12ch]';
+  return undefined;
+};
+
+/** Minimum cell width (including 24px horizontal padding) for numeric data cells. */
+const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
+  if (column.kind === 'amount') return 'min-w-[calc(14ch+24px)]';
+  if (column.kind === 'count') return 'min-w-[calc(8ch+24px)]';
+  if (column.kind === 'percent') return 'min-w-[calc(10ch+24px)]';
+  if (column.kind === 'shareBar') return 'min-w-[calc(12ch+24px)]';
+  return undefined;
+};
+
+/** Text is left aligned; numeric columns are right aligned. */
+const alignOf = <Row,>(column: ReportColumn<Row>) => (column.kind === 'text' ? 'text-left' : 'text-right');
 
 /** What a cell shows for its value. */
-function shown(column: ReportColumn<never>, value: string | number): string {
-  if (column.kind === 'amount') return formatAmount(Number(value));
-  if (column.kind === 'percent') return formatPercent(Number(value));
+function shown<Row>(column: ReportColumn<Row>, value: string | number, currencySymbol?: string): string {
+  if (column.kind === 'amount') {
+    const formatted = formatAmount(Number(value));
+    return currencySymbol ? withSymbol(formatted, currencySymbol) : formatted;
+  }
+  if (column.kind === 'percent' || column.kind === 'shareBar') return formatPercent(Number(value));
+  if (column.kind === 'count') return formatNumber(Number(value), column.decimals ?? 0);
   return String(value);
 }
 
@@ -44,52 +77,196 @@ function shown(column: ReportColumn<never>, value: string | number): string {
 const stuck = (index: number, background: string) => index === 0 && classes('sticky left-0', background);
 
 /** A table of a report section with a Total row ([user-interface.md 4.7](../../../docs/design/user-interface.md#47-report-page)). */
-export function ReportTable<Row>({ columns, rows, total }: ReportTableProps<Row>) {
-  const valueCell = (column: ReportColumn<Row>, index: number, row: Row, isTotal = false) => (
-    <td
-      key={column.key}
-      className={classes(
-        cell,
-        // On the cells, not the row: the background of the first column would cover a line of the row.
-        'border-t border-border',
-        alignOf(column),
-        stuck(index, isTotal ? 'bg-surface-subtle' : 'bg-surface'),
-        column.kind === 'text' ? 'font-body' : 'font-numeric min-w-[calc(10ch+24px)]',
-        column.kind === 'percent' && !isTotal ? 'text-text-muted' : 'text-text',
-        isTotal && 'font-semibold',
-      )}
-    >
-      {column.kind === 'text' ? <CutText text={shown(column, column.value(row))} /> : shown(column, column.value(row))}
-    </td>
-  );
+export function ReportTable<Row>({
+  columns,
+  rows,
+  total,
+  rowKey,
+  selectedKey,
+  onRowClick,
+  renderExpanded,
+  sort,
+  onSortChange,
+  currencySymbol,
+}: ReportTableProps<Row>) {
+  const [internalSort, setInternalSort] = useState<ReportSort | null>(null);
+  const activeSort = sort !== undefined ? sort : internalSort;
+
+  const displayedRows = useMemo(() => sortReportRows(columns, rows, activeSort), [columns, rows, activeSort]);
+
+  const handleSort = (column: ReportColumn<Row>) => {
+    const direction: 'asc' | 'desc' =
+      activeSort?.key === column.key
+        ? activeSort.direction === 'asc'
+          ? 'desc'
+          : 'asc'
+        : column.kind === 'text'
+          ? 'asc'
+          : 'desc';
+    const next: ReportSort = { key: column.key, direction };
+    if (sort === undefined) setInternalSort(next);
+    onSortChange?.(next);
+  };
+
+  const isZeroMuted = (column: ReportColumn<Row>, raw: string | number, isTotal: boolean) =>
+    !isTotal &&
+    Boolean(column.muteZero) &&
+    (column.kind === 'amount' || column.kind === 'percent') &&
+    Math.abs(Number(raw)) < 0.005;
+
+  const renderCellContent = (column: ReportColumn<Row>, row: Row, raw: string | number, isTotal: boolean) => {
+    if (column.kind === 'text') {
+      const dot = column.color?.(row) ?? null;
+      const text = <CutText text={String(raw)} />;
+      return dot ? (
+        <span className="inline-flex items-center gap-2">
+          <ColorDot color={dot} />
+          {text}
+        </span>
+      ) : (
+        text
+      );
+    }
+
+    if (isZeroMuted(column, raw, isTotal)) {
+      return '—';
+    }
+
+    if (column.kind === 'shareBar' && !isTotal) {
+      const numeric = Number(raw);
+      const width = `${Math.max(0, Math.min(100, numeric))}%`;
+      const fill = column.barColor?.(row) ?? null;
+      return (
+        <span className="inline-flex w-full items-center justify-between gap-2">
+          <span aria-hidden className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-border">
+            <span
+              className={classes('block h-full rounded-full', !fill && 'bg-accent')}
+              style={{ width, ...(fill ? { backgroundColor: fill } : {}) }}
+            />
+          </span>
+          <span className="inline-block w-[6ch] shrink-0 text-right">{formatPercent(numeric)}</span>
+        </span>
+      );
+    }
+
+    return shown(column, raw, currencySymbol);
+  };
+
+  const valueCell = (column: ReportColumn<Row>, index: number, row: Row, isTotal = false, isSelected = false) => {
+    const raw = column.value(row);
+    const mutedZero = isZeroMuted(column, raw, isTotal);
+
+    const stickyBackground = isTotal
+      ? 'bg-surface-subtle'
+      : isSelected
+        ? 'bg-surface-muted'
+        : classes('bg-surface', onRowClick && 'group-hover:bg-surface-muted');
+
+    const textColor = mutedZero
+      ? 'text-text-faint'
+      : (column.kind === 'percent' || column.kind === 'shareBar') && !isTotal
+        ? 'text-text-muted'
+        : 'text-text';
+
+    return (
+      <td
+        key={column.key}
+        className={classes(
+          cell,
+          // On the cells, not the row: the background of the first column would cover a line of the row.
+          'border-t border-border',
+          alignOf(column),
+          stuck(index, stickyBackground),
+          column.kind === 'text' ? 'font-body' : classes('font-numeric', cellMinWidthOf(column)),
+          textColor,
+          isTotal && 'font-semibold',
+        )}
+      >
+        {renderCellContent(column, row, raw, isTotal)}
+      </td>
+    );
+  };
+
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full">
         <thead className="bg-surface-muted">
           <tr>
-            {columns.map((column, index) => (
-              <th
-                key={column.key}
-                className={classes(
-                  cell,
-                  alignOf(column),
-                  stuck(index, 'bg-surface-muted'),
-                  'font-overline text-text-secondary',
-                )}
-              >
-                {column.header}
-              </th>
-            ))}
+            {columns.map((column, index) => {
+              const isSorted = Boolean(column.sortable && activeSort?.key === column.key);
+              const SortIcon = activeSort?.direction === 'asc' ? ChevronUp : ChevronDown;
+              const sortGlyph = isSorted ? (
+                <SortIcon className="size-3.5 shrink-0" aria-hidden />
+              ) : (
+                <span className="size-3.5 shrink-0" aria-hidden />
+              );
+
+              return (
+                <th
+                  key={column.key}
+                  scope="col"
+                  aria-sort={isSorted ? (activeSort?.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  className={classes(
+                    cell,
+                    alignOf(column),
+                    stuck(index, 'bg-surface-muted'),
+                    'font-overline text-text-secondary',
+                  )}
+                >
+                  {column.sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSort(column)}
+                      className={classes(
+                        'inline-flex cursor-pointer items-center gap-1 rounded-sm uppercase hover:text-text',
+                        focusRing,
+                      )}
+                    >
+                      {column.kind !== 'text' && sortGlyph}
+                      {column.header}
+                      {column.kind === 'text' && sortGlyph}
+                    </button>
+                  ) : (
+                    column.header
+                  )}
+                  {minWidthOf(column) && (
+                    <div aria-hidden className={classes('font-numeric h-0', minWidthOf(column))} />
+                  )}
+                </th>
+              );
+            })}
             <th aria-hidden />
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={index}>
-              {columns.map((column, i) => valueCell(column, i, row))}
-              {filler}
-            </tr>
-          ))}
+          {displayedRows.map((row, index) => {
+            const key = rowKey ? rowKey(row, index) : String(index);
+            const isSelected = selectedKey != null && key === selectedKey;
+            const rowClass = classes(
+              'scroll-mt-4',
+              onRowClick && 'group cursor-pointer',
+              isSelected ? 'bg-surface-muted' : onRowClick && 'hover:bg-surface-muted',
+            );
+            return (
+              <Fragment key={key}>
+                <tr
+                  data-row-key={key}
+                  className={rowClass || undefined}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                >
+                  {columns.map((column, i) => valueCell(column, i, row, false, isSelected))}
+                  {filler}
+                </tr>
+                {isSelected && renderExpanded && (
+                  <tr data-expanded-key={key}>
+                    <td colSpan={columns.length + 1} className="border-t border-border bg-surface-muted p-4">
+                      {renderExpanded(row)}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="bg-surface-subtle">

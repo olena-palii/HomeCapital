@@ -1,10 +1,59 @@
 import { fileAmount, filePercent } from '../../format/formatters';
-import type { ReportColumn } from './ReportTable';
 
-/** What a file has for a value: amounts and percentages as numbers (user-interface.md 4.6). */
-function inFile(column: ReportColumn<never>, value: string | number): string {
+export type ReportColumn<Row> = {
+  key: string;
+  /** In the table: "Mand. %". */
+  header: string;
+  /** In the file: "Mandatory %", "Mandatory (EUR)"; `header` when not set. */
+  fileHeader?: string;
+  /** How the value is shown: text as is, cut; amounts, counts, and percentages through the formatters, percentages muted. */
+  kind: 'text' | 'amount' | 'percent' | 'count' | 'shareBar';
+  value: (row: Row) => string | number;
+  /** Optional category/series color dot shown before a `text` cell when non-null. */
+  color?: (row: Row) => string | null;
+  /** Optional bar fill color for `shareBar` cells on non-Total rows. */
+  barColor?: (row: Row) => string | null;
+  /** On non-Total rows, render `—` in faint text when an `amount` or `percent` value rounds to zero. */
+  muteZero?: boolean;
+  /** Decimal places for `count` columns (0 for integer counts, 1 for averages). */
+  decimals?: number;
+  /** Whether clicking the header sorts the rows. */
+  sortable?: boolean;
+  /** Optional value used for sorting instead of `value`. */
+  sortValue?: (row: Row) => string | number;
+};
+
+export type ReportSort = { key: string; direction: 'asc' | 'desc' };
+
+/** Sort report rows by a column key and direction, matching `ReportTable` display order. */
+export function sortReportRows<Row>(
+  columns: ReportColumn<Row>[],
+  rows: Row[],
+  sort: ReportSort | null | undefined,
+): Row[] {
+  if (!sort) return rows;
+  const column = columns.find((col) => col.key === sort.key);
+  if (!column) return rows;
+  const getValue = column.sortValue ?? column.value;
+  const factor = sort.direction === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const av = getValue(a);
+    const bv = getValue(b);
+    if (typeof av === 'number' && typeof bv === 'number') {
+      return (av < bv ? -1 : av > bv ? 1 : 0) * factor;
+    }
+    return String(av).localeCompare(String(bv)) * factor;
+  });
+}
+
+/** What a file has for a value: amounts, counts, and percentages as numbers (user-interface.md 4.6). */
+function inFile<Row>(column: ReportColumn<Row>, value: string | number): string {
   if (column.kind === 'amount') return fileAmount(Number(value));
-  if (column.kind === 'percent') return filePercent(Number(value));
+  if (column.kind === 'percent' || column.kind === 'shareBar') return filePercent(Number(value));
+  if (column.kind === 'count') {
+    const decimals = column.decimals ?? 0;
+    return decimals > 0 ? Number(value).toFixed(decimals) : String(Math.round(Number(value)));
+  }
   return String(value);
 }
 
@@ -13,10 +62,17 @@ function inFile(column: ReportColumn<never>, value: string | number): string {
  * @param columns - the columns of the table.
  * @param rows - its rows.
  * @param total - its Total row.
+ * @param sort - optional active sort so exported rows match the displayed order.
  */
-export function reportCsv<Row>(columns: ReportColumn<Row>[], rows: Row[], total: Row): string[][] {
+export function reportCsv<Row>(
+  columns: ReportColumn<Row>[],
+  rows: Row[],
+  total: Row,
+  sort?: ReportSort | null,
+): string[][] {
+  const ordered = sortReportRows(columns, rows, sort);
   return [
     columns.map((column) => column.fileHeader ?? column.header),
-    ...[...rows, total].map((row) => columns.map((column) => inFile(column, column.value(row)))),
+    ...[...ordered, total].map((row) => columns.map((column) => inFile(column, column.value(row)))),
   ];
 }

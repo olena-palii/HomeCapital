@@ -6,6 +6,7 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { yesNoAll } from './data/options';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
 
 /** The own filters of Expenses; Select and MultiSelect take strings. */
 type ExpenseFilter = {
@@ -13,6 +14,9 @@ type ExpenseFilter = {
   mandatory: 'all' | 'yes' | 'no';
   regular: 'all' | 'yes' | 'no';
 };
+
+/** Filters that can be pre-applied when opening Expenses (for example from a report drill-down). */
+export type ExpenseInitialFilter = Partial<CommonFilter & ExpenseFilter>;
 
 /** The own Add / Edit values: the category as a Select value. */
 type ExpenseValues = {
@@ -33,7 +37,7 @@ const expensesConfig = () =>
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api: () => window.api.expenses,
     title: 'Expenses',
-    total: { label: 'Total expenses' },
+    total: { label: 'Total Expenses' },
     recordName: 'expense',
     fileName: 'expenses',
     columns: ({ date, amount, currency, description }) => [
@@ -163,10 +167,12 @@ export type ExpensesPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: ExpenseInitialFilter;
 };
 
 /** Data → Expenses (user-interface.md 5.1). */
-export function ExpensesPage({ scope, onWrite }: ExpensesPageProps) {
+export function ExpensesPage({ scope, onWrite, initialFilters }: ExpensesPageProps) {
   const config = useMemo(() => expensesConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return <DataPage config={config} scope={scope} onWrite={onWrite} initialFilters={initialFilters} />;
 }

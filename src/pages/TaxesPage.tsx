@@ -50,7 +50,7 @@ const taxesConfig = () =>
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api: () => window.api.taxes,
     title: 'Taxes',
-    total: { label: 'Total taxes' },
+    total: { label: 'Total Taxes' },
     recordName: 'tax',
     fileName: 'taxes',
     columns: ({ date, amount, currency, description }) => [

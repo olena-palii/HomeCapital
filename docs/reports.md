@@ -7,10 +7,13 @@ shares per category, monthly averages, year-by-year history, and a side-by-side 
 
 ## Capabilities
 
-- [Expense summary](#expense-summary) — totals and shares per category for a period
+- [Expense summary](#expense-summary) — totals, counts, shares, 2x2 flexibility quadrants, YoY context, and unconverted stats per category for a period
 - [Monthly expense summary](#monthly-expense-summary) — average spending per month per category for a period
-- [Expense history](#expense-history) — total, mandatory, and regular spending per year
-- [Expense history by category](#expense-history-by-category) — spending of every category per year
+- [Monthly expense timeline](#monthly-expense-timeline) — actual month-by-month spending across a year, split by mandatory/regular and per category
+- [Original currency mix](#original-currency-mix) — spending grouped by original currency and exchange rate match quality
+- [Top expenses](#top-expenses) — largest individual expenses in a period, optionally filtered to one category
+- [Expense history](#expense-history) — total, mandatory, and regular spending per year, with YoY change and partial-year run-rate
+- [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and multi-year growth
 - [Expense comparison](#expense-comparison) — two periods side by side, in total and per month
 
 ## Global rules
@@ -72,17 +75,16 @@ Example:
 
 **Rules.**
 
-- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and shows it.
+- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both `period` and its `whole_months` range, plus `is_partial` (true when `period.to` is earlier than December 31 of `period.from`'s year).
 - [ ] Only categories with spending in the period are shown.
 - [ ] Non-mandatory is the total minus mandatory; non-regular is the total minus regular.
-- [ ] Every percentage is a share of the period's total: in the totals row the total is 100%, mandatory plus
-      non-mandatory is 100%, and regular plus non-regular is 100%; in a category row both pairs add up to the
-      category's share.
+- [ ] Each row also carries its converted expense `count`, its four `mandatory x regular` quadrant totals (`mandatory_regular`, `mandatory_non_regular`, `non_mandatory_regular`, `non_mandatory_non_regular`), and its category-relative percentages (`mandatory_of_category`, `non_mandatory_of_category`, `regular_of_category`, `non_regular_of_category`).
+- [ ] Every grand percentage is a share of the period's total: in the totals row the total is 100%, mandatory plus non-mandatory is 100%, and regular plus non-regular is 100%; in a category row both pairs add up to the category's share.
 - [ ] Rows are sorted by total, largest first, then by category name.
-- [ ] The report also gives the slices of the expenses donut over the categories whose total is above 0, largest
-      first: with up to 10 such categories, one slice each; with more, the 9 largest and an `Other` slice (no id, no
-      color) with the sum of the rest and its share of the period's total. Each slice has the category's id, name,
-      color, total, and share.
+- [ ] The report also gives the slices of the expenses donut over the categories whose total is above 0, largest first: with up to 10 such categories, one slice each; with more, the 9 largest and an `Other` slice (no id, no color) with the sum of the rest and its share of the period's total, plus `other_categories` listing the grouped tail categories largest first.
+- [ ] The report gives `quadrants` summarizing all four `mandatory x regular` combinations (`fixed_essentials`, `irregular_essentials`, `recurring_lifestyle`, `one_off_discretionary`) with total, share of grand total, whole-month average, and top 3 contributing categories.
+- [ ] The report gives `unconverted` (count of expenses in the period with missing rates and their distinct original currency codes, sorted A->Z) and `rate_matches` (counts of `exact`, `nearest`, `cross`, `missing`, and `exact_percent`).
+- [ ] The report gives `annualized_total` (`(whole_months_total / whole_months.months) * 12` when `is_partial`, else `null`), `previous_year_total` (total of the previous calendar year when > 0, else `null`), and `yoy_percent` (comparing `annualized_total` when partial, else `totals.total`, against `previous_year_total`).
 
 ---
 
@@ -93,15 +95,55 @@ Example:
 **Workflow.**
 
 1. User picks a currency and a year.
-2. The app shows the same table as the expense summary with every amount as a monthly average, and the months it
-   averaged over.
+2. The app shows the same rows as the expense summary with every amount as a monthly average, and the months it averaged over.
 
 **Rules.**
 
-- [ ] Amounts are averaged over [whole months](#shared-concept-whole-months); the report shows that period and the
-      number of months.
+- [ ] Amounts are averaged over [whole months](#shared-concept-whole-months); the report shows that period and the number of months.
 - [ ] Percentages are those of the expense summary of the same months.
+- [ ] `count` on each row is the average number of converted expenses per whole month (divided by `months`).
 - [ ] A period without expenses shows its months and amounts of 0.
+
+---
+
+### Monthly expense timeline
+
+**Purpose.** Show actual month-by-month spending across the year against the whole-month average, plus per-category monthly series for drill-down.
+
+**Workflow.**
+
+1. User picks a currency and a year.
+2. The app shows 12 monthly points (January through December) split by mandatory/non-mandatory and regular/non-regular, the whole-month average, the peak month, and a 12-month array per active category.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12). Months starting after `period.to` have `future: true` and zero amounts; the month containing `period.to` has `partial: true` when `period.to` is before that month's last day.
+- [ ] `average` is the whole-month average total over `whole_months(period)`.
+- [ ] `peak_month` is the 1-based month with the highest total (> 0), or `null` when there is no spending.
+- [ ] `by_category` returns a 12-element monthly total array for each category with converted spending in the period (excluding zero Unknown).
+
+---
+
+### Original currency mix
+
+**Purpose.** Show how much spending occurred in each original currency and how much relied on exact-day exchange rates.
+
+**Rules.**
+
+- [ ] Groups converted spending in the period by `original_currency`, returning converted `amount`, `percent` of total converted spend, and converted `count`, sorted by `amount` descending then currency code A->Z.
+- [ ] Returns `rate_matches` counts (`exact`, `nearest`, `cross`, `missing`) and `exact_percent` across all expenses in the period.
+
+---
+
+### Top expenses
+
+**Purpose.** List the largest individual expenses in a period (overall or within one category) to explain spending peaks.
+
+**Rules.**
+
+- [ ] Includes only expenses with a converted amount in the requested currency inside the inclusive period, optionally restricted to `category_id`.
+- [ ] Sorted by converted `amount` descending, then `date` descending, then `id` descending.
+- [ ] `limit` defaults to 5 and is clamped to 1..50.
 
 ---
 
@@ -111,16 +153,17 @@ Example:
 
 **Workflow.**
 
-1. User picks a currency; the app takes the first and the last year of the [year list](years.md#year-list).
-2. The app shows one point per year with the total, mandatory, non-mandatory, regular, and non-regular amounts.
+1. User picks a currency; the app takes the first and the last year of the [year list](years.md#year-list) and optionally the current year's period.
+2. The app shows one point per year with the total, mandatory, non-mandatory, regular, and non-regular amounts, YoY change %, and annualized run-rate when the latest year is partial.
 
 **Rules.**
 
 - [ ] Every year from the first to the last is shown, oldest first, including years without expenses.
 - [ ] Each year is a whole calendar year: all its expenses count.
 - [ ] A year without expenses, or whose expenses have no converted amount, shows amounts of 0.
-- [ ] Both years are required whole numbers; a first year later than the last is rejected with
-      `Year from cannot be later than year to`.
+- [ ] `yoy_percent` is the percentage change from the preceding year when the preceding year's total is above 0, else `null`.
+- [ ] When `current_period` is given and ends before December 31 of its year, that year's point has `partial: true` and `annualized` set to `(whole_months_total / whole_months.months) * 12`; all other points have `partial: false` and `annualized: null`.
+- [ ] Both years are required whole numbers; a first year later than the last is rejected with `Year from cannot be later than year to`.
 
 ---
 
@@ -131,11 +174,11 @@ Example:
 **Workflow.**
 
 1. User picks a currency.
-2. The app shows one line per category across the years.
+2. The app shows each category's yearly series across the years with its color, cumulative total, and multi-year growth %.
 
 **Rules.**
 
-- [ ] Categories with spending in at least one year are shown, sorted by name.
+- [ ] Categories with spending in at least one year are shown, sorted by name, each carrying `category_id`, `category`, `color`, `total` across the range, and `growth_percent` (comparing `selected_year` against `selected_year - 1` when `selected_year` is given, or first non-zero year to latest non-partial year otherwise; `null` when fewer than two comparable points exist).
 - [ ] Years are those of the [expense history](#expense-history).
 - [ ] A category without spending in a year shows 0 for that year.
 

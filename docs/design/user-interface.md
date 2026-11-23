@@ -92,14 +92,19 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 **Fixed series colors.** These series are not categories, so they always use the same colors:
 
-| Name        | Hex       | Where it is used                                     |
-| ----------- | --------- | ---------------------------------------------------- |
-| Gray        | `#8b929c` | Donut "Other" slice                                  |
-| Dark orange | `#ff8c00` | Total line in Expense History                        |
-| Red         | `#dc2626` | Mandatory and Non-mandatory lines in Expense History |
-| Blue        | `#2563eb` | Regular and Non-regular lines in Expense History     |
-| Bright blue | `#3b82f6` | First compared year (Year A) bars                    |
-| Emerald     | `#10b981` | Second compared year (Year B) bars                   |
+| Name        | Hex       | Where it is used                                                              |
+| ----------- | --------- | ----------------------------------------------------------------------------- |
+| Gray        | `#8b929c` | Donut "Other" slice                                                           |
+| Dark orange | `#ff8c00` | Total line in line charts                                                     |
+| Red         | `#dc2626` | Mandatory bars/lines and Mandatory progress bar                               |
+| Coral       | `#fb923c` | Non-mandatory (Optional) stacked bars in Monthly Timeline and Expense History |
+| Blue        | `#2563eb` | Regular bars/lines, Regular progress bar, and Fixed Essentials quadrant       |
+| Sky blue    | `#38bdf8` | Non-regular (One-off) stacked bars in Monthly Timeline and Expense History    |
+| Amber       | `#d97706` | Irregular Essentials quadrant accent                                          |
+| Pink        | `#db2777` | Recurring Lifestyle quadrant accent                                           |
+| Green       | `#16a34a` | One-off Discretionary quadrant accent                                         |
+| Bright blue | `#3b82f6` | First compared year (Year A) bars                                             |
+| Emerald     | `#10b981` | Second compared year (Year B) bars                                            |
 
 #### Category Colors
 
@@ -849,14 +854,14 @@ File names:
 
 ### 4.7 Report Page
 
-A report page is one long scrolling column: the page title, then the sections, with spacing XXL between all of them. A section has no frame. Every section has:
+A report page starts with the page title, optional context strip (such as the Report Period bar and unconverted-amounts warning), and either stacked sections or tabs containing sections, with spacing XXL between sections. Every section has:
 
-- a title row: the title on the left in Heading style, `text`; an export button on the right (Secondary, `Download` icon; "Export PNG" for charts, "Export CSV" for tables), enabled only while the section shows its data;
+- a title row: the title (and optional Caption `text-muted` subtitle) on the left in Heading style, `text`; optional view controls and an export button on the right (Secondary, `Download` icon; "Export PNG" for charts, "Export CSV" for tables), enabled only while the section shows its data; view controls sit outside the PNG capture region;
 - its content, spacing L under the title row.
 
 **Export**: the export button opens the system save dialog with the file name of the section filled in; the user picks where to save it, or cancels. While the export runs, the button is disabled. A save or a cancel shows nothing. If the export or the save fails, the "Could not export" alert dialog of data pages opens ([4.6](#46-csv-export)).
 
-**All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, and the order of rows. The interface only rounds and formats them ([1.4 Value Formats](#14-value-formats)).
+**All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, annualized run-rates, quadrants, and default row order. The interface only rounds, formats, and optionally re-sorts displayed table rows ([1.4 Value Formats](#14-value-formats)).
 
 All amounts are in the currency selected in the header. Any change to the year or currency reloads every section.
 
@@ -869,12 +874,12 @@ When exchange rates change, the report keeps its numbers and shows the refresh p
 **Report tables**:
 
 - The table fills the width of the section, in a `border` frame with a Large radius. Columns are packed to the left, and any empty space is on the right. A column is as wide as its widest header or value; nothing wraps.
-- Column headers are in Overline style, `text-secondary`, on a `surface-muted` background. Rows are separated by `border` lines. Every cell has M (12px) padding on all sides.
-- The first column (Category) is Body `text`, left aligned; a value longer than 30 characters is cut with "..." and shows the whole text in a tooltip. The other columns are amounts and percentages in Numeric style, right aligned, and fit at least `-12,345.67`. Percentages are `text-muted`.
+- Column headers are in Overline style, `text-secondary`, on a `surface-muted` background. Sortable headers toggle ascending/descending order on click and show `ChevronUp` / `ChevronDown`. Rows are separated by `border` lines. Every cell has M (12px) padding on all sides.
+- The first column (Category) is Body `text`, left aligned, optionally prefixed by an 8px category color dot; a value longer than 30 characters is cut with "..." and shows the whole text in a tooltip. The other columns are amounts, counts, or percentages in Numeric style, right aligned, and fit at least `-12,345.67`. Percentages are `text-muted`, and share columns may include an inline bar. Zero amounts/percentages on non-Total rows may be muted as `—` in `text-faint`.
 - A bold **Total** row with a `surface-subtle` background is at the bottom, every value in `text`.
 - If the columns are wider than the section, the table scrolls horizontally inside its frame; the first column stays at the left edge.
-- Rows do not react to the pointer (no hover background); their text can be selected and copied.
-- An exported CSV file has the columns of the table with their full names (Mandatory %, Non-Mandatory), the currency in the headers of amounts (Total (EUR)), one row per row, and the Total row. Amounts and percentages are written as numbers, without thousands separators and with a point: amounts with two decimals (`1234.50`), percentages with one decimal and no `%` sign (`66.7`).
+- Interactive tables highlight rows on hover (`surface-muted`), mark the selected row (`surface-subtle`), and may render an expanded drill-down panel below the selected row. Static tables have no hover background. Text can always be selected and copied.
+- An exported CSV file has the visible columns of the table with their full names (Mandatory %, Non-Mandatory), the currency in the headers of amounts (Total (EUR)), one row per row in current sort order, and the Total row. Amounts and percentages are written as numbers, without thousands separators and with a point: amounts with two decimals (`1234.50`), percentages with one decimal and no `%` sign (`66.7`).
 
 **Charts**: axes are solid `border`; grid lines run horizontally and vertically, dashed, in `border` at 60% opacity; axis labels are `text-muted` in Caption style. An exported PNG is the chart as the section shows it, legend included, on `surface`, at twice the screen resolution; its file name tells the year and the currency.
 
@@ -1368,59 +1373,60 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page](#47-report-page) pattern.
 
-#### Expenses by Category (Donut Chart)
+Above the tabs, the page shows:
 
-- A donut chart of spending by category for the selected year. The legend next to it lists each category with a colored dot, its name in `text`, and its percentage of the total in `text-muted`, in two columns filled row by row; a name that does not fit is cut with "..." and shows the whole name in a tooltip on hover.
-- The donut is square, 70% of its half of the section, at least 180px and at most 260px across. The hole is 45% of the donut. The slices start at 3 o'clock and go counterclockwise, separated by a thin `surface` line. From a section width of 640px the donut and the legend sit side by side, each centered in its half; narrower, the legend is under the donut.
-- The center of the donut shows the total of the year as a compact amount with the currency symbol ([1.4](#14-value-formats)), for example `147.7k ₴`, in Numeric `text-muted`. Its size grows with the donut, from about 11.7px to 18px, so the longest amount, such as `999.99M Kč`, fits inside the hole. A tooltip over the center covers it.
-- Hovering a slice shows only the tooltip; the slice does not change.
-- Only categories with spending are shown, from largest to smallest.
-- If there are more than 10 categories, the top 9 are shown and the rest are grouped into **"Other"**, which is drawn in gray. Every other slice, and its dot in the legend, uses the category's own color ([Category Colors](#category-colors)).
-- **Tooltip** on hover of a slice ([Chart Tooltip](#chart-tooltip)):
-  - title: color dot and category name ("Other" with a gray dot for the grouped slice);
-  - "Amount: 1,234.56 €";
-  - "Share: 12.3%".
-- Empty state: "No data available for {year}".
-- **Export PNG** downloads `expenses-pie-chart-{year}-{currency}.png`, for example `expenses-pie-chart-2025-EUR.png`.
+- **Report Period bar** (shown even when the selected year has no data): displays the exact report date range (`{from} - {to}`) and the whole-month divisor used for monthly averages (e.g. `Jan-Oct · 10 whole months`) on the left, with the active currency (`EUR (€)`) aligned to the right edge; labels (`text-muted`) and bold values (`text`) use equal Body size.
+- **Unconverted warning** (shown only when expenses in the period lack exchange rates): a warning `MessageBox` naming the count and affected currency codes, with a link to **Data → Currencies** to sync rates.
 
-#### Expense Summary (Table)
+Below the context area, the report is organized into three tabs with icons: **Overview** (`LayoutDashboard`), **Insights** (`Lightbulb`), and **History** (`History`). When a tab has no data for the selected year, it displays a single `"No data available for {year}"` empty state instead of multiple empty sections. Deep-link actions throughout all three tabs open **Data → Expenses** for the same year with the relevant filter pre-applied and the filter panel open.
 
-- One row per category, sorted by Total from largest to smallest, with a Total row at the bottom.
-- Columns:
-  - Category
-  - Total, Total %
-  - Mandatory, Mand. %
-  - Non-Mand., Non-M. %
-  - Regular, Reg. %
-  - Non-Reg., Non-R. %
-- Percentages are relative to total expenses for the year. They are shown in `text-muted` (`text` in the Total row).
-- **Export CSV** downloads `expense-summary-{year}.csv`.
-- Empty state: "No data available for {year}".
+#### Tab 1: Overview
 
-#### Expense Monthly (Table)
+1. **KPI Strip** (four `surface-muted` cards):
+   - **Total Expenses** (or **YTD Total Expenses** when the selected year is partial): Display amount, converted record count, and YoY % change against the previous year (`danger` up, `success` down; compares annualized run-rate when partial).
+   - **Monthly Average**: whole-month average, `÷ {N} mo.` badge, and either projected full-year run-rate (partial year) or average per expense (full year).
+   - **Mandatory Share**: percentage, amount, two-segment progress bar (`Mandatory` vs `Optional`), and optional total.
+   - **Regular Share**: percentage, amount, two-segment progress bar (`Regular` vs `One-off`), and one-off total.
+2. **Expenses by Category**:
+   - View toggle (`Donut` on the left and default, or `Ranked Bars`).
+   - **Donut**: top 9 categories + `Other (N)` in gray when more than 10 categories have spending. The center always shows the compact amount in `text` with its percentage (`100.0%` for the total) underneath so hovering never shifts vertically. Legend shows colored dot, name, compact amount, and share %. Hovering a slice or legend item dims the others and updates the center readout to that slice's amount and share. Clicking a category scrolls to and expands its row in Expense Breakdown; `Other (N)` is non-interactive.
+   - **Ranked Bars**: one horizontal bar per active category, largest first, colored with the category's color, with formatted amount and share %. Clicking a row scrolls to and expands that category's drill-down in Expense Breakdown.
+   - Empty state: "No data available for {year}".
+   - **Export PNG** downloads `expenses-by-category-{year}-{currency}.png`.
+3. **Expense Breakdown (Unified Table)**:
+   - Replaces separate Summary and Monthly tables with one sortable, interactive table controlled by a `Yearly` / `Monthly Avg` toggle (default: `Yearly`).
+   - Columns: Category (with category `ColorDot`), Yearly (or Monthly Avg), Share (left-aligned progress bar over `border` track + fixed `6ch` right-aligned `%`), Mandatory, Regular, and Count (averaged over whole months in Monthly Avg mode). Displayed amounts include the currency symbol; numeric columns reserve stable minimum widths so switching modes never shifts columns; zero amounts on category rows display muted as `—`.
+   - Clicking a category row highlights it in `surface-muted` and expands an inline **Category Drill-Down** panel showing its 12-month mini-bar pattern, up to 5 largest expenses in that category, and a **"View in Data → Expenses"** link (opens `Data → Expenses` filtered to that category).
+   - Empty state: "No data available for {year}".
+   - **Export CSV** downloads `expense-breakdown-{year}.csv`.
 
-- The same table as the Expense Summary, but with monthly average amounts instead of yearly ones. The percentages stay the same.
-- **Export CSV** downloads `expense-monthly-{year}.csv`.
+#### Tab 2: Insights
 
-#### Expense History (Line Chart)
+`Monthly Spending Timeline` and `Spending Flexibility Matrix` span full width, followed by `Spending by Original Currency` and `Largest Expenses` side by side in a 2-column row:
 
-- Yearly totals for **every year in the year list** ([3.4](#34-year-filter)), including years without expenses, which are drawn as zero. This chart is not affected by the year filter.
-- The chart has five lines, straight between the years, with a solid dot of the line color on every year. A row of legend buttons above it switches each line on or off. Each button is `surface` with a `border-strong` border and starts with a sample of its line (its color, solid or dashed). A visible line's button has `text` text; a hidden line's button has `text-faint` text and its sample is faded. All lines are visible by default; any of them, all included, can be hidden. With every line hidden the axes stay and no tooltip shows.
+1. **Monthly Spending Timeline**:
+   - 12-month (Jan-Dec) stacked bar chart of actual spending with a view toggle: `Mandatory / Optional`, `Regular / One-off`, or `Total Only`.
+   - Draws a dashed horizontal reference line at the whole-month average, highlights the peak month in the legend summary, renders an in-progress month at reduced opacity with a `YTD` label, and leaves future months blank.
+   - Clicking a month bar opens **Data → Expenses** filtered to that month.
+   - **Export PNG** downloads `expense-monthly-timeline-{year}-{currency}.png`.
+2. **Spending Flexibility Matrix (2x2)**:
+   - Four cards partitioning the period by `Mandatory x Regular`: **Fixed Essentials** (Mandatory + Regular), **Irregular Essentials** (Mandatory + Non-regular), **Recurring Lifestyle** (Optional + Regular), and **One-off Discretionary** (Optional + Non-regular).
+   - Each card shows total, share %, monthly average, top 3 contributing category chips, and a **"View expenses"** link opening **Data → Expenses** filtered to those Mandatory/Regular flags.
+3. **Spending by Original Currency**:
+   - Multi-segment proportional bar and breakdown list of converted totals, shares, and expense counts per original currency. Clicking a currency opens **Data → Expenses** filtered to that original currency.
+4. **Largest Expenses**:
+   - Top 5 individual expenses in the period showing rank, description, category color dot and name, date, original amount/currency (when different), and converted amount.
 
-| Line          | Style             |
-| ------------- | ----------------- |
-| Total         | Solid dark orange |
-| Mandatory     | Solid red         |
-| Non-mandatory | Dashed red        |
-| Regular       | Solid blue        |
-| Non-regular   | Dashed blue       |
+#### Tab 3: History
 
-- The Y axis shortens thousands to "k" (for example `12k`).
-- **Tooltip** on hover of a year ([Chart Tooltip](#chart-tooltip)):
-  - title: the year;
-  - one row per **visible** line, in legend order: color dot, line name, amount (for example "● Non-mandatory: 4,345.67 €"). Hidden lines are not listed. Solid and dashed lines of the same color are told apart by their names.
-- Empty state: "No expense history available".
-- **Export PNG** downloads `expense-history-{first year}-{last year}-{currency}.png`, for example `expense-history-2011-2025-EUR.png`. Hidden lines are hidden in the image too.
+1. **Expense History (Stacked Bar Chart)**:
+   - Yearly totals for **every year in the year list** ([3.4](#34-year-filter)), oldest first, with a mode toggle: `Mandatory Split` or `Regularity Split`.
+   - Highlights the currently selected header year, shows YoY `%` change labels above completed years, and draws a dashed annualized run-rate cap above an in-progress current year so it does not look like a spending drop.
+   - **Export PNG** downloads `expense-history-{first year}-{last year}-{currency}.png`.
+2. **Category History Over Years (Small Multiples)**:
+   - 3-column grid of compact area sparkline cards (powered by `categoryHistory`), ordered by cumulative total descending, showing all categories with spending across the range.
+   - Each card shows the category color dot and name, the selected year vs. previous year change %, a sparkline solid through completed years and dashed to a partial current year (with the selected year dot highlighted), and previous vs. selected year amounts. Clicking a card opens **Data → Expenses** filtered to that category.
+   - **Export PNG** downloads `expense-category-history-{first year}-{last year}-{currency}.png`.
 
 ### 6.2 Comparison: Expenses
 
@@ -1577,6 +1583,11 @@ Each item brings the shared part of every data page and its Categories part, so 
 #### Rates
 
 - [x] **Rates page.** Columns with the rate format and Source, From and To filters with search over the currencies with stored rates, Source filter, search by date and codes, Add / Edit with From and To in one row, Delete without bulk update, import with Base / Quote aliases, export with the source named, refresh pill ([1.4](#14-value-formats), [5.4](#54-rates)).
+
+#### Expense Reports Rework
+
+- [x] **Backend report extensions.** Extend `summary`, `history`, and `categoryHistory` (counts, 4-quadrant matrix, unconverted & rate-match stats, YoY & annualized run-rate, `other_categories`, category colors/growth) and add `monthlyTimeline`, `currencyMix`, and `topExpenses` ([reports.md](../reports.md)).
+- [x] **Tabbed Expenses report & deep-linking.** Top Report Period bar, unconverted warning notice, three tabs (`Overview`, `Insights`, `History`), unified sortable breakdown table with category drill-down, stacked timeline & history charts, 2x2 flexibility matrix, currency mix, top expenses, category history small multiples, gallery entries, and deep-links into filtered `Data → Expenses` ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 
 #### Expense Comparison
 

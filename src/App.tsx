@@ -7,6 +7,7 @@ import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
+import type { ExpenseInitialFilter } from './pages/ExpensesPage';
 import { IncomesPage } from './pages/IncomesPage';
 import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
@@ -25,13 +26,22 @@ function App() {
   const [page, setPage] = useState<PageId>(startPage);
   const [tab, setTab] = useState<MenuTab>('data');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [expensesFilter, setExpensesFilter] = useState<ExpenseInitialFilter | undefined>(undefined);
   const selection = useSelection(page);
   const loading = useLoadingIndicator(!selection.ready && !selection.error);
 
   /** Opens a page and shows its tab, so its menu item is visible even when it was opened from outside the menu. */
   const open = (next: PageId) => {
+    setExpensesFilter(undefined);
     setPage(next);
     setTab(tabOf(next));
+  };
+
+  /** Opens Data → Expenses with pre-applied filters (for example from a report drill-down). */
+  const openExpenses = (filter: ExpenseInitialFilter) => {
+    setExpensesFilter(filter);
+    setPage('data/expenses');
+    setTab(tabOf('data/expenses'));
   };
 
   return (
@@ -55,7 +65,16 @@ function App() {
               <Spinner />
             </div>
           ) : (
-            selection.ready && <Page key={page} page={page} selection={selection} />
+            selection.ready && (
+              <Page
+                key={page}
+                page={page}
+                selection={selection}
+                expensesFilter={expensesFilter}
+                onOpenExpenses={openExpenses}
+                onOpenCurrencies={() => open('data/currencies')}
+              />
+            )
           )}
         </WorkingArea>
       </div>
@@ -67,7 +86,19 @@ function App() {
  * The page the working area shows. `key` is the page, so leaving a page unmounts it and every value it holds (search,
  * filters, sort, selection, page) starts from its default on return (user-interface.md 4.1, State Persistence).
  */
-function Page({ page, selection }: { page: PageId; selection: Selection }) {
+function Page({
+  page,
+  selection,
+  expensesFilter,
+  onOpenExpenses,
+  onOpenCurrencies,
+}: {
+  page: PageId;
+  selection: Selection;
+  expensesFilter?: ExpenseInitialFilter;
+  onOpenExpenses: (filter: ExpenseInitialFilter) => void;
+  onOpenCurrencies: () => void;
+}) {
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/income-categories') return <IncomeCategoriesPage />;
   if (page === 'data/currencies') {
@@ -94,6 +125,7 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
     return (
       <ExpensesPage
         scope={scope}
+        initialFilters={expensesFilter}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
@@ -171,6 +203,8 @@ function Page({ page, selection }: { page: PageId; selection: Selection }) {
           currency: selection.currency,
           currencySymbol: symbolOf(selection, selection.currency),
         }}
+        onOpenExpenses={onOpenExpenses}
+        onOpenCurrencies={onOpenCurrencies}
       />
     );
   }

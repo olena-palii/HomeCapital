@@ -198,4 +198,43 @@ describe('ReportSection', () => {
     await expect.element(exportButton).toBeEnabled();
     expect(content().hasAttribute('inert')).toBe(false);
   });
+
+  it('shows subtitle below the heading in muted caption text', async () => {
+    const screen = await render(section({ subtitle: 'Top 10 categories by total' }));
+
+    const heading = screen.getByRole('heading', { name: 'Expense Summary' }).element();
+    const subtitle = screen.getByText('Top 10 categories by total');
+    await expect.element(subtitle).toBeVisible();
+    const style = getComputedStyle(subtitle.element());
+    expect({
+      fontSize: style.fontSize,
+      color: style.color,
+      below: subtitle.element().getBoundingClientRect().top >= heading.getBoundingClientRect().bottom,
+    }).toEqual({ fontSize: '12px', color: 'rgb(107, 114, 128)', below: true });
+  });
+
+  it('renders controls in the title row next to the export button and excludes them from the capture node', async () => {
+    const onExport = vi.fn<(node: HTMLElement) => void>();
+    const screen = await render(
+      section({
+        exportAs: 'png',
+        onExport,
+        controls: <button type="button">Ranked</button>,
+      }),
+    );
+
+    const ranked = screen.getByRole('button', { name: 'Ranked' });
+    const exportButton = screen.getByRole('button', { name: 'Export PNG' });
+    await expect.element(ranked).toBeVisible();
+    expect(ranked.element().getBoundingClientRect().right).toBeLessThan(
+      exportButton.element().getBoundingClientRect().left,
+    );
+
+    await exportButton.click();
+
+    expect(onExport).toHaveBeenCalledOnce();
+    const captured = onExport.mock.calls[0][0];
+    expect(captured.textContent).toBe('Total is 42');
+    expect(captured.contains(ranked.element())).toBe(false);
+  });
 });

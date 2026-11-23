@@ -1,8 +1,9 @@
-import type { ReadRepository } from '@db';
+import type { RateMatch, ReadRepository } from '@db';
 import {
   compare,
   currencyIssues,
   divide,
+  monthEnd,
   prefixed,
   rangeIssues,
   percentage,
@@ -20,23 +21,77 @@ export type SummaryOptions = DateRange & { currency: string };
 
 export type ComparisonOptions = { currency: string; first: DateRange; second: DateRange };
 
-export type HistoryOptions = YearRange & { currency: string };
+export type HistoryOptions = YearRange & {
+  currency: string;
+  /** Optional period of the latest/current year so partial-year run-rate is calculated in the backend. */
+  current_period?: DateRange;
+  /** Optional selected year; when given, `categoryHistory` compares `selected_year` against `selected_year - 1`. */
+  selected_year?: number;
+};
+
+export type TopExpensesOptions = SummaryOptions & {
+  category_id?: number;
+  /** Default 5, clamped to 1..50. */
+  limit?: number;
+};
+
+export type RateMatchCounts = {
+  exact: number;
+  nearest: number;
+  cross: number;
+  missing: number;
+  /** Percentage of all expenses in the period that used an exact-day rate (0..100). */
+  exact_percent: number;
+};
+
+export type QuadrantKey =
+  | 'fixed_essentials' // mandatory: true,  regular: true
+  | 'irregular_essentials' // mandatory: true,  regular: false
+  | 'recurring_lifestyle' // mandatory: false, regular: true
+  | 'one_off_discretionary'; // mandatory: false, regular: false
+
+export type QuadrantCategory = {
+  category_id: number;
+  category: string;
+  color: string | null;
+  amount: number;
+};
+
+export type QuadrantSummary = {
+  key: QuadrantKey;
+  mandatory: boolean;
+  regular: boolean;
+  total: number;
+  share: number;
+  monthly_average: number;
+  /** Top 3 categories contributing to this quadrant, amount descending. */
+  top_categories: QuadrantCategory[];
+};
 
 /** One category of a summary, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
 export type SummaryRow = {
   category_id: number | null;
   category: string;
   color: string | null;
+  count: number;
   total: number;
   total_percent: number;
   mandatory: number;
   mandatory_percent: number;
+  mandatory_of_category: number;
   non_mandatory: number;
   non_mandatory_percent: number;
+  non_mandatory_of_category: number;
   regular: number;
   regular_percent: number;
+  regular_of_category: number;
   non_regular: number;
   non_regular_percent: number;
+  non_regular_of_category: number;
+  mandatory_regular: number;
+  mandatory_non_regular: number;
+  non_mandatory_regular: number;
+  non_mandatory_non_regular: number;
 };
 
 /** One slice of the expenses donut: a category, or `Other` (`category_id: null`, `color: null`) for the rest. */
@@ -48,9 +103,88 @@ export type DonutSlice = {
   total_percent: number;
 };
 
-export type SummaryReport = { period: DateRange; rows: SummaryRow[]; totals: SummaryRow; slices: DonutSlice[] };
+export type SummaryReport = {
+  period: DateRange;
+  whole_months: MonthlyDateRange;
+  /** True when `period.to` is earlier than Dec 31 of `period.from`'s year. */
+  is_partial: boolean;
+  rows: SummaryRow[];
+  totals: SummaryRow;
+  slices: DonutSlice[];
+  /** Categories folded into the "Other" donut slice, largest first; empty when <= 10 slices. */
+  other_categories: DonutSlice[];
+  unconverted: { count: number; currencies: string[] };
+  rate_matches: RateMatchCounts;
+  quadrants: QuadrantSummary[];
+  /** Annualized run-rate `(whole_months_total / whole_months.months) * 12` when `is_partial`, else `null`. */
+  annualized_total: number | null;
+  /** Total converted spending of the previous calendar year (same currency), or `null` when 0. */
+  previous_year_total: number | null;
+  /** YoY % vs `previous_year_total` (comparing `annualized_total` when partial, else `totals.total`), or `null`. */
+  yoy_percent: number | null;
+};
 
 export type MonthlySummaryReport = { period: MonthlyDateRange; rows: SummaryRow[]; totals: SummaryRow };
+
+export type MonthlyPoint = {
+  /** 1..12 */
+  month: number;
+  total: number;
+  mandatory: number;
+  non_mandatory: number;
+  regular: number;
+  non_regular: number;
+  count: number;
+  /** True when `period.to` falls inside this month before its last day. */
+  partial: boolean;
+  /** True when this month starts after `period.to`. */
+  future: boolean;
+};
+
+export type CategoryMonthly = {
+  category_id: number;
+  /** 12 monthly totals, index 0 = January .. index 11 = December. */
+  months: number[];
+};
+
+export type MonthlyTimelineReport = {
+  period: DateRange;
+  whole_months: MonthlyDateRange;
+  /** Whole-month average total (`whole_months_total / whole_months.months`). */
+  average: number;
+  /** 1..12 of the month with highest total (> 0), or `null` when empty. */
+  peak_month: number | null;
+  /** Always 12 entries (months 1..12). */
+  points: MonthlyPoint[];
+  by_category: CategoryMonthly[];
+};
+
+export type CurrencyMixRow = {
+  currency: string;
+  amount: number;
+  percent: number;
+  count: number;
+};
+
+export type CurrencyMixReport = {
+  period: DateRange;
+  rows: CurrencyMixRow[];
+  rate_matches: RateMatchCounts;
+};
+
+export type TopExpenseRow = {
+  id: number;
+  date: string;
+  description: string | null;
+  category_id: number;
+  category: string;
+  color: string | null;
+  original_amount: number;
+  original_currency: string;
+  amount: number;
+  mandatory: boolean;
+  regular: boolean;
+};
 
 /** Spending of one year. */
 export type HistoryPoint = {
@@ -60,14 +194,30 @@ export type HistoryPoint = {
   non_mandatory: number;
   regular: number;
   non_regular: number;
+  /** YoY change vs the preceding year when the preceding year has total > 0, else `null`. */
+  yoy_percent: number | null;
+  /** True when `current_period` falls in this year and ends before Dec 31. */
+  partial: boolean;
+  /** Annualized run-rate for a partial year, else `null`. */
+  annualized: number | null;
 };
 
 /** Spending of one year per category: `year`, and each category's amount under `String(category_id)`. */
 export type CategoryHistoryPoint = { year: number } & { [category_id: string]: number };
 
+export type CategoryHistoryMeta = {
+  category_id: number;
+  category: string;
+  color: string | null;
+  /** Sum across all years in the range. */
+  total: number;
+  /** Growth % from first non-zero year to latest non-partial year (or latest year if only one), or `null`. */
+  growth_percent: number | null;
+};
+
 /** Spending per category per year. */
 export type CategoryHistory = {
-  categories: { category_id: number; category: string }[];
+  categories: CategoryHistoryMeta[];
   points: CategoryHistoryPoint[];
 };
 
@@ -96,14 +246,30 @@ export type ComparisonReport = {
   totals: ComparisonRow;
 };
 
-/** Amounts of one category in a period. */
-type Amounts = { total: number; mandatory: number; regular: number };
+/** Amounts and converted count of one category (or group) in a period. */
+type Amounts = {
+  count: number;
+  total: number;
+  mandatory_regular: number;
+  mandatory_non_regular: number;
+  non_mandatory_regular: number;
+  non_mandatory_non_regular: number;
+};
 
 /** Category name of the totals row. */
 const TOTAL = 'Total';
 
 /** Totals of one comparison side: per category and in total, plain and monthly. */
 type SideTotals = { range: ComparisonSide; plain: Map<number, number>; monthly: Map<number, number> };
+
+const QUADRANT_DEFS = [
+  { key: 'fixed_essentials', mandatory: true, regular: true, field: 'mandatory_regular' },
+  { key: 'irregular_essentials', mandatory: true, regular: false, field: 'mandatory_non_regular' },
+  { key: 'recurring_lifestyle', mandatory: false, regular: true, field: 'non_mandatory_regular' },
+  { key: 'one_off_discretionary', mandatory: false, regular: false, field: 'non_mandatory_non_regular' },
+] as const;
+
+const CONVERTED_RATE_MATCHES: readonly RateMatch[] = ['exact', 'nearest', 'cross'];
 
 /** Reports over expenses in one default currency: summaries, history, and comparisons. Reads only. */
 export class ExpenseReportService {
@@ -114,16 +280,58 @@ export class ExpenseReportService {
   ) {}
 
   /**
-   * Spending per category in a period.
+   * Spending per category in a period, with donut slices, quadrants, FX quality, and YoY context.
    * @param options - default currency and the inclusive date range.
-   * @returns the period and one row per category.
+   * @returns the period, category rows, totals, slices, quadrants, unconverted info, and YoY metrics.
    */
   summary(options: SummaryOptions): Result<SummaryReport> {
     const issues = this.summaryIssues(options);
     if (issues.length > 0) return { ok: false, issues };
     const period = { from: options.from, to: options.to };
-    const table = this.table(options.currency, period, 1);
-    return { ok: true, data: { period, ...table, slices: donutSlices(table.rows, table.totals.total) } };
+    const whole_months = wholeMonths(period);
+    const is_partial = period.to < `${period.from.slice(0, 4)}-12-31`;
+
+    const names = this.categories.labelsBy('name');
+    const colors = this.categories.labelsBy('color');
+    const periodAmounts = this.amounts(options.currency, period.from, period.to);
+    const sameWholeRange = whole_months.from === period.from && whole_months.to === period.to;
+    const wholeAmounts = sameWholeRange
+      ? periodAmounts
+      : this.amounts(options.currency, whole_months.from, whole_months.to);
+
+    const { rows, totals } = this.buildTable(periodAmounts, 1, names, colors);
+    const { slices, other_categories } = donutSlices(rows, totals.total);
+    const { unconverted, rate_matches } = this.currencyBreakdown(options.currency, period);
+
+    const wholeTotals = addAmounts([...wholeAmounts.values()]);
+    const quadrants = buildQuadrants(periodAmounts, totals, wholeTotals, whole_months.months, names, colors);
+
+    const annualized_total = is_partial ? divide(wholeTotals.total, whole_months.months) * 12 : null;
+    const prevYear = Number(period.from.slice(0, 4)) - 1;
+    const prevSum = this.periodTotal(options.currency, { from: `${prevYear}-01-01`, to: `${prevYear}-12-31` });
+    const previous_year_total = prevSum > 0 ? prevSum : null;
+    const currentForYoy = is_partial ? annualized_total! : totals.total;
+    const yoy_percent =
+      previous_year_total !== null ? percentage(currentForYoy - previous_year_total, previous_year_total) : null;
+
+    return {
+      ok: true,
+      data: {
+        period,
+        whole_months,
+        is_partial,
+        rows,
+        totals,
+        slices,
+        other_categories,
+        unconverted,
+        rate_matches,
+        quadrants,
+        annualized_total,
+        previous_year_total,
+        yoy_percent,
+      },
+    };
   }
 
   /**
@@ -139,23 +347,174 @@ export class ExpenseReportService {
   }
 
   /**
-   * Spending per year, for every year of a range.
-   * @param options - default currency and the inclusive range of years.
+   * Actual month-by-month spending across 12 calendar months, with whole-month average, peak month, and per-category series.
+   * @param options - default currency and the inclusive date range.
+   * @returns 12 monthly points, whole-month average, peak month, and per-category monthly totals.
+   */
+  monthlyTimeline(options: SummaryOptions): Result<MonthlyTimelineReport> {
+    const issues = this.summaryIssues(options);
+    if (issues.length > 0) return { ok: false, issues };
+    const period = { from: options.from, to: options.to };
+    const whole_months = wholeMonths(period);
+    const groups = this.view.sum({
+      filter: { currency: options.currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+      groupBy: ['category_id', 'mandatory', 'regular'],
+      monthOf: 'date',
+    });
+
+    const byMonth = Array.from({ length: 12 }, () => emptyAmounts());
+    const catMonthly = new Map<number, number[]>();
+    for (const g of groups) {
+      if (g.sum === null || !g.month || g.month < 1 || g.month > 12) continue;
+      const idx = g.month - 1;
+      accumulateGroup(byMonth[idx], g);
+      const arr = catMonthly.get(g.category_id) ?? Array.from({ length: 12 }, () => 0);
+      arr[idx] += g.sum;
+      catMonthly.set(g.category_id, arr);
+    }
+
+    const year = Number(period.from.slice(0, 4));
+    const points: MonthlyPoint[] = byMonth.map((a, idx) => {
+      const month = idx + 1;
+      const mStart = `${year}-${String(month).padStart(2, '0')}-01`;
+      const mEnd = monthEnd(mStart);
+      const future = mStart > period.to;
+      const partial = !future && period.to < mEnd;
+      const mandatory = a.mandatory_regular + a.mandatory_non_regular;
+      const regular = a.mandatory_regular + a.non_mandatory_regular;
+      return {
+        month,
+        total: a.total,
+        mandatory,
+        non_mandatory: a.total - mandatory,
+        regular,
+        non_regular: a.total - regular,
+        count: a.count,
+        partial,
+        future,
+      };
+    });
+
+    const wholeTotal = this.periodTotal(options.currency, whole_months);
+    const average = divide(wholeTotal, whole_months.months);
+
+    let peak_month: number | null = null;
+    let peakTotal = 0;
+    for (const p of points) {
+      if (p.total > peakTotal) {
+        peakTotal = p.total;
+        peak_month = p.month;
+      }
+    }
+
+    const names = this.categories.labelsBy('name');
+    const by_category: CategoryMonthly[] = [...catMonthly]
+      .filter(([id, months]) => !isZeroUnknown(id, ...months))
+      .map(([category_id, months]) => ({
+        category_id,
+        months,
+        total: months.reduce((s, v) => s + v, 0),
+        name: names.get(category_id) ?? '',
+      }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+      .map(({ category_id, months }) => ({ category_id, months }));
+
+    return { ok: true, data: { period, whole_months, average, peak_month, points, by_category } };
+  }
+
+  /**
+   * Converted spending grouped by original currency and exchange rate match counts across all expenses in the period.
+   * @param options - default currency and the inclusive date range.
+   * @returns currency mix rows sorted by converted amount descending, and rate match counts.
+   */
+  currencyMix(options: SummaryOptions): Result<CurrencyMixReport> {
+    const issues = this.summaryIssues(options);
+    if (issues.length > 0) return { ok: false, issues };
+    const period = { from: options.from, to: options.to };
+    const { rows, rate_matches } = this.currencyBreakdown(options.currency, period);
+    return { ok: true, data: { period, rows, rate_matches } };
+  }
+
+  /**
+   * Largest individual converted expenses in a period, optionally restricted to one category.
+   * @param options - default currency, inclusive date range, optional `category_id`, and `limit` (1..50, default 5).
+   * @returns top expenses sorted by converted amount descending, then date and id descending.
+   */
+  topExpenses(options: TopExpensesOptions): Result<TopExpenseRow[]> {
+    const issues = this.summaryIssues(options);
+    if (issues.length > 0) return { ok: false, issues };
+    const rawLimit = options.limit ?? 5;
+    const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.trunc(rawLimit))) : 5;
+    const result = this.view.list({
+      filter: {
+        currency: options.currency,
+        ...(options.category_id !== undefined ? { category_id: options.category_id } : {}),
+      },
+      ranges: [{ column: 'date', gte: options.from, lte: options.to }],
+      oneOf: [{ column: 'rate_match', values: CONVERTED_RATE_MATCHES }],
+      sort: [
+        { column: 'amount', order: 'desc', nulls: 'last' },
+        { column: 'date', order: 'desc' },
+        { column: 'id', order: 'desc' },
+      ],
+      page: 1,
+      size: limit,
+    });
+    const names = this.categories.labelsBy('name');
+    const colors = this.categories.labelsBy('color');
+    const rows: TopExpenseRow[] = result.items.map((item) => ({
+      id: item.id,
+      date: item.date,
+      description: item.description,
+      category_id: item.category_id,
+      category: names.get(item.category_id) ?? '',
+      color: colors.get(item.category_id) ?? null,
+      original_amount: item.original_amount,
+      original_currency: item.original_currency,
+      amount: item.amount ?? 0,
+      mandatory: item.mandatory,
+      regular: item.regular,
+    }));
+    return { ok: true, data: rows };
+  }
+
+  /**
+   * Spending per year, for every year of a range, with YoY change and optional partial-year annualized projection.
+   * @param options - default currency, inclusive range of years, and optional `current_period`.
    * @returns one point per year, oldest first.
    */
   history(options: HistoryOptions): Result<HistoryPoint[]> {
     const issues = this.historyIssues(options);
     if (issues.length > 0) return { ok: false, issues };
     const byYear = this.amountsByYear(options.currency);
-    const points = yearsInRange(options).map((year) => {
+    const partial = this.partialYear(options.current_period);
+    const years = yearsInRange(options);
+    let annualizedForPartial: number | null = null;
+    if (partial && years.includes(partial.year)) {
+      const wm = wholeMonths(partial.range);
+      annualizedForPartial = divide(this.periodTotal(options.currency, wm), wm.months) * 12;
+    }
+
+    let prevTotal: number | null = null;
+    const points = years.map((year) => {
       const a = addAmounts([...(byYear.get(year)?.values() ?? [])]);
+      const mandatory = a.mandatory_regular + a.mandatory_non_regular;
+      const regular = a.mandatory_regular + a.non_mandatory_regular;
+      const yoy_percent = prevTotal !== null && prevTotal > 0 ? percentage(a.total - prevTotal, prevTotal) : null;
+      prevTotal = a.total;
+      const isPartial = partial !== null && year === partial.year;
       return {
         year,
         total: a.total,
-        mandatory: a.mandatory,
-        non_mandatory: a.total - a.mandatory,
-        regular: a.regular,
-        non_regular: a.total - a.regular,
+        mandatory,
+        non_mandatory: a.total - mandatory,
+        regular,
+        non_regular: a.total - regular,
+        yoy_percent,
+        partial: isPartial,
+        annualized: isPartial ? annualizedForPartial : null,
       };
     });
     return { ok: true, data: points };
@@ -163,13 +522,14 @@ export class ExpenseReportService {
 
   /**
    * Spending of every category per year, for every year of a range.
-   * @param options - default currency and the inclusive range of years.
+   * @param options - default currency, inclusive range of years, and optional `current_period`.
    * @returns the categories with spending in any year, sorted by name, and one point per year, oldest first.
    */
   categoryHistory(options: HistoryOptions): Result<CategoryHistory> {
     const issues = this.historyIssues(options);
     if (issues.length > 0) return { ok: false, issues };
     const byYear = this.amountsByYear(options.currency);
+    const partial = this.partialYear(options.current_period);
     const years = yearsInRange(options).map((year) => ({
       year,
       amounts: byYear.get(year) ?? new Map<number, Amounts>(),
@@ -178,8 +538,19 @@ export class ExpenseReportService {
     const yearly = (id: number) => years.map((y) => y.amounts.get(id)?.total ?? 0);
     for (const id of ids) if (isZeroUnknown(id, ...yearly(id))) ids.delete(id);
     const names = this.categories.labelsBy('name');
-    const categories = [...ids]
-      .map((id) => ({ category_id: id, category: names.get(id) ?? '' }))
+    const colors = this.categories.labelsBy('color');
+    const categories: CategoryHistoryMeta[] = [...ids]
+      .map((id) => {
+        const series = years.map((y) => ({ year: y.year, amount: y.amounts.get(id)?.total ?? 0 }));
+        const total = series.reduce((s, p) => s + p.amount, 0);
+        return {
+          category_id: id,
+          category: names.get(id) ?? '',
+          color: colors.get(id) ?? null,
+          total,
+          growth_percent: categoryGrowth(series, partial?.year ?? null, options.selected_year),
+        };
+      })
       .sort((a, b) => a.category.localeCompare(b.category));
     const points = years.map(({ year, amounts }): CategoryHistoryPoint => ({
       year,
@@ -241,8 +612,16 @@ export class ExpenseReportService {
     divisor: number,
   ): { rows: SummaryRow[]; totals: SummaryRow } {
     const amounts = period ? this.amounts(currency, period.from, period.to) : new Map<number, Amounts>();
-    const names = this.categories.labelsBy('name');
-    const colors = this.categories.labelsBy('color');
+    return this.buildTable(amounts, divisor, this.categories.labelsBy('name'), this.categories.labelsBy('color'));
+  }
+
+  /** Builds sorted summary rows and totals from pre-aggregated category amounts. */
+  private buildTable(
+    amounts: Map<number, Amounts>,
+    divisor: number,
+    names: Map<number, string>,
+    colors: Map<number, string>,
+  ): { rows: SummaryRow[]; totals: SummaryRow } {
     const scale = (a: Amounts) => divideAmounts(a, divisor);
     const all = scale(addAmounts([...amounts.values()]));
     const rows = [...amounts]
@@ -287,6 +666,71 @@ export class ExpenseReportService {
     return foldAmounts(groups);
   }
 
+  /** Total converted spending in a date range. */
+  private periodTotal(currency: string, period: DateRange): number {
+    return this.view.totals({
+      filter: { currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+    }).sum;
+  }
+
+  /** Groups spending by original currency and aggregates rate-match / unconverted stats in one query. */
+  private currencyBreakdown(
+    currency: string,
+    period: DateRange,
+  ): {
+    rows: CurrencyMixRow[];
+    rate_matches: RateMatchCounts;
+    unconverted: { count: number; currencies: string[] };
+  } {
+    const groups = this.view.sum({
+      filter: { currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+      groupBy: ['original_currency', 'rate_match'],
+    });
+
+    const matches = { exact: 0, nearest: 0, cross: 0, missing: 0 };
+    const missingCurrencies = new Set<string>();
+    const byCurrency = new Map<string, { amount: number; count: number }>();
+
+    for (const g of groups) {
+      matches[g.rate_match] += g.count;
+      if (g.rate_match === 'missing' && g.count > 0) {
+        missingCurrencies.add(g.original_currency);
+      }
+      if (g.filled > 0) {
+        const entry = byCurrency.get(g.original_currency) ?? { amount: 0, count: 0 };
+        entry.amount += g.sum ?? 0;
+        entry.count += g.filled;
+        byCurrency.set(g.original_currency, entry);
+      }
+    }
+
+    const totalExpenses = matches.exact + matches.nearest + matches.cross + matches.missing;
+    const rate_matches: RateMatchCounts = {
+      ...matches,
+      exact_percent: percentage(matches.exact, totalExpenses),
+    };
+    const unconverted = {
+      count: matches.missing,
+      currencies: [...missingCurrencies].sort((a, b) => a.localeCompare(b)),
+    };
+
+    const grandTotal = [...byCurrency.values()].reduce((s, e) => s + e.amount, 0);
+    const rows: CurrencyMixRow[] = [...byCurrency]
+      .map(([code, e]) => ({
+        currency: code,
+        amount: e.amount,
+        percent: percentage(e.amount, grandTotal),
+        count: e.count,
+      }))
+      .sort((a, b) => b.amount - a.amount || a.currency.localeCompare(b.currency));
+
+    return { rows, rate_matches, unconverted };
+  }
+
   /**
    * Converted amounts per category per year, over every expense; categories without any converted amount in a year
    * are left out of that year.
@@ -309,13 +753,24 @@ export class ExpenseReportService {
     return new Map([...byYear].map(([year, list]) => [year, foldAmounts(list)]));
   }
 
+  /** Extracts the partial calendar year if `currentPeriod` ends before Dec 31 of its year. */
+  private partialYear(currentPeriod?: DateRange): { year: number; range: DateRange } | null {
+    if (!currentPeriod) return null;
+    const year = Number(currentPeriod.to.slice(0, 4));
+    return currentPeriod.to < `${year}-12-31` ? { year, range: currentPeriod } : null;
+  }
+
   /**
    * Checks the history options.
-   * @param options - currency and range of years.
+   * @param options - currency, range of years, and optional `current_period`.
    * @returns issues; empty when the options are valid.
    */
   private historyIssues(options: HistoryOptions): Issue[] {
-    return [...this.currencyIssues(options.currency), ...yearRangeIssues(options)];
+    return [
+      ...this.currencyIssues(options.currency),
+      ...yearRangeIssues(options),
+      ...(options.current_period !== undefined ? prefixed('current_period', rangeIssues(options.current_period)) : []),
+    ];
   }
 
   /**
@@ -337,6 +792,32 @@ export class ExpenseReportService {
   }
 }
 
+/** Empty `Amounts` accumulator. */
+function emptyAmounts(): Amounts {
+  return {
+    count: 0,
+    total: 0,
+    mandatory_regular: 0,
+    mandatory_non_regular: 0,
+    non_mandatory_regular: 0,
+    non_mandatory_non_regular: 0,
+  };
+}
+
+/** Accumulates one converted `sum` group into `target`; skips groups with null sum. */
+function accumulateGroup(
+  target: Amounts,
+  g: { mandatory: boolean; regular: boolean; sum: number | null; filled: number },
+): void {
+  if (g.sum === null) return;
+  target.count += g.filled;
+  target.total += g.sum;
+  if (g.mandatory && g.regular) target.mandatory_regular += g.sum;
+  else if (g.mandatory) target.mandatory_non_regular += g.sum;
+  else if (g.regular) target.non_mandatory_regular += g.sum;
+  else target.non_mandatory_non_regular += g.sum;
+}
+
 /**
  * Whether a category is Unknown with nothing spent: such an Unknown appears in no report.
  * @param id - category id.
@@ -350,20 +831,26 @@ function isZeroUnknown(id: number, ...amounts: number[]): boolean {
 function addAmounts(list: Amounts[]): Amounts {
   return list.reduce(
     (sum, a) => ({
+      count: sum.count + a.count,
       total: sum.total + a.total,
-      mandatory: sum.mandatory + a.mandatory,
-      regular: sum.regular + a.regular,
+      mandatory_regular: sum.mandatory_regular + a.mandatory_regular,
+      mandatory_non_regular: sum.mandatory_non_regular + a.mandatory_non_regular,
+      non_mandatory_regular: sum.non_mandatory_regular + a.non_mandatory_regular,
+      non_mandatory_non_regular: sum.non_mandatory_non_regular + a.non_mandatory_non_regular,
     }),
-    { total: 0, mandatory: 0, regular: 0 },
+    emptyAmounts(),
   );
 }
 
-/** Amounts divided by `divisor`; 0 when `divisor` is 0. */
+/** Amounts and count divided by `divisor` (0 when `divisor` is 0). */
 function divideAmounts(a: Amounts, divisor: number): Amounts {
   return {
+    count: divide(a.count, divisor),
     total: divide(a.total, divisor),
-    mandatory: divide(a.mandatory, divisor),
-    regular: divide(a.regular, divisor),
+    mandatory_regular: divide(a.mandatory_regular, divisor),
+    mandatory_non_regular: divide(a.mandatory_non_regular, divisor),
+    non_mandatory_regular: divide(a.non_mandatory_regular, divisor),
+    non_mandatory_non_regular: divide(a.non_mandatory_non_regular, divisor),
   };
 }
 
@@ -375,12 +862,12 @@ const OTHER = 'Other';
 
 /**
  * Slices of the expenses donut over the categories whose total is above 0: up to `DONUT_SLICES` one by one,
- * otherwise the largest ones and `Other`.
+ * otherwise the largest ones, `Other`, and the folded tail categories.
  * @param rows - category rows of a summary, largest first.
  * @param grand - grand total of the period.
- * @returns the slices, largest first, `Other` last.
+ * @returns the slices, largest first, `Other` last, plus `other_categories`.
  */
-function donutSlices(rows: SummaryRow[], grand: number): DonutSlice[] {
+function donutSlices(rows: SummaryRow[], grand: number): { slices: DonutSlice[]; other_categories: DonutSlice[] } {
   const slices = rows
     .filter((row) => row.total > 0)
     .map(({ category_id, category, color, total, total_percent }) => ({
@@ -390,8 +877,10 @@ function donutSlices(rows: SummaryRow[], grand: number): DonutSlice[] {
       total,
       total_percent,
     }));
-  if (slices.length <= DONUT_SLICES) return slices;
-  const rest = slices.slice(DONUT_SLICES - 1).reduce((sum, s) => sum + s.total, 0);
+  if (slices.length <= DONUT_SLICES) return { slices, other_categories: [] };
+  const head = slices.slice(0, DONUT_SLICES - 1);
+  const tail = slices.slice(DONUT_SLICES - 1);
+  const rest = tail.reduce((sum, s) => sum + s.total, 0);
   const other = {
     category_id: null,
     category: OTHER,
@@ -399,11 +888,44 @@ function donutSlices(rows: SummaryRow[], grand: number): DonutSlice[] {
     total: rest,
     total_percent: percentage(rest, grand),
   };
-  return [...slices.slice(0, DONUT_SLICES - 1), other];
+  return { slices: [...head, other], other_categories: tail };
+}
+
+/** Summarizes the four `mandatory x regular` spending quadrants with top 3 contributing categories each. */
+function buildQuadrants(
+  periodAmounts: Map<number, Amounts>,
+  totals: SummaryRow,
+  wholeTotals: Amounts,
+  months: number,
+  names: Map<number, string>,
+  colors: Map<number, string>,
+): QuadrantSummary[] {
+  return QUADRANT_DEFS.map(({ key, mandatory, regular, field }) => {
+    const total = totals[field];
+    const top_categories: QuadrantCategory[] = [...periodAmounts]
+      .filter(([, a]) => a[field] > 0)
+      .map(([category_id, a]) => ({
+        category_id,
+        category: names.get(category_id) ?? '',
+        color: colors.get(category_id) ?? null,
+        amount: a[field],
+      }))
+      .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category))
+      .slice(0, 3);
+    return {
+      key,
+      mandatory,
+      regular,
+      total,
+      share: percentage(total, totals.total),
+      monthly_average: divide(wholeTotals[field], months),
+      top_categories,
+    };
+  });
 }
 
 /**
- * Summary row of one category, every percentage a share of the period's grand total.
+ * Summary row of one category, every grand percentage a share of `grand` and `*_of_category` a share of the row's total.
  * @param category_id - category id.
  * @param category - category name.
  * @param color - category color, or `null` for the totals row.
@@ -417,22 +939,33 @@ function summaryRow(
   a: Amounts,
   grand: number,
 ): SummaryRow {
-  const non_mandatory = a.total - a.mandatory;
-  const non_regular = a.total - a.regular;
+  const mandatory = a.mandatory_regular + a.mandatory_non_regular;
+  const non_mandatory = a.non_mandatory_regular + a.non_mandatory_non_regular;
+  const regular = a.mandatory_regular + a.non_mandatory_regular;
+  const non_regular = a.mandatory_non_regular + a.non_mandatory_non_regular;
   return {
     category_id,
     category,
     color,
+    count: a.count,
     total: a.total,
     total_percent: percentage(a.total, grand),
-    mandatory: a.mandatory,
-    mandatory_percent: percentage(a.mandatory, grand),
+    mandatory,
+    mandatory_percent: percentage(mandatory, grand),
+    mandatory_of_category: percentage(mandatory, a.total),
     non_mandatory,
     non_mandatory_percent: percentage(non_mandatory, grand),
-    regular: a.regular,
-    regular_percent: percentage(a.regular, grand),
+    non_mandatory_of_category: percentage(non_mandatory, a.total),
+    regular,
+    regular_percent: percentage(regular, grand),
+    regular_of_category: percentage(regular, a.total),
     non_regular,
     non_regular_percent: percentage(non_regular, grand),
+    non_regular_of_category: percentage(non_regular, a.total),
+    mandatory_regular: a.mandatory_regular,
+    mandatory_non_regular: a.mandatory_non_regular,
+    non_mandatory_regular: a.non_mandatory_regular,
+    non_mandatory_non_regular: a.non_mandatory_non_regular,
   };
 }
 
@@ -473,17 +1006,41 @@ function comparisonRow(
  * @param groups - sums by category, mandatory, and regular.
  * @returns amounts by category id.
  */
-function foldAmounts(groups: { category_id: number; mandatory: boolean; regular: boolean; sum: number | null }[]) {
+function foldAmounts(
+  groups: { category_id: number; mandatory: boolean; regular: boolean; sum: number | null; filled: number }[],
+) {
   const result = new Map<number, Amounts>();
   for (const g of groups) {
     if (g.sum === null) continue;
-    const a = result.get(g.category_id) ?? { total: 0, mandatory: 0, regular: 0 };
-    a.total += g.sum;
-    if (g.mandatory) a.mandatory += g.sum;
-    if (g.regular) a.regular += g.sum;
+    const a = result.get(g.category_id) ?? emptyAmounts();
+    accumulateGroup(a, g);
     result.set(g.category_id, a);
   }
   return result;
+}
+
+/**
+ * Growth % of a category: when `selectedYear` is given, compares `selectedYear` against `selectedYear - 1` (null if
+ * the previous year is absent or both years are 0); otherwise compares the first non-zero completed year to the latest
+ * completed year.
+ */
+function categoryGrowth(
+  series: { year: number; amount: number }[],
+  partialYear: number | null,
+  selectedYear?: number,
+): number | null {
+  if (selectedYear !== undefined) {
+    const curr = series.find((p) => p.year === selectedYear);
+    const prev = series.find((p) => p.year === selectedYear - 1);
+    if (!curr || !prev || (prev.amount === 0 && curr.amount === 0)) return null;
+    return compare(prev.amount, curr.amount).diff_percent;
+  }
+  const eligible = partialYear === null ? series : series.filter((p) => p.year !== partialYear);
+  const firstIdx = eligible.findIndex((p) => p.amount > 0);
+  if (firstIdx === -1 || firstIdx >= eligible.length - 1) return null;
+  const first = eligible[firstIdx].amount;
+  const last = eligible[eligible.length - 1].amount;
+  return percentage(last - first, first);
 }
 
 /** Sum of a map's values. */

@@ -214,26 +214,43 @@ describe('year and currency selection', () => {
     ).toEqual(['All', '2025', '2024', '2023']);
   });
 
-  it('Reports → Expenses opens "Expenses Report" for the year and currency of the header, the symbol in the donut', async () => {
-    const total = { category_id: null, category: 'Total', color: null, total: 1500, total_percent: 100 };
+  it('Reports → Expenses opens "Expenses Report" for the year and currency of the header, with the currency symbol', async () => {
+    const total = { category_id: null, category: 'Total', color: null, count: 3, total: 1500, total_percent: 100 };
     const amounts = {
       mandatory: 1500,
       mandatory_percent: 100,
+      mandatory_of_category: 100,
       non_mandatory: 0,
       non_mandatory_percent: 0,
+      non_mandatory_of_category: 0,
       regular: 0,
       regular_percent: 0,
+      regular_of_category: 0,
       non_regular: 1500,
       non_regular_percent: 100,
+      non_regular_of_category: 100,
+      mandatory_regular: 0,
+      mandatory_non_regular: 1500,
+      non_mandatory_regular: 0,
+      non_mandatory_non_regular: 0,
     };
     const summary = vi.fn<Api['expenseReports']['summary']>(() =>
       Promise.resolve({
         ok: true,
         data: {
           period: { from: '2025-01-01', to: '2025-12-31' },
+          whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+          is_partial: false,
           rows: [{ ...total, category_id: 1, category: 'Bills', color: '#2563eb', ...amounts }],
           totals: { ...total, ...amounts },
-          slices: [{ ...total, category_id: 1, category: 'Bills', color: '#2563eb' }],
+          slices: [{ category_id: 1, category: 'Bills', color: '#2563eb', total: 1500, total_percent: 100 }],
+          other_categories: [],
+          unconverted: { count: 0, currencies: [] },
+          rate_matches: { exact: 3, nearest: 0, cross: 0, missing: 0, exact_percent: 100 },
+          quadrants: [],
+          annualized_total: null,
+          previous_year_total: null,
+          yoy_percent: null,
         },
       }),
     );
@@ -246,7 +263,7 @@ describe('year and currency selection', () => {
     await screen.getByRole('option', { name: 'USD' }).click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
-    await expect.element(screen.getByRole('main').getByText('1.5k $', { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole('main').getByText('1,500.00 $', { exact: true }).first()).toBeVisible();
     expect(summary).toHaveBeenLastCalledWith({ from: '2025-01-01', to: '2025-12-31', currency: 'USD' });
   });
 
@@ -1183,5 +1200,159 @@ describe('header on a narrow window', () => {
     const box = header.element();
     expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
     expect(box.getBoundingClientRect().height).toBe(56);
+  });
+});
+
+describe('Reports → Expenses deep-linking', () => {
+  const reportSummary = (unconverted = { count: 0, currencies: [] as string[] }) => ({
+    ok: true as const,
+    data: {
+      period: { from: '2024-01-01', to: '2024-12-31' },
+      whole_months: { from: '2024-01-01', to: '2024-12-31', months: 12 },
+      is_partial: false,
+      rows: [
+        {
+          category_id: 1,
+          category: 'Bills',
+          color: '#2563eb',
+          count: 5,
+          total: 1200,
+          total_percent: 100,
+          mandatory: 1200,
+          mandatory_percent: 100,
+          mandatory_of_category: 100,
+          non_mandatory: 0,
+          non_mandatory_percent: 0,
+          non_mandatory_of_category: 0,
+          regular: 1200,
+          regular_percent: 100,
+          regular_of_category: 100,
+          non_regular: 0,
+          non_regular_percent: 0,
+          non_regular_of_category: 0,
+          mandatory_regular: 1200,
+          mandatory_non_regular: 0,
+          non_mandatory_regular: 0,
+          non_mandatory_non_regular: 0,
+        },
+      ],
+      totals: {
+        category_id: null,
+        category: 'Total',
+        color: null,
+        count: 5,
+        total: 1200,
+        total_percent: 100,
+        mandatory: 1200,
+        mandatory_percent: 100,
+        mandatory_of_category: 100,
+        non_mandatory: 0,
+        non_mandatory_percent: 0,
+        non_mandatory_of_category: 0,
+        regular: 1200,
+        regular_percent: 100,
+        regular_of_category: 100,
+        non_regular: 0,
+        non_regular_percent: 0,
+        non_regular_of_category: 0,
+        mandatory_regular: 1200,
+        mandatory_non_regular: 0,
+        non_mandatory_regular: 0,
+        non_mandatory_non_regular: 0,
+      },
+      slices: [{ category_id: 1, category: 'Bills', color: '#2563eb', total: 1200, total_percent: 100 }],
+      other_categories: [],
+      unconverted,
+      rate_matches: { exact: 5, nearest: 0, cross: 0, missing: unconverted.count, exact_percent: 100 },
+      quadrants: [
+        {
+          key: 'fixed_essentials' as const,
+          mandatory: true,
+          regular: true,
+          total: 1200,
+          share: 100,
+          monthly_average: 100,
+          top_categories: [{ category_id: 1, category: 'Bills', color: '#2563eb', amount: 1200 }],
+        },
+      ],
+      annualized_total: null,
+      previous_year_total: null,
+      yoy_percent: null,
+    },
+  });
+
+  it('deep-linking from a category drill-down opens Data → Expenses with category filter applied and preserves the year', async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({
+      categories: {
+        choices: () =>
+          Promise.resolve([
+            {
+              id: 1,
+              name: 'Bills',
+              mandatory: true,
+              regular: true,
+              color: '#2563eb',
+              created_at: 0,
+              updated_at: 0,
+              origin: 'manual' as const,
+            },
+          ]),
+      },
+      expenses: { list },
+      expenseReports: {
+        summary: () => Promise.resolve(reportSummary()),
+      },
+    });
+    const screen = await render(<App />);
+
+    // Open Reports → Expenses and switch to 2024
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: '2024' }).click();
+
+    // Expand Bills in Expense Breakdown and click View in Data → Expenses
+    const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
+    await expect.element(breakdown.getByRole('cell', { name: 'Bills' })).toBeVisible();
+    await breakdown.getByRole('cell', { name: 'Bills' }).click();
+    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+
+    // Opens Data → Expenses on year 2024 with category_id: [1] and filter panel open
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
+    await expect.element(screen.getByRole('button', { name: 'Reset' })).toBeVisible();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ date_from: '2024-01-01', date_to: '2024-12-31', category_id: [1] });
+
+    // Leaving and returning via the sidebar clears the deep-linked filter
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ date_from: '2024-01-01', date_to: '2024-12-31', category_id: [] });
+  });
+
+  it('deep-linking from the unconverted FX warning opens Data → Currencies', async () => {
+    installShellApi({
+      expenseReports: {
+        summary: () => Promise.resolve(reportSummary({ count: 2, currencies: ['PLN'] })),
+      },
+    });
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+
+    await screen.getByRole('button', { name: 'Sync rates on Currencies page' }).click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Currencies');
+    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(menuItem(screen, 'Rates', 'Currencies')).toHaveAttribute('aria-current', 'page');
   });
 });

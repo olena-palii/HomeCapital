@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0] - 2026-11-22 - Expense Reports Rework
+
+### Added
+
+- Report period bar with whole-month divisor and unconverted exchange-rate warning.
+- KPI summary strip showing total, monthly average, mandatory share, and regular share.
+- Ranked horizontal bar chart view for spending by category.
+- Monthly spending timeline comparing actual monthly totals against the whole-month average.
+- Four-quadrant spending flexibility matrix grouping expenses by mandatory and regular flags.
+- Original currency spending mix breakdown.
+- Largest individual expenses list and per-category drill-down with monthly pattern.
+- Multi-year category history sparkline grid.
+- Deep-links from report sections to filtered Expenses and Currencies pages.
+
+### Changed
+
+- Reorganized Expenses report into Overview, Insights, and History tabs.
+- Unified yearly and monthly average breakdown tables with sorting, muted zeros, and currency symbols.
+- Replaced five-line expense history with stacked composition bars and partial-year run-rate projection.
+- Enhanced category donut with legend hover sync and compact amounts.
+
 ## [0.18.0] - 2026-11-22 - Record Pages
 
 ### Added

@@ -29,5 +29,3 @@ export { RunningStep } from './import/RunningStep';
 export type { RunningStepProps } from './import/RunningStep';
 export { FailedStep, ResultStep } from './import/ResultStep';
 export type { DownloadKind, FailedStepProps, NotSaved, ResultStepProps } from './import/ResultStep';
-export { TotalBlock } from './TotalBlock';
-export type { TotalBlockProps } from './TotalBlock';

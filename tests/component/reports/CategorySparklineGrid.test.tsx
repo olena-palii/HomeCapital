@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
+import { CategorySparklineGrid } from '../../../src/components/reports/CategorySparklineGrid';
+import type { CategorySparklineItem } from '../../../src/components/reports/CategorySparklineGrid';
+
+function makeItem(id: number, overrides: Partial<CategorySparklineItem> = {}): CategorySparklineItem {
+  return {
+    categoryId: id,
+    name: `Category ${id}`,
+    color: '#2563eb',
+    points: [
+      { year: 2023, amount: 1000 },
+      { year: 2024, amount: 1200 },
+      { year: 2025, amount: 800, partial: true },
+    ],
+    growthPercent: 20,
+    firstYear: 2023,
+    firstAmount: 1000,
+    latestYear: 2024,
+    latestAmount: 1200,
+    ...overrides,
+  };
+}
+
+describe('CategorySparklineGrid', () => {
+  it('renders category cards with growth tones, solid + dashed partial sparklines, selectedYear dot, and footer years', async () => {
+    const items: CategorySparklineItem[] = [
+      makeItem(1, { name: 'Housing', growthPercent: 15.4 }),
+      makeItem(2, {
+        name: 'Travel',
+        color: '#16a34a',
+        growthPercent: -12.5,
+        points: [
+          { year: 2023, amount: 4000 },
+          { year: 2024, amount: 3500 },
+        ],
+        firstAmount: 4000,
+        latestAmount: 3500,
+      }),
+      makeItem(3, { name: 'Other', color: '#8b929c', growthPercent: null }),
+    ];
+
+    const screen = await render(
+      <div style={{ width: 900 }}>
+        <CategorySparklineGrid items={items} selectedYear={2024} currencySymbol="€" />
+      </div>,
+    );
+
+    await expect.element(screen.getByText('Housing')).toBeVisible();
+    await expect.element(screen.getByText('+15.4%')).toBeVisible();
+    expect(screen.getByText('+15.4%').element().classList.contains('text-danger')).toBe(true);
+
+    await expect.element(screen.getByText('-12.5%')).toBeVisible();
+    expect(screen.getByText('-12.5%').element().classList.contains('text-success')).toBe(true);
+
+    await expect.element(screen.getByText('2023: 1k €').first()).toBeVisible();
+    await expect.element(screen.getByText('2024: 1.2k €').first()).toBeVisible();
+
+    // Wait for Recharts to render curves and dots.
+    await expect.poll(() => screen.container.querySelectorAll('.recharts-area-curve').length).toBe(5);
+
+    // Housing & Other have partial final points, so each renders a dashed curve ("4 3").
+    const dashedCurves = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-area-curve')].filter(
+      (curve) => getComputedStyle(curve).strokeDasharray === '4px, 3px',
+    );
+    expect(dashedCurves).toHaveLength(2);
+
+    // Selected year 2024 is highlighted with r="4"; other years have r="2".
+    const dots = [...screen.container.querySelectorAll<SVGCircleElement>('.recharts-area-dots circle')];
+    const largeDots = dots.filter((dot) => dot.getAttribute('r') === '4');
+    const regularDots = dots.filter((dot) => dot.getAttribute('r') === '2');
+    expect(largeDots).toHaveLength(3);
+    expect(regularDots).toHaveLength(5);
+  });
+
+  it('shows all categories by default and supports optional initialLimit toggling', async () => {
+    const items = Array.from({ length: 11 }, (_, idx) => makeItem(idx + 1));
+    const allScreen = await render(
+      <div style={{ width: 900 }}>
+        <CategorySparklineGrid items={items} currencySymbol="€" />
+      </div>,
+    );
+    await expect.element(allScreen.getByText('Category 11')).toBeVisible();
+    expect(allScreen.container.textContent).not.toContain('Show all');
+    await allScreen.unmount();
+
+    const limitedScreen = await render(
+      <div style={{ width: 900 }}>
+        <CategorySparklineGrid items={items} currencySymbol="€" initialLimit={9} />
+      </div>,
+    );
+
+    await expect.element(limitedScreen.getByText('Category 9')).toBeVisible();
+    expect(limitedScreen.container.textContent).not.toContain('Category 10');
+
+    const showAll = limitedScreen.getByRole('button', { name: 'Show all 11 categories' });
+    await showAll.click();
+
+    await expect.element(limitedScreen.getByText('Category 11')).toBeVisible();
+    const showTop = limitedScreen.getByRole('button', { name: 'Show top 9' });
+    await showTop.click();
+
+    expect(limitedScreen.container.textContent).not.toContain('Category 10');
+  });
+
+  it('calls onSelectCategory when a card is clicked and renders ChartTooltip on hover', async () => {
+    const onSelectCategory = vi.fn();
+    const items = [makeItem(7, { name: 'Groceries', color: '#dc2626' })];
+
+    const screen = await render(
+      <div style={{ width: 400 }}>
+        <CategorySparklineGrid items={items} currencySymbol="€" onSelectCategory={onSelectCategory} />
+      </div>,
+    );
+
+    const dots = () => screen.container.querySelectorAll<SVGCircleElement>('.recharts-area-dots circle');
+    await expect.poll(() => dots().length).toBe(3);
+
+    const surface = screen.container.querySelector<SVGSVGElement>('svg.recharts-surface')!;
+    const bounds = surface.getBoundingClientRect();
+    const targetDot = dots()[1].getBoundingClientRect();
+    await page.elementLocator(surface).hover({
+      position: {
+        x: targetDot.left + targetDot.width / 2 - bounds.left,
+        y: targetDot.top + targetDot.height / 2 - bounds.top,
+      },
+    });
+    await expect.element(page.getByText('Groceries: 1,200.00 €')).toBeVisible();
+
+    await screen.getByRole('button', { name: /Groceries/ }).click();
+    expect(onSelectCategory).toHaveBeenCalledWith(7);
+  });
+});

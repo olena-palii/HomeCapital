@@ -103,16 +103,53 @@ describe('component gallery shell', () => {
     ]);
     expect(examples('Line chart')).toEqual(['5 lines over 6 years', 'One year', 'All amounts zero', '15 years']);
     expect(examples('Chart tooltip')).toEqual(['Title and row dots', 'Without dots', 'Long name']);
+    expect(examples('Ranked bars chart')).toEqual(['Default ranked bars', 'Mandatory / Optional split']);
+    expect(examples('Stacked bar chart')).toEqual([
+      'Monthly spending timeline',
+      'Multi-year expense history',
+      '100% share view',
+    ]);
+    expect(examples('Category sparkline grid')).toEqual(['12 categories with partial current year']);
+
     const donuts = screen.getByRole('region', { name: 'Donut chart' });
     for (const center of ['147.7k ₴', '1.22M $', '845 Kč'])
-      await expect.element(donuts.getByText(center, { exact: true })).toBeVisible();
+      await expect.element(donuts.getByText(center, { exact: true }).first()).toBeVisible();
+    await expect.element(donuts.getByText('Other (5)')).toBeVisible();
+    await expect.element(donuts.getByRole('button', { name: /Other \(5\)/ })).not.toBeInTheDocument();
+
+    const ranked = screen.getByRole('region', { name: 'Ranked bars chart' });
+    await expect
+      .element(ranked.getByRole('group', { name: 'Mandatory / Optional split' }).getByText('Optional'))
+      .toBeVisible();
+
+    const stacked = screen.getByRole('region', { name: 'Stacked bar chart' });
+    await expect.element(stacked.getByText('Projected run-rate')).toBeVisible();
+
+    const sparklines = screen.getByRole('region', { name: 'Category sparkline grid' });
+    await expect.element(sparklines.getByText('Transport')).toBeVisible();
 
     await navItem(screen, 'Reports', 'Report table').click();
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Report table');
-    expect(examples('Report table')).toEqual(['Expense Summary', 'Long category names', 'Narrow, 400px']);
+    expect(examples('Report table')).toEqual([
+      'Expense Summary',
+      'Sortable with color dots, share bars, counts, and drill-down',
+      'Long category names',
+      'Narrow, 400px',
+    ]);
+    const tableSection = screen.getByRole('region', { name: 'Report table' });
+    await expect.element(tableSection.getByText('Bills breakdown')).toBeVisible();
+    await tableSection.getByRole('button', { name: 'Txns' }).click();
+    await expect
+      .element(tableSection.getByRole('columnheader', { name: 'Txns' }))
+      .toHaveAttribute('aria-sort', 'descending');
 
     await navItem(screen, 'Reports', 'Report section & page').click();
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Report section & page' })).toBeVisible();
+    expect(examples('Report period bar')).toEqual(['Full year', 'Partial year with unconverted warning']);
+    expect(examples('KPI strip')).toEqual(['Full year', 'Partial year (YTD)']);
+    expect(examples('Quadrant matrix')).toEqual(['2x2 flexibility cards']);
+    expect(examples('Currency mix card')).toEqual(['Multi-currency breakdown']);
+    expect(examples('Top expenses card')).toEqual(['Ranked list', 'Empty state']);
     expect(examples('Report section')).toEqual([
       'Ready',
       'First load',
@@ -122,6 +159,25 @@ describe('component gallery shell', () => {
       'Without an export button',
     ]);
     expect(examples('Report page')).toEqual(['Two sections', 'Exchange rates updated, in a 400px area']);
+
+    await expect
+      .element(
+        screen
+          .getByRole('region', { name: 'Report period bar' })
+          .getByRole('button', { name: 'Sync rates on Currencies page' }),
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('region', { name: 'KPI strip' }).getByText('Projected full year: 149.8k €'))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('region', { name: 'Quadrant matrix' }).getByText('Fixed Essentials'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('region', { name: 'Currency mix card' }).getByText('EUR')).toBeVisible();
+    await expect
+      .element(screen.getByRole('region', { name: 'Top expenses card' }).getByText('No expenses in this period'))
+      .toBeVisible();
+
     const reportPage = screen.getByRole('region', { name: 'Report page' });
     await expect.element(reportPage.getByRole('heading', { level: 1, name: 'Expenses Report' }).first()).toBeVisible();
     await expect.element(reportPage.getByRole('status').getByText('Exchange rates were updated')).toBeInTheDocument();
@@ -373,7 +429,7 @@ describe('data components in the gallery', () => {
     const section = screen.getByRole('region', { name: 'Total block' });
     await expect.element(section).toBeVisible();
 
-    for (const scope of ['248 matching records', '1 matching record', '0 matching records'])
+    for (const scope of ['248 records', '1 record', '0 records'])
       await expect.element(section.getByText(scope, { exact: true }).first()).toBeVisible();
     await expect.element(section.getByText('0.00 €')).toBeVisible();
     expect(
@@ -384,13 +440,13 @@ describe('data components in the gallery', () => {
     ).toEqual(['1 record', '3 records']);
 
     const tops = section
-      .getByText('Total expenses')
+      .getByText('Total Expenses')
       .elements()
       .map((label) => Math.round(label.getBoundingClientRect().top));
     expect(new Set(tops.slice(0, 3)).size).toBe(1);
     expect(tops[3]).toBe(tops[4]);
     expect(tops[3]).toBeGreaterThan(tops[0]);
-    await expect.element(section.getByText('Total balance')).toBeVisible();
+    await expect.element(section.getByText('Total Balances')).toBeVisible();
     await expect.element(section.getByText('3 balances', { exact: true })).toBeVisible();
   });
 

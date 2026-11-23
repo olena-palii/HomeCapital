@@ -1,4 +1,4 @@
-import type { SummaryRow, SyncStatus, YearPeriod } from '@services';
+import type { RateMatchCounts, SummaryRow, SyncStatus, YearPeriod } from '@services';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs, FakeApi } from '../fake-api';
 
@@ -10,17 +10,28 @@ const noTotals: SummaryRow = {
   category_id: null,
   category: 'Total',
   color: null,
+  count: 0,
   total: 0,
   total_percent: 0,
   mandatory: 0,
   mandatory_percent: 0,
+  mandatory_of_category: 0,
   non_mandatory: 0,
   non_mandatory_percent: 0,
+  non_mandatory_of_category: 0,
   regular: 0,
   regular_percent: 0,
+  regular_of_category: 0,
   non_regular: 0,
   non_regular_percent: 0,
+  non_regular_of_category: 0,
+  mandatory_regular: 0,
+  mandatory_non_regular: 0,
+  non_mandatory_regular: 0,
+  non_mandatory_non_regular: 0,
 };
+
+const noRateMatches: RateMatchCounts = { exact: 0, nearest: 0, cross: 0, missing: 0, exact_percent: 0 };
 
 /** Sync status in which every default currency is synced and has rates. */
 export const syncedStatus = (codes: string[]): SyncStatus => ({
@@ -93,10 +104,56 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     },
     expenseReports: {
       summary: () =>
-        Promise.resolve({ ok: true, data: { period: { from: '', to: '' }, rows: [], totals: noTotals, slices: [] } }),
+        Promise.resolve({
+          ok: true,
+          data: {
+            period: { from: '', to: '' },
+            whole_months: { from: '', to: '', months: 0 },
+            is_partial: false,
+            rows: [],
+            totals: noTotals,
+            slices: [],
+            other_categories: [],
+            unconverted: { count: 0, currencies: [] },
+            rate_matches: noRateMatches,
+            quadrants: [],
+            annualized_total: null,
+            previous_year_total: null,
+            yoy_percent: null,
+          },
+        }),
       monthlySummary: () =>
         Promise.resolve({ ok: true, data: { period: { from: '', to: '', months: 0 }, rows: [], totals: noTotals } }),
+      monthlyTimeline: () =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            period: { from: '', to: '' },
+            whole_months: { from: '', to: '', months: 0 },
+            average: 0,
+            peak_month: null,
+            points: Array.from({ length: 12 }, (_, i) => ({
+              month: i + 1,
+              total: 0,
+              mandatory: 0,
+              non_mandatory: 0,
+              regular: 0,
+              non_regular: 0,
+              count: 0,
+              partial: false,
+              future: false,
+            })),
+            by_category: [],
+          },
+        }),
+      currencyMix: () =>
+        Promise.resolve({
+          ok: true,
+          data: { period: { from: '', to: '' }, rows: [], rate_matches: noRateMatches },
+        }),
+      topExpenses: () => Promise.resolve({ ok: true, data: [] }),
       history: () => Promise.resolve({ ok: true, data: [] }),
+      categoryHistory: () => Promise.resolve({ ok: true, data: { categories: [], points: [] } }),
       ...stubs.expenseReports,
     },
   });

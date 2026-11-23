@@ -42,4 +42,37 @@ describe('ExpenseReportService validation', () => {
   it('summary accepts to in the future', () => {
     expect(newReportServices().reports.summary({ ...YEAR, to: '2030-12-31' }).ok).toBe(true);
   });
+
+  it.each(['monthlyTimeline', 'currencyMix', 'topExpenses'] as const)(
+    '%s validates currency and date range like summary',
+    (method) => {
+      const reports = newReportServices().reports;
+      expect(reports[method]({ currency: 'PLN', from: '2026-01-01', to: '2026-12-31' })).toEqual({
+        ok: false,
+        issues: [{ field: 'currency', message: 'Currency PLN is not a default currency' }],
+      });
+      expect(reports[method]({ currency: 'UAH', from: '2026-05-02', to: '2026-05-01' })).toEqual({
+        ok: false,
+        issues: [{ field: 'from', message: 'Date from cannot be later than date to' }],
+      });
+    },
+  );
+
+  it.each(['history', 'categoryHistory'] as const)(
+    '%s validates optional current_period under current_period.* prefix',
+    (method) => {
+      const reports = newReportServices().reports;
+      expect(
+        reports[method]({
+          currency: 'UAH',
+          from: 2025,
+          to: 2026,
+          current_period: { from: '2026-06-01', to: '2026-05-01' },
+        }),
+      ).toEqual({
+        ok: false,
+        issues: [{ field: 'current_period.from', message: 'Date from cannot be later than date to' }],
+      });
+    },
+  );
 });

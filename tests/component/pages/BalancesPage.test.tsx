@@ -89,13 +89,13 @@ const today = () => {
 };
 
 describe('Balances page', () => {
-  it('shows "Total balance" with "N balances" and the columns Date, Name, Amount, Currency, Cash, Description', async () => {
+  it('shows "Total Balances" with "N balances" and the columns Date, Name, Amount, Currency, Cash, Description', async () => {
     installApi();
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Balances');
-    await expect.element(screen.getByText('Total balance')).toBeVisible();
+    await expect.element(screen.getByText('Total Balances')).toBeVisible();
     await expect.element(screen.getByText('3 balances', { exact: true })).toBeVisible();
     const table = screen.getByRole('table', { name: 'Balances' });
     await expect.element(table.getByText('Savings')).toBeVisible();

@@ -95,18 +95,28 @@ export type ListResult<T> = {
 
 /**
  * Sums of one column per group of rows.
- * Rows matching the filter are grouped by the `groupBy` columns, and by the year of the `yearOf` `YYYY-MM-DD` column
- * when given; each group's `sum` is `null` when every value is empty.
+ * Rows matching the filter are grouped by the `groupBy` columns, and by the year/month of `yearOf`/`monthOf`
+ * `YYYY-MM-DD` columns when given; each group's `sum` is `null` when every value is empty.
  * @example { filter: { currency: 'UAH' }, column: 'amount', groupBy: ['category_id'], yearOf: 'date' }
  */
 export type SumOptions<T, K extends keyof T> = FilterOptions<T> & {
   column: keyof T;
   groupBy: readonly K[];
   yearOf?: keyof T;
+  /** Group by 1-based calendar month (1..12) of a `YYYY-MM-DD` column. */
+  monthOf?: keyof T;
 };
 
-/** One group of a sum: its `groupBy` values, its `year` when grouped by year, and the sum. */
-export type SumRow<T, K extends keyof T> = Pick<T, K> & { year?: number; sum: number | null };
+/** One group of a sum: its `groupBy` values, optional `year`/`month`, the sum, and row counts. */
+export type SumRow<T, K extends keyof T> = Pick<T, K> & {
+  year?: number;
+  month?: number;
+  sum: number | null;
+  /** All matching rows in the group (including null `column`). */
+  count: number;
+  /** Matching rows in the group whose `column` is not null. */
+  filled: number;
+};
 
 /**
  * Total of one column over all matching rows.

@@ -1,56 +1,145 @@
 import type { ReportColumn } from '../../components/reports';
-import type { SummaryRow } from '@services';
+import type { MonthlySummaryReport, SummaryReport, SummaryRow } from '@services';
 
-/** A field of a summary row that holds an amount or a percentage. */
-type NumberField = { [K in keyof SummaryRow]: SummaryRow[K] extends number ? K : never }[keyof SummaryRow];
+export type BreakdownMode = 'yearly' | 'monthly';
 
-/**
- * An amount column of a summary and the column of its percentage of the total.
- * @param headers - in the table, and in full for the file.
- * @param currency - of the amounts, in the file header of the amount.
- */
-function amountAndPercent(
-  amount: NumberField,
-  percent: NumberField,
-  headers: { amount: string; percent: string; fullAmount: string; fullPercent: string },
-  currency: string,
-): ReportColumn<SummaryRow>[] {
-  return [
-    {
-      key: amount,
-      header: headers.amount,
-      fileHeader: `${headers.fullAmount} (${currency})`,
-      kind: 'amount',
-      value: (row) => row[amount],
-    },
-    {
-      key: percent,
-      header: headers.percent,
-      fileHeader: headers.fullPercent,
-      kind: 'percent',
-      value: (row) => row[percent],
-    },
-  ];
+/** One row of the unified Expense Breakdown table, combining yearly totals and whole-month averages. */
+export type BreakdownRow = {
+  category_id: number | null;
+  category: string;
+  color: string | null;
+  count: number;
+  yearly: SummaryRow;
+  monthly: SummaryRow;
+};
+
+/** A zeroed summary row keeping the identity of `base`, used when a category had no spending in whole months. */
+function zeroSummaryRow(base: SummaryRow): SummaryRow {
+  return {
+    category_id: base.category_id,
+    category: base.category,
+    color: base.color,
+    count: 0,
+    total: 0,
+    total_percent: 0,
+    mandatory: 0,
+    mandatory_percent: 0,
+    mandatory_of_category: 0,
+    non_mandatory: 0,
+    non_mandatory_percent: 0,
+    non_mandatory_of_category: 0,
+    regular: 0,
+    regular_percent: 0,
+    regular_of_category: 0,
+    non_regular: 0,
+    non_regular_percent: 0,
+    non_regular_of_category: 0,
+    mandatory_regular: 0,
+    mandatory_non_regular: 0,
+    non_mandatory_regular: 0,
+    non_mandatory_non_regular: 0,
+  };
 }
 
 /**
- * The columns of Expense Summary and Expense Monthly ([user-interface.md 6.1](../../../docs/design/user-interface.md#expense-summary-table)).
- * @param currency - of the amounts, named in the file headers.
+ * Pairs each category row of `summary` with its whole-month averages from `monthly` by `category_id`, plus the totals
+ * row. When `monthly` is absent or empty, monthly amounts default to zero.
  */
-export function expenseColumns(currency: string): ReportColumn<SummaryRow>[] {
-  const pair = (amount: NumberField, percent: NumberField, short: [string, string], full: string) =>
-    amountAndPercent(
-      amount,
-      percent,
-      { amount: short[0], percent: short[1], fullAmount: full, fullPercent: `${full} %` },
-      currency,
-    );
+export function buildBreakdownRows(
+  summary: SummaryReport,
+  monthly: MonthlySummaryReport | null,
+): { rows: BreakdownRow[]; total: BreakdownRow } {
+  const monthlyById = new Map<number, SummaryRow>();
+  if (monthly) {
+    for (const row of monthly.rows) {
+      if (row.category_id !== null) monthlyById.set(row.category_id, row);
+    }
+  }
+  const rows: BreakdownRow[] = summary.rows.map((yearly) => ({
+    category_id: yearly.category_id,
+    category: yearly.category,
+    color: yearly.color,
+    count: yearly.count,
+    yearly,
+    monthly: (yearly.category_id !== null ? monthlyById.get(yearly.category_id) : undefined) ?? zeroSummaryRow(yearly),
+  }));
+  const total: BreakdownRow = {
+    category_id: summary.totals.category_id,
+    category: summary.totals.category,
+    color: summary.totals.color,
+    count: summary.totals.count,
+    yearly: summary.totals,
+    monthly: monthly?.totals ?? zeroSummaryRow(summary.totals),
+  };
+  return { rows, total };
+}
+
+export type ExpenseBreakdownColumnsOptions = {
+  currency: string;
+  mode: BreakdownMode;
+};
+
+/**
+ * Columns of the unified Expense Breakdown table ([user-interface.md 6.1](../../../docs/design/user-interface.md#61-reports-expenses)).
+ */
+export function expenseBreakdownColumns({
+  currency,
+  mode,
+}: ExpenseBreakdownColumnsOptions): ReportColumn<BreakdownRow>[] {
+  const active = (row: BreakdownRow): SummaryRow => (mode === 'monthly' ? row.monthly : row.yearly);
+  const isMonthly = mode === 'monthly';
   return [
-    { key: 'category', header: 'Category', kind: 'text', value: (row) => row.category },
-    ...pair('total', 'total_percent', ['Total', 'Total %'], 'Total'),
-    ...pair('mandatory', 'mandatory_percent', ['Mandatory', 'Mand. %'], 'Mandatory'),
-    ...pair('non_mandatory', 'non_mandatory_percent', ['Non-Mand.', 'Non-M. %'], 'Non-Mandatory'),
-    ...pair('regular', 'regular_percent', ['Regular', 'Reg. %'], 'Regular'),
-    ...pair('non_regular', 'non_regular_percent', ['Non-Reg.', 'Non-R. %'], 'Non-Regular'),
+    {
+      key: 'category',
+      header: 'Category',
+      kind: 'text',
+      sortable: true,
+      color: (row) => row.color,
+      value: (row) => row.category,
+    },
+    {
+      key: isMonthly ? 'monthly' : 'yearly',
+      header: isMonthly ? 'Monthly Avg' : 'Yearly',
+      fileHeader: isMonthly ? `Monthly Avg (${currency})` : `Yearly (${currency})`,
+      kind: 'amount',
+      sortable: true,
+      value: (row) => active(row).total,
+    },
+    {
+      key: 'share',
+      header: 'Share',
+      fileHeader: 'Share %',
+      kind: 'shareBar',
+      sortable: true,
+      barColor: (row) => row.color,
+      value: (row) => active(row).total_percent,
+    },
+    {
+      key: 'mandatory',
+      header: 'Mandatory',
+      fileHeader: `Mandatory (${currency})`,
+      kind: 'amount',
+      muteZero: true,
+      sortable: true,
+      value: (row) => active(row).mandatory,
+    },
+    {
+      key: 'regular',
+      header: 'Regular',
+      fileHeader: `Regular (${currency})`,
+      kind: 'amount',
+      muteZero: true,
+      sortable: true,
+      value: (row) => active(row).regular,
+    },
+    {
+      key: 'count',
+      header: 'Count',
+      fileHeader: 'Count',
+      kind: 'count',
+      decimals: isMonthly ? 1 : 0,
+      sortable: true,
+      value: (row) => active(row).count,
+    },
   ];
 }

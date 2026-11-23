@@ -108,9 +108,9 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
 
   /**
    * Sums one column per group of matching rows.
-   * @param options - filter, the column to sum, the columns to group by, and the date column whose year also groups.
-   * @returns one row per group: its `groupBy` values, `year` when grouped by year, and `sum` (`null` when every value
-   * is empty), unordered.
+   * @param options - filter, the column to sum, the columns to group by, and optional date columns whose year/month also group.
+   * @returns one row per group: its `groupBy` values, `year`/`month` when grouped, `sum` (`null` when every value
+   * is empty), total matching row `count`, and non-null `filled` count, unordered.
    */
   sum<K extends keyof InferSelectModel<T>>(
     options: SumOptions<InferSelectModel<T>, K>,
@@ -124,9 +124,15 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
       groups.push(year);
       fields.year = year;
     }
-    const total = sql<number | null>`sum(${this.dbColumns[options.column as string]})`;
+    if (options.monthOf !== undefined) {
+      const month = sql<number>`cast(substr(${this.dbColumns[options.monthOf as string]}, 6, 2) as integer)`;
+      groups.push(month);
+      fields.month = month;
+    }
+    const column = this.dbColumns[options.column as string] as SQLiteColumn;
+    const total = sql<number | null>`sum(${column})`;
     return this.db
-      .select({ ...fields, sum: total })
+      .select({ ...fields, sum: total, count: count(), filled: count(column) })
       .from(this.dbTable)
       .where(this.query.whereFromFilter(options))
       .groupBy(...groups)

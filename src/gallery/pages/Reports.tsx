@@ -1,14 +1,44 @@
-import { ChartTooltip, DonutChart, LineChart, ReportPage, ReportSection, ReportTable } from '../../components/reports';
-import type { ChartLine, ChartPoint, DonutSlice, ReportColumn, ReportData } from '../../components/reports';
+import { useState } from 'react';
+import {
+  CategorySparklineGrid,
+  ChartTooltip,
+  CurrencyMixCard,
+  DonutChart,
+  KpiStrip,
+  LineChart,
+  QuadrantMatrix,
+  RankedBarsChart,
+  ReportPage,
+  ReportPeriodBar,
+  ReportSection,
+  ReportTable,
+  StackedBarChart,
+  TopExpensesCard,
+} from '../../components/reports';
+import type {
+  CategorySparklineItem,
+  ChartLine,
+  ChartPoint,
+  CurrencyMixItem,
+  DonutSlice,
+  QuadrantCardData,
+  RankedBarItem,
+  ReportColumn,
+  ReportData,
+  StackedBarPoint,
+  StackedBarSeries,
+  TopExpenseItem,
+} from '../../components/reports';
+import { formatAmount, formatCompactAmount, withSymbol } from '../../format/formatters';
 import { chartFallbackPalette, chartSeriesColors } from '../../styles/chart-colors';
 import { Example, Section } from '../chrome';
 
 /** Slices with shares of `total`, colored from the fallback palette in order. */
-function slicesOf(total: number, parts: [name: string, amount: number][]): DonutSlice[] {
+function slicesOf(total: number, parts: [name: string, amount: number][], colorOffset = 0): DonutSlice[] {
   return parts.map(([name, amount], index) => ({
     key: name,
     name,
-    color: chartFallbackPalette[index % chartFallbackPalette.length],
+    color: chartFallbackPalette[(index + colorOffset) % chartFallbackPalette.length],
     amount,
     share: (amount / total) * 100,
   }));
@@ -40,6 +70,18 @@ const manyCategories: DonutSlice[] = [
   ]),
   { key: 'other', name: 'Other', color: chartSeriesColors.other, amount: 41574.4, share: (41574.4 / manyTotal) * 100 },
 ];
+
+const manyOtherSlices: DonutSlice[] = slicesOf(
+  manyTotal,
+  [
+    ['Transport', 14200.0],
+    ['Clothing', 10500.0],
+    ['Gifts', 7800.4],
+    ['Pets', 5200.0],
+    ['Subscriptions', 3874.0],
+  ],
+  0,
+);
 
 const oneCategory = slicesOf(845.1, [['Groceries', 845.1]]);
 
@@ -87,7 +129,13 @@ function DonutExamples() {
         <DonutChart slices={sixCategories} total={sixTotal} currencySymbol="₴" />
       </Example>
       <Example title="More than 10 categories">
-        <DonutChart slices={manyCategories} total={manyTotal} currencySymbol="$" />
+        <DonutChart
+          slices={manyCategories}
+          total={manyTotal}
+          currencySymbol="$"
+          otherSlices={manyOtherSlices}
+          onSelectSlice={() => {}}
+        />
       </Example>
       <Example title="One category">
         <DonutChart slices={oneCategory} total={845.1} currencySymbol="Kč" />
@@ -166,6 +214,261 @@ function TooltipExamples() {
   );
 }
 
+const rankedItems: RankedBarItem[] = [
+  {
+    key: 'bills',
+    name: 'Bills',
+    color: chartFallbackPalette[0],
+    amount: 76791.25,
+    share: 52.0,
+    splitAmount: 76791.25,
+    count: 24,
+  },
+  {
+    key: 'groceries',
+    name: 'Groceries',
+    color: chartFallbackPalette[1],
+    amount: 33227.0,
+    share: 22.5,
+    splitAmount: 30100.0,
+    count: 118,
+  },
+  {
+    key: 'vacation',
+    name: 'Vacation',
+    color: chartFallbackPalette[2],
+    amount: 18200.0,
+    share: 12.3,
+    splitAmount: 0,
+    count: 7,
+  },
+  {
+    key: 'education',
+    name: 'Education',
+    color: chartFallbackPalette[3],
+    amount: 9860.73,
+    share: 6.7,
+    splitAmount: 7200.0,
+    count: 14,
+  },
+  {
+    key: 'household',
+    name: 'Household & repairs',
+    color: chartFallbackPalette[4],
+    amount: 6100.5,
+    share: 4.1,
+    splitAmount: 4200.0,
+    count: 29,
+  },
+  {
+    key: 'software',
+    name: 'Software subscriptions',
+    color: chartFallbackPalette[5],
+    amount: 3496.0,
+    share: 2.4,
+    splitAmount: 1850.0,
+    count: 19,
+  },
+];
+
+/** components/reports: ranked horizontal bars with optional Mandatory / Optional split. */
+function RankedBarsExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Default ranked bars">
+        <RankedBarsChart items={rankedItems} currencySymbol="€" onSelect={() => {}} />
+      </Example>
+      <Example title="Mandatory / Optional split">
+        <RankedBarsChart
+          items={rankedItems}
+          currencySymbol="€"
+          showSplit
+          splitLabels={['Mandatory', 'Optional']}
+          onSelect={() => {}}
+        />
+      </Example>
+    </div>
+  );
+}
+
+const splitSeries: StackedBarSeries[] = [
+  { key: 'mandatory', name: 'Mandatory', color: chartSeriesColors.mandatory },
+  { key: 'optional', name: 'Optional', color: chartSeriesColors.nonMandatory },
+];
+
+const monthlyTimelinePoints: StackedBarPoint[] = [
+  { key: '2026-01', label: 'Jan', values: { mandatory: 7400, optional: 3800 }, total: 11200 },
+  { key: '2026-02', label: 'Feb', values: { mandatory: 7100, optional: 3450 }, total: 10550 },
+  { key: '2026-03', label: 'Mar', values: { mandatory: 8900, optional: 6520 }, total: 15420 },
+  { key: '2026-04', label: 'Apr', values: { mandatory: 7600, optional: 4200 }, total: 11800 },
+  { key: '2026-05', label: 'May', values: { mandatory: 7900, optional: 4900 }, total: 12800 },
+  { key: '2026-06', label: 'Jun', values: { mandatory: 7500, optional: 4100 }, total: 11600 },
+  { key: '2026-07', label: 'Jul', values: { mandatory: 4200, optional: 1850 }, total: 6050, partial: true },
+  { key: '2026-08', label: 'Aug', values: { mandatory: 0, optional: 0 }, total: 0, future: true },
+  { key: '2026-09', label: 'Sep', values: { mandatory: 0, optional: 0 }, total: 0, future: true },
+  { key: '2026-10', label: 'Oct', values: { mandatory: 0, optional: 0 }, total: 0, future: true },
+  { key: '2026-11', label: 'Nov', values: { mandatory: 0, optional: 0 }, total: 0, future: true },
+  { key: '2026-12', label: 'Dec', values: { mandatory: 0, optional: 0 }, total: 0, future: true },
+];
+
+const multiYearPoints: StackedBarPoint[] = [
+  {
+    key: '2021',
+    label: '2021',
+    values: { mandatory: 70500, optional: 42000 },
+    total: 112500,
+    topLabel: '+8%',
+    topLabelTone: 'danger',
+  },
+  {
+    key: '2022',
+    label: '2022',
+    values: { mandatory: 80200, optional: 51000 },
+    total: 131200,
+    topLabel: '+17%',
+    topLabelTone: 'danger',
+  },
+  {
+    key: '2023',
+    label: '2023',
+    values: { mandatory: 79000, optional: 45800 },
+    total: 124800,
+    topLabel: '-5%',
+    topLabelTone: 'success',
+  },
+  {
+    key: '2024',
+    label: '2024',
+    values: { mandatory: 90100, optional: 57575 },
+    total: 147675,
+    topLabel: '+18%',
+    topLabelTone: 'danger',
+  },
+  {
+    key: '2025',
+    label: '2025',
+    values: { mandatory: 86400, optional: 52500 },
+    total: 138900,
+    topLabel: '-6%',
+    topLabelTone: 'success',
+  },
+  {
+    key: '2026',
+    label: '2026',
+    values: { mandatory: 50600, optional: 28820 },
+    total: 79420,
+    partial: true,
+    projectedTotal: 148600,
+    topLabel: '+7%',
+    topLabelTone: 'danger',
+  },
+];
+
+const shareViewPoints: StackedBarPoint[] = multiYearPoints.map((point) => {
+  const mandatoryPct = point.total > 0 ? (point.values.mandatory / point.total) * 100 : 0;
+  const optionalPct = 100 - mandatoryPct;
+  return {
+    key: point.key,
+    label: point.label,
+    values: { mandatory: mandatoryPct, optional: optionalPct },
+    total: 100,
+    partial: point.partial,
+  };
+});
+
+/** components/reports: stacked bar charts for monthly timeline, multi-year history, and 100% share view. */
+function StackedBarExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Monthly spending timeline">
+        <StackedBarChart
+          series={splitSeries}
+          points={monthlyTimelinePoints}
+          currencySymbol="€"
+          referenceLine={{ value: 12228, label: 'Avg (6 whole mo.): 12.2k €' }}
+          highlightedKey="2026-03"
+          summaryNote={
+            <span className="font-caption text-text-muted">
+              Peak: Mar ({withSymbol(formatCompactAmount(15420), '€')})
+            </span>
+          }
+          onBarClick={() => {}}
+        />
+      </Example>
+      <Example title="Multi-year expense history">
+        <StackedBarChart
+          series={splitSeries}
+          points={multiYearPoints}
+          currencySymbol="€"
+          highlightedKey="2025"
+          onBarClick={() => {}}
+        />
+      </Example>
+      <Example title="100% share view">
+        <StackedBarChart
+          series={splitSeries}
+          points={shareViewPoints}
+          currencySymbol="€"
+          percentAxis
+          highlightedKey="2025"
+        />
+      </Example>
+    </div>
+  );
+}
+
+const sparklineSpecs: {
+  id: number;
+  name: string;
+  amounts: [number, number, number, number, number, number];
+  growth: number | null;
+}[] = [
+  { id: 1, name: 'Bills', amounts: [52000, 58000, 61000, 68000, 76791, 41200], growth: 12.9 },
+  { id: 2, name: 'Groceries', amounts: [24000, 26500, 29000, 31200, 33227, 18400], growth: 6.5 },
+  { id: 3, name: 'Vacation', amounts: [12000, 15500, 21000, 19800, 18200, 9100], growth: -8.1 },
+  { id: 4, name: 'Education', amounts: [6400, 7100, 8200, 9500, 9861, 5100], growth: 3.8 },
+  { id: 5, name: 'Household', amounts: [4800, 5300, 7200, 6900, 6101, 3400], growth: -11.6 },
+  { id: 6, name: 'Healthcare', amounts: [3100, 3900, 4200, 4400, 4400, 2300], growth: 0 },
+  { id: 7, name: 'Software', amounts: [1900, 2300, 2800, 3100, 3496, 1950], growth: 12.8 },
+  { id: 8, name: 'Electronics', amounts: [4200, 1800, 5600, 2900, 3200, 1200], growth: 10.3 },
+  { id: 9, name: 'Entertainment', amounts: [2600, 2900, 3400, 3100, 2850, 1450], growth: -8.1 },
+  { id: 10, name: 'Transport', amounts: [3100, 3400, 3700, 3500, 3300, 1720], growth: -5.7 },
+  { id: 11, name: 'Clothing', amounts: [2100, 2400, 2200, 2600, 2750, 1300], growth: 5.8 },
+  { id: 12, name: 'Gifts & family celebrations', amounts: [0, 900, 1200, 1450, 1620, 820], growth: null },
+];
+
+const sparklineItems: CategorySparklineItem[] = sparklineSpecs.map((spec, index) => ({
+  categoryId: spec.id,
+  name: spec.name,
+  color: chartFallbackPalette[index % chartFallbackPalette.length],
+  points: spec.amounts.map((amount, idx) => ({
+    year: 2021 + idx,
+    amount,
+    partial: idx === spec.amounts.length - 1,
+  })),
+  growthPercent: spec.growth,
+  firstYear: 2021,
+  firstAmount: spec.amounts[0],
+  latestYear: 2026,
+  latestAmount: spec.amounts[spec.amounts.length - 1],
+}));
+
+/** components/reports: multi-year category sparkline grid with partial year and show-all toggle. */
+function SparklineGridExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="12 categories with partial current year">
+        <CategorySparklineGrid
+          items={sparklineItems}
+          selectedYear={2025}
+          currencySymbol="€"
+          onSelectCategory={() => {}}
+        />
+      </Example>
+    </div>
+  );
+}
+
 /** A row of an expense summary: the amounts of a category, split by mandatory and regular. */
 type SummarySample = { category: string; total: number; mandatory: number; regular: number };
 
@@ -209,14 +512,114 @@ function summaryOf(slices: DonutSlice[]): { rows: SummarySample[]; total: Summar
   };
 }
 
+type RichSummarySample = {
+  key: string;
+  category: string;
+  color: string | null;
+  count: number;
+  total: number;
+  share: number;
+  mandatory: number;
+  regular: number;
+};
+
+const richCounts = [24, 118, 7, 14, 29, 19];
+const richRows: RichSummarySample[] = sixCategories.map((slice, index) => ({
+  key: slice.key,
+  category: slice.name,
+  color: slice.color,
+  count: richCounts[index] ?? 10,
+  total: slice.amount,
+  share: slice.share,
+  mandatory: index === 2 ? 0 : index % 2 === 0 ? slice.amount : slice.amount * 0.65,
+  regular: index % 3 === 0 ? slice.amount * 0.75 : 0,
+}));
+
+const richTotal: RichSummarySample = {
+  key: 'total',
+  category: 'Total',
+  color: null,
+  count: richRows.reduce((acc, row) => acc + row.count, 0),
+  total: richRows.reduce((acc, row) => acc + row.total, 0),
+  share: 100,
+  mandatory: richRows.reduce((acc, row) => acc + row.mandatory, 0),
+  regular: richRows.reduce((acc, row) => acc + row.regular, 0),
+};
+
+const richColumns: ReportColumn<RichSummarySample>[] = [
+  {
+    key: 'category',
+    header: 'Category',
+    kind: 'text',
+    sortable: true,
+    value: (row) => row.category,
+    color: (row) => row.color,
+  },
+  { key: 'count', header: 'Txns', kind: 'count', sortable: true, value: (row) => row.count },
+  { key: 'total', header: 'Total', kind: 'amount', sortable: true, value: (row) => row.total },
+  {
+    key: 'share',
+    header: 'Share',
+    kind: 'shareBar',
+    sortable: true,
+    value: (row) => row.share,
+    barColor: (row) => row.color,
+  },
+  {
+    key: 'mandatory',
+    header: 'Mandatory',
+    kind: 'amount',
+    sortable: true,
+    muteZero: true,
+    value: (row) => row.mandatory,
+  },
+  { key: 'regular', header: 'Regular', kind: 'amount', sortable: true, muteZero: true, value: (row) => row.regular },
+];
+
 /** components/reports: the report table, as Expense Summary shows it. */
 function TableExamples() {
   const six = summaryOf(sixCategories);
   const long = summaryOf(longNames);
+  const [selectedKey, setSelectedKey] = useState<string | null>(richRows[0].key);
+
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="Expense Summary">
         <ReportTable columns={summaryColumns(sixTotal)} rows={six.rows} total={six.total} />
+      </Example>
+      <Example title="Sortable with color dots, share bars, counts, and drill-down">
+        <ReportTable
+          columns={richColumns}
+          rows={richRows}
+          total={richTotal}
+          rowKey={(row) => row.key}
+          selectedKey={selectedKey}
+          onRowClick={(row) => setSelectedKey((prev) => (prev === row.key ? null : row.key))}
+          renderExpanded={(row) => (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-heading">{row.category} breakdown</span>
+                <span className="font-caption text-text-muted">
+                  Average expense: {withSymbol(formatAmount(row.total / row.count), '€')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-6">
+                <div className="flex flex-col">
+                  <span className="font-caption text-text-muted">Optional</span>
+                  <span className="font-numeric text-text">
+                    {withSymbol(formatAmount(row.total - row.mandatory), '€')}
+                  </span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-caption text-text-muted">One-off</span>
+                  <span className="font-numeric text-text">
+                    {withSymbol(formatAmount(row.total - row.regular), '€')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        />
       </Example>
       <Example title="Long category names">
         <ReportTable columns={summaryColumns(sixTotal)} rows={long.rows} total={long.total} />
@@ -225,6 +628,226 @@ function TableExamples() {
         <div className="w-100">
           <ReportTable columns={summaryColumns(sixTotal)} rows={six.rows} total={six.total} />
         </div>
+      </Example>
+    </div>
+  );
+}
+
+/** components/reports: report period context strip with optional unconverted warning. */
+function PeriodBarExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Full year">
+        <ReportPeriodBar period="Jan – Dec 2025" monthlyNote="12 whole months" currency="EUR" />
+      </Example>
+      <Example title="Partial year with unconverted warning">
+        <ReportPeriodBar
+          period="Jan – Jul 2026 (YTD)"
+          monthlyNote="6 whole months (Jan – Jun)"
+          currency="EUR"
+          unconverted={{ count: 3, currencies: ['UAH', 'PLN'], onOpenCurrencies: () => {} }}
+        />
+      </Example>
+    </div>
+  );
+}
+
+/** components/reports: KPI strip in full-year and partial-year (YTD) states. */
+function KpiStripExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Full year">
+        <KpiStrip
+          total={147675.48}
+          count={412}
+          isPartial={false}
+          previousYear={2024}
+          yoyPercent={-4.2}
+          monthlyAverage={12306.29}
+          wholeMonths={12}
+          annualizedTotal={null}
+          mandatory={91558.8}
+          mandatoryPercent={62.0}
+          nonMandatory={56116.68}
+          regular={104849.59}
+          regularPercent={71.0}
+          nonRegular={42825.89}
+          currencySymbol="€"
+        />
+      </Example>
+      <Example title="Partial year (YTD)">
+        <KpiStrip
+          total={79420.5}
+          count={218}
+          isPartial
+          previousYear={2025}
+          yoyPercent={6.8}
+          monthlyAverage={12480.15}
+          wholeMonths={6}
+          annualizedTotal={149761.8}
+          mandatory={50600.0}
+          mandatoryPercent={63.7}
+          nonMandatory={28820.5}
+          regular={56462.76}
+          regularPercent={71.1}
+          nonRegular={22957.74}
+          currencySymbol="€"
+        />
+      </Example>
+    </div>
+  );
+}
+
+const quadrantSamples: QuadrantCardData[] = [
+  {
+    key: 'fixed_essentials',
+    title: 'Fixed Essentials',
+    subtitle: 'Mandatory · Regular',
+    description: 'Committed baseline bills',
+    color: chartSeriesColors.quadrantFixed,
+    mandatory: true,
+    regular: true,
+    total: 86400.0,
+    share: 58.5,
+    monthlyAverage: 7200.0,
+    topCategories: [
+      { categoryId: 1, name: 'Bills', amount: 68200.0 },
+      { categoryId: 2, name: 'Groceries', amount: 18200.0 },
+    ],
+  },
+  {
+    key: 'irregular_essentials',
+    title: 'Irregular Essentials',
+    subtitle: 'Mandatory · One-off',
+    description: 'Essential but lumpy costs',
+    color: chartSeriesColors.quadrantIrregular,
+    mandatory: true,
+    regular: false,
+    total: 18750.0,
+    share: 12.7,
+    monthlyAverage: 1562.5,
+    topCategories: [
+      { categoryId: 6, name: 'Healthcare', amount: 9400.0 },
+      { categoryId: 5, name: 'Household', amount: 5250.0 },
+      { categoryId: 4, name: 'Education', amount: 4100.0 },
+    ],
+  },
+  {
+    key: 'recurring_lifestyle',
+    title: 'Recurring Lifestyle',
+    subtitle: 'Optional · Regular',
+    description: 'Subscriptions and habits',
+    color: chartSeriesColors.quadrantLifestyle,
+    mandatory: false,
+    regular: true,
+    total: 15825.48,
+    share: 10.7,
+    monthlyAverage: 1318.79,
+    topCategories: [
+      { categoryId: 7, name: 'Software', amount: 3496.0 },
+      { categoryId: 9, name: 'Entertainment', amount: 6120.0 },
+    ],
+  },
+  {
+    key: 'one_off_discretionary',
+    title: 'One-off Discretionary',
+    subtitle: 'Optional · One-off',
+    description: 'Easiest to pause or trim',
+    color: chartSeriesColors.quadrantDiscretionary,
+    mandatory: false,
+    regular: false,
+    total: 26700.0,
+    share: 18.1,
+    monthlyAverage: 2225.0,
+    topCategories: [
+      { categoryId: 3, name: 'Vacation', amount: 18200.0 },
+      { categoryId: 8, name: 'Electronics', amount: 5400.0 },
+      { categoryId: 11, name: 'Gifts', amount: 3100.0 },
+    ],
+  },
+];
+
+/** components/reports: 2x2 spending flexibility matrix. */
+function QuadrantMatrixExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="2x2 flexibility cards">
+        <QuadrantMatrix quadrants={quadrantSamples} currencySymbol="€" onOpenQuadrant={() => {}} />
+      </Example>
+    </div>
+  );
+}
+
+const currencyMixItems: CurrencyMixItem[] = [
+  { currency: 'EUR', amount: 101010.02, percent: 68.4, count: 264 },
+  { currency: 'USD', amount: 28353.69, percent: 19.2, count: 68 },
+  { currency: 'UAH', amount: 13438.47, percent: 9.1, count: 59 },
+  { currency: 'CZK', amount: 4873.3, percent: 3.3, count: 21 },
+];
+
+/** components/reports: multi-currency breakdown. */
+function CurrencyMixExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Multi-currency breakdown">
+        <CurrencyMixCard items={currencyMixItems} currencySymbol="€" onSelectCurrency={() => {}} />
+      </Example>
+    </div>
+  );
+}
+
+const topExpenseItems: TopExpenseItem[] = [
+  {
+    id: 101,
+    date: '2025-08-14',
+    description: 'Summer family trip flights and hotel booking in northern Italy',
+    category: 'Vacation',
+    color: chartFallbackPalette[2],
+    originalAmount: 4250.0,
+    originalCurrency: 'EUR',
+    amount: 4250.0,
+  },
+  {
+    id: 102,
+    date: '2025-03-02',
+    description: 'Annual tuition installment',
+    category: 'Education',
+    color: chartFallbackPalette[3],
+    originalAmount: 3100.0,
+    originalCurrency: 'USD',
+    amount: 2865.4,
+  },
+  {
+    id: 103,
+    date: '2025-11-19',
+    description: null,
+    category: 'Bills',
+    color: chartFallbackPalette[0],
+    originalAmount: 2150.0,
+    originalCurrency: 'EUR',
+    amount: 2150.0,
+  },
+  {
+    id: 104,
+    date: '2025-05-09',
+    description: 'Replacement laptop for home office',
+    category: 'Electronics',
+    color: chartFallbackPalette[7],
+    originalAmount: 48500.0,
+    originalCurrency: 'CZK',
+    amount: 1924.6,
+  },
+];
+
+/** components/reports: ranked top expenses list and empty state. */
+function TopExpensesExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Ranked list">
+        <TopExpensesCard items={topExpenseItems} currency="EUR" currencySymbol="€" />
+      </Example>
+      <Example title="Empty state">
+        <TopExpensesCard items={[]} currency="EUR" currencySymbol="€" emptyText="No expenses in this period" />
       </Example>
     </div>
   );
@@ -312,7 +935,7 @@ function ReportPageExamples() {
   );
 }
 
-/** components/reports: donut chart, line chart, and chart tooltip. */
+/** components/reports: donut chart, line chart, ranked bars, stacked bars, sparkline grid, and chart tooltip. */
 export function ReportChartsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -324,6 +947,15 @@ export function ReportChartsPage() {
       </Section>
       <Section title="Chart tooltip">
         <TooltipExamples />
+      </Section>
+      <Section title="Ranked bars chart">
+        <RankedBarsExamples />
+      </Section>
+      <Section title="Stacked bar chart">
+        <StackedBarExamples />
+      </Section>
+      <Section title="Category sparkline grid">
+        <SparklineGridExamples />
       </Section>
     </div>
   );
@@ -338,10 +970,25 @@ export function ReportTablePage() {
   );
 }
 
-/** components/reports: report section states and report page layout. */
+/** components/reports: period bar, KPI strip, quadrant matrix, currency mix, top expenses, report section, and report page. */
 export function ReportLayoutPage() {
   return (
     <div className="flex flex-col gap-8">
+      <Section title="Report period bar">
+        <PeriodBarExamples />
+      </Section>
+      <Section title="KPI strip">
+        <KpiStripExamples />
+      </Section>
+      <Section title="Quadrant matrix">
+        <QuadrantMatrixExamples />
+      </Section>
+      <Section title="Currency mix card">
+        <CurrencyMixExamples />
+      </Section>
+      <Section title="Top expenses card">
+        <TopExpensesExamples />
+      </Section>
       <Section title="Report section">
         <ReportSectionExamples />
       </Section>

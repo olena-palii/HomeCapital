@@ -186,6 +186,7 @@ const defaultPageSize = 10;
  * The state of one data page, loaded through its `list`.
  * @param config - how the rows load.
  * @param scope - the header's year and currency, for a page that depends on the year.
+ * @param initialFilters - optional filter overrides applied on initial mount.
  */
 export function useDataPage<
   TRow extends { id: number },
@@ -196,10 +197,15 @@ export function useDataPage<
 >(
   config: ListConfig<TRow, TFilter, TPage, TQuery, TChoices>,
   scope?: DataScope,
+  initialFilters?: Partial<TFilter>,
 ): DataPageState<TRow, TFilter, TPage, TQuery, TChoices> {
   const { list, query, columns } = config;
   const defaultFilters = config.filters?.defaults ?? noFilters<TFilter>();
-  const [filters, setFilterValues] = useState(defaultFilters);
+  const [filters, setFilterValues] = useState<TFilter>(() => {
+    if (!initialFilters) return defaultFilters;
+    const defined = Object.fromEntries(Object.entries(initialFilters).filter(([, value]) => value !== undefined));
+    return { ...defaultFilters, ...defined };
+  });
   const [search, setSearchText] = useState('');
   const converted = scope?.converted ?? true;
   /**

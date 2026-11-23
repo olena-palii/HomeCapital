@@ -17,15 +17,22 @@ export const chartFallbackPalette: readonly string[] = [
 /** Series that are not categories and always have the same color. */
 export const chartSeriesColors = {
   /** Donut "Other" slice. */
-  other: '#6b7280',
+  other: '#8b929c',
   /** Total line in Expense History. */
   total: '#ff8c00',
-  /** Mandatory and Non-mandatory lines in Expense History. */
+  /** Mandatory and Non-mandatory series in Expense History. */
   mandatory: '#dc2626',
-  /** Regular and Non-regular lines in Expense History. */
+  nonMandatory: '#fb923c',
+  /** Regular and Non-regular series in Expense History. */
   regular: '#2563eb',
+  nonRegular: '#38bdf8',
   /** First compared year bars. */
   yearA: '#3b82f6',
   /** Second compared year bars. */
   yearB: '#10b981',
+  /** Spending flexibility quadrants (Mandatory x Regular). */
+  quadrantFixed: '#2563eb',
+  quadrantIrregular: '#d97706',
+  quadrantLifestyle: '#db2777',
+  quadrantDiscretionary: '#16a34a',
 } as const;

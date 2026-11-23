@@ -84,13 +84,13 @@ const today = () => {
 };
 
 describe('Commissions page', () => {
-  it('shows "Total commissions" and the columns Date, Amount, Ccy, Type, Description; Type shows its label', async () => {
+  it('shows "Total Commissions" and the columns Date, Amount, Ccy, Type, Description; Type shows its label', async () => {
     installApi({ commissions: { list: listStub([commission(1, { type: 'atm' })]) } });
 
     const screen = await render(page());
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Commissions');
-    await expect.element(screen.getByText('Total commissions')).toBeVisible();
+    await expect.element(screen.getByText('Total Commissions')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Commissions' });
     await expect.element(table.getByText('Withdrawal')).toBeVisible();
     await expect.element(table.getByRole('cell', { name: 'ATM', exact: true })).toBeVisible();

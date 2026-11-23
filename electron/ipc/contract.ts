@@ -22,7 +22,16 @@ export const methods = {
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
   years: ['list'],
-  expenseReports: ['summary', 'monthlySummary', 'history', 'comparison'],
+  expenseReports: [
+    'summary',
+    'monthlySummary',
+    'monthlyTimeline',
+    'currencyMix',
+    'topExpenses',
+    'history',
+    'categoryHistory',
+    'comparison',
+  ],
   files: ['saveCsv', 'savePng'],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 

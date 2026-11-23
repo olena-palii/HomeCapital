@@ -28,6 +28,8 @@ export type DataToolbarProps<TRow> = {
       /** True while any filter differs from its default: the dot on Filters and the Reset link. */
       changed: boolean;
       onReset: () => void;
+      /** Whether the filter panel starts open on mount. */
+      initialOpen?: boolean;
     };
     /** The page's own controls on the right, such as Sync rates. */
     actions?: ReactNode;
@@ -49,7 +51,7 @@ export type DataToolbarProps<TRow> = {
  */
 export function DataToolbar<TRow>({ toolbar, selectionToolbar }: DataToolbarProps<TRow>) {
   const { columns, filters, actions } = toolbar;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(filters?.initialOpen));
   const panelId = useId();
   const count = selectionToolbar ? selectedCount(selectionToolbar.selection, selectionToolbar.total) : 0;
   const row = useRef<HTMLDivElement>(null);
