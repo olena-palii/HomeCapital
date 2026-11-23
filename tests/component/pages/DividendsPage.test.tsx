@@ -11,6 +11,7 @@ type DividendRow = Awaited<ReturnType<Api['dividends']['list']>>['items'][number
 const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow => ({
   id,
   date: '2025-03-10',
+  broker_id: 1,
   broker: 'IBKR',
   stock: 'AAPL',
   original_amount: 12.5,
@@ -38,22 +39,19 @@ const listStub = (items: DividendRow[] = [dividend(1)]) =>
     }),
   );
 
-/** The brokers of the catalog. */
-const brokersList: Api['brokers']['list'] = () =>
-  Promise.resolve({
-    items: [
-      { id: 1, code: 'IBKR', name: 'Interactive Brokers' },
+/** The brokers of Banks & Brokers, A→Z by name, as `institutions.choices(['broker'])` answers them. */
+const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
+  Promise.resolve(
+    [
       { id: 2, code: 'ABC', name: 'Abc Broker' },
-      { id: 3, code: 'XTB', name: 'XTB' },
-    ].map((b) => ({ ...b, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
-    total: 3,
-    totalPages: 1,
-    page: 1,
-    size: 3,
-  });
+      { id: 1, code: 'IBKR', name: 'Interactive Brokers' },
+      { id: 3, code: null, name: 'XTB' },
+    ].map((b) => ({ ...b, kind: 'broker' as const, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
+  ),
+);
 
-/** An `options` that answers the stocks and the brokers of the dividends. */
-const optionsStub = (stocks: string[] = ['AAPL', 'MSFT'], brokers: string[] = ['XTB']) =>
+/** An `options` that answers the stocks and the broker ids of the dividends. */
+const optionsStub = (stocks: string[] = ['AAPL', 'MSFT'], brokers: string[] = ['3']) =>
   vi.fn<Api['dividends']['options']>((column) => Promise.resolve(column === 'stock' ? stocks : brokers));
 
 /** Sets `window.api` with one dividend, no original currencies, the brokers, the options, and these stubs. */
@@ -66,7 +64,7 @@ const installApi = (stubs: ApiStubs = {}) =>
       options: optionsStub(),
       ...stubs.dividends,
     },
-    brokers: { list: brokersList, ...stubs.brokers },
+    institutions: { choices: brokerChoices, ...stubs.institutions },
   });
 
 /** The page for 2025 in EUR. */
@@ -98,6 +96,26 @@ describe('Dividends page', () => {
     expect(headers).toEqual(['Date', 'Broker', 'Stock', 'Amount', 'Ccy', 'Description']);
   });
 
+  it('the Brokers filter, before Stocks, lists the brokers of the dividends and sends the chosen ids', async () => {
+    const list = listStub();
+    installApi({ dividends: { list } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+
+    const brokersGroup = screen.getByRole('group', { name: 'Brokers' }).element();
+    const stocksGroup = screen.getByRole('group', { name: 'Stocks' }).element();
+    expect(brokersGroup.compareDocumentPosition(stocksGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.getByRole('group', { name: 'Brokers' }).getByRole('button').click();
+    const brokers = screen
+      .getByRole('menuitemcheckbox')
+      .elements()
+      .map((item) => item.textContent);
+    await screen.getByRole('menuitemcheckbox', { name: 'XTB' }).click();
+
+    expect(brokers.filter((name) => name !== 'Select all')).toEqual(['XTB']);
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ broker_id: [3] });
+  });
+
   it('the Stocks filter lists options("stock") and sends the chosen stocks', async () => {
     const list = listStub();
     const options = optionsStub();
@@ -119,7 +137,7 @@ describe('Dividends page', () => {
 });
 
 describe('Dividends page Add', () => {
-  it('opens with IBKR and an empty stock; Broker lists the used brokers first', async () => {
+  it('opens with IBKR and an empty stock; Broker lists the brokers, used ones first', async () => {
     installApi();
     const screen = await render(page());
 
@@ -134,9 +152,10 @@ describe('Dividends page Add', () => {
     await dialog.getByRole('combobox', { name: 'Broker *' }).click();
     const options = screen.getByRole('option').elements();
     expect(options.map((option) => option.textContent?.slice(0, 3))).toEqual(['XTB', 'ABC', 'IBK']);
+    expect(brokerChoices).toHaveBeenCalledWith(['broker']);
   });
 
-  it('Save sends the amount as a number and an empty description as null', async () => {
+  it('Save sends the broker id, the amount as a number, and an empty description as null', async () => {
     const create = vi.fn<Api['dividends']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ dividends: { create } });
     const screen = await render(page());
@@ -150,7 +169,7 @@ describe('Dividends page Add', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
       date: today(),
-      broker: 'IBKR',
+      broker_id: 1,
       stock: 'AAPL',
       original_amount: 11,
       original_currency: 'EUR',

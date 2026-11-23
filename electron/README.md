@@ -30,7 +30,8 @@ electron/
     index.ts              # barrel re-exports only
     services.ts           # createServices — the only place services are built: every service on one database
     <domain>.ts           # <Domain>Service extends a generic service tier
-    catalogs.ts           # CatalogService — fixed catalogs (countries, brokers): read only, searched by code and name
+    catalogs.ts           # CatalogService — fixed catalogs (countries): read only, searched by code and name
+    institutions.ts       # InstitutionService — banks and brokers with the built-in Cash; institutionIdField: the field of a record that points at one
     expense-reports.ts    # ExpenseReportService — read-only expense reports in one default currency
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in

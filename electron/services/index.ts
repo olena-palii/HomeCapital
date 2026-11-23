@@ -2,6 +2,7 @@ export * from './core';
 export * from './catalogs';
 export * from './categories';
 export * from './income-categories';
+export * from './institutions';
 export * from './currencies';
 export { RateService } from './rates';
 export type { CurrencySyncStatus, SyncStatus } from './rates';

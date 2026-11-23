@@ -1,7 +1,7 @@
 import type { SearchOption, SelectOption } from '../../components/base';
 
 /**
- * Options of a catalog dropdown (country, broker): the code, its name after it, searched by both. The codes the page's
+ * Options of a catalog dropdown (country): the code, its name after it, searched by both. The codes the page's
  * records use come first, then every other code; each group A→Z by code.
  * @param items - the whole catalog.
  * @param used - the codes the records use.

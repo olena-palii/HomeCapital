@@ -12,6 +12,8 @@ export type PageContext<TChoices> = {
 /** What a field's control gets. */
 export type FieldControl<V, TValues = unknown> = {
   value: V;
+  /** Every value of the form, for a field that depends on another. */
+  values: TValues;
   onChange: (value: V) => void;
   error?: string;
   disabled: boolean;

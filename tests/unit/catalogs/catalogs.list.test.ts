@@ -9,7 +9,7 @@ function newServices() {
   return createServices(memoryDb(), new FakeRatesClient());
 }
 
-describe('CatalogService — countries and brokers', () => {
+describe('CatalogService — countries', () => {
   it('lists countries A→Z by code', () => {
     const codes = newServices()
       .countries.list({ size: ALL })
@@ -30,17 +30,9 @@ describe('CatalogService — countries and brokers', () => {
   });
 
   it('a listed row is the catalog row itself, without labels', () => {
-    const [row] = newServices().brokers.list({ size: ALL }).items;
+    const [row] = newServices().countries.list({ size: ALL }).items;
     // A typed row: no index signature, so an unknown key does not compile.
     const keys: (keyof typeof row)[] = ['id', 'code', 'name', 'origin', 'created_at', 'updated_at'];
     expect(Object.keys(row).sort()).toEqual([...keys].sort());
-  });
-
-  it('lists the broker IBKR', () => {
-    expect(
-      newServices()
-        .brokers.list({ size: ALL })
-        .items.map(({ code, name }) => ({ code, name })),
-    ).toEqual([{ code: 'IBKR', name: 'Interactive Brokers' }]);
   });
 });

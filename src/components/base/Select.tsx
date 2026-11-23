@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Select as RadixSelect } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { DropdownLabel } from './DropdownLabel';
 import { useIsTextCut } from './useIsTextCut';
 import { classes, focusRing } from '../../styles/classes';
@@ -16,6 +17,14 @@ export type SelectOption<V extends string> = {
   disabled?: boolean;
   /** Shown in a tooltip on hover of the option, for example why it is disabled. */
   hint?: string;
+};
+
+/** How an option of a dropdown list may stand out; `MultiSelect` and `SearchSelect` options take it. */
+export type OptionMark = {
+  /** Shown before the label in the list only, such as the kind of an institution. */
+  icon?: LucideIcon;
+  /** The row stands out on `surface-muted`, such as the built-in Cash. */
+  emphasized?: boolean;
 };
 
 export type SelectProps<V extends string> = Omit<FieldProps, 'className'> & {

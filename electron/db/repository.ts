@@ -4,17 +4,29 @@
  * `nulls` puts empty values `first` or `last`; when omitted,
  * SQLite's default applies (nulls first for `asc`, last for `desc`).
  * `alphanumeric` sorts text in alphanumeric order ignoring case, Cyrillic included, numbers by value; otherwise values sort as stored.
+ * `rank` sorts by the position of the column's value in this list, values outside it last, such as the ids of
+ * another table's rows in the order of their names.
  * @example { column: 'name', order: 'asc', nulls: 'last', alphanumeric: true }
+ * @example { column: 'institution_id', order: 'asc', rank: [3, 0, 1] }
  */
-export type SortSpec<T> = { column: keyof T; order: 'asc' | 'desc'; nulls?: 'first' | 'last'; alphanumeric?: boolean };
+export type SortSpec<T> = {
+  column: keyof T;
+  order: 'asc' | 'desc';
+  nulls?: 'first' | 'last';
+  alphanumeric?: boolean;
+  rank?: readonly unknown[];
+};
 
 /**
  * Text search across several columns.
  * A row matches when any of the `columns` contains `term`: partial and case-insensitive.
  * An empty or whitespace-only `term` matches every row.
+ * `orOneOf`: a row also matches when one of these columns has one of its allowed values, such as the ids of the
+ * rows of another table that contain the term.
  * @example { columns: ['name', 'code'], term: 'eur' } // matches 'EUR', 'Euro'
+ * @example { columns: ['description'], term: 'mono', orOneOf: [{ column: 'institution_id', values: [3] }] }
  */
-export type SearchSpec<T> = { columns: readonly (keyof T)[]; term: string };
+export type SearchSpec<T> = { columns: readonly (keyof T)[]; term: string; orOneOf?: OneOfSpec<T>[] };
 
 /**
  * Inclusive range on one column.

@@ -8,17 +8,21 @@ import type { ApiStubs } from '../fake-api';
 
 type BalanceRow = Awaited<ReturnType<Api['balances']['list']>>['items'][number];
 
-/** A stored balance of 2025, in EUR, converted into EUR. */
+/** A stored balance of 2025 at Monobank, in EUR, converted into EUR. */
 const balance = (id: number, fields: Partial<BalanceRow> = {}): BalanceRow => ({
   id,
   date: '2025-03-10',
-  name: 'Bank A',
+  institution_id: 1,
+  institution: 'Monobank',
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  account_type: null,
+  last_four: null,
   original_amount: 1200,
   original_currency: 'EUR',
   amount: 1200,
   currency: 'EUR',
   rate_match: 'exact',
-  cash: false,
   description: 'Savings',
   created_at: 0,
   updated_at: 0,
@@ -26,7 +30,7 @@ const balance = (id: number, fields: Partial<BalanceRow> = {}): BalanceRow => ({
   ...fields,
 });
 
-/** A `balances.list` that answers with these rows, a summary of 3 balances in EUR, and records every request. */
+/** A `balances.list` that answers with these rows, a summary of 3 accounts in EUR, and records every request. */
 const listStub = (items: BalanceRow[] = [balance(1)]) =>
   vi.fn<Api['balances']['list']>(() =>
     Promise.resolve({
@@ -37,6 +41,17 @@ const listStub = (items: BalanceRow[] = [balance(1)]) =>
       size: 10,
       summary: { totalAmount: 1700, currency: 'EUR', unconverted: 0, count: 3 },
     }),
+  );
+
+/** Every institution, as `institutions.choices()` answers: Cash first, then A→Z. */
+const institutionChoices = () =>
+  Promise.resolve(
+    [
+      { id: 0, code: null, name: 'Cash', kind: 'cash' as const },
+      { id: 2, code: 'IBKR', name: 'Interactive Brokers', kind: 'broker' as const },
+      { id: 1, code: null, name: 'Monobank', kind: 'bank' as const },
+      { id: 3, code: null, name: 'Revolut', kind: 'bank' as const },
+    ].map((i) => ({ ...i, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
   );
 
 /** Every currency of the backend: EUR and USD, both default. */
@@ -63,15 +78,16 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/** Sets `window.api` with a `balances.list` of one balance, the names Bank A and Wallet, and these stubs. */
+/** Sets `window.api` with one balance, balances at Monobank and IBKR, every institution, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     currencies: { ...currencyApi, ...stubs.currencies },
+    institutions: { choices: institutionChoices, ...stubs.institutions },
     balances: {
       list: listStub(),
       originalCurrencies: () => Promise.resolve([]),
-      options: () => Promise.resolve(['Bank A', 'Wallet']),
+      options: () => Promise.resolve(['2', '1']),
       ...stubs.balances,
     },
   });
@@ -89,112 +105,92 @@ const today = () => {
 };
 
 describe('Balances page', () => {
-  it('shows "Total Balances" with "N balances" and the columns Date, Name, Amount, Currency, Cash, Description', async () => {
-    installApi();
+  it('the Institution column shows the institution with its kind icon, then "•• 1234" when the last four are set', async () => {
+    installApi({
+      balances: {
+        list: listStub([
+          balance(1, { account_type: 'card', last_four: '1234', description: 'Card' }),
+          balance(2, { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash', description: 'Wallet' }),
+        ]),
+      },
+    });
 
     const screen = await render(page());
 
-    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Balances');
-    await expect.element(screen.getByText('Total Balances')).toBeVisible();
-    await expect.element(screen.getByText('3 balances', { exact: true })).toBeVisible();
+    await expect.element(screen.getByText('3 accounts', { exact: true })).toBeVisible();
     const table = screen.getByRole('table', { name: 'Balances' });
-    await expect.element(table.getByText('Savings')).toBeVisible();
-    const headers = table
-      .getByRole('columnheader')
-      .elements()
-      .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Name', 'Amount', 'Ccy', 'Cash', 'Description']);
+    const card = table.getByRole('row').filter({ hasText: 'Card' });
+    await expect.element(card.getByRole('img', { name: 'Bank' })).toBeVisible();
+    await expect.element(card.getByText('Monobank')).toBeVisible();
+    await expect.element(card.getByText('•• 1234')).toBeVisible();
+    await expect.element(card.getByRole('img', { name: 'Card' })).toBeVisible();
+    const cash = table.getByRole('row').filter({ hasText: 'Wallet' });
+    await expect.element(cash.getByRole('img', { name: 'Cash' })).toBeVisible();
+    expect(cash.element().textContent).not.toContain('••');
   });
 });
 
 describe('Balances page filters', () => {
-  it("the Names filter lists options('name') and sends the chosen names; Cash sends yes / no", async () => {
+  it('the Institutions filter lists Cash and the institutions of the balances, and sends their ids', async () => {
     const list = listStub();
-    const options = vi.fn<Api['balances']['options']>(() => Promise.resolve(['Bank A', 'Wallet']));
-    installApi({ balances: { list, options } });
+    installApi({ balances: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
 
-    await screen.getByRole('group', { name: 'Names' }).getByRole('button').click();
+    expect(screen.getByRole('group', { name: 'Names' }).query()).toBeNull();
+    expect(screen.getByRole('group', { name: 'Cash' }).query()).toBeNull();
+    await screen.getByRole('group', { name: 'Institutions' }).getByRole('button').click();
+    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Monobank' })).toBeVisible();
     const names = screen
       .getByRole('menuitemcheckbox')
       .elements()
       .map((item) => item.textContent);
-    await screen.getByRole('menuitemcheckbox', { name: 'Wallet' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Cash' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Monobank' }).click();
     await userEvent.keyboard('{Escape}');
-    await screen.getByRole('group', { name: 'Cash' }).getByRole('radio', { name: 'Yes' }).click();
 
-    expect(options).toHaveBeenCalledWith('name');
-    expect(names.filter((name) => name !== 'Select all')).toEqual(['Bank A', 'Wallet']);
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ name: ['Wallet'], cash: 'yes' });
-    await screen.getByRole('group', { name: 'Cash' }).getByRole('radio', { name: 'No' }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ cash: 'no' });
+    expect(names).toEqual(['Select all', 'Cash', 'Interactive Brokers', 'Monobank']);
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [0, 1] });
   });
 });
 
 describe('Balances page Add', () => {
-  it('opens with an empty name and Cash unchecked; Save sends both', async () => {
+  it('opens with Cash; the Institution field lists Cash first and marks it; Save sends the institution id', async () => {
     const create = vi.fn<Api['balances']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ balances: { create } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Balance' });
 
-    const name = dialog.getByRole('combobox', { name: 'Name *' });
-    await expect.element(name).toHaveValue('');
-    await expect.element(name).toHaveAttribute('placeholder', 'Enter balance name...');
-    await expect.element(dialog.getByRole('checkbox', { name: 'Cash' })).not.toBeChecked();
-    await name.fill('Wallet');
+    const institution = dialog.getByRole('combobox', { name: 'Institution *' });
+    await expect.element(institution).toHaveTextContent('Cash');
+    await institution.click();
+    const options = screen.getByRole('option');
+    await expect.element(options.first()).toHaveTextContent('Cash');
+    expect(options.elements().map((option) => option.textContent)).toEqual([
+      'Cash',
+      'Interactive Brokers',
+      'Monobank',
+      'Revolut',
+    ]);
+    // Revolut under the pointer shows the highlight, surface-muted; Cash keeps that color without it.
+    await userEvent.hover(options.nth(3));
+    const muted = getComputedStyle(options.nth(3).element()).backgroundColor;
+    expect(getComputedStyle(options.first().element()).backgroundColor).toBe(muted);
+    await screen.getByRole('option', { name: 'Monobank' }).click();
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('50');
-    await dialog.getByRole('checkbox', { name: 'Cash' }).click();
+    await dialog.getByRole('textbox', { name: 'Last Four Digits' }).fill('1234');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
       date: today(),
-      name: 'Wallet',
+      institution_id: 1,
       original_amount: 50,
       original_currency: 'EUR',
-      cash: true,
+      account_type: null,
+      last_four: '1234',
       description: null,
     });
-  });
-});
-
-describe('Balances page Name suggestions', () => {
-  it("Name suggests the names options('name') gives; a click fills the name", async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const name = screen.getByRole('dialog', { name: 'Add Balance' }).getByRole('combobox', { name: 'Name *' });
-
-    await name.click();
-    await expect.element(screen.getByRole('option', { name: 'Wallet' })).toBeVisible();
-    expect(
-      screen
-        .getByRole('option')
-        .elements()
-        .map((option) => option.textContent),
-    ).toEqual(['Bank A', 'Wallet']);
-    await screen.getByRole('option', { name: 'Wallet' }).click();
-    await expect.element(name).toHaveValue('Wallet');
-  });
-});
-
-describe('Balances page Bulk Update', () => {
-  it('offers Date, Name, Currency, Cash, and Description', async () => {
-    installApi();
-    const screen = await render(page());
-    await expect.element(screen.getByText('Savings')).toBeVisible();
-
-    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('button', { name: 'Update' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-
-    const offered = dialog
-      .getByRole('checkbox')
-      .elements()
-      .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Name', 'Original Currency', 'Cash', 'Description']);
   });
 });

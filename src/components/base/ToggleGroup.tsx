@@ -1,9 +1,14 @@
+import type { ReactNode } from 'react';
 import { ToggleGroup as RadixToggleGroup } from 'radix-ui';
 import type { SelectOption } from './Select';
 import { classes, focusRingInside } from '../../styles/classes';
 
 type Common<V extends string> = {
   options: readonly SelectOption<V>[];
+  /** The visible label above the buttons, which also names them as a group: a field of a form. */
+  label?: string;
+  /** Adds `*` after the label. */
+  required?: boolean;
   /** Layout only. */
   className?: string;
 };
@@ -25,6 +30,19 @@ const itemClass = classes(
 
 /** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
+  const { label, required } = props;
+  /** Puts the label above the buttons; a group without one is the buttons alone. */
+  const framed = (group: ReactNode) =>
+    label ? (
+      <div role="group" aria-label={label} className="flex flex-col items-start gap-1">
+        <span aria-hidden className="font-label text-text">
+          {required ? `${label} *` : label}
+        </span>
+        {group}
+      </div>
+    ) : (
+      group
+    );
   const items = props.options.map((option) => (
     <RadixToggleGroup.Item key={option.value} value={option.value} disabled={option.disabled} className={itemClass}>
       {option.label}
@@ -33,7 +51,7 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
 
   if (props.type === 'single') {
     const { onChange } = props;
-    return (
+    return framed(
       <RadixToggleGroup.Root
         type="single"
         value={props.value}
@@ -42,12 +60,12 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
         className={classes(groupClass, props.className)}
       >
         {items}
-      </RadixToggleGroup.Root>
+      </RadixToggleGroup.Root>,
     );
   }
 
   const { onChange } = props;
-  return (
+  return framed(
     <RadixToggleGroup.Root
       type="multiple"
       value={[...props.value]}
@@ -55,6 +73,6 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
       className={classes(groupClass, props.className)}
     >
       {items}
-    </RadixToggleGroup.Root>
+    </RadixToggleGroup.Root>,
   );
 }

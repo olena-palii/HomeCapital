@@ -50,6 +50,7 @@ export function RecordDialog<TValues, TChoices = object>({
                 {field.render(
                   {
                     value: values[field.id],
+                    values,
                     onChange: (value) => {
                       setValues({ ...values, [field.id]: value });
                       clearError(field.id);

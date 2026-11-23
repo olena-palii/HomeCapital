@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0] - 2026-11-23 - Banks & Brokers
+
+### Added
+
+- Banks & Brokers page with the built-in Cash institution.
+- Account type and last four digits on balances.
+
+### Changed
+
+- Balances belong to an institution, with the total counted per account.
+- Dividends point at a broker of Banks & Brokers.
+
 ## [0.19.1] - 2026-11-23 - Expenses Report Back Navigation
 
 ### Added

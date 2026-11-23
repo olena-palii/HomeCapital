@@ -122,6 +122,16 @@ describe('DataPage scope', () => {
     expect(list).toHaveBeenLastCalledWith({ kind: 'all', search: '', page: 1, size: 10 });
   });
 
+  it('a page without batch update shows no Update button for selected rows', async () => {
+    const config = testConfig({ bulk: [{ field: 'name' }], batchUpdate: undefined });
+    const screen = await render(<DataPage config={config} scope={scope} />);
+
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
+  });
+
   it('a change of the year reloads the rows from page 1 and clears the selection', async () => {
     const list = listStub([row(1, 'Apple'), row(2, 'Pear')], 25);
     const config = testConfig({ list, query });

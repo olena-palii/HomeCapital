@@ -1,7 +1,6 @@
 import {
   DrizzleReadRepository,
   DrizzleRepository,
-  brokers,
   categories,
   commissions,
   commissionsConverted,
@@ -19,6 +18,7 @@ import {
   balancesView,
   incomeCategories,
   incomes,
+  institutions,
   incomesConverted,
   incomesView,
   rates,
@@ -32,6 +32,7 @@ import type { RatesClient } from './clients';
 import { CatalogService } from './catalogs';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
+import { InstitutionService } from './institutions';
 import { CurrencyService } from './currencies';
 import { RateService } from './rates';
 import { ExpenseService } from './expenses';
@@ -94,18 +95,19 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(incomeService);
-  const brokerService = new CatalogService(new DrizzleRepository(db, brokers));
+  const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const dividendRepo = new DrizzleRepository(db, dividends);
   const dividendService = new DividendService(
     dividendRepo,
     new DrizzleReadRepository(db, dividendsView),
     new DrizzleRepository(db, dividendsConverted),
-    brokerService,
+    institutionService,
     rateService,
     currencyService,
     now,
   );
   rateService.addRecordsSource(dividendService);
+  institutionService.addRecordsSource('broker', (id) => dividendService.hasBroker(id));
   const countryService = new CatalogService(new DrizzleRepository(db, countries));
   const taxRepo = new DrizzleRepository(db, taxes);
   const taxService = new TaxService(
@@ -133,6 +135,7 @@ export function createServices(
     balanceRepo,
     new DrizzleReadRepository(db, balancesView),
     new DrizzleRepository(db, balancesConverted),
+    institutionService,
     rateService,
     currencyService,
     now,
@@ -142,9 +145,9 @@ export function createServices(
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   return {
     countries: countryService,
-    brokers: brokerService,
     categories: categoryService,
     incomeCategories: incomeCategoryService,
+    institutions: institutionService,
     currencies: currencyService,
     rates: rateService,
     expenses: expenseService,

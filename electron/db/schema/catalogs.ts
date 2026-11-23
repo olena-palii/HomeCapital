@@ -9,6 +9,3 @@ const catalogColumns = () => ({
 
 /** ISO 3166-1 alpha-2 countries with their English names. */
 export const countries = baseTable('countries', catalogColumns());
-
-/** Brokers of dividends. */
-export const brokers = baseTable('brokers', catalogColumns());

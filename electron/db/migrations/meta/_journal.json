@@ -71,6 +71,13 @@
       "when": 1795348069950,
       "tag": "0009_record_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795440416177,
+      "tag": "0010_banks_and_brokers",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { DropdownLabel } from './DropdownLabel';
 import { FieldFrame } from './FieldFrame';
+import type { OptionMark } from './Select';
 import { Tooltip } from './Tooltip';
 import { useIsTextCut } from './useIsTextCut';
 import { fieldBorder } from './field-styles';
@@ -16,7 +17,7 @@ export type SearchOption = {
   label: string;
   /** Shown after the label in the list only, such as a currency's name; never in the trigger. */
   description?: string;
-};
+} & OptionMark;
 
 export type SearchSelectProps = Omit<FieldProps, 'className'> & {
   /** The chosen value; `undefined` shows the placeholder. */
@@ -156,8 +157,10 @@ export function SearchSelect({
                     className={classes(
                       'font-body flex cursor-pointer items-baseline gap-2 px-3 py-2 text-text select-none',
                       'data-[highlighted]:bg-surface-muted aria-selected:font-bold',
+                      option.emphasized && 'bg-surface-muted',
                     )}
                   >
+                    {option.icon && <option.icon aria-hidden className="size-4 shrink-0 self-center text-text-muted" />}
                     <span>{option.label}</span>
                     {option.description && (
                       <span className="font-caption truncate font-normal text-text-muted">{option.description}</span>

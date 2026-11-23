@@ -1,22 +1,26 @@
 import { useRef } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { formatNumber } from '../../format/formatters';
 import { CheckboxBox } from './CheckboxBox';
 import type { CheckedState } from './CheckboxBox';
 import { DropdownLabel } from './DropdownLabel';
 import { useIsTextCut } from './useIsTextCut';
-import type { SelectOption } from './Select';
+import type { OptionMark, SelectOption } from './Select';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { Tooltip } from './Tooltip';
 import { fieldDisabled } from './field-styles';
 
+/** An option of a `MultiSelect`. */
+export type MultiSelectOption<V extends string> = SelectOption<V> & OptionMark;
+
 export type MultiSelectProps<V extends string> = {
   /** The chosen values. */
   value: readonly V[];
   onChange: (values: V[]) => void;
-  options: readonly SelectOption<V>[];
+  options: readonly MultiSelectOption<V>[];
   /** Label while nothing is chosen, such as "Columns". */
   placeholder: string;
   /** Label while everything is chosen, such as "All columns". */
@@ -94,6 +98,8 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
             <MenuCheckbox
               key={option.value}
               label={option.label}
+              icon={option.icon}
+              emphasized={option.emphasized}
               checked={value.includes(option.value)}
               disabled={option.disabled}
               onChange={(checked) =>
@@ -114,11 +120,15 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
 /** One checkbox row of the menu; ticking it keeps the menu open. */
 function MenuCheckbox({
   label,
+  icon: Icon,
+  emphasized,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
+  icon?: LucideIcon;
+  emphasized?: boolean;
   checked: CheckedState;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -132,9 +142,11 @@ function MenuCheckbox({
       className={classes(
         'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text break-words outline-none select-none',
         'data-[highlighted]:bg-surface-muted data-[disabled]:pointer-events-none data-[disabled]:text-text-faint',
+        emphasized && 'bg-surface-muted',
       )}
     >
       <CheckboxBox checked={checked} />
+      {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
       {/* min-w-0 lets a long label wrap inside the list instead of widening it. */}
       <span className="min-w-0">{label}</span>
     </DropdownMenu.CheckboxItem>

@@ -71,12 +71,32 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Incomes', 'Categories', 'Balances']);
+    expect(items).toEqual(['Incomes', 'Categories']);
 
     await menuItem(screen, 'Earnings', 'Categories').click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Income Categories');
     await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('ACCOUNTS shows Balances and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+    installShellApi({
+      institutions: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      },
+    });
+    const screen = await render(<App />);
+    const items = screen
+      .getByRole('region', { name: 'Accounts' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items).toEqual(['Balances', 'Banks & Brokers']);
+
+    await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Banks & Brokers');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Banks & Brokers' })).toBeVisible();
   });
 
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {

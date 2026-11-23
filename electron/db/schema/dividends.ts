@@ -1,11 +1,11 @@
-import { text } from 'drizzle-orm/sqlite-core';
-import { brokers } from './catalogs';
+import { integer, text } from 'drizzle-orm/sqlite-core';
+import { institutions } from './institutions';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
 
 export const dividends = convertibleTable('dividends', {
-  broker: text('broker')
+  broker_id: integer('broker_id')
     .notNull()
-    .references(() => brokers.code),
+    .references(() => institutions.id),
   stock: text('stock').notNull(),
   description: text('description'),
 });

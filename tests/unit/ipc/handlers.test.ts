@@ -50,19 +50,20 @@ describe('registerHandlers', () => {
         ].map((m) => `expenseReports:${m}`),
         'files:saveCsv',
         'countries:list',
-        'brokers:list',
+        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices'].map(
+          (m) => `institutions:${m}`,
+        ),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         'files:savePng',
       ].sort(),
     );
   });
 
-  it('countries:list and brokers:list return the catalogs', async () => {
+  it('countries:list returns the catalog', async () => {
     const ipc = newIpc();
     expect(await ipc.call('countries:list', { search: 'Ukraine' })).toEqual(
       ipc.services.countries.list({ search: 'Ukraine' }),
     );
-    expect(await ipc.call('brokers:list', {})).toEqual(ipc.services.brokers.list({}));
   });
 
   it('expenses:create passes the input to the service and returns the created expense', async () => {

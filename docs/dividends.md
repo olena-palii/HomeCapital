@@ -20,9 +20,9 @@ one chosen currency, so dividends in several currencies can be compared and tota
       optional.
 - [ ] Dates, original amounts, original currencies, converted amounts, and the source of a record follow the rules of
       [Expenses](expenses.md#global-rules).
-- [ ] The broker must be one of the brokers of the catalog; it is matched ignoring case and surrounding spaces and
-      stored as its code. The catalog has Interactive Brokers (`IBKR`). A broker that is not in the catalog is
-      rejected with `Unknown broker: <value>`.
+- [ ] The broker is one of the brokers of [Banks & Brokers](institutions.md). A bank or Cash is rejected with
+      `Broker must be a broker`.
+- [ ] A dividend names its broker by the broker's code, or by its name when the broker has no code: `IBKR`, `XTB`.
 - [ ] The stock is a ticker of letters and digits, with `.` or `-` inside it (`AAPL`, `BRK.B`, `VOW3.DE`, `RDS-A`).
       It is stored in upper case, without surrounding spaces. Any other value is rejected with
       `Invalid stock: <value>. Expected format: AAPL`.
@@ -60,7 +60,7 @@ The selection model of batch update, batch delete, and export is the
 **Workflow.**
 
 1. User picks a default currency, for example EUR, and browses dividends, newest first.
-2. User filters by a date range, by original currency, and by stock (picked from the stocks of their dividends).
+2. User filters by a date range, by original currency, by broker, and by stock (each picked from those of their dividends).
 3. User searches for "aapl".
 
 **Rules.**
@@ -68,10 +68,14 @@ The selection model of batch update, batch delete, and export is the
 - [ ] Listing, sorting, the date range and original currency filters, pagination, and the converted amount with its
       summary work as for [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns dividends by date descending, then by the order they were added, newest first, by default.
+- [ ] Sorting by broker orders dividends by the code of the broker, ignoring case.
+- [ ] The broker filter accepts any number of brokers and shows dividends of any selected broker; selecting none
+      shows all dividends. The brokers to pick from are those of every dividend, whatever the year or the filters.
 - [ ] The stock filter accepts any number of stocks and shows dividends of any selected stock; selecting none shows
       all dividends.
-- [ ] The stocks and brokers to pick from are those of every dividend, whatever the year or the filters, each once,
-      A→Z. With no dividends, there are none. The description has no such list.
+- [ ] The stocks to pick from are those of every dividend, whatever the year or the filters, each once, A→Z. With no
+      dividends, there are none. The description has no such list.
+- [ ] When a broker is picked, the brokers of the dividends come first.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, the stock, and the description.
       The broker, the converted amount, and the currencies are not searched.
 
@@ -129,6 +133,7 @@ currency.
       selection also carries the list's currency.
 - [ ] Columns can be `date`, `broker`, `stock`, `original_amount`, `original_currency`, `amount`, `currency`, and
       `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] `broker` is the code of the broker.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no rate
       or no default currency was chosen.
 - [ ] An export with the columns `date`, `broker`, `stock`, `original_amount`, `original_currency`, and `description`
@@ -157,8 +162,11 @@ duplicates when the same file is loaded again. Each row is validated on its own 
       [Import formats](import.md)).
 - [ ] A missing required column fails every row with `<Field> is required`.
 - [ ] Columns `amount` and `currency` are ignored, as are columns whose header is not recognised.
-- [ ] The broker and the stock are read ignoring case: `ibkr` is `IBKR` and `aapl` is `AAPL`. A row with an unknown
-      broker or an invalid stock fails with the reason of the [global rules](#global-rules).
+- [ ] The broker is found by its code or its name, ignoring case: `ibkr` and `interactive brokers` are both IBKR. A
+      code wins over a name. A row whose broker matches no institution fails with `Unknown broker: <value>`; a row
+      whose broker is a bank fails with `Broker must be a broker`.
+- [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
+      [global rules](#global-rules).
 - [ ] Two dividends are the same when date, broker, stock, original amount (to 2 decimals), original currency, and
       description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical dividends already stored and more in the file, only the extra ones are added: importing the

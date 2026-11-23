@@ -284,7 +284,7 @@ describe('app migrations', () => {
     return folder;
   }
 
-  it('a new database has every country, the broker IBKR, and the income category Unknown, all preloaded', () => {
+  it('a new database has every country, the institution Cash, and the income category Unknown, all preloaded', () => {
     runMigrations(dbPath(), appFolder);
     const db = new Database(dbPath());
     const countries = db.prepare('SELECT code, name, origin FROM countries').all() as {
@@ -295,8 +295,8 @@ describe('app migrations', () => {
     expect(countries).toHaveLength(249);
     expect(countries).toContainEqual({ code: 'UA', name: 'Ukraine', origin: 'preloaded' });
     expect(new Set(countries.map((c) => c.origin))).toEqual(new Set(['preloaded']));
-    expect(db.prepare('SELECT code, name, origin FROM brokers').all()).toEqual([
-      { code: 'IBKR', name: 'Interactive Brokers', origin: 'preloaded' },
+    expect(db.prepare('SELECT id, code, name, kind, origin FROM institutions').all()).toEqual([
+      { id: 0, code: null, name: 'Cash', kind: 'cash', origin: 'preloaded' },
     ]);
     expect(db.prepare('SELECT id, name, color, origin FROM income_categories').all()).toEqual([
       { id: 0, name: 'Unknown', color: '#d1d5db', origin: 'preloaded' },

@@ -2,14 +2,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { CategoryService, createServices } from '@services';
+import { CategoryService, InstitutionService, createServices } from '@services';
 import { loadSeeds } from '@db/seed/seed';
-import { memoryDb, DrizzleRepository, categories } from '@db';
+import { memoryDb, DrizzleRepository, categories, institutions } from '@db';
 import { unwrap } from '../helpers';
 import { FakeRatesClient, NOW, newRateService } from '../rates/helpers';
 
 function newCategories() {
   return new CategoryService(new DrizzleRepository(memoryDb(), categories));
+}
+
+function newInstitutions() {
+  return new InstitutionService(new DrizzleRepository(memoryDb(), institutions));
 }
 
 describe('ImportService.seed', () => {
@@ -51,11 +55,21 @@ describe('loadSeeds', () => {
     expect(services.rates.list().total).toBe(1);
   });
 
+  it('a new database has the broker IBKR "Interactive Brokers" from the seed', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
+    fs.copyFileSync('electron/db/seed/institutions.csv', path.join(dir, 'institutions.csv'));
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
+    loadSeeds(services, dir);
+    expect(
+      services.institutions.list().items.map(({ code, name, kind, origin }) => ({ code, name, kind, origin })),
+    ).toEqual([{ code: 'IBKR', name: 'Interactive Brokers', kind: 'broker', origin: 'preloaded' }]);
+  });
+
   it('skips a failed seed and continues with the next file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.writeFileSync(path.join(dir, 'rates.csv'), 'date,from_currency,to_currency,rate\n2025-12-31,USD,UAH,42.3\n');
     const rates = newRateService();
-    const results = loadSeeds({ categories: newCategories(), rates }, dir);
+    const results = loadSeeds({ categories: newCategories(), institutions: newInstitutions(), rates }, dir);
     expect(results.categories).toBeUndefined();
     expect(results.rates).toMatchObject({ imported: 1 });
   });

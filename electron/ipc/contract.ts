@@ -11,6 +11,7 @@ const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import'
 export const methods = {
   categories: [...crud, 'choices', 'randomColor'],
   incomeCategories: [...crud, 'choices', 'randomColor'],
+  institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices'],
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],
   dividends: [...crud, 'originalCurrencies', 'options'],
@@ -18,7 +19,6 @@ export const methods = {
   commissions: [...crud, 'originalCurrencies'],
   balances: [...crud, 'originalCurrencies', 'options'],
   countries: ['list'],
-  brokers: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
   years: ['list'],

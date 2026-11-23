@@ -46,6 +46,7 @@ export function SelectionControlsPage() {
       <Section title="Toggle groups">
         <ToggleGroup type="single" value={line} onChange={setLine} options={lines} />
         <ToggleGroup type="multiple" value={shown} onChange={setShown} options={lines} />
+        <ToggleGroup type="single" label="Line" required value={line} onChange={setLine} options={lines} />
       </Section>
 
       <Section title="Tabs">

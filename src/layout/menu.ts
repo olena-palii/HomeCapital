@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  Building2,
   ChartLine,
   CircleDollarSign,
   Coins,
@@ -33,6 +34,7 @@ export type PageId =
   | 'data/stock-prices'
   | 'data/taxes'
   | 'data/commissions'
+  | 'data/institutions'
   | 'reports/expenses'
   | 'reports/earnings'
   | 'reports/investments'
@@ -79,7 +81,13 @@ export const menu: Record<MenuTab, MenuSection[]> = {
         dataItem('data/incomes', 'Incomes', Wallet),
         // Named in the menu like the expense categories; the title tells them apart.
         { id: 'data/income-categories', label: 'Categories', title: 'Income Categories', icon: Tag },
+      ],
+    },
+    {
+      title: 'Accounts',
+      items: [
         dataItem('data/balances', 'Balances', PiggyBank),
+        dataItem('data/institutions', 'Banks & Brokers', Building2),
       ],
     },
     {

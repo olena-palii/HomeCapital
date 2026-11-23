@@ -1,7 +1,7 @@
 export { Button, RowIconButton } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, RowIconButtonProps } from './Button';
 export { Select } from './Select';
-export type { SelectOption, SelectProps } from './Select';
+export type { OptionMark, SelectOption, SelectProps } from './Select';
 export { SearchSelect } from './SearchSelect';
 export { ComboInput } from './ComboInput';
 export type { ComboInputProps } from './ComboInput';
@@ -9,7 +9,7 @@ export type { SearchOption, SearchSelectProps } from './SearchSelect';
 export { SearchMultiSelect } from './SearchMultiSelect';
 export type { SearchMultiOption, SearchMultiSelectProps } from './SearchMultiSelect';
 export { MultiSelect } from './MultiSelect';
-export type { MultiSelectProps } from './MultiSelect';
+export type { MultiSelectOption, MultiSelectProps } from './MultiSelect';
 export { Checkbox } from './Checkbox';
 export type { CheckboxProps } from './Checkbox';
 export type { CheckedState } from './CheckboxBox';

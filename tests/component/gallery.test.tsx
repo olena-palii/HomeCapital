@@ -203,13 +203,14 @@ describe('controls in the gallery', () => {
     await expect.element(toggles.first()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('Dropdowns has a dropdown with a disabled option, a searchable dropdown, an empty dropdown, and a searchable multi-select', async () => {
+  it('Dropdowns has a dropdown with a disabled option, a searchable dropdown, one with icons, an empty dropdown, and a searchable multi-select', async () => {
     const screen = await render(<Gallery initialPage="controls/dropdowns" />);
     const section = screen.getByRole('region', { name: 'Dropdowns' });
 
     for (const name of [
       'Currency with a disabled option',
       'Currency with search',
+      'Institution with icons',
       'No options',
       'Currencies with search',
     ])

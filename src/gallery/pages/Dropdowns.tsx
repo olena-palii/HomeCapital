@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Banknote, Building2, Landmark } from 'lucide-react';
 import { MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
 import { Section } from '../chrome';
 
@@ -33,6 +34,13 @@ const namedCurrencies = [
   { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
 ];
 
+/** Institutions with the icons of their kinds, the built-in Cash first and emphasized. */
+const institutions = [
+  { value: '0', label: 'Cash', icon: Banknote, emphasized: true },
+  { value: '2', label: 'Interactive Brokers', icon: Building2 },
+  { value: '1', label: 'Monobank', icon: Landmark },
+];
+
 /** Single-select, multi-select, and searchable dropdowns. */
 export function DropdownsPage() {
   const [currency, setCurrency] = useState<Currency | undefined>('EUR');
@@ -41,6 +49,8 @@ export function DropdownsPage() {
   const [category, setCategory] = useState<'food' | 'home' | undefined>('home');
   const [searched, setSearched] = useState<string | undefined>('EUR');
   const [chosen, setChosen] = useState<string[]>(['USD', 'PLN']);
+  const [institution, setInstitution] = useState<string | undefined>('0');
+  const [held, setHeld] = useState<string[]>(['0']);
 
   return (
     <Section title="Dropdowns">
@@ -75,6 +85,20 @@ export function DropdownsPage() {
         placeholder="All currencies"
         allLabel="All currencies"
         searchPlaceholder="Search currency..."
+      />
+      <SearchSelect
+        aria-label="Institution with icons"
+        value={institution}
+        onChange={setInstitution}
+        options={institutions}
+        searchPlaceholder="Search institution..."
+      />
+      <MultiSelect
+        value={held}
+        onChange={setHeld}
+        options={institutions}
+        placeholder="All institutions"
+        allLabel="All institutions"
       />
       <Select
         aria-label="No options"

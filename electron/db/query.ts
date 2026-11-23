@@ -57,13 +57,14 @@ export class Query {
    * Maps sort specs to Drizzle ORDER BY clauses in the given order.
    * When `nulls` is set, emits a raw `<col> <dir> NULLS FIRST|LAST` fragment;
    * otherwise delegates to Drizzle's `asc()` / `desc()` helpers. An `alphanumeric` spec sorts by `sort_key(<col>)`.
+   * A `rank` spec sorts by the position of the value in the list.
    * @param sort - list of column + direction (+ optional nulls and alphanumeric) tuples.
    * @returns array of SQL ORDER BY clauses.
    */
   orderByClauses<T>(sort: SortSpec<T>[]): SQL[] {
     return sort.map((s) => {
       const source = this.columns[s.column as string];
-      const column = s.alphanumeric ? sql`sort_key(${source})` : source;
+      const column = s.rank?.length ? rankOf(source, s.rank) : s.alphanumeric ? sql`sort_key(${source})` : source;
       if (s.nulls) {
         const direction = s.order === 'desc' ? sql`desc` : sql`asc`;
         const nullsClause = s.nulls === 'first' ? sql`nulls first` : sql`nulls last`;
@@ -92,6 +93,7 @@ export class Query {
    * Builds a case-insensitive, Unicode-aware LIKE condition with literal `%`/`_`/`\` escaping.
    * Values are compared as text, so number columns match as SQLite stores them (`1234.5`, `100.0`).
    * Multiple columns are OR-joined so the term can match in any of them.
+   * The allowed value sets of `orOneOf` are OR-joined to them.
    * @param search - columns to match and term to search for.
    * @returns the LIKE condition, or undefined if the trimmed term is empty or no columns are given.
    */
@@ -102,7 +104,8 @@ export class Query {
     const clauses = search.columns.map((c) =>
       like(sql`lower(cast(${this.columns[c as string]} as text))`, sql`${pattern} ESCAPE '\\'`),
     );
-    return or(...clauses);
+    const others = (search.orOneOf ?? []).map((o) => inArray(this.columns[o.column as string], [...o.values]));
+    return or(...clauses, ...others);
   }
 }
 
@@ -113,4 +116,15 @@ export class Query {
  */
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, '\\$&');
+}
+
+/**
+ * The position of a column's value in a list, as a SQL expression; a value outside the list comes after all of them.
+ * @param column - the column.
+ * @param values - the values in their order; not empty.
+ * @returns a `CASE` expression.
+ */
+function rankOf(column: AnyColumn, values: readonly unknown[]): SQL {
+  const cases = values.map((value, index) => sql`when ${value} then ${index}`);
+  return sql`case ${column} ${sql.join(cases, sql` `)} else ${values.length} end`;
 }

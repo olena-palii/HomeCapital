@@ -111,6 +111,7 @@ export function DataPage<
   const state = useDataPage(config, scope, initialFilters, initialSort);
   // What the filters and fields see besides their own value.
   const context = { choices: state.choices, scope };
+  const { batchUpdate } = config;
   // A page with `total` lists records with a summary.
   const summary = (state.answer as { summary?: ListSummary } | undefined)?.summary;
   // The symbol of every currency the scope has had, so while a new currency loads the total keeps the currency and
@@ -302,7 +303,7 @@ export function DataPage<
             onChange: state.setSelection,
             actions: (
               <>
-                {config.bulk && (
+                {config.bulk && config.batchUpdate && (
                   <Button variant="accent" toolbar icon={SquarePen} onClick={() => setOpen({ kind: 'bulk' })}>
                     Update
                   </Button>
@@ -348,13 +349,13 @@ export function DataPage<
             onClose={close}
           />
         )}
-        {open?.kind === 'bulk' && config.bulk && (
+        {open?.kind === 'bulk' && config.bulk && batchUpdate && (
           <BulkUpdateDialog
             count={selectedCount(state.selection, state.total)}
             fields={config.fields}
             page={context}
             bulk={config.bulk}
-            onSave={(patch) => save(() => config.batchUpdate(state.selected(), patch), true)}
+            onSave={(patch) => save(() => batchUpdate(state.selected(), patch), true)}
             onClose={close}
           />
         )}

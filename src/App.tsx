@@ -4,6 +4,7 @@ import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
+import { InstitutionsPage } from './pages/InstitutionsPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
@@ -188,6 +189,7 @@ function Page({
 }) {
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/income-categories') return <IncomeCategoriesPage />;
+  if (page === 'data/institutions') return <InstitutionsPage />;
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
   }

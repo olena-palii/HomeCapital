@@ -90,9 +90,10 @@ export type DataPageConfig<
   fields: FormFields<TValues, TChoices>;
   create: (values: TValues) => Promise<Result<TRow>>;
   update: (id: number, values: TValues) => Promise<Result<TRow>>;
-  /** Fields of Bulk Update; without it, no Update button. */
+  /** Fields of Bulk Update; without them or without `batchUpdate`, no Update button. */
   bulk?: BulkField<TValues, TChoices>[];
-  batchUpdate: (selection: TableSelection<TQuery, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
+  /** Changes the selected rows; left out by a page whose rows are not changed in bulk. */
+  batchUpdate?: (selection: TableSelection<TQuery, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
   batchDelete: (selection: TableSelection<TQuery, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
   /** First part of the export file name: `categories` gives `categories-2026-11-20.csv`. */
   fileName: string;

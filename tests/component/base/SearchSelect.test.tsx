@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
+import { Banknote, Building2 } from 'lucide-react';
 import { SearchSelect } from '../../../src/components/base';
 
 const currencies = [
@@ -147,6 +148,34 @@ describe('SearchSelect', () => {
     expect(screen.getByRole('combobox').element().getBoundingClientRect().width).toBe(240);
     await screen.getByRole('combobox').hover();
     await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+  });
+
+  it('an option may show an icon before its label and be emphasized on a surface-muted row', async () => {
+    const screen = await render(
+      <div>
+        <SearchSelect
+          aria-label="Institution"
+          value={undefined}
+          onChange={vi.fn()}
+          options={[
+            { value: '1', label: 'Monobank', icon: Building2 },
+            { value: '0', label: 'Cash', icon: Banknote, emphasized: true },
+          ]}
+        />
+        <span className="bg-surface-muted">muted</span>
+      </div>,
+    );
+    await screen.getByRole('combobox', { name: 'Institution' }).click();
+
+    const cash = screen.getByRole('option', { name: 'Cash' }).element();
+    const mono = screen.getByRole('option', { name: 'Monobank' }).element();
+    expect(cash.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    expect(cash.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    const muted = getComputedStyle(screen.getByText('muted').element()).backgroundColor;
+    expect(getComputedStyle(cash).backgroundColor).toBe(muted);
+    // Monobank is highlighted as the first option; once the pointer leaves it, its row is plain.
+    await userEvent.hover(cash);
+    expect(getComputedStyle(mono).backgroundColor).not.toBe(muted);
   });
 
   it('the open trigger names its list with aria-controls', async () => {

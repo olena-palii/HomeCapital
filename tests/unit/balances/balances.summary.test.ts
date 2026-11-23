@@ -1,91 +1,77 @@
 import { describe, it, expect } from 'vitest';
-import { addBalance, addRate, newBalanceServices } from './helpers';
+import { addBalance, addBank, addRate, newBalanceServices } from './helpers';
 import type { BalanceServices } from './helpers';
-
-/** The design's example: Bank A 2023-05 1,000, Bank A 2024-03 1,200, Bank B 2023-11 500. */
-function example(services: BalanceServices) {
-  addBalance(services, { name: 'Bank A', date: '2023-05-10', original_amount: 1000 });
-  addBalance(services, { name: 'Bank A', date: '2024-03-10', original_amount: 1200 });
-  addBalance(services, { name: 'Bank B', date: '2023-11-10', original_amount: 500 });
-}
 
 const year = (y: number) => ({ date_from: `${y}-01-01`, date_to: `${y}-12-31` });
 
+/** The summary of the balances in EUR, of these list filters. */
+const summary = (services: BalanceServices, filter: Record<string, unknown> = {}) =>
+  services.balances.list({ currency: 'EUR', ...filter }).summary;
+
 describe('BalanceService.list summary', () => {
-  it('of a year adds the latest balance of every name up to December 31, from that year or before', () => {
+  it('sums two balances of Monobank UAH on 2025-12-31', () => {
     const services = newBalanceServices();
-    example(services);
-    expect(services.balances.list({ currency: 'EUR', ...year(2024) }).summary).toEqual({
-      totalAmount: 1700,
-      currency: 'EUR',
-      unconverted: 0,
-      count: 2,
-    });
-    expect(services.balances.list({ currency: 'EUR', ...year(2023) }).summary?.totalAmount).toBe(1500);
+    addRate(services, '2025-12-31', 'UAH', 'EUR', 0.02);
+    const mono = addBank(services, 'Monobank');
+    for (const amount of [30000, 47000])
+      addBalance(services, {
+        institution_id: mono.id,
+        date: '2025-12-31',
+        original_amount: amount,
+        original_currency: 'UAH',
+      });
+    expect(summary(services, year(2025))).toEqual({ totalAmount: 1540, currency: 'EUR', unconverted: 0, count: 1 });
   });
 
-  it('of All adds the latest balance of every name', () => {
+  it('counts Ukrsibbank UAH, USD, and EUR on one date as three accounts', () => {
     const services = newBalanceServices();
-    example(services);
-    addBalance(services, { name: 'Bank B', date: '2026-01-10', original_amount: 300 });
-    expect(services.balances.list({ currency: 'EUR' }).summary).toMatchObject({ totalAmount: 1500, count: 2 });
+    const ukrsib = addBank(services, 'Ukrsibbank');
+    for (const currency of ['UAH', 'USD', 'EUR'])
+      addBalance(services, { institution_id: ukrsib.id, original_currency: currency });
+    expect(summary(services, year(2026))).toEqual({ totalAmount: 10, currency: 'EUR', unconverted: 2, count: 3 });
   });
 
-  it('of a month adds the latest balances up to its last day', () => {
+  it('counts an account with a balance in 2022 and none in 2023 in 2022 and not in 2023', () => {
     const services = newBalanceServices();
-    example(services);
-    const march = services.balances.list({ currency: 'EUR', date_from: '2024-03-01', date_to: '2024-03-31' });
-    const february = services.balances.list({ currency: 'EUR', date_from: '2024-02-01', date_to: '2024-02-29' });
-    expect(march.summary?.totalAmount).toBe(1700);
-    expect(february.summary?.totalAmount).toBe(1500);
+    addBalance(services, { date: '2022-12-31', original_amount: 4000 });
+    addBalance(services, { date: '2023-06-30', original_amount: 100, original_currency: 'USD' });
+    expect(summary(services, year(2022))).toMatchObject({ totalAmount: 4000, count: 1 });
+    expect(summary(services, year(2023))).toMatchObject({ totalAmount: 0, count: 1, unconverted: 1 });
   });
 
-  it('groups names ignoring case and surrounding spaces', () => {
+  it('of two dates of one account in a year counts only the later date', () => {
     const services = newBalanceServices();
-    addBalance(services, { name: 'Bank A', date: '2026-03-01', original_amount: 100 });
-    addBalance(services, { name: ' bank a ', date: '2026-03-05', original_amount: 200 });
-    expect(services.balances.list({ currency: 'EUR' }).summary).toMatchObject({ totalAmount: 200, count: 1 });
+    addBalance(services, { date: '2026-01-10', original_amount: 100 });
+    addBalance(services, { date: '2026-01-10', original_amount: 50 });
+    addBalance(services, { date: '2026-02-10', original_amount: 70 });
+    expect(summary(services, year(2026))).toMatchObject({ totalAmount: 70, count: 1 });
   });
 
-  it('of two balances of a name on the same date counts the one added last', () => {
+  it('of a month counts the latest date of each account in its year up to the month end', () => {
     const services = newBalanceServices();
-    addBalance(services, { original_amount: 200 });
-    addBalance(services, { original_amount: 100 });
-    expect(services.balances.list({ currency: 'EUR' }).summary).toMatchObject({ totalAmount: 100, count: 1 });
+    const mono = addBank(services, 'Monobank');
+    addBalance(services, { date: '2025-12-31', original_amount: 1000, institution_id: mono.id });
+    addBalance(services, { date: '2026-01-15', original_amount: 100 });
+    addBalance(services, { date: '2026-03-05', original_amount: 300 });
+    const month = (from: string, to: string) => summary(services, { date_from: from, date_to: to });
+    expect(month('2026-02-01', '2026-02-28')).toMatchObject({ totalAmount: 100, count: 1 });
+    expect(month('2026-03-01', '2026-03-31')).toMatchObject({ totalAmount: 300, count: 1 });
   });
 
-  it('counts a latest balance without a rate as unconverted, adds 0 for it, and counts names', () => {
+  it('with no date range is the total of the latest year with balances', () => {
     const services = newBalanceServices();
-    addBalance(services, { name: 'Bank A', original_amount: 100 });
-    addBalance(services, { name: 'Bank B', date: '2026-03-01', original_amount: 50 });
-    addBalance(services, { name: 'Bank B', original_amount: 70, original_currency: 'CZK' }); // no rate
-    expect(services.balances.list({ currency: 'EUR' }).summary).toEqual({
-      totalAmount: 100,
-      currency: 'EUR',
-      unconverted: 1,
-      count: 2,
-    });
+    const mono = addBank(services, 'Monobank');
+    addBalance(services, { date: '2024-12-31', original_amount: 500, institution_id: mono.id });
+    addBalance(services, { date: '2025-06-30', original_amount: 200 });
+    addBalance(services, { date: '2025-12-31', original_amount: 300 });
+    expect(summary(services)).toMatchObject({ totalAmount: 300, count: 1 });
   });
 
-  it('follows the Names, Cash, and Original Currency filters and the search', () => {
+  it('search by an institution name counts the found accounts only', () => {
     const services = newBalanceServices();
-    addRate(services, '2026-03-10', 'USD', 'EUR', 0.5);
-    addBalance(services, { name: 'Bank A', original_amount: 1, cash: true, description: 'Main' });
-    addBalance(services, { name: 'Bank B', original_amount: 2, cash: true, description: 'Main' });
-    addBalance(services, { name: 'Wallet', original_amount: 4, description: 'Main' });
-    addBalance(services, {
-      name: 'Safe',
-      original_amount: 8,
-      cash: true,
-      original_currency: 'USD',
-      description: 'Main',
-    });
-    addBalance(services, { name: 'Box', original_amount: 16, cash: true, description: 'Spare' });
-    const filtered = (filter: Record<string, unknown>) =>
-      services.balances.list({ currency: 'EUR', ...filter }).summary?.totalAmount;
-    expect(filtered({ name: ['Bank A', 'Wallet'] })).toBe(5);
-    expect(filtered({ cash: 'no' })).toBe(4);
-    expect(filtered({ original_currency: ['USD'] })).toBe(4);
-    expect(filtered({ search: 'main' })).toBe(11);
+    const mono = addBank(services, 'Monobank');
+    addBalance(services, { institution_id: mono.id, original_amount: 70 });
+    addBalance(services, { original_amount: 500 });
+    expect(summary(services, { ...year(2026), search: 'mono' })).toMatchObject({ totalAmount: 70, count: 1 });
   });
 });

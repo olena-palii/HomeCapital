@@ -222,8 +222,11 @@ All icons come from the Lucide icon set.
 | `ChartLine`                                                       | Stock prices                                                                                                                                                 |
 | `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                  |
 | `Scale`                                                           | Commissions                                                                                                                                                  |
+| `Building2`                                                       | Banks & Brokers (sidebar); a broker in Kind cells and institution fields                                                                                     |
+| `CreditCard`                                                      | A card account of a balance                                                                                                                                  |
+| `Banknote`                                                        | Cash in institution fields                                                                                                                                   |
 | `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                |
-| `Landmark`                                                        | Capital (report, comparison)                                                                                                                                 |
+| `Landmark`                                                        | Capital (report, comparison); a bank in Kind cells and institution fields                                                                                    |
 | `Plus`                                                            | Add record                                                                                                                                                   |
 | `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                            |
 | `Download`                                                        | Export CSV / Export PNG; download duplicates or errors after an import                                                                                       |
@@ -275,7 +278,7 @@ All icons come from the Lucide icon set.
 | Multi-select dropdown       | See [2.1](#21-multi-select-dropdown).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Checkbox                    | A square with a `border-strong` border that turns `primary` when checked (`Check` icon) or partly selected (`Minus` icon). Clicking the label also toggles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Switch                      | A compact pill toggle (`32px × 18px`) with a `surface` sliding thumb: `success-light` (`success` on hover) when on, `border-strong` (`border-hover` on hover) when off. Optional visible label or tooltip (also shown while disabled). Used for default currencies on [Currencies](#currency-table).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Toggle button group         | A row of joined buttons. A selected button is `primary` with `on-primary` text. An unselected button is `surface` with `text` text. Buttons are separated by `border-strong` borders. A group allows either a single choice or multiple choices; each use states which.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Toggle button group         | A row of joined buttons. A selected button is `primary` with `on-primary` text. An unselected button is `surface` with `text` text. Buttons are separated by `border-strong` borders. A group allows either a single choice or multiple choices; each use states which. In a form it is a field with its label above it, with `*` when required.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Tabs                        | A row of tabs, each with a 16px icon and a Label-style name. The active tab is `heading` with a `primary` underline, the others `text-muted`. Arrow keys move between tabs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Tooltip                     | Small `primary` box with `on-primary` text, Caption style, with a large shadow (`shadow-lg`), shown on hover above the element (or below it if there is no room). Charts use the same look with their own layout ([Chart Tooltip](#chart-tooltip)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Empty state                 | A `text-faint` `Inbox` icon and `text-muted` text, centered in the area that has no content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -460,20 +463,21 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Data tab**
 
-| Section     | Item         | Icon               |
-| ----------- | ------------ | ------------------ |
-| EXPENSES    | Expenses     | `Receipt`          |
-|             | Categories   | `Tag`              |
-| EARNINGS    | Incomes      | `Wallet`           |
-|             | Categories   | `Tag`              |
-|             | Balances     | `PiggyBank`        |
-| INVESTMENTS | Investments  | `TrendingUp`       |
-|             | Dividends    | `CircleDollarSign` |
-| RATES       | Currencies   | `Coins`            |
-|             | Rates        | `ArrowLeftRight`   |
-|             | Stock Prices | `ChartLine`        |
-| FEES        | Taxes        | `FileText`         |
-|             | Commissions  | `Scale`            |
+| Section     | Item            | Icon               |
+| ----------- | --------------- | ------------------ |
+| EXPENSES    | Expenses        | `Receipt`          |
+|             | Categories      | `Tag`              |
+| EARNINGS    | Incomes         | `Wallet`           |
+|             | Categories      | `Tag`              |
+| ACCOUNTS    | Balances        | `PiggyBank`        |
+|             | Banks & Brokers | `Building2`        |
+| INVESTMENTS | Investments     | `TrendingUp`       |
+|             | Dividends       | `CircleDollarSign` |
+| RATES       | Currencies      | `Coins`            |
+|             | Rates           | `ArrowLeftRight`   |
+|             | Stock Prices    | `ChartLine`        |
+| FEES        | Taxes           | `FileText`         |
+|             | Commissions     | `Scale`            |
 
 **Reports tab**
 
@@ -1290,22 +1294,24 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Property    | Value                                                   |
 | ----------- | ------------------------------------------------------- |
 | Record name | Balance (in texts: "balance")                           |
-| Total       | Yes. Label: "Total balance"; counts balances, see below |
+| Total       | Yes. Label: "Total balance"; counts accounts, see below |
 | Export file | `balances-{year}-{today}.csv` / `balances-{today}.csv`  |
 
-**Total**: the sum of the latest value of every balance up to the end of the shown period, from that period or before it. Balances are told apart by Name, ignoring case, surrounding spaces, and singular or plural (`Wallet` and `Wallets` are one balance); of two values of a balance on the same date, the one added last counts. With a year, the period ends on December 31 of it; with a month, on its last day; with All, every balance counts with its latest value. The filters and the search apply as usual. The scope line counts balances: "1 balance", "3 balances"; the warning counts the balances whose latest value could not be converted. Example: Bank A 2023-05 1,000, Bank A 2024-03 1,200, Bank B 2023-11 500 give 1,700 for 2024 and 1,500 for 2023.
+**Account.** A balance is money held in Cash, a bank, or a broker ([5.11](#511-banks--brokers)) in one currency; the institution and the currency make the account. Account type and last four digits only help to tell cards apart and do not make another account.
 
-**Columns**: Date, Name, Amount, Currency, Cash (Yes/No), Description.
+**Total**: for every account, the latest date with a balance in the shown year, up to the end of the period; all balances of the account on that date are summed. An account without a balance in the year does not count, so a closed account needs no zero. With a month, the period ends on its last day and counts dates of that year only; with All, the shown year is the latest year that has balances. The filters and the search apply as usual. The scope line counts accounts: "1 account", "3 accounts"; the warning counts the accounts whose total could not be converted. Example: Monobank UAH 2025-12-31 30,000 and 47,000, Revolut USD 2022-12-31 4,000 give Monobank UAH 77,000 for 2025, and Revolut only for 2022.
 
-**Filters**: Months, Names (multi-select of the names of every balance, A→Z), Cash (`All / Yes / No`), Original Currency.
+**Columns**: Date, Institution (the kind icon and the name; then `•• 1234` when the last four digits are set, with a `CreditCard` icon before it for a card), Amount, Currency, Description.
 
-**Add / Edit dialog**: Date, Name (required, up to 100 characters, "Enter balance name..."; a text field with suggestions of the names of every balance), Original Amount and Original Currency, Cash (checkbox, unchecked), Description. Validation adds "Name is required" and "Name must be 100 characters or less".
+**Filters**: Months, Institutions (multi-select of Cash and the institutions of every balance, Cash first, then A→Z, each with its kind icon), Original Currency.
 
-**Bulk update**: Date (Today), Name (empty), Original Currency (EUR), Cash (unchecked), Description.
+**Add / Edit dialog**: Date, Institution (required; Cash; dropdown with search: Cash first with the `Banknote` icon on a `surface-muted` row, then banks and brokers A→Z with their icons), Original Amount and Original Currency, Account Type (optional; dropdown None / Account / Card) and Last Four Digits (optional; 4 digits, placeholder `1234`; "Last four digits must be 4 digits") in one row, Description.
 
-**Search** also looks at Name.
+**Bulk update**: Date (Today), Institution (Cash), Original Currency (EUR), Account Type (None), Description.
 
-**CSV import**: Name required; Cash and Description optional.
+**Search** also looks at the institution name and the last four digits.
+
+**CSV import**: Institution, Account Type, Last Four Digits, and Description optional. Institution is found by name or code ignoring case; an unknown one is created as a bank, and a blank one means Cash. Account Type is `account` or `card` in any case.
 
 ### 5.8 Dividends
 
@@ -1317,15 +1323,15 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Columns**: Date, Broker (code), Stock, Amount, Currency, Description.
 
-**Filters**: Months, Stocks (multi-select of the stocks of every dividend, A→Z), Original Currency.
+**Filters**: Months, Brokers (multi-select of the brokers of every dividend, by code, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Original Currency.
 
-**Add / Edit dialog**: Date, Broker (required; catalog dropdown of brokers; IBKR), Stock (required; "AAPL"; a text field with suggestions of the stocks of every dividend), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
+**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock (required; "AAPL"; a text field with suggestions of the stocks of every dividend), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
 
 **Bulk update**: Date (Today), Broker (IBKR), Stock (empty), Original Currency (EUR), Description.
 
 **Search** also looks at Stock.
 
-**CSV import**: Broker and Stock required, both read ignoring case; Description optional.
+**CSV import**: Broker and Stock required, both read ignoring case; the broker is found by code or name; Description optional.
 
 ### 5.9 Taxes
 
@@ -1366,6 +1372,36 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 **CSV import**: Type and Description optional. Type accepts singular or plural forms in any case; blank means Other.
 
 ---
+
+### 5.11 Banks & Brokers
+
+Where money is held and who charges fees: banks and brokers. Balances and dividends point at them.
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Institution (in texts: "institution")                                        |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Name, A→Z                                                                    |
+| Total        | None                                                                         |
+| Export file  | `institutions-{today}.csv`                                                   |
+
+The built-in Cash is not shown here, and the page never changes or deletes it; its name is taken. Fields that pick an institution list Cash first, with the `Banknote` icon, then the others A→Z, each with the icon of its kind.
+
+**Columns**: Kind (`Landmark` for a bank, `Building2` for a broker, with the kind as tooltip), Name, Code (of a broker; a bank has none).
+
+**Filters**: Kind (toggle group `Bank / Broker`, multiple choice, none selected shows all).
+
+**Search** looks at Name and Code.
+
+**Add / Edit dialog**: Kind (required; toggle group `Bank / Broker`; Bank), Name (required, up to 100 characters, "Enter name"), Ticker Code (shown for a broker only; required, up to 10 characters, "IBKR"; stored in capitals). A name or a code that already exists shows "Duplicate entry". Changing the kind of an institution that records need as the other kind shows the reason in the message box at the top, for example: "IBKR has dividends, so it must stay a broker."
+
+**Bulk update**: none; the Update button is not shown.
+
+**Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related balances or dividends cannot be deleted. Please delete or reassign them first."
+
+**CSV import**: Name and Kind required; Code required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
+
+A new installation has the broker IBKR "Interactive Brokers".
 
 ## 6. Report Pages
 

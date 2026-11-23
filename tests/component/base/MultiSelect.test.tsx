@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { Banknote, Building2 } from 'lucide-react';
 import { MultiSelect } from '../../../src/components/base';
 
 type Column = 'date' | 'amount' | 'description';
@@ -93,6 +94,34 @@ describe('MultiSelect', () => {
     await screen.getByRole('menuitemcheckbox', { name: 'Description' }).click();
     await expect.element(screen.getByRole('button', { includeHidden: true })).toHaveTextContent('Amount');
     expect(trigger.getBoundingClientRect().width).toBe(withAll);
+  });
+
+  it('an option may show an icon before its label and be emphasized on a surface-muted row', async () => {
+    const screen = await render(
+      <div>
+        <MultiSelect
+          value={[]}
+          onChange={vi.fn()}
+          options={[
+            { value: '0', label: 'Cash', icon: Banknote, emphasized: true },
+            { value: '1', label: 'Monobank', icon: Building2 },
+          ]}
+          placeholder="All institutions"
+          allLabel="All institutions"
+        />
+        <span className="bg-surface-muted">muted</span>
+      </div>,
+    );
+    await screen.getByRole('button', { name: 'All institutions' }).click();
+
+    const cash = screen.getByRole('menuitemcheckbox', { name: 'Cash' }).element();
+    const mono = screen.getByRole('menuitemcheckbox', { name: 'Monobank' }).element();
+    const label = (item: Element) => [...item.querySelectorAll('svg')].pop()?.nextElementSibling?.textContent;
+    expect(label(cash)).toBe('Cash');
+    expect(label(mono)).toBe('Monobank');
+    const muted = getComputedStyle(screen.getByText('muted').element()).backgroundColor;
+    expect(getComputedStyle(cash).backgroundColor).toBe(muted);
+    expect(getComputedStyle(mono).backgroundColor).not.toBe(muted);
   });
 
   it('in a disabled fieldset the trigger is dimmed to 50% and does not open', async () => {

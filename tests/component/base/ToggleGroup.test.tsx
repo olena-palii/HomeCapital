@@ -74,4 +74,14 @@ describe('ToggleGroup', () => {
 
     expect(getComputedStyle(document.activeElement!).outlineOffset).toBe('-2px');
   });
+
+  it('with a label shows it above the buttons, marks a required field, and names the group by the label', async () => {
+    const screen = await render(
+      <ToggleGroup<Line> type="single" label="Line" required value="total" onChange={() => {}} options={options} />,
+    );
+
+    await expect.element(screen.getByText('Line *')).toBeVisible();
+    const group = screen.getByRole('group', { name: 'Line' });
+    await expect.element(group.getByRole('radio', { name: 'Total' })).toBeChecked();
+  });
 });

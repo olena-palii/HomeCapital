@@ -1,18 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Papa from 'papaparse';
-import type { CategoryService, ImportResult, RateService } from '@services';
+import type { CategoryService, ImportResult, InstitutionService, RateService } from '@services';
 import { log } from '@logger';
 
 // The only db module that uses services: seeds go through the services' import validation.
 // It is deliberately not exported from the db barrel, so `@db` -> `@services` -> `@db` never forms a cycle.
 
 /** Services that receive first-launch default data. */
-export type SeedServices = { categories: CategoryService; rates: RateService };
+export type SeedServices = { categories: CategoryService; institutions: InstitutionService; rates: RateService };
 
 /** Seed files in load order; each is plain CSV in the service's import format. */
 const SEEDS = [
   { file: 'categories.csv', service: 'categories' },
+  { file: 'institutions.csv', service: 'institutions' },
   { file: 'rates.csv', service: 'rates' },
 ] as const;
 
