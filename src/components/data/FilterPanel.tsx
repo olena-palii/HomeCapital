@@ -59,18 +59,23 @@ export function FilterPanel({ id, children, changed, onReset, onClose, disabled 
 
 export type FilterGroupProps = {
   title: string;
+  /** True while this filter differs from its default: shows an accent dot after its title. */
+  changed?: boolean;
   /** The control of the filter, such as a toggle button group or a dropdown. */
   children: ReactNode;
 };
 
 /** One filter of the panel: its title above its control, and a group named by the title. */
-export function FilterGroup({ title, children }: FilterGroupProps) {
+export function FilterGroup({ title, changed = false, children }: FilterGroupProps) {
   const titleId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col items-start gap-2">
-      <span id={titleId} className="font-label text-text">
-        {title}
-      </span>
+      <div className="flex items-start gap-1">
+        <span id={titleId} className="font-label text-text">
+          {title}
+        </span>
+        {changed && <span aria-hidden className="mt-0.5 size-1.5 shrink-0 rounded-full bg-accent" />}
+      </div>
       {children}
     </div>
   );

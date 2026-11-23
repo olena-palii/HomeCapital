@@ -71,7 +71,7 @@ const taxesConfig = () =>
         const names = new Map((choices.countries ?? []).map((c) => [c.code, c.name]));
         return (
           <>
-            <FilterGroup title="Countries">
+            <FilterGroup title="Countries" changed={value.country.length > 0}>
               <MultiSelect
                 value={value.country}
                 onChange={(country) => onChange({ ...value, country })}
@@ -83,7 +83,7 @@ const taxesConfig = () =>
                 allLabel="All countries"
               />
             </FilterGroup>
-            <FilterGroup title="Type">
+            <FilterGroup title="Type" changed={value.type.length > 0}>
               <ToggleGroup
                 type="multiple"
                 value={value.type}

@@ -310,7 +310,6 @@ describe('ExpensesReportPage', () => {
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Expenses Report' })).toBeVisible();
     await expect.element(screen.getByText('2025-03-01 – 2025-11-22')).toBeVisible();
     await expect.element(screen.getByText('Mar–Oct · 8 whole months')).toBeVisible();
-    await expect.element(screen.getByText('EUR (€)')).toBeVisible();
 
     for (const label of ['Overview', 'Insights', 'History']) {
       const tabEl = screen.getByRole('tab', { name: label });
@@ -463,9 +462,12 @@ describe('ExpensesReportPage', () => {
     });
     expect(topExpenses).toHaveBeenCalledTimes(2);
 
-    // Deep-link button calls onOpenExpenses with category_id
+    // Deep-link button calls onOpenExpenses with category_id and amount descending sort
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ category_id: ['1'] });
+    expect(onOpenExpenses).toHaveBeenCalledWith(
+      { category_id: ['1'], sort: { column: 'amount', order: 'desc' } },
+      { scrollTop: 0 },
+    );
 
     // Close and reopen Bills -> served from cache without another API call
     await breakdown.getByRole('button', { name: 'Close' }).click();
@@ -501,13 +503,13 @@ describe('ExpensesReportPage', () => {
       await expect.element(matrix.getByText(title)).toBeVisible();
     }
     await matrix.getByRole('button', { name: 'View expenses' }).first().click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ mandatory: 'yes', regular: 'yes' });
+    expect(onOpenExpenses).toHaveBeenCalledWith({ mandatory: 'yes', regular: 'yes' }, { scrollTop: 0 });
 
     // Spending by Original Currency
     const mix = screen.getByRole('region', { name: 'Spending by Original Currency' });
     await expect.element(mix.getByText('EUR')).toBeVisible();
     await mix.getByRole('button', { name: /USD/ }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ original_currency: ['USD'] });
+    expect(onOpenExpenses).toHaveBeenCalledWith({ original_currency: ['USD'] }, expect.anything());
 
     // Largest Expenses
     const top = screen.getByRole('region', { name: 'Largest Expenses' });
@@ -559,7 +561,7 @@ describe('ExpensesReportPage', () => {
     });
 
     await catHistory.getByRole('button', { name: /Bills/ }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ category_id: ['1'] });
+    expect(onOpenExpenses).toHaveBeenCalledWith({ category_id: ['1'] }, { scrollTop: 0 });
 
     await catHistory.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-category-history-2024-2025-EUR.png');
@@ -602,7 +604,6 @@ describe('ExpensesReportPage', () => {
 
     // ReportPeriodBar stays visible even when there is no data for the selected year
     await expect.element(screen.getByText('2025-03-01 – 2025-11-22')).toBeVisible();
-    await expect.element(screen.getByText('EUR (€)')).toBeVisible();
 
     // Overview tab: single empty state, no individual empty section headers
     await expect.element(screen.getByText('No data available for 2025', { exact: true })).toBeVisible();

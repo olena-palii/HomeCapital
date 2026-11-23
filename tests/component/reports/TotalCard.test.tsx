@@ -88,11 +88,15 @@ describe('TotalCard', () => {
     expect(width('Small')).toBe(width('Large'));
   });
 
-  it('places the count below the amount when countPosition="bottom"', async () => {
-    const screen = await render(<TotalCard {...baseProps} countPosition="bottom" />);
+  it('places the count at top-right and renders the footer below the amount when provided', async () => {
+    const screen = await render(<TotalCard {...baseProps} footer="2025 · EUR · Table in converted currency" />);
 
-    const amount = screen.getByText('32,919.92 €').element().getBoundingClientRect();
+    const title = screen.getByText('Total Expenses').element().getBoundingClientRect();
     const count = screen.getByText('248 records').element().getBoundingClientRect();
-    expect(count.top).toBeGreaterThan(amount.bottom);
+    const amount = screen.getByText('32,919.92 €').element().getBoundingClientRect();
+    const footer = screen.getByText('2025 · EUR · Table in converted currency').element().getBoundingClientRect();
+    expect(Math.abs(count.top - title.top)).toBeLessThanOrEqual(2);
+    expect(count.left).toBeGreaterThan(title.right);
+    expect(footer.top).toBeGreaterThan(amount.bottom);
   });
 });

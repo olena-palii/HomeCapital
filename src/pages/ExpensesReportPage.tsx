@@ -63,12 +63,6 @@ import type { ReportScope } from './reports/useReport';
 import { useReportExport } from './reports/useReportExport';
 import { reportYears } from './reports/years';
 
-export type ExpensesReportPageProps = {
-  scope: ReportScope;
-  onOpenExpenses?: (filter: ExpenseInitialFilter) => void;
-  onOpenCurrencies?: () => void;
-};
-
 type ReportTab = 'overview' | 'insights' | 'history';
 type CategoryView = 'bars' | 'donut';
 type TimelineMode = 'mandatory' | 'regular' | 'total';
@@ -77,6 +71,30 @@ type HistoryMode = 'mandatory' | 'regular';
 type WithCurrency<T> = T & { symbol: string; currency: string };
 
 type CategoryTopEntry = { status: 'ready'; items: TopExpenseRow[] } | { status: 'error' };
+
+type PeriodMeta = {
+  period: DateRange;
+  whole_months: MonthlyDateRange;
+  unconverted: SummaryReport['unconverted'];
+  currency: string;
+  symbol: string;
+};
+
+/**
+ * Where the user was on the report when a deep-link opened Data → Expenses: `App` keeps the report mounted and
+ * restores `WorkingArea` to `scrollTop` on Back (user-interface.md 6.1).
+ */
+export type ExpensesReportView = {
+  /** How far the working area was scrolled. */
+  scrollTop: number;
+};
+
+export type ExpensesReportPageProps = {
+  scope: ReportScope;
+  /** Opens Data → Expenses with `filter`; `view` is where the user was, to come back to. */
+  onOpenExpenses?: (filter: ExpenseInitialFilter, view: ExpensesReportView) => void;
+  onOpenCurrencies?: () => void;
+};
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
@@ -413,19 +431,15 @@ const findScrollContainer = (el: HTMLElement): HTMLElement | null => {
     }
     parent = parent.parentElement;
   }
-  return null;
-};
-
-type PeriodMeta = {
-  period: DateRange;
-  whole_months: MonthlyDateRange;
-  unconverted: SummaryReport['unconverted'];
-  currency: string;
-  symbol: string;
+  return el.closest('main');
 };
 
 /** Reports → Expenses ([user-interface.md 6.1](../../docs/design/user-interface.md#61-reports-expenses)). */
-export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: ExpensesReportPageProps) {
+export function ExpensesReportPage({
+  scope,
+  onOpenExpenses: openExpensesWith,
+  onOpenCurrencies,
+}: ExpensesReportPageProps) {
   const { year, currency, currencySymbol } = scope;
   const scopeKey = `${year}-${currency}`;
 
@@ -441,6 +455,7 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
   const [periodMeta, setPeriodMeta] = useState<PeriodMeta | null>(null);
   const breakdownRef = useRef<HTMLDivElement>(null);
   const pendingScrollKey = useRef<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const selectedCategoryKey = selection?.scope === scopeKey ? selection.key : null;
 
@@ -516,6 +531,16 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
       isEmpty: (ch: WithCurrency<CategoryHistory>) => ch.categories.length === 0,
     },
   });
+
+  /** Opens Data → Expenses with `filter`, remembering where the user was scrolled on the report. */
+  const onOpenExpenses = openExpensesWith
+    ? (filter: ExpenseInitialFilter) => {
+        const container = rootRef.current ? findScrollContainer(rootRef.current) : null;
+        openExpensesWith(filter, {
+          scrollTop: container?.scrollTop ?? 0,
+        });
+      }
+    : undefined;
 
   const handleRefresh = () => {
     setCategoryTopCache({});
@@ -651,12 +676,11 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
 
   return (
     <ReportPage title="Expenses Report" stale={report.stale} onRefresh={handleRefresh}>
-      <div className="flex flex-col gap-4">
+      <div ref={rootRef} className="flex flex-col gap-4">
         {periodInfo && (
           <ReportPeriodBar
             period={`${formatDate(periodInfo.period.from)} – ${formatDate(periodInfo.period.to)}`}
             monthlyNote={monthlyDivisorNote(periodInfo.whole_months)}
-            currency={`${periodInfo.currency} (${periodInfo.symbol})`}
             unconverted={
               periodInfo.unconverted.count > 0
                 ? {
@@ -669,7 +693,14 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
           />
         )}
 
-        <Tabs label="Expenses report sections" value={tab} onChange={setTab} tabs={REPORT_TABS}>
+        <Tabs
+          label="Expenses report sections"
+          value={tab}
+          onChange={setTab}
+          tabs={REPORT_TABS}
+          listClassName="min-w-fit"
+          tabClassName="min-w-36"
+        >
           {tab === 'overview' && (
             <div className="flex flex-col gap-8 pt-6">
               {overviewEmpty ? (
@@ -787,7 +818,11 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
                                 topEntry={expandedCached}
                                 onOpenExpenses={
                                   onOpenExpenses && row.category_id !== null
-                                    ? () => onOpenExpenses({ category_id: [String(row.category_id)] })
+                                    ? () =>
+                                        onOpenExpenses({
+                                          category_id: [String(row.category_id)],
+                                          sort: { column: 'amount', order: 'desc' },
+                                        })
                                     : undefined
                                 }
                                 onClose={() => setSelection(null)}
@@ -913,38 +948,40 @@ export function ExpensesReportPage({ scope, onOpenExpenses, onOpenCurrencies }: 
                     }}
                   </ReportSection>
 
-                  <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-                    <ReportSection
-                      title="Spending by Original Currency"
-                      data={report.data.currencyMix}
-                      empty={empty}
-                      minHeight={180}
-                    >
-                      {(mix) => (
-                        <CurrencyMixCard
-                          items={mix.rows}
-                          currencySymbol={mix.symbol}
-                          onSelectCurrency={
-                            onOpenExpenses ? (code) => onOpenExpenses({ original_currency: [code] }) : undefined
-                          }
-                        />
-                      )}
-                    </ReportSection>
+                  <div className="@container">
+                    <div className="grid grid-cols-1 gap-8 @min-[48rem]:grid-cols-2">
+                      <ReportSection
+                        title="Spending by Original Currency"
+                        data={report.data.currencyMix}
+                        empty={empty}
+                        minHeight={180}
+                      >
+                        {(mix) => (
+                          <CurrencyMixCard
+                            items={mix.rows}
+                            currencySymbol={mix.symbol}
+                            onSelectCurrency={
+                              onOpenExpenses ? (code) => onOpenExpenses({ original_currency: [code] }) : undefined
+                            }
+                          />
+                        )}
+                      </ReportSection>
 
-                    <ReportSection
-                      title="Largest Expenses"
-                      data={report.data.topExpenses}
-                      empty={empty}
-                      minHeight={180}
-                    >
-                      {(top) => (
-                        <TopExpensesCard
-                          items={top.items.map(toTopExpenseItem)}
-                          currency={top.currency}
-                          currencySymbol={top.symbol}
-                        />
-                      )}
-                    </ReportSection>
+                      <ReportSection
+                        title="Largest Expenses"
+                        data={report.data.topExpenses}
+                        empty={empty}
+                        minHeight={180}
+                      >
+                        {(top) => (
+                          <TopExpensesCard
+                            items={top.items.map(toTopExpenseItem)}
+                            currency={top.currency}
+                            currencySymbol={top.symbol}
+                          />
+                        )}
+                      </ReportSection>
+                    </div>
                   </div>
                 </>
               )}
@@ -1070,49 +1107,51 @@ function CategoryDrillDown({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 lg:col-span-5">
-          <span className="font-overline text-text-secondary">Monthly Spending ({year})</span>
-          <div className="grid h-24 grid-cols-12 items-end gap-1 pt-2">
-            {SHORT_MONTHS.map((label, idx) => {
-              const amount = months[idx] ?? 0;
-              const pct = maxMonth > 0 ? Math.round((amount / maxMonth) * 100) : 0;
-              return (
-                <Tooltip key={label} content={`${label}: ${withSymbol(formatAmount(amount), currencySymbol)}`}>
-                  <div className="flex h-full flex-col items-center justify-end gap-1">
-                    <div className="flex w-full flex-1 items-end">
-                      <div
-                        className="w-full rounded-t-xs"
-                        style={{
-                          height: amount > 0 ? `${Math.max(8, pct)}%` : '2px',
-                          backgroundColor: amount > 0 ? barColor : 'var(--color-border)',
-                        }}
-                      />
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 @min-[48rem]:grid-cols-12">
+          <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface p-3 @min-[48rem]:col-span-5">
+            <span className="font-overline text-text-secondary">Monthly Spending ({year})</span>
+            <div className="grid h-24 grid-cols-12 items-end gap-1 pt-2">
+              {SHORT_MONTHS.map((label, idx) => {
+                const amount = months[idx] ?? 0;
+                const pct = maxMonth > 0 ? Math.round((amount / maxMonth) * 100) : 0;
+                return (
+                  <Tooltip key={label} content={`${label}: ${withSymbol(formatAmount(amount), currencySymbol)}`}>
+                    <div className="flex h-full flex-col items-center justify-end gap-1">
+                      <div className="flex w-full flex-1 items-end">
+                        <div
+                          className="w-full rounded-t-xs"
+                          style={{
+                            height: amount > 0 ? `${Math.max(8, pct)}%` : '2px',
+                            backgroundColor: amount > 0 ? barColor : 'var(--color-border)',
+                          }}
+                        />
+                      </div>
+                      <span className="font-caption text-text-muted">{label.slice(0, 1)}</span>
                     </div>
-                    <span className="font-caption text-text-muted">{label.slice(0, 1)}</span>
-                  </div>
-                </Tooltip>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 lg:col-span-7">
-          <span className="font-overline text-text-secondary">Largest Expenses</span>
-          {topEntry === undefined ? (
-            <div className="flex items-center justify-center py-6">
-              <Spinner />
+                  </Tooltip>
+                );
+              })}
             </div>
-          ) : topEntry.status === 'error' ? (
-            <p className="font-body text-danger">Could not load largest expenses</p>
-          ) : (
-            <TopExpensesCard
-              items={topEntry.items.map(toTopExpenseItem)}
-              currency={currency}
-              currencySymbol={currencySymbol}
-              emptyText="No expenses in this category"
-            />
-          )}
+          </div>
+
+          <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface p-3 @min-[48rem]:col-span-7">
+            <span className="font-overline text-text-secondary">Largest Expenses</span>
+            {topEntry === undefined ? (
+              <div className="flex items-center justify-center py-6">
+                <Spinner />
+              </div>
+            ) : topEntry.status === 'error' ? (
+              <p className="font-body text-danger">Could not load largest expenses</p>
+            ) : (
+              <TopExpensesCard
+                items={topEntry.items.map(toTopExpenseItem)}
+                currency={currency}
+                currencySymbol={currencySymbol}
+                emptyText="No expenses in this category"
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>

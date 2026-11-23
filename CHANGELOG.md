@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1] - 2026-11-23 - Expenses Report Back Navigation
+
+### Added
+
+- One-step back button and keyboard shortcuts (`Alt+ArrowLeft` / `Cmd+[`) on Expenses when opened from an Expenses Report link, returning to the exact previous report scroll position and state.
+- Accent dot indicator on filter group titles in the filter panel when filters are changed from their default values.
+
+### Changed
+
+- Data page total card keeps a stable standalone width, displays the record count at the top-right, and shows the selected year, currency, and table currency mode in the footer.
+- Opening Expenses from a category drill-down in Expense Breakdown pre-sorts the table by amount descending so largest expenses appear at the top.
+
+### Fixed
+
+- Report period bar omits the redundant Currency field and wraps Monthly average cleanly onto at most two lines.
+- Expanded category drill-down in Expense Breakdown sizes to the visible table viewport width when stacked.
+- Report overview cards and section tabs (Overview, Insights, History) enforce minimum widths, while section titles stay on one line with controls wrapping right-aligned below when needed.
+
 ## [0.19.0] - 2026-11-22 - Expense Reports Rework
 
 ### Added

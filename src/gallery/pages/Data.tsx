@@ -137,7 +137,7 @@ function WorkingTable() {
           filters: {
             content: (
               <>
-                <FilterGroup title="Mandatory">
+                <FilterGroup title="Mandatory" changed={filters.mandatory !== 'all'}>
                   <ToggleGroup
                     type="single"
                     value={filters.mandatory}
@@ -145,7 +145,7 @@ function WorkingTable() {
                     options={yesNo}
                   />
                 </FilterGroup>
-                <FilterGroup title="Regular">
+                <FilterGroup title="Regular" changed={filters.regular !== 'all'}>
                   <ToggleGroup
                     type="single"
                     value={filters.regular}
@@ -153,7 +153,7 @@ function WorkingTable() {
                     options={yesNo}
                   />
                 </FilterGroup>
-                <FilterGroup title="Currency">
+                <FilterGroup title="Currency" changed={filters.currencies.length > 0}>
                   <ToggleGroup
                     type="multiple"
                     value={filters.currencies}
@@ -351,7 +351,7 @@ export function TotalBlockPage() {
             currencySymbol="€"
             count={248}
             unconverted={0}
-            countPosition="bottom"
+            footer="2025 · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />
           <TotalCard
@@ -361,7 +361,7 @@ export function TotalBlockPage() {
             currencySymbol="€"
             count={1}
             unconverted={0}
-            countPosition="bottom"
+            footer="2025 · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />
           <TotalCard
@@ -371,7 +371,7 @@ export function TotalBlockPage() {
             currencySymbol="€"
             count={0}
             unconverted={0}
-            countPosition="bottom"
+            footer="2025 · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />
         </div>
@@ -383,7 +383,7 @@ export function TotalBlockPage() {
             currencySymbol="€"
             count={248}
             unconverted={1}
-            countPosition="bottom"
+            footer="2025 · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />
           <TotalCard
@@ -393,7 +393,7 @@ export function TotalBlockPage() {
             currencySymbol="€"
             count={248}
             unconverted={3}
-            countPosition="bottom"
+            footer="2025 · EUR · Table in original currency"
             className="min-w-80 self-start"
           />
         </div>
@@ -407,7 +407,7 @@ export function TotalBlockPage() {
             count={3}
             unconverted={0}
             noun="balance"
-            countPosition="bottom"
+            footer="All years · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />
         </div>

@@ -49,7 +49,7 @@ const balancesConfig = () =>
       defaults: { name: [], cash: 'all' },
       render: (value, onChange, { choices }) => (
         <>
-          <FilterGroup title="Names">
+          <FilterGroup title="Names" changed={value.name.length > 0}>
             <MultiSelect
               value={value.name}
               onChange={(name) => onChange({ ...value, name })}
@@ -58,7 +58,7 @@ const balancesConfig = () =>
               allLabel="All names"
             />
           </FilterGroup>
-          <FilterGroup title="Cash">
+          <FilterGroup title="Cash" changed={value.cash !== 'all'}>
             <ToggleGroup
               type="single"
               value={value.cash}

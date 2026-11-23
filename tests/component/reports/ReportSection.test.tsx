@@ -237,4 +237,24 @@ describe('ReportSection', () => {
     expect(captured.textContent).toBe('Total is 42');
     expect(captured.contains(ranked.element())).toBe(false);
   });
+
+  it('keeps the section title on 1 line and wraps controls to the next line when space is tight', async () => {
+    const screen = await render(
+      <div style={{ width: 380 }}>
+        {section({
+          title: 'Expenses by Category',
+          exportAs: 'png',
+          controls: <div style={{ width: 180 }}>Controls</div>,
+        })}
+      </div>,
+    );
+
+    const heading = screen.getByRole('heading', { name: 'Expenses by Category' }).element();
+    const exportBtn = screen.getByRole('button', { name: 'Export PNG' }).element();
+    const containerRect = heading.closest('section')!.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(heading).lineHeight);
+    expect(heading.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 1.2);
+    expect(exportBtn.getBoundingClientRect().top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
+    expect(Math.abs(exportBtn.getBoundingClientRect().right - containerRect.right)).toBeLessThanOrEqual(1);
+  });
 });

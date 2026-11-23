@@ -11,27 +11,22 @@ export type UnconvertedNotice = {
 export type ReportPeriodBarProps = {
   period: string;
   monthlyNote: string;
-  currency: string;
   unconverted?: UnconvertedNotice;
 };
 
-/** Compact context strip showing report period, monthly divisor note, currency, and unconverted FX warning. */
-export function ReportPeriodBar({ period, monthlyNote, currency, unconverted }: ReportPeriodBarProps) {
+/** Compact context strip showing report period, monthly divisor note, and unconverted FX warning. */
+export function ReportPeriodBar({ period, monthlyNote, unconverted }: ReportPeriodBarProps) {
   const showWarning = unconverted !== undefined && unconverted.count > 0;
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 rounded-lg border border-border bg-surface-muted px-4 py-2.5">
-        <div className="flex items-center gap-1.5">
+      <div className="flex min-w-fit flex-wrap items-center gap-x-6 gap-y-1.5 rounded-lg border border-border bg-surface-muted px-4 py-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <span className="font-body text-text-muted">Report Period:</span>
           <span className="font-numeric font-semibold text-text">{period}</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <span className="font-body text-text-muted">Monthly avg:</span>
           <span className="font-body font-semibold text-text">{monthlyNote}</span>
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          <span className="font-body text-text-muted">Currency:</span>
-          <span className="font-body font-semibold text-text">{currency}</span>
         </div>
       </div>
       {showWarning && (

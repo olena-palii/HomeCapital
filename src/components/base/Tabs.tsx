@@ -19,23 +19,36 @@ export type TabsProps<V extends string> = {
   children: ReactNode;
   /** Layout only. */
   className?: string;
+  /** Optional class name for the tab list. */
+  listClassName?: string;
+  /** Optional class name for each tab trigger. */
+  tabClassName?: string;
 };
 
 const tabClass = classes(
-  'font-label -mb-px flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent py-3',
+  'font-label -mb-px flex flex-1 min-w-fit cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-3',
   'text-text-muted data-[state=active]:border-primary data-[state=active]:text-heading',
   focusRingInside,
 );
 
 /** Row of tabs above the content of the active one ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
-export function Tabs<V extends string>({ label, value, onChange, tabs, children, className }: TabsProps<V>) {
+export function Tabs<V extends string>({
+  label,
+  value,
+  onChange,
+  tabs,
+  children,
+  className,
+  listClassName,
+  tabClassName,
+}: TabsProps<V>) {
   return (
     <RadixTabs.Root
       value={value}
       onValueChange={(v) => onChange(v as V)}
       className={classes('flex flex-col', className)}
     >
-      <RadixTabs.List aria-label={label} className="flex border-b border-border">
+      <RadixTabs.List aria-label={label} className={classes('flex border-b border-border', listClassName)}>
         {tabs.map(({ value: tab, label: name, icon: Icon }) => (
           <RadixTabs.Trigger
             key={tab}
@@ -43,10 +56,10 @@ export function Tabs<V extends string>({ label, value, onChange, tabs, children,
             // Radix focuses the tab from script on mouse down, which the browser may show with the keyboard focus
             // ring; focusing it first without the ring keeps the ring for the keyboard only.
             onMouseDown={(event) => event.currentTarget.focus({ focusVisible: false })}
-            className={tabClass}
+            className={classes(tabClass, tabClassName)}
           >
-            {Icon && <Icon className="size-4" aria-hidden />}
-            {name}
+            {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
+            <span>{name}</span>
           </RadixTabs.Trigger>
         ))}
       </RadixTabs.List>

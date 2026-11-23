@@ -126,7 +126,7 @@ function ratesConfig(defaultCodes: string[]): RateConfig {
         const names = new Map((choices.currencies ?? []).map((c) => [c.code, c.name]));
         const options = codes.map((code) => ({ value: code, label: code, description: names.get(code) }));
         const currencyFilter = (key: 'from_currency' | 'to_currency', title: string) => (
-          <FilterGroup title={title}>
+          <FilterGroup title={title} changed={value[key].length > 0}>
             <SearchMultiSelect
               aria-label={title}
               value={value[key]}
@@ -143,7 +143,7 @@ function ratesConfig(defaultCodes: string[]): RateConfig {
             {/* Nothing to choose before the first rate. */}
             {codes.length > 0 && currencyFilter('from_currency', 'From')}
             {codes.length > 0 && currencyFilter('to_currency', 'To')}
-            <FilterGroup title="Source">
+            <FilterGroup title="Source" changed={value.origin.length > 0}>
               <ToggleGroup
                 type="multiple"
                 value={value.origin}

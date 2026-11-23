@@ -188,7 +188,7 @@ export function ReportTable<Row>({
   };
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="@container overflow-x-auto rounded-lg border border-border">
       <table className="w-full">
         <thead className="bg-surface-muted">
           <tr>
@@ -259,8 +259,8 @@ export function ReportTable<Row>({
                 </tr>
                 {isSelected && renderExpanded && (
                   <tr data-expanded-key={key}>
-                    <td colSpan={columns.length + 1} className="border-t border-border bg-surface-muted p-4">
-                      {renderExpanded(row)}
+                    <td colSpan={columns.length + 1} className="border-t border-border bg-surface-muted p-0">
+                      <div className="sticky left-0 w-[100cqw] max-w-full p-4">{renderExpanded(row)}</div>
                     </td>
                   </tr>
                 )}

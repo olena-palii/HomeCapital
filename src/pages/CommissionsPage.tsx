@@ -42,7 +42,7 @@ const commissionsConfig = () =>
     filters: {
       defaults: { type: [] },
       render: (value, onChange) => (
-        <FilterGroup title="Type">
+        <FilterGroup title="Type" changed={value.type.length > 0}>
           <ToggleGroup
             type="multiple"
             value={value.type}

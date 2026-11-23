@@ -366,7 +366,7 @@ describe('DataPage without filters', () => {
 });
 
 describe('DataPage total', () => {
-  it('with total, the block between the title and the toolbar shows the label, the summary with the symbol of the scope currency, and the count', async () => {
+  it('with total, the block between the title and the toolbar shows the label, the summary with the symbol of the scope currency, the count at top-right, and the year · currency · mode footer', async () => {
     const list = summaryList({ totalAmount: 1234.5, unconverted: 0, total: 7 });
 
     const screen = await render(
@@ -375,11 +375,20 @@ describe('DataPage total', () => {
 
     await expect.element(screen.getByText('1,234.50 €')).toBeVisible();
     await expect.element(screen.getByText('7 records')).toBeVisible();
+    await expect.element(screen.getByText('2025 · EUR · Table in converted currency')).toBeVisible();
     const label = screen.getByText('Total things').element().getBoundingClientRect();
     const title = screen.getByRole('heading', { level: 1 }).element().getBoundingClientRect();
     const search = screen.getByRole('textbox', { name: 'Search' }).element().getBoundingClientRect();
     expect(label.top).toBeGreaterThan(title.bottom);
     expect(label.bottom).toBeLessThan(search.top);
+
+    await screen.rerender(
+      <DataPage
+        config={testConfig({ list, total: { label: 'Total things' } })}
+        scope={{ ...scope, year: 'all', converted: false }}
+      />,
+    );
+    await expect.element(screen.getByText('All years · EUR · Table in original currency')).toBeVisible();
   });
 
   it('a summary with a count shows that count in the scope line with the noun of the total, not the number of matching rows', async () => {

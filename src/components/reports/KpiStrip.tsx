@@ -47,59 +47,63 @@ export function KpiStrip({
         : null;
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <TotalCard
-        title={isPartial ? 'YTD Total Expenses' : 'Total Expenses'}
-        amount={total}
-        currencySymbol={currencySymbol}
-        count={count}
-        yoyPercent={yoyPercent}
-        previousYear={previousYear}
-        isPartial={isPartial}
-      />
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
+        <TotalCard
+          title={isPartial ? 'YTD Total Expenses' : 'Total Expenses'}
+          amount={total}
+          currencySymbol={currencySymbol}
+          count={count}
+          yoyPercent={yoyPercent}
+          previousYear={previousYear}
+          isPartial={isPartial}
+        />
 
-      <KpiCard
-        title="Monthly Average"
-        badge={
-          <span className="font-caption rounded-full bg-surface-subtle px-2 py-0.5 text-text-secondary tabular-nums">
-            ÷ {wholeMonths} mo.
-          </span>
-        }
-      >
-        <div className="font-display tabular-nums text-heading">
-          {withSymbol(formatAmount(monthlyAverage), currencySymbol)}
-        </div>
-        {monthlyFooter && <p className="font-caption mt-auto pt-1 text-text-muted">{monthlyFooter}</p>}
-      </KpiCard>
+        <KpiCard
+          title="Monthly Average"
+          badge={
+            <span className="font-caption shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 whitespace-nowrap text-text-secondary tabular-nums">
+              ÷ {wholeMonths} mo.
+            </span>
+          }
+        >
+          <div className="font-display tabular-nums whitespace-nowrap text-heading">
+            {withSymbol(formatAmount(monthlyAverage), currencySymbol)}
+          </div>
+          {monthlyFooter && (
+            <p className="font-caption mt-auto pt-1 whitespace-nowrap text-text-muted">{monthlyFooter}</p>
+          )}
+        </KpiCard>
 
-      <ShareKpiCard
-        title="Mandatory Share"
-        amount={mandatory}
-        percent={mandatoryPercent}
-        color={chartSeriesColors.mandatory}
-        leftLabel="Mandatory"
-        rightLabel={`Optional: ${withSymbol(formatCompactAmount(nonMandatory), currencySymbol)}`}
-        currencySymbol={currencySymbol}
-      />
+        <ShareKpiCard
+          title="Mandatory Share"
+          amount={mandatory}
+          percent={mandatoryPercent}
+          color={chartSeriesColors.mandatory}
+          leftLabel="Mandatory"
+          rightLabel={`Optional: ${withSymbol(formatCompactAmount(nonMandatory), currencySymbol)}`}
+          currencySymbol={currencySymbol}
+        />
 
-      <ShareKpiCard
-        title="Regular Share"
-        amount={regular}
-        percent={regularPercent}
-        color={chartSeriesColors.regular}
-        leftLabel="Regular"
-        rightLabel={`One-off: ${withSymbol(formatCompactAmount(nonRegular), currencySymbol)}`}
-        currencySymbol={currencySymbol}
-      />
+        <ShareKpiCard
+          title="Regular Share"
+          amount={regular}
+          percent={regularPercent}
+          color={chartSeriesColors.regular}
+          leftLabel="Regular"
+          rightLabel={`One-off: ${withSymbol(formatCompactAmount(nonRegular), currencySymbol)}`}
+          currencySymbol={currencySymbol}
+        />
+      </div>
     </div>
   );
 }
 
 function KpiCard({ title, badge, children }: { title: string; badge?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
+    <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-caption text-text-muted">{title}</span>
+        <span className="font-caption whitespace-nowrap text-text-muted">{title}</span>
         {badge}
       </div>
       {children}
@@ -123,12 +127,14 @@ function ShareKpiCard({ title, amount, percent, color, leftLabel, rightLabel, cu
     <KpiCard
       title={title}
       badge={
-        <span className="font-caption rounded-full bg-surface-subtle px-2 py-0.5 font-medium text-text-secondary tabular-nums">
+        <span className="font-caption shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 font-medium whitespace-nowrap text-text-secondary tabular-nums">
           {formatPercent(percent)}
         </span>
       }
     >
-      <div className="font-title tabular-nums text-heading">{withSymbol(formatAmount(amount), currencySymbol)}</div>
+      <div className="font-title tabular-nums whitespace-nowrap text-heading">
+        {withSymbol(formatAmount(amount), currencySymbol)}
+      </div>
       <div
         role="progressbar"
         aria-label={title}
@@ -140,8 +146,8 @@ function ShareKpiCard({ title, amount, percent, color, leftLabel, rightLabel, cu
         <div className="h-full rounded-full" style={{ width: `${clamped}%`, backgroundColor: color }} />
       </div>
       <div className="font-caption mt-auto flex items-center justify-between gap-2 text-text-muted">
-        <span>{leftLabel}</span>
-        <span>{rightLabel}</span>
+        <span className="whitespace-nowrap">{leftLabel}</span>
+        <span className="whitespace-nowrap">{rightLabel}</span>
       </div>
     </KpiCard>
   );

@@ -73,4 +73,25 @@ describe('Tabs', () => {
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
     expect(focusRing('Data')).toBe(true);
   });
+
+  it('applies listClassName and tabClassName to the tab list and triggers', async () => {
+    const screen = await render(
+      <Tabs<Tab>
+        label="Custom Tabs"
+        value="data"
+        onChange={() => {}}
+        tabs={tabs}
+        listClassName="min-w-fit"
+        tabClassName="min-w-36"
+      >
+        <p>Custom content</p>
+      </Tabs>,
+    );
+
+    const list = screen.getByRole('tablist', { name: 'Custom Tabs' });
+    expect(list.element().className).toContain('min-w-fit');
+    const tab = screen.getByRole('tab', { name: 'Data' });
+    expect(tab.element().className).toContain('min-w-36');
+    expect(tab.element().className).toContain('whitespace-nowrap');
+  });
 });

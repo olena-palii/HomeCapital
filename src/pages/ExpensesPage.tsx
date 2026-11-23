@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import type { CategoryDto } from '@services';
 import { Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
+import type { PageBack } from './PageTitle';
 import type { DataScope } from './data/useDataPage';
 import { yesNoAll } from './data/options';
 import { recordPage } from './data/records';
@@ -15,8 +17,10 @@ type ExpenseFilter = {
   regular: 'all' | 'yes' | 'no';
 };
 
-/** Filters that can be pre-applied when opening Expenses (for example from a report drill-down). */
-export type ExpenseInitialFilter = Partial<CommonFilter & ExpenseFilter>;
+/** Filters and optional sort that can be pre-applied when opening Expenses (for example from a report drill-down). */
+export type ExpenseInitialFilter = Partial<CommonFilter & ExpenseFilter> & {
+  sort?: Sort;
+};
 
 /** The own Add / Edit values: the category as a Select value. */
 type ExpenseValues = {
@@ -67,7 +71,7 @@ const expensesConfig = () =>
       query: ({ category_id, ...filters }) => ({ category_id: category_id.map(Number), ...filters }),
       render: (value, onChange, { choices }) => (
         <>
-          <FilterGroup title="Categories">
+          <FilterGroup title="Categories" changed={value.category_id.length > 0}>
             <MultiSelect
               value={value.category_id}
               onChange={(category_id) => onChange({ ...value, category_id })}
@@ -76,7 +80,7 @@ const expensesConfig = () =>
               allLabel="All categories"
             />
           </FilterGroup>
-          <FilterGroup title="Mandatory">
+          <FilterGroup title="Mandatory" changed={value.mandatory !== 'all'}>
             <ToggleGroup
               type="single"
               value={value.mandatory}
@@ -84,7 +88,7 @@ const expensesConfig = () =>
               options={yesNoAll}
             />
           </FilterGroup>
-          <FilterGroup title="Regular">
+          <FilterGroup title="Regular" changed={value.regular !== 'all'}>
             <ToggleGroup
               type="single"
               value={value.regular}
@@ -169,10 +173,22 @@ export type ExpensesPageProps = {
   onWrite: () => void;
   /** Optional filters applied when opening the page. */
   initialFilters?: ExpenseInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Expenses (user-interface.md 5.1). */
-export function ExpensesPage({ scope, onWrite, initialFilters }: ExpensesPageProps) {
+export function ExpensesPage({ scope, onWrite, initialFilters, back }: ExpensesPageProps) {
   const config = useMemo(() => expensesConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} initialFilters={initialFilters} />;
+  const { sort, ...filters } = initialFilters ?? {};
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

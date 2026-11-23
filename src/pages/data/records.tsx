@@ -307,7 +307,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       render: (value, onChange, page) => (
         <>
           {page.scope?.year !== 'all' && (
-            <FilterGroup title="Months">
+            <FilterGroup title="Months" changed={value.month !== 'all'}>
               <Select
                 aria-label="Months"
                 value={value.month}
@@ -319,7 +319,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
           {spec.filters.render(value, (own) => onChange({ ...value, ...own }), page)}
           {/* Nothing to choose before the first record. */}
           {page.choices.originalCurrencies && page.choices.originalCurrencies.length > 0 && (
-            <FilterGroup title="Original Currency">
+            <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>
               <ToggleGroup
                 type="multiple"
                 value={value.original_currency}

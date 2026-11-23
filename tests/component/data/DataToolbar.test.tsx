@@ -253,20 +253,38 @@ describe('DataToolbar filters', () => {
     await expect.element(button).toHaveFocus();
   });
 
-  it('a FilterGroup is a group named by its title, in Label style 8px above its control', async () => {
+  it('a FilterGroup is a group named by its title, in Label style 8px above its control, with an accent dot after the title when changed', async () => {
     const screen = await render(
       <FilterGroup title="Mandatory">
         <button type="button">All</button>
       </FilterGroup>,
     );
+    const group = screen.getByRole('group', { name: 'Mandatory' });
     const title = screen.getByText('Mandatory');
     const style = getComputedStyle(title.element());
     const gap =
       screen.getByRole('button', { name: 'All' }).element().getBoundingClientRect().top -
       title.element().getBoundingClientRect().bottom;
+    const dots = () =>
+      [...group.element().querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).backgroundColor === 'rgb(37, 99, 235)',
+      );
 
-    await expect.element(screen.getByRole('group', { name: 'Mandatory' })).toBeVisible();
+    await expect.element(group).toBeVisible();
     expect([style.fontSize, style.fontWeight, gap]).toEqual(['14px', '500', 8]);
+    expect(dots()).toHaveLength(0);
+
+    await screen.rerender(
+      <FilterGroup title="Mandatory" changed>
+        <button type="button">All</button>
+      </FilterGroup>,
+    );
+    const [dot] = dots();
+    const titleBox = title.element().getBoundingClientRect();
+    const dotBox = dot.getBoundingClientRect();
+    expect(dots()).toHaveLength(1);
+    expect(dotBox.left).toBeGreaterThan(titleBox.right);
+    expect(dotBox.top).toBeLessThan(titleBox.top + titleBox.height / 2);
   });
 
   it('groups stand 32px apart in a row and wrap to a next row 16px below', async () => {

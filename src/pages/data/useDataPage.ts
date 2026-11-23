@@ -198,6 +198,7 @@ export function useDataPage<
   config: ListConfig<TRow, TFilter, TPage, TQuery, TChoices>,
   scope?: DataScope,
   initialFilters?: Partial<TFilter>,
+  initialSort?: Sort,
 ): DataPageState<TRow, TFilter, TPage, TQuery, TChoices> {
   const { list, query, columns } = config;
   const defaultFilters = config.filters?.defaults ?? noFilters<TFilter>();
@@ -217,9 +218,8 @@ export function useDataPage<
     return (!converted && column?.original?.id) || column?.sortBy || id;
   };
   // The sort keeps the field it was set with, so switching the amounts toggle never sorts the rows again.
-  const [sorted, setSorted] = useState(
-    () => config.defaultSort && { ...config.defaultSort, field: fieldOf(config.defaultSort.column) },
-  );
+  const startSort = initialSort ?? config.defaultSort;
+  const [sorted, setSorted] = useState(() => startSort && { ...startSort, field: fieldOf(startSort.column) });
   const sort =
     sorted && fieldOf(sorted.column) === sorted.field ? { column: sorted.column, order: sorted.order } : undefined;
   const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });

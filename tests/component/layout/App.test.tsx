@@ -1320,22 +1320,127 @@ describe('Reports → Expenses deep-linking', () => {
     await breakdown.getByRole('cell', { name: 'Bills' }).click();
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
 
-    // Opens Data → Expenses on year 2024 with category_id: [1] and filter panel open
+    // Opens Data → Expenses on year 2024 with category_id: [1], sorted by amount descending, and filter panel open
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
     await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
     await expect.element(screen.getByRole('button', { name: 'Reset' })).toBeVisible();
     await expect
+      .element(screen.getByRole('columnheader', { name: 'Amount' }))
+      .toHaveAttribute('aria-sort', 'descending');
+    await expect
       .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ date_from: '2024-01-01', date_to: '2024-12-31', category_id: [1] });
+      .toMatchObject({
+        date_from: '2024-01-01',
+        date_to: '2024-12-31',
+        category_id: [1],
+        sortBy: 'amount',
+        sortOrder: 'desc',
+      });
 
-    // Leaving and returning via the sidebar clears the deep-linked filter
+    // Leaving and returning via the sidebar clears the deep-linked filter and sort
     await menuItem(screen, 'Expenses', 'Categories').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
     await menuItem(screen, 'Expenses', 'Expenses').click();
     await expect
       .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ date_from: '2024-01-01', date_to: '2024-12-31', category_id: [] });
+      .toMatchObject({
+        date_from: '2024-01-01',
+        date_to: '2024-12-31',
+        category_id: [],
+        sortBy: 'date',
+        sortOrder: 'desc',
+      });
+  });
+
+  it('Back on Data → Expenses returns one step to the report as it was left, supports Alt+ArrowLeft, and disappears after a write', async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    const summary = vi.fn<Api['expenseReports']['summary']>(() => Promise.resolve(reportSummary()));
+    installShellApi({
+      expenses: { list, create },
+      expenseReports: { summary },
+    });
+    const screen = await render(<App />);
+    const back = screen.getByRole('button', { name: 'Back to Expenses Report' });
+
+    // Opened from the menu, Data → Expenses has no way back
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    await expect.element(back).not.toBeInTheDocument();
+
+    // Reports → Expenses on 2024, Ranked Bars, Monthly Avg, Bills expanded
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: '2024' }).click();
+    const categories = screen.getByRole('region', { name: 'Expenses by Category' });
+    const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
+    await categories.getByRole('radio', { name: 'Ranked Bars' }).click();
+    await breakdown.getByRole('radio', { name: 'Monthly Avg' }).click();
+    await breakdown.getByRole('cell', { name: 'Bills' }).click();
+    const reportNodeBefore = categories.element();
+    const mainEl = screen.getByRole('main').element();
+    const deepLinkBtn = breakdown.getByRole('button', { name: 'View in Data → Expenses' });
+    await expect.element(deepLinkBtn).toBeVisible();
+    mainEl.scrollTop = 42;
+    const expectedScrollTop = mainEl.scrollTop;
+    const callsBeforeDeepLink = summary.mock.calls.length;
+    // Dispatch click without Playwright's pre-click scrollIntoView so we can assert exact scrollTop preservation.
+    (deepLinkBtn.element() as HTMLElement).click();
+
+    // On Data → Expenses, searching and changing the year do not change where Back leads
+    await expect.element(back).toBeVisible();
+    await screen.getByRole('combobox', { name: 'Year' }).click();
+    await screen.getByRole('option', { name: 'All' }).click();
+    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('All');
+    await back.click();
+
+    // Back on the exact same report DOM instance, as it was left, without remounting or refetching
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await expect.element(screen.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
+    await expect.element(categories.getByRole('radio', { name: 'Ranked Bars' })).toBeChecked();
+    await expect.element(breakdown.getByRole('radio', { name: 'Monthly Avg' })).toBeChecked();
+    await expect.element(breakdown.getByText('Monthly Spending (2024)')).toBeVisible();
+    expect(categories.element()).toBe(reportNodeBefore);
+    expect(mainEl.scrollTop).toBe(expectedScrollTop);
+    expect(summary.mock.calls.length).toBe(callsBeforeDeepLink);
+
+    // Keyboard shortcut Alt+ArrowLeft is ignored inside inputs/dialogs, and triggers Back outside them
+    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+    await expect.element(back).toBeVisible();
+    const searchBox = screen.getByRole('textbox', { name: 'Search' });
+    await searchBox.click();
+    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    (searchBox.element() as HTMLElement).blur();
+    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+
+    // Modifying expenses (Add / Edit / Delete / Import) removes the back button
+    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+    await expect.element(back).toBeVisible();
+    await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
+    await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect.element(back).not.toBeInTheDocument();
+
+    // Only one step: a deep-link again, then the menu, forgets the way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await breakdown.getByRole('cell', { name: 'Bills' }).click();
+    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+    await expect.element(back).toBeVisible();
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    await expect.element(back).not.toBeInTheDocument();
+
+    // Opened from the menu again, the report starts from its defaults
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(categories.getByRole('radio', { name: 'Donut' })).toBeChecked();
   });
 
   it('deep-linking from the unconverted FX warning opens Data → Currencies', async () => {

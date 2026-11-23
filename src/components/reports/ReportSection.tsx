@@ -51,21 +51,21 @@ export function ReportSection<T>({
   const shown = data.status === 'ready' ? data.data : data.status === 'loading' ? data.previous : undefined;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {subtitle ? (
-          <div className="flex flex-col gap-0.5">
-            <h2 id={headingId} className="font-heading text-text">
+          <div className="flex min-w-fit flex-col gap-0.5">
+            <h2 id={headingId} className="font-heading whitespace-nowrap text-text">
               {title}
             </h2>
             <p className="font-caption text-text-muted">{subtitle}</p>
           </div>
         ) : (
-          <h2 id={headingId} className="font-heading text-text">
+          <h2 id={headingId} className="font-heading whitespace-nowrap text-text">
             {title}
           </h2>
         )}
         {(controls || exportAs) && (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {controls}
             {exportAs && (
               <Button

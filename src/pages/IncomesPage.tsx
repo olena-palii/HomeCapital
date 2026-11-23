@@ -55,7 +55,7 @@ const incomesConfig = () =>
       defaults: { category_id: [] },
       query: ({ category_id }) => ({ category_id: category_id.map(Number) }),
       render: (value, onChange, { choices }) => (
-        <FilterGroup title="Categories">
+        <FilterGroup title="Categories" changed={value.category_id.length > 0}>
           <MultiSelect
             value={value.category_id}
             onChange={(category_id) => onChange({ ...value, category_id })}

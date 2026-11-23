@@ -10,7 +10,7 @@ export type TotalCardProps = {
   amount: number;
   /** Currency symbol, e.g. "€". */
   currencySymbol: string;
-  /** Number of items included in the total. */
+  /** Number of items included in the total, shown at the top-right. */
   count: number;
   /** Singular noun for the count badge and unconverted warning, e.g. "record", "balance". */
   noun?: string;
@@ -24,13 +24,13 @@ export type TotalCardProps = {
   previousYear?: number;
   /** Whether the period is still in progress (changes YoY label to "run-rate vs"). */
   isPartial?: boolean;
-  /** Where to show the item count: top-right (default, for KPI strips) or bottom (for data pages). */
-  countPosition?: 'top' | 'bottom';
+  /** Optional scope subtitle shown at the bottom of the card (e.g. "2025 · EUR · Converted currency"). */
+  footer?: string;
   /** Optional layout classes (e.g. width or self-alignment when standalone). */
   className?: string;
 };
 
-/** Summary card displaying a total amount, item count, optional unconverted warning, and optional YoY delta. */
+/** Summary card displaying a total amount, item count at top-right, optional unconverted warning, and YoY delta or scope footer. */
 export function TotalCard({
   title,
   amount,
@@ -42,7 +42,7 @@ export function TotalCard({
   yoyPercent = null,
   previousYear,
   isPartial = false,
-  countPosition = 'top',
+  footer,
   className,
 }: TotalCardProps) {
   const yoyTone =
@@ -59,15 +59,18 @@ export function TotalCard({
     <div
       className={classes(
         'flex min-h-32 flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4',
+        className?.includes('min-w-') ? '' : 'min-w-fit',
         className,
       )}
     >
       <div className="flex items-center justify-between gap-4">
-        <span className="font-caption text-text-muted">{title}</span>
-        {countPosition === 'top' && <span className="font-caption text-text-muted">{countOf(count, noun)}</span>}
+        <span className="font-caption whitespace-nowrap text-text-muted">{title}</span>
+        <span className="font-caption shrink-0 whitespace-nowrap text-text-muted">{countOf(count, noun)}</span>
       </div>
       <div className="flex items-center gap-2">
-        <div className="font-display tabular-nums text-heading">{withSymbol(formatAmount(amount), currencySymbol)}</div>
+        <div className="font-display tabular-nums whitespace-nowrap text-heading">
+          {withSymbol(formatAmount(amount), currencySymbol)}
+        </div>
         {warningMessage && (
           <Tooltip content={warningMessage}>
             {/* Not a button: it only explains the total, and Tab reaches it so the tooltip opens from the keyboard. */}
@@ -93,9 +96,7 @@ export function TotalCard({
           </span>
         </div>
       ) : (
-        countPosition === 'bottom' && (
-          <span className="font-caption mt-auto pt-1 text-text-muted">{countOf(count, noun)}</span>
-        )
+        footer && <span className="font-caption mt-auto pt-1 text-text-muted">{footer}</span>
       )}
     </div>
   );

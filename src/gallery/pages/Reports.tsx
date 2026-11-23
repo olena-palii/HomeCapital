@@ -638,13 +638,12 @@ function PeriodBarExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="Full year">
-        <ReportPeriodBar period="Jan – Dec 2025" monthlyNote="12 whole months" currency="EUR" />
+        <ReportPeriodBar period="Jan – Dec 2025" monthlyNote="12 whole months" />
       </Example>
       <Example title="Partial year with unconverted warning">
         <ReportPeriodBar
           period="Jan – Jul 2026 (YTD)"
           monthlyNote="6 whole months (Jan – Jun)"
-          currency="EUR"
           unconverted={{ count: 3, currencies: ['UAH', 'PLN'], onOpenCurrencies: () => {} }}
         />
       </Example>

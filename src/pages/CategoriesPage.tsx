@@ -47,7 +47,7 @@ const config: DataPageConfig<
     defaults: { mandatory: 'all', regular: 'all' },
     render: (value, onChange) => (
       <>
-        <FilterGroup title="Mandatory">
+        <FilterGroup title="Mandatory" changed={value.mandatory !== 'all'}>
           <ToggleGroup
             type="single"
             value={value.mandatory}
@@ -55,7 +55,7 @@ const config: DataPageConfig<
             options={yesNoAll}
           />
         </FilterGroup>
-        <FilterGroup title="Regular">
+        <FilterGroup title="Regular" changed={value.regular !== 'all'}>
           <ToggleGroup
             type="single"
             value={value.regular}

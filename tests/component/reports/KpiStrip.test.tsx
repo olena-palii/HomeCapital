@@ -102,4 +102,16 @@ describe('KpiStrip', () => {
     expect(screen.getByText(/vs /).elements()).toHaveLength(0);
     expect(screen.getByText(/Avg per expense/).elements()).toHaveLength(0);
   });
+
+  it('keeps all 4 cards in one row at 58rem (928px) container width', async () => {
+    const screen = await render(
+      <div style={{ width: '928px' }}>
+        <KpiStrip {...baseProps} />
+      </div>,
+    );
+
+    const grid = screen.container.querySelector('.grid')!;
+    const tops = Array.from(grid.children).map((el) => el.getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(1);
+  });
 });

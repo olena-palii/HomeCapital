@@ -553,7 +553,7 @@ Total expenses
 Showing 1-10 of 248                 Rows per page [10 ▾]  [«] [‹] 1 / 25 [›] [»]
 ```
 
-The page title is in Title style. The title row keeps the height of the page header buttons (38px), so the title and what follows stay in the same place on pages without them.
+The page title is in Title style. The title row keeps the height of the page header buttons (38px), so the title and what follows stay in the same place on pages without them. When a report opened the page through a deep-link, a breadcrumb pill (`surface-subtle`, `border` on hover, with an `ArrowLeft` icon and "Back to Expenses Report" in Label style) sits in a row above the title row so the page heading keeps its horizontal position. See [6.1](#61-reports-expenses).
 
 #### Page Header Buttons
 
@@ -590,20 +590,20 @@ The selection bar replaces the toolbar **while at least one row is selected**. I
 
 #### Total
 
-Every page whose records have amounts converted to the display currency shows a total block (Expenses, Incomes, Balances, Investments, Dividends, Taxes, Commissions). Categories, Currencies, Rates, and Stock Prices have no total. The total block sits between the page title and the toolbar. It is a card at least 272px wide, so it keeps its width from `0.00 €` to `100,000,000.00 CHF` with the warning icon: `surface-muted`, a `border` border, Large radius, padding 12px × 16px, like the filter panel. It has three lines, 4px apart:
+Every page whose records have amounts converted to the display currency shows a total block (Expenses, Incomes, Balances, Investments, Dividends, Taxes, Commissions). Categories, Currencies, Rates, and Stock Prices have no total. The total block sits between the page title and the toolbar. It is a standalone card at least 320px (`min-w-80 self-start`) wide, so it keeps a constant width regardless of the window width and from `0.00 €` to `100,000,000.00 CHF` with the warning icon: `surface-muted`, a `border` border, Large radius, padding 16px. It has three lines:
 
-| Line   | Example                                    | Style                 |
-| ------ | ------------------------------------------ | --------------------- |
-| Label  | "Total expenses" (text from the page card) | Caption, `text-muted` |
-| Amount | "32,919.92 €"                              | Title, `heading`      |
-| Scope  | "248 matching records"                     | Caption, `text-muted` |
+| Line   | Example                                                                      | Style                                     |
+| ------ | ---------------------------------------------------------------------------- | ----------------------------------------- |
+| Header | "Total Expenses" on the left, "248 records" on the right                     | Caption, `text-muted`                     |
+| Amount | "32,919.92 €"                                                                | Display (`text-2xl font-bold`), `heading` |
+| Scope  | "2025 · EUR · Table in converted currency" (or "Table in original currency") | Caption, `text-muted`                     |
 
 - The amount is the sum of **all matching records**, not only the current page, converted to the currency selected in the header.
 - "Matching records" means everything left after the year, the filter panel, and the search are applied. The block updates as soon as any of them changes.
-- The number in the scope line is the count of matching records. The noun follows [1.5 Texts and Plurals](#15-texts-and-plurals): "1 matching record", "248 matching records".
+- The top-right count is the count of matching records (or what the page card names, e.g. `balance(s)` on Balances), following [1.5 Texts and Plurals](#15-texts-and-plurals): "1 record", "248 records".
+- The bottom scope line shows `{year} · {currency} · Table in converted currency` (or `Table in original currency` when the header's amounts toggle is off, and `All years` when "All" is selected in the year filter).
 - The amount is followed by the symbol of the header's currency (`€`, `$`, `₴`); the warning names the currency by its code.
-- If nothing matches, the block shows `0.00 {symbol}` and "0 matching records".
-- The scope line counts matching records, or what the page card names (Balances: balances).
+- If nothing matches, the block shows `0.00 {symbol}` and "0 records".
 
 Pages without a total have no total block.
 
@@ -691,7 +691,7 @@ The table shows one page of records at a time. The pagination row is at the very
 
 #### Filter Panel
 
-The panel is a `surface-muted` box with a `border` border under the toolbar, with 12px padding at the top and 16px on the other sides. Its first row holds the title **Filters** in Label style, `text`, like the titles of the filters, on the left, and on the right a **Reset** text link ([2. Components](#2-components)) and a close button, 8px apart. The row is as high as the title; the close button stands out of it evenly above and below. The filter groups start 12px below that row. Each filter is a group: its title in Label style, 8px above its control. The groups stand in a row, 32px apart, and wrap to the next row, 16px below, when the panel is too narrow.
+The panel is a `surface-muted` box with a `border` border under the toolbar, with 12px padding at the top and 16px on the other sides. Its first row holds the title **Filters** in Label style, `text`, like the titles of the filters, on the left, and on the right a **Reset** text link ([2. Components](#2-components)) and a close button, 8px apart. The row is as high as the title; the close button stands out of it evenly above and below. The filter groups start 12px below that row. Each filter is a group: its title in Label style, 8px above its control; while that filter differs from its default, a small `accent` dot (like the dot on the Filters button) sits 6px after its title. The groups stand in a row, 32px apart, and wrap to the next row, 16px below, when the panel is too narrow.
 
 - **Reset** resets every filter to its default value. It is shown only while a filter differs from its default. The table updates right away after any filter change.
 - The **close button** (`X` icon, tooltip "Close filters") collapses the panel, like the Filters button. It is 28px with a 16px icon and no background, like the X of a dialog: the icon is `text-faint`, and `text` on hover. Keyboard focus moves to the first control of the row above: Filters, or Clear selection while rows are selected.
@@ -700,7 +700,7 @@ Filters use toggle button groups and multi-select dropdowns ([2. Components](#2-
 
 #### State Persistence
 
-Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved.
+Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved. The one exception is going back to a report from a deep-link ([6.1](#61-reports-expenses)): the report opens as it was left.
 
 #### Exchange Rates Updated
 
@@ -1380,6 +1380,8 @@ Above the tabs, the page shows:
 
 Below the context area, the report is organized into three tabs with icons: **Overview** (`LayoutDashboard`), **Insights** (`Lightbulb`), and **History** (`History`). When a tab has no data for the selected year, it displays a single `"No data available for {year}"` empty state instead of multiple empty sections. Deep-link actions throughout all three tabs open **Data → Expenses** for the same year with the relevant filter pre-applied and the filter panel open.
 
+**Back to the report.** Data → Expenses opened by a deep-link shows a "Back to Expenses Report" breadcrumb button above its title row ([4.1](#41-data-page)), and also responds to `Alt+ArrowLeft` and `Cmd+[`. While this back button is visible, the Expenses Report page stays mounted in memory (hidden) and its scroll position is saved, so clicking Back reveals the exact same report instance at the exact same scroll offset without remounting or scrolling after render. Searching, filtering, sorting, paging, and changing the year or currency on Data → Expenses do not affect the kept-alive report. Modifying expenses on Data → Expenses (adding, editing, bulk updating, deleting, or importing records) unmounts the kept-alive report and removes the back button, because the report would no longer match the data. Going back, or opening any other page (from the menu, the header, or a link), also forgets the way back: there is no history beyond this one step, and Data → Expenses opened any other way has no back button. A year or currency that is no longer available is not restored; the header keeps what it shows.
+
 #### Tab 1: Overview
 
 1. **KPI Strip** (four `surface-muted` cards):
@@ -1396,7 +1398,7 @@ Below the context area, the report is organized into three tabs with icons: **Ov
 3. **Expense Breakdown (Unified Table)**:
    - Replaces separate Summary and Monthly tables with one sortable, interactive table controlled by a `Yearly` / `Monthly Avg` toggle (default: `Yearly`).
    - Columns: Category (with category `ColorDot`), Yearly (or Monthly Avg), Share (left-aligned progress bar over `border` track + fixed `6ch` right-aligned `%`), Mandatory, Regular, and Count (averaged over whole months in Monthly Avg mode). Displayed amounts include the currency symbol; numeric columns reserve stable minimum widths so switching modes never shifts columns; zero amounts on category rows display muted as `—`.
-   - Clicking a category row highlights it in `surface-muted` and expands an inline **Category Drill-Down** panel showing its 12-month mini-bar pattern, up to 5 largest expenses in that category, and a **"View in Data → Expenses"** link (opens `Data → Expenses` filtered to that category).
+   - Clicking a category row highlights it in `surface-muted` and expands an inline **Category Drill-Down** panel showing its 12-month mini-bar pattern, up to 5 largest expenses in that category, and a **"View in Data → Expenses"** link (opens `Data → Expenses` filtered to that category and sorted by Amount descending so the largest expenses appear at the top).
    - Empty state: "No data available for {year}".
    - **Export CSV** downloads `expense-breakdown-{year}.csv`.
 

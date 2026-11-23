@@ -50,7 +50,7 @@ const dividendsConfig = () =>
     filters: {
       defaults: { stock: [] },
       render: (value, onChange, { choices }) => (
-        <FilterGroup title="Stocks">
+        <FilterGroup title="Stocks" changed={value.stock.length > 0}>
           <MultiSelect
             value={value.stock}
             onChange={(stock) => onChange({ ...value, stock })}
