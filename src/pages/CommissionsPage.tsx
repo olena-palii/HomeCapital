@@ -67,7 +67,9 @@ const commissionsConfig = () =>
           <Select
             label="Type"
             options={typeOptions}
-            value={value}
+            // Empty in Bulk Update while the selected commissions are of different types.
+            value={value || undefined}
+            placeholder="Select type..."
             onChange={(type) => onChange(type)}
             error={error}
             disabled={disabled}
@@ -76,7 +78,12 @@ const commissionsConfig = () =>
       },
       description,
     ],
-    bulk: [{ field: 'date' }, { field: 'original_currency' }, { field: 'type' }, { field: 'description' }],
+    bulk: [
+      { field: 'date', value: '' },
+      { field: 'original_currency', value: '' },
+      { field: 'type', value: '' },
+      { field: 'description' },
+    ],
     import: { required: [], optional: ['type', 'description'] },
   });
 

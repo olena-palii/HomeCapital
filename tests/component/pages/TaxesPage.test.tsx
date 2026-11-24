@@ -232,5 +232,11 @@ describe('Taxes page Bulk Update', () => {
       .elements()
       .map((box) => box.closest('span')?.textContent);
     expect(offered).toEqual(['Date', 'Original Currency', 'Country', 'Type', 'Description']);
+
+    // Nothing is known of what the taxes share: the date and the type start empty.
+    await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
+    await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Select type...');
   });
 });

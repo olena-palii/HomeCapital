@@ -12,7 +12,7 @@ describe('Pagination', () => {
   it('shows the range of the page, the number of records, and the page of the page count', async () => {
     const screen = await render(pagination({ page: 2, total: 1248 }));
 
-    await expect.element(screen.getByText('Showing 11-20 of 1,248')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 1,248')).toBeVisible();
     await expect.element(screen.getByText('2 / 125')).toBeVisible();
   });
 
@@ -42,10 +42,10 @@ describe('Pagination', () => {
     ]);
   });
 
-  it('with no records it shows "Showing 0 of 0" and "0 / 0", and all four buttons are disabled', async () => {
+  it('with no records it shows "0 of 0" and "0 / 0", and all four buttons are disabled', async () => {
     const screen = await render(pagination({ total: 0 }));
 
-    await expect.element(screen.getByText('Showing 0 of 0')).toBeVisible();
+    await expect.element(screen.getByText('0 of 0')).toBeVisible();
     await expect.element(screen.getByText('0 / 0')).toBeVisible();
     for (const name of ['First page', 'Previous page', 'Next page', 'Last page']) {
       await expect.element(screen.getByRole('button', { name })).toBeDisabled();
@@ -87,6 +87,48 @@ describe('Pagination', () => {
   });
 });
 
+describe('Pagination layout', () => {
+  it('starts at the left with the range, then the page buttons, then Rows per page, and the buttons stay in place from page to page', async () => {
+    const screen = await render(<div className="w-[900px]">{pagination({ page: 1, total: 1248 })}</div>);
+    const left = (element: Element) => Math.round(element.getBoundingClientRect().left);
+    const parts = () => [
+      screen.getByText(/ of 1,248$/).element(),
+      screen.getByRole('button', { name: 'First page' }).element(),
+      screen.getByText('Rows per page', { exact: true }).element(),
+    ];
+    await expect.element(screen.getByText('1-10 of 1,248')).toBeVisible();
+    const first = parts().map(left);
+    expect(first[0] < first[1] && first[1] < first[2]).toBe(true);
+    // Everything keeps to the left: the row ends well before its 900px.
+    expect(
+      screen.getByRole('combobox', { name: 'Rows per page' }).element().getBoundingClientRect().right,
+    ).toBeLessThan(700);
+
+    // A longer range does not push the buttons: its room is that of the longest range.
+    await screen.rerender(<div className="w-[900px]">{pagination({ page: 125, total: 1248 })}</div>);
+    await expect.element(screen.getByText('1,241-1,248 of 1,248')).toBeVisible();
+    expect(parts().map(left).slice(1)).toEqual(first.slice(1));
+    // The longest range starts at the left edge of the row.
+    expect(left(parts()[0])).toBe(left(screen.container.firstElementChild!));
+    // The range always ends 16px before the buttons.
+    expect(
+      first[1] -
+        Math.round(
+          screen
+            .getByText(/ of 1,248$/)
+            .element()
+            .getBoundingClientRect().right,
+        ),
+    ).toBe(16);
+    // Nor does a longer page number push Next and Last.
+    const next = () => left(screen.getByRole('button', { name: 'Next page' }).element());
+    const onLast = next();
+    await screen.rerender(<div className="w-[900px]">{pagination({ page: 1, total: 1248 })}</div>);
+    await expect.element(screen.getByText('1 / 125')).toBeVisible();
+    expect(next()).toBe(onLast);
+  });
+});
+
 describe('Pagination on a narrow page', () => {
   /** Vertical middle of an element, to tell whether elements stand on one line. */
   const middle = (element: Element) => {
@@ -106,8 +148,8 @@ describe('Pagination on a narrow page', () => {
     expect(page.element().getBoundingClientRect().height).toBeLessThan(24);
   });
 
-  it('with less room it wraps into three lines: Showing, Rows per page with 100 whole, and the buttons', async () => {
-    const screen = await render(<div className="w-64">{pagination({ pageSize: 100, total: 1248 })}</div>);
+  it('with less room it wraps into three lines: the range, the buttons, and Rows per page with 100 whole', async () => {
+    const screen = await render(<div className="w-56">{pagination({ pageSize: 100, total: 1248 })}</div>);
     const select = screen.getByRole('combobox', { name: 'Rows per page' });
     await expect.element(select).toHaveTextContent('100');
 
@@ -116,12 +158,12 @@ describe('Pagination on a narrow page', () => {
     const value = select.getByText('100').element() as HTMLElement;
     expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
     const lines = [
-      screen.getByText('Showing 1-100 of 1,248').element(),
-      label.element(),
+      screen.getByText('1-100 of 1,248').element(),
       screen.getByRole('button', { name: 'First page' }).element(),
+      label.element(),
     ].map(middle);
     expect(lines[0]).toBeLessThan(lines[1]);
     expect(lines[1]).toBeLessThan(lines[2]);
-    expect(middle(select.element())).toBe(lines[1]);
+    expect(middle(select.element())).toBe(lines[2]);
   });
 });

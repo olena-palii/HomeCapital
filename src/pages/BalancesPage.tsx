@@ -1,64 +1,85 @@
 import { useMemo } from 'react';
-import { CreditCard } from 'lucide-react';
-import type { BalanceDto, InstitutionDto } from '@services';
-import { MultiSelect, SearchSelect, Select, TextInput } from '../components/base';
-import type { SelectOption } from '../components/base';
+import type { AccountChoice } from '@services';
+import { MultiSelect, SearchSelect, ToggleGroup } from '../components/base';
+import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
-import { KindIcon } from './KindIcon';
-import { institutionOption } from './institutions';
+import { AccountLabel } from './AccountLabel';
+import { accountOption } from './accountOption';
+import { accountTypeOptions } from './accounts';
+import type { AccountType } from './accounts';
+import { kindIcons } from './institutions';
 
-/** The own filters of Balances: institution ids as the MultiSelect holds them. */
-type BalanceFilter = { institution_id: string[] };
-
-/** The type of account a form shows; `none` for no type. */
-type AccountTypeValue = NonNullable<BalanceDto['account_type']> | 'none';
+/** The own filters of Balances: institution and account ids as the MultiSelects hold them. */
+type BalanceFilter = { institution_id: string[]; account_type: AccountType[]; account_id: string[] };
 
 /** The own Add / Edit values, as the form holds them. */
-type BalanceValues = { institution_id: string; account_type: AccountTypeValue; last_four: string };
+type BalanceValues = { account_id: string };
 
 /** The own lists of Balances. */
 type BalanceChoices = {
-  /** Every institution: Cash first, then A→Z. */
-  institutions: InstitutionDto[];
-  /** The ids of the institutions of the balances, every year. */
-  usedInstitutions: string[];
+  /** Every account: active ones first, then closed ones. */
+  accounts: AccountChoice[];
+  /** The ids of the accounts of the balances, every year. */
+  usedAccounts: string[];
 };
 
-/** The choices of the Account Type field. */
-const accountTypeOptions: SelectOption<AccountTypeValue>[] = [
-  { value: 'none', label: 'None' },
-  { value: 'account', label: 'Account' },
-  { value: 'card', label: 'Card' },
-];
+/**
+ * The accounts the Accounts filter offers: the accounts of the balances, of the chosen institutions and types.
+ * @param choices - the loaded lists.
+ * @param filter - the chosen institutions and account types; none chosen offers every one.
+ */
+function offeredAccounts(
+  choices: Partial<BalanceChoices>,
+  filter: Pick<BalanceFilter, 'institution_id' | 'account_type'>,
+): AccountChoice[] {
+  const used = new Set(choices.usedAccounts ?? []);
+  return (choices.accounts ?? [])
+    .filter((account) => used.has(String(account.id)))
+    .filter(
+      (account) => filter.institution_id.length === 0 || filter.institution_id.includes(String(account.institution_id)),
+    )
+    .filter((account) => filter.account_type.length === 0 || filter.account_type.includes(account.type));
+}
 
-/** The value of Cash, the institution a new balance opens with. */
-const CASH = '0';
+/** The institutions of the accounts of the balances, as options: each once, Cash first, then A→Z by name. */
+function institutionOptions(choices: Partial<BalanceChoices>): SearchOption[] {
+  const options = new Map<string, SearchOption>();
+  for (const account of offeredAccounts(choices, { institution_id: [], account_type: [] }))
+    options.set(String(account.institution_id), {
+      value: String(account.institution_id),
+      label: account.institution_name,
+      icon: kindIcons[account.institution_kind],
+      emphasized: account.institution_kind === 'cash',
+    });
+  return [...options.values()].sort(
+    (a, b) => Number(b.emphasized ?? false) - Number(a.emphasized ?? false) || a.label.localeCompare(b.label),
+  );
+}
 
-/** A listed balance as the Institution column reads it. */
-type InstitutionCellRow = {
-  institution: string | null;
-  institution_name?: string;
-  institution_kind?: InstitutionDto['kind'];
-  account_type: BalanceDto['account_type'];
-  last_four: string | null;
-};
+/** The currency of the account of this value; none for a multi-currency account or no account. */
+function currencyOf(choices: Partial<BalanceChoices>, accountId: string): string | null {
+  return (choices.accounts ?? []).find((account) => String(account.id) === accountId)?.currency ?? null;
+}
 
-/** The institution of a balance: its kind icon and name, then the last four digits, a card with its icon. */
-function InstitutionCell({ row }: { row: InstitutionCellRow }) {
+/** A row of the table, as `balances.list` answers it. */
+type BalanceRow = Awaited<ReturnType<typeof window.api.balances.list>>['items'][number];
+
+/** The account of a balance as the table shows it; in the details panel one part of it, laid out as text. */
+function accountOf(row: BalanceRow, show?: 'institution' | 'account') {
   return (
-    <span className="inline-flex items-center gap-2">
-      {row.institution_kind && <KindIcon kind={row.institution_kind} />}
-      <span>{row.institution_name ?? row.institution}</span>
-      {row.last_four && (
-        <span className="inline-flex items-center gap-1 text-text-muted">
-          {row.account_type === 'card' && <CreditCard role="img" aria-label="Card" className="size-4 shrink-0" />}
-          <span>•• {row.last_four}</span>
-        </span>
-      )}
-    </span>
+    <AccountLabel
+      institutionName={row.institution_name ?? ''}
+      institutionKind={row.institution_kind}
+      name={row.account_name ?? ''}
+      type={row.account_type}
+      currency={row.account_currency}
+      lastFour={row.last_four}
+      inline={show !== undefined}
+      show={show}
+    />
   );
 }
 
@@ -74,117 +95,150 @@ const balancesConfig = () =>
     fileName: 'balances',
     columns: ({ date, amount, currency, description }) => [
       date,
-      // The backend sorts balances by the name of the institution.
+      // The backend sorts balances by the institution and the name of the account.
       {
-        id: 'institution',
-        header: 'Institution',
+        id: 'account',
+        header: 'Account',
         kind: 'text',
         sortable: true,
-        sortBy: 'institution_id',
-        value: (row) => row.institution_name ?? row.institution,
-        render: (row) => <InstitutionCell row={row} />,
+        sortBy: 'account_id',
+        value: (row) => row.account,
+        // Everything that names the account, so an exported file is imported back into the same accounts.
+        exportColumns: [
+          { id: 'institution', header: 'Institution' },
+          { id: 'account_type', header: 'Account Type' },
+          { id: 'account', header: 'Account Name' },
+          { id: 'last_four', header: 'Last Four Digits' },
+        ],
+        render: (row) => accountOf(row),
+        // The panel is narrow: the institution and the account each have a row of their own.
+        detailRows: [
+          { label: 'Institution', value: (row) => accountOf(row, 'institution') },
+          { label: 'Account', value: (row) => accountOf(row, 'account') },
+        ],
       },
       amount,
       currency,
       description,
     ],
     choices: {
-      institutions: () => window.api.institutions.choices(),
-      usedInstitutions: () => window.api.balances.options('institution_id'),
+      accounts: () => window.api.accounts.choices(),
+      usedAccounts: () => window.api.balances.options('account_id'),
     },
     filters: {
-      defaults: { institution_id: [] },
-      query: ({ institution_id }) => ({ institution_id: institution_id.map(Number) }),
+      defaults: { institution_id: [], account_type: [], account_id: [] },
+      query: ({ institution_id, account_type, account_id }) => ({
+        institution_id: institution_id.map(Number),
+        account_type,
+        account_id: account_id.map(Number),
+      }),
       render: (value, onChange, { choices }) => {
-        const used = new Set([CASH, ...(choices.usedInstitutions ?? [])]);
+        /** Changes the institutions or the types, and keeps only the chosen accounts that are still offered. */
+        const narrow = (next: Pick<BalanceFilter, 'institution_id' | 'account_type'>) => {
+          const offered = new Set(offeredAccounts(choices, next).map((account) => String(account.id)));
+          onChange({ ...next, account_id: value.account_id.filter((id) => offered.has(id)) });
+        };
         return (
-          <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
-            <MultiSelect
-              value={value.institution_id}
-              onChange={(institution_id) => onChange({ ...value, institution_id })}
-              options={(choices.institutions ?? [])
-                .filter((i) => used.has(String(i.id)))
-                .map((i) => institutionOption(i))}
-              placeholder="All institutions"
-              allLabel="All institutions"
-            />
-          </FilterGroup>
+          <>
+            <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
+              <MultiSelect
+                value={value.institution_id}
+                onChange={(institution_id) => narrow({ ...value, institution_id })}
+                options={institutionOptions(choices)}
+                placeholder="All institutions"
+                allLabel="All institutions"
+              />
+            </FilterGroup>
+            <FilterGroup title="Account Type" changed={value.account_type.length > 0}>
+              <ToggleGroup
+                type="multiple"
+                value={value.account_type}
+                onChange={(account_type) => narrow({ ...value, account_type })}
+                options={accountTypeOptions}
+              />
+            </FilterGroup>
+            <FilterGroup title="Accounts" changed={value.account_id.length > 0}>
+              <MultiSelect
+                value={value.account_id}
+                onChange={(account_id) => onChange({ ...value, account_id })}
+                options={offeredAccounts(choices, value).map((account) => accountOption(account))}
+                placeholder="All accounts"
+                allLabel="All accounts"
+              />
+            </FilterGroup>
+          </>
         );
       },
     },
     own: {
-      valuesOf: (row) => ({
-        institution_id: String(row.institution_id),
-        account_type: row.account_type ?? 'none',
-        last_four: row.last_four ?? '',
-      }),
-      // An empty institution is `null`, so the backend answers that it is required; None and no digits are none.
+      valuesOf: (row) => ({ account_id: String(row.account_id) }),
+      // An empty account is `null`, so the backend answers that it is required.
       toInput: (values) => ({
-        ...('institution_id' in values && {
-          institution_id: values.institution_id ? Number(values.institution_id) : null,
-        }),
-        ...('account_type' in values && {
-          account_type: values.account_type === 'none' ? null : values.account_type,
-        }),
-        ...('last_four' in values && { last_four: values.last_four || null }),
+        ...('account_id' in values && { account_id: values.account_id ? Number(values.account_id) : null }),
       }),
     },
-    fields: ({ date, amount, description }) => [
+    fields: ({ date, amount: [amount, currency], description }) => [
       date,
       {
-        id: 'institution_id',
-        label: 'Institution',
-        defaultValue: CASH,
-        render: ({ value, onChange, error, disabled }, { choices }) => (
+        id: 'account_id',
+        label: 'Account',
+        defaultValue: '',
+        // In Add an account with a currency sets the Original Currency of the balance. In Edit and Bulk Update the
+        // currency stays as it is, and a change of the account clears the errors of both fields.
+        render: ({ value, values, setValues, error, disabled, mode }, { choices }) => (
           <SearchSelect
-            label="Institution"
+            label="Account"
             required
             value={value || undefined}
-            onChange={onChange}
+            onChange={(account_id) => {
+              const accountCurrency = mode === 'add' ? currencyOf(choices, account_id) : null;
+              setValues({ account_id, original_currency: accountCurrency ?? values.original_currency });
+            }}
             error={error}
             disabled={disabled}
-            options={(choices.institutions ?? []).map((i) => institutionOption(i))}
-            placeholder="Select institution..."
-            searchPlaceholder="Search institution..."
+            options={(choices.accounts ?? []).map((account) => accountOption(account))}
+            placeholder="Select account..."
+            searchPlaceholder="Search account..."
           />
         ),
       },
-      ...amount,
+      amount,
       {
-        id: 'account_type',
-        row: 'account',
-        label: 'Account Type',
-        defaultValue: 'none',
-        render: ({ value, onChange, error, disabled }) => (
-          <Select
-            label="Account Type"
-            value={value}
-            onChange={onChange}
-            error={error}
-            disabled={disabled}
-            options={accountTypeOptions}
-          />
-        ),
-      },
-      {
-        id: 'last_four',
-        row: 'account',
-        label: 'Last Four Digits',
-        defaultValue: '',
-        render: (control) => <TextInput label="Last Four Digits" placeholder="1234" {...control} />,
+        ...currency,
+        // In Add the currency of an account with a currency cannot be changed. A change of the currency clears the
+        // errors of both fields.
+        render: (control, page) =>
+          currency.render(
+            {
+              ...control,
+              onChange: (original_currency) =>
+                control.setValues({ original_currency, account_id: control.values.account_id }),
+              disabled:
+                control.disabled ||
+                (control.mode === 'add' && currencyOf(page.choices, control.values.account_id) !== null),
+            },
+            page,
+          ),
       },
       description,
     ],
     bulk: [
-      { field: 'date' },
-      { field: 'institution_id', value: CASH },
-      { field: 'original_currency' },
-      { field: 'account_type' },
+      { field: 'date', value: '' },
+      { field: 'account_id' },
+      { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
     import: {
-      required: [],
-      optional: ['institution_id', 'account_type', 'last_four', 'description'],
+      required: ['account'],
+      optional: ['institution', 'account_type', 'last_four', 'description'],
+      labels: {
+        institution: 'Institution',
+        account: 'Account Name',
+        account_type: 'Account Type',
+        last_four: 'Last Four Digits',
+      },
+      // A file may name the account as the table does; the Accounts page calls the last four digits Number.
+      aliases: { account: ['Account'], last_four: ['Number'] },
     },
   });
 

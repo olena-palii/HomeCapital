@@ -1,8 +1,6 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
-import { TextButton, Tooltip } from '../base';
-import { classes, focusRing } from '../../styles/classes';
+import { CloseButton, TextButton } from '../base';
 
 export type FilterPanelProps = {
   id: string;
@@ -33,21 +31,8 @@ export function FilterPanel({ id, children, changed, onReset, onClose, disabled 
             Reset
           </TextButton>
         )}
-        <Tooltip content="Close filters">
-          <button
-            type="button"
-            aria-label="Close filters"
-            onClick={onClose}
-            className={classes(
-              // Like the X of a dialog: a faint icon that darkens on hover, no background.
-              '-my-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-sm',
-              'text-text-faint hover:text-text',
-              focusRing,
-            )}
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </Tooltip>
+        {/* The 28px button stands out of the 20px title row evenly. */}
+        <CloseButton label="Close filters" size="sm" tooltip className="-my-1" onClick={onClose} />
       </div>
       {/* A disabled fieldset disables every control of the groups, whatever the page put in them. */}
       <fieldset disabled={disabled} className="flex min-w-0 flex-wrap gap-x-8 gap-y-4">

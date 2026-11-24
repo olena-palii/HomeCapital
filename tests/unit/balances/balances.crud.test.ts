@@ -1,28 +1,154 @@
 import { describe, it, expect } from 'vitest';
-import { CASH_INSTITUTION_ID } from '@services';
 import { unwrap } from '../helpers';
-import { addBalance, addBank, newBalanceServices } from './helpers';
+import { addAccount, addBalance, addBank, newBalanceServices } from './helpers';
 
 const base = { date: '2026-03-10', original_amount: 10, original_currency: 'EUR' };
 
-describe('BalanceService institution', () => {
-  it('a balance without an institution is in Cash', () => {
+describe('BalanceService account', () => {
+  it('a balance needs an account and is listed with its institution and account, with a currency chosen and without one', () => {
     const services = newBalanceServices();
     const mono = addBank(services, 'Monobank');
-    expect(addBalance(services).institution_id).toBe(CASH_INSTITUTION_ID);
-    expect(addBalance(services, { institution_id: mono.id }).institution_id).toBe(mono.id);
+    const black = addAccount(services, {
+      institution_id: mono.id,
+      name: 'Black',
+      type: 'card',
+      last_four: '1234',
+      status: 'closed',
+    });
+    expect(services.balances.create(base)).toMatchObject({ ok: false, issues: [{ field: 'account_id' }] });
+    unwrap(services.balances.create({ ...base, account_id: black.id }));
+    for (const currency of [undefined, 'EUR'])
+      expect(services.balances.list({ currency }).items[0]).toMatchObject({
+        account_id: black.id,
+        account: 'Monobank - Black •• 1234',
+        institution_id: mono.id,
+        institution_name: 'Monobank',
+        institution_kind: 'bank',
+        account_name: 'Black',
+        account_type: 'card',
+        last_four: '1234',
+        account_currency: null,
+        account_status: 'closed',
+      });
   });
 
-  it('search finds a balance by the name of its institution or by its last four digits, with a currency chosen and without one', () => {
+  it('a balance of an account with a currency must be in that currency; a multi-currency account takes any', () => {
     const services = newBalanceServices();
     const mono = addBank(services, 'Monobank');
-    const inMono = addBalance(services, { institution_id: mono.id });
-    const card = addBalance(services, { last_four: '4321' });
+    const uah = addAccount(services, { institution_id: mono.id, name: 'Black', currency: 'UAH' });
+    const multi = addAccount(services, { institution_id: mono.id, name: 'White' });
+    const wrong = {
+      ok: false,
+      issues: [{ field: 'original_currency', message: 'UAH Account is selected' }],
+    };
+    expect(services.balances.create({ ...base, account_id: uah.id })).toEqual(wrong);
+    const inUah = addBalance(services, { account_id: uah.id, original_currency: 'UAH' });
+    const inMulti = addBalance(services, { account_id: multi.id, original_currency: 'USD' });
+    addBalance(services, { account_id: multi.id });
+
+    // An edit names the currency to set under the account as well.
+    const set = { field: 'account_id', message: 'UAH Original Currency must be set' };
+    const both = { ok: false, issues: [set, ...wrong.issues] };
+    expect(services.balances.update(inUah.id, { original_currency: 'EUR' })).toEqual(both);
+    expect(services.balances.update(inMulti.id, { account_id: uah.id })).toEqual(both);
+    expect(
+      unwrap(services.balances.update(inMulti.id, { account_id: uah.id, original_currency: 'UAH' })),
+    ).toMatchObject({ account_id: uah.id, original_currency: 'UAH' });
+    expect(unwrap(services.balances.batchUpdate([inUah.id], { account_id: multi.id })).updated).toBe(1);
+  });
+
+  it('a batch update to an account with a currency sets Original Currency to that currency as well', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const uah = addAccount(services, { institution_id: mono.id, name: 'Black', currency: 'UAH' });
+    const multi = addAccount(services, { institution_id: mono.id, name: 'White' });
+    const inUah = addBalance(services, { account_id: uah.id, original_currency: 'UAH' });
+    const inMulti = addBalance(services, { account_id: multi.id, original_currency: 'USD' });
+    const set = { field: 'account_id', message: 'UAH Original Currency must be set' };
+    const wrong = { field: 'original_currency', message: 'UAH Account is selected' };
+
+    // Without the currency, even when every balance is in it already.
+    expect(services.balances.batchUpdate([inUah.id], { account_id: uah.id })).toEqual({ ok: false, issues: [set] });
+    expect(services.balances.batchUpdate([inMulti.id], { account_id: uah.id })).toEqual({ ok: false, issues: [set] });
+    expect(services.balances.batchUpdate([inMulti.id], { account_id: uah.id, original_currency: 'EUR' })).toEqual({
+      ok: false,
+      issues: [set, wrong],
+    });
+    // The currency alone is checked against the account of every balance.
+    expect(services.balances.batchUpdate([inUah.id, inMulti.id], { original_currency: 'EUR' })).toEqual({
+      ok: false,
+      issues: [wrong],
+    });
+
+    unwrap(services.balances.batchUpdate([inUah.id, inMulti.id], { account_id: uah.id, original_currency: 'uah' }));
+    expect(services.balances.get(inMulti.id)).toMatchObject({ account_id: uah.id, original_currency: 'UAH' });
+  });
+
+  it('batchValues answers the account the selected balances share by its id, and null when they differ', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White' });
+    const first = addBalance(services, { account_id: black.id });
+    const second = addBalance(services, { account_id: black.id, original_currency: 'USD', description: 'Cash' });
+    const third = addBalance(services, { account_id: white.id });
+
+    expect(unwrap(services.balances.batchValues([first.id, second.id]))).toEqual({
+      date: '2026-03-10',
+      account_id: black.id,
+      original_currency: null,
+      description: null,
+    });
+    expect(unwrap(services.balances.batchValues([first.id, third.id]))).toMatchObject({
+      account_id: null,
+      original_currency: 'EUR',
+    });
+  });
+
+  it('the institution, account type, and account filters limit balances to the accounts they match', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const privat = addBank(services, 'Privatbank');
+    const card = addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card' });
+    const account = addAccount(services, { institution_id: mono.id, name: 'Savings' });
+    const other = addAccount(services, { institution_id: privat.id, name: 'Gold', type: 'card' });
+    const [inCard, inAccount, inOther] = [card, account, other].map((a) => addBalance(services, { account_id: a.id }));
+    for (const currency of [undefined, 'EUR']) {
+      const ids = (filter: object) =>
+        services.balances.list({ ...filter, currency, sortBy: 'id' }).items.map((row) => row.id);
+      expect(ids({ institution_id: [mono.id] })).toEqual([inCard.id, inAccount.id]);
+      expect(ids({ account_type: ['card'] })).toEqual([inCard.id, inOther.id]);
+      expect(ids({ institution_id: [mono.id], account_type: ['card'] })).toEqual([inCard.id]);
+      expect(ids({ account_id: [account.id, other.id] })).toEqual([inAccount.id, inOther.id]);
+      expect(ids({ institution_id: [privat.id], account_type: ['account'] })).toEqual([]);
+    }
+  });
+
+  it('the options of institution and account are the institutions and accounts of every balance', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    addBank(services, 'Privatbank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
+    addAccount(services, { institution_id: mono.id, name: 'Unused' });
+    const wallet = addAccount(services);
+    addBalance(services, { account_id: black.id });
+    addBalance(services, { account_id: black.id, date: '2025-03-10' });
+    addBalance(services, { account_id: wallet.id });
+    expect(services.balances.options('account_id').sort()).toEqual([String(black.id), String(wallet.id)].sort());
+    expect(services.balances.options('institution_id').sort()).toEqual(['0', String(mono.id)].sort());
+  });
+
+  it('search finds a balance by the name of its institution, the name of its account, and its last four digits, with a currency chosen and without one', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '4321' });
+    const inMono = addBalance(services, { account_id: black.id });
     addBalance(services);
     for (const currency of [undefined, 'EUR']) {
       const found = (term: string) => services.balances.list({ search: term, currency }).items.map((row) => row.id);
       expect(found('mono')).toEqual([inMono.id]);
-      expect(found('4321')).toEqual([card.id]);
+      expect(found('blac')).toEqual([inMono.id]);
+      expect(found('4321')).toEqual([inMono.id]);
       expect(found('nothing')).toEqual([]);
     }
   });
@@ -47,39 +173,26 @@ describe('BalanceService institution', () => {
   });
 });
 
-describe('BalanceService sorting by institution', () => {
-  it('orders balances by institution name, Cash by its name, with a currency chosen and without one', () => {
+describe('BalanceService sorting by account', () => {
+  it('orders balances by institution name, then account name, then last four digits, with a currency chosen and without one', () => {
     const services = newBalanceServices();
     // Added in an order that is not the order of the names.
     const revolut = addBank(services, 'Revolut');
     const alfa = addBank(services, 'alfa');
-    const inRevolut = addBalance(services, { institution_id: revolut.id });
-    const inCash = addBalance(services);
-    const inAlfa = addBalance(services, { institution_id: alfa.id });
+    const accounts = [
+      addAccount(services, { institution_id: revolut.id, name: 'Main' }),
+      addAccount(services, { name: 'Wallet' }),
+      addAccount(services, { institution_id: alfa.id, name: 'Card', last_four: '9000' }),
+      addAccount(services, { institution_id: alfa.id, name: 'Card', last_four: '1000' }),
+      addAccount(services, { institution_id: alfa.id, name: 'Black' }),
+    ];
+    const [inRevolut, inCash, card9, card1, black] = accounts.map((a) => addBalance(services, { account_id: a.id }));
+    const order = [black.id, card1.id, card9.id, inCash.id, inRevolut.id];
     for (const currency of [undefined, 'EUR']) {
       const sorted = (sortOrder: 'asc' | 'desc') =>
-        services.balances.list({ sortBy: 'institution_id', sortOrder, currency }).items.map((row) => row.id);
-      expect(sorted('asc')).toEqual([inAlfa.id, inCash.id, inRevolut.id]);
-      expect(sorted('desc')).toEqual([inRevolut.id, inCash.id, inAlfa.id]);
+        services.balances.list({ sortBy: 'account_id', sortOrder, currency }).items.map((row) => row.id);
+      expect(sorted('asc')).toEqual(order);
+      expect(sorted('desc')).toEqual([...order].reverse());
     }
-  });
-});
-
-describe('BalanceService account type and last four', () => {
-  it('last four accepts 4 digits only; account type is account or card', () => {
-    const services = newBalanceServices();
-    const card = addBalance(services, { account_type: 'card', last_four: '1234' });
-    expect([card.account_type, card.last_four]).toEqual(['card', '1234']);
-    expect(addBalance(services)).toMatchObject({ account_type: null, last_four: null });
-    for (const last_four of ['123', '12345', '12a4'])
-      expect(services.balances.create({ ...base, last_four })).toEqual({
-        ok: false,
-        issues: [{ field: 'last_four', message: 'Last four digits must be 4 digits' }],
-      });
-    expect(unwrap(services.balances.create({ ...base, account_type: 'account' })).account_type).toBe('account');
-    expect(services.balances.create({ ...base, account_type: 'wallet' })).toMatchObject({
-      ok: false,
-      issues: [{ field: 'account_type' }],
-    });
   });
 });

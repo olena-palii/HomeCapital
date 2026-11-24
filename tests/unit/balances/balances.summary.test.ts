@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addBalance, addBank, addRate, newBalanceServices } from './helpers';
+import { addAccount, addBalance, addBank, addRate, newBalanceServices } from './helpers';
 import type { BalanceServices } from './helpers';
 
 const year = (y: number) => ({ date_from: `${y}-01-01`, date_to: `${y}-12-31` });
@@ -29,6 +29,19 @@ describe('BalanceService.list summary', () => {
     for (const currency of ['UAH', 'USD', 'EUR'])
       addBalance(services, { institution_id: ukrsib.id, original_currency: currency });
     expect(summary(services, year(2026))).toEqual({ totalAmount: 10, currency: 'EUR', unconverted: 2, count: 3 });
+  });
+
+  it('counts two accounts of one institution in one currency as two, and a multi-currency account once per currency', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', currency: 'EUR' });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White' });
+    addBalance(services, { account_id: black.id, original_amount: 100 });
+    addBalance(services, { account_id: white.id, original_amount: 20, date: '2026-02-01' });
+    addBalance(services, { account_id: white.id, original_amount: 30 });
+    expect(summary(services, year(2026))).toEqual({ totalAmount: 130, currency: 'EUR', unconverted: 0, count: 2 });
+    addBalance(services, { account_id: white.id, original_currency: 'USD' });
+    expect(summary(services, year(2026))).toMatchObject({ totalAmount: 130, unconverted: 1, count: 3 });
   });
 
   it('counts an account with a balance in 2022 and none in 2023 in 2022 and not in 2023', () => {

@@ -196,8 +196,12 @@ describe('Incomes page Add / Edit', () => {
 });
 
 describe('Incomes page Bulk Update', () => {
-  it('offers Date, Original Currency, Category, and Description; Category starts at the first category', async () => {
-    installApi({ currencies: currencyApi });
+  it('offers Date, Original Currency, Category, and Description; Category starts with the category the incomes share, else empty', async () => {
+    const batchValues = vi
+      .fn<Api['incomes']['batchValues']>()
+      .mockResolvedValueOnce({ ok: true, data: { category_id: 1, date: null } })
+      .mockResolvedValue({ ok: true, data: { category_id: null, date: null } });
+    installApi({ currencies: currencyApi, incomes: { batchValues } });
     const screen = await render(page());
     await expect.element(screen.getByText('March pay')).toBeVisible();
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
@@ -211,5 +215,12 @@ describe('Incomes page Bulk Update', () => {
     expect(offered).toEqual(['Date', 'Original Currency', 'Category', 'Description']);
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Salary');
+    await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
+
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Select category...');
   });
 });

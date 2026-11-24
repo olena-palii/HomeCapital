@@ -232,7 +232,7 @@ describe('Currencies page', () => {
     );
     installFakeApi({ currencies: { list } });
     const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
-    await expect.element(screen.getByText('Showing 1-10 of 250')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 250')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Next page' }).click();
 

@@ -1,6 +1,7 @@
 import {
   DrizzleReadRepository,
   DrizzleRepository,
+  accounts,
   categories,
   commissions,
   commissionsConverted,
@@ -33,6 +34,7 @@ import { CatalogService } from './catalogs';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
 import { InstitutionService } from './institutions';
+import { AccountService } from './accounts';
 import { CurrencyService } from './currencies';
 import { RateService } from './rates';
 import { ExpenseService } from './expenses';
@@ -130,17 +132,24 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(commissionService);
+  const accountService = new AccountService(
+    new DrizzleRepository(db, accounts),
+    institutionService,
+    currencyService,
+    now,
+  );
   const balanceRepo = new DrizzleRepository(db, balances);
   const balanceService = new BalanceService(
     balanceRepo,
     new DrizzleReadRepository(db, balancesView),
     new DrizzleRepository(db, balancesConverted),
-    institutionService,
+    accountService,
     rateService,
     currencyService,
     now,
   );
   rateService.addRecordsSource(balanceService);
+  accountService.setBalancesSource((id) => balanceService.currenciesOf(id));
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   return {
@@ -148,6 +157,7 @@ export function createServices(
     categories: categoryService,
     incomeCategories: incomeCategoryService,
     institutions: institutionService,
+    accounts: accountService,
     currencies: currencyService,
     rates: rateService,
     expenses: expenseService,

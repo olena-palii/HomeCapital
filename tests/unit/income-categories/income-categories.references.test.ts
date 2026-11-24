@@ -43,3 +43,13 @@ describe('IncomeCategoryService delete with related incomes', () => {
     expect(services.incomeCategories.get(ids.get('Unused')!)).toBeNull();
   });
 });
+
+describe('IncomeCategoryService.relations', () => {
+  it('the relations of an income category are its incomes with their original currencies', () => {
+    const { services, ids } = setup(['Salary'], ['Unused']);
+    expect(services.incomeCategories.relations(ids.get('Salary')!)).toEqual([
+      { table: 'incomes', count: 1, currencies: ['EUR'] },
+    ]);
+    expect(services.incomeCategories.relations(ids.get('Unused')!)).toEqual([]);
+  });
+});

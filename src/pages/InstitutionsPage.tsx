@@ -5,6 +5,7 @@ import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { KindIcon } from './KindIcon';
+import { kindNames } from './institutions';
 
 /** The kinds the user picks; Cash is built in. */
 type Kind = Exclude<InstitutionDto['kind'], 'cash'>;
@@ -32,10 +33,29 @@ const config: DataPageConfig<
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.institutions.list(request),
   columns: [
-    { id: 'kind', header: 'Kind', kind: 'text', sortable: true, render: (row) => <KindIcon kind={row.kind} /> },
+    {
+      id: 'kind',
+      header: 'Kind',
+      kind: 'text',
+      sortable: true,
+      render: (row) => <KindIcon kind={row.kind} />,
+      detail: (row) => (
+        <span className="inline-flex items-center gap-2">
+          <KindIcon kind={row.kind} />
+          {kindNames[row.kind]}
+        </span>
+      ),
+    },
     // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
-    { id: 'code', header: 'Code', kind: 'text', sortable: true },
+    {
+      id: 'code',
+      header: 'Code',
+      kind: 'text',
+      sortable: true,
+      // As the dialog names the code of a broker; a bank has none there, so none in its details.
+      detailLabel: 'Ticker Code',
+    },
   ],
   defaultSort: { column: 'name', order: 'asc' },
   filters: {
@@ -51,6 +71,7 @@ const config: DataPageConfig<
       </FilterGroup>
     ),
   },
+  details: { relations: (id) => window.api.institutions.relations(id) },
   recordName: 'institution',
   rowName: (row) => row.name,
   fields: [

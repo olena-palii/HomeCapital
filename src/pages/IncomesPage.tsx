@@ -96,9 +96,9 @@ const incomesConfig = () =>
       description,
     ],
     bulk: [
-      { field: 'date' },
-      { field: 'original_currency' },
-      { field: 'category_id', value: (choices) => String(choices.categories?.[0]?.id ?? '') },
+      { field: 'date', value: '' },
+      { field: 'original_currency', value: '' },
+      { field: 'category_id' },
       { field: 'description' },
     ],
     import: {

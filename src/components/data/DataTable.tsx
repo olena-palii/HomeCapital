@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import type { ColumnDef, SortingState, Updater } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, CircleAlert, SquarePen, Trash2 } from 'lucide-react';
-import { Checkbox, EmptyState, RowIconButton, Spinner, useLoadingIndicator } from '../base';
+import { Checkbox, EmptyState, RowIconButton, Spinner, Tooltip, useLoadingIndicator } from '../base';
 import { classes, focusRing } from '../../styles/classes';
 import { CellContent } from './table-cells';
 import { kindStyles } from './table-styles';
@@ -26,8 +26,17 @@ export type DataTableProps<TRow extends { id: number }> = {
   onSelectionChange?: (selection: Selection) => void;
   /** Ids of the columns not shown. */
   hidden?: string[];
-  /** Opens a row; without it, no edit column, and a double-click on a row does nothing. */
+  /** Opens a row by its Edit button; without it, no Edit button. */
   onEdit?: (row: TRow) => void;
+  /**
+   * A click on a row, or Enter or Space on a focused one, for example to show its details; a click on its checkbox
+   * or buttons, or one that ends a text selection, does not count. With it, Tab stops at every row.
+   */
+  onRowClick?: (row: TRow) => void;
+  /** The row whose details are shown; it is highlighted, and takes the focus when it becomes the active one. */
+  activeId?: number;
+  /** Left (-1) or Right (1) pressed while a row is active, for example to show the page before or after. */
+  onPageStep?: (step: -1 | 1) => void;
   /** Deletes a row, after Edit in the same last column; without it, no Delete button. */
   onDelete?: (row: TRow) => void;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
@@ -57,11 +66,34 @@ const editPadding = 'w-px px-2 py-0';
 const stickyLeft = 'sticky left-0 z-10';
 const stickyRight = 'sticky right-0 z-10';
 /** The background of a row's sticky cells, as the row has it, hovered too, so cells do not show through. */
-const stickyRowBackground = 'bg-surface group-hover:bg-surface-muted';
+const stickyRowBackground = 'bg-surface group-hover:bg-surface-muted group-aria-selected:bg-surface-muted';
 
-/** Double-clicking the checkbox or the Edit button does not open the row as a double-click on the row does. */
-function stopDoubleClick(event: MouseEvent) {
+/** A click on the checkbox or the buttons of a row is not one on the row. */
+function stopRowClick(event: MouseEvent) {
   event.stopPropagation();
+}
+
+/**
+ * The focus ring of a row: every cell draws its part inside itself, as the pinned cells lie over anything the row
+ * draws. The first cell closes the ring on the left, the last one on the right.
+ */
+const rowFocusRing = [
+  'group-focus-visible:shadow-[inset_0_2px_0_0_var(--color-focus),inset_0_-2px_0_0_var(--color-focus)]',
+  'group-focus-visible:first:shadow-[inset_0_2px_0_0_var(--color-focus),inset_0_-2px_0_0_var(--color-focus),inset_2px_0_0_0_var(--color-focus)]',
+  'group-focus-visible:last:shadow-[inset_0_2px_0_0_var(--color-focus),inset_0_-2px_0_0_var(--color-focus),inset_-2px_0_0_0_var(--color-focus)]',
+  // The last row of a full table lies in the rounded corners of the frame, one border width inside them.
+  'group-last:first:rounded-bl-[calc(var(--radius-lg)-1px)] group-last:last:rounded-br-[calc(var(--radius-lg)-1px)]',
+].join(' ');
+
+/** The row an arrow key leads to: the one before for Up, the one after for Down, none for another key. */
+function arrowStep(key: string): -1 | 0 | 1 {
+  return key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+}
+
+/** Whether something else uses the arrow keys: a field being typed in, a dialog, or an open menu or list. */
+function keysTaken(target: EventTarget | null): boolean {
+  if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return true;
+  return target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]');
 }
 
 /** `aria-sort` of a header by the direction TanStack reports; none when unsorted. */
@@ -127,6 +159,9 @@ export function DataTable<TRow extends { id: number }>({
   onSelectionChange,
   hidden = noColumns,
   onEdit,
+  onRowClick,
+  activeId,
+  onPageStep,
   onDelete,
   loading = false,
   error = false,
@@ -164,12 +199,37 @@ export function DataTable<TRow extends { id: number }>({
   });
   const byId = new Map(columns.map((column) => [column.id, column]));
   const select = selection && onSelectionChange && { selection, onChange: onSelectionChange };
-  /** A double-click opens the row; the word it selected is unselected, so text stays selectable for copying. */
-  const openRow = (row: TRow) => {
-    if (!onEdit) return;
-    window.getSelection()?.removeAllRanges();
-    onEdit(row);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  /** Moves the keyboard focus to a row of the page; nothing for a row past its ends. */
+  const focusRow = (row: TRow | undefined) => {
+    if (row) bodyRef.current?.querySelector<HTMLElement>(`[data-row-id="${row.id}"]`)?.focus();
   };
+  // While a row is active, Up and Down make the row before or after it the active one, wherever the focus is,
+  // unless a field, a dialog, or an open list takes the keys.
+  useEffect(() => {
+    if (activeId === undefined || !onRowClick) return;
+    const onKey = (event: KeyboardEvent) => {
+      const step = arrowStep(event.key);
+      const side = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      if ((step === 0 && side === 0) || event.defaultPrevented || keysTaken(event.target)) return;
+      // An arrow with Alt, Ctrl, or Cmd is a shortcut of the system.
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      // The table of a page kept in memory behind another page takes no keys.
+      if (bodyRef.current?.closest('[inert]')) return;
+      event.preventDefault();
+      if (side !== 0) return onPageStep?.(side);
+      const next = rows[rows.findIndex((row) => row.id === activeId) + step];
+      if (next) onRowClick(next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeId, onRowClick, onPageStep, rows]);
+  // The row that becomes the active one takes the focus, unless the focus is at work elsewhere, as in the panel.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (activeId === undefined || (focused !== document.body && !bodyRef.current?.contains(focused))) return;
+    bodyRef.current?.querySelector<HTMLElement>(`[data-row-id="${activeId}"]`)?.focus();
+  }, [activeId, rows]);
   // The last column holds the row's own buttons: Edit, then Delete.
   const rowButtons = Boolean(onEdit || onDelete);
   // Columns around the shown ones: the filler, and the checkbox and edit columns when the table has them.
@@ -235,20 +295,46 @@ export function DataTable<TRow extends { id: number }>({
           </thead>
           {/* Faded rows under the spinner take neither the pointer nor the keyboard. */}
           <tbody
+            ref={bodyRef}
             inert={showSpinner && rows.length > 0}
             className={classes(showSpinner && rows.length > 0 && 'pointer-events-none opacity-50')}
           >
             {table.getRowModel().rows.map((row) => (
               <tr
                 key={row.id}
-                onDoubleClick={() => openRow(row.original)}
+                // A click that ends a text selection is for copying, not for the row.
+                onClick={onRowClick && (() => window.getSelection()?.toString() === '' && onRowClick(row.original))}
+                // The row takes the keyboard focus, so its details open without a mouse; keys pressed on its
+                // checkbox or buttons are theirs.
+                data-row-id={row.original.id}
+                tabIndex={onRowClick ? 0 : undefined}
+                onKeyDown={
+                  onRowClick &&
+                  ((event) => {
+                    if (event.target !== event.currentTarget) return;
+                    // With a row active the arrows are handled for the whole page; here they only move the focus.
+                    const step = activeId === undefined ? arrowStep(event.key) : 0;
+                    if (step !== 0) {
+                      event.preventDefault();
+                      focusRow(rows[rows.indexOf(row.original) + step]);
+                    } else if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onRowClick(row.original);
+                    }
+                  })
+                }
+                aria-selected={onRowClick ? row.original.id === activeId : undefined}
                 // `group` brightens the Edit icon while the row is hovered.
-                className="group cursor-text border-t border-border hover:bg-surface-muted"
+                className={classes(
+                  'group border-t border-border hover:bg-surface-muted',
+                  onRowClick ? 'cursor-pointer outline-none' : 'cursor-text',
+                  row.original.id === activeId && 'bg-surface-muted',
+                )}
               >
                 {select && (
                   <td
-                    className={classes(cellPadding, fitContent, stickyLeft, stickyRowBackground)}
-                    onDoubleClick={stopDoubleClick}
+                    className={classes(cellPadding, fitContent, stickyLeft, stickyRowBackground, rowFocusRing)}
+                    onClick={stopRowClick}
                   >
                     <div className="flex">
                       <Checkbox
@@ -264,7 +350,10 @@ export function DataTable<TRow extends { id: number }>({
                 {row.getVisibleCells().map((cell) => {
                   const column = byId.get(cell.column.id)!;
                   return (
-                    <td key={cell.id} className={classes(cellPadding, fitContent, kindStyles[column.kind].cell)}>
+                    <td
+                      key={cell.id}
+                      className={classes(cellPadding, fitContent, kindStyles[column.kind].cell, rowFocusRing)}
+                    >
                       {/* Every cell is one 24px line (a badge with its padding), so every row is 48px high. */}
                       <div className={classes('flex h-6 items-center', kindStyles[column.kind].content)}>
                         {column.render ? (
@@ -280,16 +369,22 @@ export function DataTable<TRow extends { id: number }>({
                     </td>
                   );
                 })}
-                <td aria-hidden />
+                <td aria-hidden className={rowFocusRing} />
                 {rowButtons && (
                   <td
-                    className={classes(editPadding, stickyRight, stickyRowBackground)}
-                    onDoubleClick={stopDoubleClick}
+                    className={classes(editPadding, stickyRight, stickyRowBackground, rowFocusRing)}
+                    onClick={stopRowClick}
                   >
                     <div className="flex gap-1">
-                      {onEdit && <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />}
+                      {onEdit && (
+                        <Tooltip content="Edit">
+                          <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
+                        </Tooltip>
+                      )}
                       {onDelete && (
-                        <RowIconButton icon={Trash2} label="Delete" onClick={() => onDelete(row.original)} />
+                        <Tooltip content="Delete">
+                          <RowIconButton icon={Trash2} label="Delete" onClick={() => onDelete(row.original)} />
+                        </Tooltip>
                       )}
                     </div>
                   </td>

@@ -132,8 +132,12 @@ describe('Commissions page Add / Bulk Update', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
   });
 
-  it('Bulk Update offers Date, Original Currency, Type, and Description; Type starts at Other', async () => {
-    installApi();
+  it('Bulk Update offers Date, Original Currency, Type, and Description; Type starts with the type the commissions share, else empty', async () => {
+    const batchValues = vi
+      .fn<Api['commissions']['batchValues']>()
+      .mockResolvedValueOnce({ ok: true, data: { type: 'other', date: null } })
+      .mockResolvedValue({ ok: true, data: { type: null, date: null } });
+    installApi({ commissions: { batchValues } });
     const screen = await render(page());
     await expect.element(screen.getByText('Withdrawal')).toBeVisible();
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
@@ -148,5 +152,12 @@ describe('Commissions page Add / Bulk Update', () => {
     expect(offered).toEqual(['Date', 'Original Currency', 'Type', 'Description']);
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Other');
+    await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
+
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Select type...');
   });
 });

@@ -1,0 +1,176 @@
+# Accounts
+
+## Purpose
+
+Keep one list of the accounts where money is held: the accounts and cards of banks and brokers, and the places of
+cash. Balances point at the account they were taken from.
+
+## Capabilities
+
+- [Single-account CRUD](#single-account-crud) — add, update, delete one at a time
+- [List and browse](#list-and-browse) — sort, filter, search, paginate
+- [Batch update](#batch-update) — change institution, type, currency, or status on many accounts
+- [Batch delete](#batch-delete) — delete many accounts in one call
+- [Export](#export) — export selected accounts as a table with chosen columns
+- [Import](#import) — load accounts from a table file, row by row
+- [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
+- [Picking an account](#picking-an-account) — the list the fields of the records offer
+- [Related records](#related-records) — the balances that point at an account
+
+## Global rules
+
+- [ ] An account has an institution, a name, a type, and a status; a currency and the last four digits are optional.
+- [ ] The institution is Cash, a bank, or a broker of [Banks & Brokers](institutions.md).
+- [ ] The name is required, up to 20 characters.
+- [ ] The type is `account` or `card`, `account` when not given. Any other value is rejected with
+      `Invalid type: <value>. Expected format: account | card`.
+- [ ] The last four digits are exactly 4 digits; anything else is rejected with `Last four digits must be 4 digits`.
+- [ ] The status is `active` or `closed`, `active` when not given.
+- [ ] An account without a currency is multi-currency: its balances are in any currency. The balances of an account
+      with a currency are in that currency only (see [Balances](balances.md#global-rules)).
+- [ ] Two accounts are the same when the institution, the name ignoring case, and the last four digits match. The
+      type, the currency, and the status do not make another account. The page shows a clash as "Duplicate entry".
+- [ ] Wherever an account is named in text, it is the name of its institution, a hyphen, its name, and its number:
+      `Monobank - Black •• 1234`, `Cash - Wallet`.
+- [ ] An account that balances point at cannot be deleted; the reason is
+      `Accounts with related records cannot be deleted.`
+- [ ] Accounts do not depend on the year.
+
+## Shared concept: selection model
+
+Batch update, batch delete, and export pick their accounts as described in the
+[selection model of Categories](categories.md#shared-concept-selection-model).
+
+---
+
+### Single-account CRUD
+
+**Purpose.** Let the user add, update, and delete one account at a time.
+
+**Workflow.**
+
+1. User adds the card Black of Monobank, in UAH, ending in `1234`.
+2. User closes an account they no longer use.
+3. User deletes an account without balances.
+
+**Rules.**
+
+- [ ] Update accepts a partial set of fields; fields not included keep their current values.
+- [ ] Sending an empty currency or last four digits in an update clears it.
+- [ ] An account with balances in other currencies cannot take one currency:
+      `Account has records in other currencies`, or `Card has records in other currencies` for a card. It can take
+      the currency all its balances have.
+- [ ] An account that balances point at is kept when deleted, with the reason above.
+
+---
+
+### List and browse
+
+**Purpose.** Let the user find and review accounts.
+
+**Rules.**
+
+- [ ] Listing is sorted by the name of the institution, then by the name of the account, by default; sorting by
+      institution orders accounts by the name of the institution, ignoring case.
+- [ ] Every account comes with the name and the kind of its institution.
+- [ ] The institution, type, and status filters each accept any number of values; selecting none shows every account.
+- [ ] Search is a partial, case-insensitive match on the name and the last four digits.
+- [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
+
+---
+
+### Batch update
+
+**Purpose.** Change the same fields on many accounts in one call, for example to close them.
+
+**Rules.**
+
+- [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected accounts share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
+- [ ] Institution, type, currency, and status can be changed; any other field is rejected with
+      `Batch update is not supported for <field> field`.
+- [ ] A currency is rejected for every account when one of them has balances in other currencies, with the reason of
+      [Single-account CRUD](#single-account-crud).
+- [ ] An institution that would make two accounts the same is rejected as a "Duplicate entry". Accounts moved to
+      Cash are compared without their last four digits.
+
+---
+
+### Batch delete
+
+**Purpose.** Delete many accounts in a single call.
+
+**Rules.**
+
+- [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] Accounts that balances point at are kept and the others are deleted; each kept account is reported with the
+      reason.
+
+---
+
+### Export
+
+**Purpose.** Export accounts as a table with chosen columns.
+
+**Rules.**
+
+- [ ] Columns can be `institution`, `name`, `currency`, `type`, `last_four`, and `status`.
+- [ ] `institution` shows the code of the institution, or its name when it has no code; `currency` shows
+      `Multi-currency` for an account without a currency; type and status are written with a capital letter
+      (`Card`, `Closed`).
+- [ ] The file is saved as `accounts-{today}.csv`.
+- [ ] An export can be imported back as is.
+
+---
+
+### Import
+
+**Purpose.** Bulk-add accounts from a table file.
+
+**Rules.**
+
+- [ ] `Institution` and `Name` are required; `Currency`, `Type`, `Last Four`, and `Status` are optional.
+- [ ] The institution is found by its code or its name, ignoring case; a row whose institution matches none fails.
+- [ ] A blank currency, or `Multi-currency` in any case, is no currency.
+- [ ] The last four digits may be a full card number or IBAN: its last four characters are kept when they are
+      digits, spaces aside, so `5375 4141 0000 2234` is `2234`. A number that does not end in four digits fails
+      with the reason of the [global rules](#global-rules).
+- [ ] A row whose account is already stored, or appears earlier in the file, is a duplicate and skipped.
+- [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
+
+---
+
+### Accounts of Cash
+
+**Purpose.** Let the user keep cash in several places, such as a wallet and a safe.
+
+**Rules.**
+
+- [ ] An account of Cash has only a name, a currency, and a status.
+- [ ] Its type is always `account` and it stores no last four digits, whatever is sent when it is added, updated,
+      changed in bulk, or imported; an account moved to Cash loses its type and its last four digits.
+
+---
+
+### Picking an account
+
+**Purpose.** Offer the accounts where a record points at one.
+
+**Rules.**
+
+- [ ] The list has active accounts first, then closed ones.
+- [ ] In each group the accounts of Cash come first, then the others by the name of the institution, then by the name
+      of the account.
+
+---
+
+### Related records
+
+**Purpose.** Show which records point at an account, the records that keep it from being deleted.
+
+**Rules.**
+
+- [ ] The related records of an account are its balances: how many, and their original currencies A→Z.
+- [ ] Records of every year are counted.
+- [ ] A table without such records is left out; an account nothing points at, or an unknown id, has no related records.

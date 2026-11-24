@@ -3,7 +3,7 @@ import * as schema from './schema';
 import { baseColumns } from './schema';
 import type { ReadRepository, Repository } from './repository';
 import type { ExportOptions, FilterOptions, ListOptions, Selection, SumOptions, SumRow, Totals } from './repository';
-import type { DeleteResult, InsertResult, ListResult, UpdateResult, UpsertResult } from './repository';
+import type { DeleteResult, InsertResult, ListResult, Relation, UpdateResult, UpsertResult } from './repository';
 import { and, count, eq, inArray, max, min, or, placeholder, sql } from 'drizzle-orm';
 import { getTableColumns, getViewSelectedFields, is, isSQLWrapper } from 'drizzle-orm';
 import type { AnyColumn, SQL } from 'drizzle-orm';
@@ -484,6 +484,35 @@ export class DrizzleRepository<T extends TableSource>
       );
       return { deleted, blocked };
     });
+  }
+
+  relations(id: number): Relation[] {
+    const row = this.db
+      .select()
+      .from(this.table)
+      .where(eq(this.dbColumns.id as SQLiteColumn, id))
+      .get();
+    if (!row) return [];
+    const byTable = new Map<string, Relation>();
+    for (const ref of this.blockingReferences) {
+      const currency = getTableColumns(ref.table).original_currency as SQLiteColumn | undefined;
+      const rows = this.db
+        .select({ currency: currency ?? sql<string>`''`, count: count() })
+        .from(ref.table)
+        .where(eq(ref.column, row[ref.target]))
+        .groupBy(currency ?? sql`1`)
+        .all();
+      const relation = byTable.get(ref.tableName) ?? { table: ref.tableName, count: 0, currencies: [] };
+      relation.count += rows.reduce((sum, r) => sum + r.count, 0);
+      relation.currencies = [
+        ...new Set([...relation.currencies, ...rows.map((r) => String(r.currency)).filter(Boolean)]),
+      ];
+      byTable.set(ref.tableName, relation);
+    }
+    return [...byTable.values()]
+      .filter((relation) => relation.count > 0)
+      .map((relation) => ({ ...relation, currencies: relation.currencies.sort() }))
+      .sort((a, b) => a.table.localeCompare(b.table));
   }
 
   /**

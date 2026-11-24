@@ -17,8 +17,13 @@ export type FieldControl<V, TValues = unknown> = {
   onChange: (value: V) => void;
   error?: string;
   disabled: boolean;
-  /** Sets several fields at once, for example a category and its flags; in Bulk Update only the field's own value. */
+  /**
+   * Sets several fields at once, for example a category and its flags, and clears their errors; in Bulk Update only
+   * the field's own value is set.
+   */
   setValues: (patch: Partial<TValues>) => void;
+  /** The dialog the field is in: Add, Edit, or Bulk Update. */
+  mode: 'add' | 'edit' | 'bulk';
 };
 
 /** One field of the Add / Edit form; `id` is the key of the record value it edits. */
@@ -32,6 +37,11 @@ export type FormField<TValues, K extends keyof TValues = keyof TValues, TChoices
   initialValue?: (choices: Partial<TChoices>) => TValues[K];
   /** Fields next to each other with the same `row` share one row of the Add / Edit dialog; Bulk Update ignores it. */
   row?: string;
+  /**
+   * The width of the field in its row as a CSS grid track, when the row is not two halves: `10rem`, or `auto` for
+   * the width of its content; a field without one takes an equal part of the room left.
+   */
+  track?: string;
   render: (control: FieldControl<TValues[K], TValues>, page: PageContext<TChoices>) => ReactNode;
 };
 

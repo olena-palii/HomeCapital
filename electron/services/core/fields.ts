@@ -282,6 +282,7 @@ export class EnumField<T extends string> extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: T[];
   readonly values: readonly T[];
+  private capital = false;
 
   constructor(name: string, values: readonly [T, ...T[]]) {
     const schema = z.enum(values, {
@@ -302,8 +303,15 @@ export class EnumField<T extends string> extends Field {
     return textMatchKey(value);
   }
 
+  /** Makes export write a value with a capital letter, such as `Card` for `card`; import reads either. */
+  capitalized(): this {
+    this.capital = true;
+    return this;
+  }
+
   exportFormat(value: unknown): string {
-    return typeof value === 'string' ? value : '';
+    if (typeof value !== 'string') return '';
+    return this.capital ? capitalize(value) : value;
   }
 
   toRepoOneOf(input: T[] | undefined): T[] | undefined {
@@ -676,6 +684,11 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }, TColor
   toRepoOneOf(input: number[] | undefined): number[] | undefined {
     return input && input.length > 0 ? input : undefined;
   }
+}
+
+/** @returns the text with its first letter in upper case. */
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**

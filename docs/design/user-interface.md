@@ -108,7 +108,7 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 #### Category Colors
 
-Each category has its own color, chosen by the user. It is shown as a swatch in the Categories table, as a dot before the category name in the Category badges of Expenses and Incomes (the built-in Unknown has none), and is used for that category in all report charts.
+Each category has its own color, chosen by the user. It is shown as a swatch in the Categories table, as a dot before the category name in the Category badges of Expenses and Incomes, whose background is a soft tint of the color, 12% of it over `surface` (the built-in Unknown has no dot and keeps the `surface-subtle` background), and is used for that category in all report charts.
 
 **The color comes from the backend.** Report data for categories includes each category's stored color, and the interface draws it exactly as received. The interface never assigns or calculates category colors itself, and it does not use the fallback palette for categories.
 
@@ -223,7 +223,9 @@ All icons come from the Lucide icon set.
 | `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                  |
 | `Scale`                                                           | Commissions                                                                                                                                                  |
 | `Building2`                                                       | Banks & Brokers (sidebar); a broker in Kind cells and institution fields                                                                                     |
-| `CreditCard`                                                      | A card account of a balance                                                                                                                                  |
+| `CreditCard`                                                      | A card, before the name of its account                                                                                                                       |
+| `WalletCards`                                                     | Accounts                                                                                                                                                     |
+| `Layers`                                                          | Multi-currency in the Currency field of an account                                                                                                           |
 | `Banknote`                                                        | Cash in institution fields                                                                                                                                   |
 | `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                |
 | `Landmark`                                                        | Capital (report, comparison); a bank in Kind cells and institution fields                                                                                    |
@@ -266,7 +268,8 @@ All icons come from the Lucide icon set.
 | Danger button               | `danger`, `danger-strong` on hover. Used for **Delete**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Success button              | `success` with `on-primary` text, `success-text` on hover, like a success status badge. Used for **Sync rates**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Text link                   | A button that looks like a link: `accent` text in Label style, `accent-strong` on hover, no underline. Used for **Reset** in the filter panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Row icon button             | A small square (28px, Medium radius) with a 16px icon and no border or background. The icon is `text-faint`, and `text` while the row or the button itself is hovered; the button never gets a background. A framed one is a 24px square: bordered, with a `border-strong` border and a `text` icon, `surface-muted` on hover; or solid, `primary` with an `on-primary` icon, `primary-hover` on hover. Used for the row **Edit** button and the order buttons (framed) of [Currencies](#currency-table).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Row icon button             | A small square (28px, Medium radius) with a 16px icon and no border or background. The icon is `text-faint`, and `text` while the row or the button itself is hovered; the button never gets a background. A framed one is a 24px square: bordered, with a `border-strong` border and a `text` icon, `surface-muted` on hover; or solid, `primary` with an `on-primary` icon, `primary-hover` on hover. Used for the row **Edit** and **Delete** buttons and the order buttons (framed) of [Currencies](#currency-table).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Close button                | The **X** that closes or clears something: an `X` icon without a border or a background, `text-faint`, and `text` on hover. 28px high with a 20px icon at the corner of a dialog or a panel; a 28px square with a 16px icon in a row of controls (Close filters, Clear selection), where it shows its name as a tooltip. Every X of the app is this one button.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Header icon button          | A 36px square with Medium radius and a 20px `text-secondary` icon, no border or background; a `border` background on hover. A tooltip names its action, for example "Hide menu" and "Show menu" for the sidebar toggle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Bordered icon button        | A 34px square, as high as a dropdown, with Medium radius, a `border-strong` border, and a 16px `text` icon on `surface` (`surface-muted` on hover): the page buttons of the pagination. As a toggle it is `primary` with an `on-primary` icon while pressed (`primary-hover` on hover). A tooltip names its action.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Status badge                | A 28px high pill (full radius) with a 14px indicator and a Caption-style Medium text 6px after it. Three pill variants scale its visual weight: `solid` (10px side padding, no border: `success` / `on-primary`, `danger` / `on-primary`, `warning-light` / `warning-text`, `border-strong` / `text`; hover `success-text`, `danger-strong`, `warning-medium`, `border-hover`), `soft` (10px side padding, 1px tinted border: `success-soft` / `success-border` / `success-text`, `warning-soft` / `warning-border` / `warning-text`, `danger-soft` / `danger-border` / `danger-text`, `surface-subtle` / `border-strong` / `text`; hover uses the border color, or `border` for neutral), and `ghost` (8px side padding, no background or border at rest, `text-muted` text, colored 14px icon: `success`, `warning`, `danger`, or muted for neutral; hover `surface-subtle` with `text`). A compact pill, for little room, is a 28px circle with only its icon; its text stays its accessible name. A `dot` variant, for table columns, shows a 6px colored dot inside a 14px soft halo (or turning `RefreshCw`) inline 6px before a short `text-muted` label with no pill chrome. A tooltip can tell more about the status, and a clickable badge shows a focus ring. Used for the sync indicator (`ghost` / `soft` / `solid`, full and compact) and the sync status of a currency (`dot`). |
@@ -287,21 +290,21 @@ All icons come from the Lucide icon set.
 
 Sizes and states that apply to every control above:
 
-| What               | Look                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Button size        | Label style, padding 8px × 12px, Medium radius, 16px icon, 8px icon → text, text centered                                                                                                                                                                                                                                                                                                                                  |
-| Toolbar size       | Buttons in the toolbar and the selection bar (Filters, Update, Delete) are 34px high, like the fields and dropdowns beside them                                                                                                                                                                                                                                                                                            |
-| Button width       | At least 100px with an icon and 80px without one (the buttons of dialogs); at least 128px for wide buttons (Import CSV, Export CSV). The Add button of a data page is as wide as its content. Buttons of one width line up; a longer text makes a button wider. The text of a button never wraps, and a button keeps its width in a narrow row                                                                             |
-| Dropdown width     | As wide as its longest possible label (every option and the placeholder; for a multi-select also the all label and "{N} selected"), so it does not change with the choice; at most 240px. In a form it fills the width of its place instead ([2.5](#25-form-fields)). A longer label is cut with "..." and shown whole in a tooltip. The list is at least as wide as the field and at most 320px; longer option names wrap |
-| Disabled           | 50% opacity                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Keyboard focus     | `focus` outline, 2px with a 2px offset, on every focusable control, only when focused by keyboard; drawn 2px inside instead for tabs and menu items, which fill the width of their area, and for joined toggle buttons                                                                                                                                                                                                     |
-| Highlighted option | `surface-muted` background, in single- and multi-select dropdowns                                                                                                                                                                                                                                                                                                                                                          |
-| Tooltip delay      | 300 ms                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Popup placement    | Dropdown lists 4px from their field, tooltips 8px from their element; neither comes closer than 8px to the edge of the window                                                                                                                                                                                                                                                                                              |
-| Spinner            | 16px unless the place it is used gives another size, 2px ring                                                                                                                                                                                                                                                                                                                                                              |
-| Loading indicator  | A spinner shown while the data of a page or a section loads appears only after 300 ms and, once shown, stays at least 400 ms. Spinners that show a status (syncing) or a running process (import) appear at once. A turning sync icon (the sync indicator, Sync rates, currency sync statuses) turns at least 400 ms, so a short sync is still seen                                                                        |
-| Message box        | Large radius, 16px padding, 20px icon on the left, title in Subheading, text in Body                                                                                                                                                                                                                                                                                                                                       |
-| Empty state        | 24px `Inbox` icon, 8px above the text in Body                                                                                                                                                                                                                                                                                                                                                                              |
+| What               | Look                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Button size        | Label style, padding 8px × 12px, Medium radius, 16px icon, 8px icon → text, text centered                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Toolbar size       | Buttons in the toolbar and the selection bar (Filters, Update, Delete) are 34px high, like the fields and dropdowns beside them                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Button width       | At least 100px with an icon and 80px without one (the buttons of dialogs); at least 128px for wide buttons (Import CSV, Export CSV). The Add button of a data page is as wide as its content. Buttons of one width line up; a longer text makes a button wider. The text of a button never wraps, and a button keeps its width in a narrow row                                                                                                                                                                                                                                                |
+| Dropdown width     | As wide as its longest possible label (every option and the placeholder; for a multi-select also the all label and "{N} selected"), so it does not change with the choice; at most 240px. In a form it fills the width of its place instead ([2.5](#25-form-fields)). A longer label is cut with "..." and shown whole in a tooltip. The list is at least as wide as the field and at most 320px, or 480px for a multi-select; longer option names wrap, and an option with icons inside its name, such as an account, stays on one line, cut with "..." and shown whole as text in a tooltip |
+| Disabled           | 50% opacity                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Keyboard focus     | `focus` outline, 2px with a 2px offset, on every focusable control, only when focused by keyboard; drawn 2px inside instead for tabs and menu items, which fill the width of their area, and for joined toggle buttons                                                                                                                                                                                                                                                                                                                                                                        |
+| Highlighted option | `surface-muted` background, in single- and multi-select dropdowns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Tooltip delay      | 300 ms                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Popup placement    | Dropdown lists 4px from their field, tooltips 8px from their element; neither comes closer than 8px to the edge of the window                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Spinner            | 16px unless the place it is used gives another size, 2px ring                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Loading indicator  | A spinner shown while the data of a page or a section loads appears only after 300 ms and, once shown, stays at least 400 ms. Spinners that show a status (syncing) or a running process (import) appear at once. A turning sync icon (the sync indicator, Sync rates, currency sync statuses) turns at least 400 ms, so a short sync is still seen                                                                                                                                                                                                                                           |
+| Message box        | Large radius, 16px padding, 20px icon on the left, title in Subheading, text in Body                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Empty state        | 24px `Inbox` icon, 8px above the text in Body                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ### 2.1 Multi-select Dropdown
 
@@ -361,7 +364,7 @@ The fields of the Add / Edit and Bulk Update dialogs. Dropdowns in a form take a
 - **Look**: `surface` with a `border-strong` border (`text-faint` on hover, `focus` focus ring), Medium radius, 12px side padding. Single-line fields are as high as dropdowns. Placeholders are `text-faint`. Text is in Body style, in Numeric style in date and amount fields.
 - **Error**: the border turns `danger-light` and does not change on hover. The error text, in Caption style and `danger-light`, is shown 4px under the field.
 - **Disabled**: like every control, 50% opacity and no hover; the calendar button and the color swatch are disabled with their field.
-- **Width**: in a form every field and dropdown fills the width of its place, except the date field, which is as wide as a date and its calendar button. Two fields can share a row, each taking half of it.
+- **Width**: in a form every field and dropdown fills the width of its place, except the date field, which is as wide as a date and its calendar button. Two fields can share a row, each taking half of it. A row can also give its fields other widths: a fixed width, the width of the content, or the room left; a field that is not shown takes no place in its row.
 - **Spacing**: 16px between fields, in a row and between rows. Checkboxes in a form count as fields.
 
 | Field        | Look and behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -470,6 +473,7 @@ Menu items are grouped under section titles in Overline style. The item for the 
 | EARNINGS    | Incomes         | `Wallet`           |
 |             | Categories      | `Tag`              |
 | ACCOUNTS    | Balances        | `PiggyBank`        |
+|             | Accounts        | `WalletCards`      |
 |             | Banks & Brokers | `Building2`        |
 | INVESTMENTS | Investments     | `TrendingUp`       |
 |             | Dividends       | `CircleDollarSign` |
@@ -554,7 +558,7 @@ Total expenses
 │ ☐ │ COLUMN ▲ │ COLUMN │ ...                                       │   │
 │ ☐ │ ...                                                           │ ✎ │
 └───────────────────────────────────────────────────────────────────────┘
-Showing 1-10 of 248                 Rows per page [10 ▾]  [«] [‹] 1 / 25 [›] [»]
+1-10 of 248   [«] [‹] 1 / 25 [›] [»]   Rows per page [10 ▾]
 ```
 
 The page title is in Title style. The title row keeps the height of the page header buttons (38px), so the title and what follows stay in the same place on pages without them. When a report opened the page through a deep-link, a breadcrumb pill (`surface-subtle`, `border` on hover, with an `ArrowLeft` icon and "Back to Expenses Report" in Label style) sits in a row above the title row so the page heading keeps its horizontal position. See [6.1](#61-reports-expenses).
@@ -628,7 +632,7 @@ Conversion to the display currency can fail for a record when no exchange rate f
 - The table always fills the width of the working area. Columns are packed to the left, and any empty space is on the right, before the edit column.
 - A column is as wide as the wider of its header and its widest value on the page; headers and values never wrap, and headers are never cut. Some columns have a minimum width so the table keeps its shape between pages, also when no rows are shown: a date column fits `2026-01-01`, an amount column fits `100,000.00`, a long description column, such as the Name column of Categories and of Currencies, is always 240px wide, a badge column, such as Category, is at least 192px, so names up to about 18 characters keep its width, a column of two row icon buttons, such as Order of Currencies, keeps their width in rows without them, and a sync status column, such as Status of Currencies, fits "Outdated rates".
 - The **edit column** is always the last column of the table. It has no header text and holds two row icon buttons per row, 4px apart: **Edit** (`SquarePen`) and **Delete** (`Trash2`), each with its name as a tooltip. If the table scrolls horizontally, the edit column stays at the right edge. It cannot be sorted, is not listed in the Columns dropdown, and is never exported.
-- Rows are separated by `border` lines and get a `surface-muted` background on hover. Rows show the text cursor, and their text can be selected and copied; double-clicking a row opens it and leaves no word selected.
+- Rows are separated by `border` lines and get a `surface-muted` background on hover. Rows show the pointer cursor: a click on a row opens its [details panel](#details-panel), and the row of the open panel keeps the `surface-muted` background. The text of a row can still be selected and copied. On a table without a details panel rows show the text cursor.
 - The rows take at least the height of 5 rows, so the table does not jump while a search finds few records or none. A line closes the last row; the space under it has no lines.
 - Values are displayed as described in [1.4 Value Formats](#14-value-formats).
 
@@ -644,7 +648,7 @@ If there are no records, or if filters or search hide every row, the area of the
 
 #### Load Error
 
-If the rows cannot be loaded, the area of the rows looks like the empty state, with a `danger` `CircleAlert` icon and the `danger` text "Could not load the records". The header checkbox is disabled, the pagination reads "Showing 0 of 0", and the selection is cleared. The next change of the search, a filter, the sort, or the page tries again.
+If the rows cannot be loaded, the area of the rows looks like the empty state, with a `danger` `CircleAlert` icon and the `danger` text "Could not load the records". The header checkbox is disabled, the pagination reads "0 of 0", and the selection is cleared. The next change of the search, a filter, the sort, or the page tries again.
 
 #### Sorting
 
@@ -669,26 +673,45 @@ If the rows cannot be loaded, the area of the rows looks like the empty state, w
 
 #### Editing a Row
 
-There are two ways to open a row's Edit dialog ([4.2](#42-add--edit-dialog)):
+A row's Edit dialog ([4.2](#42-add--edit-dialog)) opens by the **Edit** button (`SquarePen` icon) in the row's last column, or by the Edit button of its [details panel](#details-panel). A double-click on a row opens nothing.
 
-- Click the **Edit** button (`SquarePen` icon) in the row's last column.
-- **Double-click** the row.
+The Edit and Delete buttons do not change the row selection, and editing one row does not clear the selection of others.
 
-The Edit and Delete buttons do not change the row selection, and editing one row does not clear the selection of others. Double-clicking the checkbox, the Edit button, or the Delete button does not open the dialog, and a single click on a row does nothing.
+#### Details Panel
+
+Every data page has a details panel: the values of one record and, where other records can point at it, those records. The title is the record name and "Details", such as "Expense Details"; a page card names another title. Currencies, whose rows are not edited or deleted, has none.
+
+- A click on a row opens the panel for that row at once. A click on the checkbox or the buttons of the row, or one that ends a text selection, does not. A click on another row shows that row.
+- From the keyboard: Tab stops at every row, before its checkbox and buttons; the row shows a 2px `focus` ring inside its edges, the same over its pinned checkbox and edit cells. The ring of the last row of a full table follows the rounded corners of the table frame. **Enter** or **Space** on a row opens its panel. While no panel is open, **Up** and **Down** move the focus to the previous or the next row of the page. While a panel is open, **Up** and **Down** show the previous or the next row in it and move the focus to that row, wherever the focus is, unless a field, a dialog, or an open dropdown takes the keys. Up and Down stop at the first and the last row of the page. While a panel is open, **Left** and **Right** open the previous or the next page of rows and show its first record in the panel; they do nothing on the first and the last page. A panel closed while that page loads stays closed. An arrow pressed with Alt, Ctrl, or Cmd is left to the system.
+- The panel lies over the right side of the working area, 400px wide in a window of 1250px and wider, 32% of the width of a narrower window, and 360px at least, from the header to the bottom of the window, on a `surface` background with a `border` line on its left and a shadow. The page under it keeps its width and is not dimmed, but the pagination row ends left of the panel, so the page of rows stays in sight; the part of the page left of the panel still takes clicks.
+- Top to bottom: the title in Heading style, such as "Account Details", with the close button of a dialog on the right; a `border` line across the panel; the values of the record, each as its name in `text-muted` on the left and the value on the right, by the rules below; the names stand in a column as wide as the longest name, and the values in the rest of the width, 16px after it and aligned to the right, so no value starts left of where the names end; a Secondary **Edit** button (`SquarePen`), which opens the Edit dialog of the record, and 8px after it a Danger **Delete** button (`Trash2`), which opens [Confirm Deletion](#confirm-deletion) for the record; a `border` line across the panel; **Related Records** in Overline style, `text-muted`; then one text button per table of related records.
+- The values follow these rules on every page; a page card names only what it does differently:
+  - **Which values**: every column of the table, hidden ones too, and never the edit column. A value is left out for a record when the Add / Edit dialog does not show its field for such a record: an account of Cash has no Type and no Last Four Digits.
+  - **Order**: the order of the fields in the Add / Edit dialog.
+  - **Name**: the full name, never the short header of the table ("Currency", not "Ccy"). When the dialog, the Columns dropdown, or an exported file names the value more fully than the table header, the panel uses that name: "Last Four Digits" for the Number column.
+  - **Value**: as the table cell shows it, with its icons, badges, and formats, and in the font of the cell: a date, an amount, and a rate in Numeric style, as in the table.
+  - **Amount and currency**: always the original amount and the original currency of the record, whatever the [amounts toggle](#32-header) makes the table show, under their own names, "Original Amount" and "Original Currency".
+  - **Icon alone**: what the table shows as an icon or a swatch alone has its value in words 8px after it: "Yes" or "No" after a flag, "Bank" or "Broker" after the icon of a kind, the hex code after a color, written as the color field of the Add / Edit dialog writes it: lowercase, in Numeric style and `text-secondary`.
+  - **Empty value**: an em dash in `text-faint`.
+  - **Long value**: a value stays on one line. A text is whole in the panel, not cut at the length the table cuts it at; a value that does not fit the room right of its name is cut with "..." and shown whole, as text without icons, in a tooltip. The name of the value is never cut.
+  - **Several values in one column**: a column that shows several values has a row for each: the Account column of Balances gives "Institution" and "Account".
+- A related-records button shows the count with its noun and, for records with a currency, their original currencies A→Z in brackets: "13 balances (UAH, USD)", "2 accounts", "1 expense (EUR)". Records of every year are counted. A record nothing points at shows "No relations" in `text-faint`. A page whose records nothing can point at, such as Expenses, has no Related Records and no line above it.
+- Clicking a related-records button opens the page of those records with the filter of this record applied and the filter panel open. On a page that depends on the year the Year filter is set to All, so the page lists every counted record. The opened page shows a breadcrumb pill above its title row, as a page opened from a report does: "Back to Accounts", with the title of the page the link was on. While the pill is shown, that page stays mounted in memory (hidden), so Back shows the same page as it was left: its search, filters, sort, page of rows, details panel, and scroll position, and the Year filter as it was. A write on the opened page (add, edit, bulk update, delete, import) or opening a page from the menu removes the pill and lets the kept page go. Only the page of the last link is kept: a link on a page that has a pill keeps that page and lets the earlier one go.
+- **X** or **Esc** closes the panel; Esc first closes an open dialog or dropdown. Leaving the page closes it.
+- After a write on the page the panel shows the record and its related records as they are now; when the record is no longer among the rows shown, the panel closes.
 
 #### Pagination
 
 The table shows one page of records at a time. The pagination row is at the very bottom of the page, under the table.
 
-- **Left**: "Showing **A**–**B** of **N**", where A–B is the range of records on the current page and N is the number of matching records. Example: "Showing 1-10 of 248". With no matching records it reads "Showing 0 of 0".
-- **Right**:
+- The row starts at the left edge of the table and its three parts follow each other 16px apart, so nothing in it moves when the [details panel](#details-panel) takes the right side of the page:
+  - The range: "**A**-**B** of **N**", where A-B is the range of records on the current page and N is the number of matching records. Example: "1-10 of 248". With no matching records it reads "0 of 0".
+  - **First** (`ChevronsLeft`) and **Previous** (`ChevronLeft`) buttons, both disabled on the first page; the current page and the page count, for example "1 / 25" ("0 / 0" with no matching records, when all four buttons are disabled); **Next** (`ChevronRight`) and **Last** (`ChevronsRight`) buttons, both disabled on the last page.
   - **Rows per page** dropdown: 5, 10, 20, 50, 100. The default is **10**.
-  - **First** (`ChevronsLeft`) and **Previous** (`ChevronLeft`) buttons. Both are disabled on the first page.
-  - The current page and the page count, for example "1 / 25"; "0 / 0" with no matching records, when all four buttons are disabled.
-  - **Next** (`ChevronRight`) and **Last** (`ChevronsRight`) buttons. Both are disabled on the last page.
+- The range and the page number keep the width of the longest ones the records can give, so the buttons stay in place from page to page; a shorter range ends at the buttons, so the gap before them stays 16px.
 - The four buttons are 34px squares with a `border-strong` border and Medium radius, as high as the dropdown, with a 16px icon and a tooltip naming them: "First page", "Previous page", "Next page", "Last page". They are `surface-muted` on hover.
 - The texts are in Body style, `text-muted`, and their numbers in Numeric style.
-- On a narrow page the row wraps by whole parts, up to three lines: Showing, then Rows per page with its dropdown, then the four buttons with the page between them, which always stay on one line. The dropdown is never narrower than "100".
+- On a narrow page the row wraps by whole parts, up to three lines: the range, then the four buttons with the page between them, which always stay on one line, then Rows per page with its dropdown. The dropdown is never narrower than "100".
 - Sorting applies to all matching records, and the pages are cut from the sorted result.
 - Changing the search, a filter, the year, or rows per page returns the table to page 1.
 - After adding, editing, bulk updating, or deleting records, the table stays on the current page. If that page no longer exists (for example, updated records no longer match the filters), it moves to the last page.
@@ -704,7 +727,7 @@ Filters use toggle button groups and multi-select dropdowns ([2. Components](#2-
 
 #### State Persistence
 
-Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved. The one exception is going back to a report from a deep-link ([6.1](#61-reports-expenses)): the report opens as it was left.
+Search text, filters, sorting, column choice, row selection, the current page, rows per page, and whether the filter panel is open are **reset whenever you leave the page**. They are not saved. The exceptions are going back to a report from a deep-link ([6.1](#61-reports-expenses)) and going back to the page of a related-records link ([Details Panel](#details-panel)): the page opens as it was left.
 
 #### Exchange Rates Updated
 
@@ -728,7 +751,9 @@ This dialog opens from the **Update** button when at least one row is selected. 
 
 - Text: "Update **N selected record(s)**". Below it: "Select the fields you want to update and provide new values."
 - The dialog lists one checkbox per field that can be bulk-updated (listed in the page card). **By default no field is ticked.**
-- Ticking a field shows an input for it underneath, filled with the field's bulk default value from the page card. The user can change it. Unticking the field hides the input again.
+- Ticking a field shows an input for it underneath. The user can change it. Unticking the field hides the input again.
+- An input starts with the value every selected record has in that field, so a field left unticked is known to be the same on all of them. When the records differ in the field, or the value is empty, a date, a dropdown, and a text field start empty, and a toggle group, a checkbox, and a color start with the default the page card names in brackets. Ticking and saving an empty required field shows its required error.
+- A field that shows nothing for the selected records is not offered and not saved. A field that depends on another depends on the value of a ticked field, and on what the selected records share in an unticked one.
 - A field's checkbox shows the field's label and is named "Update {label}" for screen readers, so it is told apart from the input under it, which has the same label.
 - When the user clicks **Update**, only the ticked fields are applied to all selected records, with the values shown in their inputs. Fields that are not ticked keep their previous values in each record.
 - The **Update** button is disabled until at least one field is ticked. **Cancel** closes the dialog without changing anything.
@@ -1072,6 +1097,8 @@ A category that still has related expenses cannot be deleted. The [Cannot Delete
 
 "**Cannot delete N category/categories:** Name1, Name2. Categories with related expenses cannot be deleted. Please delete or reassign the expenses first."
 
+**Details panel**: "Category Details". Related records: expenses (opens Expenses filtered by the category).
+
 **CSV import**
 
 | Required | Optional                  |
@@ -1099,7 +1126,7 @@ In this section, **convertible records** are the records of every page that stor
 | Page header buttons | **Sync rates** only ([Sync Rates](#sync-rates)); there are no Add, Import CSV, and Export CSV buttons. |
 | Toolbar             | Columns and Search as usual                                                                            |
 | Row selection       | None: no checkbox column, no selection bar, no bulk update or delete                                   |
-| Row editing         | None: no edit column, double-click does nothing                                                        |
+| Row editing         | None: no edit column                                                                                   |
 | Filters             | None                                                                                                   |
 
 ```
@@ -1262,7 +1289,7 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 
 **Add / Edit dialog**: Date, Original Amount and Original Currency, Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
 
-**Bulk update**: Date (Today), Original Currency (EUR), Category (the first category in the list), Description.
+**Bulk update**: Date, Original Currency, Category, Description.
 
 **CSV import**: optional Category and Description. An unknown category name creates a new income category, with a color of its own as for Categories; a blank Category, or no Category column, gives Unknown.
 
@@ -1287,6 +1314,8 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first."
 
+**Details panel**: "Category Details". Related records: incomes (opens Incomes filtered by the category).
+
 **CSV import**: Name required, Color optional, as for Categories.
 
 ### 5.7 Balances
@@ -1297,21 +1326,23 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Total       | Yes. Label: "Total balance"; counts accounts, see below |
 | Export file | `balances-{year}-{today}.csv` / `balances-{today}.csv`  |
 
-**Account.** A balance is money held in Cash, a bank, or a broker ([5.11](#511-banks--brokers)) in one currency; the institution and the currency make the account. Account type and last four digits only help to tell cards apart and do not make another account.
+**Account.** A balance is money held in one account of [Accounts](#512-accounts). In the total, an account and an original currency count as one account: a multi-currency account with balances in UAH and USD counts twice.
 
-**Total**: for every account, the latest date with a balance in the shown year, up to the end of the period; all balances of the account on that date are summed. An account without a balance in the year does not count, so a closed account needs no zero. With a month, the period ends on its last day and counts dates of that year only; with All, the shown year is the latest year that has balances. The filters and the search apply as usual. The scope line counts accounts: "1 account", "3 accounts"; the warning counts the accounts whose total could not be converted. Example: Monobank UAH 2025-12-31 30,000 and 47,000, Revolut USD 2022-12-31 4,000 give Monobank UAH 77,000 for 2025, and Revolut only for 2022.
+**Total**: for every account, the latest date with a balance in the shown year, up to the end of the period; all balances of the account on that date are summed. An account without a balance in the year does not count, so a closed account needs no zero. With a month, the period ends on its last day and counts dates of that year only; with All, the shown year is the latest year that has balances. The filters and the search apply as usual. The scope line counts accounts: "1 account", "3 accounts"; the warning counts the accounts whose total could not be converted. Example: one Monobank account with UAH 30,000 and 47,000 on 2025-12-31 and a Revolut account with USD 4,000 on 2022-12-31 give UAH 77,000 for 2025, and Revolut only for 2022.
 
-**Columns**: Date, Institution (the kind icon and the name; then `•• 1234` when the last four digits are set, with a `CreditCard` icon before it for a card), Amount, Currency, Description.
+**Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account with a `CreditCard` icon before it for a card, then in `text-muted` the currency of an account with one and `•• 1234` when the last four digits are set: `Monobank - Black UAH •• 1234`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then number. In an exported file the Account column is four columns, Institution, Account Type, Account Name, and Last Four Digits, so the file is imported back into the same accounts.
 
-**Filters**: Months, Institutions (multi-select of Cash and the institutions of every balance, Cash first, then A→Z, each with its kind icon), Original Currency.
+**Filters**: Months, Institutions (multi-select of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Accounts (multi-select of the accounts of every balance, named as in the Add / Edit dialog), Original Currency. The Accounts filter offers only the accounts of the chosen institutions and account types; a chosen account that is no longer offered is dropped.
 
-**Add / Edit dialog**: Date, Institution (required; Cash; dropdown with search: Cash first with the `Banknote` icon on a `surface-muted` row, then banks and brokers A→Z with their icons), Original Amount and Original Currency, Account Type (optional; dropdown None / Account / Card) and Last Four Digits (optional; 4 digits, placeholder `1234`; "Last four digits must be 4 digits") in one row, Description.
+**Add / Edit dialog**: Date, Account (required; dropdown with search of every account as the Account column shows it, so a multi-currency account has no currency, `Monobank - White •• 5678`: active accounts first, then closed ones, each with "Closed" after it in Caption style, `text-muted`; "Select account..."), Original Amount and Original Currency, Description. In Add, choosing an account with a currency sets Original Currency to it and disables the field; a multi-currency account leaves it open. In Edit, Account and Original Currency are set on their own: a new account leaves Original Currency as it is and open. Saving a balance in another currency than its account shows "UAH Original Currency must be set" under Account and "UAH Account is selected" under Original Currency; a change of either field clears both errors.
 
-**Bulk update**: Date (Today), Institution (Cash), Original Currency (EUR), Account Type (None), Description.
+**Bulk update**: Date, Account, Original Currency, Description. An account with a currency is set together with Original Currency: without it "UAH Original Currency must be set" shows under Account, and with another currency the errors of Edit show under both fields. A change of either field clears both errors.
 
-**Search** also looks at the institution name and the last four digits.
+**Details panel**: the Account column gives two rows: "Institution" (the kind icon and the name) and "Account" (the name with a card icon for a card, the currency, and the number).
 
-**CSV import**: Institution, Account Type, Last Four Digits, and Description optional. Institution is found by name or code ignoring case; an unknown one is created as a bank, and a blank one means Cash. Account Type is `account` or `card` in any case.
+**Search** also looks at the institution name, the account name, and the last four digits.
+
+**CSV import**: Account Name required; Institution, Account Type, Last Four Digits, and Description optional. A column named Account is read as Account Name. A blank Institution means Cash; a given one is found by name, then by the code of a broker, ignoring case, and an unknown one is created as a bank. The account is found by institution, name, and last four digits; an unknown one is created as an active multi-currency account of the Account Type of the row (`account` or `card` in any case, `account` when blank). Last Four Digits may be a full card number or IBAN: its last four digits are kept. A column named Number is read as Last Four Digits.
 
 ### 5.8 Dividends
 
@@ -1327,7 +1358,7 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock (required; "AAPL"; a text field with suggestions of the stocks of every dividend), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
 
-**Bulk update**: Date (Today), Broker (IBKR), Stock (empty), Original Currency (EUR), Description.
+**Bulk update**: Date, Broker, Stock, Original Currency, Description.
 
 **Search** also looks at Stock.
 
@@ -1347,7 +1378,7 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Add / Edit dialog**: Date, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Other), Description. Validation adds "Unknown country: XX".
 
-**Bulk update**: Date (Today), Original Currency (EUR), Country (none), Type (Other), Description.
+**Bulk update**: Date, Original Currency, Country, Type, Description.
 
 **Search** also looks at Country.
 
@@ -1367,7 +1398,7 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Add / Edit dialog**: Date, Original Amount and Original Currency, Type (Other), Description.
 
-**Bulk update**: Date (Today), Original Currency (EUR), Type (Other), Description.
+**Bulk update**: Date, Original Currency, Type, Description.
 
 **CSV import**: Type and Description optional. Type accepts singular or plural forms in any case; blank means Other.
 
@@ -1375,7 +1406,7 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 ### 5.11 Banks & Brokers
 
-Where money is held and who charges fees: banks and brokers. Balances and dividends point at them.
+Where money is held and who charges fees: banks and brokers. Accounts and dividends point at them.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1397,11 +1428,47 @@ The built-in Cash is not shown here, and the page never changes or deletes it; i
 
 **Bulk update**: none; the Update button is not shown.
 
-**Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related balances or dividends cannot be deleted. Please delete or reassign them first."
+**Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related records cannot be deleted."
+
+**Details panel**: Related records: accounts (opens Accounts filtered by the institution) and dividends (opens Dividends filtered by the broker).
 
 **CSV import**: Name and Kind required; Code required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
 
 A new installation has the broker IBKR "Interactive Brokers".
+
+### 5.12 Accounts
+
+The accounts where money is held: accounts and cards of banks and brokers, and places of cash. Balances point at them.
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Account (in texts: "account")                                                |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Institution, A→Z, then Name                                                  |
+| Total        | None                                                                         |
+| Export file  | `accounts-{today}.csv`                                                       |
+
+**Columns**: Institution (the kind icon and the name), Type (`Account` / `Card`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card), Number (`•• 1234`; empty without last four digits), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
+
+**Filters**: Institutions (multi-select, Cash first, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
+
+**Search** looks at Name and the last four digits.
+
+**Add / Edit dialog**: three rows.
+
+- Institution (required; dropdown with search, Cash first; "Select institution...").
+- Name (required, up to 20 characters, "Enter name") and Currency in one row. Currency is the currency dropdown with one more option before the currencies: Multi-currency, with the `Layers` icon on a `surface-muted` row, chosen in a new account.
+- Status (required; toggle group `Active / Closed`; Active), Type (required; toggle group `Account / Card`; Account), and Last Four Digits (optional; 4 digits, placeholder `1234`; the field takes digits only, four at most; "Last four digits must be 4 digits") in one row: the toggle groups are as wide as their buttons, and Last Four Digits takes the room left. Type and Last Four Digits are not shown when the institution is Cash.
+
+An account with the same institution, name, and last four digits as another shows "Duplicate entry". A currency that the balances of the account do not have shows the reason under Currency, "Account has records in other currencies", or "Card has records in other currencies" for a card.
+
+**Bulk update**: Institution, Type (Account), Currency (Multi-currency), Status (Active). Currency has no empty value: it starts with Multi-currency when the accounts differ in it. While every selected account is of Cash, or Institution is ticked and set to Cash, Type shows **Account** chosen and both options disabled, as that is the type an account of Cash gets.
+
+**Delete constraints**: "**Cannot delete N account/accounts:** Name1, Name2. Accounts with related records cannot be deleted." An account is named as `Monobank - Black •• 1234`.
+
+**Details panel**: Related records: balances (opens Balances filtered by the account).
+
+**CSV import**: Institution and Name required; Currency, Type, Last Four Digits, and Status optional. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency. Last Four Digits may be a full card number or IBAN: its last four digits are kept. A column named Number is read as Last Four Digits.
 
 ## 6. Report Pages
 

@@ -1,4 +1,6 @@
-import type { Repository } from '@db';
+import type { Relation, Repository } from '@db';
+
+export type { Relation };
 import type { FilterOptions, ListResult, OneOfSpec, Origin, RangeSpec, Selection, SortSpec } from '@db';
 import { z } from 'zod';
 import pluralize from 'pluralize';
@@ -425,6 +427,24 @@ export abstract class CrudService<
   }
 
   /**
+   * What the selected rows share, to start a batch update from.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @returns for every field of `batchFields`, the value every selected row has; `null` when the rows differ, the
+   * value is empty, or nothing is selected. The not-supported issue when `batchFields` is empty.
+   */
+  batchValues(selection: TableSelection<FilterDtoOf<TFields>, TRow>): Result<Record<string, unknown>> {
+    const fields = this.batchFields;
+    if (fields.length === 0) return { ok: false, issues: [{ message: errorBatchUpdateNotSupported }] };
+    const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }) as Record<
+      string,
+      unknown
+    >[];
+    const shared = (field: string) =>
+      rows.length > 0 && rows.every((row) => row[field] === rows[0][field]) ? (rows[0][field] ?? null) : null;
+    return { ok: true, data: Object.fromEntries(fields.map((field) => [field, shared(field)])) };
+  }
+
+  /**
    * Validates a patch. A key present with `''` or `null` clears a nullable field and is required by any other field;
    * an absent or `undefined` key leaves the field unchanged.
    * @param patch - partial row values.
@@ -496,6 +516,15 @@ export abstract class CrudService<
   }
 
   /**
+   * The records that point at a row and keep it from being deleted.
+   * @param id - row id.
+   * @returns one entry per table that has any, A→Z by table; empty for a row nothing points at or an unknown id.
+   */
+  relations(id: number): Relation[] {
+    return this.repository.relations(id);
+  }
+
+  /**
    * Runs after rows were deleted by `delete` or `batchDelete`. Default: nothing.
    * @param rows - the deleted rows; never empty.
    */
@@ -508,7 +537,7 @@ export abstract class CrudService<
    * @param referencedBy - name of the referencing table.
    * @returns the message.
    */
-  private referencedMessage(referencedBy: string): string {
+  protected referencedMessage(referencedBy: string): string {
     return errorReferenced(this.rowsName, referencedBy);
   }
 

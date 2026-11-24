@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
-import { X } from 'lucide-react';
-import { classes, focusRing } from '../../styles/classes';
+import { CloseButton } from './CloseButton';
 
 export type DialogProps = {
   /** Shown at the top left and names the dialog. */
@@ -81,17 +80,8 @@ export function DialogFrame({ onClose, busy = false, header, children }: DialogF
 /** The X at the top right of a dialog; disabled while it saves. */
 export function DialogClose({ busy = false, className }: { busy?: boolean; className?: string }) {
   return (
-    <RadixDialog.Close
-      aria-label="Close"
-      disabled={busy}
-      className={classes(
-        'flex h-7 shrink-0 cursor-pointer items-center rounded-sm text-text-faint hover:text-text',
-        'disabled:pointer-events-none disabled:opacity-50',
-        focusRing,
-        className,
-      )}
-    >
-      <X className="size-5" aria-hidden />
+    <RadixDialog.Close asChild>
+      <CloseButton disabled={busy} className={className} />
     </RadixDialog.Close>
   );
 }

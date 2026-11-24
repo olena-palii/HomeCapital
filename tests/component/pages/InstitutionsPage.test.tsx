@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import type { InstitutionDto } from '@services';
 import { InstitutionsPage } from '../../../src/pages/InstitutionsPage';
 import { installFakeApi } from '../fake-api';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 
 /** A stored institution. */
 const institution = (
@@ -92,5 +94,53 @@ describe('Banks & Brokers page Add', () => {
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({ kind: 'broker', name: 'Freedom Finance', code: 'ffin' });
+  });
+
+  it('a click on a row opens Institution Details, which links to Accounts of the institution and to Dividends of the broker', async () => {
+    // Wide enough for the 400px panel to leave the table in reach, as the app window does.
+    await page.viewport(1280, 800);
+    const relations = vi.fn(() =>
+      Promise.resolve([
+        { table: 'accounts', count: 2, currencies: [] },
+        { table: 'dividends', count: 5, currencies: ['USD'] },
+      ]),
+    );
+    installApi({ list: listStub(rows), relations });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <InstitutionsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
+    const panel = screen.getByRole('complementary', { name: 'Institution Details' });
+    await expect.element(panel.getByRole('button', { name: '2 accounts' })).toBeVisible();
+    // Kind is the icon and its name in words.
+    const kind = panel.getByText('Kind', { exact: true }).element().nextElementSibling!;
+    expect([kind.textContent, kind.querySelector('svg')?.getAttribute('aria-label')]).toEqual(['Broker', 'Broker']);
+    // The code of a broker is its Ticker Code; a bank has no code to show.
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(terms()).toEqual([
+      ['Kind', 'Broker'],
+      ['Name', 'Interactive Brokers'],
+      ['Ticker Code', 'IBKR'],
+    ]);
+    await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Monobank').click();
+    await expect.element(panel.getByText('Bank', { exact: true })).toBeVisible();
+    expect(terms()).toEqual([
+      ['Kind', 'Bank'],
+      ['Name', 'Monobank'],
+    ]);
+    await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
+    await expect.element(panel.getByText('IBKR')).toBeVisible();
+    await panel.getByRole('button', { name: '2 accounts' }).click();
+    await panel.getByRole('button', { name: '5 dividends (USD)' }).click();
+    expect(open.mock.calls).toEqual([
+      [{ page: 'data/accounts', filters: { institution_id: ['1'] } }],
+      [{ page: 'data/dividends', filters: { broker_id: ['1'] } }],
+    ]);
+    await page.viewport(414, 896);
   });
 });

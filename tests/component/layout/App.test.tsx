@@ -79,7 +79,7 @@ describe('application window', () => {
     await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('ACCOUNTS shows Balances and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+  it('ACCOUNTS shows Balances, Accounts, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
     installShellApi({
       institutions: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
@@ -91,7 +91,7 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Balances', 'Banks & Brokers']);
+    expect(items).toEqual(['Balances', 'Accounts', 'Banks & Brokers']);
 
     await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
 
@@ -733,7 +733,7 @@ describe('Data → Categories', () => {
     const screen = await render(<App />);
     await menuItem(screen, 'Expenses', 'Categories').click();
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
     const calls = list.mock.calls.length;
 
@@ -743,7 +743,7 @@ describe('Data → Categories', () => {
     await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2023');
     expect(list.mock.calls.length).toBe(calls);
     await expect.element(screen.getByText('1 selected')).toBeVisible();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
   });
 
   it('leaving Categories and opening it again starts from the defaults', async () => {
@@ -755,12 +755,12 @@ describe('Data → Categories', () => {
     // The search applies after a pause and returns to page 1, so the page changes only once it did.
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Category', page: 1 });
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
 
     await menuItem(screen, 'Expenses', 'Expenses').click();
     await menuItem(screen, 'Expenses', 'Categories').click();
 
-    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toHaveValue('');
     expect(list.mock.lastCall?.[0]).toEqual({
       mandatory: 'all',
@@ -1479,5 +1479,134 @@ describe('Reports → Expenses deep-linking', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Currencies');
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
     await expect.element(menuItem(screen, 'Rates', 'Currencies')).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+describe('relation links of a details panel', () => {
+  const food = {
+    id: 7,
+    name: 'Food',
+    mandatory: false,
+    regular: false,
+    color: '#16a34a',
+    created_at: 0,
+    updated_at: 0,
+    origin: 'manual' as const,
+  };
+
+  it('a relation link opens its page with the filter applied and the filter panel open, for every year; the menu opens it without the filter', async () => {
+    const list = vi.fn<Api['expenses']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({
+      expenses: { list },
+      categories: {
+        list: () => Promise.resolve({ items: [food], total: 1, totalPages: 1, page: 1, size: 10 }),
+        choices: () => Promise.resolve([food]),
+        relations: () => Promise.resolve([{ table: 'expenses', count: 2, currencies: ['EUR'] }]),
+      },
+    });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await screen.getByRole('table', { name: 'Categories' }).getByText('Food').click();
+
+    await screen
+      .getByRole('complementary', { name: 'Category Details' })
+      .getByRole('button', { name: '2 expenses (EUR)' })
+      .click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    await expect.element(menuItem(screen, 'Expenses', 'Expenses')).toHaveAttribute('aria-current', 'page');
+    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('All');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ category_id: [7] });
+    expect((list.mock.lastCall?.[0] as { year?: number } | undefined)?.year).toBeUndefined();
+    // The filter panel is open on the applied filter.
+    await expect.element(screen.getByRole('main').getByRole('region', { name: 'Filters' })).toBeVisible();
+    await expect.element(screen.getByRole('complementary')).not.toBeInTheDocument();
+
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.poll(() => list.mock.lastCall?.[0]?.category_id).toEqual([]);
+  });
+
+  it('the opened page has a Back button to the page of the link, which returns to it as it was: its panel, and the year of the header; the page is not loaded again', async () => {
+    const categoriesList = vi.fn(() => Promise.resolve({ items: [food], total: 1, totalPages: 1, page: 1, size: 10 }));
+    installShellApi({
+      categories: {
+        list: categoriesList,
+        choices: () => Promise.resolve([food]),
+        relations: () => Promise.resolve([{ table: 'expenses', count: 2, currencies: ['EUR'] }]),
+      },
+    });
+    const screen = await render(<App />);
+    const year = screen.getByRole('banner').getByRole('combobox', { name: 'Year' });
+    await menuItem(screen, 'Expenses', 'Categories').click();
+    await screen.getByRole('table', { name: 'Categories' }).getByText('Food').click();
+    await screen.getByRole('button', { name: '2 expenses (EUR)' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    await expect.element(year).toHaveTextContent('All');
+    const loads = categoriesList.mock.calls.length;
+
+    await screen.getByRole('button', { name: 'Back to Categories' }).click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+    await expect.element(screen.getByRole('complementary', { name: 'Category Details' })).toBeVisible();
+    await expect.element(year).toHaveTextContent('2025');
+    await expect.element(menuItem(screen, 'Expenses', 'Categories')).toHaveAttribute('aria-current', 'page');
+    expect(categoriesList.mock.calls.length).toBe(loads);
+    await expect.element(screen.getByRole('button', { name: /^Back to/ })).not.toBeInTheDocument();
+  });
+
+  it('the Back button goes after a write on the opened page or a click in the menu, and the kept page with it', async () => {
+    const expense = {
+      id: 1,
+      date: '2025-03-10',
+      original_amount: 300,
+      original_currency: 'EUR',
+      amount: 300,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      category_id: 7,
+      category: 'Food',
+      category_color: '#16a34a',
+      mandatory: false,
+      regular: false,
+      description: 'Lunch',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    installShellApi({
+      expenses: {
+        list: () => Promise.resolve({ items: [expense], total: 1, totalPages: 1, page: 1, size: 10 }),
+        batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+      },
+      categories: {
+        list: () => Promise.resolve({ items: [food], total: 1, totalPages: 1, page: 1, size: 10 }),
+        choices: () => Promise.resolve([food]),
+        relations: () => Promise.resolve([{ table: 'expenses', count: 1, currencies: ['EUR'] }]),
+      },
+    });
+    const screen = await render(<App />);
+    const openLink = async () => {
+      await menuItem(screen, 'Expenses', 'Categories').click();
+      await screen.getByRole('table', { name: 'Categories' }).getByText('Food').click();
+      await screen.getByRole('button', { name: '1 expense (EUR)' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).toBeVisible();
+    };
+    // The kept Categories page is in the document, out of sight, only while Back is shown.
+    const keptTables = () => document.querySelectorAll('table[aria-label="Categories"]').length;
+
+    await openLink();
+    expect(keptTables()).toBe(1);
+    await screen.getByRole('table', { name: 'Expenses' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).not.toBeInTheDocument();
+    expect(keptTables()).toBe(0);
+
+    await openLink();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).not.toBeInTheDocument();
+    expect(keptTables()).toBe(0);
   });
 });

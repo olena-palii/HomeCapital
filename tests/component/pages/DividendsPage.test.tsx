@@ -213,5 +213,11 @@ describe('Dividends page Bulk Update', () => {
       .elements()
       .map((box) => box.closest('span')?.textContent);
     expect(offered).toEqual(['Date', 'Broker', 'Stock', 'Original Currency', 'Description']);
+
+    // Nothing is known of what the dividends share: the date and the broker start empty.
+    await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
+    await dialog.getByRole('checkbox', { name: 'Update Broker' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Broker *' })).toHaveTextContent('Select broker...');
   });
 });

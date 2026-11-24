@@ -152,9 +152,9 @@ const expensesConfig = () =>
     ],
     // Each field on its own: a category set here leaves the flags of the expenses as they are.
     bulk: [
-      { field: 'date' },
-      { field: 'original_currency' },
-      { field: 'category_id', value: (choices) => String(choices.categories?.[0]?.id ?? '') },
+      { field: 'date', value: '' },
+      { field: 'original_currency', value: '' },
+      { field: 'category_id' },
       { field: 'mandatory' },
       { field: 'regular' },
       { field: 'description' },

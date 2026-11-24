@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { ReactNode } from 'react';
 import { Select as RadixSelect } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -25,6 +26,11 @@ export type OptionMark = {
   icon?: LucideIcon;
   /** The row stands out on `surface-muted`, such as the built-in Cash. */
   emphasized?: boolean;
+  /**
+   * Shown in the list in place of the icon and the label, such as an account with its icons. The label still names
+   * the option, shows in the trigger, and is what the search looks at.
+   */
+  content?: ReactNode;
 };
 
 export type SelectProps<V extends string> = Omit<FieldProps, 'className'> & {

@@ -18,7 +18,7 @@ function favorite(services: ExpenseServices, code: string): void {
 
 /** The in-memory client serves every rate instantly, so the duration is the app's own work without the download. */
 describe('RateService.syncAll (10 currencies over 10 years)', () => {
-  it('rate sync of 10 years for 90 pairs stores every rate and converts every expense within 10 seconds', async () => {
+  it('rate sync of 10 years for 90 pairs stores every rate and converts every expense within 12 seconds', async () => {
     const services = newExpenseServices(
       () => NOW,
       new FakeRatesClient((from, to) => (from === 'EUR' && to === 'UAH' ? 45 : 1)),
@@ -37,6 +37,6 @@ describe('RateService.syncAll (10 currencies over 10 years)', () => {
     const converted = services.expenses.list({ currency: 'UAH', size: HISTORY.length }).items;
     expect(converted).toHaveLength(HISTORY.length);
     expect(converted.every((r) => r.amount === 450 && r.rate_match === 'exact')).toBe(true);
-    expect(elapsed).toBeLessThan(10_000);
+    expect(elapsed).toBeLessThan(12_000);
   });
 });

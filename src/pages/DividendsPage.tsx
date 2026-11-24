@@ -147,10 +147,10 @@ const dividendsConfig = () =>
       description,
     ],
     bulk: [
-      { field: 'date' },
-      { field: 'broker_id', value: ibkrId },
+      { field: 'date', value: '' },
+      { field: 'broker_id', value: '' },
       { field: 'stock', value: '' },
-      { field: 'original_currency' },
+      { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
     import: { required: ['broker_id', 'stock'], optional: ['description'] },

@@ -10,5 +10,8 @@ export type InstitutionKind = (typeof institutionKinds)[number];
 export const accountTypes = ['account', 'card'] as const;
 export type AccountType = (typeof accountTypes)[number];
 
+export const accountStatuses = ['active', 'closed'] as const;
+export type AccountStatus = (typeof accountStatuses)[number];
+
 export const origins = ['manual', 'fetched', 'imported', 'preloaded'] as const;
 export type Origin = (typeof origins)[number];

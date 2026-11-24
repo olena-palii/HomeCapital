@@ -178,6 +178,38 @@ describe('SearchSelect', () => {
     expect(getComputedStyle(mono).backgroundColor).not.toBe(muted);
   });
 
+  it('an option with its own content shows it in place of its icon and label, keeps its label as its name, and is found by its label', async () => {
+    const onChange = vi.fn();
+    const screen = await render(
+      <SearchSelect
+        label="Account"
+        value={undefined}
+        onChange={onChange}
+        options={[
+          { value: '0', label: 'Cash - Wallet' },
+          {
+            value: '1',
+            label: 'Monobank - Black',
+            icon: Building2,
+            description: 'Closed',
+            content: <b data-testid="own">Monobank Black</b>,
+          },
+        ]}
+        placeholder="Select account..."
+        searchPlaceholder="Search account..."
+      />,
+    );
+    await screen.getByRole('combobox').click();
+    await userEvent.keyboard('mono');
+
+    const option = screen.getByRole('option', { name: 'Monobank - Black Closed' });
+    await expect.element(option.getByTestId('own')).toBeVisible();
+    expect(option.element().querySelectorAll('svg')).toHaveLength(0);
+    expect(option.element().textContent).toBe('Monobank BlackClosed');
+    await option.click();
+    expect(onChange).toHaveBeenCalledWith('1');
+  });
+
   it('the open trigger names its list with aria-controls', async () => {
     const screen = await render(<Harness />);
     const trigger = screen.getByRole('combobox', { name: 'Currency' });

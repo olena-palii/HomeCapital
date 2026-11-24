@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import { DetailsPanel } from '../../../src/components/data';
+import type { DetailsPanelProps } from '../../../src/components/data';
+
+/** A panel with defaults for every prop the test does not set. */
+function panel(props: Partial<DetailsPanelProps> = {}) {
+  return (
+    <DetailsPanel
+      title="Account Details"
+      details={[
+        { label: 'Institution', value: 'Monobank' },
+        { label: 'Name', value: 'Black' },
+      ]}
+      relations={[]}
+      onClose={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+describe('DetailsPanel', () => {
+  it('shows its title, a Close button, every detail as a label and a value, an Edit button, and a link per relation', async () => {
+    const screen = await render(
+      panel({
+        onEdit: vi.fn(),
+        relations: [
+          { key: 'balances', label: '13 balances (UAH, USD)', onOpen: vi.fn() },
+          { key: 'dividends', label: '1 dividend', onOpen: vi.fn() },
+        ],
+      }),
+    );
+
+    const aside = screen.getByRole('complementary', { name: 'Account Details' });
+    await expect.element(aside.getByRole('heading', { name: 'Account Details' })).toBeVisible();
+    await expect.element(aside.getByRole('button', { name: 'Close' })).toBeVisible();
+    const terms = [...aside.element().querySelectorAll('dt')].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]);
+    expect(terms).toEqual([
+      ['Institution', 'Monobank'],
+      ['Name', 'Black'],
+    ]);
+    await expect.element(aside.getByRole('button', { name: 'Edit' })).toBeVisible();
+    const related = aside.getByRole('region', { name: 'Related Records' });
+    expect(
+      related
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['13 balances (UAH, USD)', '1 dividend']);
+    expect(related.getByText('No relations').elements()).toHaveLength(0);
+  });
+
+  it('a value that does not fit is cut with "..." on one line and shown whole as text in a tooltip; one that fits has no tooltip', async () => {
+    const long = 'Raiffeisen Bank Aval - Main Savings Account For Every Long Journey';
+    const screen = await render(
+      panel({
+        details: [
+          {
+            label: 'Account',
+            value: (
+              <span>
+                <b>{long}</b> USD
+              </span>
+            ),
+          },
+          // Below the long one, whose tooltip opens above it.
+          { label: 'Name', value: 'Black' },
+        ],
+      }),
+    );
+    await page.viewport(1280, 800);
+    const value = (label: string) =>
+      screen.getByText(label, { exact: true }).element().nextElementSibling as HTMLElement;
+    await expect.element(screen.getByText('Black')).toBeVisible();
+
+    const cut = value('Account').firstElementChild as HTMLElement;
+    expect(getComputedStyle(cut).textOverflow).toBe('ellipsis');
+    expect(cut.scrollWidth).toBeGreaterThan(cut.clientWidth);
+    expect(value('Account').getBoundingClientRect().height).toBe(value('Name').getBoundingClientRect().height);
+    // The name of the value stays whole.
+    await expect.element(screen.getByText('Account', { exact: true })).toBeVisible();
+
+    await userEvent.hover(cut);
+    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(`${long} USD`);
+    await userEvent.hover(screen.getByText('Black'));
+    await expect.poll(() => screen.getByRole('tooltip').elements()).toHaveLength(0);
+  });
+
+  it('the names stand in a column as wide as the longest one, and no value starts left of where that column ends', async () => {
+    const long = 'Raiffeisen Bank Aval - Main Savings Account For Every Long Journey';
+    const screen = await render(
+      panel({
+        details: [
+          { label: 'Date', value: '2025-03-10' },
+          { label: 'Description', value: long },
+          { label: 'Original Currency', value: 'USD' },
+        ],
+      }),
+    );
+    await page.viewport(1280, 800);
+    await expect.element(screen.getByText('USD')).toBeVisible();
+    const name = (label: string) => screen.getByText(label, { exact: true }).element().getBoundingClientRect();
+    const value = (label: string) =>
+      (screen.getByText(label, { exact: true }).element().nextElementSibling as HTMLElement).getBoundingClientRect();
+
+    const column = name('Original Currency');
+    expect([name('Date').width, name('Description').width]).toEqual([column.width, column.width]);
+    // 16px between the names and the values; a short value is at the right edge.
+    expect(Math.round(value('Description').left - column.right)).toBe(16);
+    expect(value('Date').left).toBe(value('Description').left);
+    expect(value('Date').right).toBe(value('Description').right);
+  });
+
+  it('lies over the right side from the header to the bottom, 400px wide in a wide window and down to 360px in a narrow one', async () => {
+    const screen = await render(panel());
+    await page.viewport(1280, 800);
+    const style = () => getComputedStyle(screen.getByRole('complementary').element());
+    expect([style().position, style().top, style().right, style().bottom, style().width]).toEqual([
+      'fixed',
+      '56px',
+      '0px',
+      '0px',
+      '400px',
+    ]);
+    // 32% of the width of the window between the two.
+    await page.viewport(1200, 800);
+    expect(style().width).toBe('384px');
+    await page.viewport(1000, 800);
+    expect(style().width).toBe('360px');
+  });
+
+  it('shows No relations in faint text when the record has none, and nothing while they load', async () => {
+    const screen = await render(panel());
+    const none = screen.getByText('No relations');
+    await expect.element(none).toBeVisible();
+    expect(getComputedStyle(none.element()).color).toBe('rgb(156, 163, 175)');
+    expect(screen.getByRole('button', { name: 'Edit' }).elements()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Delete' }).elements()).toHaveLength(0);
+
+    await screen.rerender(panel({ relations: undefined }));
+    expect(screen.getByText('No relations').elements()).toHaveLength(0);
+  });
+
+  it('X and Esc close the panel; Edit and a relation link call their handlers', async () => {
+    const onClose = vi.fn();
+    const onEdit = vi.fn();
+    const onOpen = vi.fn();
+    const onDelete = vi.fn();
+    const screen = await render(
+      panel({ onClose, onEdit, onDelete, relations: [{ key: 'balances', label: '2 balances', onOpen }] }),
+    );
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await screen.getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('button', { name: '2 balances' }).click();
+    expect([onEdit, onDelete, onOpen, onClose].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 0]);
+    // Delete is a danger button, after Edit.
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Delete' }).element()).backgroundColor).toBe(
+      'rgb(220, 38, 38)',
+    );
+
+    await screen.getByRole('button', { name: 'Close' }).click();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose.mock.calls.length).toBe(2);
+  });
+
+  it('its X is the close button of a dialog: a faint 20px icon without a background; the line over Related Records spans the panel', async () => {
+    const screen = await render(panel());
+    const close = screen.getByRole('button', { name: 'Close' }).element();
+    await userEvent.hover(close);
+    const style = getComputedStyle(close);
+    expect([style.height, style.backgroundColor, getComputedStyle(close.querySelector('svg')!).width]).toEqual([
+      '28px',
+      'rgba(0, 0, 0, 0)',
+      '20px',
+    ]);
+    const related = screen.getByRole('region', { name: 'Related Records' }).element();
+    expect([related.getBoundingClientRect().width, getComputedStyle(related).borderTopWidth]).toEqual([
+      // The whole panel but its 1px border on the left.
+      screen.getByRole('complementary').element().getBoundingClientRect().width - 1,
+      '1px',
+    ]);
+  });
+
+  it('Esc leaves the panel of a page kept out of sight as it is', async () => {
+    const onClose = vi.fn();
+    await render(<div inert>{panel({ onClose })}</div>);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

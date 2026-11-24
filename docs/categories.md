@@ -15,6 +15,7 @@ to use in the UI.
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
 - [Unknown category](#unknown-category) — built-in category of expenses without a category
 - [Choices](#choices) — every category the expense Category field offers
+- [Related records](#related-records) — the expenses that point at a category
 
 ## Global rules
 
@@ -125,6 +126,8 @@ filter, search, and pagination.
 
 **Rules.**
 
+- [ ] Before a batch update, the app can ask what the selected categories share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] The user can update mandatory, regular, and colour on many
       categories at once. Names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
@@ -267,3 +270,15 @@ rest.
 
 - [ ] Choices are every category sorted by name in alphanumeric order, then Unknown; with no other
       categories, Unknown alone.
+
+---
+
+### Related records
+
+**Purpose.** Show which records point at a category, the records that keep it from being deleted.
+
+**Rules.**
+
+- [ ] The related records of a category are its expenses: how many, and their original currencies A→Z.
+- [ ] Records of every year are counted.
+- [ ] A table without such records is left out; a category nothing points at, or an unknown id, has no related records.

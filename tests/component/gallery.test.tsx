@@ -462,7 +462,7 @@ describe('data components in the gallery', () => {
         .filter((cell) => getComputedStyle(cell).textAlign === 'right' && cell.textContent !== '')
         .map((cell) => Number(cell.textContent.replace(/,/g, '')));
 
-    await expect.element(section.getByText('Showing 1-10 of 23')).toBeVisible();
+    await expect.element(section.getByText('1-10 of 23')).toBeVisible();
     await expect.element(expenses.getByRole('columnheader', { name: 'Ccy' })).toBeVisible();
 
     await expenses.getByRole('button', { name: 'Amount' }).click();
@@ -472,7 +472,7 @@ describe('data components in the gallery', () => {
     await expenses.getByRole('checkbox', { name: 'Select row' }).first().click();
     await expect.element(section.getByText('1 selected')).toBeVisible();
     await section.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(section.getByText('Showing 11-20 of 23')).toBeVisible();
+    await expect.element(section.getByText('11-20 of 23')).toBeVisible();
     await expect.element(section.getByText('1 selected')).toBeVisible();
 
     await expenses.getByRole('checkbox', { name: 'Select all rows' }).click();
@@ -484,14 +484,14 @@ describe('data components in the gallery', () => {
     await section.getByRole('button', { name: 'Clear selection' }).click();
 
     await userEvent.type(section.getByRole('textbox', { name: 'Search' }).first(), 'bus');
-    await expect.element(section.getByText('Showing 1-6 of 6')).toBeVisible();
+    await expect.element(section.getByText('1-6 of 6')).toBeVisible();
     await section.getByRole('button', { name: 'Clear search' }).click();
 
     await section.getByRole('button', { name: 'Filters' }).click();
     await section.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
-    await expect.element(section.getByText('Showing 1-10 of 12')).toBeVisible();
+    await expect.element(section.getByText('1-10 of 12')).toBeVisible();
     await section.getByRole('button', { name: 'Reset' }).click();
-    await expect.element(section.getByText('Showing 1-10 of 23')).toBeVisible();
+    await expect.element(section.getByText('1-10 of 23')).toBeVisible();
 
     await section.getByRole('button', { name: 'All columns' }).first().click();
     await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Currency' })).toBeVisible();

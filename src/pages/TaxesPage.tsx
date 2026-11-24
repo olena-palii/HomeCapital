@@ -126,7 +126,9 @@ const taxesConfig = () =>
         render: ({ value, onChange, error, disabled }) => (
           <Select
             label="Type"
-            value={value}
+            // Empty in Bulk Update while the selected taxes are of different types.
+            value={value || undefined}
+            placeholder="Select type..."
             onChange={onChange}
             error={error}
             disabled={disabled}
@@ -137,10 +139,10 @@ const taxesConfig = () =>
       description,
     ],
     bulk: [
-      { field: 'date' },
-      { field: 'original_currency' },
-      { field: 'country', value: () => '' },
-      { field: 'type', value: () => 'other' },
+      { field: 'date', value: '' },
+      { field: 'original_currency', value: '' },
+      { field: 'country', value: '' },
+      { field: 'type', value: '' },
       { field: 'description' },
     ],
     import: {

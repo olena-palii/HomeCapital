@@ -609,7 +609,7 @@ async function openBulk(screen: Awaited<ReturnType<typeof render>>) {
 }
 
 describe('Expenses page Bulk Update', () => {
-  it('offers Date, Original Currency, Category, Mandatory, Regular, and Description; Category starts at the first category', async () => {
+  it('offers Date, Original Currency, Category, Mandatory, Regular, and Description', async () => {
     installApi({ currencies: currencyApi });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
@@ -621,8 +621,59 @@ describe('Expenses page Bulk Update', () => {
       .elements()
       .map((box) => box.closest('span')?.textContent);
     expect(offered).toEqual(['Date', 'Original Currency', 'Category', 'Mandatory', 'Regular', 'Description']);
-    await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
-    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Food');
+  });
+
+  it('Date, Original Currency, and Category start with what the selected expenses share and empty when they differ; Mandatory and Regular keep their defaults when they differ', async () => {
+    const batchValues = vi
+      .fn<Api['expenses']['batchValues']>()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          date: '2025-03-10',
+          original_currency: 'USD',
+          category_id: 1,
+          mandatory: true,
+          regular: null,
+          description: null,
+        },
+      })
+      .mockResolvedValue({
+        ok: true,
+        data: {
+          date: null,
+          original_currency: null,
+          category_id: null,
+          mandatory: null,
+          regular: null,
+          description: null,
+        },
+      });
+    installApi({ currencies: currencyApi, expenses: { batchValues } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Lunch')).toBeVisible();
+
+    /** Opens Bulk Update, ticks every field, and reads the starts. */
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    const starts = async () => {
+      await screen.getByRole('button', { name: 'Update' }).click();
+      for (const name of ['Date', 'Original Currency', 'Category', 'Mandatory', 'Regular'])
+        await dialog.getByRole('checkbox', { name: `Update ${name}` }).click();
+      const read = [
+        (dialog.getByRole('textbox', { name: /Date/ }).element() as HTMLInputElement).value,
+        dialog.getByRole('combobox', { name: 'Original Currency *' }).element().textContent,
+        dialog.getByRole('combobox', { name: 'Category *' }).element().textContent,
+        dialog.getByRole('checkbox', { name: 'Mandatory', exact: true }).element().getAttribute('aria-checked'),
+        dialog.getByRole('checkbox', { name: 'Regular', exact: true }).element().getAttribute('aria-checked'),
+      ];
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      return read;
+    };
+
+    expect(await starts()).toEqual(['2025-03-10', 'USD', 'Food', 'true', 'false']);
+    // The one expense of the table is every expense of the year: the selection is the query of the table.
+    expect(batchValues.mock.lastCall?.[0]).toMatchObject({ date_from: '2025-01-01', date_to: '2025-12-31' });
+    expect(await starts()).toEqual(['', 'Select currency...', 'Select category...', 'false', 'false']);
   });
 
   it('Bulk Update of Category leaves Mandatory and Regular as they are', async () => {
@@ -657,6 +708,8 @@ describe('Expenses page Bulk Update', () => {
     const dialog = await openBulk(screen);
 
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Food' }).click();
     await dialog.getByRole('button', { name: 'Update' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
@@ -786,5 +839,31 @@ describe('Expenses page delete', () => {
         screen.getByRole('dialog', { name: 'Cannot Delete' }).getByText('2025-03-10 1,250.50 UAH', { exact: false }),
       )
       .toBeVisible();
+  });
+});
+
+describe('Expenses page details', () => {
+  it('a click on a row opens Expense Details with the values in the order of the dialog, full names, the original amount, and no Related Records', async () => {
+    const stored = expense(1, { mandatory: true, description: null, original_amount: 500, original_currency: 'UAH' });
+    installApi({ expenses: { list: listStub([stored]) } });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Expenses' }).getByText('Food').click();
+
+    const panel = screen.getByRole('complementary', { name: 'Expense Details' });
+    const terms = [...panel.element().querySelectorAll('dt')].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]);
+    expect(terms).toEqual([
+      ['Date', '2025-03-10'],
+      ['Original Amount', '500.00'],
+      ['Original Currency', 'UAH'],
+      ['Category', 'Food'],
+      ['Mandatory', 'Yes'],
+      ['Regular', 'No'],
+      ['Description', '\u2014'],
+    ]);
+    expect(panel.getByRole('region', { name: 'Related Records' }).elements()).toHaveLength(0);
   });
 });

@@ -18,10 +18,24 @@ export type Column<TRow> = {
   /** The value of the cell when it is not `row[id]`, for example a category name looked up by id. */
   value?: (row: TRow) => CellValue;
   sortable?: boolean;
+  /** Not shown until the user ticks it in Columns. */
+  hidden?: boolean;
   /** The header is read by screen readers and named in Columns, but not shown, for example over a column of bookmarks. */
   headerHidden?: boolean;
   /** Own content of the cell in place of the format of its kind, for example a button. */
   render?: (row: TRow) => ReactNode;
+  /**
+   * What the details panel shows for this column when it is not the cell: the icon of a kind with its name. `null`
+   * leaves the column out of the panel for that row, such as the number of an account of Cash.
+   */
+  detail?: (row: TRow) => ReactNode;
+  /** The name of the column in the details panel when it is not `header`: "Last Four Digits" for Number. */
+  detailLabel?: string;
+  /**
+   * The rows the details panel has in place of this column, when the column shows several values: the institution
+   * and the account of a balance.
+   */
+  detailRows?: { label: string; value: (row: TRow) => ReactNode }[];
   /** The field the backend sorts by when it is not `id`: `category_id` for the Category column, which shows `category`. */
   sortBy?: string;
   /**
@@ -31,6 +45,11 @@ export type Column<TRow> = {
   original?: { id: string; header: string };
   /** The header in an exported file when it is not `header`: "Converted Amount" for Amount. */
   exportHeader?: string;
+  /**
+   * The columns an exported file has in place of this one, when the column shows several fields: the institution,
+   * name, type, and number of an account. `id` is the backend's export column.
+   */
+  exportColumns?: { id: string; header: string }[];
   /** A badge's color, shown as a dot before its text, such as the color of a category; none for no dot. */
   color?: (row: TRow) => string | null | undefined;
 };

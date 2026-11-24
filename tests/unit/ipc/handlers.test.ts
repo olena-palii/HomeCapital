@@ -11,15 +11,27 @@ describe('registerHandlers', () => {
   });
 
   it('registers one channel per allowed method, named service:method', () => {
-    const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import', 'export', 'describe'];
+    const crud = [
+      'list',
+      'create',
+      'update',
+      'batchUpdate',
+      'batchValues',
+      'batchDelete',
+      'import',
+      'export',
+      'describe',
+    ];
     expect(newIpc().channels.sort()).toEqual(
       [
         ...crud.map((m) => `categories:${m}`),
         'categories:choices',
         'categories:randomColor',
+        'categories:relations',
         ...crud.map((m) => `incomeCategories:${m}`),
         'incomeCategories:choices',
         'incomeCategories:randomColor',
+        'incomeCategories:relations',
         ...crud.map((m) => `expenses:${m}`),
         'expenses:originalCurrencies',
         ...crud.map((m) => `incomes:${m}`),
@@ -50,9 +62,10 @@ describe('registerHandlers', () => {
         ].map((m) => `expenseReports:${m}`),
         'files:saveCsv',
         'countries:list',
-        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices'].map(
+        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(
           (m) => `institutions:${m}`,
         ),
+        ...[...crud, 'choices', 'relations'].map((m) => `accounts:${m}`),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         'files:savePng',
       ].sort(),

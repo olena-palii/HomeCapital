@@ -45,6 +45,7 @@ export type RecordApi = {
   create: (input: never) => Promise<Result<unknown>>;
   update: (id: number, patch: never) => Promise<Result<unknown>>;
   batchUpdate: (selection: never, patch: never) => Promise<Result<UpdateResult>>;
+  batchValues: (selection: never) => Promise<Result<Record<string, unknown>>>;
   batchDelete: (selection: never) => Promise<Result<BatchDeleteResult<unknown>>>;
   export: (selection: never, columns: never) => Promise<Result<string[][]>>;
   import: (rows: string[][], options: never) => Promise<ImportResult>;
@@ -123,9 +124,13 @@ export type RecordPageSpec<
   bulk: BulkField<CommonValues & TOwnValues, CommonChoices & TOwnChoices>[];
   /** Import fields after Date, Original Amount, and Original Currency, which every page requires. */
   import: {
-    required: (keyof TOwnValues & string)[];
+    required: string[];
     /** In the wizard's order; include `description` where it goes. */
-    optional: (keyof (CommonValues & TOwnValues) & string)[];
+    optional: string[];
+    /** Names in the wizard of the fields that are not fields of the dialog. */
+    labels?: Record<string, string>;
+    /** Other headers an own field is mapped from when no column has its key or name. */
+    aliases?: Record<string, string[]>;
   };
   /** Name of a row in Cannot Delete; default: the date, the original amount and currency. */
   rowName?: (row: RowOf<TApi>) => string;
@@ -239,11 +244,13 @@ function recordFields<TValues extends CommonValues, TChoices extends CommonChoic
       <SearchSelect
         label="Original Currency"
         required
-        value={value}
+        // Empty in Bulk Update while the selected records are in different currencies.
+        value={value || undefined}
         onChange={onChange}
         error={error}
         disabled={disabled}
         options={(choices.currencies ?? []).map(({ code, name }) => ({ value: code, label: code, description: name }))}
+        placeholder="Select currency..."
         searchPlaceholder="Search currency..."
       />
     ),
@@ -354,15 +361,18 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     update: (id, values) => api().update(id, toInput(values) as never),
     bulk: spec.bulk,
     batchUpdate: (selection, patch) => api().batchUpdate(selection as never, toInput(patch) as never),
+    batchValues: (selection) => api().batchValues(selection as never),
     batchDelete: (selection) => api().batchDelete(selection as never),
     fileName: spec.fileName,
     export: (selection, columns) => api().export(selection as never, columns as never),
     import: {
-      required: ['date', 'original_amount', 'original_currency', ...spec.import.required],
-      optional: spec.import.optional,
+      // A page may name import fields that are not values of its form, such as the parts that name an account.
+      required: ['date', 'original_amount', 'original_currency', ...spec.import.required] as (keyof Values & string)[],
+      optional: spec.import.optional as (keyof Values & string)[],
+      labels: spec.import.labels as Partial<Record<keyof Values & string, string>> | undefined,
       // The fields are named like the table columns, so a file exported from the page is mapped: its converted
       // Amount and Currency match no field. A file from another app names them Amount and Currency.
-      aliases: { original_amount: ['Amount'], original_currency: ['Currency'] } as Partial<
+      aliases: { original_amount: ['Amount'], original_currency: ['Currency'], ...spec.import.aliases } as Partial<
         Record<keyof Values & string, string[]>
       >,
       run: (rows, columns) => api().import(rows, { columns } as never),

@@ -141,6 +141,12 @@ export type InsertResult<TRow, TInsert> = { inserted: TRow[]; duplicates: TInser
 export type UpdateResult<TRow> = { updated: TRow[]; duplicated: boolean };
 export type UpsertResult<TRow, TInsert> = { inserted: TRow[]; updated: TRow[]; duplicates: TInsert[] };
 export type DeleteResult<TRow> = { deleted: TRow[]; blocked: { row: TRow; referencedBy: string }[] };
+/**
+ * Rows of another table that point at one row: how many, and their original currencies A→Z (none for a table
+ * without a currency).
+ * @example { table: 'balances', count: 13, currencies: ['UAH', 'USD'] }
+ */
+export type Relation = { table: string; count: number; currencies: string[] };
 
 /** Reads of a table or a view. */
 export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
@@ -177,4 +183,6 @@ export interface Repository<TRow, TInsert, TColumn extends keyof TRow = keyof TR
   replace(rows: TInsert[]): void;
   update(selection: Selection<TRow>, patch: Partial<TInsert>): UpdateResult<TRow>;
   delete(selection: Selection<TRow>): DeleteResult<TRow>;
+  /** The rows that keep the row of an id from being deleted, per table that has any, A→Z by table. */
+  relations(id: number): Relation[];
 }

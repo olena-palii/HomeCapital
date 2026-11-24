@@ -34,6 +34,64 @@ function dialog(props: Partial<BulkUpdateDialogProps<Values>> = {}) {
   );
 }
 
+type Shape = { kind: string; size: string };
+
+/** Size is shown for every kind but `flat`, as a field that depends on another is. */
+const shapeFields: FormFields<Shape> = [
+  { id: 'kind', label: 'Kind', defaultValue: '', render: (control) => <TextInput label="Kind" {...control} /> },
+  {
+    id: 'size',
+    label: 'Size',
+    defaultValue: 'small',
+    render: ({ values, ...control }) => values.kind !== 'flat' && <TextInput label="Size" {...control} />,
+  },
+];
+
+describe('BulkUpdateDialog fields that depend on another', () => {
+  const shapes = (props: Partial<BulkUpdateDialogProps<Shape>> = {}) => (
+    <BulkUpdateDialog<Shape>
+      count={2}
+      fields={shapeFields}
+      bulk={[{ field: 'kind' }, { field: 'size' }]}
+      onSave={vi.fn(() => Promise.resolve(null))}
+      onClose={vi.fn()}
+      {...props}
+    />
+  );
+  const offered = (box: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>) =>
+    box
+      .getByRole('checkbox')
+      .elements()
+      .map((element) => element.getAttribute('aria-label'));
+
+  it('a field that shows nothing for what the selected records share is not offered', async () => {
+    const screen = await render(shapes({ common: { kind: 'flat' } }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await expect.element(box.getByRole('checkbox', { name: 'Update Kind' })).toBeVisible();
+    expect(offered(box)).toEqual(['Update Kind']);
+  });
+
+  it('a ticked value hides and shows the field that depends on it, an unticked one does not, and a hidden field is not saved', async () => {
+    const onSave = vi.fn<(patch: Partial<Shape>) => Promise<SaveErrors | null>>(() =>
+      Promise.resolve({ fields: {}, message: 'kept open' }),
+    );
+    const screen = await render(shapes({ onSave }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await box.getByRole('checkbox', { name: 'Update Size' }).click();
+    await box.getByRole('checkbox', { name: 'Update Kind' }).click();
+
+    await box.getByRole('textbox', { name: 'Kind' }).fill('flat');
+    await expect.poll(() => offered(box)).toEqual(['Update Kind']);
+    await box.getByRole('button', { name: 'Update' }).click();
+    await expect.poll(() => onSave.mock.lastCall?.[0]).toEqual({ kind: 'flat' });
+
+    // Unticked, the entered kind no longer counts: the records keep their own.
+    await box.getByRole('checkbox', { name: 'Update Kind' }).click();
+    await expect.poll(() => offered(box)).toEqual(['Update Kind', 'Update Size']);
+    await expect.element(box.getByRole('textbox', { name: 'Size' })).toHaveValue('small');
+  });
+});
+
 describe('BulkUpdateDialog', () => {
   it('shows the count, the hint, and an unticked checkbox per bulk field; Update is disabled', async () => {
     const screen = await render(dialog());
@@ -47,6 +105,22 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByRole('checkbox', { name: 'Update Done' })).toBeVisible();
     await expect.element(box.getByRole('checkbox', { name: 'Update Name' })).not.toBeInTheDocument();
     await expect.element(box.getByRole('button', { name: 'Update' })).toBeDisabled();
+  });
+
+  it('a field starts with the value the selected records share, else with its bulk or default value, and nothing is ticked', async () => {
+    const screen = await render(dialog({ common: { note: 'shared' } }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    expect(
+      box
+        .getByRole('checkbox')
+        .elements()
+        .map((element) => element.getAttribute('aria-checked')),
+    ).toEqual(['false', 'false']);
+
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
+    await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveValue('shared');
+    await box.getByRole('checkbox', { name: 'Update Done' }).click();
+    await expect.element(box.getByRole('checkbox', { name: 'Done', exact: true })).toBeChecked();
   });
 
   it('ticking a field shows its control at its bulk value or default value; unticking hides it', async () => {

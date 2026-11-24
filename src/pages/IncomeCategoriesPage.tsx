@@ -28,6 +28,7 @@ const config: DataPageConfig<
   defaultSort: { column: 'name', order: 'asc' },
   // Loaded again after every write, so the next new category gets a color unlike the one just added.
   choices: { newColor: () => window.api.incomeCategories.randomColor() },
+  details: { title: 'Category Details', relations: (id) => window.api.incomeCategories.relations(id) },
   recordName: 'income category',
   rowName: (row) => row.name,
   fields: [
@@ -58,6 +59,7 @@ const config: DataPageConfig<
   update: (id, values) => window.api.incomeCategories.update(id, values),
   bulk: [{ field: 'color' }],
   batchUpdate: (selection, patch) => window.api.incomeCategories.batchUpdate(selection, patch),
+  batchValues: (selection) => window.api.incomeCategories.batchValues(selection),
   batchDelete: (selection) => window.api.incomeCategories.batchDelete(selection),
   fileName: 'income-categories',
   export: (selection, columns) => window.api.incomeCategories.export(selection, columns as (keyof IncomeCategoryDto)[]),

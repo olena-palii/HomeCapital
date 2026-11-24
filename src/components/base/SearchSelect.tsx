@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { DropdownLabel } from './DropdownLabel';
+import { OptionContent } from './OptionContent';
 import { FieldFrame } from './FieldFrame';
 import type { OptionMark } from './Select';
 import { Tooltip } from './Tooltip';
@@ -151,6 +152,12 @@ export function SearchSelect({
                     id={optionId(index)}
                     role="option"
                     aria-selected={option.value === value}
+                    // Own content has icons with names of their own: the option is still named by its label.
+                    aria-label={
+                      option.content === undefined
+                        ? undefined
+                        : [option.label, option.description].filter(Boolean).join(' ')
+                    }
                     data-highlighted={index === highlight ? '' : undefined}
                     onMouseMove={() => setHighlight(index)}
                     onClick={() => pick(option)}
@@ -160,10 +167,24 @@ export function SearchSelect({
                       option.emphasized && 'bg-surface-muted',
                     )}
                   >
-                    {option.icon && <option.icon aria-hidden className="size-4 shrink-0 self-center text-text-muted" />}
-                    <span>{option.label}</span>
+                    {option.content === undefined && option.icon && (
+                      <option.icon aria-hidden className="size-4 shrink-0 self-center text-text-muted" />
+                    )}
+                    {option.content === undefined ? (
+                      <span>{option.label}</span>
+                    ) : (
+                      <OptionContent label={option.label} content={option.content} />
+                    )}
                     {option.description && (
-                      <span className="font-caption truncate font-normal text-text-muted">{option.description}</span>
+                      <span
+                        className={classes(
+                          'font-caption font-normal text-text-muted',
+                          // After own content, which is cut on its own, the description stays whole.
+                          option.content === undefined ? 'truncate' : 'shrink-0',
+                        )}
+                      >
+                        {option.description}
+                      </span>
                     )}
                   </li>
                 ))}

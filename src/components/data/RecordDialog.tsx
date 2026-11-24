@@ -7,6 +7,8 @@ import { useSave } from './useSave';
 export type RecordDialogProps<TValues, TChoices = object> = {
   /** "Add Category" or "Edit Category". */
   title: string;
+  /** Whether the record is new or a stored one; new when not given. */
+  mode?: 'add' | 'edit';
   fields: FormFields<TValues, TChoices>;
   /** What the fields see besides their values; nothing loaded and no scope when not given. */
   page?: PageContext<TChoices>;
@@ -31,6 +33,7 @@ function rowsOf<TFields extends { row?: string }[]>(fields: TFields): TFields[nu
 /** Add / Edit dialog of [user-interface.md 4.2](../../../docs/design/user-interface.md#42-add--edit-dialog). */
 export function RecordDialog<TValues, TChoices = object>({
   title,
+  mode = 'add',
   fields,
   page = noPageContext<TChoices>(),
   initial,
@@ -45,9 +48,11 @@ export function RecordDialog<TValues, TChoices = object>({
         <FormStack>
           {message && <MessageBox kind="error">{message}</MessageBox>}
           {rowsOf(fields).map((row) => {
-            const controls = row.map((field) => (
-              <Fragment key={field.id}>
-                {field.render(
+            // A field that shows nothing, such as one another value hides, takes no place in its row.
+            const shown = row
+              .map((field) => ({
+                field,
+                control: field.render(
                   {
                     value: values[field.id],
                     values,
@@ -61,12 +66,23 @@ export function RecordDialog<TValues, TChoices = object>({
                     },
                     error: fieldErrors[field.id],
                     disabled: saving,
+                    mode,
                   },
                   page,
-                )}
-              </Fragment>
-            ));
-            return row.length > 1 ? <FormRow key={row[0].id}>{controls}</FormRow> : controls;
+                ),
+              }))
+              .filter(({ control }) => control !== null && control !== undefined && control !== false);
+            const controls = shown.map(({ field, control }) => <Fragment key={field.id}>{control}</Fragment>);
+            if (row.length === 1) return controls;
+            // A row keeps two halves unless one of its fields asks for a width.
+            const tracks = row.some((field) => field.track)
+              ? shown.map(({ field }) => field.track ?? 'minmax(0, 1fr)')
+              : undefined;
+            return (
+              <FormRow key={row[0].id} tracks={tracks}>
+                {controls}
+              </FormRow>
+            );
           })}
         </FormStack>
       </DialogBody>

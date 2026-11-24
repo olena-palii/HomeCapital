@@ -42,7 +42,7 @@ class InstitutionCodeField extends Field {
 const fields = {
   name: new StringField('name', 100).unique(),
   code: new InstitutionCodeField('code', 10).nullable().unique(),
-  kind: new EnumField('kind', ['bank', 'broker']),
+  kind: new EnumField<InstitutionKind>('kind', ['bank', 'broker']).capitalized(),
 } as const satisfies FieldsOf<InstitutionDto>;
 
 type Fields = typeof fields;
@@ -95,8 +95,7 @@ export function institutionIdField(name: string, institutions: InstitutionServic
 const NAME_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /** Why an institution that records point at is kept; it names every table whose records point at institutions. */
-const IN_USE =
-  'Institutions with related balances or dividends cannot be deleted.\nPlease delete or reassign them first.';
+const IN_USE = 'Institutions with related records cannot be deleted.';
 
 const IMMUTABLE: Result<never> = { ok: false, issues: [{ message: errorImmutableInstitution }] };
 const BUILT_IN_NAME: Result<never> = { ok: false, issues: [{ field: 'name', message: errorBuiltInInstitutionName }] };

@@ -13,6 +13,7 @@ import {
   Tag,
   TrendingUp,
   Wallet,
+  WalletCards,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PageType } from './years';
@@ -34,6 +35,7 @@ export type PageId =
   | 'data/stock-prices'
   | 'data/taxes'
   | 'data/commissions'
+  | 'data/accounts'
   | 'data/institutions'
   | 'reports/expenses'
   | 'reports/earnings'
@@ -87,6 +89,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       title: 'Accounts',
       items: [
         dataItem('data/balances', 'Balances', PiggyBank),
+        dataItem('data/accounts', 'Accounts', WalletCards),
         dataItem('data/institutions', 'Banks & Brokers', Building2),
       ],
     },

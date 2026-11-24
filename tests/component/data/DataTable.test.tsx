@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -142,7 +143,7 @@ describe('DataTable', () => {
       .toHaveTextContent('Household goods, repairs, and everything else');
   });
 
-  it('a badge with a color shows a dot of that color before its text, inside the pill; a row without one has no dot', async () => {
+  it('a badge with a color shows a dot of that color before its text, on a pill tinted with 12% of the color; a row without one has no dot and a surface-subtle pill', async () => {
     type Category = { id: number; category: string; category_color: string | null };
     const screen = await render(
       table<Category>({
@@ -159,9 +160,16 @@ describe('DataTable', () => {
     const dot = pill.querySelector('[data-dot]')!;
     expect(getComputedStyle(dot).backgroundColor).toBe('rgb(22, 163, 74)');
     expect(dot.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(getComputedStyle(pill).backgroundColor).toBe('rgb(243, 244, 246)');
+    /** The red, green, and blue of a computed color, which a mix reports as `color(srgb r g b)` in parts of 1. */
+    const rgb = (color: string) => {
+      const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
+    };
+    // 12% of #16a34a over the white surface.
+    expect(rgb(getComputedStyle(pill).backgroundColor)).toEqual([227, 244, 233]);
     const unknown = screen.getByText('Unknown').element().closest('[data-badge]')!;
     expect(unknown.querySelector('[data-dot]')).toBeNull();
+    expect(getComputedStyle(unknown).backgroundColor).toBe('rgb(243, 244, 246)');
   });
 
   it('a flag cell shows a success Check named "Yes" for true and a border-strong X named "No" for false, centered', async () => {
@@ -576,24 +584,196 @@ describe('DataTable', () => {
     await expect.element(screen.getByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
-  it('double-clicking a row calls onEdit and leaves no text selected, but not on its checkbox or its Edit button; a single click does nothing', async () => {
+  it('a double-click on a row opens nothing: a row is opened by its Edit button', async () => {
     const onEdit = vi.fn();
-    const onSelectionChange = vi.fn();
+    const onRowClick = vi.fn();
     const rows = [{ id: 1, name: 'Food' }];
-    const screen = await render(table<Row>({ columns: [nameColumn], rows, onEdit, onSelectionChange }));
-
-    await screen.getByRole('cell', { name: 'Food' }).click();
-    expect([onEdit.mock.calls.length, onSelectionChange.mock.calls.length]).toEqual([0, 0]);
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onEdit, onRowClick }));
 
     await screen.getByRole('cell', { name: 'Food' }).dblClick();
-    expect(onEdit.mock.calls).toEqual([[rows[0]]]);
-    // The word the double-click selected is unselected again.
-    expect(window.getSelection()!.toString()).toBe('');
 
-    await screen.getByRole('checkbox', { name: 'Select row' }).dblClick();
-    await screen.getByRole('button', { name: 'Edit' }).dblClick();
-    // Only the Edit button's own two clicks open the dialog; the double-click itself does not.
-    expect(onEdit.mock.calls.length).toBe(3);
+    expect(onEdit).not.toHaveBeenCalled();
+    // Its first click is a click on the row; the second one, which selects a word, is not.
+    expect(onRowClick.mock.calls).toEqual([[rows[0]]]);
+    window.getSelection()!.removeAllRanges();
+  });
+
+  it('with onRowClick a click on a row calls it at once and the active row is marked; a click on its checkbox or buttons, or one that ends a text selection, does not', async () => {
+    const onRowClick = vi.fn();
+    const onEdit = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+    ];
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onEdit, onRowClick, activeId: 2 }));
+
+    await screen.getByRole('cell', { name: 'Food' }).click();
+    expect(onRowClick.mock.calls).toEqual([[rows[0]]]);
+    const row = (index: number) => screen.getByRole('row').nth(index).element();
+    expect([row(1).getAttribute('aria-selected'), row(2).getAttribute('aria-selected')]).toEqual(['false', 'true']);
+    expect([getComputedStyle(row(2)).backgroundColor, getComputedStyle(row(1)).cursor]).toEqual([
+      'rgb(249, 250, 251)',
+      'pointer',
+    ]);
+
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Edit' }).first().click();
+    // A click that ends a text selection leaves the row alone.
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByRole('cell', { name: 'Rent' }).element());
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    row(2).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    window.getSelection()!.removeAllRanges();
+    expect([onRowClick.mock.calls.length, onEdit.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('with onRowClick Tab stops at every row with a focus ring, and Enter or Space on a row calls it; a key on its checkbox or buttons does not', async () => {
+    const onRowClick = vi.fn();
+    const onEdit = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+    ];
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onEdit, onRowClick }));
+    const row = (index: number) => screen.getByRole('row').nth(index).element() as HTMLElement;
+
+    await screen.getByRole('checkbox', { name: 'Select all rows' }).click();
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(row(1));
+    // The ring is drawn by every cell of the row, the pinned ones too, so it is the same all around.
+    const rings = [...row(1).querySelectorAll('td')].map((cell) => getComputedStyle(cell).boxShadow);
+    expect(rings.every((ring) => ring.includes('rgb(59, 130, 246)'))).toBe(true);
+    expect([rings[0] === rings[1], rings[rings.length - 1] === rings[1]]).toEqual([false, false]);
+    expect(getComputedStyle(row(1)).outlineStyle).toBe('none');
+    expect(getComputedStyle(row(2).querySelector('td')!).boxShadow).toBe('none');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(' ');
+    expect(onRowClick.mock.calls).toEqual([[rows[0]], [rows[0]]]);
+
+    // The checkbox and the Edit button of the row come next and keep their keys.
+    await userEvent.keyboard('{Tab}');
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{Tab}');
+    await userEvent.keyboard('{Enter}');
+    expect([onRowClick.mock.calls.length, onEdit.mock.calls.length]).toEqual([2, 1]);
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(row(2));
+  });
+
+  it('with no row active, Up and Down move the focus to the previous or next row and call nothing', async () => {
+    const onRowClick = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+      { id: 3, name: 'Fun' },
+    ];
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onRowClick }));
+    const row = (index: number) => screen.getByRole('row').nth(index).element() as HTMLElement;
+
+    row(1).focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    expect(document.activeElement).toBe(row(3));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(row(3));
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(document.activeElement).toBe(row(1));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it('with a row active, Up and Down make the previous or next row the active one and focus it, wherever the focus is', async () => {
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+      { id: 3, name: 'Fun' },
+    ];
+    const clicked: number[] = [];
+    function Active() {
+      const [activeId, setActiveId] = useState<number | undefined>(2);
+      return table<Row>({
+        columns: [nameColumn],
+        rows,
+        activeId,
+        onRowClick: (r) => {
+          clicked.push(r.id);
+          setActiveId(r.id);
+        },
+      });
+    }
+    const screen = await render(<Active />);
+    const row = (index: number) => screen.getByRole('row').nth(index).element() as HTMLElement;
+    await expect.element(screen.getByRole('cell', { name: 'Rent' })).toBeVisible();
+
+    // The focus is on nothing in the table.
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(() => document.activeElement).toBe(row(3));
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{ArrowUp}');
+    await userEvent.keyboard('{ArrowUp}');
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.poll(() => document.activeElement).toBe(row(1));
+    expect(clicked).toEqual([3, 2, 1]);
+  });
+
+  it('the table of a page kept out of sight leaves the arrows alone', async () => {
+    const onRowClick = vi.fn();
+    const onPageStep = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+    ];
+    await render(<div inert>{table<Row>({ columns: [nameColumn], rows, onRowClick, onPageStep, activeId: 1 })}</div>);
+
+    const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+
+    expect([onRowClick.mock.calls.length, onPageStep.mock.calls.length, event.defaultPrevented]).toEqual([0, 0, false]);
+  });
+
+  it('an arrow pressed with Alt, Ctrl, or Cmd is left to the system', async () => {
+    const onRowClick = vi.fn();
+    const onPageStep = vi.fn();
+    const rows = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Rent' },
+    ];
+    await render(table<Row>({ columns: [nameColumn], rows, onRowClick, onPageStep, activeId: 1 }));
+
+    const events = [
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', metaKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: 'ArrowDown', ctrlKey: true, bubbles: true, cancelable: true }),
+    ];
+    for (const event of events) window.dispatchEvent(event);
+
+    expect([onRowClick.mock.calls.length, onPageStep.mock.calls.length]).toEqual([0, 0]);
+    expect(events.map((event) => event.defaultPrevented)).toEqual([false, false, false]);
+  });
+
+  it('the ring of the last row of a full table follows the rounded corners of the frame', async () => {
+    const rows = [1, 2, 3, 4, 5].map((id) => ({ id, name: `Row ${id}` }));
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onRowClick: vi.fn() }));
+    const cells = (index: number) => [...screen.getByRole('row').nth(index).element().querySelectorAll('td')];
+    const corners = (index: number) => [
+      getComputedStyle(cells(index)[0]).borderBottomLeftRadius,
+      getComputedStyle(cells(index)[cells(index).length - 1]).borderBottomRightRadius,
+    ];
+    expect([corners(5), corners(4)]).toEqual([
+      ['7px', '7px'],
+      ['0px', '0px'],
+    ]);
+  });
+
+  it('the Edit and Delete buttons of a row show their names as tooltips', async () => {
+    const rows = [{ id: 1, name: 'Food' }];
+    const screen = await render(table<Row>({ columns: [nameColumn], rows, onEdit: vi.fn(), onDelete: vi.fn() }));
+    const buttons = screen.getByRole('row').nth(1).getByRole('button');
+    expect(buttons.elements().map((button) => button.getAttribute('aria-label'))).toEqual(['Edit', 'Delete']);
+    for (const name of ['Delete', 'Edit']) {
+      await screen.getByRole('button', { name }).hover();
+      await expect.element(screen.getByRole('tooltip')).toHaveTextContent(name);
+    }
   });
 
   it('rows are separated by border lines, get surface-muted on hover, show the text cursor, and their text can be selected', async () => {
@@ -797,7 +977,7 @@ describe('DataTable without selection or edit', () => {
     expect(screen.getByRole('checkbox').elements()).toHaveLength(0);
   });
 
-  it('without onEdit has no edit column, and a double-click on a row does nothing', async () => {
+  it('without onEdit has no edit column', async () => {
     const screen = await render(
       <DataTable<Row>
         label="Records"
@@ -809,8 +989,6 @@ describe('DataTable without selection or edit', () => {
         onSelectionChange={vi.fn()}
       />,
     );
-
-    await screen.getByRole('cell', { name: 'Food' }).dblClick();
 
     expect(screen.getByRole('button', { name: 'Edit' }).elements()).toHaveLength(0);
     // Checkbox, Name, and the filler: no edit cell after it.

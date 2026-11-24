@@ -3,7 +3,7 @@ import { unwrap } from '../helpers';
 import { newServices } from './helpers';
 
 describe('InstitutionService', () => {
-  it('creates, lists A→Z by name, and exports institutions', () => {
+  it('creates, lists A→Z by name, and exports institutions, the kind with a capital letter', () => {
     const { institutions } = newServices();
     unwrap(institutions.create({ name: 'Monobank', kind: 'bank' }));
     unwrap(institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
@@ -14,8 +14,8 @@ describe('InstitutionService', () => {
     ]);
     expect(unwrap(institutions.export({}, ['name', 'code', 'kind']))).toEqual([
       ['name', 'code', 'kind'],
-      ['Interactive Brokers', 'IBKR', 'broker'],
-      ['Monobank', '', 'bank'],
+      ['Interactive Brokers', 'IBKR', 'Broker'],
+      ['Monobank', '', 'Bank'],
     ]);
   });
 });

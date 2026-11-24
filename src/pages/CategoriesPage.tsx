@@ -66,6 +66,7 @@ const config: DataPageConfig<
       </>
     ),
   },
+  details: { title: 'Category Details', relations: (id) => window.api.categories.relations(id) },
   recordName: 'category',
   rowName: (row) => row.name,
   fields: [
@@ -112,6 +113,7 @@ const config: DataPageConfig<
   update: (id, values) => window.api.categories.update(id, values),
   bulk: [{ field: 'color' }, { field: 'mandatory' }, { field: 'regular' }],
   batchUpdate: (selection, patch) => window.api.categories.batchUpdate(selection, patch),
+  batchValues: (selection) => window.api.categories.batchValues(selection),
   batchDelete: (selection) => window.api.categories.batchDelete(selection),
   fileName: 'categories',
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),

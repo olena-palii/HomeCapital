@@ -1,26 +1,20 @@
 import { eq, getTableColumns, sql } from 'drizzle-orm';
 import { integer, sqliteView, text } from 'drizzle-orm/sqlite-core';
-import { accountTypes } from './enums';
-import type { InstitutionKind } from './enums';
+import type { AccountStatus, AccountType, InstitutionKind } from './enums';
+import { accounts } from './accounts';
 import { institutions } from './institutions';
 import { convertibleTable, convertedTable } from './baseConverted';
 
 export const balances = convertibleTable('balances', {
-  /** The built-in Cash (id 0) unless the money is held in a bank or a broker. */
-  institution_id: integer('institution_id')
+  account_id: integer('account_id')
     .notNull()
-    .default(0)
-    .references(() => institutions.id),
-  /** Null when not set. */
-  account_type: text('account_type', { enum: accountTypes }),
-  /** The last four digits of the account or card number; null when not set. */
-  last_four: text('last_four'),
+    .references(() => accounts.id),
   description: text('description'),
 });
 
 export const balancesConverted = convertedTable(balances, 'balances_converted');
 
-/** Balances with their converted amounts, and the name and kind of their institution. */
+/** Balances with their converted amounts, their account, and the institution of that account. */
 export const balancesView = sqliteView('balances_list').as((qb) =>
   qb
     .select({
@@ -28,10 +22,17 @@ export const balancesView = sqliteView('balances_list').as((qb) =>
       currency: balancesConverted.currency,
       amount: balancesConverted.amount,
       rate_match: balancesConverted.rate_match,
+      institution_id: sql<number>`${institutions.id}`.as('institution_id'),
       institution_name: sql<string>`${institutions.name}`.as('institution_name'),
       institution_kind: sql<InstitutionKind>`${institutions.kind}`.as('institution_kind'),
+      account_name: sql<string>`${accounts.name}`.as('account_name'),
+      account_type: sql<AccountType>`${accounts.type}`.as('account_type'),
+      last_four: sql<string | null>`${accounts.last_four}`.as('last_four'),
+      account_currency: sql<string | null>`${accounts.currency}`.as('account_currency'),
+      account_status: sql<AccountStatus>`${accounts.status}`.as('account_status'),
     })
     .from(balances)
     .innerJoin(balancesConverted, eq(balancesConverted.source_id, balances.id))
-    .innerJoin(institutions, eq(institutions.id, balances.institution_id)),
+    .innerJoin(accounts, eq(accounts.id, balances.account_id))
+    .innerJoin(institutions, eq(institutions.id, accounts.institution_id)),
 );

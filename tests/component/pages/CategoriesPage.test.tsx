@@ -5,6 +5,7 @@ import type { Api } from '@ipc/contract';
 import type { CategoryDto, ImportResult } from '@services';
 import { CategoriesPage } from '../../../src/pages/CategoriesPage';
 import { installFakeApi } from '../fake-api';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 
 /** A `randomColor` that answers a fresh color each call. */
 const randomColor = vi.fn(() => Promise.resolve('#c2410c'));
@@ -130,7 +131,7 @@ describe('Categories page search and filters', () => {
     installFakeApi({ categories: { randomColor, list } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
 
     await screen.getByRole('textbox', { name: 'Search' }).fill('foo');
 
@@ -142,7 +143,7 @@ describe('Categories page search and filters', () => {
     installFakeApi({ categories: { randomColor, list } });
     const screen = await render(<CategoriesPage />);
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     await screen.getByRole('group', { name: 'Mandatory' }).getByRole('radio', { name: 'Yes' }).click();
@@ -245,12 +246,35 @@ describe('Categories page writes', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('a double-click on a row opens Edit too', async () => {
-    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]) } });
-    const screen = await render(<CategoriesPage />);
+  it('a click on a row opens Category Details, whose expenses link asks for Expenses of the category, and Edit opens the dialog', async () => {
+    const relations = vi.fn(() => Promise.resolve([{ table: 'expenses', count: 1, currencies: ['EUR'] }]));
+    installFakeApi({
+      categories: { randomColor, relations, list: listStub([category(7, 'Food', { mandatory: true })]) },
+    });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <CategoriesPage />
+      </PageLinksContext>,
+    );
 
-    await screen.getByRole('table', { name: 'Categories' }).getByText('Food').dblClick();
+    await screen.getByRole('table', { name: 'Categories' }).getByText('Food').click();
+    const panel = screen.getByRole('complementary', { name: 'Category Details' });
+    await expect.element(panel.getByRole('button', { name: '1 expense (EUR)' })).toBeVisible();
+    // A flag is its icon and Yes or No in words.
+    const flag = (label: string) => {
+      const value = panel.getByText(label, { exact: true }).element().nextElementSibling!;
+      return [value.textContent, value.querySelector('svg')?.getAttribute('aria-label')];
+    };
+    expect([flag('Mandatory'), flag('Regular')]).toEqual([
+      ['Yes', 'Yes'],
+      ['No', 'No'],
+    ]);
+    await panel.getByRole('button', { name: '1 expense (EUR)' }).click();
+    expect(relations.mock.calls).toEqual([[7]]);
+    expect(open.mock.calls).toEqual([[{ page: 'data/expenses', filters: { category_id: ['7'] } }]]);
 
+    await panel.getByRole('button', { name: 'Edit' }).click();
     await expect
       .element(screen.getByRole('dialog', { name: 'Edit Category' }).getByRole('textbox', { name: 'Name *' }))
       .toHaveValue('Food');

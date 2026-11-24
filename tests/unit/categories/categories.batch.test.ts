@@ -85,6 +85,14 @@ describe('CategoryService.batchUpdate', () => {
     expect(service.get(ids[0])?.name).toBe('A');
     expect(service.get(ids[0])?.color).toBe('#808080');
   });
+
+  it('batchValues answers the color and the flags the categories share, and null where they differ', () => {
+    unwrap(service.batchUpdate(ids, { mandatory: true }));
+    unwrap(service.update(ids[1], { regular: true }));
+    expect(unwrap(service.batchValues(ids))).toMatchObject({ mandatory: true, regular: null, color: null });
+    expect(unwrap(service.batchValues([ids[0]]))).toMatchObject({ color: '#808080', mandatory: true, regular: false });
+    expect(Object.keys(unwrap(service.batchValues(ids)))).not.toContain('name');
+  });
 });
 
 describe('CategoryService.batchUpdate — filter mode', () => {

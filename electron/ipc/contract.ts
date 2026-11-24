@@ -5,13 +5,24 @@ type Remote<S, K extends PropertyKey> = {
   [M in K & keyof S]: S[M] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
 };
 
-const crud = ['list', 'create', 'update', 'batchUpdate', 'batchDelete', 'import', 'export', 'describe'] as const;
+const crud = [
+  'list',
+  'create',
+  'update',
+  'batchUpdate',
+  'batchValues',
+  'batchDelete',
+  'import',
+  'export',
+  'describe',
+] as const;
 
 /** Service methods the renderer may call; each gets the channel `service:method`. Nothing else is reachable. */
 export const methods = {
-  categories: [...crud, 'choices', 'randomColor'],
-  incomeCategories: [...crud, 'choices', 'randomColor'],
-  institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices'],
+  categories: [...crud, 'choices', 'randomColor', 'relations'],
+  incomeCategories: [...crud, 'choices', 'randomColor', 'relations'],
+  institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'],
+  accounts: [...crud, 'choices', 'relations'],
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],
   dividends: [...crud, 'originalCurrencies', 'options'],

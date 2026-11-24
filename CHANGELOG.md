@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-11-24 - Accounts
+
+### Added
+
+- Accounts page: accounts and cards of banks, brokers, and cash, with a currency and a status.
+- Details panel on every data page, with links to the related records.
+- Back button to the page a related-records link was opened from.
+- Keyboard navigation between table rows, their details, and pages.
+
+### Changed
+
+- Balances belong to an account, which holds the account type and the last four digits.
+- Balance import finds or adds the institution and the account of each row.
+- A click on a table row opens its details; rows are edited by the Edit button.
+- Exports write account type, account status, and institution kind with a capital letter.
+- Pagination row starts at the left: range, page buttons, then rows per page.
+- Bulk Update fields start with the values the selected records share.
+- Category badges stand on a soft tint of the category color.
+
 ## [0.20.0] - 2026-11-23 - Banks & Brokers
 
 ### Added

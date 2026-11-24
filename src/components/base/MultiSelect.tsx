@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { ReactNode } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -6,6 +7,7 @@ import { formatNumber } from '../../format/formatters';
 import { CheckboxBox } from './CheckboxBox';
 import type { CheckedState } from './CheckboxBox';
 import { DropdownLabel } from './DropdownLabel';
+import { OptionContent } from './OptionContent';
 import { useIsTextCut } from './useIsTextCut';
 import type { OptionMark, SelectOption } from './Select';
 import { classes, focusRing } from '../../styles/classes';
@@ -14,7 +16,11 @@ import { Tooltip } from './Tooltip';
 import { fieldDisabled } from './field-styles';
 
 /** An option of a `MultiSelect`. */
-export type MultiSelectOption<V extends string> = SelectOption<V> & OptionMark;
+export type MultiSelectOption<V extends string> = SelectOption<V> &
+  OptionMark & {
+    /** Shown after the label in the list only, such as Closed for a closed account; never in the trigger. */
+    description?: string;
+  };
 
 export type MultiSelectProps<V extends string> = {
   /** The chosen values. */
@@ -87,7 +93,7 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
           sideOffset={popupSpacing.listOffset}
           collisionPadding={popupSpacing.windowPadding}
           // The room of a scroll bar is kept, so a long list does not squeeze its option names (Firefox, Safari).
-          className="z-50 max-h-64 max-w-80 min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto [scrollbar-gutter:stable] rounded-md border border-border bg-surface shadow-lg"
+          className="z-50 max-h-64 max-w-120 min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto [scrollbar-gutter:stable] rounded-md border border-border bg-surface shadow-lg"
         >
           <MenuCheckbox
             label="Select all"
@@ -100,6 +106,8 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
               label={option.label}
               icon={option.icon}
               emphasized={option.emphasized}
+              content={option.content}
+              description={option.description}
               checked={value.includes(option.value)}
               disabled={option.disabled}
               onChange={(checked) =>
@@ -122,6 +130,8 @@ function MenuCheckbox({
   label,
   icon: Icon,
   emphasized,
+  content,
+  description,
   checked,
   disabled,
   onChange,
@@ -129,6 +139,8 @@ function MenuCheckbox({
   label: string;
   icon?: LucideIcon;
   emphasized?: boolean;
+  content?: ReactNode;
+  description?: string;
   checked: CheckedState;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -139,6 +151,8 @@ function MenuCheckbox({
       disabled={disabled}
       onCheckedChange={(state) => onChange(state === true)}
       onSelect={(event) => event.preventDefault()}
+      // Own content has icons with names of their own: the option is still named by its label.
+      aria-label={content === undefined ? undefined : [label, description].filter(Boolean).join(' ')}
       className={classes(
         'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text break-words outline-none select-none',
         'data-[highlighted]:bg-surface-muted data-[disabled]:pointer-events-none data-[disabled]:text-text-faint',
@@ -146,9 +160,17 @@ function MenuCheckbox({
       )}
     >
       <CheckboxBox checked={checked} />
-      {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
+      {content === undefined && Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
       {/* min-w-0 lets a long label wrap inside the list instead of widening it. */}
-      <span className="min-w-0">{label}</span>
+      {/* The description stands on the baseline of the label, also after own content with icons. */}
+      <span className="flex min-w-0 items-baseline gap-2">
+        {content === undefined ? (
+          <span className="min-w-0">{label}</span>
+        ) : (
+          <OptionContent label={label} content={content} />
+        )}
+        {description && <span className="font-caption shrink-0 text-text-muted">{description}</span>}
+      </span>
     </DropdownMenu.CheckboxItem>
   );
 }

@@ -87,6 +87,8 @@ here.
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected taxes share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, original currency, country, type, and description can be changed; changing the original amount on many
       taxes at once is rejected, as for expenses.
 - [ ] Sending an empty country gives every selected tax no country; sending an empty description clears it; leaving

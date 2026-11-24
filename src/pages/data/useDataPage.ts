@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { noSelection } from '../../components/data';
 import type { BulkField, Column, FormFields, PageContext, Selection, Sort } from '../../components/data';
-import type { BatchDeleteResult, ImportResult, Result, TableSelection, UpdateResult } from '@services';
+import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
 import { useDataChanged } from '../useDataChanged';
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
@@ -80,6 +80,18 @@ export type DataPageConfig<
     /** The groups of the panel for the current value. */
     render: (value: TFilter, onChange: (value: TFilter) => void, page: PageContext<TChoices>) => ReactNode;
   };
+  /**
+   * What the details panel of the page does differently (user-interface.md 4.1, Details Panel). Every page has the
+   * panel: a click on a row, or Enter on a focused one, opens it.
+   */
+  details?: {
+    /** Title of the panel when it is not the record name and "Details": "Category Details" for an income category. */
+    title?: string;
+    /** The records that point at the row with this id; without it the panel has no Related Records. */
+    relations?: (id: number) => Promise<Relation[]>;
+    /** Ids of the columns in the order the panel lists them, when it is not the order of the dialog fields. */
+    order?: string[];
+  };
   /** Singular noun: "Add Category", "Edit Category", "Cannot delete 2 categories". */
   recordName: string;
   /** Name of a row in Cannot Delete. */
@@ -94,6 +106,11 @@ export type DataPageConfig<
   bulk?: BulkField<TValues, TChoices>[];
   /** Changes the selected rows; left out by a page whose rows are not changed in bulk. */
   batchUpdate?: (selection: TableSelection<TQuery, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
+  /**
+   * What the selected rows share, by field: Bulk Update starts a field from it; `null` for a field in which the rows
+   * differ. Without it Bulk Update starts from the bulk and default values.
+   */
+  batchValues?: (selection: TableSelection<TQuery, TRow>) => Promise<Result<Record<string, unknown>>>;
   batchDelete: (selection: TableSelection<TQuery, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
   /** First part of the export file name: `categories` gives `categories-2026-11-20.csv`. */
   fileName: string;
@@ -226,7 +243,9 @@ export function useDataPage<
   const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(defaultPageSize);
-  const [hidden, setHidden] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>(() =>
+    (config.columns ?? []).filter((column) => column.hidden).map((column) => column.id),
+  );
   const [selection, setSelection] = useState<Selection>(noSelection);
   // Counts writes: a new value makes a new request object, so the rows load again.
   const [writes, setWrites] = useState(0);

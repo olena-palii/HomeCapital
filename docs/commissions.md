@@ -82,6 +82,8 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected commissions share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, original currency, type, and description can be changed; changing the original amount on many
       commissions at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected commission; leaving description out keeps each one.

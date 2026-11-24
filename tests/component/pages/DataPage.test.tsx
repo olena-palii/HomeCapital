@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { ImportResult } from '@services';
+import type { ImportResult, Result } from '@services';
 import { TextInput } from '../../../src/components/base';
 import { installFakeApi } from '../fake-api';
 import { DataPage } from '../../../src/pages/data/DataPage';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 import type { Column } from '../../../src/components/data';
 import type { DataPageConfig, DataScope, ListPage } from '../../../src/pages/data/useDataPage';
 
@@ -171,6 +172,30 @@ describe('DataPage scope', () => {
 
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ currency: 'USD', page: 2 });
     await expect.element(screen.getByText('1 selected')).toBeVisible();
+  });
+
+  it('Update asks for what the selection shares and opens Bulk Update with it; a failed load opens it with the usual starts', async () => {
+    const batchValues = vi
+      .fn<() => Promise<Result<Record<string, unknown>>>>()
+      .mockResolvedValueOnce({ ok: true, data: { name: 'Shared' } })
+      .mockResolvedValueOnce({ ok: true, data: { name: null } })
+      .mockRejectedValueOnce(new Error('no answer'));
+    const config = testConfig({
+      list: listStub([row(1, 'Apple'), row(2, 'Pear')]),
+      bulk: [{ field: 'name', value: 'Start' }],
+      batchValues,
+    });
+    const screen = await render(<DataPage config={config} />);
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    for (const start of ['Shared', 'Start', 'Start']) {
+      await screen.getByRole('button', { name: 'Update' }).click();
+      await dialog.getByRole('checkbox', { name: 'Update Name' }).click();
+      await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(start);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+    }
+    expect(batchValues.mock.calls).toEqual([[[1]], [[1]], [[1]]]);
   });
 
   it('Bulk Update, Delete, and Export of "select all" send the same query as the table, with the year and the currency', async () => {
@@ -352,6 +377,75 @@ describe('DataPage short headers', () => {
     await expect.poll(() => saveCsv.mock.lastCall?.[1][0]).toEqual(['Original Name']);
     await screen.getByRole('button', { name: 'All columns' }).click();
     await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Original Name' })).toBeChecked();
+  });
+
+  it('a column with export columns writes them to the file in its place', async () => {
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/things.csv' } }),
+    );
+    installFakeApi({ files: { saveCsv } });
+    const exported = vi.fn<TestConfig['export']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: [
+          ['maker', 'name', 'size'],
+          ['Acme', 'Apple', 'L'],
+        ],
+      }),
+    );
+    const config = testConfig({
+      columns: [
+        {
+          id: 'name',
+          header: 'Thing',
+          kind: 'text',
+          exportColumns: [
+            { id: 'maker', header: 'Maker' },
+            { id: 'name', header: 'Name' },
+          ],
+        },
+        { id: 'size', header: 'Size', kind: 'text', value: () => 'L' },
+      ],
+      export: exported,
+    });
+    const screen = await render(<DataPage config={config} />);
+    await expect.element(screen.getByRole('table', { name: 'Things' }).getByText('Apple')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect
+      .poll(() => saveCsv.mock.lastCall?.[1])
+      .toEqual([
+        ['Maker', 'Name', 'Size'],
+        ['Acme', 'Apple', 'L'],
+      ]);
+    expect(exported.mock.lastCall?.[1]).toEqual(['maker', 'name', 'size']);
+  });
+
+  it('a column hidden by default is not shown until the user shows it in Columns', async () => {
+    const config = testConfig({
+      columns: [
+        { id: 'name', header: 'Title', kind: 'text' },
+        { id: 'kind', header: 'Kind', kind: 'text', hidden: true, value: () => 'fruit' },
+      ],
+    });
+    const screen = await render(<DataPage config={config} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await expect.element(table.getByText('Apple')).toBeVisible();
+    const headers = () =>
+      table
+        .getByRole('columnheader')
+        .elements()
+        .map((header) => header.textContent);
+
+    expect(headers()).toEqual(['Title']);
+    await screen.getByRole('button', { name: 'Title' }).click();
+    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Kind' })).not.toBeChecked();
+    await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
+    await userEvent.keyboard('{Escape}');
+
+    await expect.poll(headers).toEqual(['Title', 'Kind']);
+    await expect.element(table.getByText('fruit')).toBeVisible();
   });
 });
 
@@ -1069,11 +1163,11 @@ describe('DataPage pagination and selection', () => {
     const list = listStub([row(1, 'Apple')], 25);
     const screen = await render(<DataPage config={testConfig({ list })} />);
 
-    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByText('1 / 3')).toBeVisible();
     await screen.getByRole('button', { name: 'Next page' }).click();
 
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
     expect(list.mock.lastCall?.[0]).toMatchObject({ page: 2, size: 10 });
   });
 
@@ -1081,12 +1175,12 @@ describe('DataPage pagination and selection', () => {
     const list = listStub([row(1, 'Apple')], 25);
     const screen = await render(<DataPage config={testConfig({ list })} />);
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
 
     await screen.getByRole('combobox', { name: 'Rows per page' }).click();
     await screen.getByRole('option', { name: '20' }).click();
 
-    await expect.element(screen.getByText('Showing 1-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-20 of 25')).toBeVisible();
     expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1, size: 20 });
   });
 
@@ -1132,13 +1226,13 @@ describe('DataPage pagination and selection', () => {
     const screen = await render(<DataPage config={testConfig({ list, batchDelete })} />);
     const table = screen.getByRole('table', { name: 'Things' });
     await screen.getByRole('button', { name: 'Last page' }).click();
-    await expect.element(screen.getByText('Showing 21-25 of 25')).toBeVisible();
+    await expect.element(screen.getByText('21-25 of 25')).toBeVisible();
 
     for (const index of [0, 1, 2, 3, 4]) await table.getByRole('checkbox', { name: 'Select row' }).nth(index).click();
     await screen.getByRole('button', { name: 'Delete' }).first().click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
 
-    await expect.element(screen.getByText('Showing 11-20 of 20')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 20')).toBeVisible();
     await expect.element(screen.getByText('2 / 2')).toBeVisible();
   });
 });
@@ -1166,7 +1260,7 @@ describe('DataPage loading and errors', () => {
     await expect.element(table.getByText('Newer')).toBeVisible();
   });
 
-  it('a failed load shows "Could not load the records" and "Showing 0 of 0", and the next search asks again', async () => {
+  it('a failed load shows "Could not load the records" and "0 of 0", and the next search asks again', async () => {
     const list = vi.fn((request: { search?: string }) =>
       request.search
         ? Promise.resolve({ items: [row(1, 'Apple')], total: 1 })
@@ -1176,7 +1270,7 @@ describe('DataPage loading and errors', () => {
     const table = screen.getByRole('table', { name: 'Things' });
 
     await expect.element(screen.getByText('Could not load the records')).toBeVisible();
-    await expect.element(screen.getByText('Showing 0 of 0')).toBeVisible();
+    await expect.element(screen.getByText('0 of 0')).toBeVisible();
     await screen.getByRole('textbox', { name: 'Search' }).fill('Ap');
 
     await expect.element(table.getByText('Apple')).toBeVisible();
@@ -1320,7 +1414,7 @@ describe('DataPage import lifecycle', () => {
     );
     const table = screen.getByRole('table', { name: 'Things' });
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
     await expect.element(screen.getByText('1 selected')).toBeVisible();
 
@@ -1332,7 +1426,7 @@ describe('DataPage import lifecycle', () => {
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
     if (when === 'close after') await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
 
-    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByText('1 selected')).not.toBeInTheDocument();
     expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1 });
 
@@ -1414,7 +1508,7 @@ describe('DataPage data changed', () => {
     const list = pagedStub();
     const api = installFakeApi({});
     const screen = await render(<DataPage config={filterableConfig({ list })} />);
-    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     api.emitDataChanged();
     await expect.element(screen.getByText('Exchange rates were updated')).toBeVisible();
     const calls = list.mock.calls.length;
@@ -1451,7 +1545,7 @@ describe('DataPage data changed', () => {
     await screen.getByRole('button', { name: 'Special only' }).click();
     await table.getByRole('button', { name: 'Name' }).click();
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
     await expect.element(screen.getByText('1 selected')).toBeVisible();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ page: 2 });
@@ -1463,7 +1557,7 @@ describe('DataPage data changed', () => {
     await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
     expect(list.mock.lastCall?.[0]).toEqual(before);
     expect(before).toMatchObject({ search: 'Thing', kind: 'special', sortOrder: 'desc', page: 2 });
-    await expect.element(screen.getByText('Showing 11-20 of 25')).toBeVisible();
+    await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
     await expect.element(screen.getByText('1 selected')).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Special only' })).toBeVisible();
   });
@@ -1477,7 +1571,334 @@ describe('DataPage data changed', () => {
 
     const screen = await render(<DataPage config={testConfig({ list: pagedStub() })} />);
 
-    await expect.element(screen.getByText('Showing 1-10 of 25')).toBeVisible();
+    await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+});
+
+describe('DataPage details panel', () => {
+  const columns: Column<Row>[] = [
+    { id: 'name', header: 'Name', kind: 'text' },
+    { id: 'id', header: 'Number', kind: 'text', hidden: true },
+  ];
+  const relations = vi.fn((id: number) =>
+    Promise.resolve(id === 1 ? [{ table: 'balances', count: 13, currencies: ['UAH', 'USD'] }] : []),
+  );
+  const details = { title: 'Thing Details', relations };
+
+  // Wide enough for the 400px panel to leave the table in reach, as the app window does.
+  beforeEach(async () => {
+    await page.viewport(1280, 800);
+  });
+  afterEach(async () => {
+    await page.viewport(414, 896);
+  });
+
+  it('a click on a row opens the panel with every column, hidden ones too, and the relations of the row; another row replaces it; a page without details opens nothing', async () => {
+    const list = listStub([row(1, 'Apple'), row(2, 'Pear')]);
+    const screen = await render(<DataPage config={testConfig({ list, columns, details })} />);
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByRole('button', { name: '13 balances (UAH, USD)' })).toBeVisible();
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(terms()).toEqual([
+      ['Name', 'Apple'],
+      ['Number', '1'],
+    ]);
+    expect(screen.getByRole('row', { selected: true }).elements()).toHaveLength(1);
+
+    await screen.getByRole('cell', { name: 'Pear' }).click();
+    await expect.element(panel.getByText('No relations')).toBeVisible();
+    expect(terms()[0]).toEqual(['Name', 'Pear']);
+
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await expect.element(panel).not.toBeInTheDocument();
+  });
+
+  it('a column can show something else in the panel than in its cell, or stay out of the panel for a row', async () => {
+    const list = listStub([row(1, 'Apple'), row(2, 'Pear')]);
+    const custom: Column<Row>[] = [
+      { id: 'name', header: 'Name', kind: 'text', detail: (r) => `The ${r.name}` },
+      { id: 'id', header: 'Number', kind: 'text', detail: (r) => (r.id === 2 ? null : `No. ${r.id}`) },
+    ];
+    const screen = await render(<DataPage config={testConfig({ list, columns: custom, details })} />);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    await expect.element(panel.getByText('The Apple')).toBeVisible();
+    expect(terms()).toEqual([
+      ['Name', 'The Apple'],
+      ['Number', 'No. 1'],
+    ]);
+    await screen.getByRole('cell', { name: 'Pear' }).click();
+    await expect.element(panel.getByText('The Pear')).toBeVisible();
+    expect(terms()).toEqual([['Name', 'The Pear']]);
+  });
+
+  it('an empty value is a faint long dash, and a color has its code after the swatch', async () => {
+    type Thing = Row & { note: string | null; color: string };
+    const things: Thing[] = [{ id: 1, name: 'Apple', note: null, color: '#16a34a' }];
+    const custom = [
+      { id: 'name', header: 'Name', kind: 'text' },
+      { id: 'note', header: 'Note', kind: 'text' },
+      { id: 'blank', header: 'Blank', kind: 'text', detail: () => '' },
+      { id: 'color', header: 'Color', kind: 'color' },
+    ] as Column<Row>[];
+    const list = listStub(things);
+    const screen = await render(<DataPage config={testConfig({ list, columns: custom, details })} />);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    await expect.element(panel.getByText('#16a34a')).toBeVisible();
+    const value = (label: string) => panel.getByText(label, { exact: true }).element().nextElementSibling!;
+    expect([value('Note').textContent, value('Blank').textContent]).toEqual(['\u2014', '\u2014']);
+    expect(getComputedStyle(value('Note').firstElementChild!.firstElementChild!).color).toBe('rgb(156, 163, 175)');
+    expect(value('Color').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('#16a34a');
+    // The code of a color is written as in the Add / Edit dialog.
+    const code = getComputedStyle(panel.getByText('#16a34a').element());
+    expect([code.fontFamily.includes('Mono'), code.color]).toEqual([true, 'rgb(75, 85, 99)']);
+  });
+
+  it('every page has the panel, titled by its record name, without Related Records when nothing can point at its records', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: listStub([row(1, 'Apple')]) })} />);
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByText('Apple')).toBeVisible();
+    expect(panel.getByRole('region', { name: 'Related Records' }).elements()).toHaveLength(0);
+  });
+
+  it('Enter on a focused row opens the panel, and a double-click opens no dialog', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: listStub([row(1, 'Apple')]) })} />);
+    await expect.element(screen.getByRole('cell', { name: 'Apple' })).toBeVisible();
+
+    (screen.getByRole('row').nth(1).element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'Close' }).click();
+
+    await screen.getByRole('cell', { name: 'Apple' }).dblClick();
+    await expect.element(panel).toBeVisible();
+    expect(screen.getByRole('dialog').elements()).toHaveLength(0);
+  });
+
+  it('with the panel open, Right and Left open the next and the previous page with the details of its first record, and stop at the ends', async () => {
+    const all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
+    const list = vi.fn((request: object) => {
+      const { page: asked = 1, size = 10 } = request as { page?: number; size?: number };
+      return Promise.resolve({ items: all.slice((asked - 1) * size, asked * size), total: all.length });
+    });
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    const shown = () => panel.element().querySelector('dd')?.textContent;
+
+    // Without the panel the arrows change nothing.
+    await expect.element(screen.getByRole('cell', { name: 'Thing 3', exact: true })).toBeVisible();
+    await userEvent.keyboard('{ArrowRight}');
+    await screen.getByRole('cell', { name: 'Thing 3', exact: true }).click();
+    expect(shown()).toBe('Thing 3');
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(shown).toBe('Thing 11');
+    await expect.element(screen.getByRole('cell', { name: 'Thing 11', exact: true })).toBeVisible();
+    await expect.poll(() => document.activeElement).toBe(screen.getByRole('row').nth(1).element());
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(shown).toBe('Thing 21');
+    // The last page: nothing more to open.
+    await userEvent.keyboard('{ArrowRight}');
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(shown).toBe('Thing 11');
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(shown).toBe('Thing 1');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(shown()).toBe('Thing 1');
+    expect(list.mock.calls.map(([request]) => (request as { page: number }).page)).toEqual([1, 2, 3, 2, 1]);
+  });
+
+  it('a panel closed while the next page loads stays closed', async () => {
+    const all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
+    let release = () => {};
+    const list = vi.fn((request: object) => {
+      const { page: asked = 1, size = 10 } = request as { page?: number; size?: number };
+      const answer = { items: all.slice((asked - 1) * size, asked * size), total: all.length };
+      if (asked === 1) return Promise.resolve(answer);
+      return new Promise<typeof answer>((resolve) => (release = () => resolve(answer)));
+    });
+    const screen = await render(<DataPage config={testConfig({ list })} />);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await screen.getByRole('cell', { name: 'Thing 3', exact: true }).click();
+    await expect.element(panel).toBeVisible();
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => list.mock.calls.length).toBe(2);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => panel.elements()).toHaveLength(0);
+    release();
+
+    await expect.element(screen.getByRole('cell', { name: 'Thing 11', exact: true })).toBeVisible();
+    expect(panel.elements()).toHaveLength(0);
+  });
+
+  it('the pagination row moves left of the open panel, and back when it closes', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: listStub([row(1, 'Apple')], 25) })} />);
+    const lastPage = () => screen.getByRole('button', { name: 'Last page' }).element().getBoundingClientRect().right;
+    await expect.element(screen.getByRole('cell', { name: 'Apple' })).toBeVisible();
+    const before = lastPage();
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel).toBeVisible();
+    expect(lastPage()).toBeLessThanOrEqual(panel.element().getBoundingClientRect().left);
+
+    await panel.getByRole('button', { name: 'Close' }).click();
+    expect(lastPage()).toBe(before);
+  });
+
+  it('an amount and its currency are the original ones in the panel, under their own names, whatever the table shows', async () => {
+    type Money = Row & { amount: number | null; currency: string; original_amount: number; original_currency: string };
+    const money: Money[] = [
+      { id: 1, name: 'Lunch', amount: 6.5, currency: 'EUR', original_amount: 300, original_currency: 'UAH' },
+    ];
+    const moneyColumns = [
+      { id: 'name', header: 'Name', kind: 'text' },
+      {
+        id: 'amount',
+        header: 'Amount',
+        kind: 'amount',
+        original: { id: 'original_amount', header: 'Original Amount' },
+      },
+      {
+        id: 'currency',
+        header: 'Currency',
+        shortHeader: 'Ccy',
+        kind: 'text',
+        original: { id: 'original_currency', header: 'Original Currency' },
+      },
+    ] as Column<Row>[];
+    const config = testConfig({ list: listStub(money), columns: moneyColumns });
+    const screen = await render(<DataPage config={config} scope={scope} />);
+    await expect.element(screen.getByRole('cell', { name: '6.50' })).toBeVisible();
+
+    await screen.getByRole('cell', { name: 'Lunch' }).click();
+
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByText('UAH')).toBeVisible();
+    expect(
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+    ).toEqual([
+      ['Name', 'Lunch'],
+      ['Original Amount', '300.00'],
+      ['Original Currency', 'UAH'],
+    ]);
+    // A number is in the font of the table; a text is not.
+    const font = (text: string) => getComputedStyle(panel.getByText(text).element()).fontFamily;
+    expect([font('300.00'), font('300.00') === font('UAH')]).toEqual([
+      getComputedStyle(screen.getByRole('cell', { name: '6.50' }).element()).fontFamily,
+      false,
+    ]);
+  });
+
+  it('the values are in the order of the dialog fields, then the columns without a field, and a value the dialog hides for the record is left out', async () => {
+    type Thing = Row & { kind: string; code: string; note: string };
+    type ThingValues = { name: string; code: string; kind: string };
+    const things: Thing[] = [
+      { id: 1, name: 'Apple', kind: 'fruit', code: 'A1', note: 'n1' },
+      { id: 2, name: 'Rock', kind: 'stone', code: 'R1', note: 'n2' },
+    ];
+    const text = (id: string, header: string) => ({ id, header, kind: 'text' }) as Column<Row>;
+    const field = (id: string, shown: (values: ThingValues) => boolean = () => true) => ({
+      id,
+      label: id,
+      defaultValue: '',
+      render: (control: { values: ThingValues }) => shown(control.values) && <span>{id}</span>,
+    });
+    const config = testConfig({
+      list: listStub(things),
+      columns: [text('note', 'Note'), text('code', 'Code'), text('kind', 'Kind'), text('name', 'Name')],
+      // Only a fruit has a code.
+      fields: [field('kind'), field('name'), field('code', (values) => values.kind === 'fruit')] as never,
+    });
+    const screen = await render(<DataPage config={config} />);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    const names = () => [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    expect(names()).toEqual(['Kind', 'Name', 'Code', 'Note']);
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await screen.getByRole('cell', { name: 'Rock' }).click();
+    expect(names()).toEqual(['Kind', 'Name', 'Note']);
+  });
+
+  it('Edit in the panel opens the Edit dialog; after the save the panel shows the row and its relations again, and Delete in the panel deletes the row, which closes it', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    relations.mockClear();
+    const screen = await render(<DataPage config={testConfig({ list, columns, details })} />);
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByRole('button', { name: '13 balances (UAH, USD)' })).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Thing' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Apple');
+    list.mockImplementation(() => Promise.resolve({ items: [row(1, 'Edited')], total: 1 }));
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(panel.getByText('Edited')).toBeVisible();
+    await expect.poll(() => relations.mock.calls.length).toBe(2);
+
+    list.mockImplementation(() => Promise.resolve({ items: [], total: 0 }));
+    // Delete in the panel asks first, by the name of the row; the deleted row takes the panel with it.
+    await panel.getByRole('button', { name: 'Delete' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect.element(confirm.getByText('Edited')).toBeVisible();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect.element(panel).not.toBeInTheDocument();
+  });
+
+  it('a relation link asks the app for the page of the records, filtered by the row', async () => {
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <DataPage config={testConfig({ list: listStub([row(1, 'Apple')]), columns, details })} />
+      </PageLinksContext>,
+    );
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    await screen.getByRole('button', { name: '13 balances (UAH, USD)' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/balances', filters: { account_id: ['1'] } }]]);
+  });
+
+  it('opens with the filters of the link that opened it, and the filter panel open', async () => {
+    const list = listStub([row(1, 'Apple')]);
+    const screen = await render(
+      <PageLinksContext value={{ open: vi.fn(), filters: { kind: 'fruit' } }}>
+        <DataPage
+          config={testConfig({ list, filters: { defaults: { kind: 'all' }, render: () => <p>Kind filter</p> } })}
+        />
+      </PageLinksContext>,
+    );
+    await expect.element(screen.getByText('Apple')).toBeVisible();
+    expect(list.mock.calls[0]?.[0]).toMatchObject({ kind: 'fruit' });
+    await expect.element(screen.getByText('Kind filter')).toBeVisible();
+  });
+
+  it('shows the Back button of the link that opened it, and tells the app of every write', async () => {
+    const onBack = vi.fn();
+    const onWrite = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open: vi.fn(), back: { label: 'Back to Accounts', onBack }, onWrite }}>
+        <DataPage config={testConfig({ list: listStub([row(1, 'Apple')]) })} />
+      </PageLinksContext>,
+    );
+    await screen.getByRole('button', { name: 'Back to Accounts' }).click();
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await screen.getByRole('dialog', { name: 'Edit Thing' }).getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => onWrite.mock.calls.length).toBe(1);
   });
 });

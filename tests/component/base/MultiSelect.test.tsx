@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
 import { Banknote, Building2 } from 'lucide-react';
 import { MultiSelect } from '../../../src/components/base';
 
@@ -122,6 +123,86 @@ describe('MultiSelect', () => {
     const muted = getComputedStyle(screen.getByText('muted').element()).backgroundColor;
     expect(getComputedStyle(cash).backgroundColor).toBe(muted);
     expect(getComputedStyle(mono).backgroundColor).not.toBe(muted);
+  });
+
+  it('the name of an account with a currency, a number, and Closed after it stays on one line of the list', async () => {
+    const screen = await render(
+      <MultiSelect
+        value={[]}
+        onChange={vi.fn()}
+        options={[
+          { value: 'short', label: 'Cash - Wallet' },
+          { value: 'long', label: 'Interactive Brokers - Savings USD •• 1234', icon: Building2, description: 'Closed' },
+        ]}
+        placeholder="All accounts"
+        allLabel="All accounts"
+      />,
+    );
+    await page.viewport(1280, 800);
+    await screen.getByRole('button').click();
+    const height = (name: RegExp) =>
+      screen.getByRole('menuitemcheckbox', { name }).element().getBoundingClientRect().height;
+    await expect.element(screen.getByRole('menuitemcheckbox', { name: /Wallet/ })).toBeVisible();
+
+    expect(height(/Savings/)).toBe(height(/Wallet/));
+  });
+
+  it('an option with its own content shows it in place of its icon and label, and keeps its label as its name', async () => {
+    const screen = await render(
+      <MultiSelect
+        value={[]}
+        onChange={vi.fn()}
+        options={[
+          {
+            value: '1',
+            label: 'Monobank - Black',
+            icon: Building2,
+            description: 'Closed',
+            content: <b data-testid="own">Monobank Black</b>,
+          },
+        ]}
+        placeholder="All accounts"
+        allLabel="All accounts"
+      />,
+    );
+    await screen.getByRole('button').click();
+
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Monobank - Black Closed' });
+    await expect.element(item.getByTestId('own')).toBeVisible();
+    // The box of the checkbox is the only icon left; Closed still follows.
+    expect(item.element().querySelectorAll('svg').length).toBeLessThanOrEqual(1);
+    expect(item.element().textContent).toBe('Monobank BlackClosed');
+  });
+
+  it('own content longer than the list is cut on one line and shown whole as text in a tooltip; shorter content has no tooltip', async () => {
+    const long = 'Raiffeisen Bank Aval - Main Savings Account For Every Long Journey USD 9999';
+    const screen = await render(
+      <MultiSelect
+        value={[]}
+        onChange={vi.fn()}
+        options={[
+          { value: 'long', label: long, description: 'Closed', content: <span>{long} with its icons</span> },
+          // Below the long one, whose tooltip opens above it.
+          { value: 'short', label: 'Cash - Wallet', content: <span>Cash Wallet</span> },
+        ]}
+        placeholder="All accounts"
+        allLabel="All accounts"
+      />,
+    );
+    await page.viewport(1280, 800);
+    await screen.getByRole('button').click();
+    const item = (name: string) => screen.getByRole('menuitemcheckbox', { name });
+    await expect.element(item('Cash - Wallet')).toBeVisible();
+    const height = (name: string) => item(name).element().getBoundingClientRect().height;
+
+    expect(height(`${long} Closed`)).toBe(height('Cash - Wallet'));
+    await expect.element(item(`${long} Closed`).getByText('Closed')).toBeVisible();
+    await item(`${long} Closed`).hover();
+    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+
+    await item('Cash - Wallet').getByText('Cash Wallet').hover();
+    await expect.element(item('Cash - Wallet')).toHaveAttribute('data-highlighted');
+    await expect.poll(() => screen.getByRole('tooltip').elements()).toHaveLength(0);
   });
 
   it('in a disabled fieldset the trigger is dimmed to 50% and does not open', async () => {

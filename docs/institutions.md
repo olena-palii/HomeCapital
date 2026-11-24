@@ -3,7 +3,7 @@
 ## Purpose
 
 Keep one list of the places where money is held and who charges fees: banks and brokers, plus the built-in Cash.
-Dividends point at the broker that paid them.
+Accounts belong to an institution, and dividends point at the broker that paid them.
 
 ## Capabilities
 
@@ -14,6 +14,7 @@ Dividends point at the broker that paid them.
 - [Import](#import) — load institutions from a table file, row by row
 - [Cash](#cash) — built-in institution of money held outside any bank or broker
 - [Picking an institution](#picking-an-institution) — the lists the fields of the records offer
+- [Related records](#related-records) — the accounts and dividends that point at an institution
 
 ## Global rules
 
@@ -27,7 +28,7 @@ Dividends point at the broker that paid them.
       without a code is rejected with `Code is required`.
 - [ ] A code given to a bank is not stored, and a broker that becomes a bank loses its code.
 - [ ] An institution that records point at cannot be deleted; the reason is
-      `Institutions with related balances or dividends cannot be deleted. Please delete or reassign them first.`
+      `Institutions with related records cannot be deleted.`
 - [ ] A new installation has the broker Interactive Brokers with the code `IBKR`. It can be changed or deleted like any
       other institution.
 - [ ] Institutions do not depend on the year.
@@ -90,7 +91,7 @@ Batch delete and export pick their institutions as described in the
 
 **Rules.**
 
-- [ ] Columns can be `name`, `code`, and `kind`; the kind is written as stored (`bank`, `broker`), and an institution
+- [ ] Columns can be `name`, `code`, and `kind`; the kind is written with a capital letter (`Bank`, `Broker`), and an institution
       without a code has an empty code.
 - [ ] The file is saved as `institutions-{today}.csv`.
 - [ ] An export can be imported back as is.
@@ -134,3 +135,16 @@ Batch delete and export pick their institutions as described in the
 - [ ] The list has Cash first, then every other institution A→Z by name.
 - [ ] A field that takes some kinds only lists only those kinds; the broker of a dividend lists brokers only, without
       Cash.
+
+---
+
+### Related records
+
+**Purpose.** Show which records point at an institution, the records that keep it from being deleted.
+
+**Rules.**
+
+- [ ] The related records of an institution are its accounts (how many), then its dividends (how many, and their
+      original currencies A→Z).
+- [ ] Records of every year are counted.
+- [ ] A table without such records is left out; an institution nothing points at, or an unknown id, has no related records.

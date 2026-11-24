@@ -87,6 +87,8 @@ The selection model and the converted amount are the same as for expenses: see
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected incomes share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, original currency, category, and description can be changed; changing the original amount on many
       incomes at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected income; leaving description out keeps each one.

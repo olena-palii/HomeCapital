@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
 import { Button, RowIconButton, Switch, ToggleGroup } from '../../components/base';
-import { DataTable, DataToolbar, FilterGroup, Pagination } from '../../components/data';
+import { DataTable, DataToolbar, DetailsPanel, FilterGroup, Pagination } from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
 import { TotalCard } from '../../components/reports';
 import { SyncBadge } from '../../components/data/SyncBadge';
@@ -453,6 +453,34 @@ export function DataTablePage() {
             total={sampleCurrencies.length}
             onSortChange={ignore}
           />
+        </Example>
+        <Example title="Details panel">
+          {/* The transform makes this box the place the fixed panel lies in, as the window is in the app. */}
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Account Details"
+              details={[
+                { label: 'Institution', value: 'Monobank' },
+                { label: 'Name', value: 'Black' },
+                { label: 'Number', value: '•• 1234' },
+                { label: 'Currency', value: 'Multi-currency' },
+              ]}
+              relations={[{ key: 'balances', label: '13 balances (UAH, USD)', onOpen: ignore }]}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            />
+          </div>
+        </Example>
+        <Example title="Details panel without relations">
+          <div className="relative h-80 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Category Details"
+              details={[{ label: 'Name', value: 'Food' }]}
+              relations={[]}
+              onClose={ignore}
+            />
+          </div>
         </Example>
         <Example title="Colors">
           <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />

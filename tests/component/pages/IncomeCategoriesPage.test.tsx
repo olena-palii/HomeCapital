@@ -4,6 +4,7 @@ import type { Api } from '@ipc/contract';
 import type { IncomeCategoryDto } from '@services';
 import { IncomeCategoriesPage } from '../../../src/pages/IncomeCategoriesPage';
 import { installFakeApi } from '../fake-api';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 
 /** A stored income category with the defaults of the table. */
 const incomeCategory = (id: number, name: string, fields: Partial<IncomeCategoryDto> = {}): IncomeCategoryDto => ({
@@ -118,5 +119,27 @@ describe('Income Categories page', () => {
     await expect.element(kept.getByText(/related incomes/)).toHaveTextContent(reason.replace('\n', ' '), {
       normalizeWhitespace: true,
     });
+  });
+
+  it('a click on a row opens Category Details, whose incomes link asks for Incomes of the category', async () => {
+    const relations = vi.fn(() => Promise.resolve([{ table: 'incomes', count: 2, currencies: ['EUR', 'USD'] }]));
+    installFakeApi({
+      incomeCategories: {
+        randomColor: () => Promise.resolve('#c2410c'),
+        relations,
+        list: listStub([incomeCategory(3, 'Salary')]),
+      },
+    });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <IncomeCategoriesPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Income Categories' }).getByText('Salary').click();
+    const panel = screen.getByRole('complementary', { name: 'Category Details' });
+    await panel.getByRole('button', { name: '2 incomes (EUR, USD)' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/incomes', filters: { category_id: ['3'] } }]]);
   });
 });

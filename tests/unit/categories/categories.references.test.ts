@@ -56,3 +56,14 @@ describe('ExpenseService.delete', () => {
     expect(services.expenses.list({ currency: 'EUR' }).total).toBe(0);
   });
 });
+
+describe('CategoryService.relations', () => {
+  it('the relations of a category are its expenses with their original currencies', () => {
+    const services = newExpenseServices();
+    const gifts = categoryId(services, 'Gifts');
+    addExpense(services, gifts);
+    addExpense(services, gifts);
+    expect(services.categories.relations(gifts)).toEqual([{ table: 'expenses', count: 2, currencies: ['EUR'] }]);
+    expect(services.categories.relations(categoryId(services, 'Unused'))).toEqual([]);
+  });
+});

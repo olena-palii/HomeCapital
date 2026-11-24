@@ -314,7 +314,7 @@ describe('Rates page Add / Edit', () => {
       .toHaveAccessibleDescription('Cannot convert EUR to EUR: currencies must differ');
     await add.getByRole('button', { name: 'Cancel' }).click();
 
-    await screen.getByRole('table', { name: 'Rates' }).getByText('41.5').dblClick();
+    await screen.getByRole('table', { name: 'Rates' }).getByRole('button', { name: 'Edit' }).click();
     const edit = screen.getByRole('dialog', { name: 'Edit Rate' });
     await edit.getByRole('button', { name: 'Save' }).click();
 
@@ -326,7 +326,7 @@ describe('Rates page Add / Edit', () => {
     installApi({ currencies: currencyApi, rates: { list: listStub([rate(7, { rate: 0.0241 })]), update } });
     const screen = await render(page());
 
-    await screen.getByRole('table', { name: 'Rates' }).getByText('0.0241').dblClick();
+    await screen.getByRole('table', { name: 'Rates' }).getByRole('button', { name: 'Edit' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Rate' });
     await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue('2025-03-10');
     await expect.element(dialog.getByRole('combobox', { name: 'From *' })).toHaveTextContent('USD');

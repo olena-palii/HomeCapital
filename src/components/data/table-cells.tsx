@@ -30,7 +30,12 @@ export function CellContent({ kind, value, color }: { kind: ColumnKind; value: C
   if (kind === 'longText') return <WidthCutText text={String(value)} />;
   if (kind === 'badge')
     return (
-      <span data-badge className="inline-flex items-center gap-1.5 rounded-md bg-surface-subtle px-2 py-0.5 text-text">
+      <span
+        data-badge
+        className="inline-flex items-center gap-1.5 rounded-md bg-surface-subtle px-2 py-0.5 text-text"
+        // A badge with a color stands on a soft tint of it: 12% of the color over the surface.
+        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 12%, var(--color-surface))` } : undefined}
+      >
         {/* The color as the backend returns it, such as a category's. */}
         {color && (
           <span data-dot aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />

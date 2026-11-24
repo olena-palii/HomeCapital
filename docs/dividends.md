@@ -94,6 +94,8 @@ The selection model of batch update, batch delete, and export is the
 **Rules.**
 
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected dividends share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, broker, stock, original currency, and description can be changed; changing the original amount on many
       dividends at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] The broker and the stock follow the [global rules](#global-rules).

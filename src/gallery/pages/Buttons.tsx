@@ -12,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { BorderedIconButton, Button, IconButton, RowIconButton } from '../../components/base';
+import { BorderedIconButton, Button, CloseButton, IconButton, RowIconButton } from '../../components/base';
 import { Section } from '../chrome';
 
 /** Every button variant, size, state, and icon button. */
@@ -56,6 +56,8 @@ export function ButtonsPage() {
           <RowIconButton icon={SquarePen} label="Edit" />
           <RowIconButton icon={ArrowUp} label="Move up" frame="solid" />
           <RowIconButton icon={ArrowDown} label="Move down" frame="bordered" />
+          <CloseButton />
+          <CloseButton label="Close filters" size="sm" tooltip />
         </span>
       </Section>
 

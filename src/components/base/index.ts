@@ -31,6 +31,8 @@ export type { AlertDialogProps, AlertTone } from './AlertDialog';
 export type { DialogBodyProps, DialogFooterProps, DialogProps } from './Dialog';
 export { Tabs } from './Tabs';
 export type { Tab, TabsProps } from './Tabs';
+export { CloseButton } from './CloseButton';
+export type { CloseButtonProps } from './CloseButton';
 export { BorderedIconButton, IconButton } from './IconButton';
 export type { BorderedIconButtonProps, IconButtonProps } from './IconButton';
 export { useLoadingIndicator } from './useLoadingIndicator';

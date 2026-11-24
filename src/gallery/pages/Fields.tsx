@@ -151,6 +151,10 @@ export function FieldsPage() {
             <AmountInput label="Amount in a row" required value={amount} onChange={setAmount} placeholder="0.00" />
             <Select label="Currency in a row" required value={currency} onChange={setCurrency} options={currencies} />
           </FormRow>
+          <FormRow tracks={['minmax(0, 1fr)', '8rem']}>
+            <AmountInput label="Takes the room left" value={amount} onChange={setAmount} placeholder="0.00" />
+            <Select label="Fixed width" value={currency} onChange={setCurrency} options={currencies} />
+          </FormRow>
         </div>
       </Section>
     </div>

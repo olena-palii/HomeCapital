@@ -138,6 +138,8 @@ before deleting it.
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
+- [ ] Before a batch update, the app can ask what the selected expenses share: for every field that can be changed in
+      bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, original currency, category, mandatory, regular, and description can be changed; changing the original
       amount on many expenses at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected expense; leaving description out keeps each one.

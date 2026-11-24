@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { CircleAlert, Download, Plus, SquarePen, Trash2, Upload } from 'lucide-react';
 import { AlertDialog, Button, RefreshPill, Spinner, useLoadingIndicator } from '../../components/base';
 import { classes } from '../../styles/classes';
@@ -8,6 +9,7 @@ import {
   ConfirmDeleteDialog,
   DataTable,
   DataToolbar,
+  DetailsPanel,
   ImportWizard,
   Pagination,
   RecordDialog,
@@ -15,8 +17,10 @@ import {
   selectedCount,
 } from '../../components/data';
 import { TotalCard } from '../../components/reports';
-import type { CellValue, SaveErrors, Sort } from '../../components/data';
-import type { BatchDeleteResult, ListSummary, Result } from '@services';
+import type { CellValue, Column, FormFields, PageContext, SaveErrors, Sort } from '../../components/data';
+import type { BatchDeleteResult, ListSummary, Relation, Result } from '@services';
+import { CellContent } from '../../components/data/table-cells';
+import { relationLabel, relationPage, usePageLinks } from './relations';
 import { PageTitle } from '../PageTitle';
 import type { PageBack } from '../PageTitle';
 import { useDataPage } from './useDataPage';
@@ -42,6 +46,79 @@ export type DataPageProps<
   /** Shows a back arrow before the title, to the page that deep-linked here. */
   back?: PageBack;
 };
+
+/** The value a column shows for a row. */
+function cellValue<TRow>(column: Column<TRow>, row: TRow): CellValue {
+  return column.value ? column.value(row) : (row[column.id as keyof TRow] as CellValue);
+}
+
+/**
+ * Whether the Add / Edit dialog shows a field for a record with these values: a field that renders nothing is hidden.
+ */
+function shownInDialog<TValues, TChoices>(
+  field: FormFields<TValues, TChoices>[number],
+  values: TValues,
+  page: PageContext<TChoices>,
+): boolean {
+  const ignore = () => undefined;
+  const control = field.render(
+    { value: values[field.id], values, onChange: ignore, setValues: ignore, disabled: true, mode: 'edit' },
+    page,
+  );
+  return control !== null && control !== undefined && control !== false;
+}
+
+/** An empty value in the details panel. */
+const noValue = <span className="text-text-faint">{'\u2014'}</span>;
+
+/**
+ * What the details panel shows for a column of a row (user-interface.md 4.1, Details Panel).
+ * @returns the content, or `null` for a column the panel leaves out for this row.
+ */
+function detailValue<TRow>(column: Column<TRow>, row: TRow): ReactNode {
+  if (column.kind === 'buttons') return null;
+  const value = detailContent(column, row);
+  // A date and a number are in the font the table writes them in.
+  return value !== null && value !== noValue && numericKinds.includes(column.kind) ? (
+    <span className="font-numeric">{value}</span>
+  ) : (
+    value
+  );
+}
+
+/** The kinds of column the table writes in the numeric font. */
+const numericKinds: Column<unknown>['kind'][] = ['date', 'amount', 'rate'];
+
+/** The content of `detailValue`, before the font of its kind. */
+function detailContent<TRow>(column: Column<TRow>, row: TRow): ReactNode {
+  if (column.detail) {
+    const own = column.detail(row);
+    return own === '' || own === undefined ? noValue : own;
+  }
+  if (column.render) return column.render(row);
+  const value = cellValue(column, row);
+  if (value === null || value === undefined || value === '') return noValue;
+  // A text is whole in the panel, which cuts a value by its own width, not by the length the table cuts it at.
+  if (column.kind === 'text' || column.kind === 'longText') return String(value);
+  const cell = <CellContent kind={column.kind} value={value} color={column.color?.(row)} />;
+  // What the table shows as an icon alone is named in words after it, as the panel has the room the table lacks.
+  if (column.kind === 'flag')
+    return (
+      <span className="inline-flex items-center gap-2">
+        {cell}
+        {value ? 'Yes' : 'No'}
+      </span>
+    );
+  if (column.kind === 'color')
+    return (
+      <span className="inline-flex items-center gap-2">
+        {cell}
+        {/* The code as the color field of the Add / Edit dialog writes it. */}
+        <span className="font-numeric text-text-secondary">{String(value).toLowerCase()}</span>
+      </span>
+    );
+  return cell;
+}
 
 /**
  * The errors of a write for a dialog: an issue with a field under that field (the first one per field), the others
@@ -81,7 +158,7 @@ function today(): string {
 type OpenDialog<TRow> =
   | { kind: 'add' }
   | { kind: 'edit'; row: TRow }
-  | { kind: 'bulk' }
+  | { kind: 'bulk'; common: Record<string, unknown> }
   | { kind: 'delete' }
   | { kind: 'deleteRow'; row: TRow }
   | { kind: 'kept'; names: string[]; reasons: string[] }
@@ -108,7 +185,10 @@ export function DataPage<
   initialSort,
   back,
 }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
-  const state = useDataPage(config, scope, initialFilters, initialSort);
+  const links = usePageLinks();
+  // The filters the page was opened with: its own, or those of a link from another page.
+  const openedWith = initialFilters ?? (links.filters as Partial<TFilter> | undefined);
+  const state = useDataPage(config, scope, openedWith, initialSort);
   // What the filters and fields see besides their own value.
   const context = { choices: state.choices, scope };
   const { batchUpdate } = config;
@@ -126,6 +206,37 @@ export function DataPage<
   const opening = useLoadingIndicator(!answered);
   const hidden = !answered && 'invisible';
   const close = () => setOpen(null);
+  // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
+  const [detailsId, setDetailsId] = useState<number | null>(null);
+  const detailsRow = state.rows.find((row) => row.id === detailsId);
+  const shownId = detailsRow?.id;
+  // Set by Left or Right with the panel open: the panel shows the first record of the page asked for once it loads.
+  const [openFirst, setOpenFirst] = useState(false);
+  if (openFirst && !state.loading) {
+    setOpenFirst(false);
+    if (!detailsRow) setDetailsId(state.rows[0]?.id ?? null);
+  }
+  // A row that left the rows shown (deleted, or another page of rows) takes its panel with it.
+  else if (detailsId !== null && !state.loading && !detailsRow) setDetailsId(null);
+  /** The page before or after, with the details of its first record; nothing past the first or the last page. */
+  const stepPage = (step: -1 | 1) => {
+    const next = state.page + step;
+    if (next < 1 || next > Math.ceil(state.total / state.pageSize)) return;
+    state.setPage(next);
+    setOpenFirst(true);
+  };
+  const [relations, setRelations] = useState<{ id: number; list: Relation[] }>();
+  const loadRelations = config.details?.relations;
+  useEffect(() => {
+    if (shownId === undefined || !loadRelations) return;
+    let current = true;
+    void loadRelations(shownId)
+      .then((list) => current && setRelations({ id: shownId, list }))
+      .catch(() => current && setRelations({ id: shownId, list: [] }));
+    return () => {
+      current = false;
+    };
+  }, [shownId, loadRelations, state.answer]);
   // The values Add opens with, from the choices loaded by now.
   const defaults = Object.fromEntries(
     config.fields.map((field) => [field.id, field.initialValue?.(state.choices) ?? field.defaultValue]),
@@ -135,10 +246,27 @@ export function DataPage<
     config.valuesOf ??
     ((row: TRow) =>
       Object.fromEntries(config.fields.map((field) => [field.id, row[field.id as keyof TRow]])) as TValues);
+  /**
+   * Opens Bulk Update with the values the selected rows share, as the form holds them; a load that fails opens it
+   * with none.
+   */
+  const openBulk = async () => {
+    let shared: Record<string, unknown> = {};
+    try {
+      const result = await config.batchValues?.(state.selected());
+      if (result?.ok) shared = result.data;
+    } catch {
+      // Bulk Update still works from its usual starts.
+    }
+    const held = valuesOf(shared as TRow) as Record<string, unknown>;
+    const common = Object.keys(shared).filter((key) => shared[key] !== null && key in held);
+    setOpen({ kind: 'bulk', common: Object.fromEntries(common.map((key) => [key, held[key]])) });
+  };
 
   /** After a write: the rows and choices load again, and the header learns of it, as the years may have changed. */
   const written = () => {
     state.reload();
+    links.onWrite?.();
     if (scope) onWrite?.();
   };
 
@@ -179,10 +307,35 @@ export function DataPage<
     [config.columns, original],
   );
 
+  // The values of the details panel: the columns with the dialog field each one shows, in the order of the dialog
+  // fields, then the columns without a field; or in the order the page gives.
+  const detailColumns = useMemo(() => {
+    const fieldIndex = (id: string) => {
+      const own = config.columns.find((column) => column.id === id);
+      const ids = [id, `${id}_id`, own?.sortBy, own?.original?.id];
+      return config.fields.findIndex((field) => ids.includes(field.id));
+    };
+    // An amount and its currency are always the original ones, whatever the table shows, under their own names.
+    const shown = config.columns.map(({ original: field, ...column }) =>
+      field
+        ? { ...column, header: field.header, value: (row: TRow) => row[field.id as keyof TRow] as CellValue }
+        : column,
+    );
+    const listed = config.details?.order
+      ? config.details.order.flatMap((id) => shown.filter((column) => column.id === id))
+      : [...shown].sort((a, b) => {
+          const [first, second] = [fieldIndex(a.id), fieldIndex(b.id)];
+          return (first < 0 ? Infinity : first) - (second < 0 ? Infinity : second);
+        });
+    return listed.map((column) => ({ column, field: config.fields[fieldIndex(column.id)] }));
+  }, [config]);
+
   const shownColumns = config.columns.filter((column) => !state.hidden.includes(column.id));
   /** The field and the file header of a shown column: its original ones with original amounts. */
-  const exportColumns = shownColumns.map((column) =>
-    original && column.original ? column.original : { id: column.id, header: column.exportHeader ?? column.header },
+  const exportColumns = shownColumns.flatMap((column) =>
+    original && column.original
+      ? [column.original]
+      : (column.exportColumns ?? [{ id: column.id, header: column.exportHeader ?? column.header }]),
   );
 
   /** Exports every matching record with the shown columns, headed by their full names, and saves the file. */
@@ -246,7 +399,7 @@ export function DataPage<
       <div className="flex flex-col gap-4">
         <PageTitle
           title={config.title}
-          back={back}
+          back={back ?? links.back}
           actions={
             <>
               <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
@@ -294,7 +447,7 @@ export function DataPage<
               content: config.filters.render(state.filters, state.setFilters, context),
               changed: state.filtersChanged,
               onReset: state.resetFilters,
-              initialOpen: Boolean(initialFilters && Object.keys(initialFilters).length > 0),
+              initialOpen: Boolean(openedWith && Object.keys(openedWith).length > 0),
             },
           }}
           selectionToolbar={{
@@ -304,7 +457,7 @@ export function DataPage<
             actions: (
               <>
                 {config.bulk && config.batchUpdate && (
-                  <Button variant="accent" toolbar icon={SquarePen} onClick={() => setOpen({ kind: 'bulk' })}>
+                  <Button variant="accent" toolbar icon={SquarePen} onClick={() => void openBulk()}>
                     Update
                   </Button>
                 )}
@@ -330,18 +483,59 @@ export function DataPage<
             error={state.error}
             onEdit={(row) => setOpen({ kind: 'edit', row })}
             onDelete={(row) => setOpen({ kind: 'deleteRow', row })}
+            onRowClick={(row) => setDetailsId(row.id)}
+            activeId={shownId}
+            onPageStep={stepPage}
           />
-          <Pagination
-            page={state.page}
-            pageSize={state.pageSize}
-            total={state.total}
-            onPageChange={state.setPage}
-            onPageSizeChange={state.setPageSize}
-          />
+          {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
+          <div className={classes(detailsRow && 'pr-(--details-width)')}>
+            <Pagination
+              page={state.page}
+              pageSize={state.pageSize}
+              total={state.total}
+              onPageChange={state.setPage}
+              onPageSizeChange={state.setPageSize}
+            />
+          </div>
         </div>
+        {detailsRow && (
+          <DetailsPanel
+            title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
+            details={detailColumns.flatMap(({ column, field }) => {
+              // A value whose field the dialog does not show for this record is left out.
+              if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
+              if (column.detailRows)
+                return column.detailRows.map(({ label, value }) => ({ label, value: value(detailsRow) }));
+              const value = detailValue(column, detailsRow);
+              return value === null ? [] : [{ label: column.detailLabel ?? column.header, value }];
+            })}
+            relations={
+              !loadRelations
+                ? null
+                : relations?.id === detailsRow.id
+                  ? relations.list.map((relation) => ({
+                      key: relation.table,
+                      label: relationLabel(relation),
+                      onOpen: () => {
+                        const target = relationPage(relation.table, detailsRow.id);
+                        if (target) links.open(target);
+                      },
+                    }))
+                  : undefined
+            }
+            onEdit={() => setOpen({ kind: 'edit', row: detailsRow })}
+            onDelete={() => setOpen({ kind: 'deleteRow', row: detailsRow })}
+            onClose={() => {
+              setDetailsId(null);
+              // A panel closed while the page asked for loads stays closed.
+              setOpenFirst(false);
+            }}
+          />
+        )}
         {open?.kind === 'add' && (
           <RecordDialog
             title={`Add ${titleCase(config.recordName)}`}
+            mode="add"
             fields={config.fields}
             page={context}
             initial={defaults}
@@ -355,6 +549,7 @@ export function DataPage<
             fields={config.fields}
             page={context}
             bulk={config.bulk}
+            common={open.common as Partial<TValues>}
             onSave={(patch) => save(() => batchUpdate(state.selected(), patch), true)}
             onClose={close}
           />
@@ -409,6 +604,7 @@ export function DataPage<
         {open?.kind === 'edit' && (
           <RecordDialog
             title={`Edit ${titleCase(config.recordName)}`}
+            mode="edit"
             fields={config.fields}
             page={context}
             initial={valuesOf(open.row)}

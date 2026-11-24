@@ -47,6 +47,73 @@ describe('ExpenseService.batchUpdate', () => {
   });
 });
 
+describe('ExpenseService.batchValues', () => {
+  const NOTHING = {
+    date: null,
+    original_currency: null,
+    category_id: null,
+    mandatory: null,
+    regular: null,
+    description: null,
+  };
+
+  it('answers what the selected expenses share and null where they differ, for the fields batch update may change', () => {
+    const services = newExpenseServices();
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    const a = addExpense(services, food);
+    const b = addExpense(services, rent, 20);
+    unwrap(services.expenses.batchUpdate([a.id, b.id], { mandatory: true }));
+    unwrap(services.expenses.update(a.id, { regular: true, description: 'Weekly' }));
+
+    // No original amount: it is not changed in bulk.
+    expect(unwrap(services.expenses.batchValues([a.id, b.id]))).toEqual({
+      ...NOTHING,
+      date: '2026-03-10',
+      original_currency: 'EUR',
+      mandatory: true,
+    });
+    expect(unwrap(services.expenses.batchValues([a.id]))).toEqual({
+      date: '2026-03-10',
+      original_currency: 'EUR',
+      category_id: food,
+      mandatory: true,
+      regular: true,
+      description: 'Weekly',
+    });
+  });
+
+  it('a description empty on every selected expense answers null', () => {
+    const services = newExpenseServices();
+    const food = categoryId(services);
+    const ids = [addExpense(services, food).id, addExpense(services, food).id];
+    expect(unwrap(services.expenses.batchValues(ids))).toMatchObject({ category_id: food, description: null });
+  });
+
+  it('a selection by filter with unticked ids counts only the expenses it matches, and an empty one shares nothing', () => {
+    const services = newExpenseServices();
+    const food = categoryId(services, 'Food');
+    const rent = categoryId(services, 'Rent');
+    addExpense(services, food);
+    const other = unwrap(
+      services.expenses.create({ date: '2026-02-01', original_amount: 5, original_currency: 'USD', category_id: food }),
+    );
+    addExpense(services, rent);
+
+    expect(unwrap(services.expenses.batchValues({ category_id: [food] }))).toMatchObject({
+      date: null,
+      original_currency: null,
+      category_id: food,
+    });
+    expect(unwrap(services.expenses.batchValues({ category_id: [food], excludeIds: [other.id] }))).toMatchObject({
+      date: '2026-03-10',
+      original_currency: 'EUR',
+      category_id: food,
+    });
+    expect(unwrap(services.expenses.batchValues([]))).toEqual(NOTHING);
+  });
+});
+
 describe('ExpenseService.batchDelete', () => {
   it('deletes the selection', () => {
     const services = newExpenseServices();

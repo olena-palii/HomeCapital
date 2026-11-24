@@ -34,11 +34,12 @@ const namedCurrencies = [
   { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
 ];
 
-/** Institutions with the icons of their kinds, the built-in Cash first and emphasized. */
+/** Institutions with the icons of their kinds, the built-in Cash first and emphasized, the last with a description. */
 const institutions = [
   { value: '0', label: 'Cash', icon: Banknote, emphasized: true },
   { value: '2', label: 'Interactive Brokers', icon: Building2 },
   { value: '1', label: 'Monobank', icon: Landmark },
+  { value: '3', label: 'Old Bank', icon: Landmark, description: 'Closed' },
 ];
 
 /** Single-select, multi-select, and searchable dropdowns. */
