@@ -13,6 +13,7 @@ import {
   ReportSection,
   ReportTable,
   StackedBarChart,
+  SubscriptionsSpotlightCard,
   TopExpensesCard,
 } from '../../components/reports';
 import type {
@@ -674,7 +675,7 @@ function KpiStripExamples() {
           currencySymbol="€"
         />
       </Example>
-      <Example title="Partial year (YTD)">
+      <Example title="Partial year">
         <KpiStrip
           total={79420.5}
           count={218}
@@ -709,6 +710,8 @@ const quadrantSamples: QuadrantCardData[] = [
     total: 86400.0,
     share: 58.5,
     monthlyAverage: 7200.0,
+    subscription: 4200.0,
+    subscriptionShare: 4.9,
     topCategories: [
       { categoryId: 1, name: 'Bills', amount: 68200.0 },
       { categoryId: 2, name: 'Groceries', amount: 18200.0 },
@@ -725,6 +728,8 @@ const quadrantSamples: QuadrantCardData[] = [
     total: 18750.0,
     share: 12.7,
     monthlyAverage: 1562.5,
+    subscription: 0,
+    subscriptionShare: 0,
     topCategories: [
       { categoryId: 6, name: 'Healthcare', amount: 9400.0 },
       { categoryId: 5, name: 'Household', amount: 5250.0 },
@@ -742,6 +747,8 @@ const quadrantSamples: QuadrantCardData[] = [
     total: 15825.48,
     share: 10.7,
     monthlyAverage: 1318.79,
+    subscription: 7850.0,
+    subscriptionShare: 49.6,
     topCategories: [
       { categoryId: 7, name: 'Software', amount: 3496.0 },
       { categoryId: 9, name: 'Entertainment', amount: 6120.0 },
@@ -758,6 +765,8 @@ const quadrantSamples: QuadrantCardData[] = [
     total: 26700.0,
     share: 18.1,
     monthlyAverage: 2225.0,
+    subscription: 400.0,
+    subscriptionShare: 1.5,
     topCategories: [
       { categoryId: 3, name: 'Vacation', amount: 18200.0 },
       { categoryId: 8, name: 'Electronics', amount: 5400.0 },
@@ -772,6 +781,28 @@ function QuadrantMatrixExamples() {
     <div className="flex w-full flex-col gap-6">
       <Example title="2x2 flexibility cards">
         <QuadrantMatrix quadrants={quadrantSamples} currencySymbol="€" onOpenQuadrant={() => {}} />
+      </Example>
+    </div>
+  );
+}
+
+function SubscriptionsSpotlightExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Subscriptions spotlight">
+        <SubscriptionsSpotlightCard
+          total={12450.0}
+          monthlyAverage={1037.5}
+          annualizedTotal={null}
+          isPartial={false}
+          mandatory={4200.0}
+          nonMandatory={8250.0}
+          mandatoryPercent={33.7}
+          items={topExpenseItems.map((item, idx) => ({ ...item, subscription: idx === 1 || idx === 2 }))}
+          currency="EUR"
+          currencySymbol="€"
+          onOpenSubscriptions={() => {}}
+        />
       </Example>
     </div>
   );
@@ -981,6 +1012,9 @@ export function ReportLayoutPage() {
       </Section>
       <Section title="Quadrant matrix">
         <QuadrantMatrixExamples />
+      </Section>
+      <Section title="Subscriptions spotlight">
+        <SubscriptionsSpotlightExamples />
       </Section>
       <Section title="Currency mix card">
         <CurrencyMixExamples />

@@ -8,6 +8,7 @@ export const expenses = convertibleTable('expenses', {
     .references(() => categories.id),
   mandatory: integer('mandatory', { mode: 'boolean' }).notNull().default(false),
   regular: integer('regular', { mode: 'boolean' }).notNull().default(false),
+  subscription: integer('subscription', { mode: 'boolean' }).notNull().default(false),
   description: text('description'),
 });
 

@@ -1,0 +1,3 @@
+ALTER TABLE `expenses` ADD `subscription` integer DEFAULT false NOT NULL;--> statement-breakpoint
+DROP VIEW `expenses_list`;--> statement-breakpoint
+CREATE VIEW `expenses_list` AS select "expenses"."id", "expenses"."created_at", "expenses"."updated_at", "expenses"."origin", "expenses"."date", "expenses"."original_amount", "expenses"."original_currency", "expenses"."category_id", "expenses"."mandatory", "expenses"."regular", "expenses"."subscription", "expenses"."description", "expenses_converted"."currency", "expenses_converted"."amount", "expenses_converted"."rate_match" from "expenses" inner join "expenses_converted" on "expenses_converted"."source_id" = "expenses"."id";

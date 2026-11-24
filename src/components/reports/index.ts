@@ -31,6 +31,8 @@ export { reportCsv, sortReportRows } from './report-csv';
 export type { ReportSort } from './report-csv';
 export { StackedBarChart } from './StackedBarChart';
 export type { StackedBarChartProps, StackedBarPoint, StackedBarSeries } from './StackedBarChart';
+export { SubscriptionsSpotlightCard } from './SubscriptionsSpotlightCard';
+export type { SubscriptionsSpotlightCardProps } from './SubscriptionsSpotlightCard';
 export { TopExpensesCard } from './TopExpensesCard';
 export type { TopExpenseItem, TopExpensesCardProps } from './TopExpensesCard';
 export { TotalCard } from './TotalCard';

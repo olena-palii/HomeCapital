@@ -37,16 +37,19 @@ function row(
   mandatory: number,
   regular: number,
   of: number,
-  options: { count?: number; color?: string | null } = {},
+  options: { count?: number; color?: string | null; subscription?: number; subscription_count?: number } = {},
 ): SummaryRow {
   const pct = (part: number, denom: number) => (denom === 0 ? 0 : (part / denom) * 100);
   const nonMandatory = total - mandatory;
   const nonRegular = total - regular;
+  const subscription = options.subscription ?? 0;
+  const nonSubscription = total - subscription;
   return {
     category_id,
     category,
     color: options.color !== undefined ? options.color : category_id === null ? null : '#2563eb',
     count: options.count ?? 10,
+    subscription_count: options.subscription_count ?? 0,
     total,
     total_percent: pct(total, of),
     mandatory,
@@ -61,6 +64,12 @@ function row(
     non_regular: nonRegular,
     non_regular_percent: pct(nonRegular, of),
     non_regular_of_category: pct(nonRegular, total),
+    subscription,
+    subscription_percent: pct(subscription, of),
+    subscription_of_category: pct(subscription, total),
+    non_subscription: nonSubscription,
+    non_subscription_percent: pct(nonSubscription, of),
+    non_subscription_of_category: pct(nonSubscription, total),
     mandatory_regular: Math.min(mandatory, regular),
     mandatory_non_regular: Math.max(0, mandatory - regular),
     non_mandatory_regular: Math.max(0, regular - mandatory),
@@ -80,6 +89,8 @@ const defaultQuadrants: QuadrantSummary[] = [
     total: 2000,
     share: 66.7,
     monthly_average: 250,
+    subscription: 400,
+    subscription_share: 20,
     top_categories: [{ category_id: 1, category: 'Bills', color: '#2563eb', amount: 2000 }],
   },
   {
@@ -89,6 +100,8 @@ const defaultQuadrants: QuadrantSummary[] = [
     total: 400,
     share: 13.3,
     monthly_average: 50,
+    subscription: 0,
+    subscription_share: 0,
     top_categories: [{ category_id: 2, category: 'Food', color: '#16a34a', amount: 400 }],
   },
   {
@@ -98,6 +111,8 @@ const defaultQuadrants: QuadrantSummary[] = [
     total: 0,
     share: 0,
     monthly_average: 0,
+    subscription: 0,
+    subscription_share: 0,
     top_categories: [],
   },
   {
@@ -107,6 +122,8 @@ const defaultQuadrants: QuadrantSummary[] = [
     total: 600,
     share: 20.0,
     monthly_average: 75,
+    subscription: 0,
+    subscription_share: 0,
     top_categories: [{ category_id: 2, category: 'Food', color: '#16a34a', amount: 600 }],
   },
 ];
@@ -137,6 +154,28 @@ function summaryOf(
       unconverted: { count: 0, currencies: [] },
       rate_matches: { exact: 18, nearest: 2, cross: 0, missing: 0, exact_percent: 90 },
       quadrants: rows.length > 0 ? defaultQuadrants : [],
+      subscriptions:
+        rows.length > 0
+          ? {
+              total: 400,
+              share: 13.3,
+              count: 4,
+              monthly_average: 50,
+              annualized_total: 600,
+              mandatory: 400,
+              non_mandatory: 0,
+              mandatory_percent: 100,
+            }
+          : {
+              total: 0,
+              share: 0,
+              count: 0,
+              monthly_average: 0,
+              annualized_total: null,
+              mandatory: 0,
+              non_mandatory: 0,
+              mandatory_percent: 0,
+            },
       annualized_total: rows.length > 0 ? 4500 : null,
       previous_year_total: rows.length > 0 ? 4000 : null,
       yoy_percent: rows.length > 0 ? 12.5 : null,
@@ -161,6 +200,8 @@ function defaultTimeline(): MonthlyTimelineReport {
         non_mandatory: total * 0.2,
         regular: total * 0.5,
         non_regular: total * 0.5,
+        subscription: total * 0.1,
+        non_subscription: total * 0.9,
         count: total > 0 ? 3 : 0,
         partial: month === 11,
         future: month === 12,
@@ -195,6 +236,7 @@ const defaultTopExpenses: TopExpenseRow[] = [
     amount: 800,
     mandatory: true,
     regular: false,
+    subscription: true,
   },
   {
     id: 102,
@@ -208,6 +250,7 @@ const defaultTopExpenses: TopExpenseRow[] = [
     amount: 250,
     mandatory: true,
     regular: true,
+    subscription: false,
   },
 ];
 
@@ -233,6 +276,14 @@ const defaultCategoryHistory: CategoryHistory = {
     { year: 2024, '1': 1500, '2': 800 },
     { year: 2025, '1': 2000, '2': 1000 },
   ],
+  subscriptions: {
+    total: 700,
+    growth_percent: 33.3,
+    points: [
+      { year: 2024, amount: 300 },
+      { year: 2025, amount: 400 },
+    ],
+  },
 };
 
 /** The backend of the page: the year list and all report calls, each recording what it was asked. */
@@ -319,15 +370,14 @@ describe('ExpensesReportPage', () => {
     await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
 
     // KPI strip cards
-    await expect.element(screen.getByText('YTD Total Expenses')).toBeVisible();
+    await expect.element(screen.getByText('Total Expenses')).toBeVisible();
     await expect.element(screen.getByText('3,000.00 €', { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();
     await expect.element(screen.getByText('375.00 €', { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText('÷ 8 mo.')).toBeVisible();
     await expect.element(screen.getByText('Projected full year: 4.5k €')).toBeVisible();
-    await expect.element(screen.getByText('Mandatory Share')).toBeVisible();
-    await expect.element(screen.getByText('Regular Share')).toBeVisible();
+    await expect.element(screen.getByText('Spending Structure')).toBeVisible();
 
     expect(summary).toHaveBeenCalledWith({ from: '2025-03-01', to: '2025-11-22', currency: 'EUR' });
   });
@@ -406,10 +456,10 @@ describe('ExpensesReportPage', () => {
 
     // Default: Yearly with currency symbols
     expect(cellsOf(table.element())).toEqual([
-      ['Category', 'Yearly', 'Share', 'Mandatory', 'Regular', 'Count'],
-      ['Bills', '2,000.00 €', '66.7%', '2,000.00 €', '2,000.00 €', '8'],
-      ['Food', '1,000.00 €', '33.3%', '400.00 €', '—', '12'],
-      ['Total', '3,000.00 €', '100.0%', '2,400.00 €', '2,000.00 €', '20'],
+      ['Category', 'Yearly', 'Share', 'Mandatory', 'Regular', 'Subscriptions', 'Count'],
+      ['Bills', '2,000.00 €', '66.7%', '2,000.00 €', '2,000.00 €', '—', '8'],
+      ['Food', '1,000.00 €', '33.3%', '400.00 €', '—', '—', '12'],
+      ['Total', '3,000.00 €', '100.0%', '2,400.00 €', '2,000.00 €', '0.00 €', '20'],
     ]);
 
     // Switch to Monthly Avg and sort by Count descending (Food: 1.5 before Bills: 1.0)
@@ -417,20 +467,20 @@ describe('ExpensesReportPage', () => {
     await section.getByRole('button', { name: 'Count' }).click();
 
     expect(cellsOf(table.element())).toEqual([
-      ['Category', 'Monthly Avg', 'Share', 'Mandatory', 'Regular', 'Count'],
-      ['Food', '125.00 €', '33.3%', '50.00 €', '—', '1.5'],
-      ['Bills', '250.00 €', '66.7%', '250.00 €', '250.00 €', '1.0'],
-      ['Total', '375.00 €', '100.0%', '300.00 €', '250.00 €', '2.5'],
+      ['Category', 'Monthly Avg', 'Share', 'Mandatory', 'Regular', 'Subscriptions', 'Count'],
+      ['Food', '125.00 €', '33.3%', '50.00 €', '—', '—', '1.5'],
+      ['Bills', '250.00 €', '66.7%', '250.00 €', '250.00 €', '—', '1.0'],
+      ['Total', '375.00 €', '100.0%', '300.00 €', '250.00 €', '0.00 €', '2.5'],
     ]);
 
     // Export CSV respects current mode and sort order (raw numeric amounts without symbol)
     await section.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(saveCsv).toHaveBeenCalledWith('expense-breakdown-2025.csv', [
-      ['Category', 'Monthly Avg (EUR)', 'Share %', 'Mandatory (EUR)', 'Regular (EUR)', 'Count'],
-      ['Food', '125.00', '33.3', '50.00', '0.00', '1.5'],
-      ['Bills', '250.00', '66.7', '250.00', '250.00', '1.0'],
-      ['Total', '375.00', '100.0', '300.00', '250.00', '2.5'],
+      ['Category', 'Monthly Avg (EUR)', 'Share %', 'Mandatory (EUR)', 'Regular (EUR)', 'Subscriptions (EUR)', 'Count'],
+      ['Food', '125.00', '33.3', '50.00', '0.00', '0.00', '1.5'],
+      ['Bills', '250.00', '66.7', '250.00', '250.00', '0.00', '1.0'],
+      ['Total', '375.00', '100.0', '300.00', '250.00', '0.00', '2.5'],
     ]);
   });
 
@@ -443,13 +493,14 @@ describe('ExpensesReportPage', () => {
     const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
 
     await expect.element(breakdown.getByRole('table')).toBeVisible();
-    // Initial mount fetches overall top 5 once
-    expect(topExpenses).toHaveBeenCalledTimes(1);
+    // Initial mount fetches overall top 5 + top 5 subscriptions
+    expect(topExpenses).toHaveBeenCalledTimes(2);
 
     // Click Bills in Donut legend -> expands Bills drill-down in Expense Breakdown and scrolls row into view
     await categories.getByRole('button', { name: /Bills/ }).click();
     await expect.element(breakdown.getByText('Monthly Spending (2025)')).toBeVisible();
     await expect.element(breakdown.getByText('Annual insurance')).toBeVisible();
+    await expect.element(breakdown.getByRole('img', { name: 'Subscription' })).toBeVisible();
     await expect.poll(() => scrollSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
     scrollSpy.mockRestore();
 
@@ -460,7 +511,7 @@ describe('ExpensesReportPage', () => {
       category_id: 1,
       limit: 5,
     });
-    expect(topExpenses).toHaveBeenCalledTimes(2);
+    expect(topExpenses).toHaveBeenCalledTimes(3);
 
     // Deep-link button calls onOpenExpenses with category_id and amount descending sort
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
@@ -475,7 +526,7 @@ describe('ExpensesReportPage', () => {
 
     await breakdown.getByRole('cell', { name: 'Bills' }).click();
     await expect.element(breakdown.getByText('Annual insurance')).toBeVisible();
-    expect(topExpenses).toHaveBeenCalledTimes(2);
+    expect(topExpenses).toHaveBeenCalledTimes(3);
   });
 
   it('Insights tab renders Monthly Spending Timeline, Flexibility Matrix, Currency Mix, and Largest Expenses with deep-links', async () => {
@@ -502,7 +553,7 @@ describe('ExpensesReportPage', () => {
     for (const title of ['Fixed Essentials', 'Irregular Essentials', 'Recurring Lifestyle', 'One-off Discretionary']) {
       await expect.element(matrix.getByText(title)).toBeVisible();
     }
-    await matrix.getByRole('button', { name: 'View expenses' }).first().click();
+    await matrix.getByRole('button', { name: 'View in Data → Expenses' }).first().click();
     expect(onOpenExpenses).toHaveBeenCalledWith({ mandatory: 'yes', regular: 'yes' }, { scrollTop: 0 });
 
     // Spending by Original Currency
@@ -547,8 +598,9 @@ describe('ExpensesReportPage', () => {
     await historySection.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-history-2024-2025-EUR.png');
 
-    // Category History
-    const catHistory = screen.getByRole('region', { name: 'Category History' });
+    // Trends
+    const catHistory = screen.getByRole('region', { name: 'Trends' });
+    await expect.element(catHistory.getByText('All Subscriptions')).toBeVisible();
     await expect.element(catHistory.getByText('Bills')).toBeVisible();
     await expect.element(catHistory.getByText('Food')).toBeVisible();
     await expect.element(catHistory.getByText('+15.0%')).toBeVisible();
@@ -564,7 +616,7 @@ describe('ExpensesReportPage', () => {
     expect(onOpenExpenses).toHaveBeenCalledWith({ category_id: ['1'] }, { scrollTop: 0 });
 
     await catHistory.getByRole('button', { name: 'Export PNG' }).click();
-    await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-category-history-2024-2025-EUR.png');
+    await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-trends-2024-2025-EUR.png');
   });
 
   it('shows ReportPeriodBar and a single empty state per tab when there is no data', async () => {
@@ -598,7 +650,11 @@ describe('ExpensesReportPage', () => {
       currencyMix: () => Promise.resolve({ ok: true as const, data: { ...defaultCurrencyMix, rows: [] } }),
       topExpenses: () => Promise.resolve({ ok: true as const, data: [] }),
       history: () => Promise.resolve({ ok: true as const, data: [historyPoint(2024, 0), historyPoint(2025, 0)] }),
-      categoryHistory: () => Promise.resolve({ ok: true as const, data: { categories: [], points: [] } }),
+      categoryHistory: () =>
+        Promise.resolve({
+          ok: true as const,
+          data: { categories: [], points: [], subscriptions: { total: 0, growth_percent: null, points: [] } },
+        }),
     });
     const screen = await render(<ExpensesReportPage scope={scope} />);
 
@@ -630,6 +686,42 @@ describe('ExpensesReportPage', () => {
       .toBeVisible();
   });
 
+  it('Subscriptions Spotlight says it could not load when its top charges call fails', async () => {
+    backend({
+      topExpenses: (options) =>
+        Promise.resolve(
+          options.subscription ? { ok: false as const, issues: [] } : { ok: true as const, data: defaultTopExpenses },
+        ),
+    });
+    const screen = await render(<ExpensesReportPage scope={scope} />);
+    await screen.getByRole('tab', { name: 'Insights' }).click();
+
+    await expect
+      .element(screen.getByRole('region', { name: 'Subscriptions Spotlight' }).getByText('Could not load the report'))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('region', { name: 'Largest Expenses' }).getByText('Annual insurance'))
+      .toBeVisible();
+  });
+
+  it('Subscriptions Spotlight drops the previous top charges while only its totals are reloaded', async () => {
+    let subscriptionCalls = 0;
+    backend({
+      topExpenses: (options) => {
+        if (options.subscription && (subscriptionCalls += 1) === 2) return new Promise(() => {});
+        return Promise.resolve({ ok: true as const, data: defaultTopExpenses });
+      },
+    });
+    const screen = await render(<ExpensesReportPage scope={scope} />);
+    await screen.getByRole('tab', { name: 'Insights' }).click();
+    const spotlight = screen.getByRole('region', { name: 'Subscriptions Spotlight' });
+    await expect.element(spotlight.getByText('Annual insurance')).toBeVisible();
+
+    await screen.rerender(<ExpensesReportPage scope={{ year: 2025, currency: 'USD', currencySymbol: '$' }} />);
+    await expect.element(spotlight.getByText(/400\.00\s\$/)).toBeVisible();
+    await expect.element(spotlight.getByText('Annual insurance')).not.toBeInTheDocument();
+  });
+
   it('reloads all backend calls when year or currency changes and keeps previous currency symbol while loading', async () => {
     let answerSummary!: (result: Awaited<ReturnType<Reports['summary']>>) => void;
     let summaryCalls = 0;
@@ -648,7 +740,14 @@ describe('ExpensesReportPage', () => {
     expect(monthlySummary).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'EUR' });
     expect(monthlyTimeline).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'EUR' });
     expect(currencyMix).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'EUR' });
-    expect(topExpenses).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'EUR', limit: 5 });
+    expect(topExpenses).toHaveBeenCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'EUR', limit: 5 });
+    expect(topExpenses).toHaveBeenCalledWith({
+      from: '2024-01-01',
+      to: '2024-12-31',
+      currency: 'EUR',
+      subscription: true,
+      limit: 5,
+    });
     expect(history).toHaveBeenLastCalledWith({
       from: 2024,
       to: 2025,
@@ -692,7 +791,7 @@ describe('ExpensesReportPage', () => {
           (fn) => fn.mock.calls.length,
         ),
       )
-      .toEqual([2, 2, 2, 2, 2, 2, 2]);
+      .toEqual([2, 2, 2, 2, 4, 2, 2]);
   });
 
   it('Export PNG of Expenses by Category saves expenses-by-category-2025-EUR.png without controls and shows error alert on failure', async () => {
@@ -702,6 +801,8 @@ describe('ExpensesReportPage', () => {
       .mockResolvedValueOnce({ ok: false, issues: [{ message: 'Disk full' }] });
     backend({}, { files: { savePng } });
     const screen = await render(<ExpensesReportPage scope={scope} />);
+    // Away from the donut, whose hovered slice replaces the total in its center.
+    await screen.getByRole('heading', { name: 'Expenses Report' }).hover();
     const section = screen.getByRole('region', { name: 'Expenses by Category' });
     await expect.element(section.getByText('3k €', { exact: true })).toBeVisible();
 

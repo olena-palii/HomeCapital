@@ -22,6 +22,7 @@ const fields = (currencyCodes: readonly string[], categories: CategoryService, n
       .withColor('color'),
     mandatory: new BooleanField('mandatory').optional(),
     regular: new BooleanField('regular').optional(),
+    subscription: new BooleanField('subscription').optional(),
     description: descriptionField(),
   }) as const satisfies FieldsOf<ExpenseDto>;
 
@@ -37,6 +38,7 @@ const EXPORT_COLUMNS = [
   'category',
   'mandatory',
   'regular',
+  'subscription',
   'description',
 ] as const;
 
@@ -54,7 +56,7 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: ExpenseField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'original_currency', 'category_id', 'mandatory', 'regular', 'description'];
+    return ['date', 'original_currency', 'category_id', 'mandatory', 'regular', 'subscription', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -88,15 +90,17 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
    * @returns rows with both flags set.
    */
   protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
-    if (rows.every((row) => row.mandatory !== undefined && row.regular !== undefined)) return rows;
+    if (rows.every((row) => row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined))
+      return rows;
     const categories = new Map(this.categories.choices().map((c) => [c.id, c]));
     return rows.map((row) => {
-      if (row.mandatory !== undefined && row.regular !== undefined) return row;
+      if (row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined) return row;
       const category = categories.get(row.category_id as number);
       return {
         ...row,
         mandatory: row.mandatory ?? category?.mandatory,
         regular: row.regular ?? category?.regular,
+        subscription: row.subscription ?? false,
       };
     });
   }
@@ -104,15 +108,16 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
   /**
    * Takes `mandatory` and `regular` from the expense's category when the row leaves them out.
    * @param row - parsed expense values.
-   * @returns the row with both flags set.
+   * @returns the row with flags set.
    */
   protected completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    if (row.mandatory !== undefined && row.regular !== undefined) return row;
+    if (row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined) return row;
     const category = this.categories.get(row.category_id as number);
     return {
       ...row,
       mandatory: row.mandatory ?? category?.mandatory,
       regular: row.regular ?? category?.regular,
+      subscription: row.subscription ?? false,
     };
   }
 }

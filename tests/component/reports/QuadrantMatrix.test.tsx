@@ -15,6 +15,8 @@ const quadrants: QuadrantCardData[] = [
     total: 12000,
     share: 50,
     monthlyAverage: 1000,
+    subscription: 1200,
+    subscriptionShare: 10,
     topCategories: [
       { categoryId: 1, name: 'Rent', amount: 8400 },
       { categoryId: 2, name: 'Utilities', amount: 2400 },
@@ -33,6 +35,8 @@ const quadrants: QuadrantCardData[] = [
     total: 4800,
     share: 20,
     monthlyAverage: 400,
+    subscription: 0,
+    subscriptionShare: 0,
     topCategories: [{ categoryId: 5, name: 'Healthcare', amount: 3000 }],
   },
   {
@@ -46,6 +50,8 @@ const quadrants: QuadrantCardData[] = [
     total: 3600,
     share: 15,
     monthlyAverage: 300,
+    subscription: 2400,
+    subscriptionShare: 66.7,
     topCategories: [],
   },
   {
@@ -59,19 +65,23 @@ const quadrants: QuadrantCardData[] = [
     total: 3600,
     share: 15,
     monthlyAverage: 300,
+    subscription: 0,
+    subscriptionShare: 0,
     topCategories: [{ categoryId: 6, name: 'Travel', amount: 2500 }],
   },
 ];
 
 describe('QuadrantMatrix', () => {
-  it('renders all four quadrant cards with totals, shares, monthly averages, and top 3 category chips', async () => {
+  it('renders all four quadrant cards with totals, shares, proportional bars, subs pills, and top 3 category chips', async () => {
     const screen = await render(<QuadrantMatrix quadrants={quadrants} currencySymbol="€" />);
 
     await expect.element(screen.getByText('Fixed Essentials')).toBeVisible();
-    await expect.element(screen.getByText('Mandatory & Regular')).toBeVisible();
+    await expect.element(screen.getByText('Mandatory & Regular · Monthly bills and housing')).toBeVisible();
     await expect.element(screen.getByText('50.0%')).toBeVisible();
     await expect.element(screen.getByText('12,000.00 €')).toBeVisible();
-    await expect.element(screen.getByText('≈ 1k €/mo · Monthly bills and housing')).toBeVisible();
+    await expect.element(screen.getByText('≈ 1k €/mo')).toBeVisible();
+    await expect.element(screen.getByText('Subs: 1.2k € (10.0%)')).toBeVisible();
+    await expect.element(screen.getByText('Subs: 2.4k € (66.7%)')).toBeVisible();
 
     await expect.element(screen.getByText('Rent: 8.4k €')).toBeVisible();
     await expect.element(screen.getByText('Utilities: 2.4k €')).toBeVisible();
@@ -87,22 +97,22 @@ describe('QuadrantMatrix', () => {
     ]);
   });
 
-  it('omits View expenses buttons when onOpenQuadrant is not provided and invokes it with flags when clicked', async () => {
+  it('omits View in Data → Expenses buttons when onOpenQuadrant is not provided and invokes it with flags when clicked', async () => {
     const screenWithout = await render(<QuadrantMatrix quadrants={quadrants} currencySymbol="€" />);
-    expect(screenWithout.getByRole('button', { name: 'View expenses' }).elements()).toHaveLength(0);
+    expect(screenWithout.getByRole('button', { name: 'View in Data → Expenses' }).elements()).toHaveLength(0);
 
     const onOpenQuadrant = vi.fn();
     const screenWith = await render(
       <QuadrantMatrix quadrants={quadrants} currencySymbol="€" onOpenQuadrant={onOpenQuadrant} />,
     );
 
-    const buttons = screenWith.getByRole('button', { name: 'View expenses' }).elements();
+    const buttons = screenWith.getByRole('button', { name: 'View in Data → Expenses' }).elements();
     expect(buttons).toHaveLength(4);
 
-    await screenWith.getByRole('button', { name: 'View expenses' }).nth(1).click();
+    await screenWith.getByRole('button', { name: 'View in Data → Expenses' }).nth(1).click();
     expect(onOpenQuadrant).toHaveBeenCalledWith(true, false);
 
-    await screenWith.getByRole('button', { name: 'View expenses' }).nth(3).click();
+    await screenWith.getByRole('button', { name: 'View in Data → Expenses' }).nth(3).click();
     expect(onOpenQuadrant).toHaveBeenCalledWith(false, false);
   });
 });

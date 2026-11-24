@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2026-11-24 - Expense Subscriptions
+
+### Added
+
+- Subscription flag on expenses with table column, form checkbox, filter, bulk update, and details.
+- Optional subscription CSV import mapping and Subscription export column.
+- Subscriptions column in Expense Breakdown and subscription icons on Largest Expenses cards.
+- Subscriptions Spotlight section and Subs / Other timeline split in Expenses Report Insights.
+- All Subscriptions trend card in Expenses Report History.
+
+### Changed
+
+- Combined Mandatory and Regular shares into a single Spending Structure KPI card on Overview.
+- Updated Spending Flexibility Matrix cards with proportional bars and inline subscription shares.
+- Renamed Category History section to Trends and standardized report drill-down button labels.
+- Removed the YTD prefix from Total Expenses for years in progress.
+
 ## [0.21.0] - 2026-11-24 - Accounts
 
 ### Added

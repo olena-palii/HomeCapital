@@ -14,7 +14,8 @@ export type CategorySparklinePoint = {
 };
 
 export type CategorySparklineItem = {
-  categoryId: number;
+  /** Category id, or `null` for the pinned "All Subscriptions" trend card. */
+  categoryId: number | null;
   name: string;
   color: string;
   points: CategorySparklinePoint[];
@@ -31,6 +32,7 @@ export type CategorySparklineGridProps = {
   currencySymbol: string;
   initialLimit?: number;
   onSelectCategory?: (categoryId: number) => void;
+  onSelectSubscriptions?: () => void;
 };
 
 type SparklineDatum = CategorySparklinePoint & {
@@ -51,6 +53,7 @@ export function CategorySparklineGrid({
   currencySymbol,
   initialLimit,
   onSelectCategory,
+  onSelectSubscriptions,
 }: CategorySparklineGridProps) {
   const [expanded, setExpanded] = useState(false);
   const hasOverflow = initialLimit !== undefined && items.length > initialLimit;
@@ -61,11 +64,17 @@ export function CategorySparklineGrid({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((item) => (
           <SparklineCard
-            key={item.categoryId}
+            key={item.categoryId ?? 'subscriptions'}
             item={item}
             selectedYear={selectedYear}
             currencySymbol={currencySymbol}
-            onSelect={onSelectCategory}
+            onSelect={
+              item.categoryId !== null
+                ? onSelectCategory
+                  ? () => onSelectCategory(item.categoryId!)
+                  : undefined
+                : onSelectSubscriptions
+            }
           />
         ))}
       </div>
@@ -90,7 +99,7 @@ function SparklineCard({
   item: CategorySparklineItem;
   selectedYear?: number;
   currencySymbol: string;
-  onSelect?: (categoryId: number) => void;
+  onSelect?: () => void;
 }) {
   const hasPartialEnd = item.points.length > 0 && Boolean(item.points[item.points.length - 1].partial);
   const chartData = buildChartData(item.points, hasPartialEnd);
@@ -224,7 +233,7 @@ function SparklineCard({
     return (
       <button
         type="button"
-        onClick={() => onSelect(item.categoryId)}
+        onClick={onSelect}
         className={classes(
           'flex w-full cursor-pointer flex-col gap-2 rounded-lg border border-border bg-surface-muted p-3.5 text-left transition-colors hover:border-border-hover',
           focusRing,

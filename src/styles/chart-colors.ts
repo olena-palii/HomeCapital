@@ -26,6 +26,9 @@ export const chartSeriesColors = {
   /** Regular and Non-regular series in Expense History. */
   regular: '#2563eb',
   nonRegular: '#38bdf8',
+  /** Subscription and Non-subscription series in Monthly Spending Timeline and Spotlight. */
+  subscription: '#9333ea',
+  nonSubscription: '#94a3b8',
   /** First compared year bars. */
   yearA: '#3b82f6',
   /** Second compared year bars. */

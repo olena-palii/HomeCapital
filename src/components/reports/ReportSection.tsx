@@ -90,7 +90,7 @@ export function ReportSection<T>({
           {showSpinner && <Spinner className="absolute inset-0 m-auto" />}
         </div>
       ) : (
-        <div className="flex items-center justify-center" style={{ minHeight }}>
+        <div className="flex flex-1 items-center justify-center" style={{ minHeight }}>
           {data.status === 'loading' ? (
             showSpinner && <Spinner />
           ) : data.status === 'error' ? (

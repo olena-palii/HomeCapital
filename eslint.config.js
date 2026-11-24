@@ -14,6 +14,8 @@ export default tseslint.config(
       'release',
       'test-results',
       'node_modules',
+      // Git worktrees of other sessions nested in this checkout
+      '.claude/worktrees',
       '**/*.js',
       '**/*.cjs',
       '**/*.mjs',

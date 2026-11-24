@@ -16,8 +16,8 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 
 ## Global rules
 
-- [ ] An expense has a date, an original amount, an original currency, and a category; mandatory, regular, and
-      description are optional.
+- [ ] An expense has a date, an original amount, an original currency, and a category; mandatory, regular,
+      subscription, and description are optional.
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be earlier than 1999-01-01, the first
       day of the exchange rate history, or later than today.
 - [ ] The original amount must be 0 or greater.
@@ -26,6 +26,7 @@ currency, so spending in several currencies can be compared and totalled. Bank e
       [Categories](categories.md#unknown-category)).
 - [ ] When mandatory or regular is not given, the expense takes the value of its category. Changing a category later
       does not change its existing expenses.
+- [ ] When subscription is not given, the expense is not a subscription.
 - [ ] Every expense records its source: entered or imported. Adding or editing an expense by hand marks it as
       entered; an import marks it as imported. The user cannot set the source directly.
 - [ ] A category that has expenses cannot be deleted (see [Categories](categories.md)).
@@ -88,7 +89,7 @@ Every expense is kept converted into each default currency, using the exchange r
 1. User picks a default currency, for example UAH, and browses expenses, newest first.
 2. User sorts by the converted amount to find the largest expenses.
 3. User filters by a date range, by original currency (picked from the currencies their expenses use), by category,
-   and by mandatory or regular.
+   and by mandatory, regular, or subscription.
 4. User searches for "latte".
 
 **Rules.**
@@ -108,7 +109,7 @@ Every expense is kept converted into each default currency, using the exchange r
 - [ ] The date range filter includes both end dates; either end can be left open.
 - [ ] The original currency and category filters each accept any number of values and show expenses with any
       selected value; selecting none shows all expenses.
-- [ ] Mandatory and regular filters accept all, yes, or no.
+- [ ] Mandatory, regular, and subscription filters accept all, yes, or no.
 - [ ] The original currencies to filter by are those of every expense, whatever the year or the filters, each once:
       default currencies first, in their default order, then the others A→Z. With no expenses, there are none.
 - [ ] Search is a partial, case-insensitive match, Cyrillic included, on the date, the original amount, and the
@@ -140,7 +141,7 @@ before deleting it.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected expenses share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, original currency, category, mandatory, regular, and description can be changed; changing the original
+- [ ] Date, original currency, category, mandatory, regular, subscription, and description can be changed; changing the original
       amount on many expenses at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected expense; leaving description out keeps each one.
 - [ ] Changing the date or currency updates the converted amounts.
@@ -177,12 +178,12 @@ currency.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model); a filter selection also
       carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `mandatory`,
-      `regular`, and `description`. An empty column list, a repeated column, or any other column is rejected with a
+      `regular`, `subscription`, and `description`. An empty column list, a repeated column, or any other column is rejected with a
       clear error.
 - [ ] `category` shows the category name; `amount` and `currency` show the converted amount and its currency, and
       `amount` is empty when there is no rate or no default currency was chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `mandatory`, `regular`,
-      and `description` can be imported back as is.
+      `subscription`, and `description` can be imported back as is.
 
 ---
 
@@ -194,7 +195,7 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `category`, `mandatory`, `regular`, and `description`, or says which file column holds each of them
+   optionally `category`, `mandatory`, `regular`, `subscription`, and `description`, or says which file column holds each of them
    (see [Import formats](import.md)).
 2. The app validates each row. Categories are found by name, and a category that does not exist yet is created; a
    row without a category gets Unknown.
@@ -216,6 +217,7 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] A blank or missing category cell gives the row the Unknown category. A category name that matches Unknown
       (`unknown`) gives Unknown too and creates no category.
 - [ ] Blank or missing mandatory and regular cells take the value of the row's category.
+- [ ] A blank or missing subscription cell makes the row not a subscription.
 - [ ] Two expenses are the same when date, original amount (to 2 decimals), original currency, category, and
       description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical expenses already stored and more in the file, only the extra ones are added: importing the

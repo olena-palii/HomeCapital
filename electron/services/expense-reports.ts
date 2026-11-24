@@ -31,6 +31,7 @@ export type HistoryOptions = YearRange & {
 
 export type TopExpensesOptions = SummaryOptions & {
   category_id?: number;
+  subscription?: boolean;
   /** Default 5, clamped to 1..50. */
   limit?: number;
 };
@@ -64,8 +65,22 @@ export type QuadrantSummary = {
   total: number;
   share: number;
   monthly_average: number;
+  subscription: number;
+  subscription_share: number;
   /** Top 3 categories contributing to this quadrant, amount descending. */
   top_categories: QuadrantCategory[];
+};
+
+export type SubscriptionSummary = {
+  total: number;
+  share: number;
+  count: number;
+  monthly_average: number;
+  /** Annualized run-rate `(whole_months_sub / whole_months.months) * 12` when `is_partial`, else `null`. */
+  annualized_total: number | null;
+  mandatory: number;
+  non_mandatory: number;
+  mandatory_percent: number;
 };
 
 /** One category of a summary, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
@@ -74,6 +89,7 @@ export type SummaryRow = {
   category: string;
   color: string | null;
   count: number;
+  subscription_count: number;
   total: number;
   total_percent: number;
   mandatory: number;
@@ -88,6 +104,12 @@ export type SummaryRow = {
   non_regular: number;
   non_regular_percent: number;
   non_regular_of_category: number;
+  subscription: number;
+  subscription_percent: number;
+  subscription_of_category: number;
+  non_subscription: number;
+  non_subscription_percent: number;
+  non_subscription_of_category: number;
   mandatory_regular: number;
   mandatory_non_regular: number;
   non_mandatory_regular: number;
@@ -116,6 +138,7 @@ export type SummaryReport = {
   unconverted: { count: number; currencies: string[] };
   rate_matches: RateMatchCounts;
   quadrants: QuadrantSummary[];
+  subscriptions: SubscriptionSummary;
   /** Annualized run-rate `(whole_months_total / whole_months.months) * 12` when `is_partial`, else `null`. */
   annualized_total: number | null;
   /** Total converted spending of the previous calendar year (same currency), or `null` when 0. */
@@ -134,6 +157,8 @@ export type MonthlyPoint = {
   non_mandatory: number;
   regular: number;
   non_regular: number;
+  subscription: number;
+  non_subscription: number;
   count: number;
   /** True when `period.to` falls inside this month before its last day. */
   partial: boolean;
@@ -184,6 +209,7 @@ export type TopExpenseRow = {
   amount: number;
   mandatory: boolean;
   regular: boolean;
+  subscription: boolean;
 };
 
 /** Spending of one year. */
@@ -215,10 +241,17 @@ export type CategoryHistoryMeta = {
   growth_percent: number | null;
 };
 
+export type SubscriptionHistory = {
+  total: number;
+  growth_percent: number | null;
+  points: { year: number; amount: number }[];
+};
+
 /** Spending per category per year. */
 export type CategoryHistory = {
   categories: CategoryHistoryMeta[];
   points: CategoryHistoryPoint[];
+  subscriptions: SubscriptionHistory;
 };
 
 /** One category of a comparison, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
@@ -249,11 +282,17 @@ export type ComparisonReport = {
 /** Amounts and converted count of one category (or group) in a period. */
 type Amounts = {
   count: number;
+  subscription_count: number;
   total: number;
+  subscription: number;
   mandatory_regular: number;
   mandatory_non_regular: number;
   non_mandatory_regular: number;
   non_mandatory_non_regular: number;
+  subscription_mandatory_regular: number;
+  subscription_mandatory_non_regular: number;
+  subscription_non_mandatory_regular: number;
+  subscription_non_mandatory_non_regular: number;
 };
 
 /** Category name of the totals row. */
@@ -263,10 +302,34 @@ const TOTAL = 'Total';
 type SideTotals = { range: ComparisonSide; plain: Map<number, number>; monthly: Map<number, number> };
 
 const QUADRANT_DEFS = [
-  { key: 'fixed_essentials', mandatory: true, regular: true, field: 'mandatory_regular' },
-  { key: 'irregular_essentials', mandatory: true, regular: false, field: 'mandatory_non_regular' },
-  { key: 'recurring_lifestyle', mandatory: false, regular: true, field: 'non_mandatory_regular' },
-  { key: 'one_off_discretionary', mandatory: false, regular: false, field: 'non_mandatory_non_regular' },
+  {
+    key: 'fixed_essentials',
+    mandatory: true,
+    regular: true,
+    field: 'mandatory_regular',
+    subField: 'subscription_mandatory_regular',
+  },
+  {
+    key: 'irregular_essentials',
+    mandatory: true,
+    regular: false,
+    field: 'mandatory_non_regular',
+    subField: 'subscription_mandatory_non_regular',
+  },
+  {
+    key: 'recurring_lifestyle',
+    mandatory: false,
+    regular: true,
+    field: 'non_mandatory_regular',
+    subField: 'subscription_non_mandatory_regular',
+  },
+  {
+    key: 'one_off_discretionary',
+    mandatory: false,
+    regular: false,
+    field: 'non_mandatory_non_regular',
+    subField: 'subscription_non_mandatory_non_regular',
+  },
 ] as const;
 
 const CONVERTED_RATE_MATCHES: readonly RateMatch[] = ['exact', 'nearest', 'cross'];
@@ -303,8 +366,17 @@ export class ExpenseReportService {
     const { slices, other_categories } = donutSlices(rows, totals.total);
     const { unconverted, rate_matches } = this.currencyBreakdown(options.currency, period);
 
+    const periodTotals = addAmounts([...periodAmounts.values()]);
     const wholeTotals = addAmounts([...wholeAmounts.values()]);
-    const quadrants = buildQuadrants(periodAmounts, totals, wholeTotals, whole_months.months, names, colors);
+    const quadrants = buildQuadrants(
+      periodAmounts,
+      periodTotals,
+      totals,
+      wholeTotals,
+      whole_months.months,
+      names,
+      colors,
+    );
 
     const annualized_total = is_partial ? divide(wholeTotals.total, whole_months.months) * 12 : null;
     const prevYear = Number(period.from.slice(0, 4)) - 1;
@@ -313,6 +385,21 @@ export class ExpenseReportService {
     const currentForYoy = is_partial ? annualized_total! : totals.total;
     const yoy_percent =
       previous_year_total !== null ? percentage(currentForYoy - previous_year_total, previous_year_total) : null;
+
+    const subMonthlyAvg = divide(wholeTotals.subscription, whole_months.months);
+    const subAnnualized = is_partial ? subMonthlyAvg * 12 : null;
+    const subMandatory = periodTotals.subscription_mandatory_regular + periodTotals.subscription_mandatory_non_regular;
+    const subNonMandatory = periodTotals.subscription - subMandatory;
+    const subscriptions: SubscriptionSummary = {
+      total: periodTotals.subscription,
+      share: percentage(periodTotals.subscription, totals.total),
+      count: periodTotals.subscription_count,
+      monthly_average: subMonthlyAvg,
+      annualized_total: subAnnualized,
+      mandatory: subMandatory,
+      non_mandatory: subNonMandatory,
+      mandatory_percent: percentage(subMandatory, periodTotals.subscription),
+    };
 
     return {
       ok: true,
@@ -327,6 +414,7 @@ export class ExpenseReportService {
         unconverted,
         rate_matches,
         quadrants,
+        subscriptions,
         annualized_total,
         previous_year_total,
         yoy_percent,
@@ -360,7 +448,7 @@ export class ExpenseReportService {
       filter: { currency: options.currency },
       ranges: [{ column: 'date', gte: period.from, lte: period.to }],
       column: 'amount',
-      groupBy: ['category_id', 'mandatory', 'regular'],
+      groupBy: ['category_id', 'mandatory', 'regular', 'subscription'],
       monthOf: 'date',
     });
 
@@ -391,6 +479,8 @@ export class ExpenseReportService {
         non_mandatory: a.total - mandatory,
         regular,
         non_regular: a.total - regular,
+        subscription: a.subscription,
+        non_subscription: a.total - a.subscription,
         count: a.count,
         partial,
         future,
@@ -451,6 +541,7 @@ export class ExpenseReportService {
       filter: {
         currency: options.currency,
         ...(options.category_id !== undefined ? { category_id: options.category_id } : {}),
+        ...(options.subscription !== undefined ? { subscription: options.subscription } : {}),
       },
       ranges: [{ column: 'date', gte: options.from, lte: options.to }],
       oneOf: [{ column: 'rate_match', values: CONVERTED_RATE_MATCHES }],
@@ -476,6 +567,7 @@ export class ExpenseReportService {
       amount: item.amount ?? 0,
       mandatory: item.mandatory,
       regular: item.regular,
+      subscription: item.subscription,
     }));
     return { ok: true, data: rows };
   }
@@ -556,7 +648,16 @@ export class ExpenseReportService {
       year,
       ...Object.fromEntries(categories.map((c) => [String(c.category_id), amounts.get(c.category_id)?.total ?? 0])),
     }));
-    return { ok: true, data: { categories, points } };
+    const subPoints = years.map(({ year, amounts }) => ({
+      year,
+      amount: addAmounts([...amounts.values()]).subscription,
+    }));
+    const subscriptions: SubscriptionHistory = {
+      total: subPoints.reduce((s, p) => s + p.amount, 0),
+      growth_percent: categoryGrowth(subPoints, partial?.year ?? null, options.selected_year),
+      points: subPoints,
+    };
+    return { ok: true, data: { categories, points, subscriptions } };
   }
 
   /**
@@ -661,7 +762,7 @@ export class ExpenseReportService {
       filter: { currency },
       ranges: [{ column: 'date', gte: from, lte: to }],
       column: 'amount',
-      groupBy: ['category_id', 'mandatory', 'regular'],
+      groupBy: ['category_id', 'mandatory', 'regular', 'subscription'],
     });
     return foldAmounts(groups);
   }
@@ -741,7 +842,7 @@ export class ExpenseReportService {
     const groups = this.view.sum({
       filter: { currency },
       column: 'amount',
-      groupBy: ['category_id', 'mandatory', 'regular'],
+      groupBy: ['category_id', 'mandatory', 'regular', 'subscription'],
       yearOf: 'date',
     });
     const byYear = new Map<number, typeof groups>();
@@ -796,26 +897,45 @@ export class ExpenseReportService {
 function emptyAmounts(): Amounts {
   return {
     count: 0,
+    subscription_count: 0,
     total: 0,
+    subscription: 0,
     mandatory_regular: 0,
     mandatory_non_regular: 0,
     non_mandatory_regular: 0,
     non_mandatory_non_regular: 0,
+    subscription_mandatory_regular: 0,
+    subscription_mandatory_non_regular: 0,
+    subscription_non_mandatory_regular: 0,
+    subscription_non_mandatory_non_regular: 0,
   };
 }
 
 /** Accumulates one converted `sum` group into `target`; skips groups with null sum. */
 function accumulateGroup(
   target: Amounts,
-  g: { mandatory: boolean; regular: boolean; sum: number | null; filled: number },
+  g: { mandatory: boolean; regular: boolean; subscription: boolean; sum: number | null; filled: number },
 ): void {
   if (g.sum === null) return;
   target.count += g.filled;
   target.total += g.sum;
-  if (g.mandatory && g.regular) target.mandatory_regular += g.sum;
-  else if (g.mandatory) target.mandatory_non_regular += g.sum;
-  else if (g.regular) target.non_mandatory_regular += g.sum;
-  else target.non_mandatory_non_regular += g.sum;
+  if (g.subscription) {
+    target.subscription_count += g.filled;
+    target.subscription += g.sum;
+  }
+  if (g.mandatory && g.regular) {
+    target.mandatory_regular += g.sum;
+    if (g.subscription) target.subscription_mandatory_regular += g.sum;
+  } else if (g.mandatory) {
+    target.mandatory_non_regular += g.sum;
+    if (g.subscription) target.subscription_mandatory_non_regular += g.sum;
+  } else if (g.regular) {
+    target.non_mandatory_regular += g.sum;
+    if (g.subscription) target.subscription_non_mandatory_regular += g.sum;
+  } else {
+    target.non_mandatory_non_regular += g.sum;
+    if (g.subscription) target.subscription_non_mandatory_non_regular += g.sum;
+  }
 }
 
 /**
@@ -832,11 +952,18 @@ function addAmounts(list: Amounts[]): Amounts {
   return list.reduce(
     (sum, a) => ({
       count: sum.count + a.count,
+      subscription_count: sum.subscription_count + a.subscription_count,
       total: sum.total + a.total,
+      subscription: sum.subscription + a.subscription,
       mandatory_regular: sum.mandatory_regular + a.mandatory_regular,
       mandatory_non_regular: sum.mandatory_non_regular + a.mandatory_non_regular,
       non_mandatory_regular: sum.non_mandatory_regular + a.non_mandatory_regular,
       non_mandatory_non_regular: sum.non_mandatory_non_regular + a.non_mandatory_non_regular,
+      subscription_mandatory_regular: sum.subscription_mandatory_regular + a.subscription_mandatory_regular,
+      subscription_mandatory_non_regular: sum.subscription_mandatory_non_regular + a.subscription_mandatory_non_regular,
+      subscription_non_mandatory_regular: sum.subscription_non_mandatory_regular + a.subscription_non_mandatory_regular,
+      subscription_non_mandatory_non_regular:
+        sum.subscription_non_mandatory_non_regular + a.subscription_non_mandatory_non_regular,
     }),
     emptyAmounts(),
   );
@@ -846,11 +973,17 @@ function addAmounts(list: Amounts[]): Amounts {
 function divideAmounts(a: Amounts, divisor: number): Amounts {
   return {
     count: divide(a.count, divisor),
+    subscription_count: divide(a.subscription_count, divisor),
     total: divide(a.total, divisor),
+    subscription: divide(a.subscription, divisor),
     mandatory_regular: divide(a.mandatory_regular, divisor),
     mandatory_non_regular: divide(a.mandatory_non_regular, divisor),
     non_mandatory_regular: divide(a.non_mandatory_regular, divisor),
     non_mandatory_non_regular: divide(a.non_mandatory_non_regular, divisor),
+    subscription_mandatory_regular: divide(a.subscription_mandatory_regular, divisor),
+    subscription_mandatory_non_regular: divide(a.subscription_mandatory_non_regular, divisor),
+    subscription_non_mandatory_regular: divide(a.subscription_non_mandatory_regular, divisor),
+    subscription_non_mandatory_non_regular: divide(a.subscription_non_mandatory_non_regular, divisor),
   };
 }
 
@@ -894,14 +1027,16 @@ function donutSlices(rows: SummaryRow[], grand: number): { slices: DonutSlice[];
 /** Summarizes the four `mandatory x regular` spending quadrants with top 3 contributing categories each. */
 function buildQuadrants(
   periodAmounts: Map<number, Amounts>,
+  periodTotals: Amounts,
   totals: SummaryRow,
   wholeTotals: Amounts,
   months: number,
   names: Map<number, string>,
   colors: Map<number, string>,
 ): QuadrantSummary[] {
-  return QUADRANT_DEFS.map(({ key, mandatory, regular, field }) => {
+  return QUADRANT_DEFS.map(({ key, mandatory, regular, field, subField }) => {
     const total = totals[field];
+    const subscription = periodTotals[subField];
     const top_categories: QuadrantCategory[] = [...periodAmounts]
       .filter(([, a]) => a[field] > 0)
       .map(([category_id, a]) => ({
@@ -919,6 +1054,8 @@ function buildQuadrants(
       total,
       share: percentage(total, totals.total),
       monthly_average: divide(wholeTotals[field], months),
+      subscription,
+      subscription_share: percentage(subscription, total),
       top_categories,
     };
   });
@@ -943,11 +1080,14 @@ function summaryRow(
   const non_mandatory = a.non_mandatory_regular + a.non_mandatory_non_regular;
   const regular = a.mandatory_regular + a.non_mandatory_regular;
   const non_regular = a.mandatory_non_regular + a.non_mandatory_non_regular;
+  const subscription = a.subscription;
+  const non_subscription = a.total - subscription;
   return {
     category_id,
     category,
     color,
     count: a.count,
+    subscription_count: a.subscription_count,
     total: a.total,
     total_percent: percentage(a.total, grand),
     mandatory,
@@ -962,6 +1102,12 @@ function summaryRow(
     non_regular,
     non_regular_percent: percentage(non_regular, grand),
     non_regular_of_category: percentage(non_regular, a.total),
+    subscription,
+    subscription_percent: percentage(subscription, grand),
+    subscription_of_category: percentage(subscription, a.total),
+    non_subscription,
+    non_subscription_percent: percentage(non_subscription, grand),
+    non_subscription_of_category: percentage(non_subscription, a.total),
     mandatory_regular: a.mandatory_regular,
     mandatory_non_regular: a.mandatory_non_regular,
     non_mandatory_regular: a.non_mandatory_regular,
@@ -1007,7 +1153,14 @@ function comparisonRow(
  * @returns amounts by category id.
  */
 function foldAmounts(
-  groups: { category_id: number; mandatory: boolean; regular: boolean; sum: number | null; filled: number }[],
+  groups: {
+    category_id: number;
+    mandatory: boolean;
+    regular: boolean;
+    subscription: boolean;
+    sum: number | null;
+    filled: number;
+  }[],
 ) {
   const result = new Map<number, Amounts>();
   for (const g of groups) {

@@ -36,6 +36,7 @@ describe('ExpenseReportService.topExpenses', () => {
         amount: 500,
         mandatory: true,
         regular: true,
+        subscription: false,
       },
       expect.objectContaining({ id: c.id, amount: 100 }),
       expect.objectContaining({ id: b.id, amount: 100 }),
@@ -83,5 +84,23 @@ describe('ExpenseReportService.topExpenses', () => {
       }),
     );
     expect(maxClamped).toHaveLength(50);
+  });
+
+  it('filters by optional subscription flag', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-03-01', 500, { description: 'One-off', subscription: false });
+    const sub = spend(services, food, '2026-03-02', 120, { description: 'Monthly Pass', subscription: true });
+
+    const rows = unwrap(
+      services.reports.topExpenses({
+        currency: 'UAH',
+        from: '2026-01-01',
+        to: '2026-12-31',
+        subscription: true,
+      }),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: sub.id, description: 'Monthly Pass', subscription: true });
   });
 });

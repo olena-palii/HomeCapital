@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
+import { classes } from '../../styles/classes';
 import { chartSeriesColors } from '../../styles/chart-colors';
 import { TotalCard } from './TotalCard';
 
@@ -21,7 +22,7 @@ export type KpiStripProps = {
   currencySymbol: string;
 };
 
-/** 4-card overview KPI strip showing spending total, monthly run-rate, mandatory share, and regular share. */
+/** Overview KPI strip: Total Expenses, Monthly Average, and a 2-column Spending Structure card. */
 export function KpiStrip({
   total,
   count,
@@ -46,11 +47,14 @@ export function KpiStrip({
         ? `Avg per expense: ${withSymbol(formatAmount(total / count), currencySymbol)}`
         : null;
 
+  const clampedMandatory = Math.max(0, Math.min(100, mandatoryPercent));
+  const clampedRegular = Math.max(0, Math.min(100, regularPercent));
+
   return (
     <div className="@container">
       <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
         <TotalCard
-          title={isPartial ? 'YTD Total Expenses' : 'Total Expenses'}
+          title="Total Expenses"
           amount={total}
           currencySymbol={currencySymbol}
           count={count}
@@ -75,80 +79,115 @@ export function KpiStrip({
           )}
         </KpiCard>
 
-        <ShareKpiCard
-          title="Mandatory Share"
-          amount={mandatory}
-          percent={mandatoryPercent}
-          color={chartSeriesColors.mandatory}
-          leftLabel="Mandatory"
-          rightLabel={`Optional: ${withSymbol(formatCompactAmount(nonMandatory), currencySymbol)}`}
-          currencySymbol={currencySymbol}
-        />
+        <KpiCard title="Spending Structure" className="min-w-[13rem] @min-[30rem]:col-span-2">
+          <div className="@container my-auto flex flex-col gap-3">
+            <StructureBar
+              ariaLabel="Mandatory Share"
+              leftLabel="Mandatory"
+              leftAmount={mandatory}
+              leftPercent={clampedMandatory}
+              leftColor={chartSeriesColors.mandatory}
+              rightLabel="Optional"
+              rightAmount={nonMandatory}
+              rightPercent={Math.max(0, 100 - clampedMandatory)}
+              rightColor={chartSeriesColors.nonMandatory}
+              currencySymbol={currencySymbol}
+            />
 
-        <ShareKpiCard
-          title="Regular Share"
-          amount={regular}
-          percent={regularPercent}
-          color={chartSeriesColors.regular}
-          leftLabel="Regular"
-          rightLabel={`One-off: ${withSymbol(formatCompactAmount(nonRegular), currencySymbol)}`}
-          currencySymbol={currencySymbol}
-        />
+            <StructureBar
+              ariaLabel="Regular Share"
+              leftLabel="Regular"
+              leftAmount={regular}
+              leftPercent={clampedRegular}
+              leftColor={chartSeriesColors.regular}
+              rightLabel="One-off"
+              rightAmount={nonRegular}
+              rightPercent={Math.max(0, 100 - clampedRegular)}
+              rightColor={chartSeriesColors.nonRegular}
+              currencySymbol={currencySymbol}
+            />
+          </div>
+        </KpiCard>
       </div>
     </div>
   );
 }
 
-function KpiCard({ title, badge, children }: { title: string; badge?: ReactNode; children: ReactNode }) {
+function StructureBar({
+  ariaLabel,
+  leftLabel,
+  leftAmount,
+  leftPercent,
+  leftColor,
+  rightLabel,
+  rightAmount,
+  rightPercent,
+  rightColor,
+  currencySymbol,
+}: {
+  ariaLabel: string;
+  leftLabel: string;
+  leftAmount: number;
+  leftPercent: number;
+  leftColor: string;
+  rightLabel: string;
+  rightAmount: number;
+  rightPercent: number;
+  rightColor: string;
+  currencySymbol: string;
+}) {
   return (
-    <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-4 font-caption tabular-nums">
+        <span className="shrink-0 font-medium whitespace-nowrap text-heading">
+          {leftLabel} <span style={{ color: leftColor }}>{formatPercent(leftPercent)}</span>{' '}
+          <span className="font-normal text-text-muted">
+            ({withSymbol(formatCompactAmount(leftAmount), currencySymbol)})
+          </span>
+        </span>
+        <span className="hidden shrink-0 whitespace-nowrap text-text-muted @min-[22rem]:inline">
+          {rightLabel} {formatPercent(rightPercent)} ({withSymbol(formatCompactAmount(rightAmount), currencySymbol)})
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={ariaLabel}
+        aria-valuenow={leftPercent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="flex h-2 w-full overflow-hidden rounded-full bg-border"
+      >
+        <div style={{ width: `${leftPercent}%`, backgroundColor: leftColor }} />
+        <div style={{ width: `${rightPercent}%`, backgroundColor: rightColor }} />
+      </div>
+    </div>
+  );
+}
+
+function KpiCard({
+  title,
+  badge,
+  className,
+  children,
+}: {
+  title: string;
+  badge?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={classes(
+        'flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4',
+        className?.includes('min-w-') ? '' : 'min-w-fit',
+        className,
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="font-caption whitespace-nowrap text-text-muted">{title}</span>
         {badge}
       </div>
       {children}
     </div>
-  );
-}
-
-type ShareKpiCardProps = {
-  title: string;
-  amount: number;
-  percent: number;
-  color: string;
-  leftLabel: string;
-  rightLabel: string;
-  currencySymbol: string;
-};
-
-function ShareKpiCard({ title, amount, percent, color, leftLabel, rightLabel, currencySymbol }: ShareKpiCardProps) {
-  const clamped = Math.max(0, Math.min(100, percent));
-  return (
-    <KpiCard
-      title={title}
-      badge={
-        <span className="font-caption shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 font-medium whitespace-nowrap text-text-secondary tabular-nums">
-          {formatPercent(percent)}
-        </span>
-      }
-    >
-      <div className="font-title tabular-nums whitespace-nowrap text-heading">
-        {withSymbol(formatAmount(amount), currencySymbol)}
-      </div>
-      <div
-        role="progressbar"
-        aria-label={title}
-        aria-valuenow={clamped}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-border"
-      >
-        <div className="h-full rounded-full" style={{ width: `${clamped}%`, backgroundColor: color }} />
-      </div>
-      <div className="font-caption mt-auto flex items-center justify-between gap-2 text-text-muted">
-        <span className="whitespace-nowrap">{leftLabel}</span>
-        <span className="whitespace-nowrap">{rightLabel}</span>
-      </div>
-    </KpiCard>
   );
 }

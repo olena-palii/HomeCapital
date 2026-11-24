@@ -54,6 +54,7 @@ describe('ExpenseService.batchValues', () => {
     category_id: null,
     mandatory: null,
     regular: null,
+    subscription: null,
     description: null,
   };
 
@@ -72,6 +73,7 @@ describe('ExpenseService.batchValues', () => {
       date: '2026-03-10',
       original_currency: 'EUR',
       mandatory: true,
+      subscription: false,
     });
     expect(unwrap(services.expenses.batchValues([a.id]))).toEqual({
       date: '2026-03-10',
@@ -79,6 +81,7 @@ describe('ExpenseService.batchValues', () => {
       category_id: food,
       mandatory: true,
       regular: true,
+      subscription: false,
       description: 'Weekly',
     });
   });

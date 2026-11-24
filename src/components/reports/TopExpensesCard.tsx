@@ -1,3 +1,4 @@
+import { CircleDollarSign } from 'lucide-react';
 import { cutText, formatAmount, formatDate, withSymbol } from '../../format/formatters';
 import { chartSeriesColors } from '../../styles/chart-colors';
 import { EmptyState, Tooltip } from '../base';
@@ -12,6 +13,7 @@ export type TopExpenseItem = {
   originalAmount: number;
   originalCurrency: string;
   amount: number;
+  subscription?: boolean;
 };
 
 export type TopExpensesCardProps = {
@@ -43,9 +45,21 @@ export function TopExpensesCard({ items, currency, currencySymbol, emptyText }: 
             <div className="flex items-start gap-2.5">
               <span className="font-numeric shrink-0 text-text-muted">{index + 1}.</span>
               <div className="flex flex-col gap-0.5">
-                <Tooltip content={rawLabel} disabled={!isCut}>
-                  <span className="font-label whitespace-nowrap text-heading">{truncatedLabel}</span>
-                </Tooltip>
+                <div className="flex items-center gap-1.5">
+                  <Tooltip content={rawLabel} disabled={!isCut}>
+                    <span className="font-label whitespace-nowrap text-heading">{truncatedLabel}</span>
+                  </Tooltip>
+                  {item.subscription && (
+                    <Tooltip content="Subscription">
+                      <CircleDollarSign
+                        role="img"
+                        aria-label="Subscription"
+                        className="inline-block size-3.5 shrink-0"
+                        style={{ color: chartSeriesColors.subscription }}
+                      />
+                    </Tooltip>
+                  )}
+                </div>
                 <div className="flex items-center gap-1.5 font-caption whitespace-nowrap text-text-muted">
                   <ColorDot color={item.color ?? chartSeriesColors.other} />
                   <span>{item.category}</span>

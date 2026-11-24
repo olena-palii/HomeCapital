@@ -65,26 +65,27 @@ Example:
 
 ### Expense summary
 
-**Purpose.** Show how much went to each category in a period, and how much of it was mandatory and regular.
+**Purpose.** Show how much went to each category in a period, and how much of it was mandatory, regular, and subscriptions.
 
 **Workflow.**
 
 1. User picks a currency and a year, for example UAH and 2025.
-2. The app shows one row per category with its total, mandatory, non-mandatory, regular, and non-regular amounts and
-   their percentages, plus a totals row.
+2. The app shows one row per category with its total, mandatory, non-mandatory, regular, non-regular, subscription,
+   and non-subscription amounts and their percentages, plus a totals row.
 
 **Rules.**
 
 - [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both `period` and its `whole_months` range, plus `is_partial` (true when `period.to` is earlier than December 31 of `period.from`'s year).
 - [ ] Only categories with spending in the period are shown.
-- [ ] Non-mandatory is the total minus mandatory; non-regular is the total minus regular.
-- [ ] Each row also carries its converted expense `count`, its four `mandatory x regular` quadrant totals (`mandatory_regular`, `mandatory_non_regular`, `non_mandatory_regular`, `non_mandatory_non_regular`), and its category-relative percentages (`mandatory_of_category`, `non_mandatory_of_category`, `regular_of_category`, `non_regular_of_category`).
-- [ ] Every grand percentage is a share of the period's total: in the totals row the total is 100%, mandatory plus non-mandatory is 100%, and regular plus non-regular is 100%; in a category row both pairs add up to the category's share.
+- [ ] Non-mandatory is the total minus mandatory; non-regular is the total minus regular; non-subscription is the total minus subscription.
+- [ ] Each row also carries its converted expense `count`, its four `mandatory x regular` quadrant totals (`mandatory_regular`, `mandatory_non_regular`, `non_mandatory_regular`, `non_mandatory_non_regular`), and its category-relative percentages (`mandatory_of_category`, `non_mandatory_of_category`, `regular_of_category`, `non_regular_of_category`, `subscription_of_category`, `non_subscription_of_category`), and its converted subscription expense count `subscription_count`.
+- [ ] Every grand percentage is a share of the period's total: in the totals row the total is 100%, mandatory plus non-mandatory is 100%, regular plus non-regular is 100%, and subscription plus non-subscription is 100%; in a category row every pair adds up to the category's share.
 - [ ] Rows are sorted by total, largest first, then by category name.
 - [ ] The report also gives the slices of the expenses donut over the categories whose total is above 0, largest first: with up to 10 such categories, one slice each; with more, the 9 largest and an `Other` slice (no id, no color) with the sum of the rest and its share of the period's total, plus `other_categories` listing the grouped tail categories largest first.
-- [ ] The report gives `quadrants` summarizing all four `mandatory x regular` combinations (`fixed_essentials`, `irregular_essentials`, `recurring_lifestyle`, `one_off_discretionary`) with total, share of grand total, whole-month average, and top 3 contributing categories.
+- [ ] The report gives `quadrants` summarizing all four `mandatory x regular` combinations (`fixed_essentials`, `irregular_essentials`, `recurring_lifestyle`, `one_off_discretionary`) with total, share of grand total, whole-month average, subscription amount with its share of the quadrant (`subscription`, `subscription_share`), and top 3 contributing categories.
 - [ ] The report gives `unconverted` (count of expenses in the period with missing rates and their distinct original currency codes, sorted A->Z) and `rate_matches` (counts of `exact`, `nearest`, `cross`, `missing`, and `exact_percent`).
 - [ ] The report gives `annualized_total` (`(whole_months_total / whole_months.months) * 12` when `is_partial`, else `null`), `previous_year_total` (total of the previous calendar year when > 0, else `null`), and `yoy_percent` (comparing `annualized_total` when partial, else `totals.total`, against `previous_year_total`).
+- [ ] The report gives `subscriptions` summarizing the subscription expenses of the period: `total`, `share` of the period's total, converted expense `count`, whole-month `monthly_average`, `annualized_total` (`monthly_average * 12` when `is_partial`, else `null`), and the `mandatory` and `non_mandatory` amounts with `mandatory_percent` of the subscription total.
 
 ---
 
@@ -113,7 +114,7 @@ Example:
 **Workflow.**
 
 1. User picks a currency and a year.
-2. The app shows 12 monthly points (January through December) split by mandatory/non-mandatory and regular/non-regular, the whole-month average, the peak month, and a 12-month array per active category.
+2. The app shows 12 monthly points (January through December) split by mandatory/non-mandatory, regular/non-regular, and subscription/non-subscription, the whole-month average, the peak month, and a 12-month array per active category.
 
 **Rules.**
 
@@ -137,11 +138,11 @@ Example:
 
 ### Top expenses
 
-**Purpose.** List the largest individual expenses in a period (overall or within one category) to explain spending peaks.
+**Purpose.** List the largest individual expenses in a period (overall, within one category, or only subscriptions) to explain spending peaks.
 
 **Rules.**
 
-- [ ] Includes only expenses with a converted amount in the requested currency inside the inclusive period, optionally restricted to `category_id`.
+- [ ] Includes only expenses with a converted amount in the requested currency inside the inclusive period, optionally restricted to `category_id` and to `subscription` (yes or no).
 - [ ] Sorted by converted `amount` descending, then `date` descending, then `id` descending.
 - [ ] `limit` defaults to 5 and is clamped to 1..50.
 
@@ -181,6 +182,7 @@ Example:
 - [ ] Categories with spending in at least one year are shown, sorted by name, each carrying `category_id`, `category`, `color`, `total` across the range, and `growth_percent` (comparing `selected_year` against `selected_year - 1` when `selected_year` is given, or first non-zero year to latest non-partial year otherwise; `null` when fewer than two comparable points exist).
 - [ ] Years are those of the [expense history](#expense-history).
 - [ ] A category without spending in a year shows 0 for that year.
+- [ ] The report gives `subscriptions`: the subscription amount of every year across all categories, its `total` across the range, and `growth_percent` computed as for a category.
 
 ---
 

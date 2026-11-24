@@ -85,6 +85,13 @@
       "when": 1795469878924,
       "tag": "0011_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795520180409,
+      "tag": "0012_expense_subscription",
+      "breakpoints": true
     }
   ]
 }

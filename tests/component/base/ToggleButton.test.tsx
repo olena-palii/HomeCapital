@@ -46,8 +46,11 @@ describe('ToggleButton', () => {
         <ToggleButton pressed={false} onPressedChange={vi.fn()} icon={<svg data-testid="off" />}>
           Regular
         </ToggleButton>
+        <p>Elsewhere</p>
       </div>,
     );
+    // Away from the buttons, whose hover background differs.
+    await screen.getByText('Elsewhere').hover();
 
     const look = (name: string, icon: string) => {
       const button = getComputedStyle(screen.getByRole('button', { name }).element());

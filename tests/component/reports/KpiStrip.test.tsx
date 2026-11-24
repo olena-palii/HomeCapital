@@ -22,7 +22,7 @@ const baseProps: KpiStripProps = {
 };
 
 describe('KpiStrip', () => {
-  it('renders all 4 full-year cards with formatted amounts, positive YoY danger delta, avg per expense, and share bars', async () => {
+  it('renders Total Expenses, Monthly Average, and 2-column Spending Structure with colorful split bars', async () => {
     const screen = await render(<KpiStrip {...baseProps} />);
 
     // Card 1: Total Expenses
@@ -41,28 +41,32 @@ describe('KpiStrip', () => {
     await expect.element(screen.getByText('2,000.00 €')).toBeVisible();
     await expect.element(screen.getByText('Avg per expense: 200.00 €')).toBeVisible();
 
-    // Card 3: Mandatory Share
-    await expect.element(screen.getByText('Mandatory Share')).toBeVisible();
-    await expect.element(screen.getByText('62.5%')).toBeVisible();
-    await expect.element(screen.getByText('15,000.00 €')).toBeVisible();
-    await expect.element(screen.getByText('Optional: 9k €')).toBeVisible();
+    // Card 3: Spending Structure (2-column span, Mandatory/Optional & Regular/One-off)
+    await expect.element(screen.getByText('Spending Structure')).toBeVisible();
+    await expect.element(screen.getByText(/Mandatory 62\.5%/)).toBeVisible();
+    await expect.element(screen.getByText('(15k €)')).toBeVisible();
+    await expect.element(screen.getByText('Optional 37.5% (9k €)')).toBeVisible();
     const mandatoryBar = screen.getByRole('progressbar', { name: 'Mandatory Share' }).element();
     const mandatoryFill = mandatoryBar.firstElementChild as HTMLElement;
+    const optionalFill = mandatoryBar.lastElementChild as HTMLElement;
     expect(mandatoryFill.style.width).toBe('62.5%');
     expect(getComputedStyle(mandatoryFill).backgroundColor).toBe('rgb(220, 38, 38)');
+    expect(optionalFill.style.width).toBe('37.5%');
+    expect(getComputedStyle(optionalFill).backgroundColor).toBe('rgb(251, 146, 60)');
 
-    // Card 4: Regular Share
-    await expect.element(screen.getByText('Regular Share')).toBeVisible();
-    await expect.element(screen.getByText('75.0%')).toBeVisible();
-    await expect.element(screen.getByText('18,000.00 €')).toBeVisible();
-    await expect.element(screen.getByText('One-off: 6k €')).toBeVisible();
+    await expect.element(screen.getByText(/Regular 75\.0%/)).toBeVisible();
+    await expect.element(screen.getByText('(18k €)')).toBeVisible();
+    await expect.element(screen.getByText('One-off 25.0% (6k €)')).toBeVisible();
     const regularBar = screen.getByRole('progressbar', { name: 'Regular Share' }).element();
     const regularFill = regularBar.firstElementChild as HTMLElement;
+    const oneOffFill = regularBar.lastElementChild as HTMLElement;
     expect(regularFill.style.width).toBe('75%');
     expect(getComputedStyle(regularFill).backgroundColor).toBe('rgb(37, 99, 235)');
+    expect(oneOffFill.style.width).toBe('25%');
+    expect(getComputedStyle(oneOffFill).backgroundColor).toBe('rgb(56, 189, 248)');
   });
 
-  it('shows YTD label, green downward run-rate delta, and projected full year when partial', async () => {
+  it('keeps "Total Expenses" without YTD prefix, green downward run-rate delta, and projected full year when partial', async () => {
     const screen = await render(
       <KpiStrip
         {...baseProps}
@@ -77,7 +81,8 @@ describe('KpiStrip', () => {
       />,
     );
 
-    await expect.element(screen.getByText('YTD Total Expenses')).toBeVisible();
+    await expect.element(screen.getByText('Total Expenses')).toBeVisible();
+    expect(screen.container.textContent).not.toContain('YTD Total Expenses');
     await expect.element(screen.getByText('1 record')).toBeVisible();
     await expect.element(screen.getByText('8.3%')).toBeVisible();
     await expect.element(screen.getByText('run-rate vs prev. year')).toBeVisible();
@@ -103,7 +108,7 @@ describe('KpiStrip', () => {
     expect(screen.getByText(/Avg per expense/).elements()).toHaveLength(0);
   });
 
-  it('keeps all 4 cards in one row at 58rem (928px) container width', async () => {
+  it('keeps all cards in one row at 58rem (928px) container width', async () => {
     const screen = await render(
       <div style={{ width: '928px' }}>
         <KpiStrip {...baseProps} />

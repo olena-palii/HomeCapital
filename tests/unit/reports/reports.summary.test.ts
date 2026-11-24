@@ -131,6 +131,7 @@ describe('ExpenseReportService.summary', () => {
       category: 'Total',
       color: null,
       count: 2,
+      subscription_count: 0,
       total: 1000,
       total_percent: 100,
       mandatory: 200,
@@ -145,6 +146,12 @@ describe('ExpenseReportService.summary', () => {
       non_regular: 200,
       non_regular_percent: 20,
       non_regular_of_category: 20,
+      subscription: 0,
+      subscription_percent: 0,
+      subscription_of_category: 0,
+      non_subscription: 1000,
+      non_subscription_percent: 100,
+      non_subscription_of_category: 100,
       mandatory_regular: 0,
       mandatory_non_regular: 200,
       non_mandatory_regular: 800,
@@ -334,6 +341,8 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
       total: 990,
       share: 99,
       monthly_average: 110,
+      subscription: 0,
+      subscription_share: 0,
       top_categories: [
         { category_id: rent, category: 'Rent', color: '#111111', amount: 450 },
         { category_id: utilities, category: 'Utilities', color: '#333333', amount: 270 },
@@ -347,8 +356,38 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
       total: 10,
       share: 1,
       monthly_average: 0,
+      subscription: 0,
+      subscription_share: 0,
       top_categories: [{ category_id: health, category: 'Health', color: '#444444', amount: 10 }],
     });
     expect(report.quadrants[2]).toMatchObject({ total: 0, share: 0, monthly_average: 0, top_categories: [] });
+  });
+
+  it('computes subscription totals, monthly floor, mandatory split, and quadrant subscription share', () => {
+    const services = newReportServices();
+    const software = categoryId(services, 'Software');
+    const media = categoryId(services, 'Media');
+    // Current year: 300 in subscriptions (200 mandatory + 100 optional), 700 non-subscription
+    spend(services, software, '2026-02-01', 200, { mandatory: true, regular: true, subscription: true });
+    spend(services, media, '2026-03-01', 100, { mandatory: false, regular: true, subscription: true });
+    spend(services, media, '2026-04-01', 700, { mandatory: false, regular: false, subscription: false });
+
+    const report = summary(services, { from: '2026-01-01', to: '2026-12-31' });
+    expect(report.subscriptions).toEqual({
+      total: 300,
+      share: 30,
+      count: 2,
+      monthly_average: 25,
+      annualized_total: null,
+      mandatory: 200,
+      non_mandatory: 100,
+      mandatory_percent: (200 / 300) * 100,
+    });
+    expect(report.quadrants[0]).toMatchObject({ key: 'fixed_essentials', subscription: 200, subscription_share: 100 });
+    expect(report.quadrants[2]).toMatchObject({
+      key: 'recurring_lifestyle',
+      subscription: 100,
+      subscription_share: 100,
+    });
   });
 });

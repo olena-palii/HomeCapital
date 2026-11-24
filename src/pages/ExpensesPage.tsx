@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { CircleDollarSign, CircleOff } from 'lucide-react';
 import type { CategoryDto } from '@services';
 import { Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
+import { chartSeriesColors } from '../styles/chart-colors';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
@@ -15,6 +17,7 @@ type ExpenseFilter = {
   category_id: string[];
   mandatory: 'all' | 'yes' | 'no';
   regular: 'all' | 'yes' | 'no';
+  subscription: 'all' | 'yes' | 'no';
 };
 
 /** Filters and optional sort that can be pre-applied when opening Expenses (for example from a report drill-down). */
@@ -27,6 +30,7 @@ type ExpenseValues = {
   category_id: string;
   mandatory: boolean;
   regular: boolean;
+  subscription: boolean;
 };
 
 /** The own lists of Expenses. */
@@ -34,6 +38,19 @@ type ExpenseChoices = {
   /** Every category A→Z, then Unknown. */
   categories: CategoryDto[];
 };
+
+/** Icon of the Subscription flag: purple coin when true, muted crossed-out circle when false. */
+const subscriptionIcon = (subscription: boolean) =>
+  subscription ? (
+    <CircleDollarSign
+      role="img"
+      aria-label="Yes"
+      className="inline-block size-4"
+      style={{ color: chartSeriesColors.subscription }}
+    />
+  ) : (
+    <CircleOff role="img" aria-label="No" className="inline-block size-4 text-border-strong" />
+  );
 
 /** The description of the page (user-interface.md 5.1). */
 const expensesConfig = () =>
@@ -60,6 +77,19 @@ const expensesConfig = () =>
       },
       { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
       { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
+      {
+        id: 'subscription',
+        header: 'Subscription',
+        kind: 'flag',
+        sortable: true,
+        render: (row) => subscriptionIcon(row.subscription),
+        detail: (row) => (
+          <span className="inline-flex items-center gap-2">
+            {subscriptionIcon(row.subscription)}
+            {row.subscription ? 'Yes' : 'No'}
+          </span>
+        ),
+      },
       description,
     ],
     choices: {
@@ -67,7 +97,7 @@ const expensesConfig = () =>
       categories: () => window.api.categories.choices(),
     },
     filters: {
-      defaults: { category_id: [], mandatory: 'all', regular: 'all' },
+      defaults: { category_id: [], mandatory: 'all', regular: 'all', subscription: 'all' },
       query: ({ category_id, ...filters }) => ({ category_id: category_id.map(Number), ...filters }),
       render: (value, onChange, { choices }) => (
         <>
@@ -96,11 +126,24 @@ const expensesConfig = () =>
               options={yesNoAll}
             />
           </FilterGroup>
+          <FilterGroup title="Subscription" changed={value.subscription !== 'all'}>
+            <ToggleGroup
+              type="single"
+              value={value.subscription}
+              onChange={(subscription) => onChange({ ...value, subscription })}
+              options={yesNoAll}
+            />
+          </FilterGroup>
         </>
       ),
     },
     own: {
-      valuesOf: (row) => ({ category_id: String(row.category_id), mandatory: row.mandatory, regular: row.regular }),
+      valuesOf: (row) => ({
+        category_id: String(row.category_id),
+        mandatory: row.mandatory,
+        regular: row.regular,
+        subscription: row.subscription,
+      }),
       // An empty category is `null`, so the backend answers that it is required.
       toInput: (values) =>
         'category_id' in values ? { category_id: values.category_id ? Number(values.category_id) : null } : {},
@@ -133,6 +176,7 @@ const expensesConfig = () =>
       {
         id: 'mandatory',
         row: 'flags',
+        track: 'minmax(0, 1fr)',
         label: 'Mandatory',
         defaultValue: false,
         render: ({ value, onChange, disabled }) => (
@@ -142,10 +186,21 @@ const expensesConfig = () =>
       {
         id: 'regular',
         row: 'flags',
+        track: 'minmax(0, 1fr)',
         label: 'Regular',
         defaultValue: false,
         render: ({ value, onChange, disabled }) => (
           <Checkbox label="Regular" checked={value} onChange={onChange} disabled={disabled} />
+        ),
+      },
+      {
+        id: 'subscription',
+        row: 'flags',
+        track: 'minmax(0, 1fr)',
+        label: 'Subscription',
+        defaultValue: false,
+        render: ({ value, onChange, disabled }) => (
+          <Checkbox label="Subscription" checked={value} onChange={onChange} disabled={disabled} />
         ),
       },
       description,
@@ -157,12 +212,14 @@ const expensesConfig = () =>
       { field: 'category_id' },
       { field: 'mandatory' },
       { field: 'regular' },
+      { field: 'subscription' },
       { field: 'description' },
     ],
     import: {
       required: [],
-      // A blank or missing Category gives Unknown.
-      optional: ['category_id', 'description', 'mandatory', 'regular'],
+      // A blank or missing Category gives Unknown; missing Subscription defaults to false.
+      optional: ['category_id', 'description', 'mandatory', 'regular', 'subscription'],
+      aliases: { subscription: ['Sub', 'Subs', 'Subscriptions'] },
     },
   });
 

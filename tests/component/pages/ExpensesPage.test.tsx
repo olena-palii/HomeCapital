@@ -23,6 +23,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   category_color: '#16a34a',
   mandatory: false,
   regular: false,
+  subscription: false,
   description: 'Lunch',
   created_at: 0,
   updated_at: 0,
@@ -103,7 +104,7 @@ describe('Expenses page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Category', 'Mandatory', 'Regular', 'Description']);
+    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Category', 'Mandatory', 'Regular', 'Subscription', 'Description']);
   });
 });
 
@@ -140,6 +141,7 @@ describe('Expenses page amount columns', () => {
       'Category',
       'Mandatory',
       'Regular',
+      'Subscription',
       'Description',
     ]);
   });
@@ -185,6 +187,7 @@ describe('Expenses page requests', () => {
       category_id: [],
       mandatory: 'all',
       regular: 'all',
+      subscription: 'all',
       original_currency: [],
       search: '',
       sortBy: 'date',
@@ -327,6 +330,7 @@ describe('Expenses page filters', () => {
       category_id: [1],
       mandatory: 'all',
       regular: 'all',
+      subscription: 'all',
       original_currency: [],
       search: '',
       sortBy: 'date',
@@ -425,7 +429,7 @@ describe('Expenses page Add / Edit', () => {
     await expect.element(description).toHaveAttribute('placeholder', 'Enter description...');
   });
 
-  it('Add shows Original Amount and Original Currency in one row, and Mandatory and Regular in one row; every other field alone', async () => {
+  it('Add shows Original Amount and Original Currency in one row, and Mandatory, Regular, and Subscription in one row; every other field alone', async () => {
     installApi({ currencies: currencyApi });
     const screen = await render(page());
     const dialog = await openAdd(screen);
@@ -438,12 +442,14 @@ describe('Expenses page Add / Edit', () => {
       dialog.getByRole('combobox', { name: 'Category *' }),
       dialog.getByRole('checkbox', { name: 'Mandatory' }),
       dialog.getByRole('checkbox', { name: 'Regular' }),
+      dialog.getByRole('checkbox', { name: 'Subscription' }),
       dialog.getByRole('textbox', { name: 'Description' }),
     ].map((locator) => top(locator.element()));
 
-    const [date, amount, currency, category, mandatory, regular, description] = tops;
+    const [date, amount, currency, category, mandatory, regular, subscription, description] = tops;
     expect(currency).toBe(amount);
     expect(regular).toBe(mandatory);
+    expect(subscription).toBe(mandatory);
     // Each row below the one before.
     const rows = [date, amount, category, mandatory, description];
     rows.slice(1).forEach((rowTop, index) => expect(rowTop).toBeGreaterThan(rows[index]));
@@ -541,6 +547,7 @@ describe('Expenses page Add / Edit', () => {
       category_id: 2,
       mandatory: false,
       regular: false,
+      subscription: false,
       description: null,
     });
   });
@@ -620,7 +627,15 @@ describe('Expenses page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Original Currency', 'Category', 'Mandatory', 'Regular', 'Description']);
+    expect(offered).toEqual([
+      'Date',
+      'Original Currency',
+      'Category',
+      'Mandatory',
+      'Regular',
+      'Subscription',
+      'Description',
+    ]);
   });
 
   it('Date, Original Currency, and Category start with what the selected expenses share and empty when they differ; Mandatory and Regular keep their defaults when they differ', async () => {
@@ -796,6 +811,7 @@ describe('Expenses page export', () => {
       'category',
       'mandatory',
       'regular',
+      'subscription',
       'description',
     ]);
   });
@@ -844,7 +860,13 @@ describe('Expenses page delete', () => {
 
 describe('Expenses page details', () => {
   it('a click on a row opens Expense Details with the values in the order of the dialog, full names, the original amount, and no Related Records', async () => {
-    const stored = expense(1, { mandatory: true, description: null, original_amount: 500, original_currency: 'UAH' });
+    const stored = expense(1, {
+      mandatory: true,
+      subscription: true,
+      description: null,
+      original_amount: 500,
+      original_currency: 'UAH',
+    });
     installApi({ expenses: { list: listStub([stored]) } });
     const screen = await render(page());
 
@@ -862,6 +884,7 @@ describe('Expenses page details', () => {
       ['Category', 'Food'],
       ['Mandatory', 'Yes'],
       ['Regular', 'No'],
+      ['Subscription', 'Yes'],
       ['Description', '\u2014'],
     ]);
     expect(panel.getByRole('region', { name: 'Related Records' }).elements()).toHaveLength(0);

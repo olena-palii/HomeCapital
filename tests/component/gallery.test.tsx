@@ -146,8 +146,9 @@ describe('component gallery shell', () => {
     await navItem(screen, 'Reports', 'Report section & page').click();
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Report section & page' })).toBeVisible();
     expect(examples('Report period bar')).toEqual(['Full year', 'Partial year with unconverted warning']);
-    expect(examples('KPI strip')).toEqual(['Full year', 'Partial year (YTD)']);
+    expect(examples('KPI strip')).toEqual(['Full year', 'Partial year']);
     expect(examples('Quadrant matrix')).toEqual(['2x2 flexibility cards']);
+    expect(examples('Subscriptions spotlight')).toEqual(['Subscriptions spotlight']);
     expect(examples('Currency mix card')).toEqual(['Multi-currency breakdown']);
     expect(examples('Top expenses card')).toEqual(['Ranked list', 'Empty state']);
     expect(examples('Report section')).toEqual([
