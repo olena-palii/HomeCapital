@@ -164,7 +164,8 @@ of one file dialog per table.
 **Rules.**
 
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `institutions.csv`, `accounts.csv`,
-      `expenses.csv`, `incomes.csv`, `dividends.csv`, `taxes.csv`, `commissions.csv`, and `balances.csv`.
+      `stocks.csv`, `expenses.csv`, `incomes.csv`, `dividends.csv`, `taxes.csv`, `commissions.csv`, and
+      `balances.csv`.
 - [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on
       import. Rows are in the order they were added.
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and
@@ -172,7 +173,7 @@ of one file dialog per table.
 - [ ] A file can be edited, or imported on its own on the page of its table.
 - [ ] An empty table gets a file with the header only.
 - [ ] Export overwrites a file of the same name and leaves the other files of the folder alone.
-- [ ] Import reads the files in the order above, so a record finds the category, institution, or account it names.
+- [ ] Import reads the files in the order above, so a record finds the category, institution, account, or stock it names.
 - [ ] Import keeps the stored rows; a row that is already stored is counted as a duplicate by the rules of its
       table.
 - [ ] A file missing from the folder is skipped, so removing a file leaves its table out of the import.

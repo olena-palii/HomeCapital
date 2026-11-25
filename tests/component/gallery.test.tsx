@@ -225,6 +225,7 @@ describe('controls in the gallery', () => {
       'Single choice, nothing chosen: the placeholder',
       'Single choice, a label longer than 240px: cut, whole in a tooltip',
       'Single choice, no options',
+      'Single choice, options with an icon and a description',
       'Single choice with search, options with a description',
       'Single choice with search, options with icons',
       'Multiple choice, with Select all',

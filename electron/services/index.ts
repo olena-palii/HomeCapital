@@ -3,6 +3,7 @@ export * from './catalogs';
 export * from './categories';
 export * from './income-categories';
 export * from './institutions';
+export * from './stocks';
 export * from './accounts';
 export * from './currencies';
 export { RateService } from './rates';

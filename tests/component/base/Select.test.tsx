@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
+import { Shield } from 'lucide-react';
 import { Select } from '../../../src/components/base';
 
 type Currency = 'EUR' | 'UAH' | 'USD';
@@ -190,6 +191,64 @@ describe('Select', () => {
 
     expect(trigger.getBoundingClientRect().width).toBeLessThan(384);
     expect(trigger.parentElement!.textContent).not.toContain('Currency');
+  });
+});
+
+describe('Select options with a description', () => {
+  it('the list shows the description after the label; the option is named by its label, and the trigger shows the label only', async () => {
+    const onChange = vi.fn();
+    const screen = await render(
+      <Select
+        aria-label="Asset class"
+        value="bonds"
+        onChange={onChange}
+        options={[
+          { value: 'bonds', label: 'Bonds', description: 'Fixed income' },
+          { value: 'reit', label: 'REIT', description: 'Real estate' },
+          { value: 'none', label: 'None' },
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Asset class' });
+    await expect.element(trigger).toHaveTextContent('Bonds');
+    expect(trigger.element().textContent).not.toContain('Fixed income');
+
+    await trigger.click();
+
+    expect(
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['BondsFixed income', 'REITReal estate', 'None']);
+    await screen.getByRole('option', { name: 'REIT', exact: true }).click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('reit');
+  });
+});
+
+describe('Select options with an icon', () => {
+  it('the list shows the icon before the label of the option; an option without one has none', async () => {
+    const screen = await render(
+      <Select
+        aria-label="Type"
+        value="military"
+        onChange={vi.fn()}
+        options={[
+          { value: 'military', label: 'Military', icon: Shield },
+          { value: 'unknown', label: 'Unknown' },
+        ]}
+      />,
+    );
+
+    await screen.getByRole('combobox', { name: 'Type' }).click();
+
+    const military = screen.getByRole('option', { name: 'Military' }).element();
+    const icon = military.querySelector('svg')!;
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(
+      icon.compareDocumentPosition(military.querySelector('span')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Unknown' }).element().querySelector('svg')).toBeNull();
   });
 });
 

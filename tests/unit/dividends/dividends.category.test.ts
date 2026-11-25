@@ -87,7 +87,7 @@ describe('DividendService income category', () => {
       ['2026-03-11', 'IBKR', 'AAPL', '10', 'EUR', 'Coupons'],
       ['2026-03-12', 'IBKR', 'AAPL', '10', 'EUR', ''],
     ]);
-    expect([result.imported, result.failed, result.created]).toEqual([3, 0, { category: 1 }]);
+    expect([result.imported, result.failed, result.created]).toEqual([3, 0, { stock: 1, category: 1 }]);
     const coupons = services.incomeCategories.list({ search: 'Coupons' }).items[0];
     const categories = services.dividends
       .list({ sortBy: 'date', sortOrder: 'asc' })

@@ -22,6 +22,7 @@ export const methods = {
   categories: [...crud, 'choices', 'randomColor', 'relations'],
   incomeCategories: [...crud, 'choices', 'randomColor', 'relations', 'taxes', 'setTaxes'],
   institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'],
+  stocks: [...crud, 'choices', 'relations'],
   accounts: [...crud, 'choices', 'relations'],
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],

@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Building2,
+  ChartCandlestick,
   ChartLine,
   CircleDollarSign,
   Coins,
@@ -30,6 +31,7 @@ export type PageId =
   | 'data/balances'
   | 'data/investments'
   | 'data/dividends'
+  | 'data/stocks'
   | 'data/currencies'
   | 'data/rates'
   | 'data/stock-prices'
@@ -98,6 +100,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/investments', 'Investments', TrendingUp),
         dataItem('data/dividends', 'Dividends', CircleDollarSign),
+        dataItem('data/stocks', 'Stocks', ChartCandlestick),
         dataItem('data/stock-prices', 'Stock Prices', ChartLine),
       ],
     },

@@ -6,6 +6,7 @@ import { CategoriesPage } from './pages/CategoriesPage';
 import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { InstitutionsPage } from './pages/InstitutionsPage';
+import { StocksPage } from './pages/StocksPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
@@ -274,6 +275,7 @@ function Page({
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
+  if (page === 'data/stocks') return <StocksPage />;
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
   }

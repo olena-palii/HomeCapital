@@ -8,6 +8,7 @@ import { KindIcon } from './KindIcon';
 import {
   accountNumber,
   accountStatusOptions,
+  accountTypeIcons,
   accountTypeOptions,
   MULTI_CURRENCY,
   MULTI_CURRENCY_LABEL,
@@ -101,10 +102,11 @@ const config: DataPageConfig<
     {
       id: 'type',
       header: 'Type',
-      kind: 'text',
+      kind: 'badge',
       sortable: true,
       hidden: true,
       value: (row) => accountTypeOptions.find((option) => option.value === row.type)?.label,
+      icon: (row) => accountTypeIcons[row.type],
     },
     {
       id: 'name',

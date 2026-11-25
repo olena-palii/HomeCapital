@@ -25,6 +25,7 @@ import {
   incomesView,
   rates,
   rateSyncs,
+  stocks,
   taxes,
   taxesConverted,
   taxesView,
@@ -36,6 +37,7 @@ import { CatalogService } from './catalogs';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
 import { InstitutionService } from './institutions';
+import { StockService } from './stocks';
 import { AccountService } from './accounts';
 import { CurrencyService } from './currencies';
 import { RateService } from './rates';
@@ -97,6 +99,7 @@ export function createServices(
   );
   rateService.addRecordsSource(incomeService);
   const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
+  const stockService = new StockService(new DrizzleRepository(db, stocks), currencyService, now);
   const dividendRepo = new DrizzleRepository(db, dividends);
   const dividendService = new DividendService(
     dividendRepo,
@@ -104,6 +107,7 @@ export function createServices(
     new DrizzleRepository(db, dividendsConverted),
     institutionService,
     incomeCategoryService,
+    stockService,
     rateService,
     currencyService,
     now,
@@ -178,6 +182,7 @@ export function createServices(
       incomeCategories: incomeCategoryService,
       institutions: institutionService,
       accounts: accountService,
+      stocks: stockService,
       expenses: expenseService,
       incomes: incomeService,
       dividends: dividendService,
@@ -193,6 +198,7 @@ export function createServices(
     categories: categoryService,
     incomeCategories: incomeCategoryService,
     institutions: institutionService,
+    stocks: stockService,
     accounts: accountService,
     currencies: currencyService,
     rates: rateService,

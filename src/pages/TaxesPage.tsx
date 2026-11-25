@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { HeartPulse, Percent, Shield, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
@@ -39,22 +41,22 @@ type TaxChoices = {
 /** Page size that lists the whole catalog. */
 const ALL = Number.MAX_SAFE_INTEGER;
 
-/** The labels of the tax types, in the order of their values. */
+/** The icon of each type, shown before its name in the table and in dropdowns; Unknown has none. */
+const typeIcons: Record<string, LucideIcon> = {
+  tax: Percent,
+  social: Users,
+  medical: HeartPulse,
+  military: Shield,
+};
+
+/** The tax types, in the order of their values, each with its icon. */
 const typeOptions = enumOptions({
   tax: 'Tax',
   social: 'Social',
   medical: 'Medical',
   military: 'Military',
   unknown: 'Unknown',
-});
-
-/** The color of each type, as a category has one; Unknown has none and shows grey. */
-const typeColors: Record<string, string> = {
-  tax: '#557dff',
-  social: '#16a34a',
-  medical: '#fe4342',
-  military: '#b86021',
-};
+}).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
 /** The label of a stored type. */
 const typeLabel = (type: string) => typeOptions.find((option) => option.value === type)?.label ?? type;
@@ -86,14 +88,14 @@ const taxesConfig = () =>
       amount,
       currency,
       { id: 'country', header: 'Country', kind: 'text', sortable: true },
-      // A dot of the color of the type before its name, as a category has; Unknown has none.
+      // A grey badge with the icon of the type before its name; Unknown has none.
       {
         id: 'type',
         header: 'Type',
         kind: 'badge',
         sortable: true,
         value: (row) => typeLabel(row.type),
-        color: (row) => typeColors[row.type] ?? null,
+        icon: (row) => typeIcons[row.type],
       },
       description,
     ],

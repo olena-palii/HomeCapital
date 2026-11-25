@@ -102,7 +102,7 @@ export type DataPageConfig<
      * The filters a related-records link opens the page of a table with, when they are not the usual ones of that
      * table: the dividends of an income category are filtered by the category, not by a broker.
      */
-    relationFilters?: Record<string, (id: number) => Record<string, unknown>>;
+    relationFilters?: Record<string, (id: number, row: TRow) => Record<string, unknown>>;
     /** Ids of the columns in the order the panel lists them, when it is not the order of the dialog fields. */
     order?: string[];
     /**

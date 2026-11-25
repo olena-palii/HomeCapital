@@ -41,6 +41,7 @@ describe('TransferService.exportAll', () => {
         incomeCategories: 3,
         institutions: 2,
         accounts: 1,
+        stocks: 2,
         expenses: 2,
         incomes: 1,
         dividends: 1,
@@ -291,6 +292,7 @@ describe('TransferService.replaceAll', () => {
       ['institution', 'name'],
       ['Old bank', 'Old account'],
     ]);
+    services.stocks.import([['ticker'], ['OLD']]);
     const record = [
       ['date', 'original_amount', 'original_currency'],
       ['2026-01-05', '10', 'UAH'],
@@ -339,6 +341,10 @@ describe('TransferService.replaceAll', () => {
     expect(services.commissions.list({}).items.map((c) => c.description)).toEqual(['Trade']);
     expect(services.balances.list({}).items.map((b) => b.original_amount)).toEqual([5000]);
     expect(services.dividends.list({}).total).toBe(1);
+    expect(services.stocks.list({}).items.map((s) => [s.ticker, s.asset_class])).toEqual([
+      ['AAPL', 'equities'],
+      ['BNDX', null],
+    ]);
   });
 
   it('keeps the stored rates when the folder has no rates.csv, and replaces them when it has', async () => {
@@ -412,6 +418,7 @@ describe('TransferService.replaceAll', () => {
     expect(services.categories.list({}).total).toBe(0);
     expect(services.institutions.list({}).items.map((i) => i.name)).not.toContain('Old bank');
     expect(services.accounts.list({}).total).toBe(0);
+    expect(services.stocks.list({}).total).toBe(0);
     expect(services.expenses.list({}).total).toBe(0);
     expect(services.taxes.list({}).total).toBe(0);
     expect(services.balances.list({}).total).toBe(0);

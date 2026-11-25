@@ -363,6 +363,7 @@ export function DataTable<TRow extends { id: number }>({
                             kind={column.kind}
                             value={cell.getValue() as CellValue}
                             color={column.color?.(row.original)}
+                            icon={column.icon?.(row.original)}
                           />
                         )}
                       </div>

@@ -25,6 +25,8 @@ type DividendChoices = {
   usedBrokers: string[];
   /** The stocks of the dividends, every year, A→Z. */
   stocks: string[];
+  /** The tickers of every stock of Stocks, A→Z. */
+  allStocks: string[];
   /** Every income category A→Z, then Unknown. */
   categories: IncomeCategoryDto[];
 };
@@ -96,6 +98,7 @@ const dividendsConfig = () =>
       brokers: () => window.api.institutions.choices(['broker']),
       usedBrokers: () => window.api.dividends.options('broker_id'),
       stocks: () => window.api.dividends.options('stock'),
+      allStocks: async () => (await window.api.stocks.choices()).map((stock) => stock.ticker),
       categories: () => window.api.incomeCategories.choices(),
     },
     filters: {
@@ -152,7 +155,7 @@ const dividendsConfig = () =>
     own: {
       valuesOf: (row) => ({
         broker_id: String(row.broker_id),
-        stock: row.stock,
+        stock: row.stock ?? '',
         category_id: String(row.category_id),
       }),
       // An empty broker is `null`, so the backend answers that it is required; the stock goes as typed.
@@ -187,7 +190,7 @@ const dividendsConfig = () =>
         // The table, its filter, and Columns call it Stock; a dialog and the import wizard have room for the full name.
         label: 'Stock Ticker Symbol',
         defaultValue: '',
-        // Offers the stocks already stored.
+        // Offers every stock of Stocks.
         render: ({ value, onChange, error, disabled }, { choices }) => (
           <ComboInput
             label="Stock Ticker Symbol"
@@ -197,7 +200,7 @@ const dividendsConfig = () =>
             onChange={onChange}
             error={error}
             disabled={disabled}
-            suggestions={choices.stocks ?? []}
+            suggestions={choices.allStocks ?? []}
           />
         ),
       },

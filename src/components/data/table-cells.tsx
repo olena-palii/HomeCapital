@@ -2,10 +2,21 @@ import { cutText, formatAmount, formatDate, formatRate } from '../../format/form
 import { Check, X } from 'lucide-react';
 import { useRef } from 'react';
 import { Tooltip, useIsTextCut } from '../base';
+import type { LucideIcon } from 'lucide-react';
 import type { CellValue, ColumnKind } from './types';
 
 /** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/design/user-interface.md#14-value-formats)). */
-export function CellContent({ kind, value, color }: { kind: ColumnKind; value: CellValue; color?: string | null }) {
+export function CellContent({
+  kind,
+  value,
+  color,
+  icon: Icon,
+}: {
+  kind: ColumnKind;
+  value: CellValue;
+  color?: string | null;
+  icon?: LucideIcon | null;
+}) {
   if (value === null || value === undefined) return null;
   if (kind === 'date') return formatDate(String(value));
   if (kind === 'amount') return formatAmount(Number(value));
@@ -40,6 +51,8 @@ export function CellContent({ kind, value, color }: { kind: ColumnKind; value: C
         {color && (
           <span data-dot aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         )}
+        {/* A value of a fixed list, such as the type of a tax, is told by its icon. */}
+        {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
         <CutText text={String(value)} />
       </span>
     );

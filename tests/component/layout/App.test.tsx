@@ -99,6 +99,26 @@ describe('application window', () => {
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Banks & Brokers' })).toBeVisible();
   });
 
+  it('INVESTMENTS shows Investments, Dividends, Stocks, and Stock Prices, and it opens the page "Stocks"', async () => {
+    installShellApi({
+      stocks: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+      },
+    });
+    const screen = await render(<App />);
+    const items = screen
+      .getByRole('region', { name: 'Investments' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items).toEqual(['Investments', 'Dividends', 'Stocks', 'Stock Prices']);
+
+    await menuItem(screen, 'Investments', 'Stocks').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Stocks');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Stocks' })).toBeVisible();
+  });
+
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
     const screen = await render(<App />);
 

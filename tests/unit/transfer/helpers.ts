@@ -57,6 +57,7 @@ export const FILES = [
   'income-categories.csv',
   'institutions.csv',
   'accounts.csv',
+  'stocks.csv',
   'expenses.csv',
   'incomes.csv',
   'dividends.csv',
@@ -65,7 +66,7 @@ export const FILES = [
   'balances.csv',
 ];
 
-/** Rows of every table, in the import format, with records that point at categories, institutions, and accounts. */
+/** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
 export const DATA: Record<string, string[][]> = {
   'rates.csv': [
     ['date', 'from_currency', 'to_currency', 'rate'],
@@ -91,6 +92,11 @@ export const DATA: Record<string, string[][]> = {
   'accounts.csv': [
     ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
     ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
+  ],
+  'stocks.csv': [
+    ['ticker', 'asset_class', 'currency', 'description'],
+    ['AAPL', 'equities', 'USD', 'Apple'],
+    ['BNDX', '', '', ''],
   ],
   'expenses.csv': [
     ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular', 'subscription', 'description'],
@@ -136,6 +142,7 @@ export function fill(services: Services): void {
     ['income-categories.csv', services.incomeCategories],
     ['institutions.csv', services.institutions],
     ['accounts.csv', services.accounts],
+    ['stocks.csv', services.stocks],
     ['expenses.csv', services.expenses],
     ['incomes.csv', services.incomes],
     ['dividends.csv', services.dividends],

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Shield } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -170,6 +171,29 @@ describe('DataTable', () => {
     const unknown = screen.getByText('Unknown').element().closest('[data-badge]')!;
     expect(unknown.querySelector('[data-dot]')).toBeNull();
     expect(getComputedStyle(unknown).backgroundColor).toBe('rgb(243, 244, 246)');
+  });
+
+  it('a badge with an icon shows the icon before its text on a surface-subtle pill; a row without one has no icon', async () => {
+    type Typed = { id: number; type: string };
+    const icons: Record<string, typeof Shield> = { military: Shield };
+    const screen = await render(
+      table<Typed>({
+        columns: [{ id: 'type', header: 'Type', kind: 'badge', icon: (row) => icons[row.type] }],
+        rows: [
+          { id: 1, type: 'military' },
+          { id: 2, type: 'unknown' },
+        ],
+      }),
+    );
+
+    const text = screen.getByText('military').element();
+    const pill = text.closest('[data-badge]')!;
+    const icon = pill.querySelector('svg')!;
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(icon.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pill.querySelector('[data-dot]')).toBeNull();
+    expect(getComputedStyle(pill).backgroundColor).toBe('rgb(243, 244, 246)');
+    expect(screen.getByText('unknown').element().closest('[data-badge]')!.querySelector('svg')).toBeNull();
   });
 
   it('a flag cell shows a success Check named "Yes" for true and a border-strong X named "No" for false, centered', async () => {

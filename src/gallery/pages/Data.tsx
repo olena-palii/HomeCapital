@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Banknote, CreditCard, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button, RowIconButton, Switch, ToggleGroup } from '../../components/base';
 import { DataTable, DataToolbar, DetailsPanel, FilterGroup, Pagination } from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
@@ -17,16 +18,22 @@ type Expense = {
   category: string;
   /** None for Unknown, which shows no dot. */
   category_color: string | null;
+  /** A value of a fixed list, told by its icon; Unknown has none. */
+  payment: string;
   mandatory: boolean;
   regular: boolean;
   description: string;
 };
+
+/** The icons of the sample values of a fixed list. */
+const paymentIcons: Record<string, LucideIcon> = { Card: CreditCard, Cash: Banknote };
 
 const expenseColumns: Column<Expense>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
   { id: 'currency', header: 'Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
   { id: 'category', header: 'Category', kind: 'badge', sortable: true, color: (row) => row.category_color },
+  { id: 'payment', header: 'Payment', kind: 'badge', sortable: true, icon: (row) => paymentIcons[row.payment] },
   { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
   { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   { id: 'description', header: 'Description', kind: 'longText', sortable: true },
@@ -50,6 +57,7 @@ const expenses: Expense[] = Array.from({ length: 23 }, (_, index) => ({
   currency: ['EUR', 'UAH', 'USD'][index % 3],
   category: categories[index % categories.length].name,
   category_color: categories[index % categories.length].color,
+  payment: ['Card', 'Cash', 'Unknown'][index % 3],
   mandatory: index % 2 === 0,
   regular: index % 3 === 0,
   description: descriptions[index % descriptions.length],

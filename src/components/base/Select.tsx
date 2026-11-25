@@ -18,6 +18,10 @@ export type SelectOption<V extends string> = {
   disabled?: boolean;
   /** Shown in a tooltip on hover of the option, for example why it is disabled. */
   hint?: string;
+  /** Shown muted after the label in the list only, such as what an asset class holds. */
+  description?: string;
+  /** Shown before the label in the list only, such as the icon of a type. */
+  icon?: LucideIcon;
 };
 
 /** How an option of a dropdown list may stand out; `MultiSelect` and `SearchSelect` options take it. */
@@ -112,8 +116,12 @@ export function Select<V extends string>({
                     <RadixSelect.Item
                       value={option.value}
                       disabled={option.disabled}
+                      // The label names the option; the description is read after it.
+                      aria-label={option.description ? option.label : undefined}
+                      aria-description={option.description}
                       className={classes(
                         'font-body cursor-pointer px-3 py-2 text-text break-words outline-none select-none',
+                        (option.description || option.icon) && 'flex items-baseline gap-2',
                         'data-[highlighted]:bg-surface-muted',
                         // Not by `data-state`: the tooltip around the option writes its own state there.
                         option.value === value && 'font-bold',
@@ -121,7 +129,13 @@ export function Select<V extends string>({
                         'data-[disabled]:cursor-default data-[disabled]:text-text-faint',
                       )}
                     >
+                      {option.icon && (
+                        <option.icon aria-hidden className="size-4 shrink-0 self-center text-text-muted" />
+                      )}
                       <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+                      {option.description && (
+                        <span className="font-caption font-normal text-text-muted">{option.description}</span>
+                      )}
                     </RadixSelect.Item>
                   </Tooltip>
                 ))}

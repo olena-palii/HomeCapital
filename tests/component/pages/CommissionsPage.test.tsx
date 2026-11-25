@@ -122,7 +122,7 @@ describe('Commissions page', () => {
     expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Type', 'Investment', 'Institution', 'Description']);
   });
 
-  it('Type shows a badge with a dot of the color of the type, "Unknown" grey without a dot; Investment shows as a flag column', async () => {
+  it('Type shows a grey badge with the icon of the type, "Unknown" without an icon; Investment shows as a flag column', async () => {
     const types = ['atm', 'banking', 'broker', 'unknown'] as const;
     installApi({
       commissions: {
@@ -134,16 +134,17 @@ describe('Commissions page', () => {
 
     const table = screen.getByRole('table', { name: 'Commissions' });
     await expect.element(table.getByText('Withdrawal').first()).toBeVisible();
-    const dotOf = (label: string) => {
+    const iconOf = (label: string) => {
       const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
-      const dot = badge.querySelector<HTMLElement>('[data-dot]');
-      return dot && getComputedStyle(dot).backgroundColor;
+      expect(badge.querySelector('[data-dot]')).toBeNull();
+      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
+      return badge.querySelector('svg')?.innerHTML ?? null;
     };
-    const colors = ['ATM', 'Banking', 'Broker'].map(dotOf);
-    // Each type has a color of its own.
-    expect(colors.every(Boolean)).toBe(true);
-    expect(new Set(colors).size).toBe(3);
-    expect(dotOf('Unknown')).toBeNull();
+    const icons = ['ATM', 'Banking', 'Broker'].map(iconOf);
+    // Each type has an icon of its own.
+    expect(icons.every(Boolean)).toBe(true);
+    expect(new Set(icons).size).toBe(3);
+    expect(iconOf('Unknown')).toBeNull();
     await expect.element(table.getByRole('cell').getByRole('img', { name: 'Yes' })).toBeVisible();
   });
 

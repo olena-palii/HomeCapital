@@ -365,4 +365,52 @@ describe('app migrations', () => {
       ]);
     db.close();
   });
+
+  it('a database of the previous version gets a stock per ticker of its dividends, and every dividend points at its stock', () => {
+    runMigrations(dbPath(), appMigrationsUpTo('0015_dividend_category'));
+    const old = new Database(dbPath());
+    old.prepare("INSERT INTO institutions (name, code, kind) VALUES ('Interactive Brokers', 'IBKR', 'broker')").run();
+    for (const [date, stock] of [
+      ['2025-01-01', 'VT'],
+      ['2025-02-01', 'AAPL'],
+      ['2025-03-01', 'VT'],
+    ])
+      old
+        .prepare(
+          "INSERT INTO dividends (date, original_amount, original_currency, broker_id, stock, description) VALUES (?, 5, 'EUR', 1, ?, 'Q')",
+        )
+        .run(date, stock);
+    old
+      .prepare(
+        "INSERT INTO dividends_converted (source_id, date, original_amount, original_currency, currency, amount, rate_match) VALUES (1, '2025-01-01', 5, 'EUR', 'USD', 5.5, 'exact')",
+      )
+      .run();
+    old.close();
+
+    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT ticker, asset_class, currency FROM stocks ORDER BY ticker').all()).toEqual([
+      { ticker: 'AAPL', asset_class: null, currency: null },
+      { ticker: 'VT', asset_class: null, currency: null },
+    ]);
+    expect(
+      db
+        .prepare(
+          'SELECT d.date, s.ticker, d.broker_id, d.category_id, d.description FROM dividends d JOIN stocks s ON s.id = d.stock_id ORDER BY d.id',
+        )
+        .all(),
+    ).toEqual([
+      { date: '2025-01-01', ticker: 'VT', broker_id: 1, category_id: 0, description: 'Q' },
+      { date: '2025-02-01', ticker: 'AAPL', broker_id: 1, category_id: 0, description: 'Q' },
+      { date: '2025-03-01', ticker: 'VT', broker_id: 1, category_id: 0, description: 'Q' },
+    ]);
+    const columns = (db.prepare('PRAGMA table_info(dividends)').all() as { name: string }[]).map((c) => c.name);
+    expect(columns).not.toContain('stock');
+    // The converted amounts stay.
+    expect(db.prepare('SELECT source_id, amount FROM dividends_converted').all()).toEqual([
+      { source_id: 1, amount: 5.5 },
+    ]);
+    db.close();
+  });
 });

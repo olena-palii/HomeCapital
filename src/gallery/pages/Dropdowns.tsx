@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banknote, Building2, Landmark } from 'lucide-react';
+import { Banknote, Building, Building2, ChartPie, Gem, Landmark, ScrollText } from 'lucide-react';
 import { MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
 import { Example, Section } from '../chrome';
 
@@ -25,6 +25,15 @@ const categories = [
   { value: 'home' as const, label: 'Household goods, repairs, and everything else for the apartment' },
 ];
 
+/** Asset classes, each with its icon and what it holds; None has neither. */
+const assetClasses = [
+  { value: 'none' as const, label: 'None' },
+  { value: 'bonds' as const, label: 'Bonds', description: 'Fixed income', icon: ScrollText },
+  { value: 'reit' as const, label: 'REIT', description: 'Real estate', icon: Building },
+  { value: 'commodities' as const, label: 'Commodities', description: 'Gold, oil, metals', icon: Gem },
+  { value: 'equities' as const, label: 'Equities', description: 'Shares of companies', icon: ChartPie },
+];
+
 /** Every currency of the searchable dropdowns, with its name. */
 const namedCurrencies = [
   { value: 'EUR', label: 'EUR', description: 'Euro' },
@@ -48,6 +57,7 @@ export function DropdownsPage() {
   const [empty, setEmpty] = useState<Currency | undefined>(undefined);
   const [visible, setVisible] = useState<Column[]>(['date', 'amount']);
   const [category, setCategory] = useState<'food' | 'home' | undefined>('home');
+  const [assetClass, setAssetClass] = useState<(typeof assetClasses)[number]['value']>('bonds');
   const [searched, setSearched] = useState<string | undefined>('EUR');
   const [chosen, setChosen] = useState<string[]>(['USD', 'PLN']);
   const [institution, setInstitution] = useState<string | undefined>('0');
@@ -81,6 +91,9 @@ export function DropdownsPage() {
           placeholder="Select category..."
           emptyText="No categories"
         />
+      </Example>
+      <Example title="Single choice, options with an icon and a description">
+        <Select aria-label="Asset class" value={assetClass} onChange={setAssetClass} options={assetClasses} />
       </Example>
       <Example title="Single choice with search, options with a description">
         <SearchSelect

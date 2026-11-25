@@ -9,6 +9,7 @@ export * from './expenses';
 export * from './catalogs';
 export * from './institutions';
 export * from './accounts';
+export * from './stocks';
 export * from './incomeCategories';
 export * from './incomes';
 export * from './dividends';

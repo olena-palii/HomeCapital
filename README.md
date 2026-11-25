@@ -36,6 +36,7 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 - [Income Categories](docs/income-categories.md) — classify incomes.
 - [Balances](docs/balances.md) — record balances; the total adds the latest value of every balance.
 - [Dividends](docs/dividends.md) — record dividends by broker and stock.
+- [Stocks](docs/stocks.md) — the stocks records name, with their asset class and currency.
 - [Banks & Brokers](docs/institutions.md) — banks and brokers with the built-in Cash; records point at them.
 - [Taxes](docs/taxes.md) — record taxes by country and type.
 - [Commissions](docs/commissions.md) — record fees by type.

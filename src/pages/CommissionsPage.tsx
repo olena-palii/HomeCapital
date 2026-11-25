@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { BanknoteArrowDown } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { CommissionType } from '@db';
 import type { InstitutionDto } from '@services';
 import { Checkbox, MultiSelect, SearchMultiSelect, SearchSelect, Select, ToggleGroup } from '../components/base';
@@ -9,7 +11,7 @@ import type { DataScope } from './data/useDataPage';
 import { enumOptions, labelCell, yesNoAll } from './data/options';
 import { recordPage } from './data/records';
 import { KindIcon } from './KindIcon';
-import { institutionOption } from './institutions';
+import { institutionOption, kindIcons } from './institutions';
 
 /** The own filters of Commissions. */
 type CommissionFilter = { institution_id: string[]; type: CommissionType[]; investment: 'all' | 'yes' | 'no' };
@@ -35,14 +37,17 @@ const typeLabels: Record<CommissionType, string> = {
   unknown: 'Unknown',
 };
 
-const typeOptions = enumOptions(typeLabels);
-
-/** The color of each type, as a category has one; Unknown has none and shows grey. */
-const typeColors: Partial<Record<CommissionType, string>> = {
-  atm: '#ea580c',
-  banking: '#557dff',
-  broker: '#9333ea',
+/**
+ * The icon of each type, shown before its name in the table and in dropdowns: Banking and Broker have the icons of
+ * the kinds of institutions; Unknown has none.
+ */
+const typeIcons: Partial<Record<CommissionType, LucideIcon>> = {
+  atm: BanknoteArrowDown,
+  banking: kindIcons.bank,
+  broker: kindIcons.broker,
 };
+
+const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
 /** The first option of the Institution field: no institution. */
 const NO_INSTITUTION: SearchOption = { value: '', label: 'No institution' };
@@ -94,14 +99,14 @@ const commissionsConfig = () =>
       date,
       amount,
       currency,
-      // A dot of the color of the type before its name, as a category has; Unknown has none.
+      // A grey badge with the icon of the type before its name; Unknown has none.
       {
         id: 'type',
         header: 'Type',
         kind: 'badge',
         sortable: true,
         value: (row) => typeLabels[row.type],
-        color: (row) => typeColors[row.type] ?? null,
+        icon: (row) => typeIcons[row.type],
       },
       { id: 'investment', header: 'Investment', kind: 'flag', sortable: true },
       {

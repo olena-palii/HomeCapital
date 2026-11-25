@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
+import { newServices } from './helpers';
+
+const IN_USE = 'Stocks with related records cannot be deleted.\nPlease delete or reassign the records first.';
+
+/** Services with the stock VT, which has two dividends, and the stock BNDX, which has none. */
+function setup() {
+  const services = newServices();
+  const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
+  const bndx = unwrap(services.stocks.create({ ticker: 'BNDX' }));
+  for (const date of ['2026-03-10', '2026-02-10'])
+    unwrap(
+      services.dividends.create({
+        date,
+        broker_id: ibkr.id,
+        stock: 'VT',
+        original_amount: 10,
+        original_currency: 'EUR',
+      }),
+    );
+  return { services, vt: services.stocks.findByTicker('VT')!, bndx };
+}
+
+describe('StockService delete with related records', () => {
+  it('a stock with dividends is kept, alone and in a batch, and reported by ticker; a stock without dividends is deleted', () => {
+    const { services, vt, bndx } = setup();
+    expect(services.stocks.delete(vt.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+
+    const res = unwrap(services.stocks.batchDelete([vt.id, bndx.id]));
+
+    expect(res.deleted).toBe(1);
+    expect(res.errors.map((e) => [e.row.ticker, e.message])).toEqual([['VT', IN_USE]]);
+    expect(services.stocks.choices().map((s) => s.ticker)).toEqual(['VT']);
+  });
+});
+
+describe('StockService.relations', () => {
+  it('the relations of a stock are its dividends, only when it has any', () => {
+    const { services, vt, bndx } = setup();
+    expect(services.stocks.relations(vt.id)).toEqual([{ table: 'dividends', count: 2, currencies: ['EUR'] }]);
+    expect(services.stocks.relations(bndx.id)).toEqual([]);
+  });
+});

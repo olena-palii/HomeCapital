@@ -1,7 +1,8 @@
 // Accounts as pages show them: the names of types and statuses, the Multi-currency option, and the option of a field
 // or a filter (user-interface.md 1.6, 5.12).
 
-import { Layers } from 'lucide-react';
+import { CreditCard, Layers, WalletMinimal } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { AccountDto } from '@services';
 import type { SearchOption, SelectOption } from '../components/base';
 
@@ -13,6 +14,9 @@ export const accountTypeOptions: SelectOption<AccountType>[] = [
   { value: 'account', label: 'Account' },
   { value: 'card', label: 'Card' },
 ];
+
+/** The icon of each type of account, shown before its name in the table. */
+export const accountTypeIcons: Record<AccountType, LucideIcon> = { account: WalletMinimal, card: CreditCard };
 
 /** The choices of the Status filter and field. */
 export const accountStatusOptions: SelectOption<AccountStatus>[] = [

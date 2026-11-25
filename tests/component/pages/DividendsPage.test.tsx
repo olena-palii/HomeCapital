@@ -14,6 +14,7 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   date: '2025-03-10',
   broker_id: 1,
   broker: 'IBKR',
+  stock_id: 1,
   stock: 'AAPL',
   category_id: 0,
   category: 'Unknown',
@@ -70,6 +71,22 @@ const categoryChoices = vi.fn<Api['incomeCategories']['choices']>(() =>
   ),
 );
 
+/** Every stock of Stocks A→Z, as `stocks.choices` answers them; no dividend names VT. */
+const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
+  Promise.resolve(
+    ['AAPL', 'MSFT', 'VT'].map((ticker, index) => ({
+      id: index + 1,
+      ticker,
+      asset_class: null,
+      currency: null,
+      description: null,
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    })),
+  ),
+);
+
 /** Sets `window.api` with one dividend, no original currencies, the brokers, the options, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
@@ -81,6 +98,7 @@ const installApi = (stubs: ApiStubs = {}) =>
       ...stubs.dividends,
     },
     institutions: { choices: brokerChoices, ...stubs.institutions },
+    stocks: { choices: stockChoices, ...stubs.stocks },
     incomeCategories: { choices: categoryChoices, ...stubs.incomeCategories },
   });
 
@@ -198,7 +216,7 @@ describe('Dividends page Add', () => {
 });
 
 describe('Dividends page Stock suggestions', () => {
-  it('typing in Stock lists the stocks options gives that contain the text; a click fills the stock', async () => {
+  it('typing in Stock lists the stocks of Stocks that contain the text, also one no dividend names; a click fills the stock', async () => {
     installApi();
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Add' }).click();
@@ -212,8 +230,9 @@ describe('Dividends page Stock suggestions', () => {
         .elements()
         .map((option) => option.textContent),
     ).toEqual(['MSFT']);
-    await screen.getByRole('option', { name: 'MSFT' }).click();
-    await expect.element(stock).toHaveValue('MSFT');
+    await stock.fill('v');
+    await screen.getByRole('option', { name: 'VT' }).click();
+    await expect.element(stock).toHaveValue('VT');
   });
 });
 

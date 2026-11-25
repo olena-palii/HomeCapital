@@ -110,7 +110,7 @@ function detailContent<TRow>(column: Column<TRow>, row: TRow): ReactNode {
   if (value === null || value === undefined || value === '') return noValue;
   // A text is whole in the panel, which cuts a value by its own width, not by the length the table cuts it at.
   if (column.kind === 'text' || column.kind === 'longText') return String(value);
-  const cell = <CellContent kind={column.kind} value={value} color={column.color?.(row)} />;
+  const cell = <CellContent kind={column.kind} value={value} color={column.color?.(row)} icon={column.icon?.(row)} />;
   // What the table shows as an icon alone is named in words after it, as the panel has the room the table lacks.
   if (column.kind === 'flag')
     return (
@@ -591,7 +591,7 @@ export function DataPage<
                       onOpen: () => {
                         const target = relationPage(relation.table, detailsRow.id);
                         const own = config.details?.relationFilters?.[relation.table];
-                        if (target) links.open(own ? { ...target, filters: own(detailsRow.id) } : target);
+                        if (target) links.open(own ? { ...target, filters: own(detailsRow.id, detailsRow) } : target);
                       },
                     }))
                   : undefined

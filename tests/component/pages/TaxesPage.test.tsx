@@ -146,7 +146,7 @@ describe('Taxes page', () => {
     expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Description']);
   });
 
-  it('Type shows a badge with a dot of the color of the type; "Unknown" is grey without a dot', async () => {
+  it('Type shows a grey badge with the icon of the type; "Unknown" has no icon', async () => {
     const types = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
     installApi({ taxes: { list: listStub(types.map((type, index) => tax(index + 1, { type }))) } });
 
@@ -154,16 +154,17 @@ describe('Taxes page', () => {
 
     const table = screen.getByRole('table', { name: 'Taxes' });
     await expect.element(table.getByText('Unknown', { exact: true })).toBeVisible();
-    const dotOf = (label: string) => {
+    const iconOf = (label: string) => {
       const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
-      const dot = badge.querySelector<HTMLElement>('[data-dot]');
-      return dot && getComputedStyle(dot).backgroundColor;
+      expect(badge.querySelector('[data-dot]')).toBeNull();
+      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
+      return badge.querySelector('svg')?.innerHTML ?? null;
     };
-    const colors = ['Tax', 'Social', 'Medical', 'Military'].map(dotOf);
-    // Each type has a color of its own.
-    expect(colors.every(Boolean)).toBe(true);
-    expect(new Set(colors).size).toBe(4);
-    expect(dotOf('Unknown')).toBeNull();
+    const icons = ['Tax', 'Social', 'Medical', 'Military'].map(iconOf);
+    // Each type has an icon of its own.
+    expect(icons.every(Boolean)).toBe(true);
+    expect(new Set(icons).size).toBe(4);
+    expect(iconOf('Unknown')).toBeNull();
   });
 });
 
@@ -248,6 +249,10 @@ describe('Taxes page filters', () => {
         .map((item) => item.textContent)
         .filter((name) => name !== 'Select all'),
     ).toEqual(['Tax', 'Social', 'Medical', 'Military', 'Unknown']);
+    // A type has its icon in the list; Unknown has none.
+    const optionIcon = (name: string) =>
+      screen.getByRole('menuitemcheckbox', { name }).element().querySelector('svg.text-text-muted');
+    expect([Boolean(optionIcon('Medical')), Boolean(optionIcon('Unknown'))]).toEqual([true, false]);
     await screen.getByRole('menuitemcheckbox', { name: 'Medical' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ type: ['medical'] });
   });

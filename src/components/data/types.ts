@@ -1,6 +1,7 @@
 // Types shared by the parts of the data table and the toolbar.
 
 import type { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 
 /** `buttons` is a column of row icon buttons drawn by `render`, as the order buttons of Currencies. */
 export type ColumnKind =
@@ -58,6 +59,11 @@ export type Column<TRow> = {
   exportColumns?: { id: string; header: string }[];
   /** A badge's color, shown as a dot before its text, such as the color of a category; none for no dot. */
   color?: (row: TRow) => string | null | undefined;
+  /**
+   * A badge's icon, shown before its text on a grey badge, for a value of a fixed list such as the type of a tax;
+   * none for no icon.
+   */
+  icon?: (row: TRow) => LucideIcon | null | undefined;
 };
 
 export type Sort = { column: string; order: 'asc' | 'desc' };

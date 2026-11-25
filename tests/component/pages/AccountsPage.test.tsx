@@ -303,6 +303,9 @@ describe('Accounts page import', () => {
       'Type',
       'Last Four Digits',
     ]);
+    // Type is a grey badge with the icon of the type.
+    const type = panel.getByText('Type', { exact: true }).element().nextElementSibling!;
+    expect([type.textContent, Boolean(type.querySelector('[data-badge] svg'))]).toEqual(['Card', true]);
     await panel.getByRole('button', { name: '13 balances (UAH, USD)' }).click();
     expect(open.mock.calls).toEqual([[{ page: 'data/balances', filters: { account_id: ['4'] } }]]);
   });

@@ -25,9 +25,11 @@ one chosen currency, so dividends in several currencies can be compared and tota
 - [ ] The broker is one of the brokers of [Banks & Brokers](institutions.md). A bank or Cash is rejected with
       `Broker must be a broker`.
 - [ ] A dividend names its broker by the broker's code, or by its name when the broker has no code: `IBKR`, `XTB`.
-- [ ] The stock is a ticker of letters and digits, with `.` or `-` inside it (`AAPL`, `BRK.B`, `VOW3.DE`, `RDS-A`).
-      It is stored in upper case, without surrounding spaces. Any other value is rejected with
-      `Invalid stock: <value>. Expected format: AAPL`.
+- [ ] The stock is one of the stocks of [Stocks](stocks.md), named by its ticker: letters and digits, with `.` or
+      `-` inside it (`AAPL`, `BRK.B`, `VOW3.DE`, `RDS-A`), read ignoring case and surrounding spaces. Any other value
+      is rejected with `Invalid stock: <value>. Expected format: AAPL`.
+- [ ] A ticker no stock has adds the stock, as described in
+      [stocks named by records](stocks.md#stocks-named-by-records).
 - [ ] Every dividend is kept converted into each default currency, as described in
       [converted amount](expenses.md#shared-concept-converted-amount).
 
@@ -179,7 +181,8 @@ duplicates when the same file is loaded again. Each row is validated on its own 
       code wins over a name. A row whose broker matches no institution fails with `Unknown broker: <value>`; a row
       whose broker is a bank fails with `Broker must be a broker`.
 - [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
-      [global rules](#global-rules).
+      [global rules](#global-rules). A ticker no stock has adds the stock, and the result reports how many stocks
+      the import added.
 - [ ] The income category is found by its name, as for [Incomes](incomes.md#import): a name that matches no income
       category adds one, with a colour of its own; a blank cell, or no `category` column, gives Unknown.
 - [ ] Two dividends are the same when date, broker, stock, original amount (to 2 decimals), original currency, and

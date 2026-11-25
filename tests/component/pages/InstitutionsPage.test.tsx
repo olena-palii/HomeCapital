@@ -31,7 +31,7 @@ const rows = [
 const installApi = (methods: Partial<Api['institutions']>) => installFakeApi({ institutions: { ...methods } });
 
 describe('Banks & Brokers page', () => {
-  it('shows the title "Banks & Brokers" and the columns Kind (icon), Name, Code, without Cash', async () => {
+  it('shows the title "Banks & Brokers" and the columns Kind (a badge with the icon and the name), Name, Code, without Cash', async () => {
     const list = listStub(rows);
     installApi({ list });
 
@@ -45,12 +45,12 @@ describe('Banks & Brokers page', () => {
       .elements()
       .map((header) => header.textContent);
     expect(headers).toEqual(['Kind', 'Name', 'Code']);
-    expect(
-      table
-        .getByRole('img')
-        .elements()
-        .map((icon) => icon.getAttribute('aria-label')),
-    ).toEqual(['Broker', 'Bank', 'Broker']);
+    const badges = [...table.element().querySelectorAll('[data-badge]')];
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Broker', 'Bank', 'Broker']);
+    expect(badges.every((badge) => badge.querySelector('svg'))).toBe(true);
+    // A bank and a broker have icons of their own.
+    expect(badges[0].querySelector('svg')!.innerHTML).toBe(badges[2].querySelector('svg')!.innerHTML);
+    expect(badges[0].querySelector('svg')!.innerHTML).not.toBe(badges[1].querySelector('svg')!.innerHTML);
     expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc' });
     await expect.element(table.getByText('Cash')).not.toBeInTheDocument();
   });
@@ -135,9 +135,9 @@ describe('Banks & Brokers page Add', () => {
     await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
     const panel = screen.getByRole('complementary', { name: 'Institution Details' });
     await expect.element(panel.getByRole('button', { name: '2 accounts' })).toBeVisible();
-    // Kind is the icon and its name in words.
+    // Kind is the badge of the table: the icon and the name.
     const kind = panel.getByText('Kind', { exact: true }).element().nextElementSibling!;
-    expect([kind.textContent, kind.querySelector('svg')?.getAttribute('aria-label')]).toEqual(['Broker', 'Broker']);
+    expect([kind.textContent, Boolean(kind.querySelector('[data-badge] svg'))]).toEqual(['Broker', true]);
     // The code of a broker is its Ticker Symbol; a bank has no code to show.
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
