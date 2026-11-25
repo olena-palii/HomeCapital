@@ -453,11 +453,16 @@ describe('dialogs in the gallery', () => {
     const section = screen.getByRole('region', { name: 'Import wizard' });
 
     await expect.element(section.getByRole('list', { name: 'Import steps' }).first()).toBeVisible();
-    expect(section.getByRole('list', { name: 'Import steps' }).elements()).toHaveLength(5);
+    expect(section.getByRole('list', { name: 'Import steps' }).elements()).toHaveLength(6);
     for (const text of [
       'Drop your CSV file here',
       'Only CSV files can be imported.',
       'Map category fields to CSV columns',
+      '1: Color, Name, Note, Type, Mandatory',
+      '6 of 6 rows will be imported',
+      '2 of 6 rows will be imported',
+      'No rows match the filters',
+      '4 rows filtered out',
       'Importing data...',
       'Import Successful!',
       'Import Completed with Errors!',

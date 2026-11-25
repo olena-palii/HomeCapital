@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { ImportResult, Result, SaveFileResult } from '@services';
-import { autoMap, importInput, missingRequired, readCsv } from '../../../csv';
-import type { CsvSettings, FixedValues, Mapping } from '../../../csv';
+import { autoMap, filterRows, importInput, missingRequired, readCsv } from '../../../csv';
+import type { AmountSign, ColumnFilter, CsvSettings, Filtered, FixedValues, Mapping } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
 import { StepIndicator } from './StepIndicator';
 import { UploadStep } from './UploadStep';
 import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
+import { FilterStep } from './FilterStep';
 import { ConfirmStep } from './ConfirmStep';
 import { FailedStep, ResultStep } from './ResultStep';
 import type { DownloadKind, NotSaved } from './ResultStep';
@@ -37,9 +38,11 @@ export type ImportWizardProps = {
 type Step =
   | { kind: 'upload' }
   | {
-      kind: 'map' | 'confirm';
+      kind: 'map' | 'filter' | 'confirm';
       file: File;
       rows: string[][];
+      /** The top rows of the file as they are: the rows that can head its table. */
+      lead: string[][];
       settings: CsvSettings;
       mapping: Mapping;
       /** The values set by hand, by field. */
@@ -48,18 +51,31 @@ type Step =
       held: Record<string, unknown>;
       /** Next was clicked with a required field missing. */
       checked: boolean;
+      /** What the import does with the sign of the amount. */
+      sign: AmountSign;
+      filters: ColumnFilter[];
+      /** Next was clicked with no row to import. */
+      noRows: boolean;
     }
   | { kind: 'running'; fileName: string; rowCount: number }
-  | { kind: 'result'; result: ImportResult }
+  | { kind: 'result'; result: ImportResult; /** The rows of the file the Filter step left out. */ filteredOut: number }
   | { kind: 'failed'; message: string };
 
-const stepNames = ['Upload', 'Map', 'Confirm', 'Result'];
+const stepNames = ['Upload', 'Map', 'Filter', 'Confirm', 'Result'];
 
 /** How long "Importing data..." shows at least, like every loading indicator (user-interface.md 2). */
 const minimumRunning = 400;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const stepIndex: Record<Step['kind'], number> = { upload: 0, map: 1, confirm: 2, running: 3, result: 3, failed: 3 };
+const stepIndex: Record<Step['kind'], number> = {
+  upload: 0,
+  map: 1,
+  filter: 2,
+  confirm: 3,
+  running: 4,
+  result: 4,
+  failed: 4,
+};
 
 /** The CSV import wizard of [user-interface.md 4.5](../../../../docs/design/user-interface.md#45-csv-import-wizard). */
 export function ImportWizard({
@@ -78,16 +94,20 @@ export function ImportWizard({
 
   /** Reads the file with the settings given, detecting the others, and maps its columns from scratch. */
   const read = async (file: File, passed?: CsvSettings) => {
-    const { rows, settings } = readCsv(new Uint8Array(await file.arrayBuffer()), passed);
+    const { rows, settings, lead } = readCsv(new Uint8Array(await file.arrayBuffer()), passed);
     return {
       kind: 'map' as const,
       file,
       rows,
+      lead,
       settings,
       mapping: autoMap(rows[0] ?? [], fields),
       fixed: {},
       held: {},
       checked: false,
+      sign: 'as-is' as const,
+      filters: [],
+      noRows: false,
     };
   };
 
@@ -112,16 +132,34 @@ export function ImportWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the file given when the wizard opens
   }, []);
 
-  const run = async (file: File, rows: string[][], mapping: Mapping, fixed: FixedValues) => {
+  const run = async (file: File, { rows, kept, total }: Filtered, mapping: Mapping, fixed: FixedValues) => {
     const input = importInput(rows, mapping, fields, fixed);
-    setStep({ kind: 'running', fileName: file.name, rowCount: rows.length - 1 });
+    setStep({ kind: 'running', fileName: file.name, rowCount: kept });
     // A quick import still shows its screen for a moment, so it does not flash.
     const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns), wait(minimumRunning)]);
     setStep(
       outcome.status === 'fulfilled'
-        ? { kind: 'result', result: outcome.value }
+        ? { kind: 'result', result: outcome.value, filteredOut: total - kept }
         : { kind: 'failed', message: messageOf(outcome.reason) },
     );
+  };
+
+  // The rows the Filter step lets through, with the sign of the amount handled: read once per change of what
+  // decides them, for the count, the preview, Next, and the import.
+  const source = step.kind === 'filter' || step.kind === 'confirm' ? step : undefined;
+  const { rows, mapping, sign, filters } = source ?? {};
+  const passing = useMemo(
+    () => (rows && mapping && sign && filters ? filterRows(rows, optionsOf(fields, mapping, sign, filters)) : none),
+    [fields, rows, mapping, sign, filters],
+  );
+
+  /**
+   * The Filter step after a change of the Amount rule or the filters: the error of a Next that found no rows goes
+   * once a row passes, so it comes back only with another Next.
+   */
+  const changed = (step: Extract<Step, { rows: string[][] }>) => {
+    const { kept } = filterRows(step.rows, optionsOf(fields, step.mapping, step.sign, step.filters));
+    return step.noRows && kept > 0 ? { ...step, noRows: false } : step;
   };
 
   /** Saves a table of the result; a failure names the file that was not saved and why, a cancel shows nothing. */
@@ -135,7 +173,7 @@ export function ImportWizard({
   };
 
   return (
-    <Dialog title="Import from CSV" onClose={onClose}>
+    <Dialog title="Import from CSV" size="wide" onClose={onClose}>
       <DialogBody>
         <div className="flex flex-col gap-6">
           <StepIndicator steps={stepNames.map((name, index) => ({ name, state: stateOf(index, step) }))} />
@@ -148,6 +186,7 @@ export function ImportWizard({
               fields={fields}
               fileName={step.file.name}
               rows={step.rows}
+              lead={step.lead}
               settings={step.settings}
               onSettingsChange={(settings) => void read(step.file, settings).then(setStep)}
               mapping={step.mapping}
@@ -157,13 +196,35 @@ export function ImportWizard({
               checked={step.checked}
             />
           )}
+          {step.kind === 'filter' && (
+            <FilterStep
+              rows={step.rows}
+              sign={amountColumn(fields, step.mapping) === undefined ? undefined : step.sign}
+              onSignChange={(sign) => setStep(changed({ ...step, sign }))}
+              filters={step.filters}
+              onFiltersChange={(filters) => setStep(changed({ ...step, filters }))}
+              kept={passing.kept}
+              checked={step.noRows}
+            />
+          )}
           {step.kind === 'confirm' && (
-            <ConfirmStep fields={fields} rows={step.rows} mapping={step.mapping} fixed={step.fixed} />
+            <ConfirmStep
+              fields={fields}
+              rows={passing.rows}
+              total={step.rows.length - 1}
+              mapping={step.mapping}
+              fixed={step.fixed}
+            />
           )}
           {step.kind === 'running' && <RunningStep fileName={step.fileName} rowCount={step.rowCount} />}
           {step.kind === 'failed' && <FailedStep message={step.message} />}
           {step.kind === 'result' && (
-            <ResultStep result={step.result} details={resultDetails?.(step.result)} notSaved={notSaved} />
+            <ResultStep
+              result={step.result}
+              filteredOut={step.filteredOut}
+              details={resultDetails?.(step.result)}
+              notSaved={notSaved}
+            />
           )}
         </div>
       </DialogBody>
@@ -186,7 +247,7 @@ export function ImportWizard({
                 setStep(
                   missingRequired(step.mapping, fields, step.fixed).length > 0
                     ? { ...step, checked: true }
-                    : { ...step, kind: 'confirm' },
+                    : { ...step, kind: 'filter' },
                 )
               }
             >
@@ -194,12 +255,25 @@ export function ImportWizard({
             </Button>
           </>
         )}
-        {step.kind === 'confirm' && (
+        {step.kind === 'filter' && (
           <>
             <Button variant="secondary" onClick={() => setStep({ ...step, kind: 'map' })}>
               Back
             </Button>
-            <Button variant="primary" onClick={() => void run(step.file, step.rows, step.mapping, step.fixed)}>
+            <Button
+              variant="primary"
+              onClick={() => setStep(passing.kept === 0 ? { ...step, noRows: true } : { ...step, kind: 'confirm' })}
+            >
+              Next
+            </Button>
+          </>
+        )}
+        {step.kind === 'confirm' && (
+          <>
+            <Button variant="secondary" onClick={() => setStep({ ...step, kind: 'filter' })}>
+              Back
+            </Button>
+            <Button variant="primary" onClick={() => void run(step.file, passing, step.mapping, step.fixed)}>
               Import
             </Button>
           </>
@@ -223,6 +297,23 @@ export function ImportWizard({
     </Dialog>
   );
 }
+
+/** No rows: what passes while no file is being filtered. */
+const none: Filtered = { rows: [], kept: 0, total: 0 };
+
+/** The column of the file mapped to the amount field; none when the wizard has no such field or it has no column. */
+function amountColumn(fields: WizardField[], mapping: Mapping): number | undefined {
+  const key = fields.find((field) => field.amount)?.key;
+  const index = Object.keys(mapping).find((column) => mapping[Number(column)] === key);
+  return key === undefined || index === undefined ? undefined : Number(index);
+}
+
+/** What the Filter step asks of `filterRows`. */
+const optionsOf = (fields: WizardField[], mapping: Mapping, sign: AmountSign, filters: ColumnFilter[]) => ({
+  amountColumn: amountColumn(fields, mapping),
+  sign,
+  filters,
+});
 
 /**
  * The state of the step at `index` while `step` is shown. A finished import marks every step done, or the Result step

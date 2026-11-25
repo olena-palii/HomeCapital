@@ -28,7 +28,7 @@ export type { SpinnerProps } from './Spinner';
 export { Dialog, DialogBody, DialogFooter } from './Dialog';
 export { AlertDialog } from './AlertDialog';
 export type { AlertDialogProps, AlertTone } from './AlertDialog';
-export type { DialogBodyProps, DialogFooterProps, DialogProps } from './Dialog';
+export type { DialogBodyProps, DialogFooterProps, DialogProps, DialogSize } from './Dialog';
 export { Tabs } from './Tabs';
 export type { Tab, TabsProps } from './Tabs';
 export { CloseButton } from './CloseButton';

@@ -3,7 +3,7 @@ import { FileText } from 'lucide-react';
 import { missingRequired } from '../../../csv';
 import type { CsvSettings, Encoding, FixedValues, ImportField, Mapping, Separator } from '../../../csv';
 import { countOf } from '../../../format/formatters';
-import { FieldLabelHidden, FormRow, MessageBox, Select, TextInput } from '../../base';
+import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 import type { SelectOption } from '../../base';
 
 const separatorOptions: SelectOption<Separator>[] = [
@@ -39,12 +39,19 @@ export type ValueControl = {
     onChange: (value: unknown) => void;
     values: Record<string, unknown>;
   }) => ReactNode;
-  /** What the control holds as a cell of the file. */
-  text: (value: unknown) => string;
+  /**
+   * What the control holds as a cell of the file.
+   * @param values - what the controls of the other fields with a value hold: a control may show a value they decide.
+   */
+  text: (value: unknown, values: Record<string, unknown>) => string;
 };
 
 /** A field of the wizard: a text field takes its value set by hand unless it has a control. */
-export type WizardField = ImportField & { control?: ValueControl };
+export type WizardField = ImportField & {
+  control?: ValueControl;
+  /** The amount of the record: the Filter step offers what to do with the sign of its column. */
+  amount?: true;
+};
 
 export type MapStepProps = {
   /** "category": "Map category fields to CSV columns". */
@@ -54,7 +61,9 @@ export type MapStepProps = {
   fileName: string;
   /** The rows read, header first. */
   rows: string[][];
-  /** The separator and encoding the rows were read with. */
+  /** The top rows of the file as they are: the rows that can head its table. */
+  lead: string[][];
+  /** The separator, encoding, and header row the rows were read with. */
   settings: CsvSettings;
   /** Reads the file again with these settings. */
   onSettingsChange: (settings: CsvSettings) => void;
@@ -69,12 +78,13 @@ export type MapStepProps = {
   checked: boolean;
 };
 
-/** Step 2 of the import wizard: the file, its settings, and where the value of each field comes from. */
+/** Step 2 of the import wizard: the file, how it is read, and where the value of each field comes from. */
 export function MapStep({
   recordName,
   fields,
   fileName,
   rows,
+  lead,
   settings,
   onSettingsChange,
   mapping,
@@ -84,11 +94,34 @@ export function MapStep({
   checked,
 }: MapStepProps) {
   const header = rows[0] ?? [];
+  // A row heads the table when a row follows it: the file ends with the rows read.
+  const fileRows = settings.headerRow - 1 + rows.length;
+  const headerRowOptions = lead
+    .map((cells, index) => ({ value: String(index + 1), label: `${index + 1}: ${cells.join(', ')}` }))
+    .filter((_, index) => index + 1 < fileRows);
   const missing = missingRequired(mapping, fields, fixed);
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
   /** The column mapped to a field, as a dropdown value; none when it has no column. */
   const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
   const unmapped = header.filter((_, index) => mapping[index] === undefined);
+
+  /**
+   * Passes a change on with the cells of the controls as they are now: a control may read what the others hold, so a
+   * change of one field can change the cell of another.
+   */
+  const change = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>) =>
+    onChange(
+      nextMapping,
+      Object.fromEntries(
+        Object.entries(nextFixed).map(([key, text]) => {
+          const control = fields.find((field) => field.key === key)?.control;
+          if (!control || !(key in nextHeld)) return [key, text];
+          const { [key]: value, ...others } = nextHeld;
+          return [key, control.text(value, others)];
+        }),
+      ),
+      nextHeld,
+    );
 
   /** Gives a field another source: a column, a value set by hand, or nothing. */
   const setSource = (key: string, source: string) => {
@@ -99,20 +132,16 @@ export function MapStep({
       const control = fields.find((field) => field.key === key)?.control;
       // A control starts with its start value, which is a value already; a text field starts blank.
       const start = heldValue ?? control?.start ?? '';
-      const text = value ?? (control ? control.text(start) : '');
-      return onChange(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
+      const text = value ?? (control ? control.text(start, nextHeld) : '');
+      return change(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
     }
     if (source !== skip) nextMapping[Number(source)] = key;
-    onChange(nextMapping, nextFixed, nextHeld);
+    change(nextMapping, nextFixed, nextHeld);
   };
 
   /** Gives a field with a value set by hand another value. */
   const setValue = (field: WizardField, value: unknown) =>
-    onChange(
-      mapping,
-      { ...fixed, [field.key]: field.control ? field.control.text(value) : String(value) },
-      { ...held, [field.key]: value },
-    );
+    change(mapping, { ...fixed, [field.key]: String(value) }, { ...held, [field.key]: value });
 
   /** The input of a value set by hand: the control of the field, or a text field when it has or shows none. */
   const valueInput = (field: WizardField) => {
@@ -134,7 +163,7 @@ export function MapStep({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <div className="flex items-center gap-3 rounded-md border border-border p-3">
         <FileText className="size-5 shrink-0 text-text-muted" aria-hidden />
         <div className="flex min-w-0 flex-col">
@@ -142,7 +171,8 @@ export function MapStep({
           <p className="font-caption text-text-muted">{`${countOf(header.length, 'column')} detected`}</p>
         </div>
       </div>
-      <FormRow>
+      {/* Side by side, a third of the row each; one under another in a dialog too narrow for that. */}
+      <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-3">
         <Select
           label="Separator"
           value={settings.separator}
@@ -155,7 +185,13 @@ export function MapStep({
           options={encodingOptions}
           onChange={(encoding) => onSettingsChange({ ...settings, encoding })}
         />
-      </FormRow>
+        <Select
+          label="Header row"
+          value={String(settings.headerRow)}
+          options={headerRowOptions}
+          onChange={(headerRow) => onSettingsChange({ ...settings, headerRow: Number(headerRow) })}
+        />
+      </div>
       {header.length === 1 && <MessageBox kind="warning">Only one column was found. Check the separator.</MessageBox>}
       {missing.length === 0 ? (
         <MessageBox kind="success">All required fields are mapped</MessageBox>

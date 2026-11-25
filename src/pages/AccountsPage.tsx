@@ -14,6 +14,7 @@ import {
   multiCurrencyOption,
 } from './accounts';
 import type { AccountStatus, AccountType } from './accounts';
+import { labelCell } from './data/options';
 import { institutionOption } from './institutions';
 import { currencyChoices } from './currency-choices';
 
@@ -320,11 +321,13 @@ const config: DataPageConfig<
     optional: ['currency', 'type', 'last_four', 'status'],
     // The table calls the last four digits Number, and so does a file exported from it.
     aliases: { last_four: ['Number'], currency: ['CCY'] },
-    // A file names an institution by its name, and no currency as the table does.
+    // A file names an institution by its name, and no currency, a type, and a status as the table does.
     cells: {
       institution_id: (id: string, choices) =>
         choices.institutions?.find((institution) => String(institution.id) === id)?.name ?? '',
       currency: (code: string) => (code === MULTI_CURRENCY ? MULTI_CURRENCY_LABEL : code),
+      type: labelCell(accountTypeOptions),
+      status: labelCell(accountStatusOptions),
     },
     run: (rows, columns) => window.api.accounts.import(rows, { columns: columns as never }),
   },

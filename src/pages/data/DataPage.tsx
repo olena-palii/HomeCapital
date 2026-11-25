@@ -341,7 +341,8 @@ export function DataPage<
           },
           context,
         ),
-      text: (value) => (cell ? cell(value as never, context.choices) : cellText(value)),
+      text: (value, values) =>
+        cell ? cell(value as never, context.choices, values as Partial<TValues>) : cellText(value),
     };
   };
 
@@ -355,6 +356,8 @@ export function DataPage<
     label: config.import.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
     aliases: config.import.aliases?.[key],
     control: valueControl(key),
+    // The amount of a record: the wizard offers what to do with the sign of its column.
+    amount: key === 'original_amount' || undefined,
   }));
 
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */

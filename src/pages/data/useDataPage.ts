@@ -161,7 +161,9 @@ export type DataPageConfig<
      * A value set by hand as a cell of the file, when it is not the value the field of the dialog holds as text
      * (an id as the name it stands for); a field left out goes as text, a flag as Yes or No.
      */
-    cells?: Partial<Record<keyof TValues & string, (value: never, choices: Partial<TChoices>) => string>>;
+    cells?: Partial<
+      Record<keyof TValues & string, (value: never, choices: Partial<TChoices>, values: Partial<TValues>) => string>
+    >;
     /** The controls of the values set by hand of the fields that are not fields of the dialog. */
     controls?: Partial<Record<keyof TValues & string, (page: PageContext<TChoices>) => ValueControl>>;
     /** Imports the rows with the mapping file header -> field key. */

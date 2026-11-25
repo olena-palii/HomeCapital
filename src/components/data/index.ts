@@ -23,6 +23,8 @@ export { UploadStep } from './import/UploadStep';
 export type { UploadStepProps } from './import/UploadStep';
 export { MapStep } from './import/MapStep';
 export type { MapStepProps, ValueControl, WizardField } from './import/MapStep';
+export { FilterStep } from './import/FilterStep';
+export type { FilterStepProps } from './import/FilterStep';
 export { ConfirmStep } from './import/ConfirmStep';
 export type { ConfirmStepProps } from './import/ConfirmStep';
 export { RunningStep } from './import/RunningStep';

@@ -367,6 +367,27 @@ describe('Dialog', () => {
     expect(300 - box.bottom).toBeGreaterThanOrEqual(24);
   });
 
+  it('a wide dialog is 640px wide and at least 24px from every edge of a small window', async () => {
+    const wideDialog = (
+      <Dialog title="Import from CSV" size="wide" onClose={vi.fn()}>
+        <DialogBody>
+          <p>Columns</p>
+        </DialogBody>
+      </Dialog>
+    );
+
+    await page.viewport(1024, 768);
+    const large = await render(wideDialog);
+    expect(large.getByRole('dialog').element().getBoundingClientRect().width).toBe(640);
+    await large.unmount();
+
+    await page.viewport(400, 300);
+    const small = await render(wideDialog);
+    const box = small.getByRole('dialog').element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(24);
+    expect(400 - box.right).toBeGreaterThanOrEqual(24);
+  });
+
   it('long content scrolls while the title and the footer stay visible', async () => {
     await page.viewport(400, 300);
     const screen = await render(

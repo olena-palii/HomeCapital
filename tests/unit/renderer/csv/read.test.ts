@@ -94,10 +94,14 @@ describe('readCsv settings', () => {
 
     expect(readCsv(bytes, { separator: ',', encoding: 'windows-1252' })).toEqual({
       rows: [['Name;Type'], ['Îðåíäà;expenses']],
-      settings: { separator: ',', encoding: 'windows-1252' },
+      settings: { separator: ',', encoding: 'windows-1252', headerRow: 1 },
+      lead: [['Name;Type'], ['Îðåíäà;expenses']],
     });
-    expect(readCsv(bytes, { separator: ',' }).settings).toEqual({ separator: ',', encoding: 'windows-1251' });
-    expect(readCsv(bytes, { encoding: 'windows-1252' }).settings).toEqual({ separator: ';', encoding: 'windows-1252' });
+    expect(readCsv(bytes, { separator: ',' }).settings).toMatchObject({ separator: ',', encoding: 'windows-1251' });
+    expect(readCsv(bytes, { encoding: 'windows-1252' }).settings).toMatchObject({
+      separator: ';',
+      encoding: 'windows-1252',
+    });
   });
 });
 
@@ -127,4 +131,77 @@ describe('readCsv byte order mark', () => {
       expect(rows[0]).toEqual(['Color', 'Name']);
     },
   );
+});
+
+/** A statement with three summary rows above its table. */
+const statement = [
+  'Account statement',
+  'Owner,Olena',
+  'Period,2026-01-01 to 2026-01-31',
+  'Date,Amount,Kind',
+  '2026-01-01,-125.50,Card',
+  '2026-01-02,300,Transfer',
+].join('\n');
+
+describe('readCsv header row', () => {
+  it('reads a file with summary rows above the table from its header row, and gives the top rows of the file', () => {
+    const { rows, settings, lead } = readCsv(utf8(statement));
+
+    expect(settings.headerRow).toBe(4);
+    expect(rows).toEqual([
+      ['Date', 'Amount', 'Kind'],
+      ['2026-01-01', '-125.50', 'Card'],
+      ['2026-01-02', '300', 'Transfer'],
+    ]);
+    expect(lead).toEqual(statement.split('\n').map((line) => line.split(',')));
+  });
+
+  it('reads from a passed header row as it is, without detection; one beyond the file reads no rows', () => {
+    const second = readCsv(utf8(statement), { headerRow: 2 });
+    expect(second.settings.headerRow).toBe(2);
+    expect(second.rows.slice(0, 2)).toEqual([
+      ['Owner', 'Olena'],
+      ['Period', '2026-01-01 to 2026-01-31'],
+    ]);
+    expect(second.lead).toHaveLength(6);
+
+    expect(readCsv(utf8(statement), { headerRow: 9 }).rows).toEqual([]);
+  });
+
+  it('the header row is the first of the top 20 rows with as many cells as most rows of the file; row 1 when none has', () => {
+    const table = (rows: number) => Array.from({ length: rows }, (_, i) => `d${i},1,x`);
+    const summary = (rows: number) => Array.from({ length: rows }, (_, i) => `Note ${i}`);
+
+    expect(readCsv(utf8([...summary(19), 'Date,Amount,Kind', ...table(30)].join('\n'))).settings.headerRow).toBe(20);
+    expect(readCsv(utf8([...summary(20), 'Date,Amount,Kind', ...table(30)].join('\n'))).settings.headerRow).toBe(1);
+    // A summary as wide as the table cannot be told from it: the first such row heads the table.
+    expect(readCsv(utf8(['A,B,C', 'Date,Amount,Kind', ...table(3)].join('\n'))).settings.headerRow).toBe(1);
+  });
+
+  it('of two numbers of cells as common, the larger one is the table', () => {
+    const { settings } = readCsv(utf8('Owner\nPeriod\nDate,Amount\n2026-01-01,5\n'), { separator: ',' });
+
+    expect(settings.headerRow).toBe(3);
+  });
+
+  it('gives 20 top rows at most', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `d${i},1`);
+
+    expect(readCsv(utf8(`Date,Amount\n${lines.join('\n')}`)).lead).toHaveLength(20);
+  });
+
+  it('detects the separator below summary rows that another separator splits', () => {
+    const file = [
+      'Statement, January, 2026',
+      'Owner, Olena, Palii',
+      'Date;Amount;Kind',
+      '2026-01-01;-5;Card',
+      '2026-01-02;7;Fee',
+    ];
+
+    const { rows, settings } = readCsv(utf8(file.join('\n')));
+
+    expect(settings).toMatchObject({ separator: ';', headerRow: 3 });
+    expect(rows[0]).toEqual(['Date', 'Amount', 'Kind']);
+  });
 });

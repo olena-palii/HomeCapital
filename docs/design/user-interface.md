@@ -168,7 +168,7 @@ The header, the sidebar, menu items, and sidebar tabs have square corners.
 | XL      | 24px  | Working area padding (top, left, bottom); header right padding; dialog horizontal padding; between the parts of the import wizard; import result box padding                                                                                                                                                                                                                                              |
 | XXL     | 32px  | Between report sections; between filter groups in a row                                                                                                                                                                                                                                                                                                                                                   |
 
-Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide (narrower if the window is) and at least 24px from every edge of the window (if the content is longer, it scrolls between the title and the button row, which stay in place); dropdown lists up to 256px high.
+Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide, the CSV import wizard 640px (narrower if the window is) and at least 24px from every edge of the window (if the content is longer, it scrolls between the title and the button row, which stay in place); dropdown lists up to 256px high.
 
 #### Icon Sizes
 
@@ -331,7 +331,7 @@ Every message box is a box with Medium radius, a soft background and a 1px borde
 
 All dialogs share the same frame: Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, and the CSV Import Wizard.
 
-- A centered `surface` window over the overlay, 512px wide; on a small window it keeps 24px from every edge. The title is at the top left in Heading style. A thin line separates the title row from the content.
+- A centered `surface` window over the overlay, 512px wide, or 640px for the CSV Import Wizard; on a small window it keeps 24px from every edge. The title is at the top left in Heading style. A thin line separates the title row from the content.
 - **Alert dialog**: a dialog that warns or tells what went wrong (Confirm Deletion, Cannot Delete, Could not export, Could not Update Currencies) has the same window and X, but no title row. A 20px icon in a 40px circle stands on the left, and the title (Heading style) with the content under it stands beside the circle, 16px from it; paragraphs of the content are 8px apart. The buttons sit at the bottom right under a thin line. The icon and its color are chosen by the dialog:
 
   | Tone    | Circle           | Icon         |
@@ -399,7 +399,7 @@ The window has three areas:
 - **Sidebar (menu)**: a fixed-width `surface-muted` column on the left, separated by a `border` border.
 - **Working area**: the `surface` area on the right that shows the current page. It scrolls on its own. When you open another page it scrolls back to the top.
 
-When the app starts it opens on **Data → Expenses**. The window opens at 1280 × 800, or smaller to fit the screen. Until the year list and the currencies are loaded, the working area shows a loading indicator. If they cannot be loaded, it shows an error message box titled "Could not load the app data" with the error message.
+When the app starts it opens on **Data → Expenses**. The window opens at 1280 × 800, or smaller to fit the screen. It cannot be made smaller than 600 × 400: the width in which the buttons of every dialog still fit in one row. Until the year list and the currencies are loaded, the working area shows a loading indicator. If they cannot be loaded, it shows an error message box titled "Could not load the app data" with the error message.
 
 **Page titles.** A Data page is titled like its menu item ("Incomes"); EARNINGS → Categories is titled "Income Categories". Report and comparison pages are titled "{Item} Report" and "{Item} Comparison" ("Expenses Report", "Expenses Comparison"); the menu shows the item name only.
 
@@ -561,7 +561,7 @@ Total expenses
 1-10 of 248   [«] [‹] 1 / 25 [›] [»]   Rows per page [10 ▾]
 ```
 
-The page title is in Title style. The title row keeps the height of the page header buttons (38px), so the title and what follows stay in the same place on pages without them. When a report opened the page through a deep-link, a breadcrumb pill (`surface-subtle`, `border` on hover, with an `ArrowLeft` icon and "Back to Expenses Report" in Label style) sits in a row above the title row so the page heading keeps its horizontal position. See [6.1](#61-reports-expenses).
+The page title is in Title style. The title row keeps the height of the page header buttons (38px), so the title and what follows stay in the same place on pages without them. The title is never broken into lines: where the working area is too narrow for the title and the buttons in one row, the buttons go to the next line, still on the right. When a report opened the page through a deep-link, a breadcrumb pill (`surface-subtle`, `border` on hover, with an `ArrowLeft` icon and "Back to Expenses Report" in Label style) sits in a row above the title row so the page heading keeps its horizontal position. See [6.1](#61-reports-expenses).
 
 #### Page Header Buttons
 
@@ -784,12 +784,13 @@ A page card can define records that cannot be deleted (for example, a category t
 
 The wizard opens from **Import CSV**. Its title is "Import from CSV". The importable fields of each page are listed in its card.
 
-A step indicator at the top shows **1 Upload → 2 Map → 3 Confirm → 4 Result**:
+A step indicator at the top shows **1 Upload → 2 Map → 3 Filter → 4 Confirm → 5 Result**:
 
 - The current step has a `primary` circle with its number in `on-primary`.
 - Completed steps have a `success` circle with a `CircleCheckBig` icon.
 - Future steps have a `border` circle with a `text-muted` number.
-- Between the steps is a 16px `text-faint` `ChevronRight`, 12px from the steps beside it, the same in every state; the indicator is centered.
+- Between the steps is a 16px `text-faint` `ChevronRight`, 12px from the steps beside it, the same in every state; the indicator is centered. Where the indicator is narrower than 512px, as in the narrowest window, the steps and chevrons are 8px apart and a name 6px from its circle, so every step name still shows whole.
+- In a dialog narrower than a standard one, the fields of a step take new lines instead of being squeezed: the file settings of Map stand one under another, and the value of a filter goes under its column and condition. Nothing scrolls sideways but a wide preview table.
 - On the Result step, if the import was fully successful, every step turns `success`. If there were errors, the Result circle turns `danger` with an `CircleAlert` icon.
 
 Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step, including while an import is running.
@@ -800,7 +801,7 @@ Closing the wizard in any way resets it to the Upload step. The wizard can be cl
 - the selection is cleared;
 - the year list is refreshed ([3.4 Year Filter](#34-year-filter)).
 
-The file is read on the user's computer; only its rows and the column mapping are sent to the import. A value set by hand is sent as a column of its own, headed by the name of its field, after the columns of the file, so the duplicates and errors files have it too.
+The file is read on the user's computer; only the rows the Filter step lets through and the column mapping are sent to the import. A value set by hand is sent as a column of its own, headed by the name of its field, after the columns of the file, so the duplicates and errors files have it too.
 
 #### Step 1: Upload
 
@@ -816,13 +817,15 @@ The file is read on the user's computer; only its rows and the column mapping ar
 #### Step 2: Map
 
 - A file card (`FileText` icon) shows the file name and "{N} columns detected".
-- **File settings**: two single-select dropdowns in one row, between the file card and the mapping list. Both are detected automatically when the file is uploaded, and the detected value is selected.
+- **File settings**: three single-select dropdowns in one row, each a third of it (one under another where the row is narrower than 448px), between the file card and the mapping list. All are detected automatically when the file is uploaded, and the detected value is selected.
 
-  | Setting       | Options                                                                                    | Automatic detection                                                                                                                                                                                                                                                                                                                              |
-  | ------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | **Separator** | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                | The character that splits the most of the first 10 rows into as many columns as the header. A character that does not split the header does not count. A tie goes to the first in the list; Comma when none splits the header.                                                                                                                   |
-  | **Encoding**  | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western) | UTF-8 if the file starts with a UTF-8 byte order mark or the whole file is valid UTF-8. Otherwise the Windows encoding whose first 64 KB have the most plausible words: words with letters outside ASCII whose letters are all Cyrillic, or all Latin with at most half of them outside ASCII. A tie goes to Windows-1251, then 1252, then 1250. |
-  - Changing either setting reads the file again with the new value. Then "{N} columns detected", the mapping list, and the status message are rebuilt: the automatic mapping runs again from scratch, and earlier manual choices are dropped.
+  | Setting        | Options                                                                                                                          | Automatic detection                                                                                                                                                                                                                                                                                                                              |
+  | -------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | **Separator**  | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                                                      | The character that splits the most of the 10 rows after the header row into as many columns as it; the header row is found as for **Header row**, among the rows this character gives. A character that does not split the header does not count. A tie goes to the first in the list; Comma when none splits the header.                        |
+  | **Encoding**   | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western)                                       | UTF-8 if the file starts with a UTF-8 byte order mark or the whole file is valid UTF-8. Otherwise the Windows encoding whose first 64 KB have the most plausible words: words with letters outside ASCII whose letters are all Cyrillic, or all Latin with at most half of them outside ASCII. A tie goes to Windows-1251, then 1252, then 1250. |
+  | **Header row** | The top rows of the file that have a row after them, 20 at most, each named by its number and its cells: `3: Date, Amount, Kind` | The first of the top 20 rows with as many cells as most rows of the file have; of two numbers of cells as common, the larger. Row 1 when none of them has.                                                                                                                                                                                       |
+  - Changing a setting reads the file again with the new value and keeps the other two. Then "{N} columns detected", the mapping list, and the status message are rebuilt: the automatic mapping runs again from scratch, and earlier manual choices are dropped.
+  - The table starts at the header row: the rows above it, such as the summary of a bank statement, are not shown, counted, or imported. Rows are numbered without the empty lines of the file.
   - If only one column is found, a warning message box appears above the mapping list: "Only one column was found. Check the separator."
 
 - A message box shows whether the mapping is complete:
@@ -833,26 +836,59 @@ The file is read on the user's computer; only its rows and the column mapping ar
 - A list, "Map {record} fields to CSV columns", has one row per importable field, in the standard field order: the required fields, then the optional ones. Each row shows the field name on the left, required fields marked with `*` (`Name *`), and on the right a dropdown of where its value comes from:
 
   - **Do not import**: the field takes no value from the file.
-  - **Set a value**: the field takes one value set by hand for every row, such as a currency the file does not name. The row gets a second line: "Value for every row" in `text-muted` on the left, and on the right, under the dropdown and up to 240px wide, the input of the value. The input is the field of the Add dialog without its label (the date field, the currency dropdown, the amount field, a category or institution dropdown with the stored ones, a checkbox, a toggle group), and starts with what a new record starts with; a field the dialog does not have, or does not show now, takes a text field. The parts that name the account of a balance take Institution (dropdown with search of the institutions of the accounts), Account Name (a text field that suggests the names of the accounts, of the institution set by hand when there is one), Account Type (toggle group `Account / Card`), and Last Four Digits (digits only, four at most). The value is read like a cell of the file: a category, an institution, or a broker goes by its name or code, a flag as Yes or No. A required field counts as mapped once the value is not blank; a blank value of an optional field is not imported.
+  - **Set a value**: the field takes one value set by hand for every row, such as a currency the file does not name. The row gets a second line: "Value for every row" in `text-muted` on the left, and on the right, under the dropdown and up to 240px wide, the input of the value. The input is the field of the Add dialog without its label (the date field, the currency dropdown, the amount field, a category or institution dropdown with the stored ones, a checkbox, a toggle group), and starts with what a new record starts with; a field the dialog does not have, or does not show now, takes a text field. The parts that name the account of a balance take Institution (dropdown with search of the institutions of the accounts), Account Name (a text field that suggests the names of the accounts, of the institution set by hand when there is one), Account Type (toggle group `Account / Card`), and Last Four Digits (digits only, four at most). The value is read like a cell of the file: a category, an institution, or a broker goes by its name or code, a flag as Yes or No, and a choice of a fixed list (a type, a kind, a status, a target) by its name as the table shows it, such as Broker. The value imported and previewed is the one its input shows, also when another value set by hand decides it: Investment of a commission is Yes while the type set by hand is Broker. A required field counts as mapped once the value is not blank; a blank value of an optional field is not imported.
   - Every column of the file, by its header. Columns whose header matches a field name (ignoring case) are mapped automatically. If several columns match one field, it gets the first of them.
   - Each column goes into only one field. A column already mapped to another field is greyed out and cannot be picked; a hint names that field: "Mapped to {field}".
 
 - Under the list, "Not imported: …" in Caption style, `text-muted`, names the columns of the file mapped to no field, separated by commas. It is not shown when every column is mapped.
 
-- Buttons: **Back** (returns to Upload) and **Next**. Next is always enabled. If a required field is not mapped, Next stays on Map and the mapping message becomes an error message box listing the fields that are missing.
+- Buttons: **Back** (returns to Upload) and **Next** (goes to Filter). Next is always enabled. If a required field is not mapped, Next stays on Map and the mapping message becomes an error message box listing the fields that are missing.
 
-#### Step 3: Confirm
+#### Step 3: Filter
 
-- "Data Preview (first 5 rows)": a small table that shows only the fields with a column or a value set by hand, in the standard field order, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file, and a value set by hand is in every row; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
-- Buttons: **Back** and **Import**.
+Says which rows of the file are imported. A statement mixes what belongs to different tables, such as money spent with a minus and money received without one; this step takes the rows of one of them.
 
-#### Step 4: Result
+- **Amount**: a single-select dropdown of what the import does with the sign of the amount, shown when the amount field (Original Amount) is mapped to a column of the file. It starts with **As is**.
+
+  | Option            | Rows that pass | Sign of the amount  |
+  | ----------------- | -------------- | ------------------- |
+  | **As is**         | all            | kept as in the file |
+  | **Absolute**      | all            | minus removed       |
+  | **Only negative** | less than 0    | minus removed       |
+  | **Only positive** | greater than 0 | kept                |
+  | **Non-negative**  | 0 and greater  | kept                |
+  | **Non-positive**  | 0 and less     | minus removed       |
+  - An amount is negative when its cell starts with `-` or `−`, spaces aside; it is zero when the cell has no digit from 1 to 9; otherwise it is positive. The number format of the file does not matter.
+  - A cell with no digit at all (blank, text) passes every option, so the import reports it as an error.
+
+- **Filters**: a list under the heading "Filters", empty at first. **Add filter** (`Plus` icon, secondary) adds a line: the column, the condition, the value, and a **Remove filter** icon button (`Trash2`), as in the Category Taxes dialog. The value takes the rest of the line, so the remove buttons line up on the right.
+
+  - The column is a dropdown of every column of the file, mapped or not.
+  - **is one of** and **is not one of** are offered only for a column with at most 50 distinct values. Their value is a [multi-select dropdown](#21-multi-select-dropdown) of those values, trimmed, in file order, with the labels "Choose values" and "All values"; a blank value is shown as `(blank)`.
+  - **contains** and **does not contain** are offered for every column. Their value is a text field for one phrase, with the placeholder "Enter text", matched ignoring case.
+  - A new line takes the first column, with **is one of** when that column allows it, else **contains**.
+  - Another condition keeps the value while it takes the same kind of value. Another column keeps a text condition with its phrase; a choice of values starts empty, or becomes **contains** with an empty phrase when the column has more than 50 distinct values.
+  - A row is imported when it passes the Amount option and every filter. A filter with no values chosen, or with a blank phrase, is not applied.
+
+- Under the filters, a `text-muted` line counts the rows, updated on every change: "128 of 540 rows will be imported".
+
+- Buttons: **Back** (returns to Map) and **Next**. Next is always enabled. If no row passes, Next stays on Filter and the count line becomes the `danger-light` text "No rows match the filters" until a row passes again.
+
+- Back and Next between Map, Filter, and Confirm keep the mapping, the values set by hand, the Amount option, and the filters. Reading the file again (another file, separator, or encoding) clears them. Filters are not kept after the wizard closes.
+
+#### Step 4: Confirm
+
+- "Data Preview (first 5 rows)": a small table that shows the first 5 rows that pass the Filter step, and only the fields with a column or a value set by hand, in the standard field order, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file, an amount with its sign as the Amount option leaves it, and a value set by hand is in every row; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
+- Under the table, the same count line as on Filter: "128 of 540 rows will be imported".
+- Buttons: **Back** (returns to Filter) and **Import**.
+
+#### Step 5: Result
 
 The backend parses the rows, converts values, and detects duplicates. It returns statistics (imported, duplicates, errors), and this step shows them.
 
-- While the import runs, the same panel as the outcome, in grey (`surface-muted` background, `border` border), shows a 48px spinner, "Importing data...", the file name and its number of rows ("categories.csv · 124 rows", with a `FileText` icon), and "This may take a few moments". It shows for at least 400 ms, like every loading indicator, so a quick import does not flash. The footer stays, as high as with buttons, but shows no buttons during this time.
+- While the import runs, the same panel as the outcome, in grey (`surface-muted` background, `border` border), shows a 48px spinner, "Importing data...", the file name and the number of rows being imported ("categories.csv · 124 rows", with a `FileText` icon), and "This may take a few moments". It shows for at least 400 ms, like every loading indicator, so a quick import does not flash. The footer stays, as high as with buttons, but shows no buttons during this time.
 - The outcome is a centered panel with a rounded border, tinted in its color (`success-soft` background with a `success-border` border, or `danger-soft` with `danger-border`): a 48px icon, the title in Heading style, and the details under it, one per line, the icon in the bright color (`success` or `danger`), the title and the details in a darker shade (`success-text` or `danger-strong`).
-- **Success** (`CircleCheckBig`): "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the panel also shows "N duplicate(s) skipped".
+- **Success** (`CircleCheckBig`): "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the panel also shows "N duplicate(s) skipped". If the Filter step left rows out, a line after the counts says how many: "412 rows filtered out".
 - **Error** (`CircleAlert`): "Import Completed with Errors!" followed by the number imported, the number of skipped duplicates, and "N error(s) occurred".
 - If the import could not run at all, an **error** panel "Import Failed" shows the reason, and the Result circle turns `danger`. Only **Close** is shown.
 - Buttons, in the footer in this order:
@@ -1631,7 +1667,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Expense filters and search.** Months filter (one month of the selected year, sent as a date range); list of the original currencies of every expense; search by date, original amount as stored, and description.
 - [x] **Alphanumeric sort.** Text the user types (expense descriptions, category names) sorts in alphanumeric order ignoring case, Cyrillic included, numbers by value; sorting by category orders expenses by category id, not by the category name; an unknown sort column is an error that lists the sortable columns.
 - [x] **Zero amounts.** Amounts accept zero: "Amount must be a valid non-negative decimal number" ([5.1](#51-expenses)).
-- [x] **Import duplicates file.** The import result also returns the skipped duplicate rows as a CSV-shaped table, like the error table ([Step 4: Result](#step-4-result)).
+- [x] **Import duplicates file.** The import result also returns the skipped duplicate rows as a CSV-shaped table, like the error table ([Step 5: Result](#step-5-result)).
 - [x] **Currency rules.** The last default currency cannot be removed from the defaults ([5.3](#53-currencies)).
 - [x] **Cross rates.** When neither an exact nor a nearest-date rate of a pair is stored, the rate is computed through another default currency, in default order: the first currency with a stored rate (exact or nearest) for both steps is used, for example UAH → USD → CZK. Such amounts are marked as converted through a cross rate, and the direct rate is still downloaded in the background.
 - [x] **Currency sync status.** Per-currency status Synced / Not up to date / Missing rates for default currencies and for non-default currencies with convertible records; empty for the others. Sync rates also downloads conversions of those non-default currencies into every default currency. Adding a default currency downloads its rate history in the background. The status reports which currencies are syncing and which default currencies have no stored rate to any other default currency yet; the event channel announces when a sync starts and ends ([Sync Indicator](#sync-indicator), [Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).

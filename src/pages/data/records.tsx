@@ -139,8 +139,18 @@ export type RecordPageSpec<
     labels?: Record<string, string>;
     /** Other headers an own field is mapped from when no column has its key or name. */
     aliases?: Record<string, string[]>;
-    /** A value set by hand as a cell of the file, for a field whose value is not that text, such as an id. */
-    cells?: Record<string, (value: never, choices: Partial<CommonChoices & TOwnChoices>) => string>;
+    /**
+     * A value set by hand as a cell of the file, for a field whose value is not that text, such as an id, or whose
+     * cell another value set by hand decides (`values`).
+     */
+    cells?: Record<
+      string,
+      (
+        value: never,
+        choices: Partial<CommonChoices & TOwnChoices>,
+        values: Partial<CommonValues & TOwnValues>,
+      ) => string
+    >;
     /** The controls of the values set by hand of the fields that are not fields of the dialog. */
     controls?: Record<string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>;
   };

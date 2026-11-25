@@ -6,7 +6,7 @@ import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { enumOptions, yesNoAll } from './data/options';
+import { enumOptions, labelCell, yesNoAll } from './data/options';
 import { recordPage } from './data/records';
 import { KindIcon } from './KindIcon';
 import { institutionOption } from './institutions';
@@ -245,8 +245,10 @@ const commissionsConfig = () =>
     import: {
       required: [],
       optional: ['type', 'investment', 'institution_id', 'description'],
-      // A file names an institution by its name.
+      // A file names an institution by its name; a Broker commission is an investment, as its checkbox shows.
       cells: {
+        type: labelCell(typeOptions),
+        investment: (investment: boolean, _choices, values) => (investment || values.type === 'broker' ? 'Yes' : 'No'),
         institution_id: (id: string, choices) =>
           [...(choices.banks ?? []), ...(choices.brokers ?? [])].find((i) => String(i.id) === id)?.name ?? '',
       },

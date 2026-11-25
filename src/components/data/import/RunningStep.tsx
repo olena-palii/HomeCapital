@@ -5,11 +5,11 @@ import { ResultPanel } from './ResultPanel';
 export type RunningStepProps = {
   /** Name of the file being imported. */
   fileName: string;
-  /** Number of its data rows, without the header. */
+  /** Number of its data rows being imported, without the header. */
   rowCount: number;
 };
 
-/** Step 4 while the import runs: the grey panel with a spinner and the file. */
+/** Step 5 while the import runs: the grey panel with a spinner and the file. */
 export function RunningStep({ fileName, rowCount }: RunningStepProps) {
   return (
     <ResultPanel kind="running" title="Importing data...">

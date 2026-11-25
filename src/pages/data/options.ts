@@ -26,6 +26,16 @@ export function enumOptions<T extends string>(labels: Record<T, string>): Select
   return (Object.entries(labels) as [T, string][]).map(([value, label]) => ({ value, label }));
 }
 
+/**
+ * The cell of an enum value set by hand in the import wizard: its label, as the table shows it (`Broker`, not
+ * `broker`). The import reads a label as its value, ignoring case.
+ * @param options - the options of the enum.
+ * @returns the cell of a value: its label, or the value when it has none.
+ */
+export function labelCell<T extends string>(options: readonly SelectOption<T>[]): (value: T) => string {
+  return (value) => options.find((option) => option.value === value)?.label ?? value;
+}
+
 /** Choices of a Yes / No filter. */
 export const yesNoAll: SelectOption<'all' | 'yes' | 'no'>[] = [
   { value: 'all', label: 'All' },

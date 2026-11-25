@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-11-25 - Import Filter
+
+### Added
+
+- Filter step in the import wizard: choose which rows of a file to import.
+- Amount rule on import: take only negative or positive amounts, without the minus.
+- Row filters on import by the values or the text of any column.
+- Count of the rows to import, and of those filtered out in the result.
+- Header row of an import file: statements with summary rows above the table are read.
+
+### Changed
+
+- The import wizard is wider: 640px.
+- The window cannot be made smaller than 600 x 400.
+- Page titles stay on one line: the buttons move under them in a narrow window.
+- A choice set by hand in the import wizard reads as in the tables, such as Broker.
+
+### Fixed
+
+- Import preview of Investment for a commission with the type Broker set by hand.
+
 ## [0.23.0] - 2026-11-24 - Fees and Taxes
 
 ### Added

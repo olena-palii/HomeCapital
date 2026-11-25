@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ImportResult } from '@services';
-import { autoMap, readCsv } from '../../csv';
-import type { CsvSettings, FixedValues, Mapping } from '../../csv';
+import { autoMap, filterRows, readCsv } from '../../csv';
+import type { AmountSign, ColumnFilter, CsvSettings, FixedValues, Mapping } from '../../csv';
 import { Button, Checkbox, DateField } from '../../components/base';
 import {
   ConfirmStep,
   FailedStep,
+  FilterStep,
   ImportWizard,
   MapStep,
   ResultStep,
@@ -61,15 +62,16 @@ const sampleBytes = new TextEncoder().encode(sampleCsv);
 const sampleFile = () => new File([sampleCsv], 'categories.csv', { type: 'text/csv' });
 const sample = readCsv(sampleBytes);
 
-const names = ['Upload', 'Map', 'Confirm', 'Result'];
+const names = ['Upload', 'Map', 'Filter', 'Confirm', 'Result'];
 
 /** The step indicator on each step, after a full import, and after one with errors. */
 const indicators: { title: string; states: StepState[] }[] = [
-  { title: 'Upload', states: ['current', 'future', 'future', 'future'] },
-  { title: 'Map', states: ['done', 'current', 'future', 'future'] },
-  { title: 'Confirm', states: ['done', 'done', 'current', 'future'] },
-  { title: 'Imported', states: ['done', 'done', 'done', 'done'] },
-  { title: 'With errors', states: ['done', 'done', 'done', 'failed'] },
+  { title: 'Upload', states: ['current', 'future', 'future', 'future', 'future'] },
+  { title: 'Map', states: ['done', 'current', 'future', 'future', 'future'] },
+  { title: 'Filter', states: ['done', 'done', 'current', 'future', 'future'] },
+  { title: 'Confirm', states: ['done', 'done', 'done', 'current', 'future'] },
+  { title: 'Imported', states: ['done', 'done', 'done', 'done', 'done'] },
+  { title: 'With errors', states: ['done', 'done', 'done', 'done', 'failed'] },
 ];
 
 const base: ImportResult = {
@@ -104,10 +106,10 @@ const later = (result: ImportResult | null) =>
     setTimeout(() => (result ? resolve(result) : reject(new Error('SQLITE_BUSY: database is locked'))), 2000),
   );
 
-/** One screen of the wizard, as wide as the dialog (512px) with its padding, with its name above. */
+/** One screen of the wizard, as wide as its dialog (640px) with its padding, with its name above. */
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex w-128 max-w-full flex-col gap-2">
+    <div className="flex w-160 max-w-full flex-col gap-2">
       <p className="font-caption text-text-muted">{title}</p>
       <div className="rounded-lg border border-border px-6 py-4">{children}</div>
     </div>
@@ -134,6 +136,7 @@ function MapExample() {
       fields={fields}
       fileName="categories.csv"
       rows={read.rows}
+      lead={read.lead}
       settings={read.settings}
       onSettingsChange={change}
       mapping={mapping}
@@ -150,6 +153,48 @@ function MapExample() {
 }
 
 const sampleMapping = autoMap(sample.rows[0], fields);
+
+/** A bank statement of 6 rows: money spent with a minus, money received without. */
+const statement = readCsv(
+  new TextEncoder().encode(
+    [
+      'Date,Amount,Currency,Kind,Description',
+      '2026-03-01,-125.50,EUR,Card,Groceries',
+      '2026-03-02,2400.00,EUR,Transfer,Salary',
+      '2026-03-03,-12.00,EUR,Fee,Account service',
+      '2026-03-05,-300.00,EUR,Transfer,To savings',
+      '2026-03-07,-48.90,EUR,Card,Fuel',
+      '2026-03-09,15.20,EUR,Card,Refund',
+    ].join('\n'),
+  ),
+);
+
+/** Filter with the statement: the Amount rule, the filters, and the count work. */
+function FilterExample({
+  amount = true,
+  checked = false,
+  ...start
+}: {
+  amount?: boolean;
+  sign?: AmountSign;
+  filters?: ColumnFilter[];
+  checked?: boolean;
+}) {
+  const [sign, setSign] = useState<AmountSign>(start.sign ?? 'as-is');
+  const [filters, setFilters] = useState<ColumnFilter[]>(start.filters ?? []);
+  const { kept } = filterRows(statement.rows, { amountColumn: amount ? 1 : undefined, sign, filters });
+  return (
+    <FilterStep
+      rows={statement.rows}
+      sign={amount ? sign : undefined}
+      onSignChange={setSign}
+      filters={filters}
+      onFiltersChange={setFilters}
+      kept={kept}
+      checked={checked}
+    />
+  );
+}
 
 /**
  * Every screen of the wizard side by side, the step indicator in every state, and buttons that open the working
@@ -209,11 +254,28 @@ export function ImportWizardPage() {
             </Screen>
           </div>
           <div className="flex flex-wrap items-start gap-6">
+            <Screen title="Filter">
+              <FilterExample />
+            </Screen>
+            <Screen title="Filter: an Amount rule and filters">
+              <FilterExample
+                sign="negative"
+                filters={[
+                  { column: 3, condition: 'one-of', values: ['Card', 'Fee'] },
+                  { column: 4, condition: 'not-contains', text: 'service' },
+                ]}
+              />
+            </Screen>
+            <Screen title="Filter: no amount column, no rows match after Next">
+              <FilterExample amount={false} filters={[{ column: 4, condition: 'contains', text: 'rent' }]} checked />
+            </Screen>
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
             <Screen title="Confirm: 2 rows">
-              <ConfirmStep fields={fields} rows={sample.rows.slice(0, 3)} mapping={sampleMapping} />
+              <ConfirmStep fields={fields} rows={sample.rows.slice(0, 3)} total={2} mapping={sampleMapping} />
             </Screen>
             <Screen title="Confirm: 5 rows of 7">
-              <ConfirmStep fields={fields} rows={sample.rows} mapping={sampleMapping} />
+              <ConfirmStep fields={fields} rows={sample.rows} total={7} mapping={sampleMapping} />
             </Screen>
           </div>
           <div className="flex flex-wrap items-start gap-6">
@@ -224,6 +286,9 @@ export function ImportWizardPage() {
           <div className="flex flex-wrap items-start gap-6">
             <Screen title="Imported, with duplicates">
               <ResultStep result={withDuplicates} notSaved={null} />
+            </Screen>
+            <Screen title="Imported, with rows filtered out">
+              <ResultStep result={imported} filteredOut={4} notSaved={null} />
             </Screen>
             <Screen title="Imported, with lines of the page">
               <ResultStep

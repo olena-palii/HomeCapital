@@ -74,6 +74,9 @@ function createWindow() {
   win = new BrowserWindow({
     width: Math.min(1280, workArea.width),
     height: Math.min(800, workArea.height),
+    // The narrowest window in which the buttons of every dialog still fit in one row: the downloads of an import.
+    minWidth: 600,
+    minHeight: 400,
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
     },

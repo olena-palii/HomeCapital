@@ -21,7 +21,7 @@ src/
     currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description; records.tsx builds a record page (Expenses, Incomes, ...) from what it adds to the shared columns, filters, and fields; options.ts holds option helpers
     reports/             # the shared report page state (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; reportYears gives the ranges a report asks for; useReportExport saves a section as PNG or CSV; the columns of report tables
-  csv/                   # reading CSV files for the import wizard: decoding, separator and encoding detection, unique headers, column mapping
+  csv/                   # reading CSV files for the import wizard: decoding, separator, encoding, and header row detection, unique headers, column mapping, row filters and the sign of the amount
   format/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
     formatters.ts        # formatAmount, formatPercent, formatDate, countOf

@@ -447,4 +447,33 @@ describe('Commissions page details', () => {
     await expect.poll(() => terms()[5]).toEqual(['Institution', '\u2014']);
     await browser.viewport(414, 896);
   });
+
+  it('import: with the type set by hand to Broker the preview reads Investment Yes and Type Broker', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(['Date,Amount,Currency\n2025-03-10,2.50,EUR\n'], 'commissions.csv', { type: 'text/csv' });
+    await browser.getByLabelText('CSV file').upload(file);
+    const setValue = async (field: string) => {
+      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
+      await screen.getByRole('option', { name: 'Set a value' }).click();
+      return wizard.getByRole('group', { name: `Value for ${field}` });
+    };
+    const investment = await setValue('Investment');
+    const type = await setValue('Type');
+    await type.getByRole('combobox', { name: 'Type' }).click();
+    await screen.getByRole('option', { name: 'Broker' }).click();
+    await expect.element(investment.getByRole('checkbox', { name: 'Investment' })).toBeChecked();
+
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+
+    const table = wizard.getByRole('table').element();
+    const headers = [...table.querySelectorAll('th')].map((cell) => cell.textContent);
+    const cells = [...table.querySelectorAll('tbody td')].map((cell) => cell.textContent);
+    expect(cells[headers.indexOf('Investment')]).toBe('Yes');
+    // A type set by hand reads as in the table, not as its code.
+    expect(cells[headers.indexOf('Type')]).toBe('Broker');
+  });
 });

@@ -864,6 +864,7 @@ describe('Expenses page import', () => {
     await expect.element(mandatory.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
 
     await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
     const table = wizard.getByRole('table').element();
     expect([...table.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual([
       'Date',
@@ -904,10 +905,43 @@ describe('Expenses page import', () => {
 
     const wizard = await openWizard(screen, 'Date,Amount,Currency,Category\n2025-03-10,12.50,PLN,Travel\n');
     await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 
     await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
     await expect.poll(() => [categories.mock.calls.length, originalCurrencies.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('Amount "Only negative" on Filter imports the rows of money spent only, without the minus', async () => {
+    const run = vi.fn<Api['expenses']['import']>(() =>
+      Promise.resolve({
+        imported: 1,
+        updated: 0,
+        duplicates: 0,
+        duplicateRows: [],
+        failed: 0,
+        failedRows: [],
+        dateFormat: 'YYYY-MM-DD',
+        numberFormat: { decimal: '.', group: '' },
+        created: {},
+        moved: { taxes: 0, commissions: 0 },
+      }),
+    );
+    installApi({ expenses: { import: run } });
+    const screen = await render(page());
+
+    const wizard = await openWizard(screen, 'Date,Amount,Currency\n2025-03-10,-12.50,PLN\n2025-03-11,900,PLN\n');
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('combobox', { name: 'Amount' }).click();
+    await screen.getByRole('option', { name: 'Only negative' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+
+    await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
+    expect(run.mock.lastCall?.[0]).toEqual([
+      ['Date', 'Amount', 'Currency'],
+      ['2025-03-10', '12.50', 'PLN'],
+    ]);
   });
 });
 

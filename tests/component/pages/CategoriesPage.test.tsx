@@ -549,6 +549,7 @@ describe('Categories page import', () => {
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
     await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile('Name,Type\nFood,expenses\nVat,taxes\n'));
     await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 
     await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
@@ -574,6 +575,7 @@ describe('Categories page import', () => {
 
     await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(exported));
     await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+    await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 

@@ -11,6 +11,7 @@ import { AccountLabel } from './AccountLabel';
 import { accountOption } from './accountOption';
 import { accountTypeOptions } from './accounts';
 import type { AccountType } from './accounts';
+import { labelCell } from './data/options';
 import { kindIcons } from './institutions';
 
 /** The own filters of Balances: institution and account ids as the dropdowns hold them. */
@@ -120,7 +121,7 @@ const importControls: Record<string, (page: PageContext<BalanceChoices>) => Valu
         options={accountTypeOptions}
       />
     ),
-    text: String,
+    text: (value) => labelCell(accountTypeOptions)(value as AccountType),
   }),
   last_four: () => ({
     start: '',

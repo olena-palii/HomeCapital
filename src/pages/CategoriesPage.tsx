@@ -5,7 +5,7 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { enumOptions } from './data/options';
+import { enumOptions, labelCell } from './data/options';
 
 /** The filters of the Categories page, as the backend's `list` takes them. */
 type CategoryFilter = Required<Pick<NonNullable<Parameters<Api['categories']['list']>[0]>, 'mandatory' | 'regular'>>;
@@ -146,6 +146,8 @@ const config: DataPageConfig<
   import: {
     required: ['name'],
     optional: ['color', 'mandatory', 'regular', 'target'],
+    // A target set by hand reads as in the table.
+    cells: { target: labelCell(targetOptions) },
     run: (rows, columns) =>
       window.api.categories.import(rows, { columns: columns as Record<string, keyof CategoryValues> }),
   },

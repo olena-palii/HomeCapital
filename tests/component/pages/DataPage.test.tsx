@@ -44,6 +44,7 @@ async function importCsv(screen: Awaited<ReturnType<typeof render>>, text: strin
   const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
   await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(text));
   await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
   await wizard.getByRole('button', { name: 'Import' }).click();
   return wizard;
 }

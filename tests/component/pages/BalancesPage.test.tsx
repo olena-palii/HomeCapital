@@ -560,6 +560,7 @@ describe('Balances page export and import', () => {
     await digits.getByRole('textbox', { name: 'Last Four Digits' }).fill('12a345');
 
     await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
     const table = wizard.getByRole('table').element();
     expect([...table.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual([
       '2026-03-10',
@@ -567,7 +568,7 @@ describe('Balances page export and import', () => {
       'UAH',
       'White',
       'Monobank',
-      'card',
+      'Card',
       '1234',
     ]);
   });

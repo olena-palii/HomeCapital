@@ -28,7 +28,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 /**
  * The title row of a page (user-interface.md 4.1): title on the left, optional action buttons on the right.
  * Keeps the height of the page header buttons (38px) even without actions, so the title and what follows
- * stay in the same place across pages. When `back` is present, a breadcrumb pill sits above the title row.
+ * stay in the same place across pages. The title stays on one line; where the row is too narrow for both, the
+ * buttons take the next line. When `back` is present, a breadcrumb pill sits above the title row.
  */
 export function PageTitle({ title, actions, back }: PageTitleProps) {
   const onBack = back?.onBack;
@@ -69,9 +70,10 @@ export function PageTitle({ title, actions, back }: PageTitleProps) {
           </button>
         </div>
       )}
-      <div className="flex min-h-9.5 items-center justify-between gap-4">
-        <h1 className="font-title text-text">{title}</h1>
-        {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {/* The title is never broken: in a narrow working area the actions go under it, still on the right. */}
+      <div className="flex min-h-9.5 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="font-title whitespace-nowrap text-text">{title}</h1>
+        {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
     </div>
   );

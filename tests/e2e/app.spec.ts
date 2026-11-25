@@ -31,3 +31,10 @@ test('the window opens at 1280 x 800, or at the size of the screen work area whe
 
   expect(size).toEqual([Math.min(1280, workArea.width), Math.min(800, workArea.height)]);
 });
+
+test('the window cannot be made smaller than 600 x 400', async ({ app, window: page }) => {
+  await expect(page.locator('body')).toBeVisible();
+  const minimum = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMinimumSize());
+
+  expect(minimum).toEqual([600, 400]);
+});

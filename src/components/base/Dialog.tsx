@@ -1,7 +1,17 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
+import { classes } from '../../styles/classes';
 import { CloseButton } from './CloseButton';
+
+/** How wide a dialog is: 512px, or 640px for content that needs the room, such as the import wizard. */
+export type DialogSize = 'standard' | 'wide';
+
+/** The width of a dialog, which keeps 24px from the edges of a narrower window. */
+const widths: Record<DialogSize, string> = {
+  standard: 'w-[min(512px,calc(100vw-48px))]',
+  wide: 'w-[min(640px,calc(100vw-48px))]',
+};
 
 export type DialogProps = {
   /** Shown at the top left and names the dialog. */
@@ -10,6 +20,8 @@ export type DialogProps = {
   onClose: () => void;
   /** While saving: X is disabled and Esc does nothing; the page disables its own buttons and fields. */
   busy?: boolean;
+  /** `standard` (512px) by default. */
+  size?: DialogSize;
   /** A `DialogBody` with the content, then a `DialogFooter` with the buttons. */
   children: ReactNode;
 };
@@ -27,6 +39,8 @@ export type DialogFrameProps = {
   onClose: () => void;
   /** While saving: Esc does nothing. */
   busy?: boolean;
+  /** `standard` (512px) by default. */
+  size?: DialogSize;
   /** The top of the window; it or the children hold the `DialogTitle` that names the dialog. */
   header: ReactNode;
   children: ReactNode;
@@ -36,7 +50,7 @@ export type DialogFrameProps = {
  * The window shared by `Dialog` and `AlertDialog`: overlay, focus, Esc, and clicks outside
  * ([user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame)); open while rendered.
  */
-export function DialogFrame({ onClose, busy = false, header, children }: DialogFrameProps) {
+export function DialogFrame({ onClose, busy = false, size = 'standard', header, children }: DialogFrameProps) {
   const formRef = useRef<HTMLFormElement>(null);
   // The page opens the dialog with its own button, not a Radix trigger, so the frame remembers where to return.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -61,7 +75,10 @@ export function DialogFrame({ onClose, busy = false, header, children }: DialogF
             event.preventDefault();
             opener?.focus();
           }}
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(512px,calc(100vw-48px))] -translate-1/2 flex-col overflow-hidden rounded-lg bg-surface"
+          className={classes(
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] -translate-1/2 flex-col overflow-hidden rounded-lg bg-surface',
+            widths[size],
+          )}
         >
           {header}
           {/*
@@ -93,11 +110,12 @@ export const DialogTitle = RadixDialog.Title;
  * Dialog frame of [user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame): open while
  * rendered.
  */
-export function Dialog({ title, onClose, busy = false, children }: DialogProps) {
+export function Dialog({ title, onClose, busy = false, size, children }: DialogProps) {
   return (
     <DialogFrame
       onClose={onClose}
       busy={busy}
+      size={size}
       header={
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
           <DialogTitle className="font-heading text-heading">{title}</DialogTitle>

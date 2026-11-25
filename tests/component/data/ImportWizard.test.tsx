@@ -83,8 +83,39 @@ async function choose(dialog: Locator, dropdown: string, option: string) {
 async function importFile(dialog: Locator, text = categoriesCsv) {
   await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(text));
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Import' }).click();
 }
+
+/** The fields of a record with money: Amount is the field whose sign the Amount rule reads. */
+const moneyFields: ImportWizardProps['fields'] = [
+  { key: 'date', label: 'Date', required: true },
+  { key: 'amount', label: 'Amount', required: false, amount: true },
+  { key: 'kind', label: 'Kind', required: false },
+];
+
+/** A statement: money spent with a minus, money received without. */
+const statementCsv = 'Date,Amount,Kind\n2026-01-01,-125.50,Card\n2026-01-02,300,Transfer\n2026-01-03,-7,Fee\n';
+
+/** Opens this file and goes on to Filter. */
+async function openFilter(dialog: Locator, text = statementCsv) {
+  await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(text, 'statement.csv'));
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+}
+
+/** A statement of 60 rows: Description has a value of its own in every row, Kind has two values. */
+const longCsv = `Description,Kind\n${Array.from({ length: 60 }, (_, i) => `Shop ${i},${i % 2 ? 'Card' : 'Fee'}`).join('\n')}\n`;
+
+/** The names of the options of an open dropdown. */
+const optionNames = () =>
+  page
+    .getByRole('option')
+    .elements()
+    .map((option) => option.textContent);
+
+/** A statement with two summary rows above its table. */
+const summaryCsv = 'Account statement\nOwner,Olena\nDate,Amount,Kind\n2026-01-01,-125.50,Card\n2026-01-02,300,Fee\n';
 
 /** The message box with this title. */
 async function messageBox(dialog: Locator, title: string) {
@@ -94,23 +125,25 @@ async function messageBox(dialog: Locator, title: string) {
 
 describe('ImportWizard', () => {
   it('the step indicator fits the dialog and shows the current step, completed steps with a check, and the future steps, with chevrons between them', async () => {
-    // The dialog at its full 512px, as in the app window.
+    // The dialog at its full width, as in the app window: the wizard is a wide dialog.
     await page.viewport(1024, 768);
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await expect.element(dialog).toBeVisible();
+    expect(dialog.element().getBoundingClientRect().width).toBe(640);
 
     expect(steps(dialog.element())).toEqual([
       { name: '1Upload', current: true, done: false },
       { name: '2Map', current: false, done: false },
-      { name: '3Confirm', current: false, done: false },
-      { name: '4Result', current: false, done: false },
+      { name: '3Filter', current: false, done: false },
+      { name: '4Confirm', current: false, done: false },
+      { name: '5Result', current: false, done: false },
     ]);
     const indicator = dialog.element().querySelector('[aria-label="Import steps"]') as HTMLElement;
     expect(indicator.scrollWidth).toBeLessThanOrEqual(indicator.clientWidth);
     // Between the steps: a grey chevron, the same whatever the state.
     const between = [...indicator.querySelectorAll(':scope > [aria-hidden]')];
-    expect(between.map((mark) => mark.classList.contains('lucide-chevron-right'))).toEqual([true, true, true]);
+    expect(between.map((mark) => mark.classList.contains('lucide-chevron-right'))).toEqual([true, true, true, true]);
 
     await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
     await expect.element(dialog.getByRole('button', { name: 'Next' })).toBeVisible();
@@ -118,8 +151,9 @@ describe('ImportWizard', () => {
     expect(steps(dialog.element())).toEqual([
       { name: 'Upload', current: false, done: true },
       { name: '2Map', current: true, done: false },
-      { name: '3Confirm', current: false, done: false },
-      { name: '4Result', current: false, done: false },
+      { name: '3Filter', current: false, done: false },
+      { name: '4Confirm', current: false, done: false },
+      { name: '5Result', current: false, done: false },
     ]);
   });
 
@@ -335,6 +369,7 @@ describe('ImportWizard', () => {
 
     await choose(dialog, 'Column for Type', 'Do not import');
     await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Import' }).click();
 
     await expect.poll(() => onImport.mock.calls.length).toBe(1);
@@ -360,6 +395,7 @@ describe('ImportWizard', () => {
     await dialog.getByRole('textbox', { name: 'Value for Type' }).fill('fees');
     await expect.element(dialog.getByText('Not imported: Type')).toBeVisible();
 
+    await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
     const table = dialog.getByRole('table').element();
     expect([...table.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['Name', 'Type', 'Target']);
@@ -430,6 +466,7 @@ describe('ImportWizard', () => {
     await value.getByRole('checkbox', { name: 'Mandatory' }).click();
 
     await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
     const cells = () =>
       [...dialog.getByRole('table').element().querySelectorAll('tbody tr')].map(
         (row) => row.lastElementChild?.textContent,
@@ -437,7 +474,9 @@ describe('ImportWizard', () => {
     expect(cells()).toEqual(['yes', 'yes']);
     // Back shows the control as it was left.
     await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
     await expect.element(value.getByRole('checkbox', { name: 'Mandatory' })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Import' }).click();
 
@@ -447,6 +486,36 @@ describe('ImportWizard', () => {
       ['Food', 'expenses', 'yes'],
       ['Vat', 'taxes', 'yes'],
     ]);
+  });
+
+  it('the text of a control follows the values of the other fields set by hand, also when they change later', async () => {
+    // Like Investment of a commission: checked and disabled while the type set by hand is "broker".
+    const flag = {
+      key: 'flag',
+      label: 'Flag',
+      required: false,
+      control: {
+        start: false,
+        render: ({ value, values }: { value: unknown; values: Record<string, unknown> }) => (
+          <Checkbox label="Flag" checked={value === true || values.type === 'broker'} onChange={() => undefined} />
+        ),
+        text: (value: unknown, values: Record<string, unknown>) =>
+          value === true || values.type === 'broker' ? 'yes' : 'no',
+      },
+    };
+    const screen = await render(wizard({ fields: [...fields, flag] }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Name\nFood\n'));
+    await choose(dialog, 'Column for Flag', 'Set a value');
+    await choose(dialog, 'Column for Type', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Type' }).fill('broker');
+    await expect.element(dialog.getByRole('checkbox', { name: 'Flag' })).toBeChecked();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    const cells = [...dialog.getByRole('table').element().querySelectorAll('tbody td')].map((cell) => cell.textContent);
+    expect(cells).toEqual(['Food', 'broker', 'yes']);
   });
 
   it('a control of a field hides its own label: the row names it', async () => {
@@ -505,6 +574,7 @@ describe('ImportWizard', () => {
     await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(`Color,Note,Name,Type\n${rows.join('\n')}\n`));
 
     await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
 
     await expect.element(dialog.getByText('Data Preview (first 5 rows)')).toBeVisible();
     const table = dialog.getByRole('table').element();
@@ -517,6 +587,7 @@ describe('ImportWizard', () => {
       ['Gym', 'TAX', '#000004'],
     ]);
 
+    await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await expect.element(dialog.getByText('4 columns detected')).toBeVisible();
   });
@@ -539,7 +610,7 @@ describe('ImportWizard', () => {
         .elements()
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Close']);
-    expect(steps(dialog.element()).find((step) => step.current)?.name).toBe('4Result');
+    expect(steps(dialog.element()).find((step) => step.current)?.name).toBe('5Result');
     // The footer stays, empty, as high as with buttons, so the dialog keeps its shape.
     const footer = dialog.element().querySelector('footer');
     expect(footer?.querySelectorAll('button')).toHaveLength(0);
@@ -554,6 +625,7 @@ describe('ImportWizard', () => {
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+    await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
 
     const start = performance.now();
@@ -750,6 +822,7 @@ describe('ImportWizard', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
 
     await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(3);
 
@@ -757,5 +830,477 @@ describe('ImportWizard', () => {
     await expect.element(dialog.getByText('Importing data...')).toBeVisible();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
+  it('Next on Map opens Filter, between Map and Confirm: Next there opens Confirm, Back returns to Map', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+    expect(steps(dialog.element())).toEqual([
+      { name: 'Upload', current: false, done: true },
+      { name: 'Map', current: false, done: true },
+      { name: '3Filter', current: true, done: false },
+      { name: '4Confirm', current: false, done: false },
+      { name: '5Result', current: false, done: false },
+    ]);
+
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByText('2 columns detected')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Data Preview (first 5 rows)')).toBeVisible();
+    expect(steps(dialog.element()).find((step) => step.current)?.name).toBe('4Confirm');
+
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+  });
+
+  it('Filter shows the Amount dropdown, "As is" at first, with the six rules, when the amount field has a column', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('As is');
+    await dialog.getByRole('combobox', { name: 'Amount' }).click();
+    expect(
+      page
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['As is', 'Absolute', 'Only negative', 'Only positive', 'Non-negative', 'Non-positive']);
+    await page.getByRole('option', { name: 'Only negative' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('Only negative');
+
+    // The amount field without a column: not imported, or with a value set by hand.
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await choose(dialog, 'Column for Amount', 'Do not import');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).not.toBeInTheDocument();
+
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await choose(dialog, 'Column for Amount', 'Set a value');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).not.toBeInTheDocument();
+  });
+
+  it('a wizard without an amount field shows no Amount dropdown on Filter', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Name,Amount\nFood,-5\n'));
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).not.toBeInTheDocument();
+  });
+
+  it('"Only negative" imports only the rows with a negative amount, without the minus', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
+    const screen = await render(wizard({ onImport, fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+
+    await choose(dialog, 'Amount', 'Only negative');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0]).toEqual([
+      ['Date', 'Amount', 'Kind'],
+      ['2026-01-01', '125.50', 'Card'],
+      ['2026-01-03', '7', 'Fee'],
+    ]);
+  });
+
+  it('Add filter adds a line with the first column, "is one of", and the values of the column to choose; the chosen ones limit the import', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 3 })));
+    const screen = await render(wizard({ onImport, fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(
+      dialog,
+      'Date,Amount,Kind\n2026-01-01,1,Card\n2026-01-02,2,\n2026-01-03,3,Fee\n2026-01-04,4, Card\n',
+    );
+    await expect.element(dialog.getByRole('group', { name: 'Filter 1' })).not.toBeInTheDocument();
+
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await expect.element(filter.getByRole('combobox', { name: 'Column' })).toHaveTextContent('Date');
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('is one of');
+    // Every column of the file can be filtered, mapped or not.
+    await choose(filter, 'Column', 'Kind');
+    await filter.getByRole('button', { name: 'Choose values' }).click();
+    expect(
+      page
+        .getByRole('menuitemcheckbox')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Select all', 'Card', '(blank)', 'Fee']);
+    await page.getByRole('menuitemcheckbox', { name: 'Card' }).click();
+    await page.getByRole('menuitemcheckbox', { name: '(blank)' }).click();
+    await userEvent.keyboard('{Escape}');
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0]).toEqual([
+      ['Date', 'Amount', 'Kind'],
+      ['2026-01-01', '1', 'Card'],
+      ['2026-01-02', '2', ''],
+      ['2026-01-04', '4', ' Card'],
+    ]);
+  });
+
+  it('a column with more than 50 distinct values offers only "contains" and "does not contain", with a text field; the phrase limits the import', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 1 })));
+    const fields = [{ key: 'description', label: 'Description', required: true }];
+    const screen = await render(wizard({ onImport, fields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog, longCsv);
+
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await expect.element(filter.getByRole('combobox', { name: 'Column' })).toHaveTextContent('Description');
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('contains');
+    await filter.getByRole('combobox', { name: 'Condition' }).click();
+    expect(optionNames()).toEqual(['contains', 'does not contain']);
+    await userEvent.keyboard('{Escape}');
+    await filter.getByRole('textbox', { name: 'Text' }).fill('shop 5');
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0].map((row) => row[0])).toEqual([
+      'Description',
+      'Shop 5',
+      ...Array.from({ length: 10 }, (_, i) => `Shop 5${i}`),
+    ]);
+  });
+
+  it('a column with at most 50 distinct values offers all four conditions', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await filter.getByRole('combobox', { name: 'Condition' }).click();
+    expect(optionNames()).toEqual(['is one of', 'is not one of', 'contains', 'does not contain']);
+    await page.getByRole('option', { name: 'does not contain' }).click();
+
+    await expect.element(filter.getByRole('textbox', { name: 'Text' })).toHaveValue('');
+    await expect.element(filter.getByPlaceholder('Enter text')).toBeVisible();
+    await expect.element(filter.getByRole('button', { name: 'Choose values' })).not.toBeInTheDocument();
+  });
+
+  it('changing the column of a filter to one that does not allow its condition changes the condition to "contains" and clears the value', async () => {
+    const fields = [{ key: 'description', label: 'Description', required: true }];
+    const screen = await render(wizard({ fields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const kindFirst = longCsv
+      .split('\n')
+      .map((line) => line.split(',').reverse().join(','))
+      .join('\n');
+    await openFilter(dialog, kindFirst);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await choose(filter, 'Condition', 'is not one of');
+    await filter.getByRole('button', { name: 'Choose values' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Card' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(filter.getByRole('button', { name: 'Card' })).toBeVisible();
+
+    await choose(filter, 'Column', 'Description');
+
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('contains');
+    await expect.element(filter.getByRole('textbox', { name: 'Text' })).toHaveValue('');
+    await expect.element(filter.getByRole('button', { name: 'Card' })).not.toBeInTheDocument();
+  });
+
+  it('changing the column of a filter to one that allows its condition keeps the condition', async () => {
+    const fields = [{ key: 'description', label: 'Description', required: true }];
+    const screen = await render(wizard({ fields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog, longCsv);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await choose(filter, 'Condition', 'does not contain');
+    await filter.getByRole('textbox', { name: 'Text' }).fill('fee');
+
+    await choose(filter, 'Column', 'Kind');
+
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('does not contain');
+    await expect.element(filter.getByRole('textbox', { name: 'Text' })).toHaveValue('fee');
+  });
+
+  it('the remove button of a filter line removes the filter', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await choose(dialog.getByRole('group', { name: 'Filter 2' }), 'Column', 'Kind');
+
+    await dialog.getByRole('group', { name: 'Filter 1' }).getByRole('button', { name: 'Remove filter' }).click();
+
+    await expect.element(dialog.getByRole('group', { name: 'Filter 2' })).not.toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole('group', { name: 'Filter 1' }).getByRole('combobox', { name: 'Column' }))
+      .toHaveTextContent('Kind');
+    // The line that takes its place is another line: its remove button is not the one just clicked.
+    const remaining = dialog.getByRole('group', { name: 'Filter 1' }).getByRole('button', { name: 'Remove filter' });
+    expect(document.activeElement).not.toBe(remaining.element());
+    expect(remaining.element().querySelector('.lucide-trash-2')).not.toBeNull();
+  });
+
+  it('the count line reads "2 of 3 rows will be imported" and follows every change', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await expect.element(dialog.getByText('3 of 3 rows will be imported')).toBeVisible();
+
+    await choose(dialog, 'Amount', 'Only negative');
+    await expect.element(dialog.getByText('2 of 3 rows will be imported')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await choose(filter, 'Condition', 'contains');
+    await filter.getByRole('textbox', { name: 'Text' }).fill('01-03');
+    await expect.element(dialog.getByText('1 of 3 rows will be imported')).toBeVisible();
+
+    await filter.getByRole('button', { name: 'Remove filter' }).click();
+    await expect.element(dialog.getByText('2 of 3 rows will be imported')).toBeVisible();
+  });
+
+  it('Next with no row to import stays on Filter and shows the error "No rows match the filters"', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog, 'Date,Amount,Kind\n2026-01-01,5,Card\n');
+    await choose(dialog, 'Amount', 'Only negative');
+    await expect.element(dialog.getByText('0 of 1 row will be imported')).toBeVisible();
+    await expect.element(dialog.getByText('No rows match the filters')).not.toBeInTheDocument();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('No rows match the filters');
+    await expect.element(dialog.getByText('0 of 1 row will be imported')).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+
+    // Once rows match again, the count is back and Next goes on.
+    await choose(dialog, 'Amount', 'As is');
+    await expect.element(dialog.getByText('1 of 1 row will be imported')).toBeVisible();
+    // The error is of the Next that found no rows: without rows again, the count shows until another Next.
+    await choose(dialog, 'Amount', 'Only negative');
+    await expect.element(dialog.getByText('0 of 1 row will be imported')).toBeVisible();
+    await expect.element(dialog.getByText('No rows match the filters')).not.toBeInTheDocument();
+    await choose(dialog, 'Amount', 'As is');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Data Preview (first 5 rows)')).toBeVisible();
+  });
+
+  it('Confirm previews the first 5 rows that pass, with the sign handled, and shows the count line', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const lines = Array.from(
+      { length: 12 },
+      (_, i) => `2026-01-${String(i + 1).padStart(2, '0')},${i % 2 ? -i : i},Card`,
+    );
+    await openFilter(dialog, `Date,Amount,Kind\n${lines.join('\n')}\n`);
+    await choose(dialog, 'Amount', 'Only negative');
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByText('Data Preview (first 5 rows)')).toBeVisible();
+    const table = dialog.getByRole('table').element();
+    expect([...table.querySelectorAll('tbody tr')].map((row) => [...row.children].map((c) => c.textContent))).toEqual([
+      ['2026-01-02', '1', 'Card'],
+      ['2026-01-04', '3', 'Card'],
+      ['2026-01-06', '5', 'Card'],
+      ['2026-01-08', '7', 'Card'],
+      ['2026-01-10', '9', 'Card'],
+    ]);
+    await expect.element(dialog.getByText('6 of 12 rows will be imported')).toBeVisible();
+  });
+
+  it('while the import runs, the number of rows is the number sent; Result then shows "1 row filtered out" after the counts', async () => {
+    let finish: (result: ImportResult) => void = () => undefined;
+    const onImport = vi.fn(() => new Promise<ImportResult>((resolve) => (finish = resolve)));
+    const screen = await render(wizard({ onImport, fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await choose(dialog, 'Amount', 'Only negative');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.element(dialog.getByText('statement.csv · 2 rows')).toBeVisible();
+
+    finish(importResult({ imported: 1, duplicates: 1, duplicateRows: [['Date'], ['2026-01-01']] }));
+    const box = await messageBox(dialog, 'Import Successful!');
+    expect([...box.querySelectorAll('p')].map((line) => line.textContent)).toEqual([
+      'Import Successful!',
+      'Successfully imported 1 record',
+      '1 duplicate skipped',
+      '1 row filtered out',
+    ]);
+  });
+
+  it('Result has no "filtered out" line when every row of the file was sent', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
+    await expect.element(dialog.getByText(/filtered out/)).not.toBeInTheDocument();
+  });
+
+  it('Back from Confirm to Filter and from Filter to Map keeps the mapping, the Amount rule, and the filters', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await choose(dialog, 'Amount', 'Only negative');
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await choose(dialog.getByRole('group', { name: 'Filter 1' }), 'Condition', 'contains');
+    await dialog.getByRole('group', { name: 'Filter 1' }).getByRole('textbox', { name: 'Text' }).fill('01-03');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Data Preview (first 5 rows)')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Kind');
+    await choose(dialog, 'Column for Kind', 'Do not import');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('Only negative');
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('contains');
+    await expect.element(filter.getByRole('textbox', { name: 'Text' })).toHaveValue('01-03');
+    await expect.element(dialog.getByText('1 of 3 rows will be imported')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Do not import');
+  });
+
+  it('a new separator on Map clears the Amount rule and the filters', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await choose(dialog, 'Amount', 'Only negative');
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+
+    await choose(dialog, 'Separator', 'Semicolon ;');
+    await choose(dialog, 'Separator', 'Comma ,');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('As is');
+    await expect.element(dialog.getByRole('group', { name: 'Filter 1' })).not.toBeInTheDocument();
+  });
+
+  it('Map shows Header row with the detected row selected, named by its number and cells; the columns come from that row', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(summaryCsv));
+
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Header row' }))
+      .toHaveTextContent('3: Date, Amount, Kind');
+    await expect.element(dialog.getByText('3 columns detected')).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Amount' })).toHaveTextContent('Amount');
+    // The top rows that have a row after them can head the table.
+    await dialog.getByRole('combobox', { name: 'Header row' }).click();
+    expect(optionNames()).toEqual([
+      '1: Account statement',
+      '2: Owner, Olena',
+      '3: Date, Amount, Kind',
+      '4: 2026-01-01, -125.50, Card',
+    ]);
+  });
+
+  it('another header row reads the file again from it and maps from scratch; the rows above it are not imported', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
+    const screen = await render(wizard({ onImport, fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    // A summary as wide as the table: its first row is taken for the header.
+    const text = 'Opened,Balance,Type\nDate,Amount,Kind\n2026-01-01,-125.50,Card\n2026-01-02,300,Fee\n';
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(text));
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Header row' }))
+      .toHaveTextContent('1: Opened, Balance, Type');
+    await choose(dialog, 'Column for Kind', 'Type');
+
+    await choose(dialog, 'Header row', '2: Date, Amount, Kind');
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Kind');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Date' })).toHaveTextContent('Date');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('2 of 2 rows will be imported')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0]).toEqual([
+      ['Date', 'Amount', 'Kind'],
+      ['2026-01-01', '-125.50', 'Card'],
+      ['2026-01-02', '300', 'Fee'],
+    ]);
+  });
+
+  it('a new separator keeps the chosen header row', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(summaryCsv));
+    await choose(dialog, 'Header row', '2: Owner, Olena');
+
+    await choose(dialog, 'Separator', 'Semicolon ;');
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Header row' })).toHaveTextContent('2: Owner,Olena');
+    await expect.element(dialog.getByText('1 column detected')).toBeVisible();
+  });
+
+  it('in the narrowest window, 600px wide, the step indicator still shows the step names and fits the dialog', async () => {
+    await page.viewport(600, 700);
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await expect.element(dialog).toBeVisible();
+
+    const indicator = dialog.element().querySelector('[aria-label="Import steps"]') as HTMLElement;
+    for (const name of ['Upload', 'Map', 'Filter', 'Confirm', 'Result'])
+      await expect.element(dialog.getByText(name, { exact: true })).toBeVisible();
+    expect(
+      [...indicator.querySelectorAll('li > span:last-child')].map((name) => name.getBoundingClientRect().width > 1),
+    ).toEqual([true, true, true, true, true]);
+    expect(indicator.scrollWidth).toBeLessThanOrEqual(indicator.clientWidth);
+  });
+
+  it('in a narrow dialog the fields of a step take new lines instead of being squeezed', async () => {
+    await page.viewport(400, 900);
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(statementCsv, 'statement.csv'));
+    const top = (locator: Locator) => locator.element().getBoundingClientRect().top;
+
+    // Map: the three file settings stand one under another.
+    await expect.element(dialog.getByRole('combobox', { name: 'Header row' })).toBeVisible();
+    expect(top(dialog.getByRole('combobox', { name: 'Encoding' }))).toBeGreaterThan(
+      top(dialog.getByRole('combobox', { name: 'Separator' })),
+    );
+    expect(top(dialog.getByRole('combobox', { name: 'Header row' }))).toBeGreaterThan(
+      top(dialog.getByRole('combobox', { name: 'Encoding' })),
+    );
+
+    // Filter: the value of a filter goes under its column and condition, with room for its label.
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    const value = filter.getByRole('button', { name: 'Choose values' });
+    expect(top(value)).toBeGreaterThan(top(filter.getByRole('combobox', { name: 'Column' })));
+    expect(value.element().getBoundingClientRect().width).toBeGreaterThan(100);
   });
 });

@@ -4,7 +4,7 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { catalogOptions, enumOptions } from './data/options';
+import { catalogOptions, enumOptions, labelCell } from './data/options';
 import { recordPage } from './data/records';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
@@ -223,6 +223,8 @@ const taxesConfig = () =>
     import: {
       required: [],
       optional: ['year', 'country', 'type', 'description'],
+      // A type set by hand reads as in the table.
+      cells: { type: labelCell(typeOptions) },
     },
   });
 

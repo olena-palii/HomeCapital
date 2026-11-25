@@ -4,6 +4,7 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
+import { labelCell } from './data/options';
 import { KindIcon } from './KindIcon';
 import { kindNames } from './institutions';
 
@@ -108,6 +109,8 @@ const config: DataPageConfig<
   import: {
     required: ['name', 'kind'],
     optional: ['code'],
+    // A kind set by hand reads as in the table.
+    cells: { kind: labelCell(kindOptions) },
     // A file exported from the page names it Code, as the table does.
     aliases: { code: ['Code', 'Ticker Code', 'Ticker'] },
     run: (rows, columns) =>

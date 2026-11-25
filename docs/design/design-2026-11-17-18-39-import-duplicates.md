@@ -4,7 +4,7 @@ Status: Approved (2026-11-17)
 
 ## Problem
 
-The import Result step offers **Download Duplicates** when rows were skipped as duplicates ([user-interface.md Step 4: Result](user-interface.md#step-4-result)). The import result reports only how many rows were duplicates, not which ones.
+The import Result step offers **Download Duplicates** when rows were skipped as duplicates ([user-interface.md Step 4: Result](user-interface.md#step-5-result)). The import result reports only how many rows were duplicates, not which ones.
 
 ## Public interface
 
