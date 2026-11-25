@@ -275,7 +275,7 @@ All icons come from the Lucide icon set.
 | Status badge                | A 28px high pill (full radius) with a 14px indicator and a Caption-style Medium text 6px after it. Three pill variants scale its visual weight: `solid` (10px side padding, no border: `success` / `on-primary`, `danger` / `on-primary`, `warning-light` / `warning-text`, `border-strong` / `text`; hover `success-text`, `danger-strong`, `warning-medium`, `border-hover`), `soft` (10px side padding, 1px tinted border: `success-soft` / `success-border` / `success-text`, `warning-soft` / `warning-border` / `warning-text`, `danger-soft` / `danger-border` / `danger-text`, `surface-subtle` / `border-strong` / `text`; hover uses the border color, or `border` for neutral), and `ghost` (8px side padding, no background or border at rest, `text-muted` text, colored 14px icon: `success`, `warning`, `danger`, or muted for neutral; hover `surface-subtle` with `text`). A compact pill, for little room, is a 28px circle with only its icon; its text stays its accessible name. A `dot` variant, for table columns, shows a 6px colored dot inside a 14px soft halo (or turning `RefreshCw`) inline 6px before a short `text-muted` label with no pill chrome. A tooltip can tell more about the status, and a clickable badge shows a focus ring. Used for the sync indicator (`ghost` / `soft` / `solid`, full and compact) and the sync status of a currency (`dot`). |
 | Disabled button             | Any button that cannot be used yet is shown dimmed and does not react to clicks or hover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Single-select dropdown      | `surface` field with a `border-strong` border (`text-faint` on hover, `focus` focus ring). Shows the chosen value and a `ChevronDown` that rotates when the list opens. The chosen option is shown in bold in the list, and disabled options are greyed out; a disabled option can show a tooltip that tells why. If there is not enough room below, the list opens upward. Clicking outside closes it. A dropdown without options opens on one `text-muted` row that cannot be picked, such as "No categories" ("No options" by default).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Dropdown with search        | A single-select dropdown for a long list, such as every currency. The trigger looks the same and shows the chosen label only. The list opens with a search field on top (focused, placeholder such as "Search currency...") and every option; an option can show a description after its label in Caption style, `text-muted`, such as the name of a currency. Typing keeps the options whose label or description contains the text, ignoring case, and highlights the first; ↑ / ↓ move the highlight, which stays in view, Enter picks it, and Esc or a click outside closes the list without a change. With no match the list shows "No matches" in `text-muted`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Dropdown with search        | A single-select dropdown for a long list, such as every currency. The trigger looks the same and shows the chosen label only. The list opens with a search field on top (focused, placeholder such as "Search currency...") and every option; an option can show a description after its label in Caption style, `text-muted`, such as the name of a currency. Typing keeps the options whose label or description contains the text, ignoring case, with an option whose label is the text first, and highlights the first; ↑ / ↓ move the highlight, which stays in view, Enter picks it, and Esc or a click outside closes the list without a change. With no match the list shows "No matches" in `text-muted`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Text field with suggestions | A one-line text field that looks like the others. When it gets the focus or a click, a list under it, like the list of a dropdown, offers every stored value; typing narrows it to the values that contain the text, ignoring case; with no match there is no list. A click, or the arrows and Enter, takes a value; any other text can be typed too. Esc closes the list and keeps the text. Enter without a highlighted value completes the form as in any text field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Form fields                 | See [2.5](#25-form-fields).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Multi-select dropdown       | See [2.1](#21-multi-select-dropdown).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -315,7 +315,7 @@ Sizes and states that apply to every control above:
   - One option selected: that option's name
   - Several options selected: "{N} selected"
 - The dropdown stays open while you tick boxes. It closes when you click outside it.
-- **With search**, for a long list such as currencies: a search field at the top of the list, like the dropdown with search ([2](#2-components)); each option may show a name after it in `text-muted`, such as a currency's name. The search matches the option or its name, partly and ignoring case; options that do not match are hidden and stay as they were ticked. Select all is shown only while the search is empty. "No matches" is shown when nothing matches.
+- **With search**, for a long list such as currencies: a search field at the top of the list, like the dropdown with search ([2](#2-components)); each option may show a name after it in `text-muted`, such as a currency's name, and an icon or own content like an option of a dropdown, such as an institution or an account. The search matches the option or its name, partly and ignoring case; options that do not match are hidden and stay as they were ticked. Select all is shown only while the search is empty. "No matches" is shown when nothing matches.
 
 ### 2.2 Message Boxes
 
@@ -477,9 +477,9 @@ Menu items are grouped under section titles in Overline style. The item for the 
 |             | Banks & Brokers | `Building2`        |
 | INVESTMENTS | Investments     | `TrendingUp`       |
 |             | Dividends       | `CircleDollarSign` |
+|             | Stock Prices    | `ChartLine`        |
 | RATES       | Currencies      | `Coins`            |
 |             | Rates           | `ArrowLeftRight`   |
-|             | Stock Prices    | `ChartLine`        |
 | FEES        | Taxes           | `FileText`         |
 |             | Commissions     | `Scale`            |
 
@@ -684,7 +684,7 @@ Every data page has a details panel: the values of one record and, where other r
 - A click on a row opens the panel for that row at once. A click on the checkbox or the buttons of the row, or one that ends a text selection, does not. A click on another row shows that row.
 - From the keyboard: Tab stops at every row, before its checkbox and buttons; the row shows a 2px `focus` ring inside its edges, the same over its pinned checkbox and edit cells. The ring of the last row of a full table follows the rounded corners of the table frame. **Enter** or **Space** on a row opens its panel. While no panel is open, **Up** and **Down** move the focus to the previous or the next row of the page. While a panel is open, **Up** and **Down** show the previous or the next row in it and move the focus to that row, wherever the focus is, unless a field, a dialog, or an open dropdown takes the keys. Up and Down stop at the first and the last row of the page. While a panel is open, **Left** and **Right** open the previous or the next page of rows and show its first record in the panel; they do nothing on the first and the last page. A panel closed while that page loads stays closed. An arrow pressed with Alt, Ctrl, or Cmd is left to the system.
 - The panel lies over the right side of the working area, 400px wide in a window of 1250px and wider, 32% of the width of a narrower window, and 360px at least, from the header to the bottom of the window, on a `surface` background with a `border` line on its left and a shadow. The page under it keeps its width and is not dimmed, but the pagination row ends left of the panel, so the page of rows stays in sight; the part of the page left of the panel still takes clicks.
-- Top to bottom: the title in Heading style, such as "Account Details", with the close button of a dialog on the right; a `border` line across the panel; the values of the record, each as its name in `text-muted` on the left and the value on the right, by the rules below; the names stand in a column as wide as the longest name, and the values in the rest of the width, 16px after it and aligned to the right, so no value starts left of where the names end; a Secondary **Edit** button (`SquarePen`), which opens the Edit dialog of the record, and 8px after it a Danger **Delete** button (`Trash2`), which opens [Confirm Deletion](#confirm-deletion) for the record; a `border` line across the panel; **Related Records** in Overline style, `text-muted`; then one text button per table of related records.
+- Top to bottom: the title in Heading style, such as "Account Details", with the close button of a dialog on the right; a `border` line across the panel; the values of the record, each as its name in `text-muted` on the left and the value on the right, by the rules below; the names stand in a column as wide as the longest name, and the values in the rest of the width, 16px after it and aligned to the right, so no value starts left of where the names end; a Secondary **Edit** button (`SquarePen`), which opens the Edit dialog of the record, and 8px after it a Danger **Delete** button (`Trash2`), which opens [Confirm Deletion](#confirm-deletion) for the record; a `border` line across the panel; **Related Records** in Overline style, `text-muted`; then one text button per table of related records. A page may add a section of its own under Related Records, after a `border` line across the panel: its title in Overline style, `text-muted`, then its lines, each a name in `text-muted` on the left and a value on the right, or one text in `text-faint` while it has none; a Secondary button with the title of the section (`SquarePen`) stands between Edit and Delete and opens the dialog that edits the lines. Income Categories have such a section, Taxes ([5.6](#56-income-categories)).
 - The values follow these rules on every page; a page card names only what it does differently:
   - **Which values**: every column of the table, hidden ones too, and never the edit column. A value is left out for a record when the Add / Edit dialog does not show its field for such a record: an account of Cash has no Type and no Last Four Digits.
   - **Order**: the order of the fields in the Add / Edit dialog.
@@ -695,6 +695,7 @@ Every data page has a details panel: the values of one record and, where other r
   - **Empty value**: an em dash in `text-faint`.
   - **Long value**: a value stays on one line. A text is whole in the panel, not cut at the length the table cuts it at; a value that does not fit the room right of its name is cut with "..." and shown whole, as text without icons, in a tooltip. The name of the value is never cut.
   - **Several values in one column**: a column that shows several values has a row for each: the Account column of Balances gives "Institution" and "Account".
+  - **A value the table does not show**: a page may add a row after a column for a value computed from it, such as "Expected Taxes (6%)" under the Category of an income; its name may carry something of the record. The row is left out for a record without that value.
 - A related-records button shows the count with its noun and, for records with a currency, their original currencies A→Z in brackets: "13 balances (UAH, USD)", "2 accounts", "1 expense (EUR)". Records of every year are counted. A record nothing points at shows "No relations" in `text-faint`. A page whose records nothing can point at, such as Expenses, has no Related Records and no line above it.
 - Clicking a related-records button opens the page of those records with the filter of this record applied and the filter panel open. On a page that depends on the year the Year filter is set to All, so the page lists every counted record. The opened page shows a breadcrumb pill above its title row, as a page opened from a report does: "Back to Accounts", with the title of the page the link was on. While the pill is shown, that page stays mounted in memory (hidden), so Back shows the same page as it was left: its search, filters, sort, page of rows, details panel, and scroll position, and the Year filter as it was. A write on the opened page (add, edit, bulk update, delete, import) or opening a page from the menu removes the pill and lets the kept page go. Only the page of the last link is kept: a link on a page that has a pill keeps that page and lets the earlier one go.
 - **X** or **Esc** closes the panel; Esc first closes an open dialog or dropdown. Leaving the page closes it.
@@ -799,7 +800,7 @@ Closing the wizard in any way resets it to the Upload step. The wizard can be cl
 - the selection is cleared;
 - the year list is refreshed ([3.4 Year Filter](#34-year-filter)).
 
-The file is read on the user's computer; only its rows and the column mapping are sent to the import.
+The file is read on the user's computer; only its rows and the column mapping are sent to the import. A value set by hand is sent as a column of its own, headed by the name of its field, after the columns of the file, so the duplicates and errors files have it too.
 
 #### Step 1: Upload
 
@@ -829,18 +830,20 @@ The file is read on the user's computer; only its rows and the column mapping ar
   - Success: "All required fields are mapped".
   - Warning: "Please map all required fields: …", the missing fields separated by commas.
 
-- A list, "Map CSV columns to {record} fields", has one row per CSV column. Each row shows the column name on the left and a target-field dropdown on the right. A long column name is cut with "..." and shown whole in a tooltip.
+- A list, "Map {record} fields to CSV columns", has one row per importable field, in the standard field order: the required fields, then the optional ones. Each row shows the field name on the left, required fields marked with `*` (`Name *`), and on the right a dropdown of where its value comes from:
 
-  - Columns whose header matches a field name (ignoring case) are mapped automatically. If several columns match one field, it goes to the first of them.
-  - Required fields are marked with `*` (`Name *`).
-  - Each field can be mapped to only one column. Fields already used by another column are greyed out and cannot be picked; a hint names that column: "Mapped to {column}".
-  - The option "Do not import" skips a column.
+  - **Do not import**: the field takes no value from the file.
+  - **Set a value**: the field takes one value set by hand for every row, such as a currency the file does not name. The row gets a second line: "Value for every row" in `text-muted` on the left, and on the right, under the dropdown and up to 240px wide, the input of the value. The input is the field of the Add dialog without its label (the date field, the currency dropdown, the amount field, a category or institution dropdown with the stored ones, a checkbox, a toggle group), and starts with what a new record starts with; a field the dialog does not have, or does not show now, takes a text field. The parts that name the account of a balance take Institution (dropdown with search of the institutions of the accounts), Account Name (a text field that suggests the names of the accounts, of the institution set by hand when there is one), Account Type (toggle group `Account / Card`), and Last Four Digits (digits only, four at most). The value is read like a cell of the file: a category, an institution, or a broker goes by its name or code, a flag as Yes or No. A required field counts as mapped once the value is not blank; a blank value of an optional field is not imported.
+  - Every column of the file, by its header. Columns whose header matches a field name (ignoring case) are mapped automatically. If several columns match one field, it gets the first of them.
+  - Each column goes into only one field. A column already mapped to another field is greyed out and cannot be picked; a hint names that field: "Mapped to {field}".
+
+- Under the list, "Not imported: …" in Caption style, `text-muted`, names the columns of the file mapped to no field, separated by commas. It is not shown when every column is mapped.
 
 - Buttons: **Back** (returns to Upload) and **Next**. Next is always enabled. If a required field is not mapped, Next stays on Map and the mapping message becomes an error message box listing the fields that are missing.
 
 #### Step 3: Confirm
 
-- "Data Preview (first 5 rows)": a small table that shows only the mapped columns, in the standard field order, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
+- "Data Preview (first 5 rows)": a small table that shows only the fields with a column or a value set by hand, in the standard field order, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file, and a value set by hand is in every row; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
 - Buttons: **Back** and **Import**.
 
 #### Step 4: Result
@@ -1013,6 +1016,8 @@ Sorting by Category orders expenses by category id, not by the category name.
 
 Original Amount and Original Currency share a row, and so do Mandatory and Regular; every other field has a row of its own.
 
+**Categories of another table.** A category whose Target is Taxes or Commissions ([5.2](#52-categories)) can be picked like any other. Saving an expense with it opens an alert dialog "Move to Taxes?" (or Commissions): "This expense will be moved to Taxes and removed from Expenses." with Cancel and Move. Move saves it as a tax of type Unknown (or a commission of type Unknown) with the same date, amount, currency, and description, closes the dialog, and the expense leaves the list. Bulk Update asks the same with the count: "3 expenses will be moved to Taxes and removed from Expenses." An import moves such rows without asking, and its result also says "2 moved to Taxes, 1 moved to Commissions".
+
 Validation errors: "Date is required", "Invalid date: 2025-03. Expected format: YYYY-MM-DD", "Original amount is required", "Original currency is required", "Category is required", "Original amount must be 0 or greater", and "Description must be 500 characters or less".
 
 **Bulk update fields and defaults**
@@ -1046,13 +1051,13 @@ What users should know about imported expenses:
 
 ### 5.2 Categories
 
-| Property     | Value                                                                        |
-| ------------ | ---------------------------------------------------------------------------- |
-| Record name  | Category (in texts: "category")                                              |
-| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
-| Default sort | Name, A→Z                                                                    |
-| Total        | None                                                                         |
-| Export file  | `categories-{today}.csv`                                                     |
+| Property     | Value                                                                          |
+| ------------ | ------------------------------------------------------------------------------ |
+| Record name  | Category (in texts: "category")                                                |
+| Year         | Tax % shows the rates of the selected year; the categories do not depend on it |
+| Default sort | Name, A→Z                                                                      |
+| Total        | None                                                                           |
+| Export file  | `categories-{today}.csv`                                                       |
 
 The built-in category Unknown is not shown here, and the page never changes or deletes it (see [Categories](../categories.md#unknown-category)).
 
@@ -1062,6 +1067,7 @@ The built-in category Unknown is not shown here, and the page never changes or d
 - Name
 - Mandatory
 - Regular
+- Target (Expenses, Taxes, or Commissions)
 
 **Filters**
 
@@ -1074,12 +1080,13 @@ Search looks at Name only; Color, Mandatory, and Regular are not searched.
 
 **Add / Edit dialog**
 
-| Field     | Required | Default (Add)                             | Behavior                                                                                                                                                      |
-| --------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Color     | No       | A color of its own                        | Color field: click the swatch to open the system color picker. The hex code is shown next to the swatch. The dice before it puts in another color of its own. |
-| Name      | Yes      | Empty (placeholder "Enter category name") | Up to 100 characters.                                                                                                                                         |
-| Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                                                                     |
-| Regular   | No       | Unchecked                                 | Checkbox.                                                                                                                                                     |
+| Field     | Required | Default (Add)                             | Behavior                                                                                                                                                                                                             |
+| --------- | -------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Color     | No       | A color of its own                        | Color field: click the swatch to open the system color picker. The hex code is shown next to the swatch. The dice before it puts in another color of its own.                                                        |
+| Name      | Yes      | Empty (placeholder "Enter category name") | Up to 100 characters.                                                                                                                                                                                                |
+| Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                                                                                                                            |
+| Regular   | No       | Unchecked                                 | Checkbox.                                                                                                                                                                                                            |
+| Target    | Yes      | Expenses                                  | Dropdown Expenses, Taxes, Commissions: where expenses of this category are kept ([5.1](#51-expenses)). A category that has expenses keeps its target: "Categories with related expenses cannot change their target." |
 
 Validation errors: "Name is required" and "Name must be 100 characters or less". A name that already exists shows "Duplicate entry" in the message box at the top of the dialog.
 
@@ -1101,15 +1108,17 @@ A category that still has related expenses cannot be deleted. The [Cannot Delete
 
 **CSV import**
 
-| Required | Optional                  |
-| -------- | ------------------------- |
-| Name     | Color, Mandatory, Regular |
+| Required | Optional                          |
+| -------- | --------------------------------- |
+| Name     | Color, Mandatory, Regular, Target |
 
 What users should know about imported categories:
 
 - Names are compared without regard to case. A name that already exists is counted as a duplicate.
 - Color accepts a hex code such as `#2563eb`, ignoring case. An empty or missing Color gives the category a color of its own: a clear, not grey color whose hue is as far as possible from the colors of the other categories. A category added by hand starts with Blue `#2563eb`.
 - Yes/no columns follow the same rules as for expenses.
+- Target is `expenses`, `taxes`, or `commissions` in any case; blank means Expenses.
+- A new installation has the categories Taxes and Commissions with their targets.
 
 ### 5.3 Currencies
 
@@ -1253,7 +1262,7 @@ Adding a rate for a date and pair that already has one replaces the stored rate.
 What users should know about imported rates:
 
 - Many date formats are recognized (e.g. `2025-01-31`, `31/01/2025`, `31.01.25`), and rates may use a comma or a point as the decimal separator.
-- A file exported from this page is mapped as is; its Source column is set to "Do not import". A file from another app may name From and To **From Currency** and **To Currency**, or **Base** and **Quote**.
+- A file exported from this page is mapped as is; its Source column is not imported. A file from another app may name From and To **From Currency** and **To Currency**, or **Base** and **Quote**.
 - Currency codes are not case-sensitive. An unknown code or the same currency on both sides fails the row.
 - A row with a different rate than the stored one for its date and pair replaces it, whatever its source, and is counted as updated. A row equal to the stored rate is a duplicate.
 
@@ -1272,7 +1281,7 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 - **Filters** Months first and Original Currency last, as for Expenses, around the page's own filters.
 - **Fields** Date (Today), Original Amount (empty, `0.00`) with Original Currency (EUR) in one row, and Description (multi-line, up to 500 characters, "Enter description..."), with the validation errors of Expenses.
 - **Search** looks at Date, Original Amount, and Description, plus what the card adds.
-- **Import**: Date, Original Amount, and Original Currency are required, Description is optional; dates, amounts, currency codes, and Yes/No columns are read as for Expenses; a file exported from the page maps automatically, Amount and Currency of another app's file map to Original Amount and Original Currency; rows identical to stored records are duplicates and skipped.
+- **Import**: Date, Original Amount, and Original Currency are required, Description is optional; dates, amounts, currency codes, and Yes/No columns are read as for Expenses; a file exported from the page maps automatically, Amount and Currency (or CCY) of another app's file map to Original Amount and Original Currency; rows identical to stored records are duplicates and skipped.
 - **Catalog dropdowns** (Broker, Country) show the code with its name after it and search both; the codes the page's records use come first, then all the others, each group A→Z by code.
 
 ### 5.5 Incomes
@@ -1289,13 +1298,15 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 
 **Add / Edit dialog**: Date, Original Amount and Original Currency, Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
 
+**Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it.
+
 **Bulk update**: Date, Original Currency, Category, Description.
 
 **CSV import**: optional Category and Description. An unknown category name creates a new income category, with a color of its own as for Categories; a blank Category, or no Category column, gives Unknown.
 
 ### 5.6 Income Categories
 
-Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in income category Unknown (`#d1d5db`) is not shown, and the page never changes or deletes it; its name is taken.
+Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-in income category Unknown (`#d1d5db`) is not shown, and the page never changes or deletes it; its name is taken.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1306,17 +1317,19 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Filters      | None                                                                         |
 | Export file  | `income-categories-{today}.csv`                                              |
 
-**Columns**: Color, Name. Search looks at Name only.
+**Columns**: Color, Name, Tax % (the expected share of taxes in the year of the header, shown as a percentage as entered, with up to 3 decimals: `6%`, `19.125%`; for a year without a rate, the rate of the last year before it that has one, and before the first year with a rate, the rate of that first year; with All years, the rate of the latest year; empty for a category without taxes; not sortable). Search looks at Name only.
 
-**Add / Edit dialog**: Color (a color of its own, with the dice, as for Categories), Name (required, up to 100 characters, "Enter category name"). A name that already exists, ignoring case and singular or plural, shows "Duplicate entry".
+**Add / Edit dialog**: Color (a color of its own, with the dice, as for Categories), Name (required, up to 100 characters, "Enter category name"). A name that already exists, ignoring case and singular or plural, shows "Duplicate entry". The tax rates are edited in Category Taxes, from the details panel.
 
 **Bulk update**: Color (`#2563eb`).
 
-**Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first."
+**Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first." A category kept by its dividends shows the same reason with "dividends".
 
-**Details panel**: "Category Details". Related records: incomes (opens Incomes filtered by the category).
+**Details panel**: "Category Details". Related records: incomes (opens Incomes filtered by the category) and dividends (opens Dividends filtered by the income category). Under them the section **Taxes**: a line per year that has a rate, by year ascending, the year on the left and the rate on the right (`2025` `19.5%`), or "No taxes". The **Taxes** button between Edit and Delete opens Category Taxes.
 
-**CSV import**: Name required, Color optional, as for Categories.
+**Category Taxes dialog**: a line of text that names the category, then a line per year: Year (required; 4 digits, placeholder `YYYY`; from 1999 to the current year), Tax % (required; from 0 to 100, up to 3 decimals, placeholder `0`), and an icon button (`Trash2`, "Remove line N") that removes the line; "No taxes" in `text-faint` while there is no line. A Secondary **Add Year** button (`Plus`) adds a blank line; a line left blank is not saved. **Cancel** and **Save**: Save replaces the taxes of the category, closes the dialog, and loads the table and the panel again. Validation shows under the field of its line: "Year is required", "Year must be from 1999 to 2026", "Duplicate year: 2025", "Tax % is required", "Tax % must be from 0 to 100".
+
+**CSV import**: Name required; Color, Year, and Tax % optional. A row with a Year and a Tax % sets the rate of that year for its category, so a file names a category once per year; a row needs both or neither. An exported file has the columns Color, Name, Year, and Tax %, one row per year of a category, and its name has no year.
 
 ### 5.7 Balances
 
@@ -1332,7 +1345,7 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 
 **Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account with a `CreditCard` icon before it for a card, then in `text-muted` the currency of an account with one and `•• 1234` when the last four digits are set: `Monobank - Black UAH •• 1234`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then number. In an exported file the Account column is four columns, Institution, Account Type, Account Name, and Last Four Digits, so the file is imported back into the same accounts.
 
-**Filters**: Months, Institutions (multi-select of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Accounts (multi-select of the accounts of every balance, named as in the Add / Edit dialog), Original Currency. The Accounts filter offers only the accounts of the chosen institutions and account types; a chosen account that is no longer offered is dropped.
+**Filters**: Months, Institutions (multi-select with search of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Accounts (multi-select with search of the accounts of every balance, named as in the Add / Edit dialog), Original Currency. The Accounts filter offers only the accounts of the chosen institutions and account types; a chosen account that is no longer offered is dropped.
 
 **Add / Edit dialog**: Date, Account (required; dropdown with search of every account as the Account column shows it, so a multi-currency account has no currency, `Monobank - White •• 5678`: active accounts first, then closed ones, each with "Closed" after it in Caption style, `text-muted`; "Select account..."), Original Amount and Original Currency, Description. In Add, choosing an account with a currency sets Original Currency to it and disables the field; a multi-currency account leaves it open. In Edit, Account and Original Currency are set on their own: a new account leaves Original Currency as it is and open. Saving a balance in another currency than its account shows "UAH Original Currency must be set" under Account and "UAH Account is selected" under Original Currency; a change of either field clears both errors.
 
@@ -1352,17 +1365,19 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Total       | Yes. Label: "Total dividends"                            |
 | Export file | `dividends-{year}-{today}.csv` / `dividends-{today}.csv` |
 
-**Columns**: Date, Broker (code), Stock, Amount, Currency, Description.
+**Columns**: Date, Broker (code), Stock, Amount, Currency, Category (the income category, as a badge with a dot of its color; Unknown has no dot; named Income Category in the dialogs, the details panel, and the import wizard), Description.
 
-**Filters**: Months, Brokers (multi-select of the brokers of every dividend, by code, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Original Currency.
+**Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Income Categories (multi-select of every income category by name, then Unknown), Original Currency.
 
-**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock (required; "AAPL"; a text field with suggestions of the stocks of every dividend), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
+**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock Ticker Symbol (required; "AAPL"; a text field with suggestions of the stocks of every dividend; the table, its filter, and Columns name it Stock), Original Amount and Original Currency, Income Category (optional; every income category by name, then the built-in Unknown, which a new dividend starts with), Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
 
-**Bulk update**: Date, Broker, Stock, Original Currency, Description.
+**Details panel**: Income Category before Description, and under it a row "Expected Taxes (19%)" as for an income ([5.5](#55-incomes)): the rate of the income category for the year of the dividend, and that share of the original amount with the code of the original currency. A dividend of a category without taxes has no such row.
+
+**Bulk update**: Date, Broker, Stock Ticker Symbol, Original Currency, Income Category, Description.
 
 **Search** also looks at Stock.
 
-**CSV import**: Broker and Stock required, both read ignoring case; the broker is found by code or name; Description optional.
+**CSV import**: Broker Ticker Symbol (the broker, named Broker where it is picked from a dropdown) and Stock Ticker Symbol required, both read ignoring case; the broker is found by code or name; Income Category and Description optional. An unknown income category name creates a new income category; a blank one, or no such column, gives Unknown; a column named Category is mapped to Income Category. A column named Broker is mapped to Broker Ticker Symbol; a column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol.
 
 ### 5.9 Taxes
 
@@ -1372,17 +1387,17 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Total       | Yes. Label: "Total taxes"                        |
 | Export file | `taxes-{year}-{today}.csv` / `taxes-{today}.csv` |
 
-**Columns**: Date, Amount, Currency, Country (code), Type, Description. Type shows Tax, Social, Medical, Military, or Other; exported files write it as stored (`tax`, `social`, `medical`, `military`, `other`).
+**Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Description. Type is a badge like a category: a dot of the color of the type and a soft tint of it behind the name, Tax `#557dff`, Social `#16a34a`, Medical `#fe4342`, Military `#b86021`; Unknown is grey without a dot; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
 
-**Filters**: Months, Countries (multi-select of the countries of every tax, each code with its name), Type (toggle group `Tax / Social / Medical / Military / Other`, multiple choice, none selected shows all), Original Currency.
+**Filters**: Year by (toggle group `Date paid / Tax year`, single choice, Date paid; which of the two the header year selects; Months always select by date paid; with All years it is not shown, like Months, and goes back to Date paid), Months, Countries (multi-select of the countries of every tax, each code with its name), Types (multi-select `Tax / Social / Medical / Military / Unknown`, "All types", as the Categories filter of Expenses), Original Currency.
 
-**Add / Edit dialog**: Date, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Other), Description. Validation adds "Unknown country: XX".
+**Add / Edit dialog**: Date and Year (optional; 4 digits, placeholder: the year of Date; from 1999 to the current year) in one row, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Unknown), Description. Validation adds "Unknown country: XX".
 
-**Bulk update**: Date, Original Currency, Country, Type, Description.
+**Bulk update**: Date, Year (empty: the year of the date of each tax), Original Currency, Country, Type, Description.
 
 **Search** also looks at Country.
 
-**CSV import**: Country, Type, and Description optional. Country is a code, read ignoring case; blank means no country. Type accepts singular or plural forms in any case; blank means Other.
+**CSV import**: Year, Country, Type, and Description optional; a blank Year means no year. Country is a code, read ignoring case; blank means no country. Type accepts singular or plural forms in any case; blank means Unknown.
 
 ### 5.10 Commissions
 
@@ -1392,15 +1407,17 @@ Like Categories ([5.2](#52-categories)) with Color and Name only. The built-in i
 | Total       | Yes. Label: "Total commissions"                              |
 | Export file | `commissions-{year}-{today}.csv` / `commissions-{today}.csv` |
 
-**Columns**: Date, Amount, Currency, Type, Description. Type shows ATM, Investment, Banking, or Other; exported files write it as stored (`atm`, `investment`, `banking`, `other`).
+**Columns**: Date, Amount, Currency, Type, Investment, Institution (the kind icon and the name; empty when not set; sorts by the name of the institution), Description. Type is a badge like a category: a dot of the color of the type and a soft tint of it behind the name, ATM `#ea580c`, Banking `#557dff`, Broker `#9333ea`; Unknown is grey without a dot; exported files write it as stored (`atm`, `banking`, `broker`, `unknown`). Investment is a Yes / No flag column like Mandatory: whether the commission was paid for investing.
 
-**Filters**: Months, Type (toggle group `ATM / Investment / Banking / Other`, multiple choice, none selected shows all), Original Currency.
+**Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Original Currency.
 
-**Add / Edit dialog**: Date, Original Amount and Original Currency, Type (Other), Description.
+**Details panel**: Institution is the kind icon and the name; a commission without one shows the dash of an empty value.
 
-**Bulk update**: Date, Original Currency, Type, Description.
+**Add / Edit dialog**: Date, Original Amount and Original Currency, Type (Unknown), Investment (checkbox, unchecked), Institution (optional; dropdown with search, "No institution" first, then each institution by its name with its kind icon: banks for ATM and Banking, brokers for Broker, nothing else for Unknown; changing the type clears an institution of the wrong kind), Description. A Broker commission is always an investment: choosing Broker checks Investment and disables it. Validation adds "Institution must be a bank", "Institution must be a broker", and "Institution is not allowed for an unknown type".
 
-**CSV import**: Type and Description optional. Type accepts singular or plural forms in any case; blank means Other.
+**Bulk update**: Date, Original Currency, Type, Investment, Institution, Description. A Broker commission stays an investment whatever the bulk value. Institution lists the institutions of the type the commissions share or the bulk value of Type, and banks and brokers while the types differ; an institution of another kind than a selected commission needs shows the validation message of Add / Edit and changes nothing. Without Institution, a commission whose new type needs another kind of institution loses its institution.
+
+**CSV import**: Type, Investment, Institution, and Description optional. Institution is found by name or code ignoring case; an unknown one fails the row. Type accepts singular or plural forms in any case; blank means Unknown. Investment is a yes / no column as for expenses; blank means no, and yes for Broker.
 
 ---
 
@@ -1424,15 +1441,15 @@ The built-in Cash is not shown here, and the page never changes or deletes it; i
 
 **Search** looks at Name and Code.
 
-**Add / Edit dialog**: Kind (required; toggle group `Bank / Broker`; Bank), Name (required, up to 100 characters, "Enter name"), Ticker Code (shown for a broker only; required, up to 10 characters, "IBKR"; stored in capitals). A name or a code that already exists shows "Duplicate entry". Changing the kind of an institution that records need as the other kind shows the reason in the message box at the top, for example: "IBKR has dividends, so it must stay a broker."
+**Add / Edit dialog**: Kind (required; toggle group `Bank / Broker`; Bank), Name (required, up to 100 characters, "Enter name"), Ticker Symbol (the code of the Code column; shown for a broker only; required, up to 10 characters, "IBKR"; stored in capitals). A name or a code that already exists shows "Duplicate entry". Changing the kind of an institution that records need as the other kind shows the reason in the message box at the top, for example: "IBKR has dividends or broker commissions, so it must stay a broker." or "Monobank has ATM or banking commissions, so it must stay a bank."
 
 **Bulk update**: none; the Update button is not shown.
 
 **Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related records cannot be deleted."
 
-**Details panel**: Related records: accounts (opens Accounts filtered by the institution) and dividends (opens Dividends filtered by the broker).
+**Details panel**: Code is named Ticker Symbol; a bank shows none. Related records: accounts (opens Accounts filtered by the institution), commissions (opens Commissions filtered by the institution), and dividends (opens Dividends filtered by the broker).
 
-**CSV import**: Name and Kind required; Code required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
+**CSV import**: Name and Kind required; Ticker Symbol (the code; a column named Code, Ticker Code, or Ticker is mapped to it) required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
 
 A new installation has the broker IBKR "Interactive Brokers".
 
@@ -1450,7 +1467,7 @@ The accounts where money is held: accounts and cards of banks and brokers, and p
 
 **Columns**: Institution (the kind icon and the name), Type (`Account` / `Card`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card), Number (`•• 1234`; empty without last four digits), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
 
-**Filters**: Institutions (multi-select, Cash first, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
+**Filters**: Institutions (multi-select with search, Cash first, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
 
 **Search** looks at Name and the last four digits.
 
@@ -1462,7 +1479,7 @@ The accounts where money is held: accounts and cards of banks and brokers, and p
 
 An account with the same institution, name, and last four digits as another shows "Duplicate entry". A currency that the balances of the account do not have shows the reason under Currency, "Account has records in other currencies", or "Card has records in other currencies" for a card.
 
-**Bulk update**: Institution, Type (Account), Currency (Multi-currency), Status (Active). Currency has no empty value: it starts with Multi-currency when the accounts differ in it. While every selected account is of Cash, or Institution is ticked and set to Cash, Type shows **Account** chosen and both options disabled, as that is the type an account of Cash gets.
+**Bulk update**: Institution, Name (starts with the name the accounts share, for example to rename cards that differ in their digits), Type (Account), Currency (Multi-currency), Status (Active). Currency has no empty value: it starts with Multi-currency when the accounts differ in it. While every selected account is of Cash, or Institution is ticked and set to Cash, Type shows **Account** chosen and both options disabled, as that is the type an account of Cash gets.
 
 **Delete constraints**: "**Cannot delete N account/accounts:** Name1, Name2. Accounts with related records cannot be deleted." An account is named as `Monobank - Black •• 1234`.
 

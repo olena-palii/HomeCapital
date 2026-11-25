@@ -114,7 +114,9 @@ export function Select<V extends string>({
                       disabled={option.disabled}
                       className={classes(
                         'font-body cursor-pointer px-3 py-2 text-text break-words outline-none select-none',
-                        'data-[highlighted]:bg-surface-muted data-[state=checked]:font-bold',
+                        'data-[highlighted]:bg-surface-muted',
+                        // Not by `data-state`: the tooltip around the option writes its own state there.
+                        option.value === value && 'font-bold',
                         // A disabled option keeps pointer events, so its hint shows; Radix does not pick it.
                         'data-[disabled]:cursor-default data-[disabled]:text-text-faint',
                       )}

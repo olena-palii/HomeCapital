@@ -617,14 +617,16 @@ export class DrizzleRepository<T extends TableSource>
    * - `keyOf(row, 0)` → `'0:["EUR","2024-01-01"]'`
    * - `keyOf(row, 1)` → `'1:["Euro"]'`
    * - `keyOf({ code: 'EUR', rate: 1.2 }, 0)` → `undefined` (`date` is unset)
+   * - `keyOf({ code: null, date: '2024-01-01' }, 0)` → `undefined` (`code` is null)
    *
    * @param row - row with defaults resolved, or a DB row.
    * @param groupIndex - index into `uniqueGroups`.
-   * @returns the key, or undefined when the row leaves a column of the group unset.
+   * @returns the key, or undefined when the row leaves a column of the group unset or null.
    */
   private keyOf(row: Record<string, unknown>, groupIndex: number): string | undefined {
     const group = this.uniqueGroups[groupIndex];
-    if (group.some((c) => row[c] === undefined)) return undefined;
+    // A null never clashes in a unique index, so a row with one has no key.
+    if (group.some((c) => row[c] === undefined || row[c] === null)) return undefined;
     return `${groupIndex}:${JSON.stringify(group.map((c) => row[c]))}`;
   }
 

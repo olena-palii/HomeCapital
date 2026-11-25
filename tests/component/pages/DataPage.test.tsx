@@ -859,8 +859,8 @@ describe('DataPage import', () => {
 
     const wizard = await openWizard(screen, 'Name,Size Code\nApple,L\n');
 
-    await expect.element(wizard.getByRole('combobox', { name: 'Field for Name' })).toHaveTextContent('Name *');
-    await expect.element(wizard.getByRole('combobox', { name: 'Field for Size Code' })).toHaveTextContent('Size Code');
+    await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
+    await expect.element(wizard.getByRole('combobox', { name: 'Column for Size Code' })).toHaveTextContent('Size Code');
   });
 
   it("a file with an alias header and no column of the field's name is mapped to that field in the wizard", async () => {
@@ -868,7 +868,7 @@ describe('DataPage import', () => {
 
     const wizard = await openWizard(screen, 'Name,Dimension\nApple,L\n');
 
-    await expect.element(wizard.getByRole('combobox', { name: 'Field for Dimension' })).toHaveTextContent('Size');
+    await expect.element(wizard.getByRole('combobox', { name: 'Column for Size' })).toHaveTextContent('Dimension');
   });
 });
 

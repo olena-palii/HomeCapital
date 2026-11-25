@@ -20,7 +20,7 @@ describe('CommissionService.export', () => {
     addCommission(services, { date: '2026-03-11', original_amount: 5.5 });
     expect(unwrap(services.commissions.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
-      ['2026-03-11', '5.5', 'EUR', '5.5', 'EUR', 'other', ''],
+      ['2026-03-11', '5.5', 'EUR', '5.5', 'EUR', 'unknown', ''],
       ['2026-03-10', '10', 'EUR', '10', 'EUR', 'atm', 'Cash'],
     ]);
   });

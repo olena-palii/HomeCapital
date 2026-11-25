@@ -53,6 +53,7 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   mandatory: false,
   regular: false,
   color: '#2563eb',
+  target: 'expenses',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -104,7 +105,16 @@ describe('Expenses page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Category', 'Mandatory', 'Regular', 'Subscription', 'Description']);
+    expect(headers).toEqual([
+      'Date',
+      'Amount',
+      'Ccy',
+      'Category',
+      'Mandatory',
+      'Regular',
+      'Subscription',
+      'Description',
+    ]);
   });
 });
 
@@ -693,7 +703,7 @@ describe('Expenses page Bulk Update', () => {
 
   it('Bulk Update of Category leaves Mandatory and Regular as they are', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
-      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
+      Promise.resolve({ ok: true as const, data: { updated: 1, moved: { taxes: 0, commissions: 0 } } }),
     );
     const categories = categoriesStub([category(1, 'Food'), category(2, 'Rent', { mandatory: true, regular: true })]);
     installApi({ currencies: currencyApi, categories: { choices: categories }, expenses: { batchUpdate } });
@@ -715,7 +725,7 @@ describe('Expenses page Bulk Update', () => {
 
   it('Bulk Update sends the category id as a number', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
-      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
+      Promise.resolve({ ok: true as const, data: { updated: 1, moved: { taxes: 0, commissions: 0 } } }),
     );
     installApi({ currencies: currencyApi, expenses: { batchUpdate } });
     const screen = await render(page());
@@ -729,6 +739,66 @@ describe('Expenses page Bulk Update', () => {
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(batchUpdate.mock.lastCall?.[1]).toEqual({ category_id: 1 });
+  });
+});
+
+describe('Expenses page categories of another table', () => {
+  /** Food keeps its expenses; Taxes keeps them as taxes. */
+  const targets = () => categoriesStub([category(1, 'Food'), category(3, 'Taxes', { target: 'taxes' })]);
+
+  it('saving with a category of another target asks "This expense will be moved to Taxes." and saves only on confirm', async () => {
+    const create = vi.fn<Api['expenses']['create']>(() =>
+      Promise.resolve({ ok: true as const, data: { moved: { table: 'taxes' as const, id: 5 } } }),
+    );
+    installApi({ currencies: currencyApi, categories: { choices: targets() }, expenses: { create } });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('120');
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Taxes' }).click();
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Move to Taxes?' });
+    await expect
+      .element(confirm.getByText('This expense will be moved to Taxes and removed from Expenses.'))
+      .toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(confirm).not.toBeInTheDocument();
+    await expect.element(dialog).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await screen.getByRole('dialog', { name: 'Move to Taxes?' }).getByRole('button', { name: 'Move' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('Bulk Update with such a category asks the same with the number of expenses', async () => {
+    const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 0, moved: { taxes: 2, commissions: 0 } } }),
+    );
+    const list = listStub([expense(1), expense(2, { description: 'Dinner' })]);
+    installApi({ currencies: currencyApi, categories: { choices: targets() }, expenses: { list, batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Dinner')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('checkbox', { name: 'Select row' }).last().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Taxes' }).click();
+
+    await dialog.getByRole('button', { name: 'Update' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Move to Taxes?' });
+    await expect
+      .element(confirm.getByText('2 expenses will be moved to Taxes and removed from Expenses.'))
+      .toBeVisible();
+    expect(batchUpdate).not.toHaveBeenCalled();
+    await confirm.getByRole('button', { name: 'Move' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(batchUpdate.mock.lastCall?.[1]).toEqual({ category_id: 3 });
   });
 });
 
@@ -750,14 +820,65 @@ describe('Expenses page import', () => {
       'Date,Amount,Currency,Converted Amount,Converted Currency,Category\n2025-03-10,12.50,USD,11.00,EUR,Food\n',
     );
 
-    const field = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
-    await expect.element(field('Date')).toHaveTextContent('Date *');
-    await expect.element(field('Amount')).toHaveTextContent('Original Amount *');
-    await expect.element(field('Currency')).toHaveTextContent('Original Currency *');
-    await expect.element(field('Converted Amount')).toHaveTextContent('Do not import');
-    await expect.element(field('Converted Currency')).toHaveTextContent('Do not import');
-    await expect.element(field('Category')).toHaveTextContent('Category');
-    await expect.element(field('Category')).not.toHaveTextContent('Category *');
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    await expect.element(column('Date')).toHaveTextContent('Date');
+    await expect.element(column('Original Amount')).toHaveTextContent('Amount');
+    await expect.element(column('Original Amount')).not.toHaveTextContent('Converted');
+    await expect.element(column('Original Currency')).toHaveTextContent('Currency');
+    await expect.element(column('Original Currency')).not.toHaveTextContent('Converted');
+    await expect.element(wizard.getByText('Not imported: Converted Amount, Converted Currency')).toBeVisible();
+    await expect.element(column('Category')).toHaveTextContent('Category');
+    await expect.element(wizard.getByText('Original Currency *', { exact: true })).toBeVisible();
+    await expect.element(wizard.getByText('Category *', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('the import wizard maps a CCY column to Original Currency', async () => {
+    installApi();
+    const screen = await render(page());
+
+    const wizard = await openWizard(screen, 'Date,Amount,CCY\n2025-03-10,12.50,USD\n');
+
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Original Currency' }))
+      .toHaveTextContent('CCY');
+  });
+
+  it('a value set by hand takes the field of the Add dialog: the currency, a category by its name, a flag as Yes or No', async () => {
+    installApi();
+    const screen = await render(page());
+    const wizard = await openWizard(screen, 'Date,Amount\n2025-03-10,12.50\n');
+    const setValue = async (field: string) => {
+      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
+      await screen.getByRole('option', { name: 'Set a value' }).click();
+      return wizard.getByRole('group', { name: `Value for ${field}` });
+    };
+
+    // Original Currency starts with the currency of a new expense, so it is mapped at once.
+    await expect.element(wizard.getByText('Please map all required fields: Original Currency')).toBeVisible();
+    await setValue('Original Currency');
+    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+    const category = await setValue('Category');
+    await category.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Rent' }).click();
+    const mandatory = await setValue('Mandatory');
+    await expect.element(mandatory.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
+
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    const table = wizard.getByRole('table').element();
+    expect([...table.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual([
+      'Date',
+      'Original Amount',
+      'Original Currency',
+      'Category',
+      'Mandatory',
+    ]);
+    expect([...table.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual([
+      '2025-03-10',
+      '12.50',
+      'EUR',
+      'Rent',
+      'No',
+    ]);
   });
 
   it('after an import the categories and the original currencies load again', async () => {
@@ -774,6 +895,7 @@ describe('Expenses page import', () => {
         dateFormat: 'YYYY-MM-DD',
         numberFormat: { decimal: '.', group: '' },
         created: {},
+        moved: { taxes: 0, commissions: 0 },
       }),
     );
     installApi({ categories: { choices: categories }, expenses: { originalCurrencies, import: run } });

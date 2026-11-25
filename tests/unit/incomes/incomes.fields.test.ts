@@ -131,3 +131,56 @@ describe('IncomeService list colors', () => {
     expect(services.incomes.list({}).items.map((row) => row.category_color)).toEqual(['#16a34a', null]);
   });
 });
+
+describe('IncomeService expected taxes', () => {
+  it('a listed income of a category with a tax rate carries the rate and the expected taxes in its original currency', () => {
+    const services = newIncomeServices();
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;
+    unwrap(services.incomeCategories.setTaxes(salary, [{ year: 2026, tax_rate: 6 }]));
+    const gift = incomeCategoryId(services, 'Gift');
+    const add = (v: object) => unwrap(services.incomes.create({ ...input, ...v }));
+    const taxed = add({ category_id: salary, original_amount: 1600 });
+    const odd = add({ category_id: salary, original_amount: 33.33, original_currency: 'UAH' });
+    const free = add({ category_id: gift });
+
+    for (const options of [{}, { currency: 'EUR' }]) {
+      const byId = new Map(services.incomes.list(options).items.map((row) => [row.id, row]));
+      expect(byId.get(taxed.id)).toMatchObject({ tax_rate: 6, expected_taxes: 96 });
+      // Rounded to 2 decimals.
+      expect(byId.get(odd.id)).toMatchObject({ tax_rate: 6, expected_taxes: 2 });
+      expect(byId.get(free.id)).toMatchObject({ tax_rate: null, expected_taxes: null });
+      expect(byId.get(taxed.id)).not.toHaveProperty('original_symbol');
+    }
+  });
+
+  it('a tax rate of 0 gives expected taxes of 0, and a changed rate shows in the list at once', () => {
+    const services = newIncomeServices();
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;
+    unwrap(services.incomeCategories.setTaxes(salary, [{ year: 2026, tax_rate: 0 }]));
+    const income = unwrap(services.incomes.create({ ...input, category_id: salary, original_amount: 200 }));
+    const row = () => services.incomes.list().items.find((r) => r.id === income.id);
+    expect(row()).toMatchObject({ tax_rate: 0, expected_taxes: 0 });
+    unwrap(services.incomeCategories.setTaxes(salary, [{ year: 2026, tax_rate: 12.5 }]));
+    expect(row()).toMatchObject({ tax_rate: 12.5, expected_taxes: 25 });
+  });
+
+  it('an income takes the rate of the year of its date, or else of the last year before it that has one: 5% of 2021 and 6% of 2025', () => {
+    const services = newIncomeServices();
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;
+    unwrap(
+      services.incomeCategories.setTaxes(salary, [
+        { year: 2021, tax_rate: 5 },
+        { year: 2025, tax_rate: 6 },
+      ]),
+    );
+    const add = (date: string) =>
+      unwrap(services.incomes.create({ ...input, date, category_id: salary, original_amount: 100 })).id;
+    const dates = ['2020-05-01', '2021-05-01', '2024-12-31', '2025-01-01', '2026-01-05'];
+    const ids = dates.map(add);
+
+    const rows = new Map(services.incomes.list({ size: 10 }).items.map((row) => [row.id, row]));
+    // Until 2024 the rate of 2021, 2020 included, as no earlier year has one; from 2025 the rate of 2025.
+    expect(ids.map((id) => rows.get(id)?.tax_rate)).toEqual([5, 5, 5, 6, 6]);
+    expect(ids.map((id) => rows.get(id)?.expected_taxes)).toEqual([5, 5, 5, 6, 6]);
+  });
+});

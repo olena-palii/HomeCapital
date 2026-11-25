@@ -1,5 +1,5 @@
 import { booleanYesTypes, booleanNoTypes } from './enums';
-import { readDate, readNumber } from './formats';
+import { DEFAULT_DATE_FORMAT, readDate, readNumber } from './formats';
 import type { NumberFormat } from './formats';
 
 /** A text value trimmed, and none as `''`; a value that is not text is returned as it is, so the schema reports it. */
@@ -53,6 +53,7 @@ export function parseDate(format: string) {
   return (v: string | undefined): string | undefined => {
     const trimmed = v?.trim();
     if (!trimmed) return undefined;
-    return readDate(trimmed, format) ?? trimmed;
+    // A year-first date is read whatever the format, with or without a time.
+    return readDate(trimmed, format) ?? readDate(trimmed, DEFAULT_DATE_FORMAT) ?? trimmed;
   };
 }

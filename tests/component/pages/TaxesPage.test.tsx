@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { userEvent, page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { TaxesPage } from '../../../src/pages/TaxesPage';
 import type { TaxesPageProps } from '../../../src/pages/TaxesPage';
@@ -20,7 +20,9 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   rate_match: 'exact',
   country: 'DE',
   type: 'social',
+  year: null,
   description: 'Contribution',
+  tax_year: 2025,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -127,7 +129,7 @@ const today = () => {
 };
 
 describe('Taxes page', () => {
-  it('shows "Total Taxes" and the columns Date, Amount, Currency, Country, Type, Description; Type shows its label', async () => {
+  it('shows "Total Taxes" and the columns Date, Year, Amount, Currency, Country, Type, Description; Type shows its label', async () => {
     installApi();
 
     const screen = await render(page());
@@ -141,12 +143,86 @@ describe('Taxes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Country', 'Type', 'Description']);
+    expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Description']);
+  });
+
+  it('Type shows a badge with a dot of the color of the type; "Unknown" is grey without a dot', async () => {
+    const types = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
+    installApi({ taxes: { list: listStub(types.map((type, index) => tax(index + 1, { type }))) } });
+
+    const screen = await render(page());
+
+    const table = screen.getByRole('table', { name: 'Taxes' });
+    await expect.element(table.getByText('Unknown', { exact: true })).toBeVisible();
+    const dotOf = (label: string) => {
+      const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
+      const dot = badge.querySelector<HTMLElement>('[data-dot]');
+      return dot && getComputedStyle(dot).backgroundColor;
+    };
+    const colors = ['Tax', 'Social', 'Medical', 'Military'].map(dotOf);
+    // Each type has a color of its own.
+    expect(colors.every(Boolean)).toBe(true);
+    expect(new Set(colors).size).toBe(4);
+    expect(dotOf('Unknown')).toBeNull();
+  });
+});
+
+describe('Taxes page Year column', () => {
+  it('shows the tax year; a year that is not set shows muted', async () => {
+    installApi({
+      taxes: {
+        list: listStub([
+          tax(1, { year: 2024, tax_year: 2024, description: 'Set' }),
+          tax(2, { year: null, tax_year: 2025, description: 'Unset' }),
+        ]),
+      },
+    });
+
+    const screen = await render(page());
+
+    const table = screen.getByRole('table', { name: 'Taxes' });
+    await expect.element(table.getByText('2024')).toBeVisible();
+    const set = table.getByText('2024').element();
+    const unset = table.getByText('2025', { exact: true }).element();
+    expect(set.className).not.toContain('text-text-faint');
+    expect(unset.className).toContain('text-text-faint');
   });
 });
 
 describe('Taxes page filters', () => {
-  it('the Countries filter lists the used countries with their names; the Type filter offers the five types', async () => {
+  it('the filter panel switches the year between Date paid and Tax year, and sends yearBy', async () => {
+    const list = listStub();
+    installApi({ taxes: { list } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+
+    const yearBy = screen.getByRole('group', { name: 'Year by' });
+    const buttons = yearBy.getByRole('radio').elements();
+    expect(buttons.map((button) => button.textContent)).toEqual(['Date paid', 'Tax year']);
+    await expect.element(yearBy.getByRole('radio', { name: 'Date paid' })).toBeChecked();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ yearBy: 'date' });
+    await yearBy.getByRole('radio', { name: 'Tax year' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ yearBy: 'tax_year' });
+  });
+
+  it('with All years Year by is not shown, and a chosen Tax year goes back to Date paid', async () => {
+    const list = listStub();
+    installApi({ taxes: { list } });
+    const scope = { year: 2025 as const, currency: 'EUR', currencySymbol: '€', converted: true };
+    const screen = await render(page({ scope }));
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Year by' }).getByRole('radio', { name: 'Tax year' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ yearBy: 'tax_year' });
+
+    await screen.rerender(page({ scope: { ...scope, year: 'all' } }));
+
+    await expect.element(screen.getByRole('group', { name: 'Year by' })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('group', { name: 'Countries' })).toBeVisible();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ yearBy: 'date' });
+  });
+
+  it('the Countries filter lists the used countries with their names; the Types dropdown offers the five types', async () => {
     const list = listStub();
     installApi({ taxes: { list } });
     const screen = await render(page());
@@ -162,15 +238,17 @@ describe('Taxes page filters', () => {
     expect(items.filter((name) => name !== 'Select all')).toEqual(['DE Germany', 'UA Ukraine']);
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ country: ['UA'] });
     await userEvent.keyboard('{Escape}');
-    const types = screen.getByRole('group', { name: 'Type' });
-    await expect.element(types.getByRole('button', { name: 'Military' })).toBeVisible();
+    const types = screen.getByRole('group', { name: 'Types' }).getByRole('button');
+    await expect.element(types).toHaveTextContent('All types');
+    await types.click();
     expect(
-      types
-        .getByRole('button')
+      screen
+        .getByRole('menuitemcheckbox')
         .elements()
-        .map((button) => button.textContent),
-    ).toEqual(['Tax', 'Social', 'Medical', 'Military', 'Other']);
-    await types.getByRole('button', { name: 'Medical' }).click();
+        .map((item) => item.textContent)
+        .filter((name) => name !== 'Select all'),
+    ).toEqual(['Tax', 'Social', 'Medical', 'Military', 'Unknown']);
+    await screen.getByRole('menuitemcheckbox', { name: 'Medical' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ type: ['medical'] });
   });
 });
@@ -182,7 +260,7 @@ async function openAdd(screen: Screen) {
 }
 
 describe('Taxes page Add / Edit', () => {
-  it('Add opens with no country and Other; the Country field lists "No country", then the used countries, then the others', async () => {
+  it('Add opens with no country and Unknown; the Country field lists "No country", then the used countries, then the others', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
@@ -192,7 +270,7 @@ describe('Taxes page Add / Edit', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
     const country = dialog.getByRole('combobox', { name: 'Country' });
     await expect.element(country).toHaveTextContent('No country');
-    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Other');
+    await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
     await country.click();
     await expect.element(screen.getByRole('option', { name: /PL/ })).toBeVisible();
     expect(
@@ -213,12 +291,31 @@ describe('Taxes page Add / Edit', () => {
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
-    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ country: null, type: 'other' });
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ country: null, type: 'unknown' });
+  });
+});
+
+describe('Taxes page Year field', () => {
+  it('Add has an optional Year field; Save sends it as a number, empty as null', async () => {
+    const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ taxes: { create } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Contribution')).toBeVisible();
+    const blank = await openAdd(screen);
+    await blank.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
+    await blank.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ year: null });
+
+    const dialog = await openAdd(screen);
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
+    await dialog.getByRole('textbox', { name: 'Year' }).fill('2024');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ year: 2024 });
   });
 });
 
 describe('Taxes page Bulk Update', () => {
-  it('offers Date, Original Currency, Country, Type, and Description', async () => {
+  it('offers Date, Year, Original Currency, Country, Type, and Description', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
@@ -231,12 +328,44 @@ describe('Taxes page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Original Currency', 'Country', 'Type', 'Description']);
+    expect(offered).toEqual(['Date', 'Year', 'Original Currency', 'Country', 'Type', 'Description']);
 
     // Nothing is known of what the taxes share: the date and the type start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
     await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Select type...');
+  });
+
+  it('a click on a row opens Tax Details with Year after Date: the year of the tax, or the year of its date', async () => {
+    installApi({
+      taxes: {
+        list: listStub([
+          tax(1, { year: 2024, tax_year: 2024, description: 'Set' }),
+          tax(2, { year: null, tax_year: 2025, description: 'Unset' }),
+        ]),
+      },
+    });
+    const screen = await render(page());
+    const panel = screen.getByRole('complementary', { name: 'Tax Details' });
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+
+    // Wide enough for the panel to leave the table in reach.
+    await browser.viewport(1280, 800);
+    await screen.getByRole('table', { name: 'Taxes' }).getByText('Set', { exact: true }).click();
+    await expect.element(panel).toBeVisible();
+    expect(terms()).toEqual([
+      ['Date', '2025-03-10'],
+      ['Year', '2024'],
+      ['Original Amount', '12.50'],
+      ['Original Currency', 'EUR'],
+      ['Country', 'DE'],
+      ['Type', 'Social'],
+      ['Description', 'Set'],
+    ]);
+    await screen.getByRole('table', { name: 'Taxes' }).getByText('Unset', { exact: true }).click();
+    await expect.poll(() => terms()[1]).toEqual(['Year', '2025']);
+    await browser.viewport(414, 896);
   });
 });

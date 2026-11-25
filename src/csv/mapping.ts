@@ -39,11 +39,65 @@ export function autoMap(header: string[], fields: ImportField[]): Mapping {
   return mapping;
 }
 
+/** Field key -> the value every row gets for a field set by hand, in place of a file column; blank while not typed. */
+export type FixedValues = Record<string, string>;
+
 /**
- * The required fields no column is mapped to.
- * @returns them in field order; empty when every required field is mapped.
+ * The fields that take a value set by hand: those with a value that is not blank.
+ * @returns their keys and trimmed values, in field order.
  */
-export function missingRequired(mapping: Mapping, fields: ImportField[]): ImportField[] {
+export function fixedFields(fixed: FixedValues, fields: ImportField[]): { field: ImportField; value: string }[] {
+  return fields.map((field) => ({ field, value: (fixed[field.key] ?? '').trim() })).filter(({ value }) => value !== '');
+}
+
+/**
+ * The required fields with no column mapped to them and no value set by hand.
+ * @returns them in field order; empty when every required field has a column or a value.
+ */
+export function missingRequired(mapping: Mapping, fields: ImportField[], fixed: FixedValues = {}): ImportField[] {
   const mapped = new Set(Object.values(mapping));
-  return fields.filter((field) => field.required && !mapped.has(field.key));
+  const set = new Set(fixedFields(fixed, fields).map(({ field }) => field.key));
+  return fields.filter((field) => field.required && !mapped.has(field.key) && !set.has(field.key));
+}
+
+/**
+ * The rows and the backend mapping of an import: the file's rows, plus one column per field set by hand that holds
+ * its value in every row.
+ * @param rows - the rows read, header first.
+ * @param mapping - column index -> field key.
+ * @param fields - the importable fields.
+ * @param fixed - the values set by hand.
+ * @returns the rows to import and the mapping header -> field key. A column added for a value is headed by the label
+ * of its field, with a number when the file already has that header.
+ */
+export function importInput(
+  rows: string[][],
+  mapping: Mapping,
+  fields: ImportField[],
+  fixed: FixedValues = {},
+): { rows: string[][]; columns: Record<string, string> } {
+  const [header = [], ...data] = rows;
+  const columns: Record<string, string> = Object.fromEntries(
+    Object.entries(mapping).map(([index, key]) => [header[Number(index)], key]),
+  );
+  // A field takes its column or its value, never both.
+  const set = fixedFields(fixed, fields).filter(({ field }) => !Object.values(mapping).includes(field.key));
+  if (set.length === 0) return { rows, columns };
+  const used = new Set(header.map((name) => name.toLowerCase()));
+  const added = set.map(({ field, value }) => {
+    let name = field.label;
+    for (let count = 2; used.has(name.toLowerCase()); count++) name = `${field.label} (${count})`;
+    used.add(name.toLowerCase());
+    columns[name] = field.key;
+    return { name, value };
+  });
+  const values = added.map(({ value }) => value);
+  return {
+    rows: [
+      [...header, ...added.map(({ name }) => name)],
+      // A row shorter than the header is filled, so each value stays under its own header.
+      ...data.map((row) => [...header.map((_, i) => row[i] ?? ''), ...values]),
+    ],
+    columns,
+  };
 }

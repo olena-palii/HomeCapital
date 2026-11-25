@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { CategoryService } from '@services';
 import { memoryDb, DrizzleRepository, categories } from '@db';
 import { unwrap } from '../helpers';
+import { newExpenseServices } from '../expenses/helpers';
 
 describe('CategoryService.update', () => {
   it('updates only the provided fields', () => {
@@ -158,6 +159,29 @@ describe('CategoryService name matching', () => {
     unwrap(service.create({ name: 'Кава' }));
     expect(service.create({ name: 'кава' })).toEqual({ ok: false, issues: [{ message: 'Duplicate entry' }] });
     expect(unwrap(service.create({ name: 'Чай' })).name).toBe('Чай');
+  });
+});
+
+describe('CategoryService target', () => {
+  it('a category without a target is expenses; a category with expenses cannot change its target', () => {
+    const services = newExpenseServices();
+    const food = unwrap(services.categories.create({ name: 'Food' }));
+    const fees = unwrap(services.categories.create({ name: 'Fees' }));
+    expect(food.target).toBe('expenses');
+    unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 80,
+        original_currency: 'EUR',
+        category_id: food.id,
+      }),
+    );
+    expect(services.categories.update(food.id, { target: 'taxes' })).toEqual({
+      ok: false,
+      issues: [{ field: 'target', message: 'Categories with related expenses cannot change their target.' }],
+    });
+    expect(services.categories.get(food.id)?.target).toBe('expenses');
+    expect(unwrap(services.categories.update(fees.id, { target: 'commissions' })).target).toBe('commissions');
   });
 });
 

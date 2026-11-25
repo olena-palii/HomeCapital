@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import type { InstitutionDto } from '@services';
 import { InstitutionsPage } from '../../../src/pages/InstitutionsPage';
@@ -68,7 +68,7 @@ describe('Banks & Brokers page', () => {
 });
 
 describe('Banks & Brokers page Add', () => {
-  it('opens with Kind Bank chosen and no code; Broker shows a required Ticker Code; Save sends the name, code, and kind', async () => {
+  it('opens with Kind Bank chosen and no code; Broker shows a required Ticker Symbol; Save sends the name, code, and kind', async () => {
     const create = vi.fn<Api['institutions']['create']>(() =>
       Promise.resolve({ ok: true as const, data: institution(4, 'Wise', 'bank') }),
     );
@@ -86,14 +86,33 @@ describe('Banks & Brokers page Add', () => {
     ).toEqual(['Bank', 'Broker']);
     await expect.element(dialog.getByText('Kind *')).toBeVisible();
     await expect.element(kind.getByRole('radio', { name: 'Bank' })).toBeChecked();
-    await expect.element(dialog.getByRole('textbox', { name: 'Ticker Code *' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('textbox', { name: 'Ticker Symbol *' })).not.toBeInTheDocument();
     await kind.getByRole('radio', { name: 'Broker' }).click();
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Freedom Finance');
-    await dialog.getByRole('textbox', { name: 'Ticker Code *' }).fill('ffin');
+    await dialog.getByRole('textbox', { name: 'Ticker Symbol *' }).fill('ffin');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({ kind: 'broker', name: 'Freedom Finance', code: 'ffin' });
+  });
+
+  it('the import wizard names the code Ticker Symbol and maps it from a Code or Ticker Symbol column', async () => {
+    for (const header of ['Code', 'Ticker Symbol']) {
+      installApi({ list: listStub(rows) });
+      const screen = await render(<InstitutionsPage />);
+      await screen.getByRole('button', { name: 'Import CSV' }).click();
+      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+      const text = `Kind,Name,${header}\nBroker,Freedom Finance,FFIN\n`;
+      await userEvent.upload(
+        wizard.getByLabelText('CSV file'),
+        new File([text], 'institutions.csv', { type: 'text/csv' }),
+      );
+
+      await expect
+        .element(wizard.getByRole('combobox', { name: 'Column for Ticker Symbol' }))
+        .toHaveTextContent(header);
+      await screen.unmount();
+    }
   });
 
   it('a click on a row opens Institution Details, which links to Accounts of the institution and to Dividends of the broker', async () => {
@@ -119,13 +138,13 @@ describe('Banks & Brokers page Add', () => {
     // Kind is the icon and its name in words.
     const kind = panel.getByText('Kind', { exact: true }).element().nextElementSibling!;
     expect([kind.textContent, kind.querySelector('svg')?.getAttribute('aria-label')]).toEqual(['Broker', 'Broker']);
-    // The code of a broker is its Ticker Code; a bank has no code to show.
+    // The code of a broker is its Ticker Symbol; a bank has no code to show.
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
     expect(terms()).toEqual([
       ['Kind', 'Broker'],
       ['Name', 'Interactive Brokers'],
-      ['Ticker Code', 'IBKR'],
+      ['Ticker Symbol', 'IBKR'],
     ]);
     await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Monobank').click();
     await expect.element(panel.getByText('Bank', { exact: true })).toBeVisible();
@@ -141,6 +160,24 @@ describe('Banks & Brokers page Add', () => {
       [{ page: 'data/accounts', filters: { institution_id: ['1'] } }],
       [{ page: 'data/dividends', filters: { broker_id: ['1'] } }],
     ]);
+    await page.viewport(414, 896);
+  });
+
+  it('Institution Details link to Commissions of the institution', async () => {
+    await page.viewport(1280, 800);
+    const relations = vi.fn(() => Promise.resolve([{ table: 'commissions', count: 3, currencies: ['EUR', 'USD'] }]));
+    installApi({ list: listStub(rows), relations });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <InstitutionsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
+    const panel = screen.getByRole('complementary', { name: 'Institution Details' });
+    await panel.getByRole('button', { name: '3 commissions (EUR, USD)' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/commissions', filters: { institution_id: ['1'] } }]]);
     await page.viewport(414, 896);
   });
 });

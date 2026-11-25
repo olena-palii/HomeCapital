@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from './helpers';
+import { newExpenseServices, categoryId, stored } from './helpers';
 import type { ExpenseServices } from './helpers';
 
 function addExpense(services: ExpenseServices, category_id: number, original_amount = 80) {
-  return unwrap(
+  return stored(
     services.expenses.create({ date: '2026-03-10', original_amount, original_currency: 'EUR', category_id }),
   );
 }
@@ -29,6 +29,7 @@ describe('ExpenseService.batchUpdate', () => {
     const b = addExpense(services, food);
     expect(unwrap(services.expenses.batchUpdate({ category_id: [food] }, { category_id: gifts }))).toEqual({
       updated: 2,
+      moved: { taxes: 0, commissions: 0 },
     });
     expect([a, b].map((e) => services.expenses.get(e.id)?.category_id)).toEqual([gifts, gifts]);
   });
@@ -98,7 +99,7 @@ describe('ExpenseService.batchValues', () => {
     const food = categoryId(services, 'Food');
     const rent = categoryId(services, 'Rent');
     addExpense(services, food);
-    const other = unwrap(
+    const other = stored(
       services.expenses.create({ date: '2026-02-01', original_amount: 5, original_currency: 'USD', category_id: food }),
     );
     addExpense(services, rent);

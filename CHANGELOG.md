@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.0] - 2026-11-24 - Fees and Taxes
+
+### Added
+
+- Tax year on taxes, with a filter by date paid or by tax year.
+- Investment flag and the bank or broker on commissions, with an Institutions filter.
+- Category target: expenses of a category are kept as taxes or commissions.
+- Tax percentage by year on income categories, with the expected taxes in the details of an income.
+- Income category on dividends, with a filter and the expected taxes in the details.
+- Commissions among the related records of a bank or broker.
+- Export and import of all data as a folder of table files, from the File menu.
+- A value set by hand for a field in the import wizard, entered in the field of the Add dialog.
+- Search in the Institutions, Accounts, and Brokers filters.
+- Bulk update of the institution of commissions, the year of taxes, and the name of accounts.
+
+### Changed
+
+- Taxes and commissions without a kind are Unknown instead of Other.
+- Commission types are ATM, Banking, Broker, and Unknown.
+- Types of taxes and commissions are shown as colored badges and filtered in a Types dropdown.
+- A bank or broker with commissions keeps its kind and cannot be deleted.
+- Import reads a date followed by a time and keeps the date.
+- The import wizard lists the fields and maps a file column to each.
+- The stock of a dividend and the code of a broker are named Ticker Symbol in dialogs and import.
+- Accounts search also looks at the name of the institution.
+- The year list includes the year a tax was paid for.
+- Stock Prices is in the Investments section of the menu.
+- Search in a dropdown lists an exact match first.
+
+### Fixed
+
+- Import of several banks without a code from one file.
+- Import of numbers without a thousands separator in a file that groups thousands.
+- Balances import finds an account without last four digits when only one, or only one active, has that name.
+- The selected option of a dropdown is bold in its list.
+
 ## [0.22.0] - 2026-11-24 - Expense Subscriptions
 
 ### Added

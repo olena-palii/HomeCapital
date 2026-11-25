@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { noSelection } from '../../components/data';
-import type { BulkField, Column, FormFields, PageContext, Selection, Sort } from '../../components/data';
+import type {
+  BulkField,
+  Column,
+  Detail,
+  FormFields,
+  PageContext,
+  Selection,
+  Sort,
+  ValueControl,
+} from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
 import { useDataChanged } from '../useDataChanged';
 
@@ -89,8 +98,27 @@ export type DataPageConfig<
     title?: string;
     /** The records that point at the row with this id; without it the panel has no Related Records. */
     relations?: (id: number) => Promise<Relation[]>;
+    /**
+     * The filters a related-records link opens the page of a table with, when they are not the usual ones of that
+     * table: the dividends of an income category are filtered by the category, not by a broker.
+     */
+    relationFilters?: Record<string, (id: number) => Record<string, unknown>>;
     /** Ids of the columns in the order the panel lists them, when it is not the order of the dialog fields. */
     order?: string[];
+    /**
+     * A section of the record's own under Related Records, such as the taxes of a category, with a button between
+     * Edit and Delete that opens the dialog that edits it.
+     */
+    section?: {
+      /** Heading of the section and text of its button: "Taxes". */
+      title: string;
+      /** Shown while the record has no lines: "No taxes". */
+      emptyText: string;
+      /** The lines of a row; loaded when the panel opens and after every answer of the list. */
+      load: (row: TRow) => Promise<Detail[]>;
+      /** The dialog that edits the lines of a row; it calls `onClose(true)` after a save, which loads the rows again. */
+      dialog: (row: TRow, onClose: (saved: boolean) => void) => ReactNode;
+    };
   };
   /** Singular noun: "Add Category", "Edit Category", "Cannot delete 2 categories". */
   recordName: string;
@@ -114,6 +142,11 @@ export type DataPageConfig<
   batchDelete: (selection: TableSelection<TQuery, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
   /** First part of the export file name: `categories` gives `categories-2026-11-20.csv`. */
   fileName: string;
+  /**
+   * True for a page with a `scope` whose records belong to no year, so the name of its export file has no year:
+   * income categories, which only show the tax rates of the header's year.
+   */
+  fileWithoutYear?: boolean;
   export: (selection: TableSelection<TQuery, TRow>, columns: string[]) => Promise<Result<string[][]>>;
   /** The fields of the import wizard and the backend's import. */
   import: {
@@ -124,8 +157,17 @@ export type DataPageConfig<
     labels?: Partial<Record<keyof TValues & string, string>>;
     /** Other headers a field is mapped from when no column has its key or name. */
     aliases?: Partial<Record<keyof TValues & string, string[]>>;
+    /**
+     * A value set by hand as a cell of the file, when it is not the value the field of the dialog holds as text
+     * (an id as the name it stands for); a field left out goes as text, a flag as Yes or No.
+     */
+    cells?: Partial<Record<keyof TValues & string, (value: never, choices: Partial<TChoices>) => string>>;
+    /** The controls of the values set by hand of the fields that are not fields of the dialog. */
+    controls?: Partial<Record<keyof TValues & string, (page: PageContext<TChoices>) => ValueControl>>;
     /** Imports the rows with the mapping file header -> field key. */
     run: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
+    /** Lines of the result the page adds after the counts of the import wizard. */
+    resultDetails?: (result: ImportResult) => string[];
   };
 };
 

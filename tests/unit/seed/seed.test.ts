@@ -65,6 +65,18 @@ describe('loadSeeds', () => {
     ).toEqual([{ code: 'IBKR', name: 'Interactive Brokers', kind: 'broker', origin: 'preloaded' }]);
   });
 
+  it('the seed categories Taxes and Commissions have their targets', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
+    fs.copyFileSync('electron/db/seed/categories.csv', path.join(dir, 'categories.csv'));
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
+    loadSeeds(services, dir);
+    const targets = services.categories.choices().filter((c) => c.target !== 'expenses');
+    expect(targets.map(({ name, target }) => ({ name, target }))).toEqual([
+      { name: 'Commissions', target: 'commissions' },
+      { name: 'Taxes', target: 'taxes' },
+    ]);
+  });
+
   it('skips a failed seed and continues with the next file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.writeFileSync(path.join(dir, 'rates.csv'), 'date,from_currency,to_currency,rate\n2025-12-31,USD,UAH,42.3\n');

@@ -60,7 +60,8 @@ export const errorBrokerCode = 'Code is required';
 
 /** Why an institution that records need as its kind keeps it, by that kind. */
 const KIND_KEPT = {
-  broker: (label: string) => `${label} has dividends, so it must stay a broker.`,
+  bank: (label: string) => `${label} has ATM or banking commissions, so it must stay a bank.`,
+  broker: (label: string) => `${label} has dividends or broker commissions, so it must stay a broker.`,
 };
 
 /** A kind that records can need their institution to keep. */

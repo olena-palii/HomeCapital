@@ -28,4 +28,18 @@ describe('InstitutionService.import', () => {
       { name: 'Privatbank', code: null, kind: 'bank' },
     ]);
   });
+
+  it('imports several banks without a code from one file', () => {
+    const { institutions } = newServices();
+
+    const result = institutions.import([
+      ['code', 'name', 'kind'],
+      ['', 'Monobank', 'Bank'],
+      ['', 'Privatbank', 'Bank'],
+      ['', 'Wise', 'Bank'],
+    ]);
+
+    expect([result.imported, result.duplicates, result.failed]).toEqual([3, 0, 0]);
+    expect(institutions.list().items.map(({ name }) => name)).toEqual(['Monobank', 'Privatbank', 'Wise']);
+  });
 });

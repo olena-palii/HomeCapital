@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { page } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import type { ImportResult } from '@services';
+import { Checkbox, DateField } from '../../../src/components/base';
 import { ImportWizard } from '../../../src/components/data';
 import type { ImportWizardProps } from '../../../src/components/data';
 
@@ -231,20 +232,23 @@ describe('ImportWizard', () => {
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Name;Type\nFood;expenses\n'));
-    await expect.element(dialog.getByRole('combobox', { name: 'Field for Type' })).toHaveTextContent('Type');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Type' })).toHaveTextContent('Type');
 
     await choose(dialog, 'Separator', 'Comma ,');
     await expect.element(dialog.getByText('1 column detected')).toBeVisible();
-    await expect
-      .element(dialog.getByRole('combobox', { name: 'Field for Name;Type' }))
-      .toHaveTextContent('Do not import');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Type' })).toHaveTextContent('Do not import');
+    await expect.element(dialog.getByText('Not imported: Name;Type')).toBeVisible();
 
     await choose(dialog, 'Separator', 'Semicolon ;');
     await expect.element(dialog.getByText('2 columns detected')).toBeVisible();
-    await choose(dialog, 'Field for Type', 'Do not import');
+    await choose(dialog, 'Column for Type', 'Do not import');
+    await choose(dialog, 'Column for Color', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Color' }).fill('#000000');
     await choose(dialog, 'Encoding', 'Windows-1252 (Western)');
 
-    await expect.element(dialog.getByRole('combobox', { name: 'Field for Type' })).toHaveTextContent('Type');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Type' })).toHaveTextContent('Type');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Color' })).toHaveTextContent('Do not import');
+    await expect.element(dialog.getByRole('textbox', { name: 'Value for Color' })).not.toBeInTheDocument();
     await expect
       .element(dialog.getByRole('combobox', { name: 'Encoding' }))
       .toHaveTextContent('Windows-1252 (Western)');
@@ -275,62 +279,201 @@ describe('ImportWizard', () => {
     await expect.element(success).toBeVisible();
     expect(success.element().closest('[role="status"]')?.querySelector('.lucide-circle-check-big')).not.toBeNull();
 
-    await choose(dialog, 'Field for Mandatory', 'Do not import');
-    await choose(dialog, 'Field for Name', 'Do not import');
+    await choose(dialog, 'Column for Mandatory', 'Do not import');
+    await choose(dialog, 'Column for Name', 'Do not import');
 
     const warning = dialog.getByText('Please map all required fields: Name, Mandatory');
     await expect.element(warning).toBeVisible();
     expect(warning.element().closest('[role="status"]')?.querySelector('.lucide-triangle-alert')).not.toBeNull();
   });
 
-  it('a long column name on Map is cut with "..." and shown whole in a tooltip; a short one has none', async () => {
-    const long = 'A very long column name that does not fit beside the dropdown';
+  it('Map lists every field once, required ones first read "Name *", each with the column mapped to it', async () => {
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(`Name,${long}\nFood,x\n`));
-    const name = dialog.getByText(long, { exact: true });
-    await expect.element(name).toBeVisible();
-    expect(name.element().scrollWidth).toBeGreaterThan(name.element().clientWidth);
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Type,Note,Name\nexpenses,x,Food\n'));
 
-    await dialog.getByText('Name', { exact: true }).first().hover();
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    expect(page.getByRole('tooltip').query()).toBeNull();
-
-    await name.hover();
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent(long);
-  });
-
-  it('a field mapped to one column is disabled in the others; required fields read "Name *"', async () => {
-    const screen = await render(wizard());
-    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Name,Kind\nFood,expenses\n'));
-    await expect.element(dialog.getByRole('combobox', { name: 'Field for Name' })).toHaveTextContent('Name *');
-
-    await dialog.getByRole('combobox', { name: 'Field for Kind' }).click();
-
-    const options = page.getByRole('option');
-    expect(options.elements().map((option) => option.textContent)).toEqual([
-      'Do not import',
+    await expect.element(dialog.getByText('Map category fields to CSV columns')).toBeVisible();
+    const list = dialog.getByRole('list').last().element();
+    expect([...list.querySelectorAll('li')].map((row) => row.querySelector('span')?.textContent)).toEqual([
       'Name *',
       'Type',
       'Color',
     ]);
-    await expect.element(page.getByRole('option', { name: 'Name *' })).toHaveAttribute('aria-disabled', 'true');
-    await expect.element(page.getByRole('option', { name: 'Type' })).not.toHaveAttribute('aria-disabled');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Name' })).toHaveTextContent('Name');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Type' })).toHaveTextContent('Type');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Color' })).toHaveTextContent('Do not import');
+    await expect.element(dialog.getByText('Not imported: Note')).toBeVisible();
   });
 
-  it('"Do not import" leaves a column out of the import', async () => {
+  it('the dropdown of a field offers Do not import, Set a value, and every column; a column mapped to another field is disabled', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Name,Kind\nFood,expenses\n'));
+
+    await dialog.getByRole('combobox', { name: 'Column for Type' }).click();
+
+    const options = page.getByRole('option');
+    expect(options.elements().map((option) => option.textContent)).toEqual([
+      'Do not import',
+      'Set a value',
+      'Name',
+      'Kind',
+    ]);
+    await expect.element(page.getByRole('option', { name: 'Name' })).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(page.getByRole('option', { name: 'Kind' })).not.toHaveAttribute('aria-disabled');
+    await page.getByRole('option', { name: 'Kind' }).click();
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Type' })).toHaveTextContent('Kind');
+    await expect.element(dialog.getByText('Not imported: Kind')).not.toBeInTheDocument();
+  });
+
+  it('"Do not import" leaves the column of a field out of the import', async () => {
     const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
     const screen = await render(wizard({ onImport }));
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
 
-    await choose(dialog, 'Field for Type', 'Do not import');
+    await choose(dialog, 'Column for Type', 'Do not import');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Import' }).click();
 
     await expect.poll(() => onImport.mock.calls.length).toBe(1);
     expect(onImport.mock.lastCall?.[1]).toEqual({ Name: 'name' });
+  });
+
+  it('"Set a value" gives a field one value typed for every row: it counts as mapped, shows in the preview, and is imported as a column', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
+    const screen = await render(
+      wizard({ onImport, fields: [...fields, { key: 'target', label: 'Target', required: true }] }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+    await expect.element(dialog.getByText('Please map all required fields: Target')).toBeVisible();
+
+    await choose(dialog, 'Column for Target', 'Set a value');
+    // Nothing typed yet: the field is still missing.
+    await expect.element(dialog.getByText('Please map all required fields: Target')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Value for Target' }).fill('taxes');
+    await expect.element(dialog.getByText('All required fields are mapped')).toBeVisible();
+    // A field with a column takes the value instead, and its column is free again.
+    await choose(dialog, 'Column for Type', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Type' }).fill('fees');
+    await expect.element(dialog.getByText('Not imported: Type')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const table = dialog.getByRole('table').element();
+    expect([...table.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['Name', 'Type', 'Target']);
+    expect([...table.querySelectorAll('tbody tr')].map((row) => [...row.children].map((c) => c.textContent))).toEqual([
+      ['Food', 'fees', 'taxes'],
+      ['Vat', 'fees', 'taxes'],
+    ]);
+
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall).toEqual([
+      [
+        ['Name', 'Type', 'Type (2)', 'Target'],
+        ['Food', 'expenses', 'fees', 'taxes'],
+        ['Vat', 'taxes', 'fees', 'taxes'],
+      ],
+      { Name: 'name', 'Type (2)': 'type', Target: 'target' },
+    ]);
+  });
+
+  it('"Set a value" adds a second line to the row of the field: "Value for every row" on the left, the input on the right', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+
+    await choose(dialog, 'Column for Color', 'Set a value');
+
+    const input = dialog.getByRole('textbox', { name: 'Value for Color' });
+    await expect.element(input).toBeVisible();
+    const row = input.element().closest('li')!;
+    const [first, second] = [...row.children];
+    expect(first.firstElementChild?.textContent).toBe('Color');
+    expect(second.firstElementChild?.textContent).toBe('Value for every row');
+    const select = dialog.getByRole('combobox', { name: 'Column for Color' }).element();
+    // Under the dropdown of the field, and starting where the dropdown of a field starts at the latest.
+    expect(input.element().getBoundingClientRect().top).toBeGreaterThan(select.getBoundingClientRect().bottom);
+    expect(second.firstElementChild!.getBoundingClientRect().left).toBe(
+      first.firstElementChild!.getBoundingClientRect().left,
+    );
+  });
+
+  it('a field with its own control shows it for a value set by hand: it starts with its start value, and its text is imported', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
+    const mandatory = {
+      key: 'mandatory',
+      label: 'Mandatory',
+      required: true,
+      control: {
+        start: false,
+        render: ({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) => (
+          <Checkbox label="Mandatory" checked={value === true} onChange={onChange} />
+        ),
+        text: (value: unknown) => (value ? 'yes' : 'no'),
+      },
+    };
+    const screen = await render(wizard({ onImport, fields: [...fields, mandatory] }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+    await expect.element(dialog.getByText('Please map all required fields: Mandatory')).toBeVisible();
+
+    await choose(dialog, 'Column for Mandatory', 'Set a value');
+
+    // The start value is a value: the field is mapped at once.
+    await expect.element(dialog.getByText('All required fields are mapped')).toBeVisible();
+    const value = dialog.getByRole('group', { name: 'Value for Mandatory' });
+    await expect.element(value.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
+    await expect.element(dialog.getByRole('textbox', { name: 'Value for Mandatory' })).not.toBeInTheDocument();
+    await value.getByRole('checkbox', { name: 'Mandatory' }).click();
+
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const cells = () =>
+      [...dialog.getByRole('table').element().querySelectorAll('tbody tr')].map(
+        (row) => row.lastElementChild?.textContent,
+      );
+    expect(cells()).toEqual(['yes', 'yes']);
+    // Back shows the control as it was left.
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(value.getByRole('checkbox', { name: 'Mandatory' })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0]).toEqual([
+      ['Name', 'Type', 'Mandatory'],
+      ['Food', 'expenses', 'yes'],
+      ['Vat', 'taxes', 'yes'],
+    ]);
+  });
+
+  it('a control of a field hides its own label: the row names it', async () => {
+    const date = {
+      key: 'date',
+      label: 'Date',
+      required: false,
+      control: {
+        start: '2026-03-10',
+        render: ({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) => (
+          <DateField label="Date" required value={value as string} onChange={onChange} />
+        ),
+        text: (value: unknown) => String(value),
+      },
+    };
+    const screen = await render(wizard({ fields: [...fields, date] }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+
+    await choose(dialog, 'Column for Date', 'Set a value');
+
+    const value = dialog.getByRole('group', { name: 'Value for Date' });
+    const input = value.getByRole('textbox', { name: /Date/ });
+    await expect.element(input).toBeVisible();
+    // The label is still the name of the input, and takes no room above it.
+    const label = value.element().querySelector('label')!;
+    expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(1);
   });
 
   it('Next with a required field missing stays on Map and shows the message as an error', async () => {
@@ -419,6 +562,21 @@ describe('ImportWizard', () => {
     await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
 
     expect(performance.now() - start).toBeGreaterThanOrEqual(400);
+  });
+
+  it('the result shows the lines resultDetails gives for the result after the counts', async () => {
+    const onImport = vi.fn(() => Promise.resolve(importResult({ imported: 3 })));
+    const resultDetails = vi.fn((result: ImportResult) => [`${result.imported - 1} moved to Taxes`]);
+    const screen = await render(wizard({ onImport, resultDetails }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+
+    await importFile(dialog);
+
+    const box = await messageBox(dialog, 'Import Successful!');
+    expect([...box.querySelectorAll('p')].map((line) => line.textContent).slice(-2)).toEqual([
+      'Successfully imported 3 records',
+      '2 moved to Taxes',
+    ]);
   });
 
   it('with skipped duplicates, the success box also shows "N duplicates skipped" and Download Duplicates appears', async () => {

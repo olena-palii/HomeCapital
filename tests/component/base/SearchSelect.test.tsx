@@ -75,6 +75,27 @@ describe('SearchSelect', () => {
     await expect.poll(shown).toEqual(['USD', 'PLN']);
   });
 
+  it('an option whose label is the search comes first among the matches', async () => {
+    const countries = [
+      { value: 'GT', label: 'GT', description: 'Guatemala' },
+      { value: 'UA', label: 'UA', description: 'Ukraine' },
+      { value: 'UY', label: 'UY', description: 'Uruguay' },
+    ];
+    const screen = await render(
+      <SearchSelect label="Country" value={undefined} onChange={vi.fn()} options={countries} />,
+    );
+    await screen.getByRole('combobox', { name: 'Country' }).click();
+
+    await screen.getByRole('textbox', { name: 'Search...' }).fill('ua');
+
+    const shown = () =>
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.firstElementChild?.textContent);
+    await expect.poll(shown).toEqual(['UA', 'GT', 'UY']);
+  });
+
   it('with no match the list shows one muted row "No matches"', async () => {
     const screen = await render(<Harness />);
     await screen.getByRole('combobox', { name: 'Currency' }).click();

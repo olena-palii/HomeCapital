@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChartColumn, Database } from 'lucide-react';
 import { Checkbox, Switch, Tabs, ToggleGroup } from '../../components/base';
 import type { CheckedState } from '../../components/base';
-import { Section } from '../chrome';
+import { Example, Section } from '../chrome';
 
 type Line = 'total' | 'mandatory' | 'regular';
 
@@ -20,6 +20,7 @@ export function SelectionControlsPage() {
   const [defaultOff, setDefaultOff] = useState(false);
   const [line, setLine] = useState<Line>('total');
   const [shown, setShown] = useState<Line[]>(['total', 'regular']);
+  const [field, setField] = useState<Line>('mandatory');
   const [menuTab, setMenuTab] = useState<'data' | 'reports'>('data');
 
   return (
@@ -43,10 +44,16 @@ export function SelectionControlsPage() {
         <Switch checked={false} disabled onChange={() => {}} label="Disabled off" />
       </Section>
 
-      <Section title="Toggle groups">
-        <ToggleGroup type="single" value={line} onChange={setLine} options={lines} />
-        <ToggleGroup type="multiple" value={shown} onChange={setShown} options={lines} />
-        <ToggleGroup type="single" label="Line" required value={line} onChange={setLine} options={lines} />
+      <Section title="Toggle groups" className="items-start gap-8">
+        <Example title="Single choice">
+          <ToggleGroup type="single" value={line} onChange={setLine} options={lines} />
+        </Example>
+        <Example title="Multiple choice">
+          <ToggleGroup type="multiple" value={shown} onChange={setShown} options={lines} />
+        </Example>
+        <Example title="As a form field: with a label, required">
+          <ToggleGroup type="single" label="Line" required value={field} onChange={setField} options={lines} />
+        </Example>
       </Section>
 
       <Section title="Tabs">

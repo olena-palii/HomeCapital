@@ -79,8 +79,13 @@ export interface DefaultCurrencies {
  * Service of a table with `date`, `original_amount`, `original_currency`, whose amounts are kept converted into
  * every default currency. `list` with a default `currency` adds the converted columns.
  */
-export abstract class ConvertedService<TRow extends ConvertibleRow, TInsert, TFields extends Record<string, Field>>
-  extends ImportService<TRow, TInsert, TFields>
+export abstract class ConvertedService<
+  TRow extends ConvertibleRow,
+  TInsert,
+  TFields extends Record<string, Field>,
+  TSavedElsewhere = never,
+>
+  extends ImportService<TRow, TInsert, TFields, keyof TRow, TSavedElsewhere>
   implements RecordsSource
 {
   protected readonly converter: Converter;

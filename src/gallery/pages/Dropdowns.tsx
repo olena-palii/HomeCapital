@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Banknote, Building2, Landmark } from 'lucide-react';
 import { MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
-import { Section } from '../chrome';
+import { Example, Section } from '../chrome';
 
 type Currency = 'EUR' | 'UAH' | 'USD' | 'CZK';
 type Column = 'date' | 'amount' | 'category' | 'description';
@@ -34,9 +34,9 @@ const namedCurrencies = [
   { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
 ];
 
-/** Institutions with the icons of their kinds, the built-in Cash first and emphasized, the last with a description. */
+/** Institutions with the icons of their kinds, the built-in Cash first, the last with a description. */
 const institutions = [
-  { value: '0', label: 'Cash', icon: Banknote, emphasized: true },
+  { value: '0', label: 'Cash', icon: Banknote },
   { value: '2', label: 'Interactive Brokers', icon: Building2 },
   { value: '1', label: 'Monobank', icon: Landmark },
   { value: '3', label: 'Old Bank', icon: Landmark, description: 'Closed' },
@@ -52,63 +52,94 @@ export function DropdownsPage() {
   const [chosen, setChosen] = useState<string[]>(['USD', 'PLN']);
   const [institution, setInstitution] = useState<string | undefined>('0');
   const [held, setHeld] = useState<string[]>(['0']);
+  const [found, setFound] = useState<string[]>(['1']);
 
   return (
-    <Section title="Dropdowns">
-      <Select
-        aria-label="Currency with a disabled option"
-        value={currency}
-        onChange={setCurrency}
-        options={currencies}
-        placeholder="Currency"
-      />
-      <Select value={empty} onChange={setEmpty} options={currencies} placeholder="Placeholder" />
-      <MultiSelect
-        value={visible}
-        onChange={setVisible}
-        options={columns}
-        placeholder="Columns"
-        allLabel="All columns"
-      />
-      <Select value={category} onChange={setCategory} options={categories} placeholder="Category" />
-      <SearchSelect
-        aria-label="Currency with search"
-        value={searched}
-        onChange={setSearched}
-        options={namedCurrencies}
-        searchPlaceholder="Search currency..."
-      />
-      <SearchMultiSelect
-        aria-label="Currencies with search"
-        value={chosen}
-        onChange={setChosen}
-        options={namedCurrencies}
-        placeholder="All currencies"
-        allLabel="All currencies"
-        searchPlaceholder="Search currency..."
-      />
-      <SearchSelect
-        aria-label="Institution with icons"
-        value={institution}
-        onChange={setInstitution}
-        options={institutions}
-        searchPlaceholder="Search institution..."
-      />
-      <MultiSelect
-        value={held}
-        onChange={setHeld}
-        options={institutions}
-        placeholder="All institutions"
-        allLabel="All institutions"
-      />
-      <Select
-        aria-label="No options"
-        value={undefined}
-        onChange={() => {}}
-        options={[]}
-        placeholder="Select category..."
-        emptyText="No categories"
-      />
+    // One dropdown per row, each under the name of what it is.
+    <Section title="Dropdowns" className="flex-col flex-nowrap items-start gap-6">
+      <Example title="Single choice, with a disabled option that has a hint">
+        <Select
+          aria-label="Currency with a disabled option"
+          value={currency}
+          onChange={setCurrency}
+          options={currencies}
+          placeholder="Currency"
+        />
+      </Example>
+      <Example title="Single choice, nothing chosen: the placeholder">
+        <Select value={empty} onChange={setEmpty} options={currencies} placeholder="Placeholder" />
+      </Example>
+      <Example title="Single choice, a label longer than 240px: cut, whole in a tooltip">
+        <Select value={category} onChange={setCategory} options={categories} placeholder="Category" />
+      </Example>
+      <Example title="Single choice, no options">
+        <Select
+          aria-label="No options"
+          value={undefined}
+          onChange={() => {}}
+          options={[]}
+          placeholder="Select category..."
+          emptyText="No categories"
+        />
+      </Example>
+      <Example title="Single choice with search, options with a description">
+        <SearchSelect
+          aria-label="Currency with search"
+          value={searched}
+          onChange={setSearched}
+          options={namedCurrencies}
+          searchPlaceholder="Search currency..."
+        />
+      </Example>
+      <Example title="Single choice with search, options with icons">
+        <SearchSelect
+          aria-label="Institution with icons"
+          value={institution}
+          onChange={setInstitution}
+          options={institutions}
+          searchPlaceholder="Search institution..."
+        />
+      </Example>
+      <Example title="Multiple choice, with Select all">
+        <MultiSelect
+          value={visible}
+          onChange={setVisible}
+          options={columns}
+          placeholder="Columns"
+          allLabel="All columns"
+        />
+      </Example>
+      <Example title="Multiple choice, options with icons">
+        <MultiSelect
+          value={held}
+          onChange={setHeld}
+          options={institutions}
+          placeholder="All institutions"
+          allLabel="All institutions"
+        />
+      </Example>
+      <Example title="Multiple choice with search, options with a description">
+        <SearchMultiSelect
+          aria-label="Currencies with search"
+          value={chosen}
+          onChange={setChosen}
+          options={namedCurrencies}
+          placeholder="All currencies"
+          allLabel="All currencies"
+          searchPlaceholder="Search currency..."
+        />
+      </Example>
+      <Example title="Multiple choice with search, options with icons">
+        <SearchMultiSelect
+          aria-label="Institutions with icons and search"
+          value={found}
+          onChange={setFound}
+          options={institutions}
+          placeholder="All institutions"
+          allLabel="All institutions"
+          searchPlaceholder="Search institution..."
+        />
+      </Example>
     </Section>
   );
 }

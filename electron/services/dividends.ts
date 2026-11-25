@@ -1,6 +1,13 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { dividends, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, convertibleFields, descriptionField, TickerField } from './core';
+import {
+  ConvertedService,
+  convertibleFields,
+  descriptionField,
+  ForeignIdField,
+  TickerField,
+  UNKNOWN_CATEGORY_ID,
+} from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -15,14 +22,27 @@ import type {
 } from './core';
 import { errorInstitutionKind, INSTITUTION_LABEL, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
+import { withExpectedTaxes } from './income-categories';
+import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
-const fields = (currencyCodes: readonly string[], institutions: InstitutionService, now: () => Date) =>
+const fields = (
+  currencyCodes: readonly string[],
+  institutions: InstitutionService,
+  incomeCategories: IncomeCategoryService,
+  now: () => Date,
+) =>
   ({
     ...convertibleFields(currencyCodes, now),
     broker_id: institutionIdField('broker_id', institutions),
     stock: new TickerField('stock'),
+    // A dividend without an income category is of the built-in Unknown; import adds a category it does not know.
+    category_id: new ForeignIdField('category_id', incomeCategories, 'name')
+      .autoCreate()
+      .importDefault(UNKNOWN_CATEGORY_ID)
+      .default(UNKNOWN_CATEGORY_ID)
+      .withColor('color'),
     description: descriptionField(),
   }) as const satisfies FieldsOf<DividendDto>;
 
@@ -37,6 +57,7 @@ const EXPORT_COLUMNS = [
   'original_currency',
   'amount',
   'currency',
+  'category',
   'description',
 ] as const;
 
@@ -47,6 +68,11 @@ export type DividendDto = InferSelectModel<typeof dividends>;
 export type DividendInsert = InferInsertModel<typeof dividends>;
 export type DividendField = keyof DividendDto;
 export type DividendListRow = DividendDto & ConvertedColumns;
+
+type DividendListOptions = Parameters<ConvertedService<DividendDto, DividendInsert, Fields>['list']>[0];
+type BaseList = ReturnType<ConvertedService<DividendDto, DividendInsert, Fields>['list']>;
+/** The answer of `list`: every row has its expected taxes. */
+type DividendListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & ExpectedTaxes)[] };
 
 export class DividendService extends ConvertedService<DividendDto, DividendInsert, Fields> {
   protected fields: Fields;
@@ -62,7 +88,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   protected optionColumns = ['stock'] as const;
   protected searchColumns: DividendField[] = ['date', 'original_amount', 'stock', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'broker_id', 'stock', 'original_currency', 'description'];
+    return ['date', 'broker_id', 'stock', 'original_currency', 'category_id', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -77,6 +103,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     readRepository: ReadRepository<DividendListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly institutions: InstitutionService,
+    private readonly incomeCategories: IncomeCategoryService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -85,8 +112,18 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     this.fields = fields(
       currencies.list({ size: ALL }).items.map((c) => c.code),
       institutions,
+      incomeCategories,
       this.now,
     );
+  }
+
+  /**
+   * Lists dividends; every row also has the tax rate of its income category for the year of its date, and the taxes
+   * expected from it, as an income has.
+   */
+  override list(options: DividendListOptions = {}): DividendListResult {
+    const result = super.list(options);
+    return { ...result, items: withExpectedTaxes(result.items, this.incomeCategories.taxRates()) };
   }
 
   /** A dividend is paid through a broker. */

@@ -97,6 +97,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
             mandatory: false,
             regular: false,
             color: '#8b929c',
+            target: 'expenses' as const,
             created_at: 0,
             updated_at: 0,
             origin: 'preloaded' as const,

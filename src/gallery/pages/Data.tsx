@@ -454,6 +454,22 @@ export function DataTablePage() {
             onSortChange={ignore}
           />
         </Example>
+        <Example title="Colors">
+          <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />
+        </Example>
+        <Example title="Rates">
+          <StillTable label="Rates" columns={rateColumns} rows={sampleRates} />
+        </Example>
+      </div>
+    </Section>
+  );
+}
+
+/** The details panel of a record: with relations, without them, and with a section of its own. */
+export function DetailsPanelPage() {
+  return (
+    <Section title="Details panel">
+      <div className="flex w-full flex-col gap-6">
         <Example title="Details panel">
           {/* The transform makes this box the place the fixed panel lies in, as the window is in the app. */}
           <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
@@ -482,11 +498,29 @@ export function DataTablePage() {
             />
           </div>
         </Example>
-        <Example title="Colors">
-          <StillTable label="Colors" columns={categoryColumns} rows={sampleCategories} />
-        </Example>
-        <Example title="Rates">
-          <StillTable label="Rates" columns={rateColumns} rows={sampleRates} />
+        <Example title="Details panel with a section of its own">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Category Details"
+              details={[
+                { label: 'Name', value: 'Salary' },
+                { label: 'Tax %', value: '19.5%' },
+              ]}
+              relations={[{ key: 'incomes', label: '24 incomes (EUR)', onOpen: ignore }]}
+              section={{
+                title: 'Taxes',
+                emptyText: 'No taxes',
+                lines: [
+                  { label: '2024', value: '18%' },
+                  { label: '2025', value: '19.5%' },
+                ],
+                onEdit: ignore,
+              }}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            />
+          </div>
         </Example>
       </div>
     </Section>

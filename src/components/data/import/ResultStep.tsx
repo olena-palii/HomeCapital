@@ -17,12 +17,14 @@ export type NotSaved = { kind: DownloadKind; reason: string };
 
 export type ResultStepProps = {
   result: ImportResult;
+  /** Lines after the counts, one per line. */
+  details?: string[];
   /** The download that could not be saved last, with the reason; its error shows under the result. */
   notSaved: NotSaved | null;
 };
 
 /** Step 4 of the import wizard: what the import did. Its downloads are in the footer, before Close. */
-export function ResultStep({ result, notSaved }: ResultStepProps) {
+export function ResultStep({ result, details = [], notSaved }: ResultStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <ResultPanel
@@ -31,6 +33,9 @@ export function ResultStep({ result, notSaved }: ResultStepProps) {
       >
         <p>{`Successfully imported ${countOf(result.imported, 'record')}`}</p>
         {result.duplicates > 0 && <p>{`${countOf(result.duplicates, 'duplicate')} skipped`}</p>}
+        {details.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
         {result.failed > 0 && <p>{`${countOf(result.failed, 'error')} occurred`}</p>}
       </ResultPanel>
       {notSaved && (

@@ -18,6 +18,7 @@ import {
   balancesConverted,
   balancesView,
   incomeCategories,
+  incomeCategoryTaxes,
   incomes,
   institutions,
   incomesConverted,
@@ -30,6 +31,7 @@ import {
 } from '@db';
 import type { DrizzleDB } from '@db';
 import type { RatesClient } from './clients';
+import type { Transact } from './core';
 import { CatalogService } from './catalogs';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
@@ -47,6 +49,8 @@ import { CommissionService } from './commissions';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
+import { TransferService } from './transfer';
+import type { ChooseFolder } from './transfer';
 
 /**
  * Builds every service on one database. Build one set per database: converted services subscribe to rate and
@@ -55,6 +59,7 @@ import type { ChooseSavePath } from './files';
  * @param client - online source of rates.
  * @param now - clock that sets today's date.
  * @param chooseSavePath - asks where to save a file; by default the user always cancels, for tests and seeds.
+ * @param chooseFolder - asks for a folder of data files; by default the user always cancels, for tests and seeds.
  * @returns the services by name.
  */
 export function createServices(
@@ -62,7 +67,9 @@ export function createServices(
   client: RatesClient,
   now: () => Date = () => new Date(),
   chooseSavePath: ChooseSavePath = () => Promise.resolve(null),
+  chooseFolder: ChooseFolder = () => Promise.resolve(null),
 ) {
+  const transact: Transact = (work) => db.transaction(() => work());
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
   const rateService = new RateService(
@@ -73,19 +80,11 @@ export function createServices(
     now,
   );
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
-  const expenseRepo = new DrizzleRepository(db, expenses);
-  const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
-  const expenseService = new ExpenseService(
-    expenseRepo,
-    expenseViewRepo,
-    new DrizzleRepository(db, expensesConverted),
-    categoryService,
-    rateService,
-    currencyService,
+  const incomeCategoryService = new IncomeCategoryService(
+    new DrizzleRepository(db, incomeCategories),
+    new DrizzleRepository(db, incomeCategoryTaxes),
     now,
   );
-  rateService.addRecordsSource(expenseService);
-  const incomeCategoryService = new IncomeCategoryService(new DrizzleRepository(db, incomeCategories));
   const incomeRepo = new DrizzleRepository(db, incomes);
   const incomeService = new IncomeService(
     incomeRepo,
@@ -104,6 +103,7 @@ export function createServices(
     new DrizzleReadRepository(db, dividendsView),
     new DrizzleRepository(db, dividendsConverted),
     institutionService,
+    incomeCategoryService,
     rateService,
     currencyService,
     now,
@@ -127,17 +127,36 @@ export function createServices(
     commissionRepo,
     new DrizzleReadRepository(db, commissionsView),
     new DrizzleRepository(db, commissionsConverted),
+    institutionService,
     rateService,
     currencyService,
     now,
   );
   rateService.addRecordsSource(commissionService);
+  institutionService.addRecordsSource('bank', (id) => commissionService.hasInstitution(id, ['atm', 'banking']));
+  institutionService.addRecordsSource('broker', (id) => commissionService.hasInstitution(id, ['broker']));
   const accountService = new AccountService(
     new DrizzleRepository(db, accounts),
     institutionService,
     currencyService,
     now,
   );
+  // Expenses of a category with another target are written through the tax and commission services.
+  const expenseRepo = new DrizzleRepository(db, expenses);
+  const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
+  const expenseService = new ExpenseService(
+    expenseRepo,
+    expenseViewRepo,
+    new DrizzleRepository(db, expensesConverted),
+    categoryService,
+    { taxes: taxService, commissions: commissionService },
+    transact,
+    rateService,
+    currencyService,
+    now,
+  );
+  rateService.addRecordsSource(expenseService);
+  categoryService.addRecordsSource((id) => expenseService.hasCategory(id));
   const balanceRepo = new DrizzleRepository(db, balances);
   const balanceService = new BalanceService(
     balanceRepo,
@@ -152,6 +171,23 @@ export function createServices(
   accountService.setBalancesSource((id) => balanceService.currenciesOf(id));
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
+  const transferService = new TransferService(
+    {
+      rates: rateService,
+      categories: categoryService,
+      incomeCategories: incomeCategoryService,
+      institutions: institutionService,
+      accounts: accountService,
+      expenses: expenseService,
+      incomes: incomeService,
+      dividends: dividendService,
+      taxes: taxService,
+      commissions: commissionService,
+      balances: balanceService,
+    },
+    chooseFolder,
+    transact,
+  );
   return {
     countries: countryService,
     categories: categoryService,
@@ -166,9 +202,12 @@ export function createServices(
     taxes: taxService,
     commissions: commissionService,
     balances: balanceService,
-    years: new YearService([expenseRepo, incomeRepo, dividendRepo, taxRepo, commissionRepo, balanceRepo], now),
+    years: new YearService([expenseRepo, incomeRepo, dividendRepo, taxRepo, commissionRepo, balanceRepo], now, [
+      taxRepo,
+    ]),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
     files: new FileService(chooseSavePath),
+    transfer: transferService,
   };
 }
 

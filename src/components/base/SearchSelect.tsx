@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Popover } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
+import { searchOptions } from './search-options';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { DropdownLabel } from './DropdownLabel';
@@ -51,11 +52,7 @@ export function SearchSelect({
   // The option Enter picks: the first match after each keystroke, moved by the arrows.
   const [highlight, setHighlight] = useState(0);
   const listId = useId();
-  const text = search.trim().toLowerCase();
-  // The options whose label or description contains the search, ignoring case.
-  const shown = options.filter((option) =>
-    [option.label, option.description ?? ''].some((part) => part.toLowerCase().includes(text)),
-  );
+  const shown = searchOptions(options, search);
   const label = options.find((option) => option.value === value)?.label ?? placeholder ?? '';
   const labelRef = useRef<HTMLSpanElement>(null);
   // A label cut to the trigger's width is shown whole in a tooltip, like `Select`.

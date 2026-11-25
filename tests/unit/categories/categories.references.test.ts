@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from '../expenses/helpers';
+import { newExpenseServices, categoryId, stored } from '../expenses/helpers';
 import type { ExpenseServices } from '../expenses/helpers';
 
 const IN_USE = 'Categories with related expenses cannot be deleted.\nPlease delete or reassign the expenses first.';
 
 function addExpense(services: ExpenseServices, category_id: number) {
-  return unwrap(
+  return stored(
     services.expenses.create({ date: '2026-03-10', original_amount: 80, original_currency: 'EUR', category_id }),
   );
 }

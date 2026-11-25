@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { Landmark } from 'lucide-react';
 import { SearchMultiSelect } from '../../../src/components/base';
 
 type Code = 'EUR' | 'USD' | 'PLN';
@@ -46,6 +47,34 @@ describe('SearchMultiSelect', () => {
 
     const all = await render(<Harness initial={['EUR', 'USD', 'PLN']} />);
     await expect.element(all.getByRole('combobox', { name: 'From' })).toHaveTextContent('All currencies');
+  });
+
+  it('an option whose label is the search comes first among the matches', async () => {
+    const countries = [
+      { value: 'GT', label: 'GT', description: 'Guatemala' },
+      { value: 'UA', label: 'UA', description: 'Ukraine' },
+      { value: 'UY', label: 'UY', description: 'Uruguay' },
+    ];
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Countries"
+        value={[]}
+        onChange={vi.fn()}
+        options={countries}
+        placeholder="All"
+        allLabel="All"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Countries' }).click();
+
+    await screen.getByRole('textbox', { name: 'Search...' }).fill('ua');
+
+    const shown = () =>
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent);
+    await expect.poll(shown).toEqual(['UAUkraine', 'GTGuatemala', 'UYUruguay']);
   });
 
   it('the list shows each option with its description after the label, and a click toggles it in option order', async () => {
@@ -103,6 +132,29 @@ describe('SearchMultiSelect', () => {
     await expect.element(selectAll).not.toBeInTheDocument();
     await screen.getByRole('textbox', { name: 'Search currency...' }).fill('');
     await expect.element(selectAll).toBeVisible();
+  });
+
+  it('an option shows its icon before the label, or its own content in place of both, and is still named by its label', async () => {
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Accounts"
+        value={[]}
+        onChange={() => {}}
+        options={[
+          { value: '1', label: 'Monobank', icon: Landmark },
+          { value: '2', label: 'Monobank - Black', content: <b>Black of Monobank</b>, description: 'Closed' },
+        ]}
+        placeholder="All accounts"
+        allLabel="All accounts"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Accounts' }).click();
+
+    const withIcon = screen.getByRole('option', { name: 'Monobank', exact: true });
+    await expect.element(withIcon).toBeVisible();
+    expect(withIcon.element().querySelector('svg.lucide-landmark')).not.toBeNull();
+    const withContent = screen.getByRole('option', { name: 'Monobank - Black Closed' });
+    await expect.element(withContent).toHaveTextContent('Black of MonobankClosed');
   });
 
   it('a search that matches nothing shows "No matches"', async () => {

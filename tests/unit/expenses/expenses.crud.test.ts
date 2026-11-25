@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { UNKNOWN_CATEGORY_ID } from '@services';
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from './helpers';
+import { newExpenseServices, categoryId, stored } from './helpers';
 import type { ExpenseServices } from './helpers';
 
 function addExpense(services: ExpenseServices, input: Record<string, unknown> = {}) {
-  return unwrap(
+  return stored(
     services.expenses.create({
       date: '2026-03-10',
       original_amount: 80,
@@ -21,14 +21,14 @@ describe('ExpenseService clearing optional fields', () => {
   it("update with description '' clears it", () => {
     const services = newExpenseServices();
     const a = addExpense(services);
-    unwrap(services.expenses.update(a.id, { description: '' }));
+    stored(services.expenses.update(a.id, { description: '' }));
     expect(services.expenses.get(a.id)?.description).toBeNull();
   });
 
   it('update with description null clears it', () => {
     const services = newExpenseServices();
     const a = addExpense(services);
-    unwrap(services.expenses.update(a.id, { description: null }));
+    stored(services.expenses.update(a.id, { description: null }));
     expect(services.expenses.get(a.id)?.description).toBeNull();
   });
 
@@ -53,7 +53,7 @@ describe('ExpenseService.create', () => {
   it('stores a row with origin manual and returns it', () => {
     const services = newExpenseServices();
     const category_id = categoryId(services);
-    const created = unwrap(
+    const created = stored(
       services.expenses.create({
         date: '2026-03-10',
         original_amount: 80,
@@ -165,7 +165,7 @@ describe('ExpenseService.create', () => {
   it('without mandatory and regular takes them from the category', () => {
     const services = newExpenseServices();
     const rent = unwrap(services.categories.create({ name: 'Rent', mandatory: true, regular: true }));
-    const e = unwrap(
+    const e = stored(
       services.expenses.create({
         date: '2026-03-10',
         original_amount: 80,
@@ -179,7 +179,7 @@ describe('ExpenseService.create', () => {
   it('with mandatory and regular keeps the given values', () => {
     const services = newExpenseServices();
     const rent = unwrap(services.categories.create({ name: 'Rent', mandatory: true, regular: true }));
-    const e = unwrap(
+    const e = stored(
       services.expenses.create({
         date: '2026-03-10',
         original_amount: 80,
@@ -207,20 +207,20 @@ describe('ExpenseService.update', () => {
       regular: true,
       description: 'Taxi',
     };
-    expect(unwrap(services.expenses.update(a.id, patch))).toMatchObject({ ...patch, origin: 'manual' });
+    expect(stored(services.expenses.update(a.id, patch))).toMatchObject({ ...patch, origin: 'manual' });
   });
 
   it('accepts the Unknown category', () => {
     const services = newExpenseServices();
     const a = addExpense(services);
-    const res = unwrap(services.expenses.update(a.id, { category_id: UNKNOWN_CATEGORY_ID }));
+    const res = stored(services.expenses.update(a.id, { category_id: UNKNOWN_CATEGORY_ID }));
     expect(res).toMatchObject({ category_id: UNKNOWN_CATEGORY_ID });
   });
 
   it('accepts original_amount 0', () => {
     const services = newExpenseServices();
     const a = addExpense(services);
-    expect(unwrap(services.expenses.update(a.id, { original_amount: 0 }))).toMatchObject({ original_amount: 0 });
+    expect(stored(services.expenses.update(a.id, { original_amount: 0 }))).toMatchObject({ original_amount: 0 });
   });
 
   it("changing a category's mandatory does not change its existing expenses", () => {

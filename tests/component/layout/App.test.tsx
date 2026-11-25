@@ -738,6 +738,7 @@ describe('Data → Categories', () => {
         mandatory: false,
         regular: false,
         color: '#2563eb',
+        target: 'expenses' as const,
         created_at: 0,
         updated_at: 0,
         origin: 'manual' as const,
@@ -1357,6 +1358,7 @@ describe('Reports → Expenses deep-linking', () => {
             {
               id: 1,
               name: 'Bills',
+              target: 'expenses',
               mandatory: true,
               regular: true,
               color: '#2563eb',
@@ -1536,6 +1538,7 @@ describe('relation links of a details panel', () => {
     color: '#16a34a',
     created_at: 0,
     updated_at: 0,
+    target: 'expenses' as const,
     origin: 'manual' as const,
   };
 

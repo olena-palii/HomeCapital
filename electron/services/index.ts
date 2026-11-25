@@ -16,4 +16,5 @@ export * from './commissions';
 export * from './balances';
 export * from './years';
 export * from './files';
+export * from './transfer';
 export * from './services';

@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import type { Services } from '@services';
 import { unwrap } from '../helpers';
 import { newIpc, newServices } from '../ipc/helpers';
+import { stored } from '../expenses/helpers';
 
 /** Services with one category, and a way to add an expense of 10 in it. */
 function withExpenses(services: Services = newServices()) {
   const category_id = unwrap(services.categories.create({ name: 'Food' })).id;
   const spend = (date: string, original_currency = 'UAH') =>
-    unwrap(services.expenses.create({ date, original_amount: 10, original_currency, category_id }));
+    stored(services.expenses.create({ date, original_amount: 10, original_currency, category_id }));
   return { services, spend };
 }
 
@@ -32,6 +33,18 @@ describe('YearService.list', () => {
     spend('2024-03-01');
     spend('2021-11-20');
     expect(years(services)).toEqual([2021, 2022, 2023, 2024]);
+  });
+
+  it('lists the year a tax was paid for when it is earlier than every record date, with its whole calendar year', () => {
+    const { services, spend } = withExpenses();
+    spend('2024-03-01');
+    unwrap(services.taxes.create({ date: '2025-02-10', original_amount: 10, original_currency: 'UAH', year: 2022 }));
+    expect(services.years.list()).toEqual([
+      { year: 2022, from: '2022-01-01', to: '2022-12-31' },
+      { year: 2023, from: '2023-01-01', to: '2023-12-31' },
+      { year: 2024, from: '2024-03-01', to: '2024-12-31' },
+      { year: 2025, from: '2025-01-01', to: '2025-12-31' },
+    ]);
   });
 
   it('does not extend the list to the current year', () => {

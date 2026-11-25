@@ -39,6 +39,7 @@ export { useLoadingIndicator } from './useLoadingIndicator';
 export { StatusBadge } from './StatusBadge';
 export type { StatusBadgeProps, StatusKind, StatusVariant } from './StatusBadge';
 export type { LoadingIndicatorOptions } from './useLoadingIndicator';
+export { FieldLabelHidden } from './field-label';
 export type { FieldProps } from './FieldFrame';
 export { TextArea, TextInput } from './TextInput';
 export type { TextInputProps } from './TextInput';

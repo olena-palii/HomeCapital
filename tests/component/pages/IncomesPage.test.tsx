@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { IncomesPage } from '../../../src/pages/IncomesPage';
 import type { IncomesPageProps } from '../../../src/pages/IncomesPage';
@@ -20,6 +21,8 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   category_id: 1,
   category: 'Salary',
   category_color: '#16a34a',
+  tax_rate: null,
+  expected_taxes: null,
   description: 'March pay',
   created_at: 0,
   updated_at: 0,
@@ -47,6 +50,7 @@ const category = (id: number, name: string, fields: Partial<IncomeCategoryDto> =
   id,
   name,
   color: '#2563eb',
+  tax_rate: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -222,5 +226,47 @@ describe('Incomes page Bulk Update', () => {
     await screen.getByRole('button', { name: 'Update' }).click();
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Select category...');
+  });
+});
+
+describe('Incomes page details', () => {
+  it('Income Details show Expected Taxes with the rate in its name and the amount in the original currency, under Category; no such row without a rate', async () => {
+    const rows = [
+      income(1, {
+        original_amount: 1600,
+        tax_rate: 6,
+        expected_taxes: 96,
+        original_currency: 'UAH',
+        description: 'Taxed',
+      }),
+      income(2, { description: 'Free' }),
+      income(3, { tax_rate: 0, expected_taxes: 0, description: 'Zero' }),
+    ];
+    installApi({ incomes: { list: listStub(rows) } });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    const panel = screen.getByRole('complementary', { name: 'Income Details' });
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    const open = (description: string) =>
+      screen.getByRole('row').filter({ hasText: description }).getByText('2025-03-10').click();
+
+    await open('Taxed');
+    await expect.element(panel).toBeVisible();
+    expect(terms()).toEqual([
+      ['Date', '2025-03-10'],
+      ['Original Amount', '1,600.00'],
+      ['Original Currency', 'UAH'],
+      ['Category', 'Salary'],
+      ['Expected Taxes (6%)', '96.00 UAH'],
+      ['Description', 'Taxed'],
+    ]);
+    await open('Free');
+    await expect
+      .poll(() => terms().map(([label]) => label))
+      .toEqual(['Date', 'Original Amount', 'Original Currency', 'Category', 'Description']);
+    await open('Zero');
+    await expect.poll(() => terms()[4]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
+    await browser.viewport(414, 896);
   });
 });

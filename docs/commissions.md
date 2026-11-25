@@ -9,16 +9,23 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 
 - [Single-commission CRUD](#single-commission-crud) — add, update, delete one commission at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, currency, type, or description on many commissions
+- [Batch update](#batch-update) — change date, currency, type, investment, institution, or description on many commissions
 - [Batch delete](#batch-delete) — delete many commissions in one call
 - [Export](#export) — export selected commissions as a table with chosen columns
 - [Import](#import) — load commissions from a table file, row by row
 
 ## Global rules
 
-- [ ] A commission has a date, an original amount, and an original currency; type and description are optional.
-- [ ] The type is one of `atm`, `investment`, `banking`, and `other`, shown as ATM, Investment, Banking, and Other.
-      A commission without a type is stored as `other`.
+- [ ] A commission has a date, an original amount, and an original currency; type, investment, institution, and description are optional.
+- [ ] The type is one of `atm`, `banking`, `broker`, and `unknown`, shown as ATM, Banking, Broker, and Unknown.
+      A commission without a type is stored as `unknown`.
+- [ ] A commission is marked as an investment when it was paid for investing. A Broker commission is always an
+      investment, whatever was sent when adding, changing, batch updating, or importing it; a commission of any other
+      type is an investment only when marked, and is not one when left unmarked.
+- [ ] The institution is a bank for ATM and Banking commissions and a broker for Broker commissions; a commission of
+      type Unknown has none. Any other institution is rejected with `Institution must be a bank` or
+      `Institution must be a broker`, and an institution on an Unknown commission with
+      `Institution is not allowed for an unknown type`. A commission may have no institution.
 - [ ] Dates, original amounts, original currencies, the source of a commission, and the converted amounts follow the
       same rules as [Expenses](expenses.md#global-rules). A commission is converted like an expense (see
       [Shared concept: converted amount](expenses.md#shared-concept-converted-amount)).
@@ -40,7 +47,8 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] Sending an empty description in an update clears it.
+- [ ] Sending an empty description or an empty institution in an update clears it.
+- [ ] Changing the type of a commission whose institution is of another kind than the new type needs is rejected.
 - [ ] A type that is not one of the four types is rejected with the list of types.
 - [ ] Changing the date, amount, or currency updates the converted amounts.
 
@@ -53,7 +61,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 **Workflow.**
 
 1. User picks a default currency and browses commissions, newest first.
-2. User filters by a date range, by original currency, and by type.
+2. User filters by a date range, by original currency, by institution, by type, and by investment.
 3. User searches for "card".
 
 **Rules.**
@@ -62,8 +70,15 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       [Expenses](expenses.md#list-and-browse); the summary is the sum of the converted amounts of all matching
       commissions and the number of unconverted ones.
 - [ ] Listing returns commissions by date descending, then by the order they were added, newest first, by default.
+- [ ] A listed commission with an institution carries the name and the kind of that institution. Sorting by
+      institution orders commissions by the name of the institution, ignoring case.
 - [ ] The type filter accepts any number of types and shows commissions of any selected type; selecting none shows
       all commissions.
+- [ ] The investment filter shows all commissions, only investments, or only those that are not.
+- [ ] The institution filter accepts any number of institutions and shows the commissions of any of them; selecting
+      none shows all commissions.
+- [ ] The institutions to filter by are those of every commission, whatever the year or the filters, each once.
+      Commissions without an institution add none.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, and the description. The type is
       not searched.
 
@@ -84,8 +99,15 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected commissions share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, original currency, type, and description can be changed; changing the original amount on many
-      commissions at once is rejected with `Batch update is not supported for original_amount field`.
+- [ ] Date, original currency, type, investment, institution, and description can be changed; changing the original
+      amount on many commissions at once is rejected with `Batch update is not supported for original_amount field`.
+- [ ] A Broker commission stays an investment whatever investment value the update sets.
+- [ ] An institution set in a batch update must be of the kind the type of every selected commission needs: the type
+      the update sets, or else its own. Otherwise the update is rejected with the reason of the
+      [institution rule](#global-rules) and changes nothing. An empty institution clears it on every selected
+      commission.
+- [ ] Without an institution in the update, a commission whose new type needs another kind of institution loses its
+      institution.
 - [ ] Sending an empty description clears it on every selected commission; leaving description out keeps each one.
 - [ ] Changing the date or currency updates the converted amounts.
 
@@ -120,12 +142,12 @@ chosen currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, and
-      `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `type` is written as stored (`atm`, `investment`, `banking`, `other`); `amount` and `currency` show the
+- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
+      `institution`, and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] `type` is written as stored (`atm`, `banking`, `broker`, `unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
-- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, and `description` can be
+- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, `investment`, `institution`, and `description` can be
       imported back as is.
 
 ---
@@ -138,7 +160,7 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `type` and `description`, or says which file column holds each of them (see
+   optionally `type`, `investment`, `institution`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -150,9 +172,12 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 - [ ] Dates and amounts, missing columns, and bad rows follow the rules of the
       [Expenses import](expenses.md#import).
 - [ ] A type is read ignoring case and singular or plural: `atm` and `ATMs` are both ATM. A blank or missing type
-      cell gives `other`; a type that matches none of the four is a failed row.
-- [ ] Two commissions are the same when date, original amount (to 2 decimals), original currency, type, and
-      description (ignoring surrounding spaces; blank and missing are the same) match.
+      cell gives `unknown`; a type that matches none of the four is a failed row.
+- [ ] Investment is read as yes or no; a blank or missing cell is no, and yes for a Broker commission.
+- [ ] Institution is found by code or name ignoring case, without adding one: an unknown institution is a failed row,
+      as is one of the wrong kind for the type.
+- [ ] Two commissions are the same when date, original amount (to 2 decimals), original currency, type, institution,
+      and description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical commissions already stored and more in the file, only the extra ones are added: importing
       the same file twice adds nothing the second time.
 - [ ] An imported commission never replaces a stored one, so the updated count is always zero.

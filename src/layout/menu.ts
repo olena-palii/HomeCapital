@@ -98,15 +98,12 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/investments', 'Investments', TrendingUp),
         dataItem('data/dividends', 'Dividends', CircleDollarSign),
+        dataItem('data/stock-prices', 'Stock Prices', ChartLine),
       ],
     },
     {
       title: 'Rates',
-      items: [
-        dataItem('data/currencies', 'Currencies', Coins),
-        dataItem('data/rates', 'Rates', ArrowLeftRight),
-        dataItem('data/stock-prices', 'Stock Prices', ChartLine),
-      ],
+      items: [dataItem('data/currencies', 'Currencies', Coins), dataItem('data/rates', 'Rates', ArrowLeftRight)],
     },
     {
       title: 'Fees',

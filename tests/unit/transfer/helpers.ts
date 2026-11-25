@@ -1,0 +1,150 @@
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import Papa from 'papaparse';
+import { createServices } from '@services';
+import type { Services } from '@services';
+import { memoryDb } from '@db';
+import { FakeRatesClient, NOW } from '../rates/helpers';
+
+/** A new empty folder for one test. */
+export function newFolder(): string {
+  return mkdtempSync(path.join(tmpdir(), 'grand-capital-transfer-'));
+}
+
+/**
+ * Every service on a new in-memory DB, with today at `NOW`, no rates online, and a folder dialog that answers `folder`.
+ * @param folder - what the folder dialog answers; `null` is a canceled dialog.
+ * @param choose - the folder dialog, when its answer changes during the test.
+ */
+export function newTransferServices(folder: string | null, choose: () => string | null = () => folder): Services {
+  return createServices(
+    memoryDb(),
+    new FakeRatesClient(() => undefined),
+    () => NOW,
+    undefined,
+    () => Promise.resolve(choose()),
+  );
+}
+
+/** Writes rows as a CSV file of the folder, as an export writes it. */
+export function writeCsv(folder: string, file: string, rows: string[][]): void {
+  writeFileSync(path.join(folder, file), `\uFEFF${Papa.unparse(rows)}`, 'utf8');
+}
+
+/** A new folder that holds `DATA`, as an export of a filled database writes it. */
+export function dataFolder(): string {
+  const folder = newFolder();
+  for (const file of FILES) writeCsv(folder, file, DATA[file]);
+  return folder;
+}
+
+/** Rows of a CSV file of the folder, header first, without the byte order mark. */
+export function readCsv(folder: string, file: string): string[][] {
+  const text = readFileSync(path.join(folder, file), 'utf8').replace(/^\uFEFF/, '');
+  return Papa.parse<string[]>(text).data;
+}
+
+/** File names of the folder, A→Z. */
+export function filesOf(folder: string): string[] {
+  return readdirSync(folder).sort();
+}
+
+/** Every file of an exported folder, in import order. */
+export const FILES = [
+  'rates.csv',
+  'categories.csv',
+  'income-categories.csv',
+  'institutions.csv',
+  'accounts.csv',
+  'expenses.csv',
+  'incomes.csv',
+  'dividends.csv',
+  'taxes.csv',
+  'commissions.csv',
+  'balances.csv',
+];
+
+/** Rows of every table, in the import format, with records that point at categories, institutions, and accounts. */
+export const DATA: Record<string, string[][]> = {
+  'rates.csv': [
+    ['date', 'from_currency', 'to_currency', 'rate'],
+    ['2026-03-10', 'EUR', 'UAH', '45.5'],
+    ['2026-03-10', 'USD', 'UAH', '41.2'],
+  ],
+  'categories.csv': [
+    ['name', 'mandatory', 'regular', 'color', 'target'],
+    ['Food', 'Yes', 'No', '#6fd2cf', 'expenses'],
+    ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'taxes'],
+  ],
+  'income-categories.csv': [
+    ['name', 'color', 'year', 'tax_rate'],
+    ['Salary', '#84d35e', '2024', '5'],
+    ['Salary', '#84d35e', '2025', '6'],
+    ['Gift', '#f97316', '', ''],
+  ],
+  'institutions.csv': [
+    ['code', 'name', 'kind'],
+    ['IBKR', 'Interactive Brokers', 'Broker'],
+    ['', 'Monobank', 'Bank'],
+  ],
+  'accounts.csv': [
+    ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
+    ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
+  ],
+  'expenses.csv': [
+    ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular', 'subscription', 'description'],
+    ['2026-03-10', '80', 'EUR', 'Food', 'Yes', 'No', 'No', 'Bills, utilities'],
+    ['2026-03-11', '12.5', 'UAH', 'Unknown', 'No', 'No', 'Yes', ''],
+  ],
+  'incomes.csv': [
+    ['date', 'original_amount', 'original_currency', 'category', 'description'],
+    ['2026-03-01', '1600', 'EUR', 'Salary', 'March'],
+  ],
+  'dividends.csv': [
+    ['date', 'broker', 'stock', 'original_amount', 'original_currency', 'category', 'description'],
+    ['2026-03-05', 'IBKR', 'AAPL', '3.2', 'USD', 'Salary', ''],
+  ],
+  'taxes.csv': [
+    ['date', 'original_amount', 'original_currency', 'country', 'type', 'year', 'description'],
+    ['2026-02-01', '96', 'EUR', 'UA', 'tax', '2025', 'Q4'],
+  ],
+  'commissions.csv': [
+    ['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution', 'description'],
+    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Trade'],
+  ],
+  'balances.csv': [
+    [
+      'date',
+      'institution',
+      'account',
+      'account_type',
+      'last_four',
+      'original_amount',
+      'original_currency',
+      'description',
+    ],
+    ['2026-03-12', 'Monobank', 'Black', 'Card', '1234', '5000', 'UAH', ''],
+  ],
+};
+
+/** Stores `DATA` through the import of every table; fails the test when a row is rejected. */
+export function fill(services: Services): void {
+  const tables = [
+    ['rates.csv', services.rates],
+    ['categories.csv', services.categories],
+    ['income-categories.csv', services.incomeCategories],
+    ['institutions.csv', services.institutions],
+    ['accounts.csv', services.accounts],
+    ['expenses.csv', services.expenses],
+    ['incomes.csv', services.incomes],
+    ['dividends.csv', services.dividends],
+    ['taxes.csv', services.taxes],
+    ['commissions.csv', services.commissions],
+    ['balances.csv', services.balances],
+  ] as const;
+  for (const [file, service] of tables) {
+    const result = service.import(DATA[file]);
+    if (result.failed > 0) throw new Error(`${file}: ${JSON.stringify(result.failedRows)}`);
+  }
+}

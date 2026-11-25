@@ -1,5 +1,6 @@
-import { useId } from 'react';
+import { useContext, useId } from 'react';
 import type { ReactNode } from 'react';
+import { FieldLabelHidden } from './field-label';
 
 export type FieldProps = {
   /** The visible label above the field; with it the field fills the width of its place. */
@@ -28,13 +29,14 @@ export function FieldFrame({
   children,
 }: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
   const id = useId();
+  const hidden = useContext(FieldLabelHidden);
   const errorId = `${id}-error`;
   // A field without a label and an error is the control alone, so it fits in a row of other controls.
   if (!label && !error) return children({ id });
   return (
     <div className="flex flex-col gap-1">
       {label && (
-        <label htmlFor={id} className="font-label text-text">
+        <label htmlFor={id} className={hidden ? 'sr-only' : 'font-label text-text'}>
           {required ? `${label} *` : label}
         </label>
       )}

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ImportResult } from '@services';
 import { autoMap, readCsv } from '../../csv';
-import type { CsvSettings, Mapping } from '../../csv';
-import { Button } from '../../components/base';
+import type { CsvSettings, FixedValues, Mapping } from '../../csv';
+import { Button, Checkbox, DateField } from '../../components/base';
 import {
   ConfirmStep,
   FailedStep,
@@ -14,7 +14,7 @@ import {
   StepIndicator,
   UploadStep,
 } from '../../components/data';
-import type { StepState } from '../../components/data';
+import type { StepState, WizardField } from '../../components/data';
 import { Section } from '../chrome';
 
 const fields = [
@@ -22,8 +22,28 @@ const fields = [
   { key: 'name', label: 'Name', required: true },
   { key: 'type', label: 'Type', required: false },
   { key: 'mandatory', label: 'Mandatory', required: false },
-  { key: 'regular', label: 'Regular', required: false },
-];
+  {
+    key: 'regular',
+    label: 'Regular',
+    required: false,
+    // A value set by hand takes the field of the Add dialog; a field without one takes a text field.
+    control: {
+      start: false,
+      render: ({ value, onChange }) => <Checkbox label="Regular" checked={value === true} onChange={onChange} />,
+      text: (value) => (value ? 'Yes' : 'No'),
+    },
+  },
+  {
+    key: 'since',
+    label: 'Since',
+    required: false,
+    control: {
+      start: '2026-01-01',
+      render: ({ value, onChange }) => <DateField label="Since" value={value as string} onChange={onChange} />,
+      text: (value) => String(value),
+    },
+  },
+] satisfies WizardField[];
 
 /** A Categories file of 7 rows, with a column the fields do not have. */
 const sampleCsv = [
@@ -94,14 +114,19 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Map with the sample file; the settings and the dropdowns work. */
+/** Map with the sample file; the settings, the dropdowns, and the value set by hand work. */
 function MapExample() {
   const [read, setRead] = useState(sample);
   const [mapping, setMapping] = useState<Mapping>(() => autoMap(sample.rows[0], fields));
+  // Regular has no column in the sample file: it shows a value set by hand.
+  const [fixed, setFixed] = useState<FixedValues>({ regular: 'No', since: '2026-01-01' });
+  const [held, setHeld] = useState<Record<string, unknown>>({ regular: false, since: '2026-01-01' });
   const change = (settings: CsvSettings) => {
     const next = readCsv(sampleBytes, settings);
     setRead(next);
     setMapping(autoMap(next.rows[0] ?? [], fields));
+    setFixed({});
+    setHeld({});
   };
   return (
     <MapStep
@@ -112,7 +137,13 @@ function MapExample() {
       settings={read.settings}
       onSettingsChange={change}
       mapping={mapping}
-      onMappingChange={setMapping}
+      fixed={fixed}
+      held={held}
+      onChange={(nextMapping, nextFixed, nextHeld) => {
+        setMapping(nextMapping);
+        setFixed(nextFixed);
+        setHeld(nextHeld);
+      }}
       checked={false}
     />
   );
@@ -193,6 +224,13 @@ export function ImportWizardPage() {
           <div className="flex flex-wrap items-start gap-6">
             <Screen title="Imported, with duplicates">
               <ResultStep result={withDuplicates} notSaved={null} />
+            </Screen>
+            <Screen title="Imported, with lines of the page">
+              <ResultStep
+                result={withDuplicates}
+                details={['2 moved to Taxes, 1 moved to Commissions']}
+                notSaved={null}
+              />
             </Screen>
             <Screen title="With errors, and the rows with errors could not be saved">
               <ResultStep result={withErrors} notSaved={{ kind: 'errors', reason: 'EACCES: permission denied' }} />

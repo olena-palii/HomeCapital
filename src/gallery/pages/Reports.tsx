@@ -51,7 +51,8 @@ const sixCategories = slicesOf(sixTotal, [
   ['Groceries', 33227.0],
   ['Vacation', 18200.0],
   ['Education', 9860.73],
-  ['Household', 6100.5],
+  // One long name: cut in a legend and wrapped in a table.
+  ['Home maintenance, repairs, and garden supplies for the summer house', 6100.5],
   ['Software', 3496.0],
 ]);
 
@@ -85,12 +86,6 @@ const manyOtherSlices: DonutSlice[] = slicesOf(
 );
 
 const oneCategory = slicesOf(845.1, [['Groceries', 845.1]]);
-
-const longNames = slicesOf(sixTotal, [
-  ['Home maintenance, repairs, and garden supplies for the summer house', 90000],
-  ['Gifts and celebrations for family, friends, and colleagues at work', 40000],
-  ['Groceries', 17675.48],
-]);
 
 const historyLines: ChartLine[] = [
   { key: 'total', name: 'Total', color: chartSeriesColors.total },
@@ -140,14 +135,6 @@ function DonutExamples() {
       </Example>
       <Example title="One category">
         <DonutChart slices={oneCategory} total={845.1} currencySymbol="Kč" />
-      </Example>
-      <Example title="Long category names">
-        <DonutChart slices={longNames} total={sixTotal} currencySymbol="€" />
-      </Example>
-      <Example title="Narrow, 400px">
-        <div className="w-100">
-          <DonutChart slices={sixCategories} total={sixTotal} currencySymbol="€" />
-        </div>
       </Example>
     </div>
   );
@@ -580,7 +567,6 @@ const richColumns: ReportColumn<RichSummarySample>[] = [
 /** components/reports: the report table, as Expense Summary shows it. */
 function TableExamples() {
   const six = summaryOf(sixCategories);
-  const long = summaryOf(longNames);
   const [selectedKey, setSelectedKey] = useState<string | null>(richRows[0].key);
 
   return (
@@ -621,14 +607,6 @@ function TableExamples() {
             </div>
           )}
         />
-      </Example>
-      <Example title="Long category names">
-        <ReportTable columns={summaryColumns(sixTotal)} rows={long.rows} total={long.total} />
-      </Example>
-      <Example title="Narrow, 400px">
-        <div className="w-100">
-          <ReportTable columns={summaryColumns(sixTotal)} rows={six.rows} total={six.total} />
-        </div>
       </Example>
     </div>
   );
@@ -965,7 +943,7 @@ function ReportPageExamples() {
   );
 }
 
-/** components/reports: donut chart, line chart, ranked bars, stacked bars, sparkline grid, and chart tooltip. */
+/** components/reports: donut chart, line chart, and sparkline grid. */
 export function ReportChartsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -975,19 +953,33 @@ export function ReportChartsPage() {
       <Section title="Line chart">
         <LineExamples />
       </Section>
-      <Section title="Chart tooltip">
-        <TooltipExamples />
+      <Section title="Category sparkline grid">
+        <SparklineGridExamples />
       </Section>
+    </div>
+  );
+}
+
+/** components/reports: ranked bars and stacked bars. */
+export function ReportBarsPage() {
+  return (
+    <div className="flex flex-col gap-8">
       <Section title="Ranked bars chart">
         <RankedBarsExamples />
       </Section>
       <Section title="Stacked bar chart">
         <StackedBarExamples />
       </Section>
-      <Section title="Category sparkline grid">
-        <SparklineGridExamples />
-      </Section>
     </div>
+  );
+}
+
+/** components/reports: the chart tooltip. */
+export function ReportTooltipPage() {
+  return (
+    <Section title="Chart tooltip">
+      <TooltipExamples />
+    </Section>
   );
 }
 
@@ -1000,8 +992,8 @@ export function ReportTablePage() {
   );
 }
 
-/** components/reports: period bar, KPI strip, quadrant matrix, currency mix, top expenses, report section, and report page. */
-export function ReportLayoutPage() {
+/** components/reports: the blocks a report is made of: period bar, KPI strip, quadrant matrix, and cards. */
+export function ReportBlocksPage() {
   return (
     <div className="flex flex-col gap-8">
       <Section title="Report period bar">
@@ -1022,12 +1014,24 @@ export function ReportLayoutPage() {
       <Section title="Top expenses card">
         <TopExpensesExamples />
       </Section>
-      <Section title="Report section">
-        <ReportSectionExamples />
-      </Section>
-      <Section title="Report page">
-        <ReportPageExamples />
-      </Section>
     </div>
+  );
+}
+
+/** components/reports: the report section, in every state. */
+export function ReportSectionPage() {
+  return (
+    <Section title="Report section">
+      <ReportSectionExamples />
+    </Section>
+  );
+}
+
+/** components/reports: the report page, with and without the Refresh pill. */
+export function ReportPagePage() {
+  return (
+    <Section title="Report page">
+      <ReportPageExamples />
+    </Section>
   );
 }

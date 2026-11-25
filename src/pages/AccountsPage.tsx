@@ -1,5 +1,5 @@
 import type { AccountListResult, BatchDeleteResult, InstitutionDto, Result } from '@services';
-import { MultiSelect, SearchSelect, TextInput, ToggleGroup } from '../components/base';
+import { SearchMultiSelect, SearchSelect, TextInput, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
@@ -20,7 +20,7 @@ import { currencyChoices } from './currency-choices';
 /** A listed account: the stored row with the name and kind of its institution. */
 type AccountRow = AccountListResult['items'][number];
 
-/** The filters of the page, as the panel holds them: institution ids as the MultiSelect holds them. */
+/** The filters of the page, as the panel holds them: institution ids as the dropdown holds them. */
 type AccountFilter = { institution_id: string[]; type: AccountType[]; status: AccountStatus[] };
 
 /** The filters as the backend's `list` takes them. */
@@ -159,12 +159,14 @@ const config: DataPageConfig<
     render: (value, onChange, { choices }) => (
       <>
         <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
-          <MultiSelect
+          <SearchMultiSelect
+            aria-label="Institutions"
             value={value.institution_id}
             onChange={(institution_id) => onChange({ ...value, institution_id })}
             options={(choices.institutions ?? []).map((institution) => institutionOption(institution))}
             placeholder="All institutions"
             allLabel="All institutions"
+            searchPlaceholder="Search institution..."
           />
         </FilterGroup>
         <FilterGroup title="Account Type" changed={value.type.length > 0}>
@@ -305,7 +307,7 @@ const config: DataPageConfig<
   // A write answers with the stored account, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.accounts.create(toInput(values)) as Promise<Result<AccountRow>>,
   update: (id, values) => window.api.accounts.update(id, toInput(values)) as Promise<Result<AccountRow>>,
-  bulk: [{ field: 'institution_id' }, { field: 'type' }, { field: 'currency' }, { field: 'status' }],
+  bulk: [{ field: 'institution_id' }, { field: 'name' }, { field: 'type' }, { field: 'currency' }, { field: 'status' }],
   batchUpdate: (selection, patch) => window.api.accounts.batchUpdate(selection as never, toInput(patch)),
   batchValues: (selection) => window.api.accounts.batchValues(selection as never),
   // A kept account comes with its institution, which names it in Cannot Delete.
@@ -317,7 +319,13 @@ const config: DataPageConfig<
     required: ['institution_id', 'name'],
     optional: ['currency', 'type', 'last_four', 'status'],
     // The table calls the last four digits Number, and so does a file exported from it.
-    aliases: { last_four: ['Number'] },
+    aliases: { last_four: ['Number'], currency: ['CCY'] },
+    // A file names an institution by its name, and no currency as the table does.
+    cells: {
+      institution_id: (id: string, choices) =>
+        choices.institutions?.find((institution) => String(institution.id) === id)?.name ?? '',
+      currency: (code: string) => (code === MULTI_CURRENCY ? MULTI_CURRENCY_LABEL : code),
+    },
     run: (rows, columns) => window.api.accounts.import(rows, { columns: columns as never }),
   },
 };

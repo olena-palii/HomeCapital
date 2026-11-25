@@ -406,12 +406,12 @@ describe('Rates page import', () => {
 
     const wizard = await openWizard(screen, 'Date,Base,Quote,Rate,Source\n2025-03-10,USD,UAH,41.5,Fetched\n');
 
-    const field = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
-    await expect.element(field('Date')).toHaveTextContent('Date *');
-    await expect.element(field('Base')).toHaveTextContent('From *');
-    await expect.element(field('Quote')).toHaveTextContent('To *');
-    await expect.element(field('Rate')).toHaveTextContent('Rate *');
-    await expect.element(field('Source')).toHaveTextContent('Do not import');
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    await expect.element(column('Date')).toHaveTextContent('Date');
+    await expect.element(column('From')).toHaveTextContent('Base');
+    await expect.element(column('To')).toHaveTextContent('Quote');
+    await expect.element(column('Rate')).toHaveTextContent('Rate');
+    await expect.element(wizard.getByText('Not imported: Source')).toBeVisible();
   });
 });
 

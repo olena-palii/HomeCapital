@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from './helpers';
+import { newExpenseServices, categoryId, stored } from './helpers';
 import { FakeRatesClient, SYNC_NOW } from '../rates/helpers';
 import type { ExpenseServices } from './helpers';
 
 function add(services: ExpenseServices, input: Record<string, unknown> = {}) {
-  return unwrap(
+  return stored(
     services.expenses.create({
       date: '2026-03-10',
       original_amount: 10,
@@ -78,11 +78,11 @@ describe('ExpenseService conversion on edits', () => {
     rate(services, '2026-03-11', 'EUR', 'UAH', 46);
     rate(services, '2026-03-11', 'USD', 'UAH', 40);
     const e = add(services);
-    unwrap(services.expenses.update(e.id, { date: '2026-03-11' }));
+    stored(services.expenses.update(e.id, { date: '2026-03-11' }));
     expect(converted(services, e.id, 'UAH')).toEqual({ amount: 460, rate_match: 'exact' });
-    unwrap(services.expenses.update(e.id, { original_amount: 20 }));
+    stored(services.expenses.update(e.id, { original_amount: 20 }));
     expect(converted(services, e.id, 'UAH')).toEqual({ amount: 920, rate_match: 'exact' });
-    unwrap(services.expenses.update(e.id, { original_currency: 'USD' }));
+    stored(services.expenses.update(e.id, { original_currency: 'USD' }));
     expect(converted(services, e.id, 'UAH')).toEqual({ amount: 800, rate_match: 'exact' });
   });
 

@@ -207,6 +207,17 @@ describe('RateService.import guessed number format', () => {
     });
   });
 
+  it('reads a number without a thousands separator in a file whose other numbers have one', () => {
+    expect(guessedNumbers(['1 234,5', '25000', '2 345,25', '1500,5'])).toEqual({
+      numberFormat: { decimal: ',', group: ' ' },
+      stored: [1234.5, 25000, 2345.25, 1500.5],
+    });
+    expect(guessedNumbers(['1,234.5', '25000', '2,345.25'])).toEqual({
+      numberFormat: { decimal: '.', group: ',' },
+      stored: [1234.5, 25000, 2345.25],
+    });
+  });
+
   it('import guesses the number format with a dot decimal for 1.234', () => {
     expect(guessedNumbers(['1.234', '5.678'])).toEqual({
       numberFormat: { decimal: '.', group: '' },
@@ -356,5 +367,73 @@ describe('RateService.import negative numbers', () => {
     ['a minus after a space', '- 41.8'],
   ])('import rejects a number with %s: "%s"', (_, value) => {
     expect(negativeRateError(value)).toBe(`Invalid rate: ${value}. Cannot recognize the number format`);
+  });
+});
+
+describe('RateService.import dates with a time', () => {
+  /** Imports a rates file with these dates and returns the result and the stored dates, oldest first. */
+  function imported(dates: string[], options: { dateFormat?: string } = {}) {
+    const service = newRateService();
+    const res = service.import([HEADER, ...dates.map((date) => [date, 'USD', 'UAH', '41.5'])], options);
+    const stored = service
+      .list()
+      .items.map((r) => r.date)
+      .sort();
+    return { res, stored };
+  }
+
+  it('reads the date of a day-first value with hours and minutes, or with seconds, and drops the time', () => {
+    const { res, stored } = imported(['31.12.2025 02:00', '30.09.2025 07:38:10', '01.03.2026 23:59']);
+    expect(res).toMatchObject({ imported: 3, failed: 0, dateFormat: 'DD.MM.YYYY' });
+    expect(stored).toEqual(['2025-09-30', '2025-12-31', '2026-03-01']);
+  });
+
+  it('reads a year-first value with a time written without a T', () => {
+    const { res, stored } = imported(['2025-11-24 17:12:35', '2025-11-25 08:01:00']);
+    expect(res).toMatchObject({ imported: 2, failed: 0 });
+    expect(stored).toEqual(['2025-11-24', '2025-11-25']);
+  });
+
+  it('reads a column where some dates have a time and some have none', () => {
+    const { res, stored } = imported(['31.12.2025 02:00', '30.12.2025', '29.12.2025 11:15:00', '28.12.2025']);
+    expect(res).toMatchObject({ imported: 4, failed: 0, dateFormat: 'DD.MM.YYYY' });
+    expect(stored).toEqual(['2025-12-28', '2025-12-29', '2025-12-30', '2025-12-31']);
+  });
+
+  it('reads the time forms of other files: 12-hour with AM or PM, a T, a fraction, and a time zone', () => {
+    expect(imported(['12/31/2025 2:05 PM', '01/15/2026 11:30 am']).stored).toEqual(['2025-12-31', '2026-01-15']);
+    expect(imported(['2025-12-31T02:00:00Z', '2026-01-15T10:00:00.123+02:00']).stored).toEqual([
+      '2025-12-31',
+      '2026-01-15',
+    ]);
+    expect(imported(['5 December 2025 14:00', '6 December 2025 09:30']).stored).toEqual(['2025-12-05', '2025-12-06']);
+  });
+
+  it('a given date format reads a value with a time, and a year-first value with a time whatever the format', () => {
+    const { res, stored } = imported(['31.12.2025 02:00', '2025-11-24 17:12:35'], { dateFormat: 'DD.MM.YYYY' });
+    expect(res).toMatchObject({ imported: 2, failed: 0, dateFormat: 'DD.MM.YYYY' });
+    expect(stored).toEqual(['2025-11-24', '2025-12-31']);
+  });
+
+  it('a wrong date with a time, and text after a date that is not a time, still fail with the whole value named', () => {
+    const { res } = imported([
+      '31.12.2025 02:00',
+      '30.12.2025 02:00',
+      '28.12.2025 02:00',
+      '32.12.2025 02:00',
+      '29.12.2025 noon',
+    ]);
+    expect(res).toMatchObject({ imported: 3, failed: 2, dateFormat: 'DD.MM.YYYY' });
+    expect(res.failedRows.slice(1).map((row) => row[row.length - 1])).toEqual([
+      'Invalid date: 32.12.2025 02:00. Cannot recognize the date format',
+      'Invalid date: 29.12.2025 noon. Cannot recognize the date format',
+    ]);
+  });
+
+  it('a date in the future with a time is rejected as a future date', () => {
+    const { res } = imported(['31.12.2025 02:00', '30.12.2025 02:00', '30.09.2026 07:38:10']);
+    expect(res).toMatchObject({ imported: 2, failed: 1 });
+    expect(res.failedRows[1][4]).toContain('future');
+    expect(res.failedRows[1][4]).not.toContain('Cannot recognize');
   });
 });

@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
-import { CircleDollarSign, CircleOff } from 'lucide-react';
-import type { CategoryDto } from '@services';
-import { Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
+import { useMemo, useState } from 'react';
+import { CircleDollarSign, CircleOff, FileText, Scale } from 'lucide-react';
+import type { CategoryDto, ImportResult, MovedCounts, MovedTable, Result } from '@services';
+import { AlertDialog, Button, Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
+import { countOf } from '../format/formatters';
 import { chartSeriesColors } from '../styles/chart-colors';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
@@ -220,6 +221,10 @@ const expensesConfig = () =>
       // A blank or missing Category gives Unknown; missing Subscription defaults to false.
       optional: ['category_id', 'description', 'mandatory', 'regular', 'subscription'],
       aliases: { subscription: ['Sub', 'Subs', 'Subscriptions'] },
+      // A file names a category by its name.
+      cells: {
+        category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',
+      },
     },
   });
 
@@ -234,18 +239,118 @@ export type ExpensesPageProps = {
   back?: PageBack;
 };
 
+/** The names and icons of the tables an expense moves to. */
+const movedTables: Record<MovedTable, { name: string; icon: typeof FileText }> = {
+  taxes: { name: 'Taxes', icon: FileText },
+  commissions: { name: 'Commissions', icon: Scale },
+};
+
+/** A save the user did not confirm: the dialog stays open, without an error. */
+const notConfirmed: Result<never> = { ok: false, issues: [] };
+
+/**
+ * The table expenses of a category are kept in instead of Expenses.
+ * @param categoryId - the category of the form, as a Select value; empty or left out for none.
+ * @returns the table, or null when the category keeps its expenses.
+ */
+async function movedTableOf(categoryId: string | undefined): Promise<MovedTable | null> {
+  if (!categoryId) return null;
+  const target = (await window.api.categories.choices()).find((c) => String(c.id) === categoryId)?.target;
+  return target === 'taxes' || target === 'commissions' ? target : null;
+}
+
+/** The import result lines of the moved rows: "2 moved to Taxes, 1 moved to Commissions". */
+function movedLines(result: ImportResult): string[] {
+  const moved = (result as ImportResult & { moved?: MovedCounts }).moved;
+  const parts = (Object.keys(movedTables) as MovedTable[])
+    .filter((table) => (moved?.[table] ?? 0) > 0)
+    .map((table) => `${moved?.[table]} moved to ${movedTables[table].name}`);
+  return parts.length > 0 ? [parts.join(', ')] : [];
+}
+
+/** A move to confirm: the table, the number of expenses (none for the one of Add / Edit), and the answer. */
+type MoveQuestion = { table: MovedTable; count: number | null; answer: (move: boolean) => void };
+
 /** Data → Expenses (user-interface.md 5.1). */
 export function ExpensesPage({ scope, onWrite, initialFilters, back }: ExpensesPageProps) {
-  const config = useMemo(() => expensesConfig(), []);
   const { sort, ...filters } = initialFilters ?? {};
+  const [question, setQuestion] = useState<MoveQuestion | null>(null);
+  const config = useMemo(() => {
+    const base = expensesConfig();
+    /** Asks whether to move the expenses; resolves with the answer. */
+    const ask = (table: MovedTable, count: number | null) =>
+      new Promise<boolean>((resolve) => setQuestion({ table, count, answer: resolve }));
+    /** Saves after the user confirmed a move to another table, when the category asks for one. */
+    const confirmed = async <T,>(
+      categoryId: string | undefined,
+      count: () => Promise<number | null>,
+      write: () => Promise<Result<T>>,
+    ): Promise<Result<T>> => {
+      const table = await movedTableOf(categoryId);
+      if (table && !(await ask(table, await count()))) return notConfirmed;
+      return write();
+    };
+    /** The number of selected expenses: the ids, or every matching expense but the excluded ones. */
+    const selectedCount = async (selection: Parameters<NonNullable<typeof base.batchUpdate>>[0]) => {
+      if (Array.isArray(selection)) return selection.length;
+      const { excludeIds = [], ...matching } = selection;
+      const answer = await window.api.expenses.list({ ...matching, page: 1, size: 1 } as never);
+      return answer.total - excludeIds.length;
+    };
+    const single = () => Promise.resolve(null);
+    return {
+      ...base,
+      create: (values) => confirmed(values.category_id, single, () => base.create(values)),
+      update: (id, values) => confirmed(values.category_id, single, () => base.update(id, values)),
+      batchUpdate: (selection, patch) =>
+        confirmed(
+          patch.category_id,
+          () => selectedCount(selection),
+          () => base.batchUpdate?.(selection, patch) ?? Promise.resolve(notConfirmed),
+        ),
+      import: { ...base.import, resultDetails: movedLines },
+    } satisfies typeof base;
+  }, []);
+
+  const answer = (move: boolean) => {
+    question?.answer(move);
+    setQuestion(null);
+  };
+  const moved = question && movedTables[question.table];
   return (
-    <DataPage
-      config={config}
-      scope={scope}
-      onWrite={onWrite}
-      initialFilters={initialFilters ? filters : undefined}
-      initialSort={sort}
-      back={back}
-    />
+    <>
+      <DataPage
+        config={config}
+        scope={scope}
+        onWrite={onWrite}
+        initialFilters={initialFilters ? filters : undefined}
+        initialSort={sort}
+        back={back}
+      />
+      {question && moved && (
+        <AlertDialog
+          tone="warning"
+          icon={moved.icon}
+          title={`Move to ${moved.name}?`}
+          onClose={() => answer(false)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => answer(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => answer(true)}>
+                Move
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {question.count === null
+              ? `This expense will be moved to ${moved.name} and removed from Expenses.`
+              : `${countOf(question.count, 'expense')} will be moved to ${moved.name} and removed from Expenses.`}
+          </p>
+        </AlertDialog>
+      )}
+    </>
   );
 }

@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import type { AccountChoice } from '@services';
-import { MultiSelect, SearchSelect, ToggleGroup } from '../components/base';
+import { ComboInput, SearchMultiSelect, SearchSelect, TextInput, ToggleGroup } from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { PageContext, ValueControl } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
@@ -12,7 +13,7 @@ import { accountTypeOptions } from './accounts';
 import type { AccountType } from './accounts';
 import { kindIcons } from './institutions';
 
-/** The own filters of Balances: institution and account ids as the MultiSelects hold them. */
+/** The own filters of Balances: institution and account ids as the dropdowns hold them. */
 type BalanceFilter = { institution_id: string[]; account_type: AccountType[]; account_id: string[] };
 
 /** The own Add / Edit values, as the form holds them. */
@@ -52,12 +53,89 @@ function institutionOptions(choices: Partial<BalanceChoices>): SearchOption[] {
       value: String(account.institution_id),
       label: account.institution_name,
       icon: kindIcons[account.institution_kind],
-      emphasized: account.institution_kind === 'cash',
     });
   return [...options.values()].sort(
-    (a, b) => Number(b.emphasized ?? false) - Number(a.emphasized ?? false) || a.label.localeCompare(b.label),
+    (a, b) => Number(b.icon === kindIcons.cash) - Number(a.icon === kindIcons.cash) || a.label.localeCompare(b.label),
   );
 }
+
+/**
+ * The controls of the values set by hand in the import wizard: a file names an account by its parts, which are not
+ * fields of the dialog. Institution offers the institutions of the accounts by name, and Account Name the names of
+ * the accounts, of the institution set by hand when there is one; any other name can be typed.
+ */
+const importControls: Record<string, (page: PageContext<BalanceChoices>) => ValueControl> = {
+  institution: ({ choices }) => ({
+    start: '',
+    render: ({ value, onChange }) => {
+      const options = new Map<string, SearchOption>();
+      for (const account of choices.accounts ?? [])
+        options.set(account.institution_name, {
+          value: account.institution_name,
+          label: account.institution_name,
+          icon: kindIcons[account.institution_kind],
+        });
+      return (
+        <SearchSelect
+          label="Institution"
+          value={(value as string) || undefined}
+          onChange={onChange}
+          options={[...options.values()].sort(
+            (a, b) =>
+              Number(b.icon === kindIcons.cash) - Number(a.icon === kindIcons.cash) || a.label.localeCompare(b.label),
+          )}
+          placeholder="Select institution..."
+          searchPlaceholder="Search institution..."
+        />
+      );
+    },
+    text: String,
+  }),
+  account: ({ choices }) => ({
+    start: '',
+    render: ({ value, onChange, values }) => {
+      const names = (choices.accounts ?? [])
+        .filter((account) => !values.institution || account.institution_name === values.institution)
+        .map((account) => account.name);
+      return (
+        <ComboInput
+          label="Account Name"
+          placeholder="Enter name"
+          value={value as string}
+          onChange={onChange}
+          suggestions={[...new Set(names)].sort((a, b) => a.localeCompare(b))}
+        />
+      );
+    },
+    text: String,
+  }),
+  account_type: () => ({
+    start: 'account',
+    render: ({ value, onChange }) => (
+      <ToggleGroup
+        type="single"
+        label="Account Type"
+        value={value as AccountType}
+        onChange={onChange}
+        options={accountTypeOptions}
+      />
+    ),
+    text: String,
+  }),
+  last_four: () => ({
+    start: '',
+    // Takes digits only, four at most, like the field of an account.
+    render: ({ value, onChange }) => (
+      <TextInput
+        label="Last Four Digits"
+        placeholder="1234"
+        value={value as string}
+        onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
+      />
+    ),
+    text: String,
+  }),
+};
 
 /** The currency of the account of this value; none for a multi-currency account or no account. */
 function currencyOf(choices: Partial<BalanceChoices>, accountId: string): string | null {
@@ -141,12 +219,14 @@ const balancesConfig = () =>
         return (
           <>
             <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
-              <MultiSelect
+              <SearchMultiSelect
+                aria-label="Institutions"
                 value={value.institution_id}
                 onChange={(institution_id) => narrow({ ...value, institution_id })}
                 options={institutionOptions(choices)}
                 placeholder="All institutions"
                 allLabel="All institutions"
+                searchPlaceholder="Search institution..."
               />
             </FilterGroup>
             <FilterGroup title="Account Type" changed={value.account_type.length > 0}>
@@ -158,12 +238,14 @@ const balancesConfig = () =>
               />
             </FilterGroup>
             <FilterGroup title="Accounts" changed={value.account_id.length > 0}>
-              <MultiSelect
+              <SearchMultiSelect
+                aria-label="Accounts"
                 value={value.account_id}
                 onChange={(account_id) => onChange({ ...value, account_id })}
                 options={offeredAccounts(choices, value).map((account) => accountOption(account))}
                 placeholder="All accounts"
                 allLabel="All accounts"
+                searchPlaceholder="Search account..."
               />
             </FilterGroup>
           </>
@@ -239,6 +321,7 @@ const balancesConfig = () =>
       },
       // A file may name the account as the table does; the Accounts page calls the last four digits Number.
       aliases: { account: ['Account'], last_four: ['Number'] },
+      controls: importControls,
     },
   });
 

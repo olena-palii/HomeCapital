@@ -36,6 +36,12 @@ export type Column<TRow> = {
    * and the account of a balance.
    */
   detailRows?: { label: string; value: (row: TRow) => ReactNode }[];
+  /**
+   * Rows the details panel adds after this column, for values the table does not show: the taxes expected from an
+   * income, under its category. The name may say something of the record, such as the tax rate. A `null` value
+   * leaves the row out for that record.
+   */
+  detailAfter?: { label: (row: TRow) => string; value: (row: TRow) => ReactNode }[];
   /** The field the backend sorts by when it is not `id`: `category_id` for the Category column, which shows `category`. */
   sortBy?: string;
   /**

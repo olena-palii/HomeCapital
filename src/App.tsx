@@ -272,7 +272,6 @@ function Page({
   onClearExpensesBack?: () => void;
 }) {
   if (page === 'data/categories') return <CategoriesPage />;
-  if (page === 'data/income-categories') return <IncomeCategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
   if (page === 'data/currencies') {
@@ -286,6 +285,8 @@ function Page({
       currencySymbol: symbolOf(selection, selection.currency),
       converted: selection.converted,
     };
+  // Income categories show the tax rates of the header's year; without a year yet, the latest ones.
+  if (page === 'data/income-categories') return <IncomeCategoriesPage scope={scope || undefined} />;
   if (page === 'data/rates' && scope) {
     return (
       <RatesPage

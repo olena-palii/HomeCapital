@@ -40,6 +40,16 @@ describe('Select', () => {
     await expect.element(screen.getByRole('combobox')).toHaveTextContent('Hryvnia');
   });
 
+  it('the chosen option is bold in the list, the others are not', async () => {
+    const screen = await render(<Harness initial="EUR" onChange={vi.fn()} />);
+
+    await screen.getByRole('combobox').click();
+
+    const weight = (name: string) => getComputedStyle(screen.getByRole('option', { name }).element()).fontWeight;
+    expect(weight('Euro')).toBe('700');
+    expect(weight('Hryvnia')).toBe('400');
+  });
+
   it('the trigger shows the placeholder while there is no value', async () => {
     const screen = await render(<Harness onChange={vi.fn()} />);
 

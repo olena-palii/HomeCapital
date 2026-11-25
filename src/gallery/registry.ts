@@ -1,13 +1,21 @@
 import type { ComponentType } from 'react';
 import { ButtonsPage } from './pages/Buttons';
-import { DataTablePage, TotalBlockPage } from './pages/Data';
+import { DataTablePage, DetailsPanelPage, TotalBlockPage } from './pages/Data';
 import { DialogsPage, RecordDialogsPage } from './pages/Dialogs';
 import { DropdownsPage } from './pages/Dropdowns';
 import { BadgesPage, IndicatorsPage, MessagesPage, RefreshPillPage } from './pages/Feedback';
 import { FieldsPage } from './pages/Fields';
 import { ColorsPage, TypographyPage } from './pages/Foundations';
 import { ImportWizardPage } from './pages/ImportWizard';
-import { ReportChartsPage, ReportLayoutPage, ReportTablePage } from './pages/Reports';
+import {
+  ReportBarsPage,
+  ReportBlocksPage,
+  ReportChartsPage,
+  ReportPagePage,
+  ReportSectionPage,
+  ReportTablePage,
+  ReportTooltipPage,
+} from './pages/Reports';
 import { SelectionControlsPage } from './pages/SelectionControls';
 
 export type GalleryPage = {
@@ -63,14 +71,19 @@ export const galleryGroups: GalleryGroup[] = [
     items: [
       { id: 'data/total', label: 'Total block', component: TotalBlockPage },
       { id: 'data/table', label: 'Data table & toolbar', component: DataTablePage },
+      { id: 'data/details', label: 'Details panel', component: DetailsPanelPage },
     ],
   },
   {
     title: 'Reports',
     items: [
-      { id: 'reports/charts', label: 'Charts & tooltips', component: ReportChartsPage },
+      { id: 'reports/charts', label: 'Charts', component: ReportChartsPage },
+      { id: 'reports/bars', label: 'Bars', component: ReportBarsPage },
+      { id: 'reports/tooltip', label: 'Tooltip', component: ReportTooltipPage },
       { id: 'reports/table', label: 'Report table', component: ReportTablePage },
-      { id: 'reports/layout', label: 'Report section & page', component: ReportLayoutPage },
+      { id: 'reports/blocks', label: 'Report blocks', component: ReportBlocksPage },
+      { id: 'reports/section', label: 'Report section', component: ReportSectionPage },
+      { id: 'reports/page', label: 'Report page', component: ReportPagePage },
     ],
   },
 ];

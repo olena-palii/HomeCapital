@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { MultiSelect, SearchSelect, Select, ToggleGroup } from '../components/base';
+import { MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
+import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
@@ -8,15 +9,24 @@ import { recordPage } from './data/records';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
 type TaxFilter = {
+  /** Which of the two the header year selects: the date the tax was paid, or the year it was paid for. */
+  yearBy: 'date' | 'tax_year';
   country: string[];
   type: string[];
 };
 
-/** The own Add / Edit values: an empty country is no country. */
+/** The own Add / Edit values: an empty country is no country, an empty year is no year. */
 type TaxValues = {
   country: string;
   type: string;
+  year: string;
 };
+
+/** The choices of the Year by filter. */
+const yearByOptions: SelectOption<TaxFilter['yearBy']>[] = [
+  { value: 'date', label: 'Date paid' },
+  { value: 'tax_year', label: 'Tax year' },
+];
 
 /** The own lists of Taxes. */
 type TaxChoices = {
@@ -35,8 +45,16 @@ const typeOptions = enumOptions({
   social: 'Social',
   medical: 'Medical',
   military: 'Military',
-  other: 'Other',
+  unknown: 'Unknown',
 });
+
+/** The color of each type, as a category has one; Unknown has none and shows grey. */
+const typeColors: Record<string, string> = {
+  tax: '#557dff',
+  social: '#16a34a',
+  medical: '#fe4342',
+  military: '#b86021',
+};
 
 /** The label of a stored type. */
 const typeLabel = (type: string) => typeOptions.find((option) => option.value === type)?.label ?? type;
@@ -55,10 +73,28 @@ const taxesConfig = () =>
     fileName: 'taxes',
     columns: ({ date, amount, currency, description }) => [
       date,
+      {
+        id: 'year',
+        header: 'Year',
+        kind: 'text',
+        sortable: true,
+        sortBy: 'tax_year',
+        value: (row) => String(row.tax_year),
+        // A year that is not set is the year of the date, shown muted.
+        render: (row) => <span className={row.year === null ? 'text-text-faint' : undefined}>{row.tax_year}</span>,
+      },
       amount,
       currency,
       { id: 'country', header: 'Country', kind: 'text', sortable: true },
-      { id: 'type', header: 'Type', kind: 'text', sortable: true, value: (row) => typeLabel(row.type) },
+      // A dot of the color of the type before its name, as a category has; Unknown has none.
+      {
+        id: 'type',
+        header: 'Type',
+        kind: 'badge',
+        sortable: true,
+        value: (row) => typeLabel(row.type),
+        color: (row) => typeColors[row.type] ?? null,
+      },
       description,
     ],
     choices: {
@@ -66,7 +102,20 @@ const taxesConfig = () =>
       usedCountries: () => window.api.taxes.options('country'),
     },
     filters: {
-      defaults: { country: [], type: [] },
+      defaults: { yearBy: 'date', country: [], type: [] },
+      // Without a year there is nothing to select by: All shows no Year by, and it goes back to Date paid.
+      forYear: (_, year) => (year === 'all' ? { yearBy: 'date' } : {}),
+      leading: (value, onChange, page) =>
+        page.scope?.year !== 'all' && (
+          <FilterGroup title="Year by" changed={value.yearBy !== 'date'}>
+            <ToggleGroup
+              type="single"
+              value={value.yearBy}
+              onChange={(yearBy) => onChange({ ...value, yearBy })}
+              options={yearByOptions}
+            />
+          </FilterGroup>
+        ),
       render: (value, onChange, { choices }) => {
         const names = new Map((choices.countries ?? []).map((c) => [c.code, c.name]));
         return (
@@ -83,12 +132,13 @@ const taxesConfig = () =>
                 allLabel="All countries"
               />
             </FilterGroup>
-            <FilterGroup title="Type" changed={value.type.length > 0}>
-              <ToggleGroup
-                type="multiple"
+            <FilterGroup title="Types" changed={value.type.length > 0}>
+              <MultiSelect
                 value={value.type}
                 onChange={(type) => onChange({ ...value, type })}
                 options={typeOptions}
+                placeholder="All types"
+                allLabel="All types"
               />
             </FilterGroup>
           </>
@@ -96,12 +146,36 @@ const taxesConfig = () =>
       },
     },
     own: {
-      valuesOf: (row) => ({ country: row.country ?? '', type: row.type }),
-      // No country is `null`.
-      toInput: (values) => ('country' in values ? { country: values.country || null } : {}),
+      valuesOf: (row) => ({
+        country: row.country ?? '',
+        type: row.type,
+        year: row.year === null ? '' : String(row.year),
+      }),
+      // No country and no year are `null`.
+      toInput: (values) => ({
+        ...('country' in values ? { country: values.country || null } : {}),
+        ...('year' in values ? { year: values.year ? Number(values.year) : null } : {}),
+      }),
     },
     fields: ({ date, amount, description }) => [
-      date,
+      { ...date, row: 'date' },
+      {
+        id: 'year',
+        row: 'date',
+        label: 'Year',
+        defaultValue: '',
+        render: ({ value, onChange, error, disabled, values }) => (
+          <TextInput
+            label="Year"
+            value={value}
+            onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
+            error={error}
+            disabled={disabled}
+            // No year is the year of the date.
+            placeholder={values.date?.slice(0, 4) ?? ''}
+          />
+        ),
+      },
       ...amount,
       {
         id: 'country',
@@ -122,7 +196,7 @@ const taxesConfig = () =>
       {
         id: 'type',
         label: 'Type',
-        defaultValue: 'other',
+        defaultValue: 'unknown',
         render: ({ value, onChange, error, disabled }) => (
           <Select
             label="Type"
@@ -140,6 +214,7 @@ const taxesConfig = () =>
     ],
     bulk: [
       { field: 'date', value: '' },
+      { field: 'year' },
       { field: 'original_currency', value: '' },
       { field: 'country', value: '' },
       { field: 'type', value: '' },
@@ -147,7 +222,7 @@ const taxesConfig = () =>
     ],
     import: {
       required: [],
-      optional: ['country', 'type', 'description'],
+      optional: ['year', 'country', 'type', 'description'],
     },
   });
 

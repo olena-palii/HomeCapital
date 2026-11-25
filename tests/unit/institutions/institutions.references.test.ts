@@ -58,11 +58,30 @@ describe('InstitutionService.relations', () => {
 });
 
 describe('InstitutionService kind change', () => {
+  it('a bank with an atm commission cannot become a broker', () => {
+    const services = newServices();
+    const bank = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    unwrap(
+      services.commissions.create({
+        date: '2026-03-10',
+        original_amount: 1,
+        original_currency: 'EUR',
+        type: 'atm',
+        institution_id: bank.id,
+      }),
+    );
+    expect(services.institutions.update(bank.id, { kind: 'broker', code: 'MONO' })).toEqual({
+      ok: false,
+      issues: [{ message: 'Monobank has ATM or banking commissions, so it must stay a bank.' }],
+    });
+    expect(services.institutions.get(bank.id)?.kind).toBe('bank');
+  });
+
   it('a broker with dividends cannot become a bank', () => {
     const { services, ibkr } = setup();
     expect(services.institutions.update(ibkr.id, { kind: 'bank' })).toEqual({
       ok: false,
-      issues: [{ message: 'IBKR has dividends, so it must stay a broker.' }],
+      issues: [{ message: 'IBKR has dividends or broker commissions, so it must stay a broker.' }],
     });
     expect(services.institutions.get(ibkr.id)?.kind).toBe('broker');
   });
@@ -70,5 +89,65 @@ describe('InstitutionService kind change', () => {
   it('a broker without records becomes a bank', () => {
     const { services, xtb } = setup();
     expect(unwrap(services.institutions.update(xtb.id, { kind: 'bank' })).kind).toBe('bank');
+  });
+});
+
+describe('InstitutionService with commissions', () => {
+  /** Services with the bank Monobank and the broker XTB, each with a commission of its kind in USD. */
+  function withCommissions() {
+    const services = newServices();
+    const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const xtb = unwrap(services.institutions.create({ name: 'XTB', code: 'XTB', kind: 'broker' }));
+    const free = unwrap(services.institutions.create({ name: 'Free', kind: 'bank' }));
+    const add = (type: string, institution_id: number) =>
+      unwrap(
+        services.commissions.create({
+          date: '2026-03-10',
+          original_amount: 1,
+          original_currency: 'USD',
+          type,
+          institution_id,
+        }),
+      );
+    add('banking', mono.id);
+    add('broker', xtb.id);
+    return { services, mono, xtb, free };
+  }
+
+  it('a broker with a broker commission cannot become a bank', () => {
+    const { services, xtb } = withCommissions();
+    expect(services.institutions.update(xtb.id, { kind: 'bank' })).toEqual({
+      ok: false,
+      issues: [{ message: 'XTB has dividends or broker commissions, so it must stay a broker.' }],
+    });
+    expect(services.institutions.get(xtb.id)?.kind).toBe('broker');
+  });
+
+  it('an institution with commissions cannot be deleted, alone and in a batch', () => {
+    const { services, mono, xtb, free } = withCommissions();
+    expect(services.institutions.delete(mono.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+    const res = unwrap(services.institutions.batchDelete([mono.id, xtb.id, free.id]));
+    expect(res.deleted).toBe(1);
+    expect(res.errors.map((e) => [e.row.name, e.message])).toEqual([
+      ['Monobank', IN_USE],
+      ['XTB', IN_USE],
+    ]);
+  });
+
+  it('the related records of an institution list its commissions between its accounts and its dividends', () => {
+    const { services, xtb } = withCommissions();
+    unwrap(
+      services.dividends.create({
+        date: '2026-03-10',
+        broker_id: xtb.id,
+        stock: 'AAPL',
+        original_amount: 10,
+        original_currency: 'EUR',
+      }),
+    );
+    expect(services.institutions.relations(xtb.id)).toEqual([
+      { table: 'commissions', count: 1, currencies: ['USD'] },
+      { table: 'dividends', count: 1, currencies: ['EUR'] },
+    ]);
   });
 });

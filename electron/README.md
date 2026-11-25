@@ -35,6 +35,7 @@ electron/
     expense-reports.ts    # ExpenseReportService — read-only expense reports in one default currency
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
+    transfer.ts           # TransferService: every table to a folder of CSV files and back, for the File menu
     core/
       index.ts            # barrel re-exports only
       service.ts          # ReadService / CrudService / ImportService — generic list, CRUD, import, seed, export over Repository
@@ -65,7 +66,7 @@ electron/
     events.ts             # forwardEvents — main-to-renderer events (data-changed after rates change)
   config.ts               # values intended to become user settings
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
-  menu.ts                 # setAppMenu: native app menu with Help -> Open Logs Folder
+  menu.ts                 # setAppMenu: native app menu with File -> export and import of all data, Help -> Open Logs Folder
   main.ts                 # wires logging, crash handlers, DB, services, IPC handlers and events, BrowserWindow
   preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged
 ```

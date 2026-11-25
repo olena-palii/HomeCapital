@@ -6,7 +6,7 @@ import type { BatchDeleteResult, ImportResult, Result, UpdateResult } from '@ser
 import { AmountInput, DateField, SearchSelect, Select, TextArea, ToggleGroup } from '../../components/base';
 import type { SelectOption } from '../../components/base';
 import { FilterGroup } from '../../components/data';
-import type { BulkField, Column, FormField, FormFields, PageContext } from '../../components/data';
+import type { BulkField, Column, FormField, FormFields, PageContext, ValueControl } from '../../components/data';
 import { formatAmount, formatDate } from '../../format/formatters';
 import { currencyChoices } from '../currency-choices';
 import type { DataPageConfig, DataScope } from './useDataPage';
@@ -103,8 +103,16 @@ export type RecordPageSpec<
       onChange: (value: TOwnFilter) => void,
       page: PageContext<CommonChoices & TOwnChoices>,
     ) => ReactNode;
+    /** Own filters shown before Months. */
+    leading?: (
+      value: TOwnFilter,
+      onChange: (value: TOwnFilter) => void,
+      page: PageContext<CommonChoices & TOwnChoices>,
+    ) => ReactNode;
     /** The backend's filter of the own filters, when they do not go as they are (ids as numbers). */
     query?: (filters: TOwnFilter) => object;
+    /** The own filters after the header's year changes; for a filter that means nothing in the new year. */
+    forYear?: (filters: TOwnFilter, year: DataScope['year']) => Partial<TOwnFilter>;
   };
   /** Fields in dialog order, the common ones included from `parts`. */
   fields: (
@@ -131,6 +139,10 @@ export type RecordPageSpec<
     labels?: Record<string, string>;
     /** Other headers an own field is mapped from when no column has its key or name. */
     aliases?: Record<string, string[]>;
+    /** A value set by hand as a cell of the file, for a field whose value is not that text, such as an id. */
+    cells?: Record<string, (value: never, choices: Partial<CommonChoices & TOwnChoices>) => string>;
+    /** The controls of the values set by hand of the fields that are not fields of the dialog. */
+    controls?: Record<string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>;
   };
   /** Name of a row in Cannot Delete; default: the date, the original amount and currency. */
   rowName?: (row: RowOf<TApi>) => string;
@@ -310,9 +322,14 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     filters: {
       defaults: { month: 'all', original_currency: [], ...spec.filters.defaults },
       // A month means nothing without a year: All shows every month.
-      forYear: (filters, year) => (year === 'all' ? { ...filters, month: 'all' } : filters),
+      forYear: (filters, year) => ({
+        ...filters,
+        ...(year === 'all' && { month: 'all' }),
+        ...spec.filters.forYear?.(filters, year),
+      }),
       render: (value, onChange, page) => (
         <>
+          {spec.filters.leading?.(value, (own) => onChange({ ...value, ...own }), page)}
           {page.scope?.year !== 'all' && (
             <FilterGroup title="Months" changed={value.month !== 'all'}>
               <Select
@@ -371,9 +388,22 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       optional: spec.import.optional as (keyof Values & string)[],
       labels: spec.import.labels as Partial<Record<keyof Values & string, string>> | undefined,
       // The fields are named like the table columns, so a file exported from the page is mapped: its converted
-      // Amount and Currency match no field. A file from another app names them Amount and Currency.
-      aliases: { original_amount: ['Amount'], original_currency: ['Currency'], ...spec.import.aliases } as Partial<
-        Record<keyof Values & string, string[]>
+      // Amount and Currency match no field. A file from another app names them Amount and Currency, or CCY.
+      aliases: {
+        original_amount: ['Amount'],
+        original_currency: ['Currency', 'CCY'],
+        ...spec.import.aliases,
+      } as Partial<Record<keyof Values & string, string[]>>,
+      cells: spec.import.cells as DataPageConfig<
+        RowOf<TApi>,
+        CommonFilter & TOwnFilter,
+        Values,
+        PageOf<TApi>,
+        object,
+        CommonChoices & TOwnChoices
+      >['import']['cells'],
+      controls: spec.import.controls as Partial<
+        Record<keyof Values & string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>
       >,
       run: (rows, columns) => api().import(rows, { columns } as never),
     },

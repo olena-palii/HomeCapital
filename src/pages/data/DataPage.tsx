@@ -17,7 +17,17 @@ import {
   selectedCount,
 } from '../../components/data';
 import { TotalCard } from '../../components/reports';
-import type { CellValue, Column, FormFields, PageContext, SaveErrors, Sort } from '../../components/data';
+import type {
+  CellValue,
+  Column,
+  Detail,
+  FormFields,
+  PageContext,
+  SaveErrors,
+  Sort,
+  ValueControl,
+  WizardField,
+} from '../../components/data';
 import type { BatchDeleteResult, ListSummary, Relation, Result } from '@services';
 import { CellContent } from '../../components/data/table-cells';
 import { relationLabel, relationPage, usePageLinks } from './relations';
@@ -142,6 +152,12 @@ async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveEr
   return { fields, message: others.length > 0 ? others.join('\n') : null };
 }
 
+/** What a field of the dialog holds, as a cell of an import file: a flag as Yes or No, anything else as text. */
+function cellText(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
 /** The messages of a failed `Result`, one per line. */
 function messageOf(issues: { message: string }[]): string {
   return issues.map((issue) => issue.message).join('\n');
@@ -164,6 +180,7 @@ type OpenDialog<TRow> =
   | { kind: 'kept'; names: string[]; reasons: string[] }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
+  | { kind: 'section'; row: TRow }
   | null;
 
 /** A record name as title words: "category" is "Category", "income category" "Income Category". */
@@ -237,6 +254,21 @@ export function DataPage<
       current = false;
     };
   }, [shownId, loadRelations, state.answer]);
+  // The lines of the page's own section of the panel, loaded like the relations.
+  const [sectionLines, setSectionLines] = useState<{ id: number; lines: Detail[] }>();
+  const loadSection = config.details?.section?.load;
+  useEffect(() => {
+    if (!detailsRow || !loadSection) return;
+    let current = true;
+    const { id } = detailsRow;
+    void loadSection(detailsRow)
+      .then((lines) => current && setSectionLines({ id, lines }))
+      .catch(() => current && setSectionLines({ id, lines: [] }));
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the row by its id: a new answer brings a new object
+  }, [shownId, loadSection, state.answer]);
   // The values Add opens with, from the choices loaded by now.
   const defaults = Object.fromEntries(
     config.fields.map((field) => [field.id, field.initialValue?.(state.choices) ?? field.defaultValue]),
@@ -283,8 +315,38 @@ export function DataPage<
     return null;
   };
 
+  /**
+   * The control of a value set by hand in the import wizard: the control the page gives for the field, or the field
+   * of the dialog. A dialog field sees the other fields that have a value set by hand, and sets only its own value.
+   */
+  const valueControl = (key: keyof TValues & string): ValueControl | undefined => {
+    const own = config.import.controls?.[key];
+    if (own) return own(context);
+    const field = config.fields.find((candidate) => candidate.id === key);
+    if (!field) return undefined;
+    const cell = config.import.cells?.[key];
+    return {
+      start: field.initialValue?.(context.choices) ?? field.defaultValue,
+      render: ({ value, onChange, values }) =>
+        field.render(
+          {
+            value: value as never,
+            values: values as TValues,
+            onChange,
+            setValues: (patch) => {
+              if (field.id in patch) onChange(patch[field.id]);
+            },
+            disabled: false,
+            mode: 'bulk',
+          },
+          context,
+        ),
+      text: (value) => (cell ? cell(value as never, context.choices) : cellText(value)),
+    };
+  };
+
   /** The wizard's fields: the required, then the optional ones, with their import labels or those of the dialog. */
-  const importFields = [
+  const importFields: WizardField[] = [
     ...config.import.required.map((key) => ({ key, required: true })),
     ...config.import.optional.map((key) => ({ key, required: false })),
   ].map(({ key, required }) => ({
@@ -292,6 +354,7 @@ export function DataPage<
     required,
     label: config.import.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
     aliases: config.import.aliases?.[key],
+    control: valueControl(key),
   }));
 
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
@@ -350,7 +413,7 @@ export function DataPage<
       const [, ...rows] = exported.data;
       const header = exportColumns.map((column) => column.header);
       // The year of the records, when one is selected (user-interface.md 4.6).
-      const year = scope && scope.year !== 'all' ? `-${scope.year}` : '';
+      const year = scope && scope.year !== 'all' && !config.fileWithoutYear ? `-${scope.year}` : '';
       const saved = await window.api.files.saveCsv(`${config.fileName}${year}-${today()}.csv`, [header, ...rows]);
       if (!saved.ok) fail(messageOf(saved.issues));
     } catch (error) {
@@ -504,10 +567,16 @@ export function DataPage<
             details={detailColumns.flatMap(({ column, field }) => {
               // A value whose field the dialog does not show for this record is left out.
               if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
+              const after = (column.detailAfter ?? [])
+                .map(({ label, value }) => ({ label: label(detailsRow), value: value(detailsRow) }))
+                .filter((detail) => detail.value !== null);
               if (column.detailRows)
-                return column.detailRows.map(({ label, value }) => ({ label, value: value(detailsRow) }));
+                return [
+                  ...column.detailRows.map(({ label, value }) => ({ label, value: value(detailsRow) })),
+                  ...after,
+                ];
               const value = detailValue(column, detailsRow);
-              return value === null ? [] : [{ label: column.detailLabel ?? column.header, value }];
+              return value === null ? after : [{ label: column.detailLabel ?? column.header, value }, ...after];
             })}
             relations={
               !loadRelations
@@ -518,10 +587,19 @@ export function DataPage<
                       label: relationLabel(relation),
                       onOpen: () => {
                         const target = relationPage(relation.table, detailsRow.id);
-                        if (target) links.open(target);
+                        const own = config.details?.relationFilters?.[relation.table];
+                        if (target) links.open(own ? { ...target, filters: own(detailsRow.id) } : target);
                       },
                     }))
                   : undefined
+            }
+            section={
+              config.details?.section && {
+                title: config.details.section.title,
+                emptyText: config.details.section.emptyText,
+                lines: sectionLines?.id === detailsRow.id ? sectionLines.lines : undefined,
+                onEdit: () => setOpen({ kind: 'section', row: detailsRow }),
+              }
             }
             onEdit={() => setOpen({ kind: 'edit', row: detailsRow })}
             onDelete={() => setOpen({ kind: 'deleteRow', row: detailsRow })}
@@ -532,6 +610,11 @@ export function DataPage<
             }}
           />
         )}
+        {open?.kind === 'section' &&
+          config.details?.section?.dialog(open.row, (saved) => {
+            close();
+            if (saved) written();
+          })}
         {open?.kind === 'add' && (
           <RecordDialog
             title={`Add ${titleCase(config.recordName)}`}
@@ -590,6 +673,7 @@ export function DataPage<
             fields={importFields}
             onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
+            resultDetails={config.import.resultDetails}
             onClose={close}
           />
         )}

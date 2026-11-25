@@ -66,6 +66,11 @@ The selection model and the converted amount are the same as for expenses: see
 - [ ] Listing, sorting, the date range and original currency filters, pagination, and the summary follow
       [List and browse](expenses.md#list-and-browse) of expenses.
 - [ ] Every listed income shows its income category name and color; an income of Unknown has no color.
+- [ ] Every listed income shows the taxes expected from it: the tax rate of its category and that share of its
+      original amount, in its original currency and to 2 decimals. The rate is the one of the year of the date of the
+      income, or else of the last year before it that has one, as
+      [Income Categories](income-categories.md#taxes-by-year) describe. An income of 1,600 EUR in a category of 6%
+      expects 96.00 EUR. An income of a category without taxes expects none; a rate of 0 expects 0.
 - [ ] Sorting by category orders incomes by category id, not by the category name.
 - [ ] The category filter accepts any number of ids and shows incomes of any selected category; selecting none shows
       all incomes.

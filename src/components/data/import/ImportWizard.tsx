@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { ImportResult, Result, SaveFileResult } from '@services';
-import { autoMap, missingRequired, readCsv } from '../../../csv';
-import type { CsvSettings, ImportField, Mapping } from '../../../csv';
+import { autoMap, importInput, missingRequired, readCsv } from '../../../csv';
+import type { CsvSettings, FixedValues, Mapping } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
 import { StepIndicator } from './StepIndicator';
 import { UploadStep } from './UploadStep';
 import { MapStep } from './MapStep';
+import type { WizardField } from './MapStep';
 import { ConfirmStep } from './ConfirmStep';
 import { FailedStep, ResultStep } from './ResultStep';
 import type { DownloadKind, NotSaved } from './ResultStep';
@@ -14,15 +15,20 @@ import { RunningStep } from './RunningStep';
 import type { StepState } from './StepIndicator';
 
 export type ImportWizardProps = {
-  /** "category": the mapping list title "Map CSV columns to category fields". */
+  /** "category": the mapping list title "Map category fields to CSV columns". */
   recordName: string;
-  /** Importable fields in the standard order: the order of the mapping dropdown and the preview. */
-  fields: ImportField[];
-  /** Imports the rows with the backend mapping header -> field key. */
+  /** Importable fields in the standard order: the order of the mapping list and the preview. */
+  fields: WizardField[];
+  /**
+   * Imports the rows with the backend mapping header -> field key. A field with a value set by hand comes as a column
+   * of its own after the columns of the file, with that value in every row.
+   */
   onImport: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
   /** Saves the duplicates or the errors table; the page picks the file name. */
   onDownload: (kind: DownloadKind, rows: string[][]) => Promise<Result<SaveFileResult>>;
   onClose: () => void;
+  /** Lines the Result step shows after the counts of a finished import, such as where some rows went. */
+  resultDetails?: (result: ImportResult) => string[];
   /** A file to start with, read at once as if it was dropped: the wizard opens on Map. For the gallery. */
   file?: File;
 };
@@ -36,6 +42,10 @@ type Step =
       rows: string[][];
       settings: CsvSettings;
       mapping: Mapping;
+      /** The values set by hand, by field. */
+      fixed: FixedValues;
+      /** What the controls of the fields with a value set by hand hold, by field. */
+      held: Record<string, unknown>;
       /** Next was clicked with a required field missing. */
       checked: boolean;
     }
@@ -52,7 +62,15 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const stepIndex: Record<Step['kind'], number> = { upload: 0, map: 1, confirm: 2, running: 3, result: 3, failed: 3 };
 
 /** The CSV import wizard of [user-interface.md 4.5](../../../../docs/design/user-interface.md#45-csv-import-wizard). */
-export function ImportWizard({ recordName, fields, onImport, onDownload, onClose, file }: ImportWizardProps) {
+export function ImportWizard({
+  recordName,
+  fields,
+  onImport,
+  onDownload,
+  onClose,
+  resultDetails,
+  file,
+}: ImportWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
   const [uploadError, setUploadError] = useState<string | null>(null);
   /** The download that could not be saved last, if any, with the reason. */
@@ -61,7 +79,16 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
   /** Reads the file with the settings given, detecting the others, and maps its columns from scratch. */
   const read = async (file: File, passed?: CsvSettings) => {
     const { rows, settings } = readCsv(new Uint8Array(await file.arrayBuffer()), passed);
-    return { kind: 'map' as const, file, rows, settings, mapping: autoMap(rows[0] ?? [], fields), checked: false };
+    return {
+      kind: 'map' as const,
+      file,
+      rows,
+      settings,
+      mapping: autoMap(rows[0] ?? [], fields),
+      fixed: {},
+      held: {},
+      checked: false,
+    };
   };
 
   const open = async (file: File) => {
@@ -85,12 +112,11 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the file given when the wizard opens
   }, []);
 
-  const run = async (file: File, rows: string[][], mapping: Mapping) => {
-    const header = rows[0] ?? [];
-    const columns = Object.fromEntries(Object.entries(mapping).map(([index, key]) => [header[Number(index)], key]));
+  const run = async (file: File, rows: string[][], mapping: Mapping, fixed: FixedValues) => {
+    const input = importInput(rows, mapping, fields, fixed);
     setStep({ kind: 'running', fileName: file.name, rowCount: rows.length - 1 });
     // A quick import still shows its screen for a moment, so it does not flash.
-    const [outcome] = await Promise.allSettled([onImport(rows, columns), wait(minimumRunning)]);
+    const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns), wait(minimumRunning)]);
     setStep(
       outcome.status === 'fulfilled'
         ? { kind: 'result', result: outcome.value }
@@ -125,14 +151,20 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
               settings={step.settings}
               onSettingsChange={(settings) => void read(step.file, settings).then(setStep)}
               mapping={step.mapping}
-              onMappingChange={(mapping) => setStep({ ...step, mapping })}
+              fixed={step.fixed}
+              held={step.held}
+              onChange={(mapping, fixed, held) => setStep({ ...step, mapping, fixed, held })}
               checked={step.checked}
             />
           )}
-          {step.kind === 'confirm' && <ConfirmStep fields={fields} rows={step.rows} mapping={step.mapping} />}
+          {step.kind === 'confirm' && (
+            <ConfirmStep fields={fields} rows={step.rows} mapping={step.mapping} fixed={step.fixed} />
+          )}
           {step.kind === 'running' && <RunningStep fileName={step.fileName} rowCount={step.rowCount} />}
           {step.kind === 'failed' && <FailedStep message={step.message} />}
-          {step.kind === 'result' && <ResultStep result={step.result} notSaved={notSaved} />}
+          {step.kind === 'result' && (
+            <ResultStep result={step.result} details={resultDetails?.(step.result)} notSaved={notSaved} />
+          )}
         </div>
       </DialogBody>
       <DialogFooter>
@@ -152,7 +184,7 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
               variant="primary"
               onClick={() =>
                 setStep(
-                  missingRequired(step.mapping, fields).length > 0
+                  missingRequired(step.mapping, fields, step.fixed).length > 0
                     ? { ...step, checked: true }
                     : { ...step, kind: 'confirm' },
                 )
@@ -167,7 +199,7 @@ export function ImportWizard({ recordName, fields, onImport, onDownload, onClose
             <Button variant="secondary" onClick={() => setStep({ ...step, kind: 'map' })}>
               Back
             </Button>
-            <Button variant="primary" onClick={() => void run(step.file, step.rows, step.mapping)}>
+            <Button variant="primary" onClick={() => void run(step.file, step.rows, step.mapping, step.fixed)}>
               Import
             </Button>
           </>

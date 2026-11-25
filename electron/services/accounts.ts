@@ -294,8 +294,8 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
 
   /**
    * Under `ACCOUNT_LABEL`, two labels are the same when they name the same account: the label of a stored account,
-   * or a label of `accountRefLabel`, compared by institution, name, and last four digits. Any other field as the
-   * field compares it.
+   * or a label of `accountRefLabel`, which names the account `find` answers for its parts, or else a new account of
+   * that institution, name, and last four digits. Any other field as the field compares it.
    * @param key - field key.
    * @param value - a value of that field.
    * @returns the comparison key.
@@ -303,7 +303,12 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   override matchKey(key: string, value: unknown): unknown {
     if (key !== ACCOUNT_LABEL) return super.matchKey(key, value);
     const ref = this.parseRef(value);
-    if (ref) return this.refKey(ref);
+    if (ref) {
+      const named = this.find(ref);
+      return this.refKey(
+        named ? { institution: this.institutionName(named), name: named.name, last_four: named.last_four } : ref,
+      );
+    }
     const stored = this.choices().find((account) => account.label === value);
     if (!stored) return value;
     return this.refKey({ institution: stored.institution_name, name: stored.name, last_four: stored.last_four });
@@ -311,19 +316,32 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
 
   /**
    * The account a record points at.
-   * @param ref - its id, or its institution, name, and last four digits.
+   * @param ref - its id, or its institution, name, and last four digits. Without last four digits it names the
+   * account without them, or else the only account of that institution and name, or else the only active one.
    * @returns the account, or null when none matches.
    */
   find(ref: number | AccountRef): AccountDto | null {
     if (typeof ref === 'number') return this.get(ref);
     const key = this.refKey(ref);
-    return (
-      this.choices().find(
-        (account) =>
-          this.refKey({ institution: account.institution_name, name: account.name, last_four: account.last_four }) ===
-          key,
-      ) ?? null
-    );
+    const stored = this.choices().map((account) => ({
+      account,
+      key: this.refKey({ institution: account.institution_name, name: account.name, last_four: account.last_four }),
+    }));
+    const exact = stored.find((entry) => entry.key === key);
+    if (exact || (ref.last_four ?? '').trim()) return exact?.account ?? null;
+    const [institution, name] = JSON.parse(key) as string[];
+    const named = stored.filter((entry) => {
+      const [itsInstitution, itsName] = JSON.parse(entry.key) as string[];
+      return itsInstitution === institution && itsName === name;
+    });
+    if (named.length === 1) return named[0].account;
+    const active = named.filter((entry) => entry.account.status === 'active');
+    return active.length === 1 ? active[0].account : null;
+  }
+
+  /** The name of the institution of an account. */
+  private institutionName(account: AccountDto): string {
+    return this.institutions.get(account.institution_id)?.name ?? '';
   }
 
   /**
@@ -430,8 +448,9 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
       const kept = this.currencyIssue(account, patch.currency);
       if (kept) return { ok: false, issues: [kept] };
     }
-    if (typeof patch.institution_id === 'number') {
-      const institution_id = patch.institution_id;
+    const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : undefined;
+    const name = typeof patch.name === 'string' && patch.name.trim() ? patch.name : undefined;
+    if (institutionId !== undefined || name !== undefined) {
       const ids = new Set(selected.map((account) => account.id));
       const keys = new Set(
         this.repository
@@ -441,8 +460,9 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
       );
       for (const account of selected) {
         // An account of Cash keeps no last four digits, so it is compared without them.
+        const institution_id = institutionId ?? account.institution_id;
         const last_four = institution_id === CASH_INSTITUTION_ID ? null : account.last_four;
-        const key = this.rowKey({ ...account, institution_id, last_four });
+        const key = this.rowKey({ institution_id, name: name ?? account.name, last_four });
         if (keys.has(key)) return DUPLICATE;
         keys.add(key);
       }
@@ -480,13 +500,25 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     return { fresh, taken };
   }
 
+  /** Search also finds an account by the name of its institution. */
+  protected override toRepoFilter(filter: FilterDtoOf<Fields>) {
+    const options = super.toRepoFilter(filter);
+    if (!options.search) return options;
+    const institutionIds = this.institutions.idsMatching(options.search.term);
+    if (institutionIds.length === 0) return options;
+    return {
+      ...options,
+      search: { ...options.search, orOneOf: [{ column: 'institution_id' as const, values: institutionIds }] },
+    };
+  }
+
   /** Sorting by institution orders accounts by the name of the institution. */
   protected override toRepoSort(sortBy?: keyof AccountDto, sortOrder?: 'asc' | 'desc'): SortSpec<AccountDto>[] {
     return this.institutions.rankSort(super.toRepoSort(sortBy, sortOrder), 'institution_id', 'name');
   }
 
   protected override get batchFields(): string[] {
-    return ['institution_id', 'type', 'currency', 'status'];
+    return ['institution_id', 'name', 'type', 'currency', 'status'];
   }
 
   /** What makes an account the same as another: institution, name ignoring case, last four digits. */

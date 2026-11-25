@@ -9,7 +9,7 @@ cash. Balances point at the account they were taken from.
 
 - [Single-account CRUD](#single-account-crud) — add, update, delete one at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate
-- [Batch update](#batch-update) — change institution, type, currency, or status on many accounts
+- [Batch update](#batch-update) — change institution, name, type, currency, or status on many accounts
 - [Batch delete](#batch-delete) — delete many accounts in one call
 - [Export](#export) — export selected accounts as a table with chosen columns
 - [Import](#import) — load accounts from a table file, row by row
@@ -74,7 +74,8 @@ Batch update, batch delete, and export pick their accounts as described in the
       institution orders accounts by the name of the institution, ignoring case.
 - [ ] Every account comes with the name and the kind of its institution.
 - [ ] The institution, type, and status filters each accept any number of values; selecting none shows every account.
-- [ ] Search is a partial, case-insensitive match on the name and the last four digits.
+- [ ] Search is a partial, case-insensitive match on the name, the last four digits, and the name of the
+      institution.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
 ---
@@ -88,12 +89,13 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected accounts share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Institution, type, currency, and status can be changed; any other field is rejected with
+- [ ] Institution, name, type, currency, and status can be changed; any other field is rejected with
       `Batch update is not supported for <field> field`.
 - [ ] A currency is rejected for every account when one of them has balances in other currencies, with the reason of
       [Single-account CRUD](#single-account-crud).
-- [ ] An institution that would make two accounts the same is rejected as a "Duplicate entry". Accounts moved to
-      Cash are compared without their last four digits.
+- [ ] An institution or a name that would make two accounts the same is rejected as a "Duplicate entry": accounts
+      renamed together must differ in their last four digits. Accounts moved to Cash are compared without their
+      last four digits.
 
 ---
 

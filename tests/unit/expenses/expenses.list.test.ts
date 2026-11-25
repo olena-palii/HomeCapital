@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from './helpers';
+import { newExpenseServices, categoryId, stored } from './helpers';
 import type { ExpenseServices } from './helpers';
 
 function add(services: ExpenseServices, input: Record<string, unknown>) {
-  return unwrap(
+  return stored(
     services.expenses.create({
       date: '2026-03-10',
       original_amount: 10,

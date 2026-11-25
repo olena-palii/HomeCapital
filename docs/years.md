@@ -47,6 +47,9 @@ Example, with the earliest record on `2021-03-10`, no records after `2024-08-15`
 
 - [ ] Every year from the year of the earliest record to the year of the latest record is listed, including years
       without records in between. Example: records in 2021 and 2024 give 2021, 2022, 2023, 2024.
+- [ ] The year a tax was paid for is listed too, when it is before the year of the earliest record or after the year
+      of the latest one; a year before the dates that hold data has its whole calendar year as its period. Example: a
+      tax paid on `2025-02-10` for 2022, with the earliest record in 2024, gives 2022, 2023, 2024, 2025.
 - [ ] The list ends with the year of the latest record, even when the current year is later.
 - [ ] With no records at all the list is empty.
 - [ ] The list follows the records: after the only record of the first year is deleted, that year is no longer

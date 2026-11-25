@@ -25,19 +25,49 @@ export type Formats = { dateFormat: string; numberFormat: NumberFormat };
 export const DEFAULT_FORMATS: Formats = { dateFormat: DEFAULT_DATE_FORMAT, numberFormat: DEFAULT_NUMBER_FORMAT };
 
 /**
- * Reads a date written in `format` strictly.
+ * A time after a date: a space or `T`, hours and minutes, then optional seconds with a fraction, AM or PM, and a time
+ * zone (`Z`, `+02:00`, `+0200`).
+ */
+const TIME_SUFFIX = /[ T]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?: ?[AaPp][Mm])?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?$/;
+
+/**
+ * Drops the time written after a date: only the date of a date-time is kept.
+ * @param value - trimmed cell value.
+ * @returns the value without its time; the value itself when it has none.
+ */
+function dropTime(value: string): string {
+  return value.replace(TIME_SUFFIX, '');
+}
+
+/**
+ * Parses a date written in `format` strictly; a value with a time that does not fit is parsed without its time.
+ * @param value - trimmed cell value.
+ * @param format - dayjs format of the cell.
+ * @returns the date, or undefined when the value does not fit the format.
+ */
+function parseIn(value: string, format: string): dayjs.Dayjs | undefined {
+  const date = dayjs(value, format, true);
+  if (date.isValid()) return date;
+  const dateOnly = dropTime(value);
+  if (dateOnly === value) return undefined;
+  const withoutTime = dayjs(dateOnly, format, true);
+  return withoutTime.isValid() ? withoutTime : undefined;
+}
+
+/**
+ * Reads a date written in `format` strictly. A time after the date is dropped.
  * @param value - trimmed cell value.
  * @param format - dayjs format of the cell.
  * @returns the date as `YYYY-MM-DD`, or undefined when the value does not fit the format.
  */
 export function readDate(value: string, format: string): string | undefined {
-  const date = dayjs(value, format, true);
-  return date.isValid() ? date.format(DEFAULT_DATE_FORMAT) : undefined;
+  return parseIn(value, format)?.format(DEFAULT_DATE_FORMAT);
 }
 
 /**
- * Reads a number written in `format`: an optional leading minus (`-` or U+2212), digits, groups of exactly 3 digits
- * after the first 1-3 when the format groups, and an optional decimal part. A space group also matches no-break spaces.
+ * Reads a number written in `format`: an optional leading minus (`-` or U+2212), digits, and an optional decimal part.
+ * When the format groups, the digits are either groups of exactly 3 after the first 1-3, or not grouped at all. A
+ * space group also matches no-break spaces.
  * @param value - trimmed cell value.
  * @param format - number format of the cell.
  * @returns the number, or undefined when the value does not fit the format.
@@ -46,7 +76,7 @@ export function readNumber(value: string, format: NumberFormat): number | undefi
   const signed = value.replace(/^\u2212/, '-');
   const normalized = format.group === ' ' ? signed.replace(/[\u00A0\u202F]/g, ' ') : signed;
   const d = escape(format.decimal);
-  const integer = format.group ? `\\d{1,3}(?:${escape(format.group)}\\d{3})*` : '\\d+';
+  const integer = format.group ? `(?:\\d{1,3}(?:${escape(format.group)}\\d{3})+|\\d+)` : '\\d+';
   if (!new RegExp(`^-?${integer}(?:${d}\\d+)?$`).test(normalized)) return undefined;
   const plain = (format.group ? normalized.split(format.group).join('') : normalized).replace(format.decimal, '.');
   return Number(plain);
@@ -105,11 +135,17 @@ function generateDateFormats(): string[] {
  * @returns the best format, or the default when none reads more than half.
  */
 export function guessDateFormat(values: string[], today: string): string {
-  const parse = (v: string, format: string) => {
+  const exact = (v: string, format: string) => {
     const date = dayjs(v, format, true);
     return date.isValid() ? date : undefined;
   };
-  return pickFormat(values, DATE_FORMATS, DEFAULT_DATE_FORMAT, parse, (dates, index) => dateScore(dates, index, today));
+  const score = (dates: dayjs.Dayjs[], index: number) => dateScore(dates, index, today);
+  // A format that reads the values as they are written wins; only then are their times dropped.
+  return (
+    findFormat(values, DATE_FORMATS, exact, score) ??
+    findFormat(values, DATE_FORMATS, parseIn, score) ??
+    DEFAULT_DATE_FORMAT
+  );
 }
 
 /**
@@ -128,8 +164,21 @@ function pickFormat<F, T>(
   readFn: (value: string, format: F) => T | undefined,
   score: (parsed: T[], index: number) => number,
 ): F {
+  return findFormat(values, candidates, readFn, score) ?? fallback;
+}
+
+/**
+ * The candidate `pickFormat` picks.
+ * @returns the best candidate, or undefined when none reads more than half of the values.
+ */
+function findFormat<F, T>(
+  values: string[],
+  candidates: readonly F[],
+  readFn: (value: string, format: F) => T | undefined,
+  score: (parsed: T[], index: number) => number,
+): F | undefined {
   const picked = sample(values);
-  let best = fallback;
+  let best: F | undefined;
   let bestParsed = 0;
   let bestScore = -Infinity;
   for (const [index, format] of candidates.entries()) {

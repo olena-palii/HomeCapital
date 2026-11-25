@@ -20,14 +20,14 @@ const crud = [
 /** Service methods the renderer may call; each gets the channel `service:method`. Nothing else is reachable. */
 export const methods = {
   categories: [...crud, 'choices', 'randomColor', 'relations'],
-  incomeCategories: [...crud, 'choices', 'randomColor', 'relations'],
+  incomeCategories: [...crud, 'choices', 'randomColor', 'relations', 'taxes', 'setTaxes'],
   institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'],
   accounts: [...crud, 'choices', 'relations'],
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],
   dividends: [...crud, 'originalCurrencies', 'options'],
   taxes: [...crud, 'originalCurrencies', 'options'],
-  commissions: [...crud, 'originalCurrencies'],
+  commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
@@ -44,6 +44,8 @@ export const methods = {
     'comparison',
   ],
   files: ['saveCsv', 'savePng'],
+  // Reached only from the app menu, in the main process.
+  transfer: [],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 
 type Methods = typeof methods;

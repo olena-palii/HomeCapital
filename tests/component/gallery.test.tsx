@@ -84,7 +84,7 @@ describe('component gallery shell', () => {
       await expect.element(screen.getByText(token, { exact: true })).toBeVisible();
   });
 
-  it('Reports splits charts & tooltips, report table, and report section & page into subpages', async () => {
+  it('Reports has a page for charts, bars, the tooltip, the table, the blocks, the section, and the page', async () => {
     const screen = await render(<Gallery initialPage="reports/charts" />);
     const examples = (section: string) =>
       screen
@@ -94,22 +94,18 @@ describe('component gallery shell', () => {
         .map((group) => group.getAttribute('aria-label'));
 
     await expect.element(screen.getByRole('heading', { name: 'Donut chart' })).toBeVisible();
-    expect(examples('Donut chart')).toEqual([
-      '6 categories',
-      'More than 10 categories',
-      'One category',
-      'Long category names',
-      'Narrow, 400px',
-    ]);
+    expect(examples('Donut chart')).toEqual(['6 categories', 'More than 10 categories', 'One category']);
     expect(examples('Line chart')).toEqual(['5 lines over 6 years', 'One year', 'All amounts zero', '15 years']);
-    expect(examples('Chart tooltip')).toEqual(['Title and row dots', 'Without dots', 'Long name']);
-    expect(examples('Ranked bars chart')).toEqual(['Default ranked bars', 'Mandatory / Optional split']);
-    expect(examples('Stacked bar chart')).toEqual([
-      'Monthly spending timeline',
-      'Multi-year expense history',
-      '100% share view',
-    ]);
     expect(examples('Category sparkline grid')).toEqual(['12 categories with partial current year']);
+    // One of the six categories has a long name.
+    await expect
+      .element(
+        screen
+          .getByRole('region', { name: 'Donut chart' })
+          .getByText(/^Home maintenance, repairs/)
+          .first(),
+      )
+      .toBeInTheDocument();
 
     const donuts = screen.getByRole('region', { name: 'Donut chart' });
     for (const center of ['147.7k ₴', '1.22M $', '845 Kč'])
@@ -117,6 +113,17 @@ describe('component gallery shell', () => {
     await expect.element(donuts.getByText('Other (5)')).toBeVisible();
     await expect.element(donuts.getByRole('button', { name: /Other \(5\)/ })).not.toBeInTheDocument();
 
+    const sparklines = screen.getByRole('region', { name: 'Category sparkline grid' });
+    await expect.element(sparklines.getByText('Transport')).toBeVisible();
+
+    await navItem(screen, 'Reports', 'Bars').click();
+    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bars');
+    expect(examples('Ranked bars chart')).toEqual(['Default ranked bars', 'Mandatory / Optional split']);
+    expect(examples('Stacked bar chart')).toEqual([
+      'Monthly spending timeline',
+      'Multi-year expense history',
+      '100% share view',
+    ]);
     const ranked = screen.getByRole('region', { name: 'Ranked bars chart' });
     await expect
       .element(ranked.getByRole('group', { name: 'Mandatory / Optional split' }).getByText('Optional'))
@@ -125,41 +132,32 @@ describe('component gallery shell', () => {
     const stacked = screen.getByRole('region', { name: 'Stacked bar chart' });
     await expect.element(stacked.getByText('Projected run-rate')).toBeVisible();
 
-    const sparklines = screen.getByRole('region', { name: 'Category sparkline grid' });
-    await expect.element(sparklines.getByText('Transport')).toBeVisible();
+    await navItem(screen, 'Reports', 'Tooltip').click();
+    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tooltip');
+    expect(examples('Chart tooltip')).toEqual(['Title and row dots', 'Without dots', 'Long name']);
 
     await navItem(screen, 'Reports', 'Report table').click();
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Report table');
     expect(examples('Report table')).toEqual([
       'Expense Summary',
       'Sortable with color dots, share bars, counts, and drill-down',
-      'Long category names',
-      'Narrow, 400px',
     ]);
     const tableSection = screen.getByRole('region', { name: 'Report table' });
+    await expect.element(tableSection.getByText(/^Home maintenance, repairs/).first()).toBeVisible();
     await expect.element(tableSection.getByText('Bills breakdown')).toBeVisible();
     await tableSection.getByRole('button', { name: 'Txns' }).click();
     await expect
       .element(tableSection.getByRole('columnheader', { name: 'Txns' }))
       .toHaveAttribute('aria-sort', 'descending');
 
-    await navItem(screen, 'Reports', 'Report section & page').click();
-    await expect.element(screen.getByRole('heading', { level: 1, name: 'Report section & page' })).toBeVisible();
+    await navItem(screen, 'Reports', 'Report blocks').click();
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Report blocks' })).toBeVisible();
     expect(examples('Report period bar')).toEqual(['Full year', 'Partial year with unconverted warning']);
     expect(examples('KPI strip')).toEqual(['Full year', 'Partial year']);
     expect(examples('Quadrant matrix')).toEqual(['2x2 flexibility cards']);
     expect(examples('Subscriptions spotlight')).toEqual(['Subscriptions spotlight']);
     expect(examples('Currency mix card')).toEqual(['Multi-currency breakdown']);
     expect(examples('Top expenses card')).toEqual(['Ranked list', 'Empty state']);
-    expect(examples('Report section')).toEqual([
-      'Ready',
-      'First load',
-      'Reload',
-      'Empty',
-      'Error',
-      'Without an export button',
-    ]);
-    expect(examples('Report page')).toEqual(['Two sections', 'Exchange rates updated, in a 400px area']);
 
     await expect
       .element(
@@ -179,6 +177,20 @@ describe('component gallery shell', () => {
       .element(screen.getByRole('region', { name: 'Top expenses card' }).getByText('No expenses in this period'))
       .toBeVisible();
 
+    await navItem(screen, 'Reports', 'Report section').click();
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Report section' })).toBeVisible();
+    expect(examples('Report section')).toEqual([
+      'Ready',
+      'First load',
+      'Reload',
+      'Empty',
+      'Error',
+      'Without an export button',
+    ]);
+
+    await navItem(screen, 'Reports', 'Report page').click();
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Report page' })).toBeVisible();
+    expect(examples('Report page')).toEqual(['Two sections', 'Exchange rates updated, in a 400px area']);
     const reportPage = screen.getByRole('region', { name: 'Report page' });
     await expect.element(reportPage.getByRole('heading', { level: 1, name: 'Expenses Report' }).first()).toBeVisible();
     await expect.element(reportPage.getByRole('status').getByText('Exchange rates were updated')).toBeInTheDocument();
@@ -204,9 +216,26 @@ describe('controls in the gallery', () => {
     await expect.element(toggles.first()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('Dropdowns has a dropdown with a disabled option, a searchable dropdown, one with icons, an empty dropdown, and a searchable multi-select', async () => {
+  it('Dropdowns shows one dropdown per row, each under the name of what it is', async () => {
     const screen = await render(<Gallery initialPage="controls/dropdowns" />);
     const section = screen.getByRole('region', { name: 'Dropdowns' });
+    const examples = section.getByRole('group').elements();
+    expect(examples.map((example) => example.getAttribute('aria-label'))).toEqual([
+      'Single choice, with a disabled option that has a hint',
+      'Single choice, nothing chosen: the placeholder',
+      'Single choice, a label longer than 240px: cut, whole in a tooltip',
+      'Single choice, no options',
+      'Single choice with search, options with a description',
+      'Single choice with search, options with icons',
+      'Multiple choice, with Select all',
+      'Multiple choice, options with icons',
+      'Multiple choice with search, options with a description',
+      'Multiple choice with search, options with icons',
+    ]);
+    // One under another: every dropdown starts at the same left edge, below the one before.
+    const boxes = examples.map((example) => example.querySelector('button')!.getBoundingClientRect());
+    expect(new Set(boxes.map((box) => Math.round(box.left))).size).toBe(1);
+    expect(boxes.every((box, i) => i === 0 || box.top > boxes[i - 1].bottom)).toBe(true);
 
     for (const name of [
       'Currency with a disabled option',
@@ -214,6 +243,7 @@ describe('controls in the gallery', () => {
       'Institution with icons',
       'No options',
       'Currencies with search',
+      'Institutions with icons and search',
     ])
       await expect.element(section.getByRole('combobox', { name })).toBeVisible();
   });
@@ -269,6 +299,36 @@ describe('controls in the gallery', () => {
       .toHaveAttribute('aria-checked', 'true');
     await screen.getByRole('tab', { name: 'Reports' }).click();
     await expect.element(screen.getByText('Reports menu')).toBeVisible();
+
+    // Each toggle group has a name and a choice of its own.
+    const toggles = screen.getByRole('region', { name: 'Toggle groups' });
+    const single = toggles.getByRole('group', { name: 'Single choice' });
+    const field = toggles.getByRole('group', { name: 'As a form field: with a label, required' });
+    await expect.element(toggles.getByRole('group', { name: 'Multiple choice' })).toBeVisible();
+    await single.getByRole('radio', { name: 'Regular' }).click();
+    await expect.element(single.getByRole('radio', { name: 'Regular' })).toBeChecked();
+    await expect.element(field.getByRole('radio', { name: 'Mandatory' })).toBeChecked();
+  });
+});
+
+describe('the details panel in the gallery', () => {
+  it('Details panel has a page of its own after Data table & toolbar, with relations, without them, and with a section', async () => {
+    const screen = await render(<Gallery initialPage="data/table" />);
+    expect(screen.getByRole('complementary').elements()).toHaveLength(0);
+
+    await navItem(screen, 'Data', 'Details panel').click();
+    await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Details panel');
+    const names = screen
+      .getByRole('region', { name: 'Details panel' })
+      .getByRole('group')
+      .elements()
+      .map((group) => group.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Details panel',
+      'Details panel without relations',
+      'Details panel with a section of its own',
+    ]);
+    await expect.element(screen.getByRole('complementary', { name: 'Account Details' })).toBeVisible();
   });
 });
 
@@ -397,7 +457,7 @@ describe('dialogs in the gallery', () => {
     for (const text of [
       'Drop your CSV file here',
       'Only CSV files can be imported.',
-      'Map CSV columns to category fields',
+      'Map category fields to CSV columns',
       'Importing data...',
       'Import Successful!',
       'Import Completed with Errors!',

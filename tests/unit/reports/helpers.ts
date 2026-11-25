@@ -1,5 +1,5 @@
 import { unwrap } from '../helpers';
-import { newExpenseServices, categoryId } from '../expenses/helpers';
+import { newExpenseServices, categoryId, stored } from '../expenses/helpers';
 import type { ExpenseServices } from '../expenses/helpers';
 
 export { unwrap, categoryId };
@@ -26,7 +26,7 @@ export function spend(
   amount: number,
   input: Record<string, unknown> = {},
 ) {
-  return unwrap(
+  return stored(
     services.expenses.create({
       date,
       original_amount: amount,

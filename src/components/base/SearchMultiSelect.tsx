@@ -2,11 +2,14 @@ import { useId, useRef, useState } from 'react';
 import { Popover } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
 import { formatNumber } from '../../format/formatters';
+import { searchOptions } from './search-options';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { CheckboxBox } from './CheckboxBox';
 import type { CheckedState } from './CheckboxBox';
 import { DropdownLabel } from './DropdownLabel';
+import { OptionContent } from './OptionContent';
+import type { OptionMark } from './Select';
 import { Tooltip } from './Tooltip';
 import { useIsTextCut } from './useIsTextCut';
 
@@ -16,7 +19,7 @@ export type SearchMultiOption<V extends string> = {
   label: string;
   /** Shown after the label in the list only, such as a currency's name; never in the trigger. */
   description?: string;
-};
+} & OptionMark;
 
 export type SearchMultiSelectProps<V extends string> = {
   /** The chosen values. */
@@ -70,10 +73,8 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
   const [search, setSearch] = useState('');
   const listId = useId();
   const text = search.trim().toLowerCase();
-  // The options whose label or description contains the search, ignoring case; hidden ones stay chosen.
-  const shown = options.filter((option) =>
-    [option.label, option.description ?? ''].some((part) => part.toLowerCase().includes(text)),
-  );
+  // Hidden options stay chosen.
+  const shown = searchOptions(options, search);
   const label = triggerLabel(props);
   // Select all: checked when everything is chosen, a dash when only some is; a click chooses all, or none when all.
   const selectAllState: CheckedState =
@@ -156,16 +157,30 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
             )}
             {shown.map((option) => {
               const chosen = value.includes(option.value);
+              const Icon = option.icon;
               return (
                 <li
                   key={option.value}
                   role="option"
                   aria-selected={chosen}
+                  // Own content has icons with names of their own: the option is still named by its label.
+                  aria-label={
+                    option.content === undefined
+                      ? undefined
+                      : [option.label, option.description].filter(Boolean).join(' ')
+                  }
                   onClick={() => toggle(option)}
-                  className={optionRow}
+                  className={classes(optionRow, option.emphasized && 'bg-surface-muted')}
                 >
                   <CheckboxBox checked={chosen} />
-                  <span>{option.label}</span>
+                  {option.content === undefined && Icon && (
+                    <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />
+                  )}
+                  {option.content === undefined ? (
+                    <span>{option.label}</span>
+                  ) : (
+                    <OptionContent label={option.label} content={option.content} />
+                  )}
                   {option.description && (
                     <span className="font-caption truncate text-text-muted">{option.description}</span>
                   )}

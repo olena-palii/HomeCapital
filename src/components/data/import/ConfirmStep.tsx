@@ -1,4 +1,5 @@
-import type { ImportField, Mapping } from '../../../csv';
+import { fixedFields } from '../../../csv';
+import type { FixedValues, ImportField, Mapping } from '../../../csv';
 import { PreviewTable } from './PreviewTable';
 
 export type ConfirmStepProps = {
@@ -6,18 +7,26 @@ export type ConfirmStepProps = {
   /** The rows read, header first. */
   rows: string[][];
   mapping: Mapping;
+  /** The values set by hand, by field. */
+  fixed?: FixedValues;
 };
 
-/** Step 3: the first 5 rows of the mapped columns, in field order. */
-export function ConfirmStep({ fields, rows, mapping }: ConfirmStepProps) {
+/** Step 3: the first 5 rows of the fields with a column or a value set by hand, in field order. */
+export function ConfirmStep({ fields, rows, mapping, fixed = {} }: ConfirmStepProps) {
   const indexOf = new Map(Object.entries(mapping).map(([index, key]) => [key, Number(index)]));
-  const mapped = fields.filter((field) => indexOf.has(field.key));
+  const valueOf = new Map(fixedFields(fixed, fields).map(({ field, value }) => [field.key, value]));
+  const shown = fields.filter((field) => indexOf.has(field.key) || valueOf.has(field.key));
+  /** The cell of a field in a row: of its column, or the value set by hand. */
+  const cell = (row: string[], field: ImportField) => {
+    const index = indexOf.get(field.key);
+    return index === undefined ? (valueOf.get(field.key) ?? '') : (row[index] ?? '');
+  };
   return (
     <div className="flex flex-col gap-2">
       <h3 className="font-subheading text-heading">Data Preview (first 5 rows)</h3>
       <PreviewTable
-        columns={mapped.map((field) => field.label)}
-        rows={rows.slice(1, 6).map((row) => mapped.map((field) => row[indexOf.get(field.key) as number] ?? ''))}
+        columns={shown.map((field) => field.label)}
+        rows={rows.slice(1, 6).map((row) => shown.map((field) => cell(row, field)))}
       />
     </div>
   );

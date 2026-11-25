@@ -38,6 +38,40 @@ describe('BalanceService.import', () => {
     expect(accountIds(services)).toEqual([black2.id, black1.id, plain.id, other.id]);
   });
 
+  it('a row without last four digits finds the only account of that institution and name, whatever its digits', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card', last_four: '1234' });
+    addAccount(services, { institution_id: mono.id, name: 'White', type: 'card', last_four: '4444' });
+    const result = services.balances.import([HEADER, row('Monobank', 'Black'), row('monobank', 'black', 'Card')]);
+    expect([result.imported, result.failed, result.created]).toEqual([2, 0, {}]);
+    expect(accountIds(services)).toEqual([black.id, black.id]);
+  });
+
+  it('a row without last four digits adds an account when several accounts of that name have digits', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card', last_four: '1234' });
+    addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card', last_four: '7777' });
+    const result = services.balances.import([HEADER, row('Monobank', 'Black')]);
+    expect([result.imported, result.failed, result.created]).toEqual([1, 0, { account: 1 }]);
+    const added = services.accounts.find({ institution: 'Monobank', name: 'Black' });
+    expect(added?.last_four).toBeNull();
+    expect(accountIds(services)).toEqual([added?.id]);
+  });
+
+  it('a row without last four digits finds the only active account of several of that institution and name', () => {
+    const services = newBalanceServices();
+    const mono = addBank(services, 'Monobank');
+    const card = { institution_id: mono.id, name: 'Black', type: 'card' };
+    addAccount(services, { ...card, last_four: '1234', status: 'closed' });
+    const active = addAccount(services, { ...card, last_four: '7777' });
+    addAccount(services, { ...card, last_four: '9999', status: 'closed' });
+    const result = services.balances.import([HEADER, row('Monobank', 'Black')]);
+    expect([result.imported, result.failed, result.created]).toEqual([1, 0, {}]);
+    expect(accountIds(services)).toEqual([active.id]);
+  });
+
   it('finds and adds an account by the last four digits of a full card number or IBAN', () => {
     const services = newBalanceServices();
     const mono = addBank(services, 'Monobank');

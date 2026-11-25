@@ -12,6 +12,7 @@ upgraded.
 - [Automatic migrations](#automatic-migrations) — how schema changes apply at startup
 - [Crash recovery](#crash-recovery) — restoring an unreadable database from a backup
 - [Seed data](#seed-data) — default data a new installation starts with
+- [Export and import all data](#export-and-import-all-data) — save every table into a folder and load it back
 
 ## Global rules
 
@@ -142,3 +143,48 @@ of an existing installation.
 - [ ] Fixed catalogs every installation needs (such as the currency list
       and the built-in Unknown category) are not seed data: they are part of
       the schema changes and reach existing installations too.
+
+---
+
+### Export and import all data
+
+**Purpose.** Keep a copy of everything the user entered, and bring it into another database, in one step instead
+of one file dialog per table.
+
+**Workflow.**
+
+1. User opens File → Export All Data in the app menu and picks a folder.
+2. The app writes one table file per table into the folder and shows how many rows each file got.
+3. Later, or in a new database, user opens File → Import All Data and picks the folder.
+4. The app imports the files and shows, per file, how many rows were imported, skipped as duplicates, and failed;
+   the window then shows the imported data.
+5. _Alternative, in a development run only:_ File → Import and Replace All Data asks to confirm, deletes the stored
+   records, and imports the folder.
+
+**Rules.**
+
+- [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `institutions.csv`, `accounts.csv`,
+      `expenses.csv`, `incomes.csv`, `dividends.csv`, `taxes.csv`, `commissions.csv`, and `balances.csv`.
+- [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on
+      import. Rows are in the order they were added.
+- [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and
+      one row for a category without taxes.
+- [ ] A file can be edited, or imported on its own on the page of its table.
+- [ ] An empty table gets a file with the header only.
+- [ ] Export overwrites a file of the same name and leaves the other files of the folder alone.
+- [ ] Import reads the files in the order above, so a record finds the category, institution, or account it names.
+- [ ] Import keeps the stored rows; a row that is already stored is counted as a duplicate by the rules of its
+      table.
+- [ ] A file missing from the folder is skipped, so removing a file leaves its table out of the import.
+- [ ] Failed rows of one file do not stop the other files.
+- [ ] A folder with none of the files gives `No data files found in <folder>`; a file that cannot be read or
+      written gives an error that names it.
+- [ ] Importing an exported folder into an empty database and exporting again gives the same files.
+- [ ] Imported rows are marked as imported, whatever their source was. Default currencies are not part of the
+      folder.
+- [ ] Import and Replace All Data deletes the records of every table before the import; rates are deleted only when
+      the folder has `rates.csv`. The built-in Unknown categories stay.
+- [ ] When a file of the folder cannot be read, Import and Replace All Data deletes nothing.
+- [ ] Import and Replace All Data with a folder that has none of the files deletes the records and keeps the
+      rates, so an empty folder gives an empty database.
+- [ ] Import and Replace All Data is not in the menu of an installed app.

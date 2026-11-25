@@ -34,8 +34,15 @@ reassign the expenses first.`
       invalid colours are rejected with a clear error.
 - [ ] A category defaults to mandatory=false, regular=false, and
       colour="#2563eb".
+- [ ] A category has a target: where its expenses are kept, as expenses,
+      taxes, or commissions; without one, expenses. An expense of a category
+      with the target taxes or commissions is kept in that table instead (see
+      [Expenses](expenses.md#categories-of-another-table)).
+- [ ] A category that has expenses keeps its target; changing it fails with
+      `Categories with related expenses cannot change their target.`
 - [ ] A new installation comes with preloaded default categories (see
-      [Seed data](data-storage.md#seed-data)).
+      [Seed data](data-storage.md#seed-data)); among them, Taxes has the
+      target taxes and Commissions the target commissions.
 
 ## Shared concept: selection model
 
@@ -129,7 +136,8 @@ filter, search, and pagination.
 - [ ] Before a batch update, the app can ask what the selected categories share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] The user can update mandatory, regular, and colour on many
-      categories at once. Names are unique, so they cannot be changed this way.
+      categories at once. Names are unique, so they cannot be changed this way;
+      the target is changed one category at a time.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of categories actually updated, and
       leaves the others untouched.
@@ -202,8 +210,8 @@ rest.
 **Workflow.**
 
 1. User picks a table file (CSV, Excel, …). The header row names the
-   columns; `Name` is required, `mandatory`, `regular`, and `color` are
-   optional. Alternatively, the user says which file column
+   columns; `Name` is required, `mandatory`, `regular`, `color`, and `target`
+   are optional. Alternatively, the user says which file column
    holds which field (see [Import formats](import.md)).
 2. The app validates each row independently. Valid rows are inserted. Rows
    whose name duplicates an existing category are skipped; when a file
@@ -217,7 +225,9 @@ rest.
 **Rules.**
 
 - [ ] The header row names the columns; `Name` is required,
-      `mandatory`, `regular`, and `color` are optional.
+      `mandatory`, `regular`, `color`, and `target` are optional.
+- [ ] `target` is `expenses`, `taxes`, or `commissions` in any case; a blank
+      cell is expenses.
 - [ ] Columns whose header is not recognised are ignored, unless the user
       assigned them to a field (see [Import formats](import.md)).
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
@@ -252,7 +262,7 @@ rest.
 **Rules.**
 
 - [ ] Every installation has the built-in category Unknown: not mandatory, not regular,
-      colour `#d1d5db`.
+      colour `#d1d5db`, target expenses.
 - [ ] Unknown is not part of the user's categories: list, search, filters, export, batch update, and batch
       delete act as if it were not stored and leave it out of every count, whether the selection is a filter
       or a list of ids.

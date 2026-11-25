@@ -9,6 +9,18 @@ export type Detail = { label: string; value: ReactNode };
 /** Records that point at the record, as a link to them: "13 balances (UAH, USD)". */
 export type RelationLink = { key: string; label: string; onOpen: () => void };
 
+/** A section of the panel that belongs to one kind of record: its lines, and how to edit them. */
+export type DetailsSection = {
+  /** Heading of the section and text of its button: "Taxes". */
+  title: string;
+  /** Shown while the section has no lines: "No taxes". */
+  emptyText: string;
+  /** The lines; `undefined` while they load, when nothing is shown under the heading. */
+  lines?: Detail[];
+  /** Opens the dialog that edits the lines. */
+  onEdit: () => void;
+};
+
 export type DetailsPanelProps = {
   /** Such as "Account Details". */
   title: string;
@@ -18,6 +30,11 @@ export type DetailsPanelProps = {
    * nothing can point at, which has no Related Records at all.
    */
   relations?: RelationLink[] | null;
+  /**
+   * A section of the record's own under Related Records, such as the taxes of a category, and the button that edits
+   * it between Edit and Delete.
+   */
+  section?: DetailsSection;
   /** Opens the Edit dialog of the record; without it, no Edit button. */
   onEdit?: () => void;
   /** Asks to delete the record; without it, no Delete button. */
@@ -59,7 +76,7 @@ const overlaySelector = '[role="dialog"], [role="menu"], [role="listbox"]';
  * over the right side of the working area, from the header to the bottom of the window, and shows the values of the
  * record and the records that point at it.
  */
-export function DetailsPanel({ title, details, relations, onEdit, onDelete, onClose }: DetailsPanelProps) {
+export function DetailsPanel({ title, details, relations, section, onEdit, onDelete, onClose }: DetailsPanelProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -96,11 +113,16 @@ export function DetailsPanel({ title, details, relations, onEdit, onDelete, onCl
               </div>
             ))}
           </dl>
-          {(onEdit || onDelete) && (
-            <div className="flex gap-2">
+          {(onEdit || onDelete || section) && (
+            <div className="flex flex-wrap gap-2">
               {onEdit && (
                 <Button variant="secondary" icon={SquarePen} onClick={onEdit}>
                   Edit
+                </Button>
+              )}
+              {section && (
+                <Button variant="secondary" icon={SquarePen} onClick={section.onEdit}>
+                  {section.title}
                 </Button>
               )}
               {onDelete && (
@@ -121,6 +143,24 @@ export function DetailsPanel({ title, details, relations, onEdit, onDelete, onCl
                 {relation.label}
               </TextButton>
             ))}
+          </section>
+        )}
+        {section && (
+          <section aria-label={section.title} className="flex flex-col gap-2 border-t border-border p-5">
+            <h3 className="font-overline text-text-muted uppercase">{section.title}</h3>
+            {section.lines?.length === 0 && <p className="text-text-faint">{section.emptyText}</p>}
+            {section.lines && section.lines.length > 0 && (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+                {section.lines.map((line) => (
+                  <div key={line.label} className="contents">
+                    <dt className="text-text-muted">{line.label}</dt>
+                    <dd className="flex min-w-0 items-center justify-end text-right text-text">
+                      <DetailValue>{line.value}</DetailValue>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </section>
         )}
       </div>

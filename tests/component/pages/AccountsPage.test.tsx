@@ -208,6 +208,35 @@ describe('Accounts page Bulk Update', () => {
   });
 });
 
+describe('Accounts page Bulk Update of the name', () => {
+  it('Name is offered after Institution, starts with the name the accounts share, and is saved', async () => {
+    const batchValues = vi.fn<Api['accounts']['batchValues']>(() =>
+      Promise.resolve({ ok: true, data: { institution_id: 1, name: 'Чорна', type: 'card', currency: null } }),
+    );
+    const batchUpdate = vi.fn<Api['accounts']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true, data: { updated: 1 } }),
+    );
+    installApi({ batchValues, batchUpdate });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    const offered = dialog
+      .getByRole('checkbox')
+      .elements()
+      .map((box) => box.closest('span')?.textContent);
+    expect(offered).toEqual(['Institution', 'Name', 'Type', 'Currency', 'Status']);
+    await dialog.getByRole('checkbox', { name: 'Update Name' }).click();
+    const name = dialog.getByRole('textbox', { name: 'Name *' });
+    await expect.element(name).toHaveValue('Чорна');
+    await name.fill('Black');
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    await expect.poll(() => batchUpdate.mock.calls[0]?.[1]).toEqual({ name: 'Black' });
+  });
+});
+
 describe('Accounts page Bulk Update of Cash', () => {
   it('while every selected account is of Cash, Type shows Account chosen and cannot be changed', async () => {
     const batchValues = vi.fn<Api['accounts']['batchValues']>(() =>
@@ -242,13 +271,15 @@ describe('Accounts page import', () => {
     );
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
 
-    const mapped = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
-    await expect.element(mapped('Number')).toHaveTextContent('Last Four Digits');
-    await expect.element(mapped('Institution')).toHaveTextContent('Institution *');
-    await expect.element(mapped('Type')).toHaveTextContent('Type');
-    await expect.element(mapped('Name')).toHaveTextContent('Name *');
-    await expect.element(mapped('Currency')).toHaveTextContent('Currency');
-    await expect.element(mapped('Status')).toHaveTextContent('Status');
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    await expect.element(column('Last Four Digits')).toHaveTextContent('Number');
+    await expect.element(column('Institution')).toHaveTextContent('Institution');
+    await expect.element(column('Type')).toHaveTextContent('Type');
+    await expect.element(column('Name')).toHaveTextContent('Name');
+    await expect.element(column('Currency')).toHaveTextContent('Currency');
+    await expect.element(column('Status')).toHaveTextContent('Status');
+    await expect.element(wizard.getByText('Institution *', { exact: true })).toBeVisible();
+    await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
   });
 
   it('a click on a row opens Account Details with every column, and its balances link asks for Balances of the account', async () => {

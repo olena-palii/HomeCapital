@@ -54,7 +54,7 @@ const config: DataPageConfig<
       kind: 'text',
       sortable: true,
       // As the dialog names the code of a broker; a bank has none there, so none in its details.
-      detailLabel: 'Ticker Code',
+      detailLabel: 'Ticker Symbol',
     },
   ],
   defaultSort: { column: 'name', order: 'asc' },
@@ -91,11 +91,11 @@ const config: DataPageConfig<
     },
     {
       id: 'code',
-      label: 'Ticker Code',
+      label: 'Ticker Symbol',
       defaultValue: '',
       // Only a broker has a code, and it needs one.
       render: ({ values, ...control }) =>
-        values.kind === 'broker' && <TextInput label="Ticker Code" required placeholder="IBKR" {...control} />,
+        values.kind === 'broker' && <TextInput label="Ticker Symbol" required placeholder="IBKR" {...control} />,
     },
   ],
   valuesOf: (row) => ({ kind: row.kind as Kind, name: row.name, code: row.code ?? '' }),
@@ -108,7 +108,8 @@ const config: DataPageConfig<
   import: {
     required: ['name', 'kind'],
     optional: ['code'],
-    labels: { code: 'Code' },
+    // A file exported from the page names it Code, as the table does.
+    aliases: { code: ['Code', 'Ticker Code', 'Ticker'] },
     run: (rows, columns) =>
       window.api.institutions.import(rows, { columns: columns as Record<string, keyof InstitutionValues> }),
   },

@@ -34,11 +34,17 @@ every import (categories, rates, expenses).
       values. Other columns of the same kind are read in the same format.
 - [ ] Recognised date formats include `YYYY-MM-DD`, `DD/MM/YYYY`,
       `MM/DD/YYYY`, `DD.MM.YYYY`, `DD-MM-YYYY`, `5 December 2023`,
-      `December 5, 2023`, two-digit years, one-digit days and months, and
-      date-times (only the date is kept).
+      `December 5, 2023`, two-digit years, and one-digit days and months.
+- [ ] A date may be followed by a time, in any of these formats:
+      `31.12.2025 02:00`, `30.09.2026 07:38:10`, `2026-11-24 17:12:35`,
+      `2026-11-24T17:12:35`, `12/31/2025 2:05 PM`, with or without a
+      fraction of a second and a time zone. Only the date is kept. A
+      column may mix dates with a time and dates without one.
 - [ ] Recognised number formats are `1234.5`, `1,234.5`, `1234,5`,
       `1 234,5`, `1.234,5`, `1 234.5`, and `1'234.5`. A space between
-      thousands may also be a no-break space. A leading minus (`-` or `−`)
+      thousands may also be a no-break space. A number without a
+      thousands separator is read in a file whose other numbers have one:
+      `25000` next to `1 234,5`. A leading minus (`-` or `−`)
       makes a number negative; a field that does not take negative numbers
       then rejects the row with its own reason.
 - [ ] The format that reads the most values wins, but only if it reads more
@@ -58,7 +64,8 @@ every import (categories, rates, expenses).
       `1.234` alone as 1.234.
 - [ ] In a large file, the format is recognised from the first 500 and the
       last 500 distinct values of the column.
-- [ ] A `YYYY-MM-DD` date is accepted whatever the date format of the file.
+- [ ] A `YYYY-MM-DD` date, with or without a time, is accepted whatever the
+      date format of the file.
 - [ ] A blank or missing required cell fails its row with `<Field> is required`.
 - [ ] Text values that must match something (a type, a category name, a
       name already stored) match regardless of case, surrounding spaces,

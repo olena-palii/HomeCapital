@@ -227,33 +227,33 @@ describe('Balances page filters', () => {
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
     const panel = screen.getByRole('region', { name: 'Filters' });
-    /** The options of the open menu, without Select all. */
+    /** The options of the open list, without Select all. */
     const offered = () =>
       screen
-        .getByRole('menuitemcheckbox')
+        .getByRole('option')
         .elements()
         .map((item) => item.getAttribute('aria-label') ?? item.textContent)
         .slice(1);
 
     // Every account of the balances; the unused Old is not offered.
-    await panel.getByRole('group', { name: 'Accounts' }).getByRole('button').click();
-    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Cash - Wallet' })).toBeVisible();
+    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'Cash - Wallet' })).toBeVisible();
     expect(offered()).toEqual([
       'Cash - Wallet',
       'Interactive Brokers - Main USD',
       'Monobank - Black',
       'Monobank - White EUR •• 1234',
     ]);
-    await screen.getByRole('menuitemcheckbox', { name: 'Monobank - Black' }).click();
-    await screen.getByRole('menuitemcheckbox', { name: 'Interactive Brokers - Main USD' }).click();
+    await screen.getByRole('option', { name: 'Monobank - Black' }).click();
+    await screen.getByRole('option', { name: 'Interactive Brokers - Main USD' }).click();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [4, 1] });
 
     // An institution keeps only its accounts, chosen ones included.
-    await panel.getByRole('group', { name: 'Institutions' }).getByRole('button').click();
-    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Monobank' })).toBeVisible();
+    await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'Monobank' })).toBeVisible();
     expect(offered()).toEqual(['Cash', 'Interactive Brokers', 'Monobank']);
-    await screen.getByRole('menuitemcheckbox', { name: 'Monobank' }).click();
+    await screen.getByRole('option', { name: 'Monobank' }).click();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [1], account_id: [1] });
 
@@ -262,8 +262,31 @@ describe('Balances page filters', () => {
     await expect
       .poll(() => list.mock.lastCall?.[0])
       .toMatchObject({ institution_id: [1], account_type: ['card'], account_id: [] });
-    await panel.getByRole('group', { name: 'Accounts' }).getByRole('button').click();
-    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Monobank - White EUR •• 1234' })).toBeVisible();
+    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'Monobank - White EUR •• 1234' })).toBeVisible();
+    expect(offered()).toEqual(['Monobank - White EUR •• 1234']);
+  });
+
+  it('the Institutions and Accounts filters find an option by a part of its name', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+    const offered = () =>
+      screen
+        .getByRole('option')
+        .elements()
+        .map((item) => item.getAttribute('aria-label') ?? item.textContent);
+
+    await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    await screen.getByRole('textbox', { name: 'Search institution...' }).fill('mono');
+    await expect.element(screen.getByRole('option', { name: 'Cash' })).not.toBeInTheDocument();
+    expect(offered()).toEqual(['Monobank']);
+    await userEvent.keyboard('{Escape}');
+
+    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await screen.getByRole('textbox', { name: 'Search account...' }).fill('1234');
+    await expect.element(screen.getByRole('option', { name: 'Cash - Wallet' })).not.toBeInTheDocument();
     expect(offered()).toEqual(['Monobank - White EUR •• 1234']);
   });
 
@@ -277,11 +300,11 @@ describe('Balances page filters', () => {
     await screen.getByRole('button', { name: 'Filters' }).click();
     const panel = screen.getByRole('region', { name: 'Filters' });
 
-    await panel.getByRole('group', { name: 'Institutions' }).getByRole('button').click();
-    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Monobank' })).toBeVisible();
+    await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'Monobank' })).toBeVisible();
     expect(
       screen
-        .getByRole('menuitemcheckbox')
+        .getByRole('option')
         .elements()
         .map((item) => item.getAttribute('aria-label') ?? item.textContent)
         .slice(1),
@@ -493,10 +516,59 @@ describe('Balances page export and import', () => {
     );
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
 
-    const mapped = (header: string) => wizard.getByRole('combobox', { name: `Field for ${header}` });
-    await expect.element(mapped('Institution')).toHaveTextContent('Institution');
-    await expect.element(mapped('Account Name')).toHaveTextContent('Account Name *');
-    await expect.element(mapped('Account Type')).toHaveTextContent('Account Type');
-    await expect.element(mapped('Number')).toHaveTextContent('Last Four Digits');
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    await expect.element(column('Institution')).toHaveTextContent('Institution');
+    await expect.element(column('Account Name')).toHaveTextContent('Account Name');
+    await expect.element(column('Account Type')).toHaveTextContent('Account Type');
+    await expect.element(column('Last Four Digits')).toHaveTextContent('Number');
+    await expect.element(wizard.getByText('Account Name *', { exact: true })).toBeVisible();
+  });
+
+  it('a value set by hand offers the institutions and the account names of the accounts, and the type and digits as their fields', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(['Date,Amount,Currency\n2026-03-10,10,UAH\n'], 'balances.csv', { type: 'text/csv' });
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+    const setValue = async (field: string) => {
+      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
+      await screen.getByRole('option', { name: 'Set a value' }).click();
+      return wizard.getByRole('group', { name: `Value for ${field}` });
+    };
+    const optionNames = () =>
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent);
+
+    const institution = await setValue('Institution');
+    await institution.getByRole('combobox', { name: 'Institution' }).click();
+    expect(optionNames()).toEqual(['Cash', 'Interactive Brokers', 'Monobank']);
+    await screen.getByRole('option', { name: 'Monobank' }).click();
+
+    // The names of the accounts of the institution set by hand; any other name can be typed.
+    const account = await setValue('Account Name');
+    await account.getByRole('combobox', { name: 'Account Name' }).click();
+    expect(optionNames()).toEqual(['Black', 'Old', 'White']);
+    await screen.getByRole('option', { name: 'White' }).click();
+
+    const type = await setValue('Account Type');
+    await expect.element(type.getByRole('radio', { name: 'Account' })).toBeChecked();
+    await type.getByRole('radio', { name: 'Card' }).click();
+    const digits = await setValue('Last Four Digits');
+    await digits.getByRole('textbox', { name: 'Last Four Digits' }).fill('12a345');
+
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    const table = wizard.getByRole('table').element();
+    expect([...table.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual([
+      '2026-03-10',
+      '10',
+      'UAH',
+      'White',
+      'Monobank',
+      'card',
+      '1234',
+    ]);
   });
 });

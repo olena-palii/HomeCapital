@@ -122,7 +122,6 @@ void app.whenReady().then(() => {
   log.info(
     `GrandCapital ${app.getVersion()} started (${process.platform} ${process.arch}, ${app.isPackaged ? 'packaged' : 'dev'})`,
   );
-  setAppMenu(logsPath);
   setOnlineCheck(() => !app.commandLine.hasSwitch('offline') && net.isOnline());
   const dbPath = path.join(app.getPath('userData'), 'data.db');
   const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
@@ -138,7 +137,7 @@ void app.whenReady().then(() => {
   log.info(result.databaseMigrationApplied ? 'Migrations applied' : 'No new migrations');
   const db = openDb(dbPath);
   app.on('will-quit', () => db.close());
-  const services = createServices(db, new FrankfurterClient(), undefined, chooseSavePath);
+  const services = createServices(db, new FrankfurterClient(), undefined, chooseSavePath, chooseFolder);
   if (result.newDatabaseCreated) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
   else log.info('Seeds skipped: database already existed');
   registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
@@ -146,6 +145,16 @@ void app.whenReady().then(() => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel);
     }
+  });
+  setAppMenu(logsPath, {
+    transfer: services.transfer,
+    canReplace: !app.isPackaged,
+    // Every page may show imported rows, so the windows load again.
+    onDataChanged: () => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.reload();
+      }
+    },
   });
   createWindow();
   void startServices(services);
@@ -163,4 +172,16 @@ async function chooseSavePath(defaultName: string): Promise<string | null> {
   const options = { defaultPath: defaultName, filters };
   const { canceled, filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
   return canceled || !filePath ? null : filePath;
+}
+
+/**
+ * Asks for a folder of data files with the system folder dialog, attached to the app window.
+ * @returns the chosen folder, or `null` when the user cancels.
+ */
+async function chooseFolder(): Promise<string | null> {
+  const options = { properties: ['openDirectory' as const, 'createDirectory' as const] };
+  const { canceled, filePaths } = win
+    ? await dialog.showOpenDialog(win, options)
+    : await dialog.showOpenDialog(options);
+  return canceled || filePaths.length === 0 ? null : filePaths[0];
 }

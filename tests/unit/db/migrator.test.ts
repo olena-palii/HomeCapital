@@ -327,4 +327,42 @@ describe('app migrations', () => {
     });
     db.close();
   });
+
+  it('a database of the previous version keeps its taxes and commissions with their converted amounts: other becomes unknown, investment becomes broker; categories get the target expenses', () => {
+    runMigrations(dbPath(), appMigrationsUpTo('0012_expense_subscription'));
+    const old = new Database(dbPath());
+    const insert = (table: string, type: string) =>
+      old
+        .prepare(
+          `INSERT INTO ${table} (date, original_amount, original_currency, type) VALUES ('2025-01-01', 1, 'EUR', ?)`,
+        )
+        .run(type);
+    for (const type of ['other', 'investment', 'atm']) insert('commissions', type);
+    for (const type of ['other', 'social']) insert('taxes', type);
+    old.prepare("INSERT INTO categories (name, color) VALUES ('Rent', '#123456')").run();
+    for (const table of ['commissions', 'taxes'])
+      old
+        .prepare(
+          `INSERT INTO ${table}_converted (source_id, date, original_amount, original_currency, currency, amount, rate_match) VALUES (1, '2025-01-01', 1, 'EUR', 'USD', 1.1, 'exact')`,
+        )
+        .run();
+    old.close();
+
+    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT type, investment FROM commissions ORDER BY id').all()).toEqual([
+      { type: 'unknown', investment: 0 },
+      { type: 'broker', investment: 1 },
+      { type: 'atm', investment: 0 },
+    ]);
+    expect(db.prepare('SELECT type FROM taxes ORDER BY id').all()).toEqual([{ type: 'unknown' }, { type: 'social' }]);
+    expect(db.prepare("SELECT target FROM categories WHERE name = 'Rent'").get()).toEqual({ target: 'expenses' });
+    // The converted amounts stay.
+    for (const table of ['commissions', 'taxes'])
+      expect(db.prepare(`SELECT source_id, amount FROM ${table}_converted`).all()).toEqual([
+        { source_id: 1, amount: 1.1 },
+      ]);
+    db.close();
+  });
 });

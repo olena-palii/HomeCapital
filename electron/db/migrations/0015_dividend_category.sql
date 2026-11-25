@@ -1,0 +1,3 @@
+ALTER TABLE `dividends` ADD `category_id` integer DEFAULT 0 NOT NULL REFERENCES income_categories(id);--> statement-breakpoint
+DROP VIEW `dividends_list`;--> statement-breakpoint
+CREATE VIEW `dividends_list` AS select "dividends"."id", "dividends"."created_at", "dividends"."updated_at", "dividends"."origin", "dividends"."date", "dividends"."original_amount", "dividends"."original_currency", "dividends"."broker_id", "dividends"."stock", "dividends"."category_id", "dividends"."description", "dividends_converted"."currency", "dividends_converted"."amount", "dividends_converted"."rate_match" from "dividends" inner join "dividends_converted" on "dividends_converted"."source_id" = "dividends"."id";

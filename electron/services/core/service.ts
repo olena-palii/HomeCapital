@@ -244,12 +244,15 @@ export abstract class ReadService<
 
 /**
  * Adds single-row CRUD and batch write operations on top of `ReadService`.
+ * `TSavedElsewhere` is what `create` and `update` return instead of the row when a service writes the record into
+ * another table; none by default.
  */
 export abstract class CrudService<
   TRow extends { id: number },
   TInsert,
   TFields extends Record<string, Field>,
   TColumn extends keyof TRow = keyof TRow,
+  TSavedElsewhere = never,
 > extends ReadService<TRow, TInsert, TFields, TColumn> {
   protected get createSchema(): z.ZodObject<z.ZodRawShape> {
     const shape: Record<string, z.ZodType> = {};
@@ -268,7 +271,7 @@ export abstract class CrudService<
    * @param input - row values matching the schema derived from `fields`.
    * @returns `Result` with the inserted row, or validation/duplicate issues.
    */
-  create(input: CreateInputOf<TFields>): Result<TRow> {
+  create(input: CreateInputOf<TFields>): Result<TRow | TSavedElsewhere> {
     return this.insertOne(input, 'manual');
   }
 
@@ -386,7 +389,7 @@ export abstract class CrudService<
    * @param patch - partial row values.
    * @returns `Result` with the updated row, or validation/duplicate/not-found issues.
    */
-  update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow> {
+  update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
     const existing = this.get(id);
     if (!existing) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     const parsed = this.parsePatch(patch);
@@ -450,7 +453,7 @@ export abstract class CrudService<
    * @param patch - partial row values.
    * @returns the fields the patch changes, with `null` for cleared fields, or validation issues.
    */
-  private parsePatch(patch: Record<string, unknown>): Result<Record<string, unknown>> {
+  protected parsePatch(patch: Record<string, unknown>): Result<Record<string, unknown>> {
     const cleared: Record<string, null> = {};
     const issues: Issue[] = [];
     const rest: Record<string, unknown> = {};
@@ -481,7 +484,7 @@ export abstract class CrudService<
    * @param patch - partial row values.
    * @returns the not-supported issue when `batchFields` is empty, otherwise one issue per other field in the patch.
    */
-  private batchIssues(patch: Record<string, unknown>): Issue[] {
+  protected batchIssues(patch: Record<string, unknown>): Issue[] {
     const allowed = this.batchFields;
     if (allowed.length === 0) return [{ message: errorBatchUpdateNotSupported }];
     return Object.keys(patch)
@@ -566,7 +569,8 @@ export abstract class ImportService<
   TInsert,
   TFields extends Record<string, Field>,
   TColumn extends keyof TRow = keyof TRow,
-> extends CrudService<TRow, TInsert, TFields, TColumn> {
+  TSavedElsewhere = never,
+> extends CrudService<TRow, TInsert, TFields, TColumn, TSavedElsewhere> {
   protected onDuplicate: DuplicatePolicy = 'skip';
 
   /**

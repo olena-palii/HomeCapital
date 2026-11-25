@@ -14,15 +14,20 @@ and have no Mandatory or Regular flags.
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
 - [Unknown category](#unknown-category) — built-in category of incomes without a category
-- [Related records](#related-records) — the incomes that point at an income category
+- [Related records](#related-records) — the incomes and dividends that point at an income category
+- [Taxes by year](#taxes-by-year) — the share of the incomes of a category expected to go to taxes, a rate per year
 
 ## Global rules
 
 - [ ] Names are required, up to 100 characters, and unique regardless of case, surrounding spaces, and singular or
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
 - [ ] Colour values, when provided, must match `#RRGGBB`; without one an imported income category gets a colour of its own, as for [expense categories](categories.md), and any other gets `#2563eb`. The app gives a new colour on request by the same rule.
-- [ ] An income category that has incomes cannot be deleted; the reason is
-      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`
+- [ ] An income category that has incomes or dividends cannot be deleted; the reason is
+      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`, and for a
+      category kept by its dividends the same with `dividends`.
+- [ ] A category may have a tax rate for each year: the share of income expected to go to taxes
+      (see [Taxes by year](#taxes-by-year)). It is not a field of the category: adding, updating, and batch updating
+      a category do not take it.
 - [ ] Income categories and expense categories are separate: the same name may exist in both.
 
 ## Shared concept: selection model
@@ -50,6 +55,9 @@ Batch update, batch delete, and export pick their categories as described in the
 **Rules.**
 
 - [ ] Listing is sorted by name ascending by default; sort supports name, in either order.
+- [ ] Every listed category has its tax rate of the year the list is asked for, by the rule of
+      [Taxes by year](#taxes-by-year); without a year, the rate of its latest year; none for a category without
+      taxes.
 - [ ] There are no filters. Search is a partial, case-insensitive match on the name only.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
@@ -86,7 +94,9 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color and Name.
+- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color, Name, Year, and Tax %.
+- [ ] With Year or Tax % among the columns, a category has one row per year that has a rate, by year ascending, and
+      a category without taxes has one row with both blank. Without them a category is one row.
 - [ ] The file is saved as `income-categories-{today}.csv`.
 
 ---
@@ -97,7 +107,13 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] `Name` is required and `Color` is optional; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
+- [ ] `Name` is required, and `Color`, `Year`, and `Tax %` are optional; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
+- [ ] A row with a Year and a Tax % also sets the rate of that year for its category, so a file names a category
+      once per year. A row has both or neither: a year without a tax rate fails with `Tax % is required with a year`,
+      a tax rate without a year with `Year is required with a tax rate`. The tax rate is read in the number format of
+      the file.
+- [ ] A row of a category that is already stored, or named by an earlier row, is imported when it brings the rate of
+      a new year, updated when it brings another rate for a year, and a duplicate when it brings nothing new.
 - [ ] Rows are validated one by one, duplicates are skipped, and the result is reported, as for
       [Categories](categories.md#import).
 
@@ -121,6 +137,37 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] The related records of an income category are its incomes: how many, and their original currencies A→Z.
+- [ ] The related records of an income category are its incomes and its [dividends](dividends.md): for each, how
+      many, and their original currencies A→Z.
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an income category nothing points at, or an unknown id, has no related records.
+
+---
+
+### Taxes by year
+
+**Purpose.** Tax rates change from year to year: let a category keep the rate of each year, so the taxes expected
+from an income follow the year of the income.
+
+**Workflow.**
+
+1. User opens the taxes of a category and enters a rate for 2024 and another for 2025.
+2. The app stores them and shows them by year.
+3. An income of 2025 expects taxes by the rate of 2025; an income of 2026 too, until 2026 gets a rate of its own.
+
+**Rules.**
+
+- [ ] A category has no taxes at first. A tax is a year and a rate: the year from 1999 to the current year, each year
+      once per category; the rate a percentage from 0 to 100.
+- [ ] The taxes of a category are saved together: the saved list replaces the stored one, so a year left out loses
+      its rate, and an empty list clears them. They are answered by year ascending.
+- [ ] A list with an invalid tax changes nothing. Each issue names its tax by its place in the list and its field:
+      `Year is required`, `Invalid year: X. Expected format: YYYY`, `Year must be from 1999 to <current year>`,
+      `Duplicate year: 2025`, `Tax % is required`, `Tax % must be from 0 to 100`.
+- [ ] The built-in Unknown takes no taxes.
+- [ ] A rate holds from its year until the next year that has one, so a rate is entered only when it changes. The
+      rate of a category for a year is the rate of that year; without one, the rate of the last year before it that
+      has one; before the first year that has a rate, the rate of that first year. For no year, it is the rate of the
+      latest year. A category without taxes has no rate. With 5% for 2021 and 6% for 2025, every year up to 2024
+      has 5%, 2020 included, and every year from 2025 has 6%.
+- [ ] The taxes of a category are deleted with it, and do not keep it from being deleted.

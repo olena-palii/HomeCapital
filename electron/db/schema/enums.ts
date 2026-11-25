@@ -1,7 +1,7 @@
-export const taxTypes = ['tax', 'social', 'medical', 'military', 'other'] as const;
+export const taxTypes = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
 export type TaxType = (typeof taxTypes)[number];
 
-export const commissionTypes = ['atm', 'investment', 'banking', 'other'] as const;
+export const commissionTypes = ['atm', 'banking', 'broker', 'unknown'] as const;
 export type CommissionType = (typeof commissionTypes)[number];
 
 export const institutionKinds = ['cash', 'bank', 'broker'] as const;
@@ -9,6 +9,9 @@ export type InstitutionKind = (typeof institutionKinds)[number];
 
 export const accountTypes = ['account', 'card'] as const;
 export type AccountType = (typeof accountTypes)[number];
+/** Where the expenses of a category are kept: as expenses, or moved to taxes or commissions. */
+export const categoryTargets = ['expenses', 'taxes', 'commissions'] as const;
+export type CategoryTarget = (typeof categoryTargets)[number];
 
 export const accountStatuses = ['active', 'closed'] as const;
 export type AccountStatus = (typeof accountStatuses)[number];

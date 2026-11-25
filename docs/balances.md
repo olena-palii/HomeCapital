@@ -196,6 +196,9 @@ loaded again.
 - [ ] The account is found by institution, name, and last four digits, ignoring case; the last four digits of an
       account of Cash are not read. The last four digits may be a full card number or IBAN, as for
       [Accounts](accounts.md#import).
+- [ ] A row without last four digits names the account of that institution and name without them; when there is
+      none, and only one account has that institution and name, it names that account, whatever its digits. With
+      several such accounts, it names the only active one.
 - [ ] An account that matches none is added as an active multi-currency account of the type of the row, `account`
       when blank; the type is read ignoring case: `Card` is `card`.
 - [ ] Institutions and accounts are added once per file, and later rows use them.

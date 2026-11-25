@@ -1,9 +1,9 @@
-import { useRef } from 'react';
+import type { ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import { missingRequired } from '../../../csv';
-import type { CsvSettings, Encoding, ImportField, Mapping, Separator } from '../../../csv';
+import type { CsvSettings, Encoding, FixedValues, ImportField, Mapping, Separator } from '../../../csv';
 import { countOf } from '../../../format/formatters';
-import { FormRow, MessageBox, Select, Tooltip, useIsTextCut } from '../../base';
+import { FieldLabelHidden, FormRow, MessageBox, Select, TextInput } from '../../base';
 import type { SelectOption } from '../../base';
 
 const separatorOptions: SelectOption<Separator>[] = [
@@ -20,13 +20,36 @@ const encodingOptions: SelectOption<Encoding>[] = [
   { value: 'windows-1252', label: 'Windows-1252 (Western)' },
 ];
 
-/** The value of "Do not import": a dropdown value cannot be empty. */
+/** The value of "Do not import": a dropdown value cannot be empty, and a column is its index. */
 const skip = '-';
+/** The value of "Set a value": the field takes one value typed here for every row. */
+const fixedValue = '=';
+
+/** The control of a field for a value set by hand: what the Add dialog shows for the field. */
+export type ValueControl = {
+  /** What the control holds when Set a value is chosen. */
+  start: unknown;
+  /**
+   * The control. Its own label is not shown: the row names it.
+   * @param control - what it holds, and `values`: what the controls of the other fields with a value hold.
+   * @returns the control; nothing when the field has none now, which shows a text field.
+   */
+  render: (control: {
+    value: unknown;
+    onChange: (value: unknown) => void;
+    values: Record<string, unknown>;
+  }) => ReactNode;
+  /** What the control holds as a cell of the file. */
+  text: (value: unknown) => string;
+};
+
+/** A field of the wizard: a text field takes its value set by hand unless it has a control. */
+export type WizardField = ImportField & { control?: ValueControl };
 
 export type MapStepProps = {
-  /** "category": "Map CSV columns to category fields". */
+  /** "category": "Map category fields to CSV columns". */
   recordName: string;
-  fields: ImportField[];
+  fields: WizardField[];
   /** Name of the file read. */
   fileName: string;
   /** The rows read, header first. */
@@ -36,25 +59,17 @@ export type MapStepProps = {
   /** Reads the file again with these settings. */
   onSettingsChange: (settings: CsvSettings) => void;
   mapping: Mapping;
-  onMappingChange: (mapping: Mapping) => void;
+  /** The values set by hand, by field; a field is here, with a blank value at first, while Set a value is chosen. */
+  fixed: FixedValues;
+  /** What the controls of the fields with a value set by hand hold, by field. */
+  held?: Record<string, unknown>;
+  /** Called with the new mapping, values set by hand, and what their controls hold. */
+  onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>) => void;
   /** True after Next with a required field missing: the message is an error then. */
   checked: boolean;
 };
 
-/** A CSV column name, cut with "..." where it runs out of room and then shown whole in a tooltip. */
-function ColumnName({ name }: { name: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const cut = useIsTextCut(ref, name);
-  return (
-    <Tooltip content={name} disabled={!cut}>
-      <span ref={ref} className="font-body min-w-0 truncate text-text">
-        {name}
-      </span>
-    </Tooltip>
-  );
-}
-
-/** Step 2 of the import wizard: the file, its settings, and which column goes into which field. */
+/** Step 2 of the import wizard: the file, its settings, and where the value of each field comes from. */
 export function MapStep({
   recordName,
   fields,
@@ -63,11 +78,61 @@ export function MapStep({
   settings,
   onSettingsChange,
   mapping,
-  onMappingChange,
+  fixed,
+  held = {},
+  onChange,
   checked,
 }: MapStepProps) {
   const header = rows[0] ?? [];
-  const missing = missingRequired(mapping, fields);
+  const missing = missingRequired(mapping, fields, fixed);
+  const labelOf = new Map(fields.map((field) => [field.key, field.label]));
+  /** The column mapped to a field, as a dropdown value; none when it has no column. */
+  const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
+  const unmapped = header.filter((_, index) => mapping[index] === undefined);
+
+  /** Gives a field another source: a column, a value set by hand, or nothing. */
+  const setSource = (key: string, source: string) => {
+    const nextMapping = Object.fromEntries(Object.entries(mapping).filter(([, mapped]) => mapped !== key));
+    const { [key]: value, ...nextFixed } = fixed;
+    const { [key]: heldValue, ...nextHeld } = held;
+    if (source === fixedValue) {
+      const control = fields.find((field) => field.key === key)?.control;
+      // A control starts with its start value, which is a value already; a text field starts blank.
+      const start = heldValue ?? control?.start ?? '';
+      const text = value ?? (control ? control.text(start) : '');
+      return onChange(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
+    }
+    if (source !== skip) nextMapping[Number(source)] = key;
+    onChange(nextMapping, nextFixed, nextHeld);
+  };
+
+  /** Gives a field with a value set by hand another value. */
+  const setValue = (field: WizardField, value: unknown) =>
+    onChange(
+      mapping,
+      { ...fixed, [field.key]: field.control ? field.control.text(value) : String(value) },
+      { ...held, [field.key]: value },
+    );
+
+  /** The input of a value set by hand: the control of the field, or a text field when it has or shows none. */
+  const valueInput = (field: WizardField) => {
+    const { [field.key]: value, ...others } = held;
+    const control = field.control?.render({ value, onChange: (next) => setValue(field, next), values: others });
+    if (control === null || control === undefined || control === false)
+      return (
+        <TextInput
+          aria-label={`Value for ${field.label}`}
+          value={fixed[field.key]}
+          onChange={(text) => setValue(field, text)}
+        />
+      );
+    return (
+      <div role="group" aria-label={`Value for ${field.label}`} className="flex flex-col">
+        <FieldLabelHidden value>{control}</FieldLabelHidden>
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3 rounded-md border border-border p-3">
@@ -100,37 +165,50 @@ export function MapStep({
         </MessageBox>
       )}
       <div className="flex flex-col gap-2">
-        <h3 className="font-subheading text-heading">{`Map CSV columns to ${recordName} fields`}</h3>
+        <h3 className="font-subheading text-heading">{`Map ${recordName} fields to CSV columns`}</h3>
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-          {header.map((column, index) => (
-            <li key={index} className="flex items-center justify-between gap-4 px-3 py-2">
-              <ColumnName name={column} />
-              <Select
-                aria-label={`Field for ${column}`}
-                value={mapping[index] ?? skip}
-                options={[
-                  { value: skip, label: 'Do not import' },
-                  ...fields.map((field) => {
-                    // A field takes one column: the one it is mapped to keeps it, the others cannot pick it.
-                    const other = Object.entries(mapping).find(([i, key]) => key === field.key && Number(i) !== index);
-                    return {
-                      value: field.key,
-                      label: field.required ? `${field.label} *` : field.label,
-                      disabled: other !== undefined,
-                      hint: other && `Mapped to ${header[Number(other[0])]}`,
-                    };
-                  }),
-                ]}
-                onChange={(key) => {
-                  const next = { ...mapping };
-                  if (key === skip) delete next[index];
-                  else next[index] = key;
-                  onMappingChange(next);
-                }}
-              />
-            </li>
-          ))}
+          {fields.map((field) => {
+            const set = field.key in fixed;
+            return (
+              <li key={field.key} className="flex flex-col gap-2 px-3 py-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="font-body shrink-0 text-text">
+                    {field.required ? `${field.label} *` : field.label}
+                  </span>
+                  <Select
+                    aria-label={`Column for ${field.label}`}
+                    value={set ? fixedValue : (columnOf(field.key) ?? skip)}
+                    options={[
+                      { value: skip, label: 'Do not import' },
+                      { value: fixedValue, label: 'Set a value' },
+                      ...header.map((column, index) => {
+                        // A column goes into one field: the one it is mapped to keeps it, the others cannot pick it.
+                        const other = mapping[index] !== undefined && mapping[index] !== field.key;
+                        return {
+                          value: String(index),
+                          label: column,
+                          disabled: other,
+                          hint: other ? `Mapped to ${labelOf.get(mapping[index]) ?? mapping[index]}` : undefined,
+                        };
+                      }),
+                    ]}
+                    onChange={(source) => setSource(field.key, source)}
+                  />
+                </div>
+                {/* A second line of the same row: the input sits under the dropdown, as wide as a dropdown may be. */}
+                {set && (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="font-body shrink-0 text-text-muted">Value for every row</span>
+                    <div className="flex w-60 max-w-full min-w-0 flex-col items-end">{valueInput(field)}</div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
+        {unmapped.length > 0 && (
+          <p className="font-caption text-text-muted">{`Not imported: ${unmapped.join(', ')}`}</p>
+        )}
       </div>
     </div>
   );

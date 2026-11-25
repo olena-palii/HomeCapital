@@ -5,6 +5,7 @@ import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import { formatAmount, formatNumber } from '../format/formatters';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = {
@@ -44,6 +45,19 @@ const incomesConfig = () =>
         sortable: true,
         sortBy: 'category_id',
         color: (row) => row.category_color,
+        // The taxes expected from the income, when its category has a tax rate: the rate as entered is in the name
+        // of the row, and the value is that share of the original amount, in the original currency.
+        detailAfter: [
+          {
+            label: (row) => `Expected Taxes (${formatNumber(row.tax_rate ?? 0, 3, 0)}%)`,
+            value: (row) =>
+              row.tax_rate === null || row.expected_taxes === null ? null : (
+                <>
+                  <span className="font-numeric">{formatAmount(row.expected_taxes)}</span> {row.original_currency}
+                </>
+              ),
+          },
+        ],
       },
       description,
     ],
@@ -105,6 +119,10 @@ const incomesConfig = () =>
       required: [],
       // A blank or missing Category gives Unknown.
       optional: ['category_id', 'description'],
+      // A file names a category by its name.
+      cells: {
+        category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',
+      },
     },
   });
 

@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import type { ReactNode } from 'react';
 import { ToggleGroup as RadixToggleGroup } from 'radix-ui';
+import { FieldLabelHidden } from './field-label';
 import type { SelectOption } from './Select';
 import { classes, focusRingInside } from '../../styles/classes';
 
@@ -31,13 +33,16 @@ const itemClass = classes(
 /** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
   const { label, required } = props;
+  const labelHidden = useContext(FieldLabelHidden);
   /** Puts the label above the buttons; a group without one is the buttons alone. */
   const framed = (group: ReactNode) =>
     label ? (
       <div role="group" aria-label={label} className="flex flex-col items-start gap-1">
-        <span aria-hidden className="font-label text-text">
-          {required ? `${label} *` : label}
-        </span>
+        {!labelHidden && (
+          <span aria-hidden className="font-label text-text">
+            {required ? `${label} *` : label}
+          </span>
+        )}
         {group}
       </div>
     ) : (

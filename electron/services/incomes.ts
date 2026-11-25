@@ -2,7 +2,8 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
 import { ConvertedService, convertibleFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf } from './core';
-import type { IncomeCategoryService } from './income-categories';
+import { withExpectedTaxes } from './income-categories';
+import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
@@ -37,6 +38,13 @@ export type IncomeInsert = InferInsertModel<typeof incomes>;
 export type IncomeField = keyof IncomeDto;
 export type IncomeListRow = IncomeDto & ConvertedColumns;
 
+type IncomeListOptions = Parameters<ConvertedService<IncomeDto, IncomeInsert, Fields>['list']>[0];
+type BaseList = ReturnType<ConvertedService<IncomeDto, IncomeInsert, Fields>['list']>;
+/** What a listed income says about the taxes expected from it. */
+export type IncomeTaxes = ExpectedTaxes;
+/** The answer of `list`: every row has its expected taxes. */
+type IncomeListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & IncomeTaxes)[] };
+
 export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fields> {
   protected fields: Fields;
   /** Fields that make two incomes the same receipt when importing. */
@@ -57,7 +65,7 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
     repository: Repository<IncomeDto, IncomeInsert>,
     readRepository: ReadRepository<IncomeListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
-    incomeCategories: IncomeCategoryService,
+    private readonly incomeCategories: IncomeCategoryService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -68,5 +76,14 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
       incomeCategories,
       this.now,
     );
+  }
+
+  /**
+   * Lists incomes; every row also has the tax rate of its category in the year of its date, or else in the last
+   * year before it that has one, and the taxes expected from it.
+   */
+  override list(options: IncomeListOptions = {}): IncomeListResult {
+    const result = super.list(options);
+    return { ...result, items: withExpectedTaxes(result.items, this.incomeCategories.taxRates()) };
   }
 }
