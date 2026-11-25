@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, CircleAlert, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert } from 'lucide-react';
 import type { Api } from '@ipc/contract';
 import type { CurrencyDto, CurrencySyncStatus, Status, SyncStatus } from '@services';
 import {
@@ -16,6 +16,7 @@ import { DataTable, DataToolbar, Pagination } from '../components/data';
 import { SyncBadge } from '../components/data/SyncBadge';
 import type { Column } from '../components/data';
 import { PageTitle } from './PageTitle';
+import { SyncRatesButton } from './SyncButtons';
 import { useDataPage } from './data/useDataPage';
 import type { ListConfig } from './data/useDataPage';
 
@@ -228,41 +229,6 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
         </AlertDialog>
       )}
     </div>
-  );
-}
-
-/**
- * Sync rates of user-interface.md 5.3: starts a sync of every currency, and turns while one runs.
- * @param running - a sync runs, started here or in the background.
- */
-function SyncRatesButton({ running }: { running: boolean }) {
-  // From the click until `syncAll` settles, so the button changes before the first sync event.
-  const [starting, setStarting] = useState(false);
-  // Turns at least 400 ms, so a short sync is still seen (user-interface.md 2, Loading indicator).
-  const syncing = useLoadingIndicator(starting || running, { showAfter: 0 });
-  const syncRates = async () => {
-    setStarting(true);
-    // What failed is not shown: the statuses in the header and the table show what is still missing, and the main
-    // process logs a call that failed.
-    try {
-      await window.api.rates.syncAll();
-    } catch {
-      // Nothing to show.
-    }
-    setStarting(false);
-  };
-  return (
-    <Button
-      variant="success"
-      icon={RefreshCw}
-      // As wide as "Sync rates", the longer text, so the button keeps its width while it syncs.
-      className="min-w-30"
-      spinning={syncing}
-      disabled={syncing}
-      onClick={() => void syncRates()}
-    >
-      {syncing ? 'Syncing...' : 'Sync rates'}
-    </Button>
   );
 }
 

@@ -61,3 +61,20 @@ test('an investment added on the Investments page is listed with its computed pr
   ]);
   await expect(page.getByRole('table', { name: 'Investments' }).getByText('VT', { exact: true })).toBeVisible();
 });
+
+test('a price added on the Stock Prices page is listed with its stock', async ({ window: page }) => {
+  await page.getByRole('region', { name: 'Investments' }).getByRole('button', { name: 'Stock Prices' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Stock Price' });
+
+  await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('VT');
+  await dialog.getByRole('textbox', { name: 'Close *' }).fill('116.3');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog).toBeHidden();
+  const stored = await page.evaluate(async () => (await window.api.stockPrices.list({})).items);
+  expect(stored).toMatchObject([{ stock: 'VT', close: 116.3, origin: 'manual' }]);
+  const table = page.getByRole('table', { name: 'Stock Prices' });
+  await expect(table.getByText('VT', { exact: true })).toBeVisible();
+  await expect(table.getByText('Entered')).toBeVisible();
+});

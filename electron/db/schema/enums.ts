@@ -19,6 +19,10 @@ export type AccountStatus = (typeof accountStatuses)[number];
 export const assetClasses = ['bonds', 'reit', 'commodities', 'equities'] as const;
 export type AssetClass = (typeof assetClasses)[number];
 
+/** Whether the prices source knows the ticker of a stock; `unverified` when it answered that it does not. */
+export const stockStatuses = ['ok', 'unverified'] as const;
+export type StockStatus = (typeof stockStatuses)[number];
+
 export const origins = ['manual', 'fetched', 'imported', 'preloaded'] as const;
 export type Origin = (typeof origins)[number];
 

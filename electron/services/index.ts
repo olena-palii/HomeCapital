@@ -4,6 +4,7 @@ export * from './categories';
 export * from './income-categories';
 export * from './institutions';
 export * from './stocks';
+export * from './stock-prices';
 export * from './accounts';
 export * from './currencies';
 export { RateService } from './rates';

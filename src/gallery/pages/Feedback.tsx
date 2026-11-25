@@ -85,6 +85,11 @@ export function BadgesPage() {
             <SyncBadge state="outdated" variant="dot" tooltip={['Some rates are not up to date.']} />
             <SyncBadge state="missing" variant="dot" tooltip={['At least one currency pair has no rates.']} />
             <SyncBadge state="outdated" syncing variant="dot" tooltip={['Syncing exchange rates...']} />
+            <SyncBadge
+              state="unverified"
+              variant="dot"
+              tooltip={['Yahoo Finance does not know this ticker.', 'Change the ticker or add prices by hand.']}
+            />
           </span>
         </Example>
       </Section>

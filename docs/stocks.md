@@ -28,8 +28,15 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
       `VWCE.DE` is EUR). It is one of the supported currencies, or none. A record of the stock may be in another
       currency.
 - [ ] The description says what the stock is, in up to 500 characters; surrounding spaces are dropped.
+- [ ] A stock also has a status the app sets: verified, or unverified once the source of
+      [stock prices](stock-prices.md#sync-prices) answered that it does not know the ticker. The user cannot set it:
+      it is ignored in a create, an update, and an import, rejected in a batch update, and not exported. Changing
+      the ticker of an unverified stock makes it verified again.
+- [ ] The first prices fetched for a stock without a currency set its currency.
 - [ ] A stock that records point at cannot be deleted; the reason is
       `Stocks with related records cannot be deleted. Please delete or reassign the records first.`
+- [ ] [Prices](stock-prices.md) are not records of a stock: a stock with prices can be deleted, and its prices are
+      deleted with it.
 - [ ] Stocks do not depend on the year.
 
 ## Shared concept: selection model

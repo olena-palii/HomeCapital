@@ -7,6 +7,7 @@ import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { InstitutionsPage } from './pages/InstitutionsPage';
 import { StocksPage } from './pages/StocksPage';
+import { StockPricesPage } from './pages/StockPricesPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
 import { InvestmentsPage } from './pages/InvestmentsPage';
@@ -290,12 +291,14 @@ function Page({
     };
   // Income categories show the tax rates of the header's year; without a year yet, the latest ones.
   if (page === 'data/income-categories') return <IncomeCategoriesPage scope={scope || undefined} />;
+  if (page === 'data/stock-prices' && scope) return <StockPricesPage scope={scope} />;
   if (page === 'data/rates' && scope) {
     return (
       <RatesPage
         scope={scope}
         defaultCodes={selection.currencies.map((c) => c.code)}
         onWrite={selection.reloadCurrencies}
+        syncing={selection.sync?.syncing === true}
       />
     );
   }

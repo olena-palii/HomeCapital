@@ -190,6 +190,35 @@ export class InvestmentService extends ConvertedService<
     );
   }
 
+  /** Called after every write of investments. */
+  private readonly writeListeners: (() => void)[] = [];
+
+  /**
+   * Registers a listener called after investments were written: by hand, in bulk, or by an import.
+   * @param listener - called with no arguments.
+   */
+  onWritten(listener: () => void): void {
+    this.writeListeners.push(listener);
+  }
+
+  /**
+   * The earliest investment of every stock that has any.
+   * @returns the date `YYYY-MM-DD` by stock id.
+   */
+  earliestByStock(): Map<number, string> {
+    const earliest = new Map<number, string>();
+    for (const { stock_id, date } of this.repository.distinct(['stock_id', 'date'])) {
+      const known = earliest.get(stock_id);
+      if (known === undefined || date < known) earliest.set(stock_id, date);
+    }
+    return earliest;
+  }
+
+  protected override afterWrite(rows: InvestmentDto[]): void {
+    super.afterWrite(rows);
+    for (const listener of this.writeListeners) listener();
+  }
+
   /** An investment with the ticker of its stock. */
   override get(id: number): InvestmentWithStock | null {
     const investment = super.get(id);

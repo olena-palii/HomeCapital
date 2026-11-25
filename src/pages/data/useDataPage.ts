@@ -89,6 +89,13 @@ export type DataPageConfig<
   /** Page title and accessible name of the table, for example "Categories". */
   title: string;
   /**
+   * Loads the rows again whenever something outside the page changed what it shows: prices or rates a sync stored.
+   * The page then shows no refresh pill, and the load waits while the details panel or a dialog is open.
+   * @param reload - loads the rows again, keeping the page, the filters, and the selection.
+   * @returns unsubscribe.
+   */
+  reloadOn?: (reload: () => void) => () => void;
+  /**
    * The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). Several blocks
    * stand in one row, each reading its `part` of the summary.
    */

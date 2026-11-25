@@ -23,6 +23,7 @@ export const methods = {
   incomeCategories: [...crud, 'choices', 'randomColor', 'relations', 'taxes', 'setTaxes'],
   institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'],
   stocks: [...crud, 'choices', 'relations'],
+  stockPrices: [...crud, 'options', 'syncStatus', 'sync'],
   accounts: [...crud, 'choices', 'relations'],
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],
@@ -61,6 +62,10 @@ export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> 
   onDataChanged(cb: () => void): () => void;
   /** Calls `cb` whenever a rate download starts or ends, so `rates.syncStatus` changed; returns unsubscribe. */
   onSyncChanged(cb: () => void): () => void;
+  /** Calls `cb` whenever a price download starts or ends, so `stockPrices.syncStatus` changed; returns unsubscribe. */
+  onPriceSyncChanged(cb: () => void): () => void;
+  /** Calls `cb` whenever prices written in the background changed the stored prices; returns unsubscribe. */
+  onPricesChanged(cb: () => void): () => void;
 };
 
 /** Event sent to the renderer when rates written in the background may have changed converted amounts. */
@@ -68,3 +73,9 @@ export const DATA_CHANGED = 'data-changed';
 
 /** Event sent to the renderer when a rate download starts or ends. */
 export const SYNC_CHANGED = 'sync-changed';
+
+/** Event sent to the renderer when a price download starts or ends. */
+export const PRICE_SYNC_CHANGED = 'price-sync-changed';
+
+/** Event sent to the renderer when prices written in the background changed the stored prices. */
+export const PRICES_CHANGED = 'prices-changed';

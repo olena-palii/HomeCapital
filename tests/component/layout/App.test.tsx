@@ -104,6 +104,7 @@ describe('application window', () => {
       stocks: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       },
+      stockPrices: { syncStatus: () => Promise.resolve({ syncing: false, stocks: [] }) },
     });
     const screen = await render(<App />);
     const items = screen
@@ -135,6 +136,23 @@ describe('application window', () => {
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Investments');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Investments' })).toBeVisible();
+  });
+
+  it('INVESTMENTS → Stock Prices opens the page "Stock Prices" with its table', async () => {
+    installShellApi({
+      stockPrices: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+        options: () => Promise.resolve([]),
+        syncStatus: () => Promise.resolve({ syncing: false, stocks: [] }),
+      },
+      stocks: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Investments', 'Stock Prices').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Stock Prices');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Stock Prices' })).toBeVisible();
   });
 
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {

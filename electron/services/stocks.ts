@@ -22,7 +22,7 @@ const fields = (currencyCodes: readonly string[]) =>
     asset_class: new EnumField('asset_class', assetClasses).nullable(),
     currency: new CurrencyCodeField('currency', currencyCodes).nullable(),
     description: descriptionField(),
-  }) as const satisfies FieldsOf<StockDto>;
+  }) as const satisfies FieldsOf<Omit<StockDto, 'status'>>;
 
 type Fields = ReturnType<typeof fields>;
 
@@ -130,6 +130,39 @@ export class StockService extends ImportService<StockDto, StockInsert, Fields> {
     return this.choices()
       .filter((stock) => stock.ticker.includes(upper))
       .map((stock) => stock.id);
+  }
+
+  /** A stock whose ticker changes is verified again: the prices source is asked for the new ticker. */
+  override update(id: number, patch: Parameters<ImportService<StockDto, StockInsert, Fields>['update']>[1]) {
+    const before = this.get(id);
+    const result = super.update(id, patch);
+    if (!result.ok || before?.status !== 'unverified' || result.data.ticker === before.ticker) return result;
+    const { updated } = this.repository.update([id], { status: 'ok' });
+    return { ok: true as const, data: updated[0] ?? result.data };
+  }
+
+  /**
+   * Marks a stock as not known to the prices source.
+   * @param id - the stock.
+   */
+  markUnverified(id: number): void {
+    this.repository.update([id], { status: 'unverified' });
+  }
+
+  /**
+   * Sets the trading currency of a stock that has none.
+   * @param id - the stock.
+   * @param code - the currency the prices source reports; one the app does not support is not set.
+   */
+  setTradingCurrency(id: number, code: string): void {
+    if (this.get(id)?.currency !== null) return;
+    if (!this.fields.currency.schema.safeParse(code).success) return;
+    this.repository.update([id], { currency: code });
+  }
+
+  /** The status is set by the app and means nothing in a file. */
+  protected override exportColumns(): string[] {
+    return super.exportColumns().filter((column) => column !== 'status');
   }
 
   /** Only the asset class is changed in bulk. */

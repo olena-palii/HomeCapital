@@ -33,6 +33,7 @@ electron/
     catalogs.ts           # CatalogService — fixed catalogs (countries): read only, searched by code and name
     institutions.ts       # InstitutionService — banks and brokers with the built-in Cash; institutionIdField: the field of a record that points at one
     expense-reports.ts    # ExpenseReportService — read-only expense reports in one default currency
+    stock-prices.ts       # StockPriceService — daily closes of the stocks, their sync from the online source, and the price status of a stock
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
     transfer.ts           # TransferService: every table to a folder of CSV files and back, for the File menu
@@ -43,6 +44,8 @@ electron/
       colors.ts           # distinctColor — a clear color far from the hues already used, for imported categories
       converted.ts        # ConvertedService — ImportService whose rows are listed and exported in a chosen default currency; the shared fields, duplicate counting, and options of record tables
       converter.ts        # Converter — keeps one <source>_converted table up to date from stored rates
+      coverage.ts         # Coverage — the days an online source answered for, per owner, and the days still to ask
+      sync-tracker.ts     # SyncTracker — one sync at a time, and the keys being downloaded with their listeners
       formats.ts          # date and number formats of imported files, and their guessing
       periods.ts          # date and year ranges: overlap, whole months, years in a range, range checks
       reports.ts          # shared report logic: currency checks, shares, comparisons
@@ -59,6 +62,9 @@ electron/
       rates/
         client.ts         # RatesClient contract
         frankfurter.ts    # FrankfurterClient implements RatesClient
+      stocks/
+        client.ts         # StockPricesClient contract, StockNotFound
+        yahoo.ts          # YahooClient implements StockPricesClient
   ipc/
     index.ts              # barrel re-exports only
     contract.ts           # methods (allowlist of service methods the renderer may call), Api, DATA_CHANGED

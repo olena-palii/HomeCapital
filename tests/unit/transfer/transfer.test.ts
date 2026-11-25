@@ -42,6 +42,7 @@ describe('TransferService.exportAll', () => {
         institutions: 2,
         accounts: 1,
         stocks: 2,
+        stockPrices: 3,
         expenses: 2,
         incomes: 1,
         dividends: 1,
@@ -72,6 +73,7 @@ describe('TransferService.exportAll', () => {
     ]);
     expect(readCsv(folder, 'rates.csv')[0]).toEqual(['date', 'from_currency', 'to_currency', 'rate']);
     expect(readCsv(folder, 'institutions.csv')[0]).toEqual(['code', 'name', 'kind']);
+    expect(readCsv(folder, 'stock_prices.csv')).toEqual(DATA['stock_prices.csv']);
   });
 
   it('writes a header-only file for an empty table', async () => {
@@ -302,6 +304,10 @@ describe('TransferService.replaceAll', () => {
       ['Old bank', 'Old account'],
     ]);
     services.stocks.import([['ticker'], ['OLD']]);
+    services.stockPrices.import([
+      ['date', 'stock', 'close'],
+      ['2026-01-05', 'OLD', '1'],
+    ]);
     const record = [
       ['date', 'original_amount', 'original_currency'],
       ['2026-01-05', '10', 'UAH'],
@@ -362,6 +368,25 @@ describe('TransferService.replaceAll', () => {
       ['AAPL', 'equities'],
       ['BNDX', null],
     ]);
+    expect(
+      services.stockPrices
+        .list({ sortBy: 'close', sortOrder: 'asc' })
+        .items.map((p) => [p.date, p.stock, p.close, p.origin]),
+    ).toEqual([
+      ['2026-03-10', 'BNDX', 49.16, 'imported'],
+      ['2026-03-10', 'AAPL', 150.5, 'imported'],
+      ['2026-03-11', 'AAPL', 151, 'imported'],
+    ]);
+  });
+
+  it('deletes the stored prices also when the folder has no stock_prices.csv: they go with their stocks', async () => {
+    const folder = dataFolder();
+    rmSync(path.join(folder, 'stock_prices.csv'));
+    const services = withOtherRows(folder);
+
+    unwrap(await services.transfer.replaceAll());
+
+    expect(services.stockPrices.list({}).total).toBe(0);
   });
 
   it('keeps the stored rates when the folder has no rates.csv, and replaces them when it has', async () => {

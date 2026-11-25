@@ -10,6 +10,8 @@ export * from './catalogs';
 export * from './institutions';
 export * from './accounts';
 export * from './stocks';
+export * from './stockPrices';
+export * from './stockPriceSyncs';
 export * from './incomeCategories';
 export * from './incomes';
 export * from './dividends';

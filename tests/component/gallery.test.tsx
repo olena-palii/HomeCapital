@@ -358,7 +358,7 @@ describe('feedback in the gallery', () => {
       await expect.element(compactSync.getByRole('button', { name: label })).toBeVisible();
     }
     const dotSync = sync.getByRole('group', { name: 'Dot + label' });
-    for (const label of ['Synced', 'Outdated', 'Missing', 'Syncing...'])
+    for (const label of ['Synced', 'Outdated', 'Missing', 'Syncing...', 'Unverified'])
       await expect.element(dotSync.getByText(label, { exact: true })).toBeVisible();
   });
 

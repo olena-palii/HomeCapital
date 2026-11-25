@@ -164,8 +164,8 @@ of one file dialog per table.
 **Rules.**
 
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `institutions.csv`, `accounts.csv`,
-      `stocks.csv`, `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`, `taxes.csv`,
-      `commissions.csv`, and `balances.csv`.
+      `stocks.csv`, `stock_prices.csv`, `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`,
+      `taxes.csv`, `commissions.csv`, and `balances.csv`.
 - [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on
       import. Rows are in the order they were added.
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and
@@ -184,7 +184,8 @@ of one file dialog per table.
 - [ ] Imported rows are marked as imported, whatever their source was. Default currencies are not part of the
       folder.
 - [ ] Import and Replace All Data deletes the records of every table before the import; rates are deleted only when
-      the folder has `rates.csv`. The built-in Unknown categories stay.
+      the folder has `rates.csv`. Stock prices are deleted with their stocks, also when the folder has no
+      `stock_prices.csv`. The built-in Unknown categories stay.
 - [ ] When a file of the folder cannot be read, Import and Replace All Data deletes nothing.
 - [ ] Import and Replace All Data with a folder that has none of the files deletes the records and keeps the
       rates, so an empty folder gives an empty database.

@@ -85,3 +85,16 @@ describe('StockService with investments', () => {
     expect(services.stocks.relations(vt.id).map((r) => r.table)).toEqual(['dividends', 'investments']);
   });
 });
+
+describe('StockService delete with prices', () => {
+  it('deleting a stock deletes its prices, and prices are not its related records', () => {
+    const { services, bndx } = setup();
+    unwrap(services.stockPrices.create({ date: '2026-03-10', stock: 'BNDX', close: 49.16 }));
+    unwrap(services.stockPrices.create({ date: '2026-03-10', stock: 'VT', close: 116.3 }));
+
+    expect(services.stocks.relations(bndx.id)).toEqual([]);
+    expect(unwrap(services.stocks.delete(bndx.id))).toEqual({ deleted: 1 });
+
+    expect(services.stockPrices.list().items.map((p) => p.stock)).toEqual(['VT']);
+  });
+});

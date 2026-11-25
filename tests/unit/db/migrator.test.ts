@@ -312,6 +312,16 @@ describe('app migrations', () => {
     db.close();
   });
 
+  it('a new database has the stock prices, the days asked for them, and the status of a stock', () => {
+    runMigrations(dbPath(), appFolder);
+    const db = new Database(dbPath());
+    for (const table of ['stock_prices', 'stock_price_syncs'])
+      expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    db.prepare(`INSERT INTO stocks (ticker) VALUES ('VT')`).run();
+    expect(db.prepare('SELECT ticker, status FROM stocks').all()).toEqual([{ ticker: 'VT', status: 'ok' }]);
+    db.close();
+  });
+
   it('a database of the previous version keeps its categories and loses only their type', () => {
     runMigrations(dbPath(), appMigrationsUpTo('0008_rate_syncs'));
     const old = new Database(dbPath());

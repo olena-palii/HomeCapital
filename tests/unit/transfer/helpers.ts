@@ -58,6 +58,7 @@ export const FILES = [
   'institutions.csv',
   'accounts.csv',
   'stocks.csv',
+  'stock_prices.csv',
   'expenses.csv',
   'incomes.csv',
   'dividends.csv',
@@ -98,6 +99,12 @@ export const DATA: Record<string, string[][]> = {
     ['ticker', 'asset_class', 'currency', 'description'],
     ['AAPL', 'equities', 'USD', 'Apple'],
     ['BNDX', '', '', ''],
+  ],
+  'stock_prices.csv': [
+    ['date', 'stock', 'close'],
+    ['2026-03-10', 'AAPL', '150.5'],
+    ['2026-03-11', 'AAPL', '151'],
+    ['2026-03-10', 'BNDX', '49.16'],
   ],
   'expenses.csv': [
     ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular', 'subscription', 'description'],
@@ -149,6 +156,7 @@ export function fill(services: Services): void {
     ['institutions.csv', services.institutions],
     ['accounts.csv', services.accounts],
     ['stocks.csv', services.stocks],
+    ['stock_prices.csv', services.stockPrices],
     ['expenses.csv', services.expenses],
     ['incomes.csv', services.incomes],
     ['dividends.csv', services.dividends],

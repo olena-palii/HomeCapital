@@ -5,6 +5,7 @@ import { createServices } from '@services';
 import { memoryDb } from '@db';
 import { FakeRatesClient, HeldClient, SYNC_NOW } from '../rates/helpers';
 import { newServices } from './helpers';
+import { FakePricesClient, newPriceServices, addBuy, addPrice } from '../stock-prices/helpers';
 
 /** Services on an in-memory DB whose events are collected in `sent`. */
 function newEvents() {
@@ -71,5 +72,43 @@ describe('forwardEvents', () => {
     forwardEvents(services, () => seen.push(services.expenses.list({ currency: 'EUR' }).items[0].amount));
     unwrap(services.rates.create({ date: '2026-03-01', from_currency: 'USD', to_currency: 'EUR', rate: 0.9 }));
     expect(seen).toEqual([9]);
+  });
+
+  it('sends price-sync-changed when a price download starts and ends, and prices-changed once it stored prices', async () => {
+    const services = newPriceServices(new FakePricesClient());
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+
+    addBuy(services, 'VT', '2026-03-12');
+    await vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
+
+    expect(sent.filter((c) => c.startsWith('price'))).toEqual([
+      'price-sync-changed',
+      'price-sync-changed',
+      'prices-changed',
+    ]);
+  });
+
+  it('a price written by hand sends no prices-changed: the page that wrote it loads again itself', () => {
+    const services = newPriceServices(new FakePricesClient());
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+
+    addPrice(services);
+
+    expect(sent).toEqual([]);
+  });
+
+  it('a sync that stored no price sends no prices-changed', async () => {
+    const client = new FakePricesClient(() => undefined);
+    const services = newPriceServices(client);
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+
+    addBuy(services, 'VT', '2026-03-12');
+    await vi.waitFor(() => expect(client.calls).toHaveLength(1));
+    await vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
+
+    expect(sent).not.toContain('prices-changed');
   });
 });

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Every feature that goes online (for example, fetching exchange rates)
+Every feature that goes online (fetching exchange rates, fetching stock prices)
 sends its requests the same way, so a slow, broken, or rate-limited online
 source is handled once and is not flooded with requests. Features decide
 what to do with a failed request, such as falling back to stored data or showing an error.

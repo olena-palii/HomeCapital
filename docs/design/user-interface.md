@@ -209,61 +209,61 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide, the CS
 
 All icons come from the Lucide icon set.
 
-| Icon                                                              | Meaning / where it is used                                                                                                                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Menu`                                                            | Show or hide the sidebar                                                                                                                                     |
-| `Settings`                                                        | Application settings                                                                                                                                         |
-| `Database`                                                        | Data tab in the sidebar                                                                                                                                      |
-| `ChartColumn`                                                     | Reports tab in the sidebar                                                                                                                                   |
-| `Receipt`                                                         | Expenses (data, report, comparison)                                                                                                                          |
-| `Tag`                                                             | Categories                                                                                                                                                   |
-| `Wallet`                                                          | Incomes                                                                                                                                                      |
-| `PiggyBank`                                                       | Balances                                                                                                                                                     |
-| `TrendingUp`                                                      | Investments (data, report, comparison)                                                                                                                       |
-| `CircleDollarSign`                                                | Dividends                                                                                                                                                    |
-| `Coins`                                                           | Currencies                                                                                                                                                   |
-| `ArrowLeftRight`                                                  | Exchange rates                                                                                                                                               |
-| `ChartCandlestick`                                                | Stocks                                                                                                                                                       |
-| `Percent / Users / HeartPulse / Shield`                           | The Tax, Social, Medical, and Military types of a tax                                                                                                        |
-| `BanknoteArrowDown`                                               | The ATM type of a commission                                                                                                                                 |
-| `ScrollText / Building / Gem / ChartPie`                          | The Bonds, REIT, Commodities, and Equities asset classes of a stock                                                                                          |
-| `ArrowDownLeft / ArrowUpRight`                                    | The Buy and Sell operations of an investment                                                                                                                 |
-| `WalletMinimal`                                                   | An account, in the Type badge of an account                                                                                                                  |
-| `ChartLine`                                                       | Stock prices                                                                                                                                                 |
-| `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                  |
-| `Scale`                                                           | Commissions                                                                                                                                                  |
-| `Building2`                                                       | Banks & Brokers (sidebar); a broker in Kind badges and institution fields; the Broker type of a commission                                                   |
-| `CreditCard`                                                      | A card, before the name of its account and in the Type badge of an account                                                                                   |
-| `WalletCards`                                                     | Accounts                                                                                                                                                     |
-| `Layers`                                                          | Multi-currency in the Currency field of an account                                                                                                           |
-| `Banknote`                                                        | Cash in institution fields                                                                                                                                   |
-| `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                |
-| `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                 |
-| `Plus`                                                            | Add record                                                                                                                                                   |
-| `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                            |
-| `Download`                                                        | Export CSV / Export PNG; download duplicates or errors after an import                                                                                       |
-| `Filter`                                                          | Filters button; an `accent` dot on it when a filter is changed                                                                                               |
-| `ChevronDown` / `ChevronUp`                                       | Dropdown or panel collapsed / expanded; column sorted descending / ascending                                                                                 |
-| `Calendar`                                                        | Date field: opens the calendar                                                                                                                               |
-| `Search`                                                          | Search field                                                                                                                                                 |
-| `X` (search field)                                                | Clear the search                                                                                                                                             |
-| `ChevronsLeft` / `ChevronLeft` / `ChevronRight` / `ChevronsRight` | Pagination: first / previous / next / last page                                                                                                              |
-| `SquarePen`                                                       | Bulk Update button; Edit button in each table row                                                                                                            |
-| `Trash2`                                                          | Delete button                                                                                                                                                |
-| `Check` (`success`)                                               | "Yes" in Mandatory and Regular table cells                                                                                                                   |
-| `X` (`border-strong`)                                             | "No" in Mandatory and Regular table cells                                                                                                                    |
-| `X` (selection bar chip)                                          | Clear the selection                                                                                                                                          |
-| `X` (dialog corner)                                               | Close dialog                                                                                                                                                 |
-| `Check` / `Minus` (in a checkbox)                                 | Checked / partly selected                                                                                                                                    |
-| `Inbox`                                                           | Empty table: "No data found"                                                                                                                                 |
-| `TriangleAlert` (`danger`)                                        | Delete confirmation                                                                                                                                          |
-| `CircleAlert`                                                     | Error dialog (`danger`); import finished with errors (`danger`); Missing rates of the sync indicator and of a currency (`danger`)                            |
-| `TriangleAlert` (`warning`)                                       | Mapping incomplete; some amounts could not be converted (next to a total); rates not up to date (the sync indicator and a currency)                          |
-| `ArrowUp` / `ArrowDown` (framed row icon buttons)                 | Move a default currency up / down by one position (Currencies)                                                                                               |
-| `RefreshCw`                                                       | Sync rates button on the Currencies page; turning, the sync indicator while checking and the currency statuses while syncing                                 |
-| `CircleCheck` (`success`)                                         | Synced state of the header sync indicator                                                                                                                    |
-| `CircleCheckBig` (`success` / `on-primary` on `success`)          | Completed wizard step; all required fields mapped; import successful                                                                                         |
-| `ArrowUp` / `ArrowDown` / `Minus` (`text-faint`)                  | Value went up / down / did not change (Comparison). Arrow colors depend on whether the change is favorable (see [4.8 Comparison Page](#48-comparison-page)). |
+| Icon                                                              | Meaning / where it is used                                                                                                                                                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Menu`                                                            | Show or hide the sidebar                                                                                                                                                                                      |
+| `Settings`                                                        | Application settings                                                                                                                                                                                          |
+| `Database`                                                        | Data tab in the sidebar                                                                                                                                                                                       |
+| `ChartColumn`                                                     | Reports tab in the sidebar                                                                                                                                                                                    |
+| `Receipt`                                                         | Expenses (data, report, comparison)                                                                                                                                                                           |
+| `Tag`                                                             | Categories                                                                                                                                                                                                    |
+| `Wallet`                                                          | Incomes                                                                                                                                                                                                       |
+| `PiggyBank`                                                       | Balances                                                                                                                                                                                                      |
+| `TrendingUp`                                                      | Investments (data, report, comparison)                                                                                                                                                                        |
+| `CircleDollarSign`                                                | Dividends                                                                                                                                                                                                     |
+| `Coins`                                                           | Currencies                                                                                                                                                                                                    |
+| `ArrowLeftRight`                                                  | Exchange rates                                                                                                                                                                                                |
+| `ChartCandlestick`                                                | Stocks                                                                                                                                                                                                        |
+| `Percent / Users / HeartPulse / Shield`                           | The Tax, Social, Medical, and Military types of a tax                                                                                                                                                         |
+| `BanknoteArrowDown`                                               | The ATM type of a commission                                                                                                                                                                                  |
+| `ScrollText / Building / Gem / ChartPie`                          | The Bonds, REIT, Commodities, and Equities asset classes of a stock                                                                                                                                           |
+| `ArrowDownLeft / ArrowUpRight`                                    | The Buy and Sell operations of an investment                                                                                                                                                                  |
+| `WalletMinimal`                                                   | An account, in the Type badge of an account                                                                                                                                                                   |
+| `ChartLine`                                                       | Stock prices                                                                                                                                                                                                  |
+| `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                                                                   |
+| `Scale`                                                           | Commissions                                                                                                                                                                                                   |
+| `Building2`                                                       | Banks & Brokers (sidebar); a broker in Kind badges and institution fields; the Broker type of a commission                                                                                                    |
+| `CreditCard`                                                      | A card, before the name of its account and in the Type badge of an account                                                                                                                                    |
+| `WalletCards`                                                     | Accounts                                                                                                                                                                                                      |
+| `Layers`                                                          | Multi-currency in the Currency field of an account                                                                                                                                                            |
+| `Banknote`                                                        | Cash in institution fields                                                                                                                                                                                    |
+| `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                                                                 |
+| `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                                                                  |
+| `Plus`                                                            | Add record                                                                                                                                                                                                    |
+| `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                                                                             |
+| `Download`                                                        | Export CSV / Export PNG; download duplicates or errors after an import                                                                                                                                        |
+| `Filter`                                                          | Filters button; an `accent` dot on it when a filter is changed                                                                                                                                                |
+| `ChevronDown` / `ChevronUp`                                       | Dropdown or panel collapsed / expanded; column sorted descending / ascending                                                                                                                                  |
+| `Calendar`                                                        | Date field: opens the calendar                                                                                                                                                                                |
+| `Search`                                                          | Search field                                                                                                                                                                                                  |
+| `X` (search field)                                                | Clear the search                                                                                                                                                                                              |
+| `ChevronsLeft` / `ChevronLeft` / `ChevronRight` / `ChevronsRight` | Pagination: first / previous / next / last page                                                                                                                                                               |
+| `SquarePen`                                                       | Bulk Update button; Edit button in each table row                                                                                                                                                             |
+| `Trash2`                                                          | Delete button                                                                                                                                                                                                 |
+| `Check` (`success`)                                               | "Yes" in Mandatory and Regular table cells                                                                                                                                                                    |
+| `X` (`border-strong`)                                             | "No" in Mandatory and Regular table cells                                                                                                                                                                     |
+| `X` (selection bar chip)                                          | Clear the selection                                                                                                                                                                                           |
+| `X` (dialog corner)                                               | Close dialog                                                                                                                                                                                                  |
+| `Check` / `Minus` (in a checkbox)                                 | Checked / partly selected                                                                                                                                                                                     |
+| `Inbox`                                                           | Empty table: "No data found"                                                                                                                                                                                  |
+| `TriangleAlert` (`danger`)                                        | Delete confirmation                                                                                                                                                                                           |
+| `CircleAlert`                                                     | Error dialog (`danger`); import finished with errors (`danger`); Missing rates of the sync indicator and of a currency (`danger`)                                                                             |
+| `TriangleAlert` (`warning`)                                       | Mapping incomplete; some amounts could not be converted (next to a total); rates not up to date (the sync indicator and a currency)                                                                           |
+| `ArrowUp` / `ArrowDown` (framed row icon buttons)                 | Move a default currency up / down by one position (Currencies)                                                                                                                                                |
+| `RefreshCw`                                                       | Sync rates button on the Currencies and Rates pages and Sync prices button on the Stocks and Stock Prices pages; turning, the sync indicator while checking and the currency and stock statuses while syncing |
+| `CircleCheck` (`success`)                                         | Synced state of the header sync indicator                                                                                                                                                                     |
+| `CircleCheckBig` (`success` / `on-primary` on `success`)          | Completed wizard step; all required fields mapped; import successful                                                                                                                                          |
+| `ArrowUp` / `ArrowDown` / `Minus` (`text-faint`)                  | Value went up / down / did not change (Comparison). Arrow colors depend on whether the change is favorable (see [4.8 Comparison Page](#48-comparison-page)).                                                  |
 
 ---
 
@@ -1009,6 +1009,13 @@ Converted amounts change after every write of exchange rates: adding, editing, d
 - While the pill is shown, the page works as usual.
 - A page opened after the writes shows no pill: it loads the new rates.
 
+#### Tables That Load Again by Themselves
+
+Rates, Stock Prices, and Stocks show stored reference data, not converted amounts, so they show no refresh pill. Their table loads again by itself when the data changed in the background: Rates after rates were written, Stock Prices after a sync stored prices, Stocks whenever a price download starts or ends.
+
+- The load keeps the search, filters, sorting, column choice, rows per page, the current page, and the row selection, as Refresh does.
+- **The rows never move under an open details panel or dialog.** While the details panel or any dialog of the page is open, the load waits; it runs as soon as both are closed. Several changes meanwhile give one load.
+
 ---
 
 ## 5. Data Pages
@@ -1268,6 +1275,8 @@ Rates are the stored exchange rates: how many units of the To currency 1 unit of
 | Delete constraints | None. A deleted rate of a default pair, or one that a record needs, is downloaded again by the next sync. To correct a downloaded rate, edit it instead: an edited rate is never replaced by a download. |
 | Export file        | `rates-{year}-{today}.csv` / `rates-{today}.csv`                                                                                                                                                         |
 
+**Page header buttons**: **Sync rates** before Add, Import CSV, and Export CSV: the button of [Currencies](#sync-rates), with the same disabled and turning state while a sync runs.
+
 **Columns**
 
 - Date
@@ -1316,7 +1325,7 @@ What users should know about imported rates:
 
 #### Exchange Rates Updated
 
-Rates written in the background (Sync rates, a new default currency, the start of the app) keep the rows and show the refresh pill ([4.9](#49-exchange-rates-updated)). After a write of the page itself the table loads again, so no pill is left.
+Rates written in the background (Sync rates, a new default currency, the start of the app) load the table again at once, keeping its page, filters, sorting, and selection ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)). There is no refresh pill: the page shows no converted amounts.
 
 After every write the header loads the default currencies and the sync indicator again, since rates decide which default currencies are enabled and the sync status ([3.2](#32-header)).
 
@@ -1547,7 +1556,9 @@ Every stock of the dividends and investments, with its asset class, the currency
 | Total        | None                                                                         |
 | Export file  | `stocks-{today}.csv`                                                         |
 
-**Columns**: Ticker, Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, the import wizard, and an exported file), Description.
+**Page header buttons**: **Sync prices** before Add, Import CSV, and Export CSV ([Sync Prices](#sync-prices)).
+
+**Columns**: Ticker, Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, the import wizard, and an exported file), Status ([Price Status of a Stock](#price-status-of-a-stock); not sortable, not in the dialog, the import wizard, or an exported file), Description.
 
 **Filters**: Asset Class (toggle group `Bonds / REIT / Commodities / Equities`, multiple choice, none selected shows all).
 
@@ -1559,7 +1570,7 @@ Every stock of the dividends and investments, with its asset class, the currency
 
 **Delete constraints**: "**Cannot delete N stock/stocks:** VT, BNDX. Stocks with related records cannot be deleted. Please delete or reassign the records first."
 
-**Details panel**: Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock).
+**Details panel**: the values of the table, Status among them when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records.
 
 **CSV import**: Ticker required; Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
 
@@ -1586,6 +1597,59 @@ Buys and sales of stocks at a broker. The proceeds of an investment, quantity ×
 **Search** also looks at Stock.
 
 **CSV import**: Broker Ticker Symbol, Stock Ticker Symbol, Operation, Quantity, and Price required, besides Date and Original Currency; Description optional. There is no Original Amount: a column of proceeds is not imported. Operation is `buy` or `sell` in any case. The broker and the stock are read and mapped as for a dividend; an unknown ticker adds its stock.
+
+#### Price Status of a Stock
+
+A stock with investments needs the daily closes from its earliest investment to yesterday ([5.15](#515-stock-prices)). A stock without investments needs none: its Status cell is empty.
+
+| Status             | Color   | Tooltip                                                                                 | When                                                                                |
+| ------------------ | ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Unverified**     | danger  | "Yahoo Finance does not know this ticker." / "Change the ticker or add prices by hand." | The online source answered that it does not know the ticker. It is not asked again. |
+| **Missing prices** | danger  | "No prices are stored."                                                                 | The stock has no price.                                                             |
+| **Synced**         | success | "All prices are up to date."                                                            | The source was asked for every day from the earliest investment to yesterday.       |
+| **Not up to date** | warning | "Some prices are not up to date."                                                       | Otherwise: some days up to yesterday were not asked for yet.                        |
+
+The first status of the table that applies is shown. It is the `dot` [status badge](#2-components) of [Currencies](#sync-status-of-a-currency): `success` dot + "Synced", `warning-medium` dot + "Outdated", `danger` dot + "Missing", or `danger` dot + "Unverified". While prices of the stock are being downloaded, the dot is replaced by a turning 14px `RefreshCw` icon and "Syncing..." in `text-muted`, and the tooltip is "Syncing stock prices...". The lines of a tooltip ("/" above) are shown one under another. Changing the ticker of an unverified stock makes the next sync ask for it again.
+
+The statuses load with the rows, after every write of the page, and whenever a download starts or ends ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)). The [sync indicator](#sync-indicator) of the header does not show them: it is about exchange rates only.
+
+#### Sync Prices
+
+The **Sync prices** button is the first button of the title row. It is a success button ([2. Components](#2-components)) with a `RefreshCw` icon and is always shown. It is as wide as **Sync prices**, so it keeps its width while it shows "Syncing...". While a sync runs, whether started by the button or in the background (when the app opens, or after investments were written), it is disabled, its icon turns, and its text is "Syncing..."; when the sync ends, the icon stops and the text is **Sync prices** again. It changes at once on a click, and turns at least 400 ms ([Loading indicator](#2-components)).
+
+Clicking **Sync prices** downloads the missing closes of every stock with investments that is not unverified.
+
+- While a sync runs, the status icons of the stocks being downloaded turn.
+- When the sync ends, every row shows its new status. No dialog opens, also when some prices could not be downloaded: the statuses show what is still missing, and **Sync prices** can be used to try again. Prices downloaded before a failure are kept.
+- The first downloaded prices of a stock without a trading currency set it, so its Ccy cell is filled after the sync.
+
+### 5.15 Stock Prices
+
+The daily closing price of the stocks, in the trading currency of each stock. Prices are downloaded for the stocks with investments ([Sync Prices](#sync-prices)); they can also be entered and imported, for any stock.
+
+| Property     | Value                                                          |
+| ------------ | -------------------------------------------------------------- |
+| Record name  | Stock Price (in texts: "stock price")                          |
+| Year         | Depends on the year: the prices of the days of that year.      |
+| Default sort | Date, newest first, then Stock A→Z                             |
+| Total        | None                                                           |
+| Export file  | `stock-prices-{year}-{today}.csv` / `stock-prices-{today}.csv` |
+
+**Page header buttons**: **Sync prices** before Add, Import CSV, and Export CSV: the button of [Stocks](#sync-prices), with the same disabled and turning state while a sync runs.
+
+**Columns**: Date, Stock (the ticker), Close (up to 6 decimals, without trailing zeros), Ccy (the trading currency of the stock, set on [Stocks](#513-stocks); empty when not set; not sortable; named Trading Currency in Columns, the details panel, and an exported file), Source (Entered, Fetched, Imported).
+
+**Filters**: Stocks (multi-select of the stocks that have prices, A→Z; not shown before the first price), Source (toggle group `Entered / Fetched / Imported`, multiple choice, none selected shows all).
+
+**Search** looks at Date and Stock.
+
+**Add / Edit dialog**: Date (required; yesterday), Stock Ticker Symbol (required; as for a [dividend](#58-dividends): every stock of Stocks is offered, and a new ticker adds its stock), Close (required; "0.00"). Saving a price for a stock and day that already has one replaces the stored price. A price added or edited here becomes Entered. Validation errors: "Stock is required", "Close is required", "Close must be greater than 0", "Close must have 6 decimals or less", "Date cannot be in the future: {date}".
+
+**Bulk update**: none; the selection bar has no Update button.
+
+**CSV import**: Date, Stock Ticker Symbol, and Close required. A row that differs from the stored price of its stock and day replaces it; an equal row is a duplicate. An unknown ticker adds its stock. A column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol; a column named Close, Price, or Closing Price is mapped to Close.
+
+**Background changes**: when a sync stored prices, the table loads again by itself ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)).
 
 ## 6. Report Pages
 

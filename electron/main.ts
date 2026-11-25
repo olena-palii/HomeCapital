@@ -6,7 +6,7 @@ import { openDb } from '@db';
 import { runMigrations } from './db/migrator';
 import { loadSeeds } from './db/seed';
 import { createServices, startServices } from '@services';
-import { FrankfurterClient, setOnlineCheck } from './services/clients';
+import { FrankfurterClient, YahooClient, setOnlineCheck } from './services/clients';
 import { forwardEvents, registerHandlers } from '@ipc';
 import { setAppMenu } from './menu';
 import { initLog, log } from '@logger';
@@ -140,7 +140,14 @@ void app.whenReady().then(() => {
   log.info(result.databaseMigrationApplied ? 'Migrations applied' : 'No new migrations');
   const db = openDb(dbPath);
   app.on('will-quit', () => db.close());
-  const services = createServices(db, new FrankfurterClient(), undefined, chooseSavePath, chooseFolder);
+  const services = createServices(
+    db,
+    new FrankfurterClient(),
+    undefined,
+    chooseSavePath,
+    chooseFolder,
+    new YahooClient(),
+  );
   if (result.newDatabaseCreated) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
   else log.info('Seeds skipped: database already existed');
   registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);

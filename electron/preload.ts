@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { DATA_CHANGED, SYNC_CHANGED, methods } from '@ipc/contract';
+import { DATA_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, SYNC_CHANGED, methods } from '@ipc/contract';
 import type { Api } from '@ipc/contract';
 
 // Imports only `@ipc/contract`: the rest of `@ipc` is main-process code.
@@ -12,7 +12,7 @@ const invokers = Object.fromEntries(
       names.map((method: string) => [method, (...args: unknown[]) => ipcRenderer.invoke(`${name}:${method}`, ...args)]),
     ),
   ]),
-) as Omit<Api, 'onDataChanged' | 'onSyncChanged'>;
+) as Omit<Api, 'onDataChanged' | 'onSyncChanged' | 'onPriceSyncChanged' | 'onPricesChanged'>;
 
 /**
  * Subscribes `cb` to a main-to-renderer event. `cb` gets no arguments, so the IPC event never reaches the page.
@@ -30,6 +30,8 @@ const api: Api = {
   ...invokers,
   onDataChanged: (cb) => subscribe(DATA_CHANGED, cb),
   onSyncChanged: (cb) => subscribe(SYNC_CHANGED, cb),
+  onPriceSyncChanged: (cb) => subscribe(PRICE_SYNC_CHANGED, cb),
+  onPricesChanged: (cb) => subscribe(PRICES_CHANGED, cb),
 };
 
 contextBridge.exposeInMainWorld('api', api);

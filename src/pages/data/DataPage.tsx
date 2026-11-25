@@ -55,6 +55,8 @@ export type DataPageProps<
   initialSort?: Sort;
   /** Shows a back arrow before the title, to the page that deep-linked here. */
   back?: PageBack;
+  /** Buttons of the page's own in the title row, before Add: Sync prices of Stocks. */
+  actions?: ReactNode;
 };
 
 /** The value a column shows for a row. */
@@ -201,6 +203,7 @@ export function DataPage<
   initialFilters,
   initialSort,
   back,
+  actions,
 }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
   const links = usePageLinks();
   // The filters the page was opened with: its own, or those of a link from another page.
@@ -219,6 +222,10 @@ export function DataPage<
   if (scope && symbols[scope.currency] !== scope.currencySymbol)
     setSymbols({ ...symbols, [scope.currency]: scope.currencySymbol });
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
+  // What changes outside the page loads the rows again, without a notice: the page shows what is stored.
+  const { reloadOn } = config;
+  const [reloadPending, setReloadPending] = useState(false);
+  useEffect(() => reloadOn?.(() => setReloadPending(true)), [reloadOn]);
   // Until the first answer or load error only the controls show, so the data appears at once: rows, total, and pages.
   const answered = state.answer !== undefined || state.error;
   const opening = useLoadingIndicator(!answered);
@@ -227,6 +234,11 @@ export function DataPage<
   // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const detailsRow = state.rows.find((row) => row.id === detailsId);
+  // The rows never move under an open details panel or dialog: the load waits until both are closed.
+  if (reloadPending && detailsId === null && open === null) {
+    setReloadPending(false);
+    state.reload();
+  }
   const shownId = detailsRow?.id;
   // Set by Left or Right with the panel open: the panel shows the first record of the page asked for once it loads.
   const [openFirst, setOpenFirst] = useState(false);
@@ -469,6 +481,7 @@ export function DataPage<
           back={back ?? links.back}
           actions={
             <>
+              {actions}
               <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
                 Add
               </Button>
@@ -710,7 +723,8 @@ export function DataPage<
           />
         )}
       </div>
-      {state.stale && <RefreshPill onRefresh={state.reload} />}
+      {/* A page that loads its rows again by itself needs no notice. */}
+      {state.stale && !reloadOn && <RefreshPill onRefresh={state.reload} />}
       {opening && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Spinner />

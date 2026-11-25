@@ -5,6 +5,7 @@ import type { FormFields } from '../components/data';
 import { FilterGroup } from '../components/data';
 import { formatDate, formatRate } from '../format/formatters';
 import { currencyChoices } from './currency-choices';
+import { SyncRatesButton } from './SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 
@@ -110,6 +111,8 @@ function ratesConfig(defaultCodes: string[]): RateConfig {
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     list: (request) => window.api.rates.list(request),
     query,
+    // Rates written in the background show at once: the page shows no converted amounts a notice would protect.
+    reloadOn: (reload) => window.api.onDataChanged(reload),
     columns: [
       { id: 'date', header: 'Date', kind: 'date', sortable: true },
       { id: 'from_currency', header: 'From', kind: 'text', sortable: true },
@@ -197,12 +200,14 @@ export type RatesPageProps = {
   defaultCodes: string[];
   /** Called after every write: rates decide which default currencies are enabled and the sync status. */
   onWrite: () => void;
+  /** True while rates are being downloaded, from the header's selection: Sync rates turns. */
+  syncing: boolean;
 };
 
 /** Data → Rates (user-interface.md 5.4). */
-export function RatesPage({ scope, defaultCodes, onWrite }: RatesPageProps) {
+export function RatesPage({ scope, defaultCodes, onWrite, syncing }: RatesPageProps) {
   // The defaults of the page as it opened: a new default currency does not change a dialog being filled in.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const config = useMemo(() => ratesConfig(defaultCodes), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return <DataPage config={config} scope={scope} onWrite={onWrite} actions={<SyncRatesButton running={syncing} />} />;
 }

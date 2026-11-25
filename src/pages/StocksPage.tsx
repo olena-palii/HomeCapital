@@ -1,12 +1,63 @@
-import type { StockDto } from '@services';
-import { SearchSelect, Select, TextArea, TextInput, ToggleGroup } from '../components/base';
+import type { StockDto, StockPriceStatus } from '@services';
+import { SearchSelect, Select, TextArea, TextInput, ToggleGroup, useLoadingIndicator } from '../components/base';
 import { FilterGroup } from '../components/data';
+import { SyncBadge } from '../components/data/SyncBadge';
+import { SyncPricesButton } from './SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { labelCell } from './data/options';
 import { currencyChoices } from './currency-choices';
 import { assetClassOption, assetClassOptions } from './stocks';
 import type { AssetClass } from './stocks';
+
+/** A row of the table: a stock with the sync state of its prices. */
+type StockRow = StockDto & {
+  /** None for a stock without investments: it needs no prices. */
+  price_status: StockPriceStatus | null;
+  /** True while prices of the stock are being downloaded. */
+  price_syncing: boolean;
+};
+
+/** The tooltip of each status (user-interface.md 5.13, Price Status of a Stock). */
+const statusLines: Record<StockPriceStatus, string[]> = {
+  synced: ['All prices are up to date.'],
+  outdated: ['Some prices are not up to date.'],
+  missing: ['No prices are stored.'],
+  unverified: ['Yahoo Finance does not know this ticker.', 'Change the ticker or add prices by hand.'],
+};
+
+/** The tooltip while prices of the stock are being downloaded. */
+const syncingLine = 'Syncing stock prices...';
+
+/** The sync status of the prices of one stock in its row; its own component, so each row has its own least turning time. */
+function PriceStatus({ status, syncing }: { status: StockPriceStatus; syncing: boolean }) {
+  // Turns at least 400 ms, so a short sync is still seen (user-interface.md 2, Loading indicator).
+  const turning = useLoadingIndicator(syncing, { showAfter: 0 });
+  return (
+    <SyncBadge state={status} syncing={turning} variant="dot" tooltip={turning ? [syncingLine] : statusLines[status]} />
+  );
+}
+
+/** The status badge of a row of the table; nothing for a stock without investments. */
+function priceStatus(row: StockDto) {
+  // `listStocks` gives every row the sync state of its prices.
+  const { price_status: status, price_syncing: syncing } = row as StockRow;
+  return status && <PriceStatus status={status} syncing={syncing} />;
+}
+
+/** The stocks of a request, each with the sync state of its prices. */
+async function listStocks(request: Parameters<typeof window.api.stocks.list>[0]): Promise<ListPage<StockRow>> {
+  const [page, sync] = await Promise.all([window.api.stocks.list(request), window.api.stockPrices.syncStatus()]);
+  const states = new Map(sync.stocks.map((stock) => [stock.id, stock]));
+  return {
+    ...page,
+    items: page.items.map((row) => ({
+      ...row,
+      price_status: states.get(row.id)?.status ?? null,
+      price_syncing: states.get(row.id)?.syncing ?? false,
+    })),
+  };
+}
 
 /** The filters of the page, as the backend's `list` takes them. */
 type StockFilter = { asset_class: AssetClass[] };
@@ -43,7 +94,9 @@ function toInput(values: Partial<StockValues>): Record<string, unknown> {
 const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockDto>, StockFilter, StockChoices> = {
   title: 'Stocks',
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-  list: (request) => window.api.stocks.list(request),
+  list: listStocks,
+  // The statuses follow a download as it starts and ends.
+  reloadOn: (reload) => window.api.onPriceSyncChanged(reload),
   columns: [
     { id: 'ticker', header: 'Ticker', kind: 'text', sortable: true },
     // A grey badge with the icon of the class; a stock without an asset class has an empty cell.
@@ -58,6 +111,16 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
     },
     // The currency the exchange quotes the stock in. The table writes it as Ccy, as the other tables do.
     { id: 'currency', header: 'Trading Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
+    // Whether the stock has the prices it needs; empty for a stock without investments. It is not a field of the
+    // stock, so an exported file has no column for it.
+    {
+      id: 'price_status',
+      header: 'Status',
+      kind: 'status',
+      render: priceStatus,
+      detail: priceStatus,
+      exportColumns: [],
+    },
     { id: 'description', header: 'Description', kind: 'longText', sortable: true },
   ],
   defaultSort: { column: 'ticker', order: 'asc' },
@@ -167,5 +230,5 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
 
 /** Investments → Stocks (user-interface.md 5.13). */
 export function StocksPage() {
-  return <DataPage config={config} />;
+  return <DataPage config={config} actions={<SyncPricesButton />} />;
 }

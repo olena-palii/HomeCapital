@@ -32,6 +32,8 @@ one chosen currency, so the money put into stocks and taken out of them can be t
       to [Stocks](stocks.md). An investment that fails to save adds no stock.
 - [ ] The asset class belongs to the stock, not to the investment: an investment shows the current asset class of its
       stock and never changes it. It is changed on [Stocks](stocks.md).
+- [ ] A stock with investments gets its daily [prices](stock-prices.md) from its earliest investment on: writing
+      investments starts their download in the background.
 - [ ] A broker with investments cannot be deleted and must stay a broker; a stock with investments cannot be deleted.
 - [ ] Every investment is kept converted into each default currency, as described in
       [converted amount](expenses.md#shared-concept-converted-amount).

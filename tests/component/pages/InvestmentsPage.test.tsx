@@ -66,6 +66,7 @@ const stock = (id: number, ticker: string, fields: Partial<StockDto> = {}): Stoc
   asset_class: null,
   currency: null,
   description: null,
+  status: 'ok',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',

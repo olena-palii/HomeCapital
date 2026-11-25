@@ -127,6 +127,13 @@
       "when": 1795634156816,
       "tag": "0017_investments",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795642831768,
+      "tag": "0018_stock_prices",
+      "breakpoints": true
     }
   ]
 }

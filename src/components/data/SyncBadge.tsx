@@ -4,12 +4,13 @@ import { StatusBadge } from '../base';
 import type { StatusKind, StatusVariant } from '../base';
 
 /** The states a sync badge shows ([user-interface.md 3.2](../../../docs/design/user-interface.md#sync-indicator)). */
-export type SyncBadgeState = 'checking' | 'synced' | 'outdated' | 'missing';
+/** `unverified` is of a stock only: the prices source does not know its ticker. */
+export type SyncBadgeState = 'checking' | 'synced' | 'outdated' | 'missing' | 'unverified';
 export type SyncBadgeVariant = 'pill' | 'dot';
 
 export type SyncBadgeProps = {
   state: SyncBadgeState;
-  /** Rates are being downloaded: a turning RefreshCw and "Syncing...", whatever the state. */
+  /** A download runs: a turning RefreshCw and "Syncing...", whatever the state. */
   syncing?: boolean;
   /** `pill` (default, header escalating from quiet ghost pill to alert pill) or `dot` inline indicator with short 1-word labels (table cells). */
   variant?: SyncBadgeVariant;
@@ -32,9 +33,13 @@ const views: Record<
   synced: { kind: 'success', pill: 'ghost', icon: CircleCheck, label: 'Synced rates', shortLabel: 'Synced' },
   outdated: { kind: 'warning', pill: 'soft', icon: TriangleAlert, label: 'Outdated rates', shortLabel: 'Outdated' },
   missing: { kind: 'error', pill: 'solid', icon: CircleAlert, label: 'Missing rates', shortLabel: 'Missing' },
+  unverified: { kind: 'error', pill: 'solid', icon: CircleAlert, label: 'Unverified', shortLabel: 'Unverified' },
 };
 
-/** A status badge of the sync state of exchange rates: of all currencies in the header, of one on the Currencies page. */
+/**
+ * A status badge of a sync state: of the exchange rates of all currencies in the header, of one currency on the
+ * Currencies page, and of the prices of one stock on the Stocks page.
+ */
 export function SyncBadge({ state, syncing, variant = 'pill', tooltip, onClick, compact, className }: SyncBadgeProps) {
   const { kind, pill, icon, label, shortLabel } = views[state];
   const text = variant === 'dot' ? shortLabel : label;

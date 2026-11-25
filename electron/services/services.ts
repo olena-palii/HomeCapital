@@ -28,19 +28,23 @@ import {
   incomesView,
   rates,
   rateSyncs,
+  stockPrices,
+  stockPriceSyncs,
   stocks,
   taxes,
   taxesConverted,
   taxesView,
 } from '@db';
 import type { DrizzleDB } from '@db';
-import type { RatesClient } from './clients';
+import { ClientError } from './clients';
+import type { RatesClient, StockPricesClient } from './clients';
 import type { Transact } from './core';
 import { CatalogService } from './catalogs';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
 import { InstitutionService } from './institutions';
 import { StockService } from './stocks';
+import { StockPriceService } from './stock-prices';
 import { AccountService } from './accounts';
 import { CurrencyService } from './currencies';
 import { RateService } from './rates';
@@ -58,6 +62,11 @@ import type { ChooseSavePath } from './files';
 import { TransferService } from './transfer';
 import type { ChooseFolder } from './transfer';
 
+/** A source of stock prices that is never reached. */
+const NO_PRICES: StockPricesClient = {
+  fetchCloses: () => Promise.reject(new ClientError('offline', 'No source of stock prices')),
+};
+
 /**
  * Builds every service on one database. Build one set per database: converted services subscribe to rate and
  * default-currency changes in their constructors.
@@ -66,6 +75,7 @@ import type { ChooseFolder } from './transfer';
  * @param now - clock that sets today's date.
  * @param chooseSavePath - asks where to save a file; by default the user always cancels, for tests and seeds.
  * @param chooseFolder - asks for a folder of data files; by default the user always cancels, for tests and seeds.
+ * @param pricesClient - online source of stock prices; by default none can be reached, for tests and seeds.
  * @returns the services by name.
  */
 export function createServices(
@@ -74,6 +84,7 @@ export function createServices(
   now: () => Date = () => new Date(),
   chooseSavePath: ChooseSavePath = () => Promise.resolve(null),
   chooseFolder: ChooseFolder = () => Promise.resolve(null),
+  pricesClient: StockPricesClient = NO_PRICES,
 ) {
   const transact: Transact = (work) => db.transaction(() => work());
   const currencyRepo = new DrizzleRepository(db, currencies);
@@ -104,6 +115,13 @@ export function createServices(
   rateService.addRecordsSource(incomeService);
   const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const stockService = new StockService(new DrizzleRepository(db, stocks), currencyService, now);
+  const stockPriceService = new StockPriceService(
+    new DrizzleRepository(db, stockPrices),
+    new DrizzleRepository(db, stockPriceSyncs),
+    stockService,
+    pricesClient,
+    now,
+  );
   const dividendRepo = new DrizzleRepository(db, dividends);
   const dividendService = new DividendService(
     dividendRepo,
@@ -130,6 +148,9 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(investmentService);
+  // Stocks with investments need prices; new investments fetch them in the background.
+  stockPriceService.setRecords(investmentService);
+  investmentService.onWritten(() => stockPriceService.syncIfNeeded());
   institutionService.addRecordsSource('broker', (id) => investmentService.hasBroker(id));
   const countryService = new CatalogService(new DrizzleRepository(db, countries));
   const taxRepo = new DrizzleRepository(db, taxes);
@@ -200,6 +221,7 @@ export function createServices(
       institutions: institutionService,
       accounts: accountService,
       stocks: stockService,
+      stockPrices: stockPriceService,
       expenses: expenseService,
       incomes: incomeService,
       dividends: dividendService,
@@ -217,6 +239,7 @@ export function createServices(
     incomeCategories: incomeCategoryService,
     institutions: institutionService,
     stocks: stockService,
+    stockPrices: stockPriceService,
     accounts: accountService,
     currencies: currencyService,
     rates: rateService,
@@ -242,10 +265,11 @@ export type Services = ReturnType<typeof createServices>;
 
 /**
  * Background work when the app opens: one sync of the rates, for the days that passed since the last run and the
- * rates that records written before the last close still lack.
+ * rates that records written before the last close still lack, then one sync of the stock prices.
  * @param services - the services of `createServices`.
- * @returns resolves when the sync is done; it never rejects.
+ * @returns resolves when both syncs are done; it never rejects.
  */
 export async function startServices(services: Services): Promise<void> {
   await services.rates.syncAll();
+  await services.stockPrices.sync();
 }

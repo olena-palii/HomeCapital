@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0] - 2026-11-25 - Stock Prices
+
+### Added
+
+- Daily closing prices of the stocks with investments, downloaded from Yahoo Finance and kept for offline use.
+- Stock Prices page with filters, manual entry, CSV import and export.
+- Price status of every stock on the Stocks page, and a Sync prices button on Stocks and Stock Prices.
+- Sync rates button on the Rates page.
+- Prices sync when the app opens and after investments are written.
+- Stock prices in the export and import of all data.
+
+### Changed
+
+- The Rates table loads new rates by itself after a sync, without the refresh notice.
+
 ## [0.26.0] - 2026-11-25 - Investments
 
 ### Added

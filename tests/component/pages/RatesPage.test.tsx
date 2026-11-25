@@ -39,6 +39,7 @@ const page = (props: Partial<RatesPageProps> = {}) => (
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
     defaultCodes={['EUR', 'USD', 'UAH']}
     onWrite={() => {}}
+    syncing={false}
     {...props}
   />
 );
@@ -435,7 +436,83 @@ describe('Rates page refresh pill', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
-    await expect.poll(() => list.mock.calls.length).toBe(calls + 1);
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
     await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+});
+
+describe('Rates page background changes', () => {
+  it('rates written in the background load the table again, without a refresh pill', async () => {
+    const list = listStub();
+    const api = installApi({ rates: { list } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('41.5')).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    list.mockImplementation(() =>
+      Promise.resolve({ items: [rate(1), rate(2, { rate: 42.75 })], total: 2, totalPages: 1, page: 1, size: 10 }),
+    );
+    api.emitDataChanged();
+
+    await expect.element(screen.getByText('42.75')).toBeVisible();
+    expect(list.mock.calls.length).toBe(calls + 1);
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+  });
+
+  it('the table waits while the details panel is open, and loads again once it is closed', async () => {
+    const list = listStub();
+    const api = installApi({ rates: { list } });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Rates' }).getByText('41.5').click();
+    const panel = screen.getByRole('complementary', { name: 'Rate Details' });
+    await expect.element(panel).toBeVisible();
+    const calls = list.mock.calls.length;
+
+    api.emitDataChanged();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(list.mock.calls.length).toBe(calls);
+    await expect.element(screen.getByText('Exchange rates were updated')).not.toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await expect.element(panel).not.toBeInTheDocument();
+    await expect.poll(() => list.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('the table waits while a dialog is open', async () => {
+    const list = listStub();
+    const api = installApi({ currencies: currencyApi, rates: { list } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('41.5')).toBeVisible();
+    const calls = list.mock.calls.length;
+    const dialog = await openAdd(screen);
+
+    api.emitDataChanged();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(list.mock.calls.length).toBe(calls);
+
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await expect.poll(() => list.mock.calls.length).toBe(calls + 1);
+  });
+});
+
+describe('Rates page Sync rates', () => {
+  it('stands before Add, starts a sync on a click, and reads "Syncing..." while rates are downloaded', async () => {
+    const syncAll = vi.fn<Api['rates']['syncAll']>(() =>
+      Promise.resolve({ ok: true as const, data: { inserted: 0, failed: [] } }),
+    );
+    installApi({ rates: { syncAll } });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Rates' })).toBeVisible();
+
+    const button = screen.getByRole('button', { name: 'Sync rates' });
+    const add = screen.getByRole('button', { name: 'Add' }).element();
+    expect(button.element().compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await button.click();
+    expect(syncAll).toHaveBeenCalledTimes(1);
+
+    await screen.rerender(page({ syncing: true }));
+    await expect.element(screen.getByRole('button', { name: 'Syncing...' })).toBeDisabled();
   });
 });

@@ -8,6 +8,7 @@ import type { FetchedRate, RatesClient } from './clients';
 import { RateCoverage, TRAIL_OVERLAP_DAYS } from './rate-coverage';
 import type { RateSyncDto, RateSyncInsert } from './rate-coverage';
 import type { RateChange, RateLookup, RecordsSource, StoredRate } from './core';
+import { SyncTracker } from './core/sync-tracker';
 import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues, addDays } from './core';
 import { errorDuplicate, errorSameCurrency, errorFutureDate, errorRateNotFound } from './core';
 import type {
@@ -75,14 +76,10 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   private readonly missingUntil = new Map<string, number>();
   /** Called after every write of rates, with the dates and pairs written. */
   private readonly rateListeners: ((changes: RateChange[]) => void)[] = [];
-  /** The sync in progress; a `syncAll` call while it runs shares its result. */
-  private running: Promise<Result<SyncResult>> | null = null;
   /** Records whose dates and conversions decide which rates are needed. */
   private readonly records: RecordsSource[] = [];
-  /** Currencies being downloaded, with how many downloads are fetching each. */
-  private readonly syncing = new Map<string, number>();
-  /** Called whenever the set of syncing currencies changes. */
-  private readonly syncListeners: (() => void)[] = [];
+  /** The sync in progress and the currencies being downloaded. */
+  private readonly tracker = new SyncTracker<string>();
   /** Days the source was asked for, per pair. */
   private readonly coverage: RateCoverage;
   protected searchColumns: RateField[] = ['date', 'from_currency', 'to_currency'];
@@ -273,7 +270,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       this.coverage.missing(code, quote, from, to).map((range) => ({ code, quote, ...range })),
     );
     const syncing = fetches.map(({ code }) => code);
-    this.startSyncing(syncing);
+    this.tracker.start(syncing);
     try {
       for (const { code, quote, from, to } of fetches) {
         try {
@@ -284,7 +281,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
         }
       }
     } finally {
-      this.endSyncing(syncing);
+      this.tracker.end(syncing);
     }
   }
 
@@ -379,7 +376,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @param listener - called with no arguments; reads `syncStatus` itself.
    */
   onSyncChanged(listener: () => void): void {
-    this.syncListeners.push(listener);
+    this.tracker.onChanged(listener);
   }
 
   /**
@@ -387,7 +384,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @returns true while a download runs.
    */
   isSyncing(): boolean {
-    return this.syncing.size > 0;
+    return this.tracker.isSyncing();
   }
 
   /**
@@ -422,7 +419,12 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     const defaults = codes.map((code) => {
       const pairs = codes.filter((c) => c !== code);
       const noRates = !pairs.some((to) => this.hasAnyRate(code, to));
-      return { code, status: this.defaultStatus(code, pairs, yesterday), syncing: this.syncing.has(code), noRates };
+      return {
+        code,
+        status: this.defaultStatus(code, pairs, yesterday),
+        syncing: this.tracker.isSyncing(code),
+        noRates,
+      };
     });
     const matches = this.records.flatMap((r) => r.rateMatches());
     // A rate of another date counts as exact when the source was already asked for that day.
@@ -430,7 +432,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       .flatMap((r) => r.lackingRates())
       .filter((l) => !(l.match === 'nearest' && this.asked(l, yesterday)));
     return {
-      syncing: this.syncing.size > 0,
+      syncing: this.tracker.isSyncing(),
       currencies: [
         ...defaults,
         ...others.map((code) => ({
@@ -439,7 +441,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
             matches.some((m) => m.currency === code),
             lacking.filter((l) => l.from === code).map((l) => l.match),
           ),
-          syncing: this.syncing.has(code),
+          syncing: this.tracker.isSyncing(code),
         })),
       ],
     };
@@ -494,10 +496,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @returns rows inserted and pairs that failed, each with its error message.
    */
   syncAll(): Promise<Result<SyncResult>> {
-    this.running ??= this.runSync().finally(() => {
-      this.running = null;
-    });
-    return this.running;
+    return this.tracker.run(() => this.runSync());
   }
 
   /**
@@ -518,7 +517,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
         if (pairs.length === 0) break;
         const fresh = [...new Set(pairs.flatMap(({ from, to }) => [from, to]))].filter((c) => !syncing.has(c));
         for (const code of fresh) syncing.add(code);
-        this.startSyncing(fresh);
+        this.tracker.start(fresh);
         for (const { from, to } of pairs) {
           tried.add(`${from}:${to}`);
           for (const { fetch, cover } of this.pairRanges(from, to, start, yesterday)) {
@@ -533,7 +532,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       }
       await this.fetchLacking(this.records.flatMap((r) => r.lackingRates()));
     } finally {
-      this.endSyncing([...syncing]);
+      this.tracker.end([...syncing]);
     }
     log.info(`Rates sync finished: ${inserted} rows inserted, ${failed.length} pairs failed`);
     return { ok: true, data: { inserted, failed } };
@@ -602,35 +601,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       .flatMap((from) => codes.map((to) => ({ from, to })))
       .filter(({ from, to }) => from !== to && !this.pairComplete(from, to, yesterday, start))
       .filter(({ from, to }) => this.coverage.missing(from, to, start, yesterday).length > 0);
-  }
-
-  /**
-   * Marks currencies as syncing; a currency stays syncing until every download that marked it has ended.
-   * @param codes - currencies whose rates a download is about to fetch; repeats count once per download.
-   */
-  private startSyncing(codes: string[]): void {
-    const before = this.syncing.size;
-    for (const code of new Set(codes)) this.syncing.set(code, (this.syncing.get(code) ?? 0) + 1);
-    if (this.syncing.size !== before) this.notifySync();
-  }
-
-  /**
-   * Ends what `startSyncing` marked for one download.
-   * @param codes - the same codes the download marked.
-   */
-  private endSyncing(codes: string[]): void {
-    const before = this.syncing.size;
-    for (const code of new Set(codes)) {
-      const left = (this.syncing.get(code) ?? 1) - 1;
-      if (left > 0) this.syncing.set(code, left);
-      else this.syncing.delete(code);
-    }
-    if (this.syncing.size !== before) this.notifySync();
-  }
-
-  /** Tells the sync listeners that the set of syncing currencies changed. */
-  private notifySync(): void {
-    for (const listener of this.syncListeners) listener();
   }
 
   /**

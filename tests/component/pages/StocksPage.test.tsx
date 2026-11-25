@@ -15,6 +15,7 @@ const stock = (id: number, fields: Partial<StockRow> = {}): StockRow => ({
   asset_class: null,
   currency: null,
   description: null,
+  status: 'ok',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -49,12 +50,24 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/** The fake API of the page: these `stocks` methods, EUR and USD. */
-const installApi = (methods: Partial<Api['stocks']>) =>
-  installFakeApi({ currencies: currencyApi, stocks: { list: listStub([stock(1)]), ...methods } });
+type PriceSync = Awaited<ReturnType<Api['stockPrices']['syncStatus']>>;
+
+/** A `stockPrices.syncStatus` that answers with these stocks; no download runs unless a stock is syncing. */
+const syncStub = (stocks: PriceSync['stocks'] = []) =>
+  vi.fn<Api['stockPrices']['syncStatus']>(() =>
+    Promise.resolve({ syncing: stocks.some((entry) => entry.syncing), stocks }),
+  );
+
+/** The fake API of the page: these `stocks` and `stockPrices` methods, EUR and USD; no stock has a price status. */
+const installApi = (methods: Partial<Api['stocks']>, prices: Partial<Api['stockPrices']> = {}) =>
+  installFakeApi({
+    currencies: currencyApi,
+    stocks: { list: listStub([stock(1)]), ...methods },
+    stockPrices: { syncStatus: syncStub(), ...prices },
+  });
 
 describe('Stocks page', () => {
-  it('shows the columns Ticker, Asset Class, Ccy, Description, with the asset class as a badge and empty when not set', async () => {
+  it('shows the columns Ticker, Asset Class, Ccy, Status, Description, with the asset class as a badge and empty when not set', async () => {
     installApi({
       list: listStub([
         stock(1, { asset_class: 'reit', currency: 'USD', ticker: 'VNQ', description: 'Real estate ETF' }),
@@ -72,7 +85,7 @@ describe('Stocks page', () => {
         .getByRole('columnheader')
         .elements()
         .map((header) => header.textContent),
-    ).toEqual(['Ticker', 'Asset Class', 'Ccy', 'Description']);
+    ).toEqual(['Ticker', 'Asset Class', 'Ccy', 'Status', 'Description']);
     const cells = (ticker: string) =>
       [...table.getByRole('row').filter({ hasText: ticker }).element().querySelectorAll('td')]
         .map((cell) => cell.textContent)
@@ -252,4 +265,138 @@ describe('Stocks page import', () => {
       await expect.element(wizard.getByText('Ticker *', { exact: true })).toBeVisible();
     },
   );
+});
+
+describe('Stocks page price status', () => {
+  const rows = [
+    stock(1, { ticker: 'VT' }),
+    stock(2, { ticker: 'BNDX' }),
+    stock(3, { ticker: 'IAU' }),
+    stock(4, { ticker: 'NOPE' }),
+    stock(5, { ticker: 'AAPL' }),
+  ];
+  const statuses: PriceSync['stocks'] = [
+    { id: 1, status: 'synced', syncing: false },
+    { id: 2, status: 'outdated', syncing: false },
+    { id: 3, status: 'missing', syncing: false },
+    { id: 4, status: 'unverified', syncing: false },
+    { id: 5, status: null, syncing: false },
+  ];
+  const statusOf = (table: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>, ticker: string) =>
+    table.getByRole('row').filter({ hasText: ticker }).element().querySelectorAll('td')[4].textContent;
+
+  it('shows Synced, Outdated, Missing, and Unverified, each with its tooltip, and nothing for a stock without investments', async () => {
+    installApi({ list: listStub(rows) }, { syncStatus: syncStub(statuses) });
+    const screen = await render(<StocksPage />);
+    const table = screen.getByRole('table', { name: 'Stocks' });
+    await expect.element(table.getByText('AAPL')).toBeVisible();
+
+    expect(['VT', 'BNDX', 'IAU', 'NOPE', 'AAPL'].map((ticker) => statusOf(table, ticker))).toEqual([
+      'Synced',
+      'Outdated',
+      'Missing',
+      'Unverified',
+      '',
+    ]);
+    const tooltips: Record<string, string> = {
+      Synced: 'All prices are up to date.',
+      Outdated: 'Some prices are not up to date.',
+      Missing: 'No prices are stored.',
+      Unverified: 'Yahoo Finance does not know this ticker.Change the ticker or add prices by hand.',
+    };
+    for (const [label, text] of Object.entries(tooltips)) {
+      await userEvent.hover(table.getByText(label, { exact: true }));
+      await expect.element(screen.getByRole('tooltip')).toHaveTextContent(text);
+      await userEvent.unhover(table.getByText(label, { exact: true }));
+    }
+  });
+
+  it('an exported file has no Status column', async () => {
+    const exported = vi.fn<Api['stocks']['export']>(() => Promise.resolve({ ok: true as const, data: [[]] }));
+    installFakeApi({
+      currencies: currencyApi,
+      stocks: { list: listStub(rows), export: exported },
+      stockPrices: { syncStatus: syncStub(statuses) },
+      files: { saveCsv: () => Promise.resolve({ ok: true as const, data: { saved: true, path: 'x' } as never }) },
+    });
+    const screen = await render(<StocksPage />);
+    await expect.element(screen.getByRole('table').getByText('AAPL')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect.poll(() => exported.mock.lastCall?.[1]).toEqual(['ticker', 'asset_class', 'currency', 'description']);
+  });
+
+  it('a stock being downloaded shows "Syncing...", and the statuses load again when a download starts or ends', async () => {
+    const syncStatus = syncStub(statuses);
+    const api = installApi({ list: listStub(rows) }, { syncStatus });
+    const screen = await render(<StocksPage />);
+    const table = screen.getByRole('table', { name: 'Stocks' });
+    await expect.element(table.getByText('Outdated', { exact: true })).toBeVisible();
+
+    syncStatus.mockImplementation(() =>
+      Promise.resolve({
+        syncing: true,
+        stocks: statuses.map((entry) => (entry.id === 2 ? { ...entry, syncing: true } : entry)),
+      }),
+    );
+    api.emitPriceSyncChanged();
+
+    await expect.element(table.getByText('Syncing...', { exact: true })).toBeVisible();
+    expect(statusOf(table, 'BNDX')).toBe('Syncing...');
+
+    syncStatus.mockImplementation(() =>
+      Promise.resolve({
+        syncing: false,
+        stocks: statuses.map((entry) => (entry.id === 2 ? { ...entry, status: 'synced' as const } : entry)),
+      }),
+    );
+    api.emitPriceSyncChanged();
+
+    await expect.poll(() => statusOf(table, 'BNDX')).toBe('Synced');
+  });
+});
+
+describe('Sync prices', () => {
+  it('stands before Add, starts a sync on a click, and is a disabled turning "Syncing..." while it runs', async () => {
+    let finish!: () => void;
+    const sync = vi.fn<Api['stockPrices']['sync']>(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, data: { inserted: 0, failed: [] } });
+        }),
+    );
+    installApi({}, { sync });
+    const screen = await render(<StocksPage />);
+    await expect.element(screen.getByRole('table').getByText('VT')).toBeVisible();
+
+    const button = screen.getByRole('button', { name: 'Sync prices' });
+    await expect.element(button).toBeEnabled();
+    const add = screen.getByRole('button', { name: 'Add' }).element();
+    expect(button.element().compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await button.click();
+
+    expect(sync).toHaveBeenCalledTimes(1);
+    const syncing = screen.getByRole('button', { name: 'Syncing...' });
+    await expect.element(syncing).toBeDisabled();
+
+    finish();
+    await expect.element(screen.getByRole('button', { name: 'Sync prices' })).toBeEnabled();
+  });
+
+  it('reads "Syncing..." while a sync started in the background runs', async () => {
+    const syncStatus = syncStub([{ id: 1, status: 'missing', syncing: true }]);
+    const api = installApi({}, { syncStatus });
+    const screen = await render(<StocksPage />);
+
+    await expect.element(screen.getByRole('button', { name: 'Syncing...' })).toBeDisabled();
+
+    syncStatus.mockImplementation(() =>
+      Promise.resolve({ syncing: false, stocks: [{ id: 1, status: 'synced', syncing: false }] }),
+    );
+    api.emitPriceSyncChanged();
+
+    await expect.element(screen.getByRole('button', { name: 'Sync prices' })).toBeEnabled();
+  });
 });

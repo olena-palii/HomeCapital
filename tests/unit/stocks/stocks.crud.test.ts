@@ -110,3 +110,29 @@ describe('StockService.batchUpdate', () => {
     });
   });
 });
+
+describe('StockService status', () => {
+  it('is ok for a new stock and is not an input of create, update, bulk update, or import', () => {
+    const { stocks } = newServices();
+    const created = unwrap(stocks.create({ ticker: 'VT', status: 'unverified' } as never));
+    expect(created.status).toBe('ok');
+
+    expect(unwrap(stocks.update(created.id, { status: 'unverified' } as never)).status).toBe('ok');
+    expect(stocks.batchUpdate([created.id], { status: 'unverified' } as never).ok).toBe(false);
+    stocks.import([
+      ['ticker', 'status'],
+      ['BNDX', 'unverified'],
+    ]);
+
+    expect(stocks.list().items.map((s) => s.status)).toEqual(['ok', 'ok']);
+  });
+
+  it('is not exported', () => {
+    const { stocks } = newServices();
+    expect(stocks.describe().exportColumns).not.toContain('status');
+    expect(stocks.export({}, ['status'])).toEqual({
+      ok: false,
+      issues: [{ message: 'Unknown export column: status' }],
+    });
+  });
+});
