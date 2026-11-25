@@ -88,8 +88,8 @@ const noValue = <span className="text-text-faint">{'\u2014'}</span>;
 function detailValue<TRow>(column: Column<TRow>, row: TRow): ReactNode {
   if (column.kind === 'buttons') return null;
   const value = detailContent(column, row);
-  // A date and a number are in the font the table writes them in.
-  return value !== null && value !== noValue && numericKinds.includes(column.kind) ? (
+  // A date and a number are in the font the table writes them in; a column with its own content sets its fonts itself.
+  return value !== null && value !== noValue && !column.detail && numericKinds.includes(column.kind) ? (
     <span className="font-numeric">{value}</span>
   ) : (
     value
@@ -209,14 +209,15 @@ export function DataPage<
   // What the filters and fields see besides their own value.
   const context = { choices: state.choices, scope };
   const { batchUpdate } = config;
-  // A page with `total` lists records with a summary.
-  const summary = (state.answer as { summary?: ListSummary } | undefined)?.summary;
+  // A page with `total` lists records with a summary: one `ListSummary`, or one per part.
+  const summary = (state.answer as { summary?: ListSummary & Record<string, ListSummary> } | undefined)?.summary;
+  const totals = config.total === undefined ? [] : Array.isArray(config.total) ? config.total : [config.total];
+  const summaryOf = (part: string | undefined) => (part === undefined ? summary : summary?.[part]);
   // The symbol of every currency the scope has had, so while a new currency loads the total keeps the currency and
   // symbol of the amount it shows.
   const [symbols, setSymbols] = useState<Record<string, string>>({});
   if (scope && symbols[scope.currency] !== scope.currencySymbol)
     setSymbols({ ...symbols, [scope.currency]: scope.currencySymbol });
-  const totalCurrency = summary?.currency ?? scope?.currency ?? '';
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
   // Until the first answer or load error only the controls show, so the data appears at once: rows, total, and pages.
   const answered = state.answer !== undefined || state.error;
@@ -490,18 +491,27 @@ export function DataPage<
         />
         {/* The data hides until the first answer; its wrappers lay their children out as the page's own. */}
         <div className={classes('contents', hidden)}>
-          {config.total && scope && (
-            <TotalCard
-              title={config.total.label}
-              amount={summary?.totalAmount ?? 0}
-              currency={totalCurrency}
-              currencySymbol={symbols[totalCurrency] ?? scope.currencySymbol}
-              count={summary?.count ?? state.total}
-              unconverted={summary?.unconverted ?? 0}
-              noun={config.total.noun}
-              footer={`${scope.year === 'all' ? 'All years' : scope.year} · ${totalCurrency} · ${scope.converted ? 'Table in converted currency' : 'Table in original currency'}`}
-              className="min-w-80 self-start"
-            />
+          {scope && totals.length > 0 && (
+            <div className="flex flex-wrap gap-3 self-start">
+              {totals.map(({ label, noun, part }) => {
+                const shown = summaryOf(part);
+                const currency = shown?.currency ?? scope.currency;
+                return (
+                  <TotalCard
+                    key={label}
+                    title={label}
+                    amount={shown?.totalAmount ?? 0}
+                    currency={currency}
+                    currencySymbol={symbols[currency] ?? scope.currencySymbol}
+                    count={shown?.count ?? state.total}
+                    unconverted={shown?.unconverted ?? 0}
+                    noun={noun}
+                    footer={`${scope.year === 'all' ? 'All years' : scope.year} · ${currency} · ${scope.converted ? 'Table in converted currency' : 'Table in original currency'}`}
+                    className="min-w-80 self-start"
+                  />
+                );
+              })}
+            </div>
           )}
         </div>
         <DataToolbar

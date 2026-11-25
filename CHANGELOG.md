@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0] - 2026-11-25 - Investments
+
+### Added
+
+- Investments: buys and sales of stocks by broker, with proceeds computed from quantity and price.
+- Investments page with separate totals of buys and sales, filters, bulk update, CSV import and export.
+- Investments in the export and import of all data, and among the related records of stocks and brokers.
+
+### Changed
+
+- The Broker column of Dividends is hidden until chosen in Columns.
+- Columns of type, kind, and asset class badges are as narrow as their longest value.
+
+### Fixed
+
+- Import of dividends failed when the stock was mapped from a column with another name.
+
 ## [0.25.0] - 2026-11-25 - Stocks
 
 ### Added

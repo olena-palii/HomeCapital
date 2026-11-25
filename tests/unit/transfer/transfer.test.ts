@@ -45,6 +45,7 @@ describe('TransferService.exportAll', () => {
         expenses: 2,
         incomes: 1,
         dividends: 1,
+        investments: 2,
         taxes: 1,
         commissions: 1,
         balances: 1,
@@ -288,6 +289,14 @@ describe('TransferService.replaceAll', () => {
       ['name', 'kind'],
       ['Old bank', 'bank'],
     ]);
+    services.institutions.import([
+      ['name', 'code', 'kind'],
+      ['Old broker', 'OLD', 'broker'],
+    ]);
+    services.investments.import([
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['2026-01-05', 'OLD', 'OLD', 'buy', '1', '1', 'USD'],
+    ]);
     services.accounts.import([
       ['institution', 'name'],
       ['Old bank', 'Old account'],
@@ -341,6 +350,14 @@ describe('TransferService.replaceAll', () => {
     expect(services.commissions.list({}).items.map((c) => c.description)).toEqual(['Trade']);
     expect(services.balances.list({}).items.map((b) => b.original_amount)).toEqual([5000]);
     expect(services.dividends.list({}).total).toBe(1);
+    expect(
+      services.investments
+        .list({ sortBy: 'date', sortOrder: 'asc' })
+        .items.map((i) => [i.stock, i.operation, i.quantity, i.price, i.original_amount, i.description]),
+    ).toEqual([
+      ['AAPL', 'buy', 2, 150.5, 301, 'First'],
+      ['BNDX', 'sell', 0.5, 50, 25, null],
+    ]);
     expect(services.stocks.list({}).items.map((s) => [s.ticker, s.asset_class])).toEqual([
       ['AAPL', 'equities'],
       ['BNDX', null],

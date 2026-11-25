@@ -81,7 +81,7 @@ describe('InstitutionService kind change', () => {
     const { services, ibkr } = setup();
     expect(services.institutions.update(ibkr.id, { kind: 'bank' })).toEqual({
       ok: false,
-      issues: [{ message: 'IBKR has dividends or broker commissions, so it must stay a broker.' }],
+      issues: [{ message: 'IBKR has dividends, investments, or broker commissions, so it must stay a broker.' }],
     });
     expect(services.institutions.get(ibkr.id)?.kind).toBe('broker');
   });
@@ -118,7 +118,7 @@ describe('InstitutionService with commissions', () => {
     const { services, xtb } = withCommissions();
     expect(services.institutions.update(xtb.id, { kind: 'bank' })).toEqual({
       ok: false,
-      issues: [{ message: 'XTB has dividends or broker commissions, so it must stay a broker.' }],
+      issues: [{ message: 'XTB has dividends, investments, or broker commissions, so it must stay a broker.' }],
     });
     expect(services.institutions.get(xtb.id)?.kind).toBe('broker');
   });
@@ -149,5 +149,42 @@ describe('InstitutionService with commissions', () => {
       { table: 'commissions', count: 1, currencies: ['USD'] },
       { table: 'dividends', count: 1, currencies: ['EUR'] },
     ]);
+  });
+
+  describe('investments', () => {
+    /** Services with the broker XTB, which has two investments and nothing else. */
+    function withInvestments() {
+      const { services, xtb } = setup();
+      for (const operation of ['buy', 'sell'])
+        unwrap(
+          services.investments.create({
+            date: '2026-03-10',
+            broker_id: xtb.id,
+            stock: 'VT',
+            operation,
+            quantity: 1,
+            price: 10,
+            original_currency: 'USD',
+          }),
+        );
+      return { services, xtb };
+    }
+
+    it('a broker with investments cannot be deleted and cannot become a bank', () => {
+      const { services, xtb } = withInvestments();
+      expect(services.institutions.delete(xtb.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+      expect(services.institutions.update(xtb.id, { kind: 'bank' })).toEqual({
+        ok: false,
+        issues: [{ message: 'XTB has dividends, investments, or broker commissions, so it must stay a broker.' }],
+      });
+      expect(services.institutions.get(xtb.id)?.kind).toBe('broker');
+    });
+
+    it('the related records of a broker list its investments', () => {
+      const { services, xtb } = withInvestments();
+      expect(services.institutions.relations(xtb.id)).toEqual([
+        { table: 'investments', count: 2, currencies: ['USD'] },
+      ]);
+    });
   });
 });

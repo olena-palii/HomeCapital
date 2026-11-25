@@ -119,6 +119,24 @@ describe('application window', () => {
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Stocks' })).toBeVisible();
   });
 
+  it('INVESTMENTS → Investments opens the page "Investments" with its table', async () => {
+    installShellApi({
+      investments: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+        originalCurrencies: () => Promise.resolve([]),
+        options: () => Promise.resolve([]),
+      },
+      institutions: { choices: () => Promise.resolve([]) },
+      stocks: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Investments', 'Investments').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Investments');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Investments' })).toBeVisible();
+  });
+
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
     const screen = await render(<App />);
 

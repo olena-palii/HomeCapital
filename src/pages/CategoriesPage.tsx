@@ -148,8 +148,7 @@ const config: DataPageConfig<
     optional: ['color', 'mandatory', 'regular', 'target'],
     // A target set by hand reads as in the table.
     cells: { target: labelCell(targetOptions) },
-    run: (rows, columns) =>
-      window.api.categories.import(rows, { columns: columns as Record<string, keyof CategoryValues> }),
+    run: (rows, columns) => window.api.categories.import(rows, { columns: columns }),
   },
 };
 

@@ -1,8 +1,16 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { Repository, SortSpec, stocks } from '@db';
 import { assetClasses } from '@db';
-import { CurrencyCodeField, EnumField, ImportService, TickerField, descriptionField, errorReferenced } from './core';
-import type { FieldsOf } from './core';
+import {
+  CurrencyCodeField,
+  EnumField,
+  ImportService,
+  TickerField,
+  descriptionField,
+  errorReferenced,
+  zodIssues,
+} from './core';
+import type { FieldsOf, Issue, Result } from './core';
 import type { CurrencyService } from './currencies';
 
 /** Page size that lists every row of a small table. */
@@ -24,6 +32,9 @@ export type StockField = keyof StockDto;
 
 /** Key under which stocks give the label records show and import: the ticker. */
 export const STOCK_LABEL = 'ticker';
+
+/** The ticker of a stock as typed in a record. */
+const stockTicker = new TickerField('stock');
 
 /** Stocks the records name, by ticker, with their asset class. Records that name a new ticker add its stock. */
 export class StockService extends ImportService<StockDto, StockInsert, Fields> {
@@ -61,6 +72,64 @@ export class StockService extends ImportService<StockDto, StockInsert, Fields> {
    */
   choices(): StockDto[] {
     return this.repository.export({ selection: {}, sort: this.toRepoSort() });
+  }
+
+  /**
+   * Runs a write of a record with the stock a typed ticker names: found, or added when new; an added stock is removed
+   * again when the write fails.
+   * @param input - the values to write; `stock` is a ticker, as typed.
+   * @param write - the write, given the values with `stock_id` in place of `stock`.
+   * @returns the result of the write, or the issues of the ticker under the field `stock`.
+   */
+  withStock<T, R>(input: T & { stock?: unknown }, write: (resolved: T) => Result<R>): Result<R> {
+    const { stock, ...rest } = input;
+    if (stock === undefined) return write(rest as T);
+    const parsed = stockTicker.schema.safeParse(stock);
+    if (!parsed.success)
+      return { ok: false, issues: zodIssues(parsed.error).map((issue) => ({ ...issue, field: 'stock' })) };
+    const ticker = parsed.data as string;
+    const stored = this.findByTicker(ticker);
+    const added = stored ? undefined : this.createImported({ ticker });
+    if (added && !added.ok)
+      return { ok: false, issues: added.issues.map(({ message }) => ({ field: 'stock', message })) };
+    const id = stored?.id ?? (added as { data: { id: number } }).data.id;
+    const result = write({ ...rest, stock_id: id } as T);
+    if (!result.ok && added) this.delete(id);
+    return result;
+  }
+
+  /**
+   * Checks the format of the ticker a record names.
+   * @param stock - the id of a stock, or the ticker as written; an unknown ticker adds a stock.
+   * @returns the issues of a ticker that is not in the format, under the field `stock`.
+   */
+  tickerIssues(stock: unknown): Issue[] {
+    if (typeof stock !== 'string') return [];
+    const parsed = stockTicker.schema.safeParse(stock);
+    return parsed.success ? [] : zodIssues(parsed.error).map((issue) => ({ ...issue, field: 'stock' }));
+  }
+
+  /**
+   * The ids of the stocks of the given tickers.
+   * @param tickers - tickers, compared ignoring case and spaces; blank ones are left out.
+   * @returns the ids of the stocks found.
+   */
+  idsOf(tickers: unknown[]): number[] {
+    return tickers
+      .filter((ticker): ticker is string => typeof ticker === 'string' && ticker.trim() !== '')
+      .map((ticker) => this.findByTicker(ticker)?.id)
+      .filter((id) => id !== undefined);
+  }
+
+  /**
+   * The ids of the stocks whose ticker contains a search term.
+   * @param term - the term, compared ignoring case.
+   */
+  idsMatching(term: string): number[] {
+    const upper = term.toUpperCase();
+    return this.choices()
+      .filter((stock) => stock.ticker.includes(upper))
+      .map((stock) => stock.id);
   }
 
   /** Only the asset class is changed in bulk. */

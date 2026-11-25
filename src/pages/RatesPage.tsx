@@ -185,7 +185,7 @@ function ratesConfig(defaultCodes: string[]): RateConfig {
       optional: [],
       // A file from another app names the currencies of a pair base and quote.
       aliases: { from_currency: ['From Currency', 'Base'], to_currency: ['To Currency', 'Quote'] },
-      run: (rows, columns) => window.api.rates.import(rows, { columns: columns as never }),
+      run: (rows, columns) => window.api.rates.import(rows, { columns: columns }),
     },
   };
 }

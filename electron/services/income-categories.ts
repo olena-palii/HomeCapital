@@ -216,8 +216,8 @@ export class IncomeCategoryService extends CategoryServiceBase<IncomeCategoryDto
    * category once per year. A row of a stored category adds the rate of a new year or updates a changed one, and is
    * a duplicate when it brings nothing new.
    */
-  override import(data: string[][], options: ImportOptions<Fields & TaxFields> = {}): ImportResult {
-    return super.import(data, options as ImportOptions<Fields>);
+  override import(data: string[][], options: ImportOptions = {}): ImportResult {
+    return super.import(data, options);
   }
 
   /** Import also reads `year` and `tax_rate`, and exports write them. */

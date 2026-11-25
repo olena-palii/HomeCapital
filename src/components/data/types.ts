@@ -64,6 +64,11 @@ export type Column<TRow> = {
    * none for no icon.
    */
   icon?: (row: TRow) => LucideIcon | null | undefined;
+  /**
+   * The least width of the values when it is not the one of the kind, as a width class: `min-w-24` for a badge of a
+   * fixed list, which fits its longest name and needs no room for the names a user gives.
+   */
+  minWidth?: string;
 };
 
 export type Sort = { column: string; order: 'asc' | 'desc' };

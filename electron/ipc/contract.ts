@@ -27,6 +27,7 @@ export const methods = {
   expenses: [...crud, 'originalCurrencies'],
   incomes: [...crud, 'originalCurrencies'],
   dividends: [...crud, 'originalCurrencies', 'options'],
+  investments: [...crud, 'originalCurrencies', 'options'],
   taxes: [...crud, 'originalCurrencies', 'options'],
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],

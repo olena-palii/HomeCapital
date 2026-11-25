@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keep one list of the stocks the user's records name, each with its asset class, trading currency, and description, so dividends point at a
+Keep one list of the stocks the user's records name, each with its asset class, trading currency, and description, so dividends and investments point at a
 stock instead of repeating its ticker, and stocks can be grouped by asset class.
 
 ## Capabilities
@@ -13,7 +13,7 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
 - [Batch delete](#batch-delete) — delete many stocks in one call
 - [Export](#export) — export selected stocks as a table with chosen columns
 - [Import](#import) — load stocks from a table file, row by row
-- [Stocks named by records](#stocks-named-by-records) — a new ticker in a dividend adds its stock
+- [Stocks named by records](#stocks-named-by-records) — a new ticker in a dividend or an investment adds its stock
 
 ## Global rules
 
@@ -67,7 +67,8 @@ Batch update, batch delete, and export pick their stocks as described in the
 - [ ] The asset class filter accepts any number of classes; selecting none shows every stock.
 - [ ] Search is a partial, case-insensitive match on the ticker.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
-- [ ] The related records of a stock are its dividends, with their count and original currencies.
+- [ ] The related records of a stock are its dividends, then its investments, each with their count and original
+      currencies, and each only when the stock has any.
 
 ---
 
@@ -131,4 +132,5 @@ Batch update, batch delete, and export pick their stocks as described in the
 - [ ] A [dividend](dividends.md) that names a ticker no stock has adds the stock, without an asset class and a
       currency, in the same save or import row; a ticker a stock has is reused.
 - [ ] A dividend that fails to save adds no stock.
+- [ ] An [investment](investments.md) names its stock the same way.
 - [ ] An import reports the number of stocks it added.

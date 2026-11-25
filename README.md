@@ -35,6 +35,7 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 - [Incomes](docs/incomes.md) — record incomes and see them in one chosen currency.
 - [Income Categories](docs/income-categories.md) — classify incomes.
 - [Balances](docs/balances.md) — record balances; the total adds the latest value of every balance.
+- [Investments](docs/investments.md) — record buys and sales of stocks by broker, with their proceeds.
 - [Dividends](docs/dividends.md) — record dividends by broker and stock.
 - [Stocks](docs/stocks.md) — the stocks records name, with their asset class and currency.
 - [Banks & Brokers](docs/institutions.md) — banks and brokers with the built-in Cash; records point at them.

@@ -112,7 +112,7 @@ Each category has its own color, chosen by the user. It is shown as a swatch in 
 
 #### Fixed Value Badges
 
-A value of a fixed list is not a category and has no color: the type of a tax or a commission, the asset class of a stock, the kind of an institution, the type of an account. In a table and in the details panel it is a badge on `surface-subtle` with a 16px `text-muted` icon before its name, an icon of its own for every value; Unknown has no icon. A dropdown that picks the value shows the same icon before the name of each option; a toggle group shows the names only. The colored badge with a dot stays for categories alone.
+A value of a fixed list is not a category and has no color: the type of a tax or a commission, the asset class of a stock, the operation of an investment, the kind of an institution, the type of an account. In a table and in the details panel it is a badge on `surface-subtle` with a 16px `text-muted` icon before its name, an icon of its own for every value; Unknown has no icon. A dropdown that picks the value shows the same icon before the name of each option; a toggle group shows the names only. The colored badge with a dot stays for categories alone.
 
 **The color comes from the backend.** Report data for categories includes each category's stored color, and the interface draws it exactly as received. The interface never assigns or calculates category colors itself, and it does not use the fallback palette for categories.
 
@@ -227,6 +227,7 @@ All icons come from the Lucide icon set.
 | `Percent / Users / HeartPulse / Shield`                           | The Tax, Social, Medical, and Military types of a tax                                                                                                        |
 | `BanknoteArrowDown`                                               | The ATM type of a commission                                                                                                                                 |
 | `ScrollText / Building / Gem / ChartPie`                          | The Bonds, REIT, Commodities, and Equities asset classes of a stock                                                                                          |
+| `ArrowDownLeft / ArrowUpRight`                                    | The Buy and Sell operations of an investment                                                                                                                 |
 | `WalletMinimal`                                                   | An account, in the Type badge of an account                                                                                                                  |
 | `ChartLine`                                                       | Stock prices                                                                                                                                                 |
 | `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                  |
@@ -622,6 +623,7 @@ Every page whose records have amounts converted to the display currency shows a 
 - The bottom scope line shows `{year} · {currency} · Table in converted currency` (or `Table in original currency` when the header's amounts toggle is off, and `All years` when "All" is selected in the year filter).
 - The amount is followed by the symbol of the header's currency (`€`, `$`, `₴`); the warning names the currency by its code.
 - If nothing matches, the block shows `0.00 {symbol}` and "0 records".
+- A page with several totals (Investments) shows a block for each in one row, 12px apart, which wraps where the working area is too narrow. Each block counts its own records and has its own warning.
 
 Pages without a total have no total block.
 
@@ -640,7 +642,7 @@ Conversion to the display currency can fail for a record when no exchange rate f
 - On a page with converted amounts the Amount and Currency columns follow the [amounts toggle](#32-header): converted amounts, with empty cells for an unconverted record, or the original amounts and currencies of every record. Their headers, widths, and Columns entries stay the same, and the total block stays converted. Switching the toggle never loads the rows again: they keep their order, the selection, and the page. A sort on Amount or Currency is by the values shown when its header was clicked; after a switch the rows stay in that order and the header shows no arrow until the toggle is switched back. Clicking the header then sorts by the values shown, ascending.
 - The table has no scrolling of its own. It grows with the number of rows on the current page, and the whole working area scrolls, from the page title down to the pagination row. If the columns are wider than the window, the table scrolls horizontally inside its frame; the checkbox column stays at the left edge and the edit column at the right edge, over the cells that pass under them.
 - The table always fills the width of the working area. Columns are packed to the left, and any empty space is on the right, before the edit column.
-- A column is as wide as the wider of its header and its widest value on the page; headers and values never wrap, and headers are never cut. Some columns have a minimum width so the table keeps its shape between pages, also when no rows are shown: a date column fits `2026-01-01`, an amount column fits `100,000.00`, a long description column, such as the Name column of Categories and of Currencies, is always 240px wide, a badge column, such as Category, is at least 192px, so names up to about 18 characters keep its width, a column of two row icon buttons, such as Order of Currencies, keeps their width in rows without them, and a sync status column, such as Status of Currencies, fits "Outdated rates".
+- A column is as wide as the wider of its header and its widest value on the page; headers and values never wrap, and headers are never cut. Some columns have a minimum width so the table keeps its shape between pages, also when no rows are shown: a date column fits `2026-01-01`, an amount column fits `100,000.00`, a long description column, such as the Name column of Categories and of Currencies, is always 240px wide, a badge column, such as Category, is at least 192px, so names up to about 18 characters keep its width, a column of [fixed value badges](#fixed-value-badges) is as wide as the longest of its values (128px for a type or a kind, 160px for Asset Class, 96px for Operation), a column of two row icon buttons, such as Order of Currencies, keeps their width in rows without them, and a sync status column, such as Status of Currencies, fits "Outdated rates".
 - The **edit column** is always the last column of the table. It has no header text and holds two row icon buttons per row, 4px apart: **Edit** (`SquarePen`) and **Delete** (`Trash2`), each with its name as a tooltip. If the table scrolls horizontally, the edit column stays at the right edge. It cannot be sorted, is not listed in the Columns dropdown, and is never exported.
 - Rows are separated by `border` lines and get a `surface-muted` background on hover. Rows show the pointer cursor: a click on a row opens its [details panel](#details-panel), and the row of the open panel keeps the `surface-muted` background. The text of a row can still be selected and copied. On a table without a details panel rows show the text cursor.
 - The rows take at least the height of 5 rows, so the table does not jump while a search finds few records or none. A line closes the last row; the space under it has no lines.
@@ -1411,7 +1413,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 | Total       | Yes. Label: "Total dividends"                            |
 | Export file | `dividends-{year}-{today}.csv` / `dividends-{today}.csv` |
 
-**Columns**: Date, Broker (code), Stock, Amount, Currency, Category (the income category, as a badge with a dot of its color; Unknown has no dot; named Income Category in the dialogs, the details panel, and the import wizard), Description.
+**Columns**: Date, Broker (code; hidden until ticked in Columns), Stock, Amount, Currency, Category (the income category, as a badge with a dot of its color; Unknown has no dot; named Income Category in the dialogs, the details panel, and the import wizard), Description.
 
 **Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Income Categories (multi-select of every income category by name, then Unknown), Original Currency.
 
@@ -1469,7 +1471,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 ### 5.11 Banks & Brokers
 
-Where money is held and who charges fees: banks and brokers. Accounts and dividends point at them.
+Where money is held and who charges fees: banks and brokers. Accounts, dividends, and investments point at them.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1493,7 +1495,7 @@ The built-in Cash is not shown here, and the page never changes or deletes it; i
 
 **Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related records cannot be deleted."
 
-**Details panel**: Code is named Ticker Symbol; a bank shows none. Related records: accounts (opens Accounts filtered by the institution), commissions (opens Commissions filtered by the institution), and dividends (opens Dividends filtered by the broker).
+**Details panel**: Code is named Ticker Symbol; a bank shows none. Related records: accounts (opens Accounts filtered by the institution), commissions (opens Commissions filtered by the institution), dividends (opens Dividends filtered by the broker), and investments (opens Investments filtered by the broker).
 
 **CSV import**: Name and Kind required; Ticker Symbol (the code; a column named Code, Ticker Code, or Ticker is mapped to it) required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
 
@@ -1535,7 +1537,7 @@ An account with the same institution, name, and last four digits as another show
 
 ### 5.13 Stocks
 
-Every stock of the dividends, with its asset class, the currency it is traded in, and a description. A stock is added when a dividend names a new ticker; it can also be added here.
+Every stock of the dividends and investments, with its asset class, the currency it is traded in, and a description. A stock is added when a dividend or an investment names a new ticker; it can also be added here.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1557,9 +1559,33 @@ Every stock of the dividends, with its asset class, the currency it is traded in
 
 **Delete constraints**: "**Cannot delete N stock/stocks:** VT, BNDX. Stocks with related records cannot be deleted. Please delete or reassign the records first."
 
-**Details panel**: Related records: dividends (opens Dividends filtered by the stock).
+**Details panel**: Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock).
 
 **CSV import**: Ticker required; Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
+
+### 5.14 Investments
+
+Buys and sales of stocks at a broker. The proceeds of an investment, quantity × price, are its amount: the app computes them, and they are never entered.
+
+| Property    | Value                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Record name | Investment (in texts: "investment")                                                                                      |
+| Total       | Yes, two blocks: "Total buy", which counts "matching buy / buys", and "Total sold", which counts "matching sale / sales" |
+| Export file | `investments-{year}-{today}.csv` / `investments-{today}.csv`                                                             |
+
+**Columns**: Date, Broker (code; hidden until ticked in Columns), Stock, Asset Class (the badge of the stock, as on [Stocks](#513-stocks); empty when not set; hidden until ticked in Columns), Operation (a [fixed value badge](#fixed-value-badges): Buy `ArrowDownLeft`, Sell `ArrowUpRight`), Quantity (up to 6 decimals, without trailing zeros; no minimum width, as a quantity is short), Price, Proceeds, Currency, Description. Price and Proceeds follow the amounts toggle like Amount: converted into the display currency, or as entered with the original currency. In an exported file they are named Converted Price and Converted Proceeds, or Price and Proceeds.
+
+**Filters**: Months, Operation (toggle group `All / Buy / Sell`; All), Brokers (multi-select with search of the brokers of every investment, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every investment, A→Z), Original Currency.
+
+**Add / Edit dialog**: Date, Broker (required; as for a [dividend](#58-dividends); IBKR when it exists), Stock Ticker Symbol (required; as for a dividend; picking a stock that has a trading currency sets Original Currency to it), Operation (required; toggle group `Buy / Sell`; Buy), then Quantity (required; "10"), Price (required; "0.00"), and Original Currency in one row, Description. There is no Original Amount field. Validation adds "Quantity is required", "Quantity must be greater than 0", "Price is required", "Price must be 0 or greater", and "Quantity must have 6 decimals or less" (the same for Price), besides the errors of the broker and the stock of a dividend.
+
+**Details panel**: the values in the order of the table, with Price and Proceeds as entered: Date, Broker, Stock, Asset Class, Operation, Quantity, Price, Original Currency, Proceeds (the amount, then the code of the original currency: "1,711.44 USD"), Description.
+
+**Bulk update**: Date, Broker, Operation, Original Currency, Description.
+
+**Search** also looks at Stock.
+
+**CSV import**: Broker Ticker Symbol, Stock Ticker Symbol, Operation, Quantity, and Price required, besides Date and Original Currency; Description optional. There is no Original Amount: a column of proceeds is not imported. Operation is `buy` or `sell` in any case. The broker and the stock are read and mapped as for a dividend; an unknown ticker adds its stock.
 
 ## 6. Report Pages
 

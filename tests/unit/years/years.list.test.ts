@@ -47,6 +47,24 @@ describe('YearService.list', () => {
     ]);
   });
 
+  it('lists the years of investments', () => {
+    const { services, spend } = withExpenses();
+    spend('2024-03-01');
+    const broker = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
+    unwrap(
+      services.investments.create({
+        date: '2022-06-15',
+        broker_id: broker.id,
+        stock: 'VT',
+        operation: 'buy',
+        quantity: 1,
+        price: 100,
+        original_currency: 'USD',
+      }),
+    );
+    expect(years(services)).toEqual([2022, 2023, 2024]);
+  });
+
   it('does not extend the list to the current year', () => {
     const { services, spend } = withExpenses();
     spend('2024-03-01');

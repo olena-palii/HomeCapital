@@ -107,6 +107,7 @@ const config: DataPageConfig<
       hidden: true,
       value: (row) => accountTypeOptions.find((option) => option.value === row.type)?.label,
       icon: (row) => accountTypeIcons[row.type],
+      minWidth: 'min-w-24',
     },
     {
       id: 'name',
@@ -331,7 +332,7 @@ const config: DataPageConfig<
       type: labelCell(accountTypeOptions),
       status: labelCell(accountStatusOptions),
     },
-    run: (rows, columns) => window.api.accounts.import(rows, { columns: columns as never }),
+    run: (rows, columns) => window.api.accounts.import(rows, { columns: columns }),
   },
 };
 

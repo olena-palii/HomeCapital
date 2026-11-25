@@ -42,3 +42,46 @@ describe('StockService.relations', () => {
     expect(services.stocks.relations(bndx.id)).toEqual([]);
   });
 });
+
+describe('StockService with investments', () => {
+  /** Services with the stock BNDX, which has one investment and no dividend. */
+  function withInvestment() {
+    const { services, vt, bndx } = setup();
+    const broker_id = services.institutions.choices(['broker'])[0].id;
+    unwrap(
+      services.investments.create({
+        date: '2026-03-10',
+        broker_id,
+        stock: 'BNDX',
+        operation: 'buy',
+        quantity: 2,
+        price: 50,
+        original_currency: 'USD',
+      }),
+    );
+    return { services, vt, bndx };
+  }
+
+  it('a stock with investments is kept, alone and in a batch', () => {
+    const { services, bndx } = withInvestment();
+    expect(services.stocks.delete(bndx.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+    expect(unwrap(services.stocks.batchDelete([bndx.id])).deleted).toBe(0);
+  });
+
+  it('the relations of a stock list its investments after its dividends', () => {
+    const { services, vt, bndx } = withInvestment();
+    expect(services.stocks.relations(bndx.id)).toEqual([{ table: 'investments', count: 1, currencies: ['USD'] }]);
+    unwrap(
+      services.investments.create({
+        date: '2026-03-10',
+        broker_id: services.institutions.choices(['broker'])[0].id,
+        stock: 'VT',
+        operation: 'buy',
+        quantity: 1,
+        price: 1,
+        original_currency: 'USD',
+      }),
+    );
+    expect(services.stocks.relations(vt.id).map((r) => r.table)).toEqual(['dividends', 'investments']);
+  });
+});

@@ -57,9 +57,12 @@ export interface ImportResult {
   created: Record<string, number>;
 }
 
-export interface ImportOptions<TFields extends Record<string, Field> = Record<string, Field>> {
-  /** File header -> field key; a header not listed maps to the field of the same name. */
-  columns?: Partial<Record<string, keyof TFields & string>>;
+export interface ImportOptions {
+  /**
+   * File header -> field key, or the import name of the field (`stock` for `stock_id`); a header not listed maps to
+   * the field of the same name.
+   */
+  columns?: Partial<Record<string, string>>;
   /** dayjs format of date cells; default `YYYY-MM-DD`. */
   dateFormat?: string;
   /** Number format of number cells; default `.` decimals without grouping. */
@@ -623,7 +626,7 @@ export abstract class ImportService<
    * @param options - column mapping and formats of the file's date and number cells; a format left out is guessed.
    * @returns counts of inserted, updated, duplicate, and failed rows; `duplicateRows` is a CSV-shaped table of the rows skipped as duplicates; `failedRows` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed; the formats the file was read with.
    */
-  import(data: string[][], options: ImportOptions<TFields> = {}): ImportResult {
+  import(data: string[][], options: ImportOptions = {}): ImportResult {
     const result = this.importRows(data, { ...options, onDuplicate: this.onDuplicate, origin: 'imported' });
     const how = (passed: unknown) => (passed === undefined ? 'guessed' : 'passed');
     const { decimal, group } = result.numberFormat;
@@ -657,10 +660,11 @@ export abstract class ImportService<
    */
   protected importRows(
     data: string[][],
-    opts: ImportOptions<TFields> & { onDuplicate: DuplicatePolicy; origin: Origin },
+    opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
     const [header = [], ...rawRows] = data;
-    const keys = header.map((h) => opts.columns?.[h] ?? this.fieldKeyOf(h));
+    // A mapped column names its field by its key or by its import name: `stock` for `stock_id`.
+    const keys = header.map((h) => this.fieldKeyOf(opts.columns?.[h] ?? h));
     const records = rawRows.map((rawRow) => toRecord(keys, rawRow));
     const formats = this.resolveFormats(records, opts);
     if (rawRows.length === 0)

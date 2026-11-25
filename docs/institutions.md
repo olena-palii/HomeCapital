@@ -3,7 +3,7 @@
 ## Purpose
 
 Keep one list of the places where money is held and who charges fees: banks and brokers, plus the built-in Cash.
-Accounts belong to an institution, and dividends point at the broker that paid them.
+Accounts belong to an institution, and dividends and investments point at their broker.
 
 ## Capabilities
 
@@ -14,7 +14,7 @@ Accounts belong to an institution, and dividends point at the broker that paid t
 - [Import](#import) — load institutions from a table file, row by row
 - [Cash](#cash) — built-in institution of money held outside any bank or broker
 - [Picking an institution](#picking-an-institution) — the lists the fields of the records offer
-- [Related records](#related-records) — the accounts, commissions, and dividends that point at an institution
+- [Related records](#related-records) — the accounts, commissions, dividends, and investments that point at an institution
 
 ## Global rules
 
@@ -53,8 +53,8 @@ Batch delete and export pick their institutions as described in the
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] A broker that dividends or Broker commissions point at cannot become a bank; the reason names its code:
-      `IBKR has dividends or broker commissions, so it must stay a broker.`
+- [ ] A broker that dividends, investments, or Broker commissions point at cannot become a bank; the reason names its
+      code: `IBKR has dividends, investments, or broker commissions, so it must stay a broker.`
 - [ ] A bank that ATM or Banking commissions point at cannot become a broker; the reason names it:
       `Monobank has ATM or banking commissions, so it must stay a bank.`
 - [ ] An institution that records point at is kept when deleted, with the reason above.
@@ -146,7 +146,7 @@ Batch delete and export pick their institutions as described in the
 
 **Rules.**
 
-- [ ] The related records of an institution are its accounts (how many), then its commissions and its dividends (how
-      many of each, and their original currencies A→Z).
+- [ ] The related records of an institution are its accounts (how many), then its commissions, its dividends, and its
+      investments (how many of each, and their original currencies A→Z).
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an institution nothing points at, or an unknown id, has no related records.

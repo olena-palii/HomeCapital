@@ -127,8 +127,7 @@ const config: DataPageConfig<
     // A file names a category once per year that has a rate.
     optional: ['color', 'year', 'tax_rate'],
     labels: { year: 'Year', tax_rate: 'Tax %' },
-    run: (rows, columns) =>
-      window.api.incomeCategories.import(rows, { columns: columns as Record<string, keyof IncomeCategoryImport> }),
+    run: (rows, columns) => window.api.incomeCategories.import(rows, { columns: columns }),
   },
 };
 

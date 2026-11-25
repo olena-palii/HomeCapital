@@ -9,7 +9,7 @@ import { FilterGroup } from '../../components/data';
 import type { BulkField, Column, FormField, FormFields, PageContext, ValueControl } from '../../components/data';
 import { formatAmount, formatDate } from '../../format/formatters';
 import { currencyChoices } from '../currency-choices';
-import type { DataPageConfig, DataScope } from './useDataPage';
+import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 
 /** A month of the year, 1 to 12, as the Months dropdown takes it. */
 export type Month = 'all' | `${number}`;
@@ -87,8 +87,16 @@ export type RecordPageSpec<
   /** The backend, looked up on each call: `() => window.api.expenses`. */
   api: () => TApi;
   title: string;
-  /** Label of the total block, and the noun of its scope line when it does not count records. */
-  total: { label: string; noun?: string };
+  /**
+   * Label of the total block, and the noun of its scope line when it does not count records; several blocks for a
+   * summary of several totals, each reading its part.
+   */
+  total: TotalConfig | TotalConfig[];
+  /**
+   * False when the app computes the original amount (the proceeds of Investments): it is neither sent nor imported.
+   * Default true.
+   */
+  amountEntered?: boolean;
   /** Singular noun: "Add Expense", "Cannot delete 2 expenses". */
   recordName: string;
   /** First part of the export file name: `expenses` gives `expenses-2026-11-22.csv`. */
@@ -156,6 +164,8 @@ export type RecordPageSpec<
   };
   /** Name of a row in Cannot Delete; default: the date, the original amount and currency. */
   rowName?: (row: RowOf<TApi>) => string;
+  /** Ids of the columns in the order the details panel lists them, when it is not the order of the dialog fields. */
+  detailsOrder?: string[];
 };
 
 /** Choices of the Months filter. */
@@ -311,6 +321,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
   type Values = CommonValues & TOwnValues;
   const api = spec.api;
   const ownQuery = spec.filters.query ?? ((filters: TOwnFilter) => filters);
+  const amountEntered = spec.amountEntered ?? true;
   const today = todayDate();
   return {
     title: spec.title,
@@ -390,11 +401,17 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     batchUpdate: (selection, patch) => api().batchUpdate(selection as never, toInput(patch) as never),
     batchValues: (selection) => api().batchValues(selection as never),
     batchDelete: (selection) => api().batchDelete(selection as never),
+    details: spec.detailsOrder && { order: spec.detailsOrder },
     fileName: spec.fileName,
     export: (selection, columns) => api().export(selection as never, columns as never),
     import: {
       // A page may name import fields that are not values of its form, such as the parts that name an account.
-      required: ['date', 'original_amount', 'original_currency', ...spec.import.required] as (keyof Values & string)[],
+      required: [
+        'date',
+        ...(amountEntered ? ['original_amount'] : []),
+        'original_currency',
+        ...spec.import.required,
+      ] as (keyof Values & string)[],
       optional: spec.import.optional as (keyof Values & string)[],
       labels: spec.import.labels as Partial<Record<keyof Values & string, string>> | undefined,
       // The fields are named like the table columns, so a file exported from the page is mapped: its converted
@@ -421,6 +438,8 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
 
   /** Common and own values as the backend takes them; the common values are converted last, whatever `own` returns. */
   function toInput(values: Partial<Values>): Record<string, unknown> {
-    return commonInput({ ...values, ...spec.own.toInput(values) });
+    const input = commonInput({ ...values, ...spec.own.toInput(values) });
+    if (!amountEntered) delete input.original_amount;
+    return input;
   }
 }

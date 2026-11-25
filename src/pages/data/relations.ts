@@ -23,6 +23,7 @@ const targets: Record<string, RelationTarget> = {
     filter: (id) => ({ institution_id: [String(id)] }),
   },
   dividends: { noun: 'dividend', page: 'data/dividends', filter: (id) => ({ broker_id: [String(id)] }) },
+  investments: { noun: 'investment', page: 'data/investments', filter: (id) => ({ broker_id: [String(id)] }) },
   expenses: { noun: 'expense', page: 'data/expenses', filter: (id) => ({ category_id: [String(id)] }) },
   incomes: { noun: 'income', page: 'data/incomes', filter: (id) => ({ category_id: [String(id)] }) },
 };

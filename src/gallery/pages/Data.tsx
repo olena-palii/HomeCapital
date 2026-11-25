@@ -33,7 +33,15 @@ const expenseColumns: Column<Expense>[] = [
   { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
   { id: 'currency', header: 'Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
   { id: 'category', header: 'Category', kind: 'badge', sortable: true, color: (row) => row.category_color },
-  { id: 'payment', header: 'Payment', kind: 'badge', sortable: true, icon: (row) => paymentIcons[row.payment] },
+  // A fixed list needs no room for the names a user gives: the column is as wide as its longest value.
+  {
+    id: 'payment',
+    header: 'Payment',
+    kind: 'badge',
+    sortable: true,
+    icon: (row) => paymentIcons[row.payment],
+    minWidth: 'min-w-24',
+  },
   { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
   { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   { id: 'description', header: 'Description', kind: 'longText', sortable: true },

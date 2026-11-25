@@ -96,6 +96,7 @@ const taxesConfig = () =>
         sortable: true,
         value: (row) => typeLabel(row.type),
         icon: (row) => typeIcons[row.type],
+        minWidth: 'min-w-24',
       },
       description,
     ],

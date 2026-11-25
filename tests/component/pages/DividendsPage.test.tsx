@@ -115,7 +115,7 @@ const today = () => {
 };
 
 describe('Dividends page', () => {
-  it('shows "Total Dividends" and the columns Date, Broker, Stock, Amount, Ccy, Category, Description', async () => {
+  it('shows "Total Dividends" and the columns Date, Stock, Amount, Ccy, Category, Description; Broker is hidden until asked for', async () => {
     installApi();
 
     const screen = await render(page());
@@ -128,7 +128,7 @@ describe('Dividends page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Broker', 'Stock', 'Amount', 'Ccy', 'Category', 'Description']);
+    expect(headers).toEqual(['Date', 'Stock', 'Amount', 'Ccy', 'Category', 'Description']);
   });
 
   it('the Brokers filter, before Stocks, lists the brokers of the dividends and sends the chosen ids', async () => {

@@ -259,7 +259,8 @@ export function DataTable<TRow extends { id: number }>({
                 )}
                 {group.headers.map((header) => {
                   const column = byId.get(header.column.id)!;
-                  const { cell, minWidth } = kindStyles[column.kind];
+                  const { cell, minWidth: kindWidth } = kindStyles[column.kind];
+                  const minWidth = column.minWidth ?? kindWidth;
                   return (
                     <th
                       key={header.id}

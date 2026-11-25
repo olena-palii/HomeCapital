@@ -8,6 +8,7 @@ import {
   errorMaxLength,
   errorMinLength,
   errorPositive,
+  errorMaxDecimals,
   errorNonNegative,
   errorUnsupportedCurrency,
   errorUnknownCode,
@@ -323,14 +324,22 @@ export class EnumField<T extends string> extends Field {
  * Number cell. Subclasses only set the lower bound; parsing, `matchKey`, and export format are shared.
  */
 export abstract class NumberField extends Field {
+  private readonly bound: (schema: z.ZodNumber) => z.ZodNumber;
+
   /**
    * @param name - field name used in error messages.
-   * @param bound - adds the lower bound check to a number schema.
+   * @param lowerBound - adds the lower bound check to a number schema.
+   * @param decimals - the most decimals a value may have; any number, compared to 2 decimals, when not set.
    */
   constructor(
     private readonly name: string,
-    private readonly bound: (schema: z.ZodNumber) => z.ZodNumber,
+    lowerBound: (schema: z.ZodNumber) => z.ZodNumber,
+    private readonly decimals?: number,
   ) {
+    const bound = (schema: z.ZodNumber) =>
+      decimals === undefined
+        ? lowerBound(schema)
+        : lowerBound(schema).multipleOf(10 ** -decimals, errorMaxDecimals(name, decimals));
     const schema = bound(
       z.number({
         // An empty field of a form is sent as `null`.
@@ -338,6 +347,7 @@ export abstract class NumberField extends Field {
       }),
     );
     super(schema, schema.optional());
+    this.bound = bound;
   }
 
   /**
@@ -354,9 +364,9 @@ export abstract class NumberField extends Field {
     return z.preprocess(parseNumber(numberFormat), this.isOptional ? schema.optional() : schema);
   }
 
-  /** Numbers equal to 2 decimals are the same: `10.5`, `10.50`, `10.501`. */
+  /** Numbers equal to 2 decimals, or to the decimals of the field, are the same: `10.5`, `10.50`, `10.501`. */
   matchKey(value: unknown): unknown {
-    return typeof value === 'number' ? value.toFixed(2) : value;
+    return typeof value === 'number' ? value.toFixed(this.decimals ?? 2) : value;
   }
 
   exportFormat(value: unknown): string {
@@ -366,15 +376,15 @@ export abstract class NumberField extends Field {
 
 /** Number greater than 0. */
 export class PositiveNumberField extends NumberField {
-  constructor(name: string) {
-    super(name, (schema) => schema.gt(0, errorPositive(name)));
+  constructor(name: string, decimals?: number) {
+    super(name, (schema) => schema.gt(0, errorPositive(name)), decimals);
   }
 }
 
 /** Number 0 or greater. */
 export class NonNegativeNumberField extends NumberField {
-  constructor(name: string) {
-    super(name, (schema) => schema.gte(0, errorNonNegative(name)));
+  constructor(name: string, decimals?: number) {
+    super(name, (schema) => schema.gte(0, errorNonNegative(name)), decimals);
   }
 }
 

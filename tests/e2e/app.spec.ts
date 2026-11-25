@@ -38,3 +38,26 @@ test('the window cannot be made smaller than 600 x 400', async ({ app, window: p
 
   expect(minimum).toEqual([600, 400]);
 });
+
+test('an investment added on the Investments page is listed with its computed proceeds', async ({ window: page }) => {
+  // A new database has the broker IBKR, which Add opens with.
+  await page.getByRole('region', { name: 'Investments' }).getByRole('button', { name: 'Investments' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Investment' });
+  await expect(dialog.getByRole('combobox', { name: 'Broker *' })).toHaveText(/IBKR/);
+
+  await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('VT');
+  await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('12');
+  await dialog.getByRole('textbox', { name: 'Price *' }).fill('142.62');
+  await dialog.getByRole('combobox', { name: 'Original Currency *' }).click();
+  await page.getByPlaceholder('Search currency...').fill('USD');
+  await page.getByRole('option', { name: /USD/ }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog).toBeHidden();
+  const stored = await page.evaluate(async () => (await window.api.investments.list({})).items);
+  expect(stored).toMatchObject([
+    { stock: 'VT', operation: 'buy', quantity: 12, price: 142.62, original_amount: 1711.44 },
+  ]);
+  await expect(page.getByRole('table', { name: 'Investments' }).getByText('VT', { exact: true })).toBeVisible();
+});

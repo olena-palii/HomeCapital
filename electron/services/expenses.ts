@@ -215,7 +215,7 @@ export class ExpenseService extends ConvertedService<ExpenseDto, ExpenseInsert, 
    * @param options - column mapping and formats.
    * @returns the counts, with `imported` counting the moved rows too and `moved` counting them by table.
    */
-  override import(data: string[][], options: ImportOptions<Fields> = {}): ImportResult & { moved: MovedCounts } {
+  override import(data: string[][], options: ImportOptions = {}): ImportResult & { moved: MovedCounts } {
     return this.transact(() => {
       this.importMoved = { ...NONE_MOVED };
       const result = super.import(data, options);

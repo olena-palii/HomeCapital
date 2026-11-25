@@ -77,13 +77,15 @@ export interface DefaultCurrencies {
 
 /**
  * Service of a table with `date`, `original_amount`, `original_currency`, whose amounts are kept converted into
- * every default currency. `list` with a default `currency` adds the converted columns.
+ * every default currency. `list` with a default `currency` adds the converted columns. `TSummary` is what `list`
+ * answers as its summary: one total by default.
  */
 export abstract class ConvertedService<
   TRow extends ConvertibleRow,
   TInsert,
   TFields extends Record<string, Field>,
   TSavedElsewhere = never,
+  TSummary = ListSummary,
 >
   extends ImportService<TRow, TInsert, TFields, keyof TRow, TSavedElsewhere>
   implements RecordsSource
@@ -170,7 +172,7 @@ export abstract class ConvertedService<
    */
   list(
     options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string } = {},
-  ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields>> & { summary?: ListSummary } {
+  ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields>> & { summary?: TSummary } {
     const { currency, ...rest } = options;
     if (!this.isDefault(currency)) {
       // The converted columns are not there; sorting by one of them falls back to the default sort.
@@ -178,7 +180,7 @@ export abstract class ConvertedService<
       const result = super.list({ ...rest, sortBy } as unknown as ListOptions<FilterDtoOf<TFields>, TRow>);
       if (currency === undefined) return result;
       // Not converted into this currency: every matching row is unconverted.
-      return { ...result, summary: { totalAmount: 0, currency, unconverted: result.total } };
+      return { ...result, summary: this.unconvertedSummary(rest as FilterDtoOf<TFields>, currency, result.total) };
     }
     const page = Math.max(1, rest.page ?? 1);
     const size = Math.max(1, rest.size ?? 20);
@@ -200,9 +202,24 @@ export abstract class ConvertedService<
   protected summary(
     filter: FilterOptions<TRow & ConvertedColumns>,
     totals: { sum: number; count: number; filled: number },
-  ): ListSummary {
+  ): TSummary {
     const currency = String(filter.filter?.currency);
-    return { totalAmount: totals.sum, currency, unconverted: totals.count - totals.filled };
+    const summary: ListSummary = { totalAmount: totals.sum, currency, unconverted: totals.count - totals.filled };
+    // A service with another summary type overrides this method and `unconvertedSummary`.
+    return summary as TSummary;
+  }
+
+  /**
+   * The summary of `list` in a currency the rows are not converted into: every matching row is unconverted.
+   * @param filter - service filter DTO of the list.
+   * @param currency - the currency asked for.
+   * @param count - number of matching rows.
+   * @returns the summary.
+   */
+  protected unconvertedSummary(filter: FilterDtoOf<TFields>, currency: string, count: number): TSummary {
+    void filter;
+    const summary: ListSummary = { totalAmount: 0, currency, unconverted: count };
+    return summary as TSummary;
   }
 
   /**

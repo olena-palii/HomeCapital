@@ -1,14 +1,12 @@
-import { Building, ChartPie, Gem, ScrollText } from 'lucide-react';
 import type { StockDto } from '@services';
 import { SearchSelect, Select, TextArea, TextInput, ToggleGroup } from '../components/base';
-import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { labelCell } from './data/options';
 import { currencyChoices } from './currency-choices';
-
-type AssetClass = NonNullable<StockDto['asset_class']>;
+import { assetClassOption, assetClassOptions } from './stocks';
+import type { AssetClass } from './stocks';
 
 /** The filters of the page, as the backend's `list` takes them. */
 type StockFilter = { asset_class: AssetClass[] };
@@ -27,22 +25,10 @@ type StockChoices = { currencies: Awaited<ReturnType<typeof currencyChoices>> };
 /** The value of a dropdown that has nothing chosen. */
 const NONE = 'none';
 
-/**
- * The asset classes, in the order the filter and the dropdown list them, each with its icon; the dropdown also says
- * what each holds.
- */
-const assetClassOptions: SelectOption<AssetClass>[] = [
-  { value: 'bonds', label: 'Bonds', description: 'Fixed income', icon: ScrollText },
-  { value: 'reit', label: 'REIT', description: 'Real estate', icon: Building },
-  { value: 'commodities', label: 'Commodities', description: 'Gold, oil, metals', icon: Gem },
-  { value: 'equities', label: 'Equities', description: 'Shares of companies', icon: ChartPie },
-];
-
 const noneOption = { value: NONE, label: 'None' } as const;
 
 /** The name of an asset class, as the table shows it. */
-const assetClassName = (assetClass: AssetClass | null) =>
-  assetClassOptions.find((option) => option.value === assetClass)?.label ?? null;
+const assetClassName = (assetClass: AssetClass | null) => assetClassOption(assetClass)?.label ?? null;
 
 /** Form values as the backend takes them: nothing chosen as none. */
 function toInput(values: Partial<StockValues>): Record<string, unknown> {
@@ -68,6 +54,7 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
       sortable: true,
       value: (row) => assetClassName(row.asset_class),
       icon: (row) => assetClassOptions.find((option) => option.value === row.asset_class)?.icon,
+      minWidth: 'min-w-32',
     },
     // The currency the exchange quotes the stock in. The table writes it as Ccy, as the other tables do.
     { id: 'currency', header: 'Trading Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
@@ -90,8 +77,11 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   },
   details: {
     relations: (id) => window.api.stocks.relations(id),
-    // Dividends are filtered by the ticker of their stock.
-    relationFilters: { dividends: (_, row) => ({ stock: [row.ticker] }) },
+    // Dividends and investments are filtered by the ticker of their stock.
+    relationFilters: {
+      dividends: (_, row) => ({ stock: [row.ticker] }),
+      investments: (_, row) => ({ stock: [row.ticker] }),
+    },
   },
   recordName: 'stock',
   rowName: (row) => row.ticker,
@@ -171,7 +161,7 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
       asset_class: (value: string) => (value === NONE ? '' : labelCell(assetClassOptions)(value as AssetClass)),
       currency: (value: string) => (value === NONE ? '' : value),
     },
-    run: (rows, columns) => window.api.stocks.import(rows, { columns: columns as never }),
+    run: (rows, columns) => window.api.stocks.import(rows, { columns: columns }),
   },
 };
 

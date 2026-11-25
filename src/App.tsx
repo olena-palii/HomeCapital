@@ -9,6 +9,7 @@ import { InstitutionsPage } from './pages/InstitutionsPage';
 import { StocksPage } from './pages/StocksPage';
 import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
+import { InvestmentsPage } from './pages/InvestmentsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import type { ExpenseInitialFilter } from './pages/ExpensesPage';
 import { IncomesPage } from './pages/IncomesPage';
@@ -36,7 +37,7 @@ import type { Selection } from './layout/useSelection';
 type ReturnPoint = { scope: ReportScope; view: ExpensesReportView };
 
 /** The pages that list the records of the header's year. */
-const yearPages: PageId[] = ['data/expenses', 'data/incomes', 'data/dividends', 'data/balances'];
+const yearPages: PageId[] = ['data/expenses', 'data/incomes', 'data/dividends', 'data/investments', 'data/balances'];
 
 /**
  * The page a relation link left, kept mounted in memory while the page it opened shows a Back button, so Back returns
@@ -329,6 +330,18 @@ function Page({
   if (page === 'data/dividends' && scope) {
     return (
       <DividendsPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/investments' && scope) {
+    return (
+      <InvestmentsPage
         scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.

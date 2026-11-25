@@ -163,6 +163,24 @@ describe('Banks & Brokers page Add', () => {
     await page.viewport(414, 896);
   });
 
+  it('Institution Details link to Investments of the broker', async () => {
+    await page.viewport(1280, 800);
+    const relations = vi.fn(() => Promise.resolve([{ table: 'investments', count: 7, currencies: ['USD'] }]));
+    installApi({ list: listStub(rows), relations });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <InstitutionsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
+    const panel = screen.getByRole('complementary', { name: 'Institution Details' });
+    await panel.getByRole('button', { name: '7 investments (USD)' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/investments', filters: { broker_id: ['1'] } }]]);
+    await page.viewport(414, 896);
+  });
+
   it('Institution Details link to Commissions of the institution', async () => {
     await page.viewport(1280, 800);
     const relations = vi.fn(() => Promise.resolve([{ table: 'commissions', count: 3, currencies: ['EUR', 'USD'] }]));

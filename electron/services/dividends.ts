@@ -1,14 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { dividends, ReadRepository, Repository, SortSpec } from '@db';
-import {
-  ConvertedService,
-  convertibleFields,
-  descriptionField,
-  ForeignIdField,
-  TickerField,
-  UNKNOWN_CATEGORY_ID,
-  zodIssues,
-} from './core';
+import { ConvertedService, convertibleFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -83,9 +75,6 @@ type WithTicker<T> = T & { stock?: unknown };
 /** The filter of the list: the fields' filters, and the tickers of the stocks to keep. */
 type DividendFilter = FilterDtoOf<Fields> & { stock?: string[] };
 
-/** The ticker of a stock as typed in a dividend. */
-const stockTicker = new TickerField('stock');
-
 type BaseListOptions = NonNullable<Parameters<ConvertedService<DividendDto, DividendInsert, Fields>['list']>[0]>;
 /** What `list` takes: also the tickers of the stocks to keep, and `stock` as a sort column. */
 type DividendListOptions = Omit<BaseListOptions, 'sortBy'> & {
@@ -150,12 +139,12 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   override create(input: WithTicker<Partial<CreateInputOf<Fields>>>): Result<DividendWithStock> {
     // A dividend without a stock is answered as one with an empty ticker: "Stock is required".
     const named = input.stock === undefined && input.stock_id === undefined ? { ...input, stock: '' } : input;
-    return this.withStock(named, (resolved) => this.tickerOf(super.create(resolved as CreateInputOf<Fields>)));
+    return this.stocks.withStock(named, (resolved) => this.tickerOf(super.create(resolved as CreateInputOf<Fields>)));
   }
 
   /** The stock is named by its ticker; a ticker no stock has adds the stock. */
   override update(id: number, patch: WithTicker<Partial<CreateInputOf<Fields>>>): Result<DividendWithStock> {
-    return this.withStock(patch, (resolved) => this.tickerOf(super.update(id, resolved)));
+    return this.stocks.withStock(patch, (resolved) => this.tickerOf(super.update(id, resolved)));
   }
 
   /**
@@ -192,7 +181,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
 
   /** A dividend is paid through a broker. */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    return [...super.rowIssues(row), ...this.brokerIssues(row.broker_id), ...this.tickerIssues(row.stock_id)];
+    return [...super.rowIssues(row), ...this.brokerIssues(row.broker_id), ...this.stocks.tickerIssues(row.stock_id)];
   }
 
   /** A dividend is paid through a broker. */
@@ -202,42 +191,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   ): Result<UpdateResult> {
     const issues = this.brokerIssues(patch.broker_id);
     if (issues.length > 0) return { ok: false, issues };
-    return this.withStock(patch, (resolved) => super.batchUpdate(selection, resolved));
-  }
-
-  /**
-   * Runs a write with the stock a typed ticker names: found, or added when new; an added stock is removed again when
-   * the write fails.
-   * @param input - the values to write; `stock` is a ticker, as typed.
-   * @param write - the write, given the values with `stock_id` in place of `stock`.
-   * @returns the result of the write, or the issues of the ticker.
-   */
-  private withStock<T, R>(input: T & { stock?: unknown }, write: (resolved: T) => Result<R>): Result<R> {
-    const { stock, ...rest } = input;
-    if (stock === undefined) return write(rest as T);
-    const parsed = stockTicker.schema.safeParse(stock);
-    if (!parsed.success)
-      return { ok: false, issues: zodIssues(parsed.error).map((issue) => ({ ...issue, field: 'stock' })) };
-    const ticker = parsed.data as string;
-    const stored = this.stocks.findByTicker(ticker);
-    const added = stored ? undefined : this.stocks.createImported({ ticker });
-    if (added && !added.ok)
-      return { ok: false, issues: added.issues.map(({ message }) => ({ field: 'stock', message })) };
-    const id = stored?.id ?? (added as { data: { id: number } }).data.id;
-    const result = write({ ...rest, stock_id: id } as T);
-    if (!result.ok && added) this.stocks.delete(id);
-    return result;
-  }
-
-  /**
-   * Checks the format of the ticker an imported row names.
-   * @param stock - the id, or in import the ticker as written; an unknown ticker adds a stock.
-   * @returns the issues of a ticker that is not in the format.
-   */
-  private tickerIssues(stock: unknown): Issue[] {
-    if (typeof stock !== 'string') return [];
-    const parsed = stockTicker.schema.safeParse(stock);
-    return parsed.success ? [] : zodIssues(parsed.error).map((issue) => ({ ...issue, field: 'stock' }));
+    return this.stocks.withStock(patch, (resolved) => super.batchUpdate(selection, resolved));
   }
 
   /** Adds the ticker of its stock to a dividend. */
@@ -260,17 +214,13 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     const oneOf = [...(options.oneOf ?? [])];
     const tickers = (filter?.stock ?? []).filter((ticker) => typeof ticker === 'string' && ticker.trim());
     if (tickers.length > 0) {
-      const ids = tickers.map((ticker) => this.stocks.findByTicker(ticker)?.id).filter((id) => id !== undefined);
+      const ids = this.stocks.idsOf(tickers);
       // No stock has any of the tickers: no dividend matches.
       oneOf.push({ column: 'stock_id' as const, values: ids.length > 0 ? ids : [-1] });
     }
     const { search } = options;
     if (search) {
-      const term = search.term.toUpperCase();
-      const stockIds = this.stocks
-        .choices()
-        .filter((stock) => stock.ticker.includes(term))
-        .map((stock) => stock.id);
+      const stockIds = this.stocks.idsMatching(search.term);
       const found = [
         ...this.repository.export({ selection: { search }, sort: [] }),
         ...(stockIds.length > 0

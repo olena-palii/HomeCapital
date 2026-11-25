@@ -212,6 +212,25 @@ describe('Stocks page details', () => {
   });
 });
 
+describe('Stocks page related investments', () => {
+  it('Stock Details list the related investments, and their link asks for Investments of the stock', async () => {
+    const relations = vi.fn(() => Promise.resolve([{ table: 'investments', count: 3, currencies: ['USD'] }]));
+    installApi({ list: listStub([stock(7)]), relations });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <StocksPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Stocks' }).getByText('VT').click();
+    const panel = screen.getByRole('complementary', { name: 'Stock Details' });
+    await panel.getByRole('button', { name: '3 investments (USD)' }).click();
+
+    expect(open.mock.calls).toEqual([[{ page: 'data/investments', filters: { stock: ['VT'] } }]]);
+  });
+});
+
 describe('Stocks page import', () => {
   it.each(['Trading Currency', 'Currency', 'Ccy', 'Quote Currency', 'Listing Currency', 'Price Currency'])(
     'a column named %s is mapped to Trading Currency; Symbol to Ticker',

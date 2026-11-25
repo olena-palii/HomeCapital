@@ -60,6 +60,10 @@ export function errorNonNegative(name: string): string {
   return `${readable(name)} must be 0 or greater`;
 }
 
+export function errorMaxDecimals(name: string, max: number): string {
+  return `${readable(name)} must have ${max} decimals or less`;
+}
+
 export const errorLastDefault = 'At least one currency must stay default';
 
 export const errorImmutableCategory = 'Unknown is an immutable built-in category';

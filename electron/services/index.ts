@@ -10,6 +10,7 @@ export { RateService } from './rates';
 export type { CurrencySyncStatus, SyncStatus } from './rates';
 export * from './expenses';
 export * from './dividends';
+export * from './investments';
 export * from './expense-reports';
 export * from './incomes';
 export * from './taxes';

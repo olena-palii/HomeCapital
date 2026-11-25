@@ -43,6 +43,29 @@ describe('DividendService stock of the catalog', () => {
     expect(tickers(services)).toEqual(['VT']);
   });
 
+  it('an import reads the stock from a column mapped to it, such as Symbol', () => {
+    const services = newDividendServices();
+
+    const result = services.dividends.import(
+      [
+        ['Date', 'Symbol', 'Amount', 'Ccy', 'Broker'],
+        ['2026-03-10', 'vt', '10', 'EUR', 'IBKR'],
+      ],
+      {
+        columns: {
+          Date: 'date',
+          Symbol: 'stock',
+          Amount: 'original_amount',
+          Ccy: 'original_currency',
+          Broker: 'broker_id',
+        },
+      },
+    );
+
+    expect([result.imported, result.failed]).toEqual([1, 0]);
+    expect(services.dividends.list().items[0].stock).toBe('VT');
+  });
+
   it('an import row with a new ticker adds the stock, and two rows with one new ticker add it once', () => {
     const services = newDividendServices();
     unwrap(services.stocks.create({ ticker: 'VT' }));

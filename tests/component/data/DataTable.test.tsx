@@ -343,6 +343,15 @@ describe('DataTable', () => {
     expect(width('Short')).toBe(width('Long'));
   });
 
+  it('a badge column with its own least width is that wide, not the 192px of its kind', async () => {
+    type Typed = { id: number; type: string };
+    const columns: Column<Typed>[] = [{ id: 'type', header: 'Type', kind: 'badge', minWidth: 'min-w-24' }];
+    const screen = await render(table<Typed>({ columns, rows: [{ id: 1, type: 'Tax' }] }));
+
+    // 96px of values and 16px of padding each side.
+    expect(screen.getByRole('columnheader', { name: 'Type' }).element().getBoundingClientRect().width).toBe(128);
+  });
+
   it('with no rows a date and an amount column fit 2026-01-01 and 100,000.00, a longText column is at least 240px, and a badge column at least 192px', async () => {
     type Short = { id: number; date: string; amount: number; note: string; category: string };
     const screen = await render(

@@ -65,6 +65,18 @@ export type ListConfig<
   choices?: { [K in keyof TChoices]: () => Promise<TChoices[K]> };
 };
 
+/** One total block of a data page (user-interface.md 4.1, Total). */
+export type TotalConfig = {
+  label: string;
+  /** What the scope line counts when not matching records, singular: "balance" (`ListSummary.count`). */
+  noun?: string;
+  /**
+   * The key of the summary this block reads, for a summary of several totals: `buy` of `{ buy, sell }`; without it,
+   * the summary is one `ListSummary`.
+   */
+  part?: string;
+};
+
 /** What makes one data page different from another (user-interface.md 4.1, 5). */
 export type DataPageConfig<
   TRow extends { id: number },
@@ -76,12 +88,11 @@ export type DataPageConfig<
 > = ListConfig<TRow, TFilter, TPage, TQuery, TChoices> & {
   /** Page title and accessible name of the table, for example "Categories". */
   title: string;
-  /** The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). */
-  total?: {
-    label: string;
-    /** What the scope line counts when not matching records, singular: "balance" (`ListSummary.count`). */
-    noun?: string;
-  };
+  /**
+   * The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). Several blocks
+   * stand in one row, each reading its `part` of the summary.
+   */
+  total?: TotalConfig | TotalConfig[];
   columns: Column<TRow>[];
   /** The filters of the panel; without them, no Filters button. */
   filters?: {

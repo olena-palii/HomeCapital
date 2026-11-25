@@ -11,6 +11,9 @@ import {
   dividends,
   dividendsConverted,
   dividendsView,
+  investments,
+  investmentsConverted,
+  investmentsView,
   expenses,
   expensesConverted,
   expensesView,
@@ -43,6 +46,7 @@ import { CurrencyService } from './currencies';
 import { RateService } from './rates';
 import { ExpenseService } from './expenses';
 import { DividendService } from './dividends';
+import { InvestmentService } from './investments';
 import { BalanceService } from './balances';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeService } from './incomes';
@@ -114,6 +118,19 @@ export function createServices(
   );
   rateService.addRecordsSource(dividendService);
   institutionService.addRecordsSource('broker', (id) => dividendService.hasBroker(id));
+  const investmentRepo = new DrizzleRepository(db, investments);
+  const investmentService = new InvestmentService(
+    investmentRepo,
+    new DrizzleReadRepository(db, investmentsView),
+    new DrizzleRepository(db, investmentsConverted),
+    institutionService,
+    stockService,
+    rateService,
+    currencyService,
+    now,
+  );
+  rateService.addRecordsSource(investmentService);
+  institutionService.addRecordsSource('broker', (id) => investmentService.hasBroker(id));
   const countryService = new CatalogService(new DrizzleRepository(db, countries));
   const taxRepo = new DrizzleRepository(db, taxes);
   const taxService = new TaxService(
@@ -186,6 +203,7 @@ export function createServices(
       expenses: expenseService,
       incomes: incomeService,
       dividends: dividendService,
+      investments: investmentService,
       taxes: taxService,
       commissions: commissionService,
       balances: balanceService,
@@ -205,12 +223,15 @@ export function createServices(
     expenses: expenseService,
     incomes: incomeService,
     dividends: dividendService,
+    investments: investmentService,
     taxes: taxService,
     commissions: commissionService,
     balances: balanceService,
-    years: new YearService([expenseRepo, incomeRepo, dividendRepo, taxRepo, commissionRepo, balanceRepo], now, [
-      taxRepo,
-    ]),
+    years: new YearService(
+      [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo],
+      now,
+      [taxRepo],
+    ),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
     files: new FileService(chooseSavePath),
     transfer: transferService,

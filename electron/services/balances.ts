@@ -260,7 +260,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
    */
   protected override importRows(
     data: string[][],
-    opts: ImportOptions<Fields> & { onDuplicate: DuplicatePolicy; origin: Origin },
+    opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
     const [header = [], ...rows] = data;
     const columns = opts.columns as Record<string, string> | undefined;

@@ -41,6 +41,7 @@ const config: DataPageConfig<
       sortable: true,
       value: (row) => kindNames[row.kind],
       icon: (row) => kindIcons[row.kind],
+      minWidth: 'min-w-24',
     },
     // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
@@ -108,8 +109,7 @@ const config: DataPageConfig<
     cells: { kind: labelCell(kindOptions) },
     // A file exported from the page names it Code, as the table does.
     aliases: { code: ['Code', 'Ticker Code', 'Ticker'] },
-    run: (rows, columns) =>
-      window.api.institutions.import(rows, { columns: columns as Record<string, keyof InstitutionValues> }),
+    run: (rows, columns) => window.api.institutions.import(rows, { columns: columns }),
   },
 };
 

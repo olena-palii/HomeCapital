@@ -63,8 +63,9 @@ const dividendsConfig = () =>
     fileName: 'dividends',
     columns: ({ date, amount, currency, description }) => [
       date,
-      // The backend gives the code of the broker, or its name when it has none; it sorts dividends by it.
-      { id: 'broker', header: 'Broker', kind: 'text', sortable: true, sortBy: 'broker_id' },
+      // The backend gives the code of the broker, or its name when it has none; it sorts dividends by it. Most people
+      // have one broker, so the column is shown only when asked for.
+      { id: 'broker', header: 'Broker', kind: 'text', sortable: true, sortBy: 'broker_id', hidden: true },
       { id: 'stock', header: 'Stock', kind: 'text', sortable: true },
       amount,
       currency,

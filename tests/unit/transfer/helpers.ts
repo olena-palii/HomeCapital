@@ -61,6 +61,7 @@ export const FILES = [
   'expenses.csv',
   'incomes.csv',
   'dividends.csv',
+  'investments.csv',
   'taxes.csv',
   'commissions.csv',
   'balances.csv',
@@ -111,6 +112,11 @@ export const DATA: Record<string, string[][]> = {
     ['date', 'broker', 'stock', 'original_amount', 'original_currency', 'category', 'description'],
     ['2026-03-05', 'IBKR', 'AAPL', '3.2', 'USD', 'Salary', ''],
   ],
+  'investments.csv': [
+    ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
+    ['2026-03-04', 'IBKR', 'AAPL', 'buy', '2', '150.5', 'USD', 'First'],
+    ['2026-03-07', 'IBKR', 'BNDX', 'sell', '0.5', '50', 'EUR', ''],
+  ],
   'taxes.csv': [
     ['date', 'original_amount', 'original_currency', 'country', 'type', 'year', 'description'],
     ['2026-02-01', '96', 'EUR', 'UA', 'tax', '2025', 'Q4'],
@@ -146,6 +152,7 @@ export function fill(services: Services): void {
     ['expenses.csv', services.expenses],
     ['incomes.csv', services.incomes],
     ['dividends.csv', services.dividends],
+    ['investments.csv', services.investments],
     ['taxes.csv', services.taxes],
     ['commissions.csv', services.commissions],
     ['balances.csv', services.balances],

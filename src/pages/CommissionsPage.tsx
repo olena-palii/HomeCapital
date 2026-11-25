@@ -107,6 +107,7 @@ const commissionsConfig = () =>
         sortable: true,
         value: (row) => typeLabels[row.type],
         icon: (row) => typeIcons[row.type],
+        minWidth: 'min-w-24',
       },
       { id: 'investment', header: 'Investment', kind: 'flag', sortable: true },
       {

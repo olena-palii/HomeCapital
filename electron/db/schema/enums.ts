@@ -21,3 +21,6 @@ export type AssetClass = (typeof assetClasses)[number];
 
 export const origins = ['manual', 'fetched', 'imported', 'preloaded'] as const;
 export type Origin = (typeof origins)[number];
+
+export const investmentOperations = ['buy', 'sell'] as const;
+export type InvestmentOperation = (typeof investmentOperations)[number];

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ClientError } from '@services/clients/errors';
+import { createServices } from '@services';
 import type { RateService } from '@services';
+import { memoryDb } from '@db';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from '../expenses/helpers';
 import { newRateService, FakeRatesClient, SYNC_NOW, days } from './helpers';
@@ -180,6 +182,30 @@ describe('RateService sync coverage of non-default currencies', () => {
     client.calls = [];
     await services.rates.syncAll();
     expect(client.calls).toEqual([]);
+  });
+
+  it('an investment in a currency that is not default is a record a sync fetches the rates of', async () => {
+    const client = workingDays();
+    const services = createServices(memoryDb(), client, () => SYNC_NOW);
+    await services.rates.syncAll();
+    expect(status(services.rates, 'PLN')).toBeNull();
+    const broker = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
+    unwrap(
+      services.investments.create({
+        date: '2021-01-08',
+        broker_id: broker.id,
+        stock: 'CDR',
+        operation: 'buy',
+        quantity: 1,
+        price: 100,
+        original_currency: 'PLN',
+      }),
+    );
+    await vi.waitFor(() => expect(services.rates.syncStatus().syncing).toBe(false));
+    await services.rates.syncAll();
+
+    expect(status(services.rates, 'PLN')).toBe('synced');
+    expect(services.investments.list({ currency: 'EUR' }).items[0].amount).toBe(150);
   });
 
   it('a record with the rate of another date not asked for yet keeps its currency outdated until a sync asks', async () => {
