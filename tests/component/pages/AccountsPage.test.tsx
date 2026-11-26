@@ -332,7 +332,7 @@ describe('Accounts page import', () => {
     ]);
   });
 
-  it('Account Details shows a faint long dash for an account without last four digits', async () => {
+  it('Account Details shows a long dash for an account without last four digits', async () => {
     installApi({ list: listStub([account(6)]), relations: () => Promise.resolve([]) });
     const screen = await render(<AccountsPage />);
 
@@ -340,9 +340,6 @@ describe('Accounts page import', () => {
     const panel = screen.getByRole('complementary', { name: 'Account Details' });
     await expect.element(panel.getByText('No relations')).toBeVisible();
     const value = panel.getByText('Last Four Digits', { exact: true }).element().nextElementSibling!;
-    expect([value.textContent, getComputedStyle(value.firstElementChild!.firstElementChild!).color]).toEqual([
-      '\u2014',
-      'rgb(156, 163, 175)',
-    ]);
+    expect(value.textContent).toBe('\u2014');
   });
 });

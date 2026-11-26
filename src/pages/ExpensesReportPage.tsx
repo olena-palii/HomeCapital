@@ -775,7 +775,6 @@ export function ExpensesReportPage({
           onChange={setTab}
           tabs={REPORT_TABS}
           listClassName="min-w-fit"
-          tabClassName="min-w-36"
         >
           {tab === 'overview' && (
             <div className="flex flex-col gap-8 pt-6">

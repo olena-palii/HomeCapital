@@ -62,6 +62,6 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 - `refactor` → after all behaviors are implemented and tested, refactor for maintainability.
 - `document-feature` → write a user-facing doc for the new feature.
 - `update-changelog` → update `CHANGELOG.md`.
-- `pull-request` → open the PR, squash-merge it with the changelog section as the description, and delete the branch.
+- `pull-request` → open the PR as a draft and squash-merge it with the changelog section as the description.
 - `qa` → write a test coverage report for existing behavior.
 - `backfill-tests` → add tests for existing behavior based on the coverage report.

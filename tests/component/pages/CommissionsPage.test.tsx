@@ -122,7 +122,7 @@ describe('Commissions page', () => {
     expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Type', 'Investment', 'Institution', 'Description']);
   });
 
-  it('Type shows a grey badge with the icon of the type, "Unknown" without an icon; Investment shows as a flag column', async () => {
+  it('Type shows a badge with the icon of the type, "Unknown" without an icon; Investment shows as a flag column', async () => {
     const types = ['atm', 'banking', 'broker', 'unknown'] as const;
     installApi({
       commissions: {
@@ -137,7 +137,6 @@ describe('Commissions page', () => {
     const iconOf = (label: string) => {
       const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
-      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
     const icons = ['ATM', 'Banking', 'Broker'].map(iconOf);

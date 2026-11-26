@@ -6,6 +6,7 @@ import { ExpensesPage } from '../../../src/pages/ExpensesPage';
 import type { ExpensesPageProps } from '../../../src/pages/ExpensesPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
+import { shown } from '../wait';
 
 type ExpenseRow = Awaited<ReturnType<Api['expenses']['list']>>['items'][number];
 
@@ -908,7 +909,7 @@ describe('Expenses page import', () => {
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 
-    await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
     await expect.poll(() => [categories.mock.calls.length, originalCurrencies.mock.calls.length]).toEqual([2, 2]);
   });
 
@@ -937,7 +938,7 @@ describe('Expenses page import', () => {
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 
-    await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
     expect(run.mock.lastCall?.[0]).toEqual([
       ['Date', 'Amount', 'Currency'],
       ['2025-03-10', '12.50', 'PLN'],

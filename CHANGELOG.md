@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.1] - 2026-11-26 - Actions Usage
+
+### Changed
+
+- Merges to main only tag the version; installers are built by a manual Release run.
+- Quality gate skips draft pull requests and tests only the areas a pull request changes.
+- Component, end-to-end, contract, and performance tests run locally only.
+
 ## [0.27.0] - 2026-11-25 - Stock Prices
 
 ### Added

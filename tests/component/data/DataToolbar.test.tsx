@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { DataToolbar, FilterGroup } from '../../../src/components/data';
 import type { Column, DataToolbarProps, Selection } from '../../../src/components/data';
+import { shownTooltip } from '../tooltip';
 
 type Row = { id: number; name: string };
 
@@ -390,7 +391,7 @@ describe('DataToolbar selection bar', () => {
     expect(chip.contains(clear)).toBe(true);
     expect(clear.querySelector('svg')!.classList.contains('lucide-x')).toBe(true);
     await screen.getByRole('button', { name: 'Clear selection' }).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Clear selection');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Clear selection');
   });
 
   it('an open filter panel stays in place while rows are selected, with its controls and Reset disabled and dimmed; they work again after', async () => {

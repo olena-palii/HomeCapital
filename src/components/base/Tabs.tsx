@@ -21,8 +21,6 @@ export type TabsProps<V extends string> = {
   className?: string;
   /** Optional class name for the tab list. */
   listClassName?: string;
-  /** Optional class name for each tab trigger. */
-  tabClassName?: string;
 };
 
 const tabClass = classes(
@@ -40,7 +38,6 @@ export function Tabs<V extends string>({
   children,
   className,
   listClassName,
-  tabClassName,
 }: TabsProps<V>) {
   return (
     <RadixTabs.Root
@@ -56,7 +53,7 @@ export function Tabs<V extends string>({
             // Radix focuses the tab from script on mouse down, which the browser may show with the keyboard focus
             // ring; focusing it first without the ring keeps the ring for the keyboard only.
             onMouseDown={(event) => event.currentTarget.focus({ focusVisible: false })}
-            className={classes(tabClass, tabClassName)}
+            className={tabClass}
           >
             {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
             <span>{name}</span>

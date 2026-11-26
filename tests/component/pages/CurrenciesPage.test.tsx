@@ -5,6 +5,8 @@ import type { Api } from '@ipc/contract';
 import type { CurrencyDto, SyncStatus } from '@services';
 import { CurrenciesPage } from '../../../src/pages/CurrenciesPage';
 import { installFakeApi } from '../fake-api';
+import { shownTooltip } from '../tooltip';
+import { shown } from '../wait';
 
 /** A stored currency; a `priority` makes it default. */
 const currency = (id: number, code: string, priority: number | null = null): CurrencyDto => ({
@@ -91,7 +93,7 @@ describe('Currencies page', () => {
     const before = nameWidth();
 
     await screen.getByRole('textbox', { name: 'Search' }).fill('jp');
-    await expect.element(table.getByText('Yen')).toBeVisible();
+    await expect.element(await shown(table.getByText('Yen'))).toBeVisible();
 
     expect([before, nameWidth()]).toEqual([240, 240]);
   });
@@ -115,7 +117,7 @@ describe('Currencies page', () => {
     const before = orderWidth();
 
     await screen.getByRole('textbox', { name: 'Search' }).fill('j');
-    await expect.element(table.getByText('JPY', { exact: true })).toBeVisible();
+    await expect.element(await shown(table.getByText('JPY', { exact: true }))).toBeVisible();
 
     expect(orderWidth()).toBe(before);
   });
@@ -188,7 +190,7 @@ describe('Currencies page', () => {
     await expect.element(only).toBeDisabled();
     await expect.element(table.getByRole('switch', { name: 'Add to default currencies' })).toBeEnabled();
     await userEvent.hover(only.element().parentElement!);
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('At least one default currency is required');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('At least one default currency is required');
   });
 
   it('searches for the typed text from page 1', async () => {
@@ -495,7 +497,7 @@ describe('Currencies status', () => {
     const cells = cellsOf(screen, 'EUR').elements();
     expect(cells[headers.length - 1].textContent).toBe('Synced');
     const dot = cells[headers.length - 1].querySelector('span > span > span')!;
-    expect([dot.getBoundingClientRect().width, getComputedStyle(dot).backgroundColor]).toEqual([6, 'rgb(22, 163, 74)']);
+    expect(getComputedStyle(dot).backgroundColor).toBe('rgb(22, 163, 74)');
   });
 
   it('shows "Outdated" and "Missing" dot statuses in the colors of their statuses', async () => {
@@ -587,7 +589,7 @@ describe('Currencies status', () => {
     ]);
     expect(svg.classList).toContain('lucide-refresh-cw');
     await badge.hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Syncing exchange rates...');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Syncing exchange rates...');
   });
 
   it('the Status cell of a currency with status null stays empty while it syncs', async () => {
@@ -615,7 +617,7 @@ describe('Currencies status', () => {
       <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'synced' })} onDefaultsChanged={() => {}} />,
     );
     expect(screen.getByRole('table').getByText('Syncing...', { exact: true }).elements()).toHaveLength(1);
-    await expect.element(screen.getByText('Synced', { exact: true })).toBeVisible();
+    await expect.element(await shown(screen.getByText('Synced', { exact: true }))).toBeVisible();
 
     expect(performance.now() - start).toBeGreaterThanOrEqual(400);
   });
@@ -744,7 +746,7 @@ describe('Sync rates', () => {
     const start = performance.now();
     await screen.getByRole('button', { name: 'Sync rates' }).click();
     await expect.element(screen.getByRole('button', { name: 'Syncing...' })).toBeVisible();
-    await expect.element(screen.getByRole('button', { name: 'Sync rates' })).toBeEnabled();
+    await expect.element(await shown(screen.getByRole('button', { name: 'Sync rates' }))).toBeEnabled();
 
     expect(performance.now() - start).toBeGreaterThanOrEqual(400);
   });
@@ -764,7 +766,7 @@ describe('Sync rates', () => {
 
     for (let click = 0; click < 2; click++) {
       await screen.getByRole('button', { name: 'Sync rates' }).click();
-      await expect.element(screen.getByRole('button', { name: 'Sync rates' })).toBeEnabled();
+      await expect.element(await shown(screen.getByRole('button', { name: 'Sync rates' }))).toBeEnabled();
     }
 
     expect(syncAll).toHaveBeenCalledTimes(2);

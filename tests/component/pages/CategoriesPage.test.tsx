@@ -6,6 +6,7 @@ import type { CategoryDto, ImportResult } from '@services';
 import { CategoriesPage } from '../../../src/pages/CategoriesPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
+import { shown } from '../wait';
 
 /** A `randomColor` that answers a fresh color each call. */
 const randomColor = vi.fn(() => Promise.resolve('#c2410c'));
@@ -552,7 +553,7 @@ describe('Categories page import', () => {
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
 
-    await expect.element(wizard.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
     await expect.element(wizard.getByText('Successfully imported 2 records')).toBeVisible();
     expect(importRows).toHaveBeenCalledWith(
       [

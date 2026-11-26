@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { DetailsPanel } from '../../../src/components/data';
 import type { DetailsPanelProps } from '../../../src/components/data';
+import { shownTooltip } from '../tooltip';
 
 /** A panel with defaults for every prop the test does not set. */
 function panel(props: Partial<DetailsPanelProps> = {}) {
@@ -85,7 +86,7 @@ describe('DetailsPanel', () => {
     await expect.element(screen.getByText('Account', { exact: true })).toBeVisible();
 
     await userEvent.hover(cut);
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(`${long} USD`);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(`${long} USD`);
     await userEvent.hover(screen.getByText('Black'));
     await expect.poll(() => screen.getByRole('tooltip').elements()).toHaveLength(0);
   });

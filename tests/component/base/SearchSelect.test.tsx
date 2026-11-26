@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { Banknote, Building2 } from 'lucide-react';
 import { SearchSelect } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 const currencies = [
   { value: 'EUR', label: 'EUR', description: 'Euro' },
@@ -168,7 +169,7 @@ describe('SearchSelect', () => {
 
     expect(screen.getByRole('combobox').element().getBoundingClientRect().width).toBe(240);
     await screen.getByRole('combobox').hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
   });
 
   it('an option may show an icon before its label and be emphasized on a surface-muted row', async () => {

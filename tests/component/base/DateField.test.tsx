@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { DateField } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 /** DateField with its own state, reporting every change to `onChange`. */
 function Harness({ initial = '', onChange = vi.fn() }: { initial?: string; onChange?: (value: string) => void }) {
@@ -63,7 +64,7 @@ describe('DateField', () => {
     await userEvent.tab();
     await expect.element(screen.getByRole('button', { name: 'Choose date' })).toHaveFocus();
     await screen.getByRole('button', { name: 'Choose date' }).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Choose date');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Choose date');
   });
 
   it('clicking Choose date opens the calendar on the month of the field, its date selected, weeks from Monday', async () => {

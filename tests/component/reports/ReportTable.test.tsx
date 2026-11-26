@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ReportTable, reportCsv } from '../../../src/components/reports';
 import type { ReportColumn, ReportTableProps } from '../../../src/components/reports';
+import { shownTooltip } from '../tooltip';
 
 type Row = { name: string; amount: number; share: number; color?: string | null; count?: number };
 
@@ -118,7 +119,7 @@ describe('ReportTable', () => {
     );
 
     await screen.getByText('Weekly shop at the market and ...').hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
     await screen.getByText('Bills').hover();
     await screen.getByText('Bills').hover({ position: { x: 1, y: 1 } });

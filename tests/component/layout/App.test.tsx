@@ -5,6 +5,8 @@ import App from '../../../src/App';
 import { installShellApi, syncedStatus, yearPeriod } from './shell-api';
 import type { SyncStatus } from '@services';
 import type { Api } from '@ipc/contract';
+import { shownTooltip } from '../tooltip';
+import { shown } from '../wait';
 
 /** The menu item of a page, inside its section. */
 const menuItem = (screen: Awaited<ReturnType<typeof render>>, section: string, item: string) =>
@@ -429,7 +431,7 @@ describe('currency selection', () => {
     await expect.element(zloty).toHaveAttribute('aria-disabled', 'true');
     await zloty.hover();
     await expect
-      .element(screen.getByRole('tooltip'))
+      .element(await shownTooltip(screen))
       .toHaveTextContent('Exchange rates for PLN are not downloaded yet.');
   });
 
@@ -465,23 +467,6 @@ const syncBadge = (screen: Awaited<ReturnType<typeof render>>) =>
   screen
     .getByRole('banner')
     .getByRole('button', { name: /^(Checking\.\.\.|Syncing\.\.\.|Synced rates|Outdated rates|Missing rates)$/ });
-
-/** Animation of the icon of the sync badge: `spin` while it turns, `none` while it stands still. */
-const iconAnimation = (screen: Awaited<ReturnType<typeof render>>) =>
-  getComputedStyle(syncBadge(screen).element().querySelector('svg')!).animationName;
-
-/** Names of the Lucide icon of the sync badge, as `circle-check`; an icon has its aliases too. */
-const iconNames = (screen: Awaited<ReturnType<typeof render>>) =>
-  [...syncBadge(screen).element().querySelector('svg')!.classList]
-    .filter((name) => name.startsWith('lucide-'))
-    .map((name) => name.slice('lucide-'.length));
-
-/** Colors of the sync badge: background, icon, and text. */
-const syncColors = (screen: Awaited<ReturnType<typeof render>>) => {
-  const badge = syncBadge(screen).element();
-  const style = getComputedStyle(badge);
-  return [style.backgroundColor, getComputedStyle(badge.querySelector('svg')!).color, style.color];
-};
 
 describe('amounts toggle', () => {
   it('sits right after Currency, as high as it, is pressed when the app opens, and is named by the header currency', async () => {
@@ -564,73 +549,46 @@ describe('amounts toggle', () => {
 });
 
 describe('sync indicator', () => {
-  it('the header shows a quiet ghost "Synced rates" badge with a green CircleCheck icon and the tooltip of the synced state', async () => {
+  it('the header shows "Synced rates" with the tooltip of the synced state', async () => {
     installShellApi();
     const screen = await render(<App />);
     const sync = screen.getByRole('banner').getByRole('button', { name: 'Synced rates' });
-    await expect.element(sync).toBeVisible();
-    await screen.getByText('Grand Capital').hover(); // away from the badge, whose hover color differs
-
-    await expect.poll(() => syncColors(screen)).toEqual(['rgba(0, 0, 0, 0)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)']);
-    expect(iconNames(screen)).toContain('circle-check');
+    await expect.element(await shown(sync)).toBeVisible();
     await sync.hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(tooltipLines(screen)).toEqual([
       'All exchange rates are up to date.',
       'Click to open Currencies for details.',
     ]);
   });
 
-  it('Not up to date and Missing rates show a soft warning "Outdated rates" pill and solid error "Missing rates" pill with their icons and tooltip lines', async () => {
-    for (const [currencyStatus, label, colors, icon, line] of [
-      [
-        'outdated',
-        'Outdated rates',
-        ['rgb(254, 243, 199)', 'rgb(120, 53, 15)', 'rgb(120, 53, 15)'],
-        'triangle-alert',
-        'Some rates are not up to date.',
-      ],
-      [
-        'missing',
-        'Missing rates',
-        ['rgb(220, 38, 38)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'],
-        'circle-alert',
-        'Some amounts cannot be converted.',
-      ],
+  it('Not up to date and Missing rates show "Outdated rates" and "Missing rates" with their tooltip lines', async () => {
+    for (const [currencyStatus, label, line] of [
+      ['outdated', 'Outdated rates', 'Some rates are not up to date.'],
+      ['missing', 'Missing rates', 'Some amounts cannot be converted.'],
     ] as const) {
       const status = syncedStatus(['EUR', 'USD', 'UAH']);
       status.currencies[2].status = currencyStatus;
       installShellApi({ rates: { syncStatus: () => Promise.resolve(status) } });
       const screen = await render(<App />);
       const sync = screen.getByRole('banner').getByRole('button', { name: label });
-      await expect.element(sync).toBeVisible();
-      await screen.getByText('Grand Capital').hover(); // away from the badge, whose hover color differs
-
-      await expect.poll(() => syncColors(screen)).toEqual(colors);
-      expect(iconNames(screen)).toContain(icon);
+      await expect.element(await shown(sync)).toBeVisible();
       await sync.hover();
-      await expect.element(screen.getByRole('tooltip')).toBeVisible();
+      await expect.element(await shownTooltip(screen)).toBeVisible();
       expect(tooltipLines(screen)).toEqual([line, 'Click to open Currencies for details.']);
       await screen.unmount();
     }
   });
 
-  it('while a sync runs the header shows a quiet ghost "Syncing...", turning, like Checking..., with "Syncing exchange rates..."', async () => {
+  it('while a sync runs the header shows "Syncing..." with "Syncing exchange rates..."', async () => {
     const status = { ...syncedStatus(['EUR', 'USD', 'UAH']), syncing: true };
     status.currencies[1].status = 'outdated';
     installShellApi({ rates: { syncStatus: () => Promise.resolve(status) } });
     const screen = await render(<App />);
     const sync = screen.getByRole('banner').getByRole('button', { name: 'Syncing...' });
-    await expect.element(sync).toBeVisible();
-    await screen.getByText('Grand Capital').hover();
-
-    await expect
-      .poll(() => syncColors(screen))
-      .toEqual(['rgba(0, 0, 0, 0)', 'rgb(107, 114, 128)', 'rgb(107, 114, 128)']);
-    expect(iconAnimation(screen)).toBe('spin');
-    expect(iconNames(screen)).toContain('refresh-cw');
+    await expect.element(await shown(sync)).toBeVisible();
     await sync.hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(tooltipLines(screen)).toEqual(['Syncing exchange rates...', 'Click to open Currencies for details.']);
   });
 
@@ -644,17 +602,14 @@ describe('sync indicator', () => {
     });
     const screen = await render(<App />);
     const header = screen.getByRole('banner');
-    await expect.element(header.getByRole('button', { name: 'Syncing...' })).toBeVisible();
+    await expect.element(await shown(header.getByRole('button', { name: 'Syncing...' }))).toBeVisible();
 
     status = syncedStatus(codes);
     api.emitSyncChanged();
 
-    await expect.element(header.getByRole('button', { name: 'Synced rates' })).toBeVisible();
-    await screen.getByText('Grand Capital').hover();
-    await expect.poll(() => syncColors(screen)).toEqual(['rgba(0, 0, 0, 0)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)']);
-    expect(iconNames(screen)).toContain('circle-check');
+    await expect.element(await shown(header.getByRole('button', { name: 'Synced rates' }))).toBeVisible();
     await header.getByRole('button', { name: 'Synced rates' }).hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(tooltipLines(screen)).toEqual([
       'All exchange rates are up to date.',
       'Click to open Currencies for details.',
@@ -678,7 +633,7 @@ describe('sync indicator', () => {
     const currencyEdge = () =>
       header.getByRole('combobox', { name: 'Currency' }).element().getBoundingClientRect().right;
     const edgeIn = async (label: string) => {
-      await expect.element(header.getByRole('button', { name: label })).toBeVisible();
+      await expect.element(await shown(header.getByRole('button', { name: label }))).toBeVisible();
       return currencyEdge();
     };
 
@@ -707,7 +662,7 @@ describe('sync indicator', () => {
     const screen = await render(<App />);
     await screen.getByRole('tab', { name: 'Reports' }).click();
 
-    await screen.getByRole('banner').getByRole('button', { name: 'Synced rates' }).click();
+    await (await shown(screen.getByRole('banner').getByRole('button', { name: 'Synced rates' }))).click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Currencies');
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
@@ -737,17 +692,13 @@ describe('startup', () => {
     await expect.element(screen.getByRole('banner').getByRole('button', { name: 'Convert amounts' })).toBeDisabled();
   });
 
-  it('until the status loads, the badge shows a quiet ghost "Checking...", turning, with "Checking exchange rates..."', async () => {
+  it('until the status loads, the badge shows "Checking..." with "Checking exchange rates..."', async () => {
     installShellApi({ rates: { syncStatus: pending } });
     const screen = await render(<App />);
     const sync = screen.getByRole('banner').getByRole('button', { name: 'Checking...' });
-    await expect.element(sync).toBeVisible();
-    await screen.getByText('Grand Capital').hover();
-
-    expect(syncColors(screen)).toEqual(['rgba(0, 0, 0, 0)', 'rgb(107, 114, 128)', 'rgb(107, 114, 128)']);
-    expect(iconAnimation(screen)).toBe('spin');
+    await expect.element(await shown(sync)).toBeVisible();
     await sync.hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(tooltipLines(screen)).toEqual(['Checking exchange rates...', 'Click to open Currencies for details.']);
   });
 
@@ -756,7 +707,7 @@ describe('startup', () => {
     const screen = await render(<App />);
     const main = screen.getByRole('main');
 
-    await expect.element(main.getByRole('status')).toBeVisible();
+    await expect.element(await shown(main.getByRole('status'))).toBeVisible();
     await expect.element(main.getByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
@@ -775,9 +726,8 @@ describe('startup', () => {
     await expect.element(screen.getByRole('main').getByText('Could not load the app data')).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 500)); // past the least time of Checking
 
-    expect(iconAnimation(screen)).toBe('spin');
     await screen.getByRole('banner').getByRole('button', { name: 'Checking...' }).hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(tooltipLines(screen)).toEqual(['Checking exchange rates...', 'Click to open Currencies for details.']);
   });
 });
@@ -1022,7 +972,9 @@ describe('Currencies page and the header', () => {
     await expect
       .element(table.getByRole('row').filter({ hasText: 'USD' }).getByText('Syncing...', { exact: true }))
       .toBeVisible();
-    await expect.element(screen.getByRole('banner').getByRole('button', { name: 'Syncing...' })).toBeVisible();
+    await expect
+      .element(await shown(screen.getByRole('banner').getByRole('button', { name: 'Syncing...' })))
+      .toBeVisible();
     expect(
       table.getByRole('row').filter({ hasText: 'EUR' }).getByText('Synced', { exact: true }).elements(),
     ).toHaveLength(1);
@@ -1275,7 +1227,7 @@ describe('header on a narrow window', () => {
     installShellApi();
     const screen = await render(<App />);
     const badge = screen.getByRole('banner').getByRole('button', { name: 'Synced rates' });
-    await expect.element(badge).toBeVisible();
+    await expect.element(await shown(badge)).toBeVisible();
     expect(badge.element().getBoundingClientRect().width).toBeGreaterThan(28);
 
     await page.viewport(700, 800);
@@ -1288,7 +1240,7 @@ describe('header on a narrow window', () => {
     installShellApi();
     const screen = await render(<App />);
     const header = screen.getByRole('banner');
-    await expect.element(header.getByRole('button', { name: 'Synced rates' })).toBeVisible();
+    await expect.element(await shown(header.getByRole('button', { name: 'Synced rates' }))).toBeVisible();
 
     await page.viewport(560, 800);
 

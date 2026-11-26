@@ -74,24 +74,15 @@ describe('Tabs', () => {
     expect(focusRing('Data')).toBe(true);
   });
 
-  it('applies listClassName and tabClassName to the tab list and triggers', async () => {
+  it('listClassName sets the least width of the tab list, and a tab stays on one line', async () => {
     const screen = await render(
-      <Tabs<Tab>
-        label="Custom Tabs"
-        value="data"
-        onChange={() => {}}
-        tabs={tabs}
-        listClassName="min-w-fit"
-        tabClassName="min-w-36"
-      >
+      <Tabs<Tab> label="Custom Tabs" value="data" onChange={() => {}} tabs={tabs} listClassName="min-w-fit">
         <p>Custom content</p>
       </Tabs>,
     );
 
     const list = screen.getByRole('tablist', { name: 'Custom Tabs' });
-    expect(list.element().className).toContain('min-w-fit');
-    const tab = screen.getByRole('tab', { name: 'Data' });
-    expect(tab.element().className).toContain('min-w-36');
-    expect(tab.element().className).toContain('whitespace-nowrap');
+    expect(getComputedStyle(list.element()).minWidth).toBe('fit-content');
+    expect(getComputedStyle(screen.getByRole('tab', { name: 'Data' }).element()).whiteSpace).toBe('nowrap');
   });
 });

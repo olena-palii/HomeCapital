@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { Switch } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 describe('Switch', () => {
   it('renders a 32x18 switch with success-light when checked and border-strong when unchecked, and calls onChange on click', async () => {
@@ -55,7 +56,7 @@ describe('Switch', () => {
 
     await expect.element(toggle).toBeDisabled();
     await userEvent.hover(toggle.element().parentElement!);
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('At least one default currency is required');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('At least one default currency is required');
 
     await toggle.click({ force: true });
     expect(onChange).not.toHaveBeenCalled();

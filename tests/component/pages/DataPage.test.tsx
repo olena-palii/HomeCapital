@@ -9,6 +9,7 @@ import { DataPage } from '../../../src/pages/data/DataPage';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 import type { Column } from '../../../src/components/data';
 import type { DataPageConfig, DataScope, ListPage } from '../../../src/pages/data/useDataPage';
+import { shown } from '../wait';
 
 /** A record of the test page. */
 type Row = { id: number; name: string };
@@ -534,7 +535,7 @@ describe('DataPage total', () => {
     ])
       expect(getComputedStyle(hidden).visibility).toBe('hidden');
     const spinner = screen.getByRole('status', { name: 'Loading' }).first();
-    await expect.element(spinner).toBeVisible();
+    await expect.element(await shown(spinner)).toBeVisible();
     const page = screen.container.firstElementChild!.getBoundingClientRect();
     const box = spinner.element().getBoundingClientRect();
     expect(Math.abs(box.left - page.left - (page.right - box.right))).toBeLessThanOrEqual(1);
@@ -922,7 +923,7 @@ describe('DataPage file names', () => {
     const screen = await render(<DataPage config={config} scope={scope} />);
 
     const wizard = await importCsv(screen, 'Name\nApple\n\n');
-    await wizard.getByRole('button', { name: 'Download Duplicates' }).click();
+    await (await shown(wizard.getByRole('button', { name: 'Download Duplicates' }))).click();
     await wizard.getByRole('button', { name: 'Download Errors' }).click();
 
     await expect
@@ -1253,7 +1254,7 @@ describe('DataPage loading and errors', () => {
     await screen.getByRole('textbox', { name: 'Search' }).fill('old');
     await expect.poll(() => (list.mock.lastCall?.[0] as { search?: string })?.search).toBe('old');
     await screen.getByRole('textbox', { name: 'Search' }).fill('new');
-    await expect.element(table.getByText('Newer')).toBeVisible();
+    await expect.element(await shown(table.getByText('Newer'))).toBeVisible();
     answerFirst({ items: [row(1, 'Older')], total: 1 });
 
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1274,7 +1275,7 @@ describe('DataPage loading and errors', () => {
     await expect.element(screen.getByText('0 of 0')).toBeVisible();
     await screen.getByRole('textbox', { name: 'Search' }).fill('Ap');
 
-    await expect.element(table.getByText('Apple')).toBeVisible();
+    await expect.element(await shown(table.getByText('Apple'))).toBeVisible();
     await expect.element(screen.getByText('Could not load the records')).not.toBeInTheDocument();
   });
 
@@ -1299,7 +1300,7 @@ describe('DataPage loading and errors', () => {
   it('while the rows load the table shows the spinner', async () => {
     const screen = await render(<DataPage config={testConfig({ list: () => new Promise(() => {}) })} />);
 
-    await expect.element(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+    await expect.element(await shown(screen.getByRole('status', { name: 'Loading' }))).toBeVisible();
   });
 });
 

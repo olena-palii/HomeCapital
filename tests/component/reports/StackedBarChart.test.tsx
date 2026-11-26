@@ -7,6 +7,7 @@ import {
   type StackedBarPoint,
   type StackedBarSeries,
 } from '../../../src/components/reports/StackedBarChart';
+import { shownTooltip } from '../tooltip';
 
 const series: StackedBarSeries[] = [
   { key: 'mandatory', name: 'Mandatory', color: '#dc2626' },
@@ -113,7 +114,7 @@ describe('StackedBarChart', () => {
     await expect.element(legend).toBeVisible();
     await legend.hover();
     await expect
-      .element(screen.getByRole('tooltip'))
+      .element(await shownTooltip(screen))
       .toHaveTextContent(
         'When the current year is still in progress, the chart estimates what full-year spending would be at the current pace',
       );

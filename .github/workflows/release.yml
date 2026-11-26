@@ -1,8 +1,9 @@
 name: Release
+run-name: 'Release: ${{ github.ref_name }}'
 
+# Builds the installers of the version on the ref the run is started from; that version is already tagged by version.yml
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,28 +13,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tag:
-    name: Tag version
+  draft:
+    name: Draft release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # CI requires a version bump in every PR, so the tag is always new; an existing tag fails the release.
-      # The draft is created here so the build jobs upload into it; title and notes come from the changelog.
-      - name: Tag version and create release
+      # The build jobs upload into this draft; title and notes come from the changelog. A repeated run keeps the draft.
+      - name: Create draft release
         run: |
           version=$(node -p "require('./package.json').version")
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version exists"
+            exit 0
+          fi
           name=$(grep -m1 "^## \[$version\]" CHANGELOG.md | sed 's/.* - //')
           awk -v h="## [$version]" 'index($0, h) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
-          git tag "v$version"
-          git push origin "v$version"
           gh release create "v$version" --draft --verify-tag --title "$version - $name" --notes-file notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   release:
     name: Release (${{ matrix.os }})
-    needs: tag
+    needs: draft
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:

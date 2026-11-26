@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { TopExpensesCard } from '../../../src/components/reports/TopExpensesCard';
 import type { TopExpenseItem } from '../../../src/components/reports/TopExpensesCard';
+import { shown } from '../wait';
 
 const items: TopExpenseItem[] = [
   {
@@ -65,7 +66,9 @@ describe('TopExpensesCard', () => {
     // Hovering the truncated description reveals the full description in a tooltip.
     await truncatedNode.hover();
     await expect
-      .element(page.getByRole('tooltip', { name: 'Annual laptop replacement and extended warranty coverage' }))
+      .element(
+        await shown(page.getByRole('tooltip', { name: 'Annual laptop replacement and extended warranty coverage' })),
+      )
       .toBeVisible();
 
     // Null or blank descriptions fall back to category name; same-currency rows omit original amount note.

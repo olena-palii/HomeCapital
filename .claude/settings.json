@@ -80,6 +80,11 @@
           {
             "type": "command",
             "command": ".claude/hooks/block-dangerous-git.sh"
+          },
+          {
+            "type": "command",
+            "command": ".claude/hooks/check-before-pr.sh",
+            "timeout": 900
           }
         ]
       },

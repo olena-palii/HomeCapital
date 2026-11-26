@@ -21,25 +21,44 @@ The feature name from the changelog heading, nothing else.
 - Good: `Logging`, `Exchange rates`, `Release workflow`
 - Bad: `Release 0.5.1`, `v0.5.1 Logging`, `Logging (#4)`, `feat: logging`
 
+## Branch
+
+Before the PR is created, rename a generated branch such as `claude/import-filter-8c641a`: drop the `claude/` prefix and the `-8c641a` suffix. The whole name is at most 35 characters; shorten a longer one by its meaning. A branch cannot be renamed once it has a PR.
+
+```bash
+git branch -m <name>
+git push -u origin <name>
+```
+
 ## Description
 
 The changelog section verbatim. No `## Summary`, no `Test plan` or `Test` section, no extra notes.
 
+Always open the PR as a draft. The user reviews and comments on the draft first, and the Quality gate does not run on drafts.
+
+A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create` and `gh pr ready`. It blocks the command when a check fails. Fix the failure and run the command again; never go around the hook.
+
 ```bash
-gh pr create --base main --title "<name>" --body-file <section-file>
+gh pr create --draft --base main --title "<name>" --body-file <section-file>
 ```
 
 When the changelog section changes before merge, update the PR with `gh pr edit <N> --title ... --body-file ...` so they stay in sync.
 
-## Merge
+## Ready for review
 
-When the user asks to merge, always squash and merge and delete the branch. The squash commit subject is `<name> (#<N>)`, and its body is the changelog section followed by a blank line and the co-author trailer.
+Mark the PR ready only when the user asks. This starts the Quality gate.
 
 ```bash
-gh pr merge <N> --squash --delete-branch --subject "<name> (#<N>)" --body-file <merge-body-file>
+gh pr ready <N>
 ```
 
-`--delete-branch` deletes the remote and local branch after the merge and switches to `main`.
+## Merge
+
+Merge only a PR that is ready for review with a green Quality gate. When the user asks to merge, always squash and merge. The squash commit subject is `<name> (#<N>)`, and its body is the changelog section followed by a blank line and the co-author trailer.
+
+```bash
+gh pr merge <N> --squash --subject "<name> (#<N>)" --body-file <merge-body-file>
+```
 
 Merge body example for 0.5.1:
 
@@ -54,13 +73,21 @@ Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Tag
 
-Do not tag manually. Every merge to `main` is a release: `.github/workflows/release.yml` tags `vX.Y.Z` and publishes a draft GitHub release titled `X.Y.Z - <name>` with the changelog section as notes. Point the user to the Release run in Actions.
+Do not tag manually. Every merge to `main` runs `.github/workflows/version.yml`, which tags `vX.Y.Z`. Point the user to the Version run in Actions.
+
+## Release
+
+Installers are built only when the user asks. `.github/workflows/release.yml` runs manually: it creates a draft GitHub release titled `X.Y.Z - <name>` with the changelog section as notes, builds the installers of the version on the given ref, and uploads them into the draft.
+
+```bash
+gh workflow run release.yml --ref main
+```
 
 ## Checklist
 
+- [ ] PR is opened as a draft.
 - [ ] `package.json` version differs from `main` (CI fails otherwise) and matches the changelog section used.
 - [ ] `CHANGELOG.md` has no `[Unreleased]` section.
 - [ ] Title is the feature name only.
 - [ ] Description is the changelog section only.
 - [ ] Merge is squash, subject `<name> (#<N>)`, body ends with the co-author trailer.
-- [ ] Branch is deleted after the merge.

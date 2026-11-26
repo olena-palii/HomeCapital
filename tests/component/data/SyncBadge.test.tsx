@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SyncBadge } from '../../../src/components/data/SyncBadge';
 import type { SyncBadgeState } from '../../../src/components/data/SyncBadge';
+import { shownTooltip } from '../tooltip';
 
 /** Background, whether the icon is the Lucide `icon` (an icon has its aliases too), and icon animation of a badge. */
 const look = (screen: Awaited<ReturnType<typeof render>>, label: string, icon: string) => {
@@ -60,7 +61,7 @@ describe('SyncBadge', () => {
     );
 
     await screen.getByRole('button', { name: 'Synced rates' }).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('All rates are up to date.');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('All rates are up to date.');
     await screen.getByRole('button', { name: 'Synced rates' }).click();
     expect(onClick).toHaveBeenCalledOnce();
     expect(screen.getByRole('button').all()).toHaveLength(1);

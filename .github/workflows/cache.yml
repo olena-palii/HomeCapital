@@ -1,0 +1,51 @@
+name: Cache
+
+# Fills the dependency cache of the Quality gate. A cache saved on main is read by every PR; one saved in a PR is
+# read by that PR only. Run it on main after the dependencies change, or when no PR ran for a week: GitHub removes a
+# cache that was not read for 7 days.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: cache
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cache:
+    name: Fill cache
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # The same key and steps as in ci.yml, so the cache saved here is the one it looks for
+      - name: Dependencies key
+        id: deps
+        run: |
+          key=$(node -e '
+            const fs = require("fs");
+            const lock = JSON.parse(fs.readFileSync("package-lock.json"));
+            delete lock.version;
+            if (lock.packages?.[""]) delete lock.packages[""].version;
+            const hash = require("crypto").createHash("sha256");
+            hash.update(fs.readFileSync(".nvmrc")).update(JSON.stringify(lock));
+            console.log(hash.digest("hex"));')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
+      - name: Install dependencies
+        run: npm ci
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1

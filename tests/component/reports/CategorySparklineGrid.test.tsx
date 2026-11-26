@@ -44,15 +44,18 @@ describe('CategorySparklineGrid', () => {
     const screen = await render(
       <div style={{ width: 900 }}>
         <CategorySparklineGrid items={items} selectedYear={2024} currencySymbol="€" />
+        <span className="text-danger">danger</span>
+        <span className="text-success">success</span>
       </div>,
     );
+    const color = (text: string) => getComputedStyle(screen.getByText(text, { exact: true }).element()).color;
 
     await expect.element(screen.getByText('Housing')).toBeVisible();
     await expect.element(screen.getByText('+15.4%')).toBeVisible();
-    expect(screen.getByText('+15.4%').element().classList.contains('text-danger')).toBe(true);
+    expect(color('+15.4%')).toBe(color('danger'));
 
     await expect.element(screen.getByText('-12.5%')).toBeVisible();
-    expect(screen.getByText('-12.5%').element().classList.contains('text-success')).toBe(true);
+    expect(color('-12.5%')).toBe(color('success'));
 
     await expect.element(screen.getByText('2023: 1k €').first()).toBeVisible();
     await expect.element(screen.getByText('2024: 1.2k €').first()).toBeVisible();

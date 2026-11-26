@@ -7,6 +7,7 @@ import type { ImportResult } from '@services';
 import { Checkbox, DateField } from '../../../src/components/base';
 import { ImportWizard } from '../../../src/components/data';
 import type { ImportWizardProps } from '../../../src/components/data';
+import { shown } from '../wait';
 
 const fields = [
   { key: 'name', label: 'Name', required: true },
@@ -119,7 +120,7 @@ const summaryCsv = 'Account statement\nOwner,Olena\nDate,Amount,Kind\n2026-01-01
 
 /** The message box with this title. */
 async function messageBox(dialog: Locator, title: string) {
-  await expect.element(dialog.getByText(title)).toBeVisible();
+  await expect.element(await shown(dialog.getByText(title))).toBeVisible();
   return dialog.getByText(title).element().closest('[role="status"], [role="alert"]') as HTMLElement;
 }
 
@@ -600,7 +601,7 @@ describe('ImportWizard', () => {
 
     await importFile(dialog);
 
-    await expect.element(dialog.getByText('Importing data...')).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Importing data...'))).toBeVisible();
     await expect.element(dialog.getByText('This may take a few moments')).toBeVisible();
     await expect.element(dialog.getByText('categories.csv · 2 rows')).toBeVisible();
     await expect.element(dialog.getByRole('status', { name: 'Loading' })).toBeVisible();
@@ -617,7 +618,7 @@ describe('ImportWizard', () => {
     const emptyHeight = footer?.getBoundingClientRect().height;
 
     finish(importResult({ imported: 2 }));
-    await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
     expect(dialog.element().querySelector('footer')?.getBoundingClientRect().height).toBe(emptyHeight);
   });
 
@@ -630,8 +631,8 @@ describe('ImportWizard', () => {
 
     const start = performance.now();
     await dialog.getByRole('button', { name: 'Import' }).click();
-    await expect.element(dialog.getByText('Importing data...')).toBeVisible();
-    await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Importing data...'))).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
 
     expect(performance.now() - start).toBeGreaterThanOrEqual(400);
   });
@@ -756,8 +757,8 @@ describe('ImportWizard', () => {
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await importFile(dialog);
 
-    await dialog.getByRole('button', { name: 'Download Duplicates' }).click();
-    await dialog.getByRole('button', { name: 'Download Errors' }).click();
+    await (await shown(dialog.getByRole('button', { name: 'Download Duplicates' }))).click();
+    await (await shown(dialog.getByRole('button', { name: 'Download Errors' }))).click();
 
     await expect
       .poll(() => onDownload.mock.calls)
@@ -783,13 +784,13 @@ describe('ImportWizard', () => {
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await importFile(dialog);
 
-    await dialog.getByRole('button', { name: 'Download Errors' }).click();
+    await (await shown(dialog.getByRole('button', { name: 'Download Errors' }))).click();
     const errors = await messageBox(dialog, 'Could not save the rows with errors');
     expect(errors.getAttribute('role')).toBe('alert');
     const lines = [...errors.querySelectorAll('p')].map((line) => line.textContent);
     expect(lines.slice(-2)).toEqual(['EACCES: permission denied', 'Choose another folder and try again.']);
 
-    await dialog.getByRole('button', { name: 'Download Duplicates' }).click();
+    await (await shown(dialog.getByRole('button', { name: 'Download Duplicates' }))).click();
     await messageBox(dialog, 'Could not save the skipped duplicates');
     await expect.element(dialog.getByText('Could not save the rows with errors')).not.toBeInTheDocument();
   });
@@ -803,7 +804,7 @@ describe('ImportWizard', () => {
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await importFile(dialog);
 
-    await dialog.getByRole('button', { name: 'Download Errors' }).click();
+    await (await shown(dialog.getByRole('button', { name: 'Download Errors' }))).click();
 
     await expect.poll(() => onDownload.mock.calls.length).toBe(1);
     expect(dialog.getByRole('alert').elements()).toHaveLength(1);
@@ -827,7 +828,7 @@ describe('ImportWizard', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
 
     await dialog.getByRole('button', { name: 'Import' }).click();
-    await expect.element(dialog.getByText('Importing data...')).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Importing data...'))).toBeVisible();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(4);
   });
@@ -1158,7 +1159,7 @@ describe('ImportWizard', () => {
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Import' }).click();
 
-    await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
     await expect.element(dialog.getByText(/filtered out/)).not.toBeInTheDocument();
   });
 

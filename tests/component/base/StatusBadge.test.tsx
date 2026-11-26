@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { RefreshCw } from 'lucide-react';
+import { shownTooltip } from '../tooltip';
 
 const lines = ['Some rates are not up to date.', 'Click to open Currencies for details.'];
 import { StatusBadge } from '../../../src/components/base';
@@ -34,7 +35,7 @@ describe('StatusBadge', () => {
     );
 
     await screen.getByText('Outdated').hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
     await screen.getByText('Synced').hover();
     await new Promise((resolve) => setTimeout(resolve, 500)); // past the tooltip delay
@@ -134,7 +135,7 @@ describe('StatusBadge', () => {
     expect([box.width, box.height]).toEqual([28, 28]);
     expect(parseFloat(getComputedStyle(badge.element()).borderTopLeftRadius)).toBeGreaterThanOrEqual(14);
     await badge.hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
     await badge.click();
     expect(onClick).toHaveBeenCalledOnce();
@@ -153,7 +154,7 @@ describe('StatusBadge', () => {
     expect([box.width, box.height]).toEqual([28, 28]);
     expect(badge.element().textContent).toBe('');
     await badge.hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
   });
 
@@ -186,7 +187,7 @@ describe('StatusBadge', () => {
     expect(getComputedStyle(syncing.querySelector('svg')!).animationName).toBe('spin');
 
     await screen.getByText('Synced').hover();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
   });
 
   it('soft variant uses a tinted background, 1px border, and darker hover when clickable', async () => {

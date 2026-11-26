@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { TotalCard, type TotalCardProps } from '../../../src/components/reports/TotalCard';
+import { shownTooltip } from '../tooltip';
 
 const baseProps: TotalCardProps = {
   title: 'Total Expenses',
@@ -45,13 +46,13 @@ describe('TotalCard', () => {
 
     await icon.hover();
     await expect
-      .element(screen.getByRole('tooltip'))
+      .element(await shownTooltip(screen))
       .toHaveTextContent('3 records could not be converted to EUR and are not included in the total.');
 
     await userEvent.click(screen.getByRole('button', { name: 'before' }));
     await userEvent.tab();
     await expect.element(icon).toHaveFocus();
-    await expect.element(screen.getByRole('tooltip')).toBeVisible();
+    await expect.element(await shownTooltip(screen)).toBeVisible();
     expect(screen.getByRole('button', { name: /could not be converted/ }).all()).toHaveLength(0);
   });
 

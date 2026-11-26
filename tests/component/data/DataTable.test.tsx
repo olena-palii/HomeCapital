@@ -5,6 +5,8 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { DataTable } from '../../../src/components/data';
 import type { Column, DataTableProps, Selection } from '../../../src/components/data';
+import { shownTooltip } from '../tooltip';
+import { shown } from '../wait';
 
 type Row = { id: number; name: string };
 
@@ -118,7 +120,7 @@ describe('DataTable', () => {
     );
 
     await screen.getByText('Weekly shop at the market and ...').hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
     await screen.getByText('Rent').hover();
     await screen.getByText('Rent').hover({ position: { x: 1, y: 1 } });
@@ -139,9 +141,7 @@ describe('DataTable', () => {
     const badge = screen.getByText('Household goods, repairs, and ...').element().closest('[data-badge]')!;
     expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
     await screen.getByText('Household goods, repairs, and ...').hover();
-    await expect
-      .element(screen.getByRole('tooltip'))
-      .toHaveTextContent('Household goods, repairs, and everything else');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Household goods, repairs, and everything else');
   });
 
   it('a badge with a color shows a dot of that color before its text, on a pill tinted with 12% of the color; a row without one has no dot and a surface-subtle pill', async () => {
@@ -229,7 +229,7 @@ describe('DataTable', () => {
     const swatch = screen.getByRole('img', { name: '#2563eb' });
     expect(getComputedStyle(swatch.element()).backgroundColor).toBe('rgb(37, 99, 235)');
     await swatch.hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('#2563eb');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('#2563eb');
   });
 
   it('value gives a cell its value instead of the field named by the column id', async () => {
@@ -297,7 +297,7 @@ describe('DataTable', () => {
     expect(getComputedStyle(cell).textOverflow).toBe('ellipsis');
     expect(cell.scrollWidth).toBeGreaterThan(cell.clientWidth);
     await screen.getByText(long).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
   });
 
   it('an amount column fits 100,000.00, a longText column is at least 240px, a badge column at least 192px, and a text column keeps to its content', async () => {
@@ -805,7 +805,7 @@ describe('DataTable', () => {
     expect(buttons.elements().map((button) => button.getAttribute('aria-label'))).toEqual(['Edit', 'Delete']);
     for (const name of ['Delete', 'Edit']) {
       await screen.getByRole('button', { name }).hover();
-      await expect.element(screen.getByRole('tooltip')).toHaveTextContent(name);
+      await expect.element(await shownTooltip(screen)).toHaveTextContent(name);
     }
   });
 
@@ -896,7 +896,7 @@ describe('DataTable', () => {
   it('while the spinner shows, Tab skips the faded rows; after the load it reaches them again', async () => {
     const rows = [{ id: 1, name: 'Food' }];
     const screen = await render(table<Row>({ columns: [nameColumn], rows, loading: true }));
-    await expect.element(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+    await expect.element(await shown(screen.getByRole('status', { name: 'Loading' }))).toBeVisible();
     const rowBox = screen.getByRole('checkbox', { name: 'Select row' });
 
     (document.activeElement as HTMLElement | null)?.blur();
@@ -929,7 +929,7 @@ describe('DataTable', () => {
     );
 
     const spinner = screen.getByRole('status', { name: 'Loading' });
-    await expect.element(spinner).toBeVisible();
+    await expect.element(await shown(spinner)).toBeVisible();
     // The area the spinner is centered in stacks above every sticky cell (a cell of the checkbox or Edit column).
     const area = spinner.element().parentElement!;
     const sticky = [...screen.getByRole('table').element().querySelectorAll('th, td')].filter(

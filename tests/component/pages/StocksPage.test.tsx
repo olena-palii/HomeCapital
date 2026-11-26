@@ -5,6 +5,8 @@ import type { Api } from '@ipc/contract';
 import { StocksPage } from '../../../src/pages/StocksPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
+import { shownTooltip } from '../tooltip';
+import { shown } from '../wait';
 
 type StockRow = Awaited<ReturnType<Api['stocks']['list']>>['items'][number];
 
@@ -306,7 +308,7 @@ describe('Stocks page price status', () => {
     };
     for (const [label, text] of Object.entries(tooltips)) {
       await userEvent.hover(table.getByText(label, { exact: true }));
-      await expect.element(screen.getByRole('tooltip')).toHaveTextContent(text);
+      await expect.element(await shownTooltip(screen)).toHaveTextContent(text);
       await userEvent.unhover(table.getByText(label, { exact: true }));
     }
   });
@@ -382,7 +384,7 @@ describe('Sync prices', () => {
     await expect.element(syncing).toBeDisabled();
 
     finish();
-    await expect.element(screen.getByRole('button', { name: 'Sync prices' })).toBeEnabled();
+    await expect.element(await shown(screen.getByRole('button', { name: 'Sync prices' }))).toBeEnabled();
   });
 
   it('reads "Syncing..." while a sync started in the background runs', async () => {
@@ -397,6 +399,6 @@ describe('Sync prices', () => {
     );
     api.emitPriceSyncChanged();
 
-    await expect.element(screen.getByRole('button', { name: 'Sync prices' })).toBeEnabled();
+    await expect.element(await shown(screen.getByRole('button', { name: 'Sync prices' }))).toBeEnabled();
   });
 });

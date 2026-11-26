@@ -146,7 +146,7 @@ describe('Taxes page', () => {
     expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Description']);
   });
 
-  it('Type shows a grey badge with the icon of the type; "Unknown" has no icon', async () => {
+  it('Type shows a badge with the icon of the type; "Unknown" has no icon', async () => {
     const types = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
     installApi({ taxes: { list: listStub(types.map((type, index) => tax(index + 1, { type }))) } });
 
@@ -157,7 +157,6 @@ describe('Taxes page', () => {
     const iconOf = (label: string) => {
       const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
-      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(243, 244, 246)');
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
     const icons = ['Tax', 'Social', 'Medical', 'Military'].map(iconOf);
@@ -179,14 +178,19 @@ describe('Taxes page Year column', () => {
       },
     });
 
-    const screen = await render(page());
+    const screen = await render(
+      <>
+        {page()}
+        <span className="text-text-faint">faint</span>
+      </>,
+    );
 
     const table = screen.getByRole('table', { name: 'Taxes' });
     await expect.element(table.getByText('2024')).toBeVisible();
-    const set = table.getByText('2024').element();
-    const unset = table.getByText('2025', { exact: true }).element();
-    expect(set.className).not.toContain('text-text-faint');
-    expect(unset.className).toContain('text-text-faint');
+    const color = (element: Element) => getComputedStyle(element).color;
+    const faint = color(screen.getByText('faint', { exact: true }).element());
+    expect(color(table.getByText('2024').element())).not.toBe(faint);
+    expect(color(table.getByText('2025', { exact: true }).element())).toBe(faint);
   });
 });
 

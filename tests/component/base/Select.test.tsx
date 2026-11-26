@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { Shield } from 'lucide-react';
 import { Select } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 type Currency = 'EUR' | 'UAH' | 'USD';
 
@@ -127,7 +128,7 @@ describe('Select', () => {
 
     expect(screen.getByRole('combobox').element().getBoundingClientRect().width).toBe(240);
     await screen.getByRole('combobox').hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
     await screen.getByRole('combobox').click();
     const option = screen.getByRole('option', { name: long }).element();
@@ -152,7 +153,7 @@ describe('Select', () => {
     const dollar = screen.getByRole('option', { name: 'USD' });
     await dollar.hover();
     await expect
-      .element(screen.getByRole('tooltip'))
+      .element(await shownTooltip(screen))
       .toHaveTextContent('Exchange rates for USD are not downloaded yet.');
     await dollar.click({ force: true });
 

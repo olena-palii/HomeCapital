@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { Banknote, Building2 } from 'lucide-react';
 import { MultiSelect } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 type Column = 'date' | 'amount' | 'description';
 
@@ -198,7 +199,7 @@ describe('MultiSelect', () => {
     expect(height(`${long} Closed`)).toBe(height('Cash - Wallet'));
     await expect.element(item(`${long} Closed`).getByText('Closed')).toBeVisible();
     await item(`${long} Closed`).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
     await item('Cash - Wallet').getByText('Cash Wallet').hover();
     await expect.element(item('Cash - Wallet')).toHaveAttribute('data-highlighted');

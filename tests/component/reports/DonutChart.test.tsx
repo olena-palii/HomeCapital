@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { DonutChart } from '../../../src/components/reports';
 import type { DonutChartProps, DonutSlice } from '../../../src/components/reports';
+import { shownTooltip } from '../tooltip';
 
 const slices: DonutSlice[] = [
   { key: '1', name: 'Bills', color: '#2563eb', amount: 17280, share: 52 },
@@ -107,7 +108,7 @@ describe('DonutChart', () => {
     );
 
     await screen.getByText(long).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
     // Radix decides on the next pointer move whether the pointer left for good; a real mouse sends many moves.
     await screen.getByText('Groceries').hover();

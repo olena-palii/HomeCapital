@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { Tooltip } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 describe('Tooltip', () => {
   it('hovering the element shows the tooltip text, and moving away hides it', async () => {
@@ -14,7 +15,7 @@ describe('Tooltip', () => {
     );
 
     await screen.getByText('Groceries...').hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Groceries for the whole week');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Groceries for the whole week');
 
     // Radix decides on the next pointer move whether the pointer left for good; a real mouse sends many moves.
     await screen.getByText('elsewhere').hover();
@@ -32,7 +33,7 @@ describe('Tooltip', () => {
     );
 
     await screen.getByText('G').hover();
-    await expect.element(screen.getByRole('tooltip')).toBeInTheDocument();
+    await expect.element(await shownTooltip(screen)).toBeInTheDocument();
 
     const box = getComputedStyle(document.querySelector('[data-radix-popper-content-wrapper] > *')!);
     expect({
@@ -60,7 +61,7 @@ describe('Tooltip', () => {
     );
 
     await screen.getByText('W').hover();
-    await expect.element(screen.getByRole('tooltip')).toBeInTheDocument();
+    await expect.element(await shownTooltip(screen)).toBeInTheDocument();
 
     // The visible box: Radix also renders the text once more, hidden, for screen readers.
     const box = document.querySelector('[data-radix-popper-content-wrapper]')!.getBoundingClientRect();

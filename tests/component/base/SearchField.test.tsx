@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { SearchField } from '../../../src/components/base';
 import type { SearchFieldProps } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 /** A SearchField with an empty value and a spy unless the test sets them. */
 function search(props: Partial<SearchFieldProps> = {}) {
@@ -56,7 +57,7 @@ describe('SearchField', () => {
     const before = clear.query();
     await screen.rerender(search({ onChange, value: 'food' }));
     await clear.hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Clear search');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Clear search');
 
     await userEvent.type(field, ' shop');
     await clear.click();

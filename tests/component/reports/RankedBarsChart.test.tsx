@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { RankedBarsChart } from '../../../src/components/reports/RankedBarsChart';
 import type { RankedBarItem, RankedBarsChartProps } from '../../../src/components/reports/RankedBarsChart';
+import { shownTooltip } from '../tooltip';
 
 const items: RankedBarItem[] = [
   { key: '1', name: 'Housing', color: '#2563eb', amount: 12000, share: 60, splitAmount: 10000, count: 12 },
@@ -142,6 +143,6 @@ describe('RankedBarsChart', () => {
     expect(nameEl.scrollWidth).toBeGreaterThan(nameEl.clientWidth);
 
     await screen.getByText(long).hover();
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent(long);
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
   });
 });

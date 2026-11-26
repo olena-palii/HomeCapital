@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ArrowLeftRight, ChevronRight, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 describe('IconButton', () => {
   it('the button is found by its label, and clicking it calls onClick', async () => {
@@ -22,7 +23,7 @@ describe('IconButton', () => {
 
     await screen.getByRole('button', { name: 'Hide menu' }).hover();
 
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Hide menu');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Hide menu');
   });
 
   it('it is a 36px square with a 20px icon', async () => {
@@ -49,7 +50,7 @@ describe('BorderedIconButton', () => {
 
     await button.hover();
     // A click closes the tooltip, so it is checked before.
-    await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Next page');
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Next page');
     await button.click();
 
     const style = getComputedStyle(button.element());
