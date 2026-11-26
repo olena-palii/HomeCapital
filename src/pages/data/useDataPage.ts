@@ -171,6 +171,8 @@ export type DataPageConfig<
     /** Field keys in the standard order of the wizard; labels come from `labels`, then from `fields`. */
     required: (keyof TValues & string)[];
     optional: (keyof TValues & string)[];
+    /** Groups of fields of which at least one has to take a column or a value; `name` is what they name. */
+    oneOf?: { name: string; fields: (keyof TValues & string)[] }[];
     /** Names in the wizard when they differ from the dialog labels. */
     labels?: Partial<Record<keyof TValues & string, string>>;
     /** Other headers a field is mapped from when no column has its key or name. */

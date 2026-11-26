@@ -143,6 +143,8 @@ export type RecordPageSpec<
     required: string[];
     /** In the wizard's order; include `description` where it goes. */
     optional: string[];
+    /** Groups of fields of which at least one has to take a column or a value; `name` is what they name. */
+    oneOf?: { name: string; fields: string[] }[];
     /** Names in the wizard of the fields that are not fields of the dialog. */
     labels?: Record<string, string>;
     /** Other headers an own field is mapped from when no column has its key or name. */
@@ -413,6 +415,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
         ...spec.import.required,
       ] as (keyof Values & string)[],
       optional: spec.import.optional as (keyof Values & string)[],
+      oneOf: spec.import.oneOf as { name: string; fields: (keyof Values & string)[] }[] | undefined,
       labels: spec.import.labels as Partial<Record<keyof Values & string, string>> | undefined,
       // The fields are named like the table columns, so a file exported from the page is mapped: its converted
       // Amount and Currency match no field. A file from another app names them Amount and Currency, or CCY.

@@ -307,7 +307,7 @@ describe('RateService.import columns', () => {
         ['10.03.2026', 'USD', 'UAH', '41,5'],
         ['11.03.2026', 'USD', 'UAH', '41,6'],
       ],
-      { columns: { Дата: 'date', Курс: 'rate' } },
+      { columns: { Дата: 'date', from_currency: 'from_currency', to_currency: 'to_currency', Курс: 'rate' } },
     );
     expect(res).toMatchObject({
       imported: 2,

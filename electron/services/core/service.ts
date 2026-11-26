@@ -663,8 +663,10 @@ export abstract class ImportService<
     opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
     const [header = [], ...rawRows] = data;
-    // A mapped column names its field by its key or by its import name: `stock` for `stock_id`.
-    const keys = header.map((h) => this.fieldKeyOf(opts.columns?.[h] ?? h));
+    // A mapped column names its field by its key or by its import name: `stock` for `stock_id`. With a mapping, a
+    // column it leaves out is not read; without one, a column goes by its header.
+    const columns = opts.columns;
+    const keys = header.map((h) => this.fieldKeyOf(columns ? (columns[h] ?? '') : h));
     const records = rawRows.map((rawRow) => toRecord(keys, rawRow));
     const formats = this.resolveFormats(records, opts);
     if (rawRows.length === 0)

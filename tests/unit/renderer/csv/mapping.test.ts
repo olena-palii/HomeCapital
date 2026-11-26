@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoMap, importInput, missingRequired } from '../../../../src/csv';
+import { autoMap, importInput, missingGroups, missingRequired } from '../../../../src/csv';
 import type { ImportField } from '../../../../src/csv';
 
 const fields: ImportField[] = [
@@ -57,6 +57,32 @@ describe('missingRequired', () => {
     expect(missingRequired({}, required).map((f) => f.key)).toEqual(['date', 'amount']);
     expect(missingRequired({ 0: 'note', 1: 'amount' }, required).map((f) => f.key)).toEqual(['date']);
     expect(missingRequired({ 3: 'amount', 0: 'date' }, required)).toEqual([]);
+  });
+});
+
+describe('missingGroups', () => {
+  const balanceFields: ImportField[] = [
+    { key: 'date', label: 'Date', required: true },
+    { key: 'institution', label: 'Institution', required: false },
+    { key: 'account', label: 'Account Name', required: false },
+    { key: 'description', label: 'Description', required: false },
+  ];
+  const groups = [{ name: 'account', fields: ['institution', 'account'] }];
+  const labels = (mapping: Record<number, string>, fixed = {}) =>
+    missingGroups(mapping, balanceFields, groups, fixed).map((group) => [
+      group.name,
+      group.fields.map((field) => field.label),
+    ]);
+
+  it('lists a group none of whose fields has a column or a value set by hand, with its fields in field order', () => {
+    expect(labels({ 0: 'date', 1: 'description' })).toEqual([['account', ['Institution', 'Account Name']]]);
+    expect(labels({}, { account: ' ' })).toEqual([['account', ['Institution', 'Account Name']]]);
+  });
+
+  it('a group with one field mapped or set by hand is not missing', () => {
+    expect(labels({ 2: 'account' })).toEqual([]);
+    expect(labels({}, { institution: 'Monobank' })).toEqual([]);
+    expect(missingGroups({}, balanceFields)).toEqual([]);
   });
 });
 

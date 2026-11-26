@@ -15,6 +15,7 @@ cash. Balances point at the account they were taken from.
 - [Import](#import) — load accounts from a table file, row by row
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
+- [Finding an account](#finding-an-account) — the stored account a row of an import file names
 - [Related records](#related-records) — the balances that point at an account
 
 ## Global rules
@@ -164,6 +165,36 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] The list has active accounts first, then closed ones.
 - [ ] In each group the accounts of Cash come first, then the others by the name of the institution, then by the name
       of the account.
+
+---
+
+### Finding an account
+
+**Purpose.** Find the stored account a row of an import file names, by whatever the row says about it, without ever
+adding one.
+
+**Workflow.**
+
+1. A row gives any of: the institution, the type, the name, and the last four digits of an account.
+2. The app answers with the stored account they name, or with the reason it has none.
+
+**Rules.**
+
+- [ ] Every part is optional; a blank part is not given. A row that gives none is rejected with
+      `Account is required`.
+- [ ] Parts are compared ignoring case and surrounding spaces. The institution matches by its name, then by the code
+      of a broker. The last four digits may be a full card number or IBAN, as for [Import](#import).
+- [ ] A row that gives an institution and a name names the account of both whose last four digits are exactly the
+      given ones, and the account without digits when it gives none; a given type must also match. So an exported
+      row finds the account it was exported from.
+- [ ] Otherwise the row names the only account that matches every given part. Of several matching accounts it names
+      the only active one.
+- [ ] The last four digits of a row whose institution is Cash are not read.
+- [ ] A row that matches no account is rejected with `Couldn't find the account by institution=Monobank, name=Blak`;
+      a row that matches several, none or several of them active, with
+      `Several accounts match institution=Monobank, name=Black`. The message names only the given parts, in the
+      order institution, type, name, last 4 digits, as the row wrote them.
+- [ ] Nothing is added: neither an account nor an institution.
 
 ---
 

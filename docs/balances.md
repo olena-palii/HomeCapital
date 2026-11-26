@@ -180,9 +180,9 @@ loaded again.
 
 **Workflow.**
 
-1. User picks a table file whose header names the columns `date`, `account`, `original_amount`, and
-   `original_currency`, and optionally `institution`, `account_type`, `last_four`, and `description`, or says which
-   file column holds each of them (see [Import formats](import.md)).
+1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
+   optionally `institution`, `account_type`, `account`, `last_four`, and `description`, or says which file column
+   holds each of them (see [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
 4. The app reports how many rows were imported, skipped as duplicates, and failed, with a table of each.
@@ -190,18 +190,13 @@ loaded again.
 **Rules.**
 
 - [ ] Formats, missing columns, ignored columns, and failed rows work as for [expenses](expenses.md#import).
-- [ ] `account` is the name of the account; a row without it fails with `Account is required`.
-- [ ] A blank or missing institution cell is Cash. A given institution is found by its name, then by the code of a
-      broker, ignoring case; one that matches neither is added as a bank of that name.
-- [ ] The account is found by institution, name, and last four digits, ignoring case; the last four digits of an
-      account of Cash are not read. The last four digits may be a full card number or IBAN, as for
-      [Accounts](accounts.md#import).
-- [ ] A row without last four digits names the account of that institution and name without them; when there is
-      none, and only one account has that institution and name, it names that account, whatever its digits. With
-      several such accounts, it names the only active one.
-- [ ] An account that matches none is added as an active multi-currency account of the type of the row, `account`
-      when blank; the type is read ignoring case: `Card` is `card`.
-- [ ] Institutions and accounts are added once per file, and later rows use them.
+- [ ] A row names its account by `institution`, `account_type`, `account` (the name of the account), and
+      `last_four`. None of them is required: any of them that names one account is enough. A row with none of them
+      fails with `Account is required`.
+- [ ] The account of a row is found among the stored accounts as described in
+      [Finding an account](accounts.md#finding-an-account). A row whose account is not found, or that matches
+      several accounts, fails with that reason.
+- [ ] An import adds no accounts and no institutions.
 - [ ] A row in another currency than the currency of its account fails with the reason of the
       [global rules](#global-rules).
 - [ ] Two balances are the same when date, account, original amount (to 2 decimals), original currency, and

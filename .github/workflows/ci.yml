@@ -58,9 +58,8 @@ jobs:
         if: ${{ steps.modules.outputs.cache-hit != 'true' }}
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      # Checks run only for the areas a PR touches. Docs, workflows, and Claude files need the version and changelog
-      # checks only. Renderer code in src has unit tests in tests/unit/renderer. Any other file runs every unit test;
-      # a package file that differs in the version only is skipped.
+      # Code checks run only when a PR touches code. Docs, workflows, and Claude files need the version and changelog
+      # checks only; a package file that differs in the version only is skipped.
       - name: Changed areas
         id: changes
         env:
@@ -68,10 +67,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           code=false
-          unit=none
           if [ -z "$PR" ] || ! files=$(gh pr diff "$PR" --name-only); then
             code=true
-            unit=all
             files=""
           fi
           # Prints the file of the given git revision (or of the working tree) without its version fields
@@ -87,17 +84,12 @@ jobs:
               "" | *.md | docs/* | .github/* | .claude/*) continue ;;
               package.json | package-lock.json)
                 git fetch --quiet --depth=1 origin "${{ github.base_ref }}"
-                if [ "$(unversioned "$file" FETCH_HEAD)" = "$(unversioned "$file")" ]; then continue; fi
-                unit=all ;;
-              tests/component/* | tests/contract/* | tests/e2e/* | tests/performance/* | tests/seed/*) ;;
-              tests/unit/renderer/* | src/*) [ "$unit" = none ] && unit=renderer ;;
-              *) unit=all ;;
+                if [ "$(unversioned "$file" FETCH_HEAD)" = "$(unversioned "$file")" ]; then continue; fi ;;
             esac
             code=true
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "unit=$unit" >> "$GITHUB_OUTPUT"
-          echo "Code checks: $code, unit tests: $unit"
+          echo "Code checks: $code"
       # Later checks still run after a failure, so one run reports every problem
       # Every merge to main is tagged, so each PR needs a new version
       - name: Version bump
@@ -121,15 +113,12 @@ jobs:
             exit 1
           fi
           echo "Changelog has $version"
-      # Lint, circular dependencies, component tests, build, and e2e run locally, before a PR is opened or marked
-      # ready. Types are checked here too: a file left out of the commit or a path in the wrong case passes on the
-      # machine it was written on.
+      # Lint, circular dependencies, unit and component tests, build, and e2e run locally: before a PR is opened or
+      # marked ready, and before a push to a PR that is ready. Types are checked here too: a file left out of the
+      # commit or a path in the wrong case passes on the machine it was written on.
       - name: Typecheck
         run: npm run typecheck
         if: ${{ !cancelled() && steps.changes.outputs.code != 'false' }}
-      - name: Unit tests
-        run: npm test -- --project unit ${{ steps.changes.outputs.unit == 'renderer' && 'tests/unit/renderer' || '' }}
-        if: ${{ !cancelled() && steps.changes.outputs.unit != 'none' }}
       - name: Seed tests
         run: npm run test:seed
         if: ${{ !cancelled() && steps.changes.outputs.code != 'false' }}

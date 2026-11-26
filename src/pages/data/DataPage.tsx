@@ -697,6 +697,7 @@ export function DataPage<
           <ImportWizard
             recordName={config.recordName}
             fields={importFields}
+            oneOf={config.import.oneOf}
             onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
             resultDetails={config.import.resultDetails}

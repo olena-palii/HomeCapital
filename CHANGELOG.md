@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.28.0] - 2026-11-26 - Account Lookup
+
+### Changed
+
+- Balance import finds the account of a row by any part that names one stored account.
+- Balance import no longer adds missing accounts and institutions; such rows fail with the reason.
+- Balance import wizard asks for at least one account field before the rows are read.
+- Unit tests run in the local checks before a push instead of the Quality gate.
+
+### Fixed
+
+- Import no longer reads a column set to "Do not import" whose header names a field.
+
 ## [0.27.1] - 2026-11-26 - Actions Usage
 
 ### Changed

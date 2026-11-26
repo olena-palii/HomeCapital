@@ -546,6 +546,29 @@ describe('ImportWizard', () => {
     expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(1);
   });
 
+  it('a group with no field mapped has its own message under the required one, and Next stays on Map with it as an error', async () => {
+    const screen = await render(wizard({ oneOf: [{ name: 'kind', fields: ['type', 'color'] }] }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile('Title,Note\nFood,red\n'));
+    const group = 'Please map at least one kind field: Type, Color';
+    const messages = () =>
+      [...dialog.element().querySelectorAll('[role="status"], [role="alert"]')].map((box) => box.textContent);
+    await expect.element(dialog.getByRole('status').getByText(group)).toBeVisible();
+    expect(messages()).toEqual(['Please map all required fields: Name', group]);
+
+    await choose(dialog, 'Column for Name', 'Title');
+    await expect.element(dialog.getByText('Please map all required fields: Name')).not.toBeInTheDocument();
+    expect(messages()).toEqual([group]);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent(group);
+
+    await choose(dialog, 'Column for Color', 'Note');
+    await expect.element(dialog.getByText('All required fields are mapped')).toBeVisible();
+    expect(messages()).toEqual(['All required fields are mapped']);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Map category fields to CSV columns')).not.toBeInTheDocument();
+  });
+
   it('Next with a required field missing stays on Map and shows the message as an error', async () => {
     const screen = await render(wizard());
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });

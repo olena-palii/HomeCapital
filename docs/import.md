@@ -19,9 +19,12 @@ every import (categories, rates, expenses).
 ## Rules
 
 - [ ] The first row of the file is always the header.
-- [ ] A column the user assigned to a field is imported into that field.
-      Any other column is imported into the field with the same name as its
-      header; a column matching no field is ignored.
+- [ ] A column the user assigned to a field is imported into that field;
+      a column the user assigned to no field is not read, whatever its
+      header.
+- [ ] An import without assigned columns reads each column into the field
+      with the same name as its header; a column matching no field is
+      ignored.
 - [ ] The error table shows each failed row with the file's own header and
       cells, whatever columns were assigned.
 - [ ] The duplicates table shows each row skipped as a duplicate with the

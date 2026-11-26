@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { FileText } from 'lucide-react';
-import { missingRequired } from '../../../csv';
-import type { CsvSettings, Encoding, FixedValues, ImportField, Mapping, Separator } from '../../../csv';
+import { missingGroups, missingRequired } from '../../../csv';
+import type { CsvSettings, Encoding, FieldGroup, FixedValues, ImportField, Mapping, Separator } from '../../../csv';
 import { countOf } from '../../../format/formatters';
 import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 import type { SelectOption } from '../../base';
@@ -57,6 +57,8 @@ export type MapStepProps = {
   /** "category": "Map category fields to CSV columns". */
   recordName: string;
   fields: WizardField[];
+  /** Groups of fields of which at least one has to take a column or a value. */
+  oneOf?: FieldGroup[];
   /** Name of the file read. */
   fileName: string;
   /** The rows read, header first. */
@@ -74,7 +76,7 @@ export type MapStepProps = {
   held?: Record<string, unknown>;
   /** Called with the new mapping, values set by hand, and what their controls hold. */
   onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>) => void;
-  /** True after Next with a required field missing: the message is an error then. */
+  /** True after Next with a required field or a group missing: the messages are errors then. */
   checked: boolean;
 };
 
@@ -82,6 +84,7 @@ export type MapStepProps = {
 export function MapStep({
   recordName,
   fields,
+  oneOf,
   fileName,
   rows,
   lead,
@@ -100,6 +103,7 @@ export function MapStep({
     .map((cells, index) => ({ value: String(index + 1), label: `${index + 1}: ${cells.join(', ')}` }))
     .filter((_, index) => index + 1 < fileRows);
   const missing = missingRequired(mapping, fields, fixed);
+  const missingOf = missingGroups(mapping, fields, oneOf, fixed);
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
   /** The column mapped to a field, as a dropdown value; none when it has no column. */
   const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
@@ -193,13 +197,19 @@ export function MapStep({
         />
       </div>
       {header.length === 1 && <MessageBox kind="warning">Only one column was found. Check the separator.</MessageBox>}
-      {missing.length === 0 ? (
+      {missing.length === 0 && missingOf.length === 0 && (
         <MessageBox kind="success">All required fields are mapped</MessageBox>
-      ) : (
+      )}
+      {missing.length > 0 && (
         <MessageBox kind={checked ? 'error' : 'warning'}>
           {`Please map all required fields: ${missing.map((field) => field.label).join(', ')}`}
         </MessageBox>
       )}
+      {missingOf.map((group) => (
+        <MessageBox key={group.name} kind={checked ? 'error' : 'warning'}>
+          {`Please map at least one ${group.name} field: ${group.fields.map((field) => field.label).join(', ')}`}
+        </MessageBox>
+      ))}
       <div className="flex flex-col gap-2">
         <h3 className="font-subheading text-heading">{`Map ${recordName} fields to CSV columns`}</h3>
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">

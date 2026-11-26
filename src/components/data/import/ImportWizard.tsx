@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { ImportResult, Result, SaveFileResult } from '@services';
-import { autoMap, filterRows, importInput, missingRequired, readCsv } from '../../../csv';
-import type { AmountSign, ColumnFilter, CsvSettings, Filtered, FixedValues, Mapping } from '../../../csv';
+import { autoMap, filterRows, importInput, missingGroups, missingRequired, readCsv } from '../../../csv';
+import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, Filtered, FixedValues, Mapping } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
 import { StepIndicator } from './StepIndicator';
 import { UploadStep } from './UploadStep';
@@ -20,6 +20,8 @@ export type ImportWizardProps = {
   recordName: string;
   /** Importable fields in the standard order: the order of the mapping list and the preview. */
   fields: WizardField[];
+  /** Groups of fields of which at least one has to take a column or a value, such as the parts of an account. */
+  oneOf?: FieldGroup[];
   /**
    * Imports the rows with the backend mapping header -> field key. A field with a value set by hand comes as a column
    * of its own after the columns of the file, with that value in every row.
@@ -49,7 +51,7 @@ type Step =
       fixed: FixedValues;
       /** What the controls of the fields with a value set by hand hold, by field. */
       held: Record<string, unknown>;
-      /** Next was clicked with a required field missing. */
+      /** Next was clicked with a required field or a group missing. */
       checked: boolean;
       /** What the import does with the sign of the amount. */
       sign: AmountSign;
@@ -81,6 +83,7 @@ const stepIndex: Record<Step['kind'], number> = {
 export function ImportWizard({
   recordName,
   fields,
+  oneOf,
   onImport,
   onDownload,
   onClose,
@@ -184,6 +187,7 @@ export function ImportWizard({
             <MapStep
               recordName={recordName}
               fields={fields}
+              oneOf={oneOf}
               fileName={step.file.name}
               rows={step.rows}
               lead={step.lead}
@@ -245,7 +249,8 @@ export function ImportWizard({
               variant="primary"
               onClick={() =>
                 setStep(
-                  missingRequired(step.mapping, fields, step.fixed).length > 0
+                  missingRequired(step.mapping, fields, step.fixed).length > 0 ||
+                    missingGroups(step.mapping, fields, oneOf, step.fixed).length > 0
                     ? { ...step, checked: true }
                     : { ...step, kind: 'filter' },
                 )

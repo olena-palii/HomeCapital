@@ -299,7 +299,7 @@ describe('CategoryService.import — columns option', () => {
     expect(service.list().items.map((c) => [c.name, c.mandatory])).toEqual([['Food', true]]);
   });
 
-  it('import with columns maps unlisted headers to fields of the same name', () => {
+  it('import with columns does not read an unlisted header, also one named as a field', () => {
     const service = newService();
     const result = service.import(
       [
@@ -309,7 +309,7 @@ describe('CategoryService.import — columns option', () => {
       { columns: { Назва: 'name' } },
     );
     expect(result).toMatchObject({ imported: 1, failed: 0 });
-    expect(service.list().items.map((c) => [c.name, c.mandatory])).toEqual([['Food', true]]);
+    expect(service.list().items.map((c) => [c.name, c.mandatory])).toEqual([['Food', false]]);
   });
 
   it("import with columns reports failed rows with the file's original header and cells", () => {

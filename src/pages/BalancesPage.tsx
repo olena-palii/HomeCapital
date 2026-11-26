@@ -312,8 +312,10 @@ const balancesConfig = () =>
       { field: 'description' },
     ],
     import: {
-      required: ['account'],
-      optional: ['institution', 'account_type', 'last_four', 'description'],
+      // Any part that names one account is enough, so none of them is required, but one has to be given.
+      required: [],
+      optional: ['institution', 'account_type', 'account', 'last_four', 'description'],
+      oneOf: [{ name: 'account', fields: ['institution', 'account_type', 'account', 'last_four'] }],
       labels: {
         institution: 'Institution',
         account: 'Account Name',

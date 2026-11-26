@@ -521,7 +521,30 @@ describe('Balances page export and import', () => {
     await expect.element(column('Account Name')).toHaveTextContent('Account Name');
     await expect.element(column('Account Type')).toHaveTextContent('Account Type');
     await expect.element(column('Last Four Digits')).toHaveTextContent('Number');
-    await expect.element(wizard.getByText('Account Name *', { exact: true })).toBeVisible();
+    // Any part that names one account is enough, so no part of the account is required.
+    await expect.element(wizard.getByText('Account Name *', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('a file with no part of an account mapped asks for at least one account field', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(
+      ['Date,Original Amount,Original Currency,Bank\n2026-03-10,10,UAH,Monobank\n'],
+      'balances.csv',
+      {
+        type: 'text/csv',
+      },
+    );
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+
+    const message = 'Please map at least one account field: Institution, Account Type, Account Name, Last Four Digits';
+    await expect.element(wizard.getByText(message)).toBeVisible();
+    await wizard.getByRole('combobox', { name: 'Column for Institution', exact: true }).click();
+    await screen.getByRole('option', { name: 'Bank' }).click();
+    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+    await expect.element(wizard.getByText(message)).not.toBeInTheDocument();
   });
 
   it('a value set by hand offers the institutions and the account names of the accounts, and the type and digits as their fields', async () => {
@@ -566,9 +589,9 @@ describe('Balances page export and import', () => {
       '2026-03-10',
       '10',
       'UAH',
-      'White',
       'Monobank',
       'Card',
+      'White',
       '1234',
     ]);
   });

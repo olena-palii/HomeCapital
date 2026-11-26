@@ -36,7 +36,7 @@ The changelog section verbatim. No `## Summary`, no `Test plan` or `Test` sectio
 
 Always open the PR as a draft. The user reviews and comments on the draft first, and the Quality gate does not run on drafts.
 
-A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create` and `gh pr ready`. It blocks the command when a check fails. Fix the failure and run the command again; never go around the hook.
+A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create`, `gh pr ready`, and a `git push` to a branch whose PR is ready. It blocks the command when a check fails. Fix the failure and run the command again; never go around the hook.
 
 ```bash
 gh pr create --draft --base main --title "<name>" --body-file <section-file>
@@ -46,7 +46,7 @@ When the changelog section changes before merge, update the PR with `gh pr edit 
 
 ## Ready for review
 
-Mark the PR ready only when the user asks. This starts the Quality gate.
+Mark the PR ready only when the user asks. This starts the Quality gate, which checks the version, the changelog, the types, and the seed. The unit tests run only in the hook, so commit everything a push needs before pushing to a ready PR.
 
 ```bash
 gh pr ready <N>

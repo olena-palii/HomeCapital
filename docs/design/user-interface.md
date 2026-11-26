@@ -844,6 +844,7 @@ The file is read on the user's computer; only the rows the Filter step lets thro
 
   - Success: "All required fields are mapped".
   - Warning: "Please map all required fields: …", the missing fields separated by commas.
+  - A page may name a group of fields of which at least one has to take a column or a value set by hand, such as the parts that name the account of a balance. While none of them does, the group has a warning of its own under the one of the required fields: "Please map at least one {group} field: …", the fields of the group separated by commas. Success shows only when no warning does.
 
 - A list, "Map {record} fields to CSV columns", has one row per importable field, in the standard field order: the required fields, then the optional ones. Each row shows the field name on the left, required fields marked with `*` (`Name *`), and on the right a dropdown of where its value comes from:
 
@@ -854,7 +855,7 @@ The file is read on the user's computer; only the rows the Filter step lets thro
 
 - Under the list, "Not imported: …" in Caption style, `text-muted`, names the columns of the file mapped to no field, separated by commas. It is not shown when every column is mapped.
 
-- Buttons: **Back** (returns to Upload) and **Next** (goes to Filter). Next is always enabled. If a required field is not mapped, Next stays on Map and the mapping message becomes an error message box listing the fields that are missing.
+- Buttons: **Back** (returns to Upload) and **Next** (goes to Filter). Next is always enabled. If a required field is not mapped, or no field of a group is, Next stays on Map and each warning becomes an error message box listing the fields that are missing.
 
 #### Step 3: Filter
 
@@ -1412,7 +1413,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Search** also looks at the institution name, the account name, and the last four digits.
 
-**CSV import**: Account Name required; Institution, Account Type, Last Four Digits, and Description optional. A column named Account is read as Account Name. A blank Institution means Cash; a given one is found by name, then by the code of a broker, ignoring case, and an unknown one is created as a bank. The account is found by institution, name, and last four digits; an unknown one is created as an active multi-currency account of the Account Type of the row (`account` or `card` in any case, `account` when blank). Last Four Digits may be a full card number or IBAN: its last four digits are kept. A column named Number is read as Last Four Digits.
+**CSV import**: Institution, Account Type, Account Name, Last Four Digits, and Description optional. At least one of the four parts of the account has to take a column or a value: with none, Map shows "Please map at least one account field: Institution, Account Type, Account Name, Last Four Digits". A column named Account is read as Account Name, and a column named Number as Last Four Digits. A row names its account by any of the four parts, and the app finds it among the stored accounts as [Accounts](../accounts.md#finding-an-account) describes; nothing is created. A row that names no account, or several, fails with the reason: `Couldn't find the account by institution=Monobank, name=Blak`.
 
 ### 5.8 Dividends
 

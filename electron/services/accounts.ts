@@ -6,7 +6,6 @@ import {
   CurrencyCodeField,
   EnumField,
   errorDuplicate,
-  errorUnknownReference,
   Field,
   ForeignIdField,
   ImportService,
@@ -127,25 +126,22 @@ export type AccountChoice = AccountDto & {
   label: string;
 };
 
-/** What names an account outside this installation: its institution by name or code, its name, its last four. */
-export type AccountRef = { institution: string; name: string; last_four?: string | null; type?: string | null };
+/** What a file row says about an account; every part is optional, and a blank part is not given. */
+export type AccountCriteria = {
+  /** The name of an institution, or the code of a broker. */
+  institution?: string | null;
+  /** `Account` or `Card`. */
+  type?: string | null;
+  name?: string | null;
+  /** Four digits, or a longer number whose last four characters are read. */
+  last_four?: string | null;
+};
 
 /** Key under which accounts give the label records show and import. */
 export const ACCOUNT_LABEL = 'label';
 
 /** An account with its label, as a field of the records that point at it reads it. */
 export type LabelledAccount = AccountDto & { label: string };
-
-/** Marks a label that holds an `AccountRef` of an import file, not the label of a stored account. */
-const REF_MARK = 'account-ref:';
-
-/**
- * The label an import puts in the account cell of a record, so the account is found or added by its parts.
- * @param ref - the institution, name, last four digits, and type the file row names.
- */
-export function accountRefLabel(ref: AccountRef): string {
-  return REF_MARK + JSON.stringify([ref.institution, ref.name, ref.last_four ?? '', ref.type ?? '']);
-}
 
 /**
  * The field of a record that points at an account: an id, named in lists and export by the label of the account.
@@ -163,9 +159,6 @@ export type AccountListOptions = NonNullable<Parameters<AccountList>[0]>;
 /** The name and kind of the institution of an account, which listed and reported accounts carry. */
 export type AccountInstitutionColumns = { institution_name: string; institution_kind: InstitutionKind };
 export type AccountListResult = ReturnType<AccountList> & { items: AccountInstitutionColumns[] };
-
-/** A label as text; empty for anything that is not text. */
-const plainText = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -259,30 +252,6 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   }
 
   /**
-   * Adds an account another service's import names: a label of `accountRefLabel` under `ACCOUNT_LABEL` makes an
-   * active multi-currency account of that institution, name, last four digits, and type; an institution that
-   * matches none is added as a bank. Any other input as `create` takes it.
-   */
-  override createImported(input: CreateInputOf<Fields> & { [ACCOUNT_LABEL]?: unknown }): Result<AccountDto> {
-    const { [ACCOUNT_LABEL]: label, ...rest } = input;
-    if (label === undefined) return super.createImported(rest);
-    const ref = this.parseRef(label);
-    if (!ref) return { ok: false, issues: [{ message: errorUnknownReference('account', plainText(label)) }] };
-    let institution = this.institutionOf(ref.institution);
-    if (!institution) {
-      const added = this.institutions.createImported({ label: ref.institution });
-      if (!added.ok) return added;
-      institution = added.data;
-    }
-    return super.createImported({
-      institution_id: institution.id,
-      name: ref.name,
-      type: ref.type?.trim().toLowerCase() || undefined,
-      last_four: ref.last_four || undefined,
-    });
-  }
-
-  /**
    * Accounts as the records that point at them name them, under `ACCOUNT_LABEL`. Any other field as stored.
    * @param key - field key.
    * @returns the values by id.
@@ -292,66 +261,54 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     return new Map(this.choices().map((account) => [account.id, account.label]));
   }
 
-  /**
-   * Under `ACCOUNT_LABEL`, two labels are the same when they name the same account: the label of a stored account,
-   * or a label of `accountRefLabel`, which names the account `find` answers for its parts, or else a new account of
-   * that institution, name, and last four digits. Any other field as the field compares it.
-   * @param key - field key.
-   * @param value - a value of that field.
-   * @returns the comparison key.
-   */
+  /** Under `ACCOUNT_LABEL`, two labels are the same when they are the same text. Any other field as it compares. */
   override matchKey(key: string, value: unknown): unknown {
-    if (key !== ACCOUNT_LABEL) return super.matchKey(key, value);
-    const ref = this.parseRef(value);
-    if (ref) {
-      const named = this.find(ref);
-      return this.refKey(
-        named ? { institution: this.institutionName(named), name: named.name, last_four: named.last_four } : ref,
-      );
-    }
-    const stored = this.choices().find((account) => account.label === value);
-    if (!stored) return value;
-    return this.refKey({ institution: stored.institution_name, name: stored.name, last_four: stored.last_four });
+    return key === ACCOUNT_LABEL ? value : super.matchKey(key, value);
   }
 
   /**
-   * The account a record points at.
-   * @param ref - its id, or its institution, name, and last four digits. Without last four digits it names the
-   * account without them, or else the only account of that institution and name, or else the only active one.
-   * @returns the account, or null when none matches.
+   * The stored account a file row names. With an institution and a name, it is the account of both with exactly the
+   * given last four digits, none when they are not given. Otherwise it is the only account that matches every given
+   * part, or the only active one of several.
+   * @example
+   * accounts.lookup({ institution: 'Monobank', name: 'Blak' });
+   * // => { ok: false, issues: [{ field: 'account_id', message: "Couldn't find the account by institution=Monobank, name=Blak" }] }
+   * @param criteria - the parts the row gives; a blank part is not given.
+   * @param role - what the account is in the message.
+   * @returns the account, or the issue to report under the row.
    */
-  find(ref: number | AccountRef): AccountDto | null {
-    if (typeof ref === 'number') return this.get(ref);
-    const key = this.refKey(ref);
-    const stored = this.choices().map((account) => ({
-      account,
-      key: this.refKey({ institution: account.institution_name, name: account.name, last_four: account.last_four }),
-    }));
-    const exact = stored.find((entry) => entry.key === key);
-    if (exact || (ref.last_four ?? '').trim()) return exact?.account ?? null;
-    const [institution, name] = JSON.parse(key) as string[];
-    const named = stored.filter((entry) => {
-      const [itsInstitution, itsName] = JSON.parse(entry.key) as string[];
-      return itsInstitution === institution && itsName === name;
-    });
-    if (named.length === 1) return named[0].account;
-    const active = named.filter((entry) => entry.account.status === 'active');
-    return active.length === 1 ? active[0].account : null;
-  }
-
-  /** The name of the institution of an account. */
-  private institutionName(account: AccountDto): string {
-    return this.institutions.get(account.institution_id)?.name ?? '';
-  }
-
-  /**
-   * The account a label of `accountRefLabel` names.
-   * @param label - the label.
-   * @returns the account, or null when the label is no such label or names none.
-   */
-  findByLabel(label: unknown): AccountDto | null {
-    const ref = this.parseRef(label);
-    return ref ? this.find(ref) : null;
+  lookup(criteria: AccountCriteria, role = 'account'): Result<AccountDto> {
+    const fail = (message: string): Result<never> => ({ ok: false, issues: [{ field: 'account_id', message }] });
+    const text = (value: string | null | undefined) => (value ?? '').trim();
+    const given = {
+      institution: text(criteria.institution),
+      type: text(criteria.type),
+      name: text(criteria.name),
+      'last 4 digits': lastFourOf(text(criteria.last_four)),
+    };
+    const parts = Object.entries(given)
+      .filter(([, value]) => value)
+      .map(([part, value]) => `${part}=${value}`)
+      .join(', ');
+    if (!parts) return fail(`${role.charAt(0).toUpperCase()}${role.slice(1)} is required`);
+    const institution = given.institution ? this.institutionOf(given.institution) : null;
+    // An account of Cash has no last four digits, so a row of Cash is not asked for them.
+    const digits = institution?.id === CASH_INSTITUTION_ID ? '' : given['last 4 digits'];
+    const type = given.type.toLowerCase();
+    const name = given.name && this.fields.name.matchKey(given.name);
+    const matching = (given.institution && !institution ? [] : this.choices()).filter(
+      (account) =>
+        (!institution || account.institution_id === institution.id) &&
+        (!type || account.type === type) &&
+        (!name || this.fields.name.matchKey(account.name) === name),
+    );
+    const exact = institution && name ? matching.find((account) => (account.last_four ?? '') === digits) : undefined;
+    if (exact) return { ok: true, data: exact };
+    const found = digits ? matching.filter((account) => account.last_four === digits) : matching;
+    const active = found.filter((account) => account.status === 'active');
+    const one = found.length === 1 ? found[0] : active.length === 1 ? active[0] : undefined;
+    if (one) return { ok: true, data: one };
+    return fail(found.length === 0 ? `Couldn't find the ${role} by ${parts}` : `Several ${role}s match ${parts}`);
   }
 
   /**
@@ -381,11 +338,6 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
           NAME_ORDER.compare(a.name, b.name) ||
           (a.last_four ?? '').localeCompare(b.last_four ?? ''),
       );
-  }
-
-  /** The number of institutions, Cash included: an import that adds accounts may add institutions. */
-  institutionCount(): number {
-    return this.institutions.choices().length;
   }
 
   /**
@@ -526,34 +478,9 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     return JSON.stringify([row.institution_id, this.fields.name.matchKey(row.name), row.last_four ?? '']);
   }
 
-  /**
-   * Comparison key of an account named by its parts; the institution by its name, so the key stays the same once an
-   * import adds the institution.
-   */
-  private refKey(ref: AccountRef): string {
-    const institution = this.institutionOf(ref.institution);
-    const cash = institution?.id === CASH_INSTITUTION_ID;
-    return JSON.stringify([
-      this.institutions.matchKey('name', institution?.name ?? ref.institution),
-      this.fields.name.matchKey(ref.name),
-      cash ? '' : (ref.last_four ?? '').trim(),
-    ]);
-  }
-
-  /** The parts a label of `accountRefLabel` holds; null for any other value. */
-  private parseRef(label: unknown): AccountRef | null {
-    if (typeof label !== 'string' || !label.startsWith(REF_MARK)) return null;
-    const [institution, name, last_four, type] = JSON.parse(label.slice(REF_MARK.length)) as string[];
-    return { institution, name, last_four, type };
-  }
-
-  /**
-   * The institution an import names: Cash for a blank text, otherwise the institution of that name, then the broker
-   * of that code, ignoring case.
-   */
+  /** The institution a file row names: the institution of that name, then the broker of that code, ignoring case. */
   private institutionOf(text: string): InstitutionDto | null {
     const all = this.institutions.choices();
-    if (!text.trim()) return all.find((institution) => institution.id === CASH_INSTITUTION_ID) ?? null;
     const name = this.institutions.matchKey('name', text);
     const code = this.institutions.matchKey('code', text);
     return (

@@ -28,15 +28,15 @@ import type {
   TableSelection,
   UpdateResult,
 } from './core';
-import { accountIdField, accountRefLabel, lastFourOf } from './accounts';
-import type { AccountChoice, AccountService } from './accounts';
+import { accountIdField } from './accounts';
+import type { AccountChoice, AccountDto, AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
 const fields = (currencyCodes: readonly string[], accounts: AccountService, now: () => Date) =>
   ({
     ...convertibleFields(currencyCodes, now),
-    account_id: accountIdField('account_id', accounts).autoCreate(),
+    account_id: accountIdField('account_id', accounts),
     description: descriptionField(),
   }) as const satisfies FieldsOf<BalanceDto>;
 
@@ -64,8 +64,11 @@ const ACCOUNT_COLUMNS = {
   last_four: (account: AccountChoice) => account.last_four ?? '',
 } as const;
 
-/** Header of the column an import adds to its file: the account of each row, as `accountRefLabel` writes it. */
+/** Header of the column an import adds to its file: the label of the account of each row, or why it has none. */
 const ACCOUNT_CELL = '\u0000account';
+
+/** Starts the added cell of a row whose account was not found; the reason follows. */
+const NO_ACCOUNT = '\u0000no-account:';
 
 /** Under the account of an edited balance in another currency: the currency to set with that account. */
 const currencyToSet = (currency: string): Issue => ({
@@ -119,6 +122,9 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     { column: 'date', order: 'desc' },
     { column: 'id', order: 'desc' },
   ];
+
+  /** The accounts the rows of the running import name, by the cell `importRows` added. */
+  private importAccounts = new Map<string, AccountDto>();
 
   constructor(
     repository: Repository<BalanceDto, BalanceInsert>,
@@ -174,25 +180,32 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     return [...new Set(institutionIds)].map(String);
   }
 
-  /** What callers may send: an import file also names the institution, the type, and the last four of the account. */
+  /**
+   * What callers may send: an import file names the account by its institution, type, name, and last four digits,
+   * none of them required.
+   */
   override describe(): ServiceDescription {
     const description = super.describe();
     const { required, optional } = description.importFields;
     return {
       ...description,
-      importFields: { required, optional: ['institution', 'account_type', 'last_four', ...optional] },
+      importFields: {
+        required: required.filter((field) => field !== 'account'),
+        optional: ['institution', 'account_type', 'account', 'last_four', ...optional],
+      },
     };
   }
 
   /**
-   * A balance of an account with a currency is in that currency.
-   * @param row - parsed row values; the account is an id, or in an import the label of `accountRefLabel`.
+   * A balance of an account with a currency is in that currency. An import row whose account was not found fails
+   * with the reason.
+   * @param row - parsed row values; the account is an id, or in an import the cell `importRows` added.
    */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const account =
-      typeof row.account_id === 'number'
-        ? this.accounts.get(row.account_id)
-        : this.accounts.findByLabel(row.account_id);
+    const cell = row.account_id;
+    if (typeof cell === 'string' && cell.startsWith(NO_ACCOUNT))
+      return [{ field: 'account_id', message: cell.slice(NO_ACCOUNT.length) }];
+    const account = typeof cell === 'number' ? this.accounts.get(cell) : this.importAccounts.get(cell as string);
     const issue = account && this.currencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
   }
@@ -254,9 +267,8 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
   }
 
   /**
-   * An import file names the account of a row by its institution, its name, and its last four digits; a blank
-   * institution is Cash. A missing institution is added as a bank, a missing account as a multi-currency account of
-   * the type of the row.
+   * An import file names the account of a row by its institution, type, name, and last four digits. The row gets
+   * the stored account they name; a row that names none, or several, fails. Nothing is added.
    */
   protected override importRows(
     data: string[][],
@@ -264,38 +276,31 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
   ): ImportResult {
     const [header = [], ...rows] = data;
     const columns = opts.columns as Record<string, string> | undefined;
-    const keys = header.map((h) => columns?.[h] ?? h);
-    const cell = (row: string[], key: keyof typeof ACCOUNT_COLUMNS) => (row[keys.indexOf(key)] ?? '').trim();
+    // With a mapping, a column it leaves out is not read.
+    const keys = header.map((h) => (columns ? (columns[h] ?? '') : h));
+    const cell = (row: string[], key: keyof typeof ACCOUNT_COLUMNS) => row[keys.indexOf(key)] ?? '';
+    const labels = new Map(this.accounts.choices().map((account) => [account.id, account.label]));
+    this.importAccounts = new Map();
     const withAccount = [
       [...header, ACCOUNT_CELL],
       ...rows.map((row) => {
-        const name = cell(row, 'account');
-        const label =
-          name &&
-          accountRefLabel({
-            institution: cell(row, 'institution'),
-            name,
-            last_four: lastFourOf(cell(row, 'last_four')),
-            type: cell(row, 'account_type'),
-          });
+        const found = this.accounts.lookup({
+          institution: cell(row, 'institution'),
+          type: cell(row, 'account_type'),
+          name: cell(row, 'account'),
+          last_four: cell(row, 'last_four'),
+        });
+        const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT + found.issues[0].message;
+        if (found.ok) this.importAccounts.set(label, found.data);
         return [...header.map((_, i) => row[i] ?? ''), label];
       }),
     ];
     // The file's own account column holds only the name; the account of a row is the added column.
     const mapped = Object.fromEntries(header.map((h, i) => [h, keys[i] === 'account' ? 'account_name' : keys[i]]));
-    const institutionsBefore = this.accounts.institutionCount();
-    const result = super.importRows(withAccount, {
-      ...opts,
-      columns: { ...mapped, [ACCOUNT_CELL]: 'account_id' },
-    });
-    const institutions = this.accounts.institutionCount() - institutionsBefore;
+    const result = super.importRows(withAccount, { ...opts, columns: { ...mapped, [ACCOUNT_CELL]: 'account_id' } });
+    this.importAccounts = new Map();
     const drop = (table: string[][]) => table.map((row) => row.filter((_, i) => i !== header.length));
-    return {
-      ...result,
-      duplicateRows: drop(result.duplicateRows),
-      failedRows: drop(result.failedRows),
-      created: institutions > 0 ? { ...result.created, institution: institutions } : result.created,
-    };
+    return { ...result, duplicateRows: drop(result.duplicateRows), failedRows: drop(result.failedRows) };
   }
 
   /** The columns of an export file that name the account of a balance. */

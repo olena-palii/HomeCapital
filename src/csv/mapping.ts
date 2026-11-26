@@ -60,6 +60,30 @@ export function missingRequired(mapping: Mapping, fields: ImportField[], fixed: 
   return fields.filter((field) => field.required && !mapped.has(field.key) && !set.has(field.key));
 }
 
+/** Fields of which at least one has to take a column or a value, such as the parts that name an account. */
+export type FieldGroup = {
+  /** What the fields name, in the message: "account" gives "at least one account field". */
+  name: string;
+  /** Field keys. */
+  fields: string[];
+};
+
+/**
+ * The groups none of whose fields has a column mapped to it or a value set by hand.
+ * @returns them in the given order, each with its fields in field order; empty when every group has one.
+ */
+export function missingGroups(
+  mapping: Mapping,
+  fields: ImportField[],
+  groups: FieldGroup[] = [],
+  fixed: FixedValues = {},
+): { name: string; fields: ImportField[] }[] {
+  const given = new Set([...Object.values(mapping), ...fixedFields(fixed, fields).map(({ field }) => field.key)]);
+  return groups
+    .filter((group) => !group.fields.some((key) => given.has(key)))
+    .map((group) => ({ name: group.name, fields: fields.filter((field) => group.fields.includes(field.key)) }));
+}
+
 /**
  * The rows and the backend mapping of an import: the file's rows, plus one column per field set by hand that holds
  * its value in every row.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ImportResult } from '@services';
 import { autoMap, filterRows, readCsv } from '../../csv';
-import type { AmountSign, ColumnFilter, CsvSettings, FixedValues, Mapping } from '../../csv';
+import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, FixedValues, Mapping } from '../../csv';
 import { Button, Checkbox, DateField } from '../../components/base';
 import {
   ConfirmStep,
@@ -116,13 +116,16 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Map with the sample file; the settings, the dropdowns, and the value set by hand work. */
-function MapExample() {
+/**
+ * Map with the sample file; the settings, the dropdowns, and the value set by hand work. With `oneOf`, no field has a
+ * value set by hand at first, so the message of the group shows.
+ */
+function MapExample({ oneOf }: { oneOf?: FieldGroup[] }) {
   const [read, setRead] = useState(sample);
   const [mapping, setMapping] = useState<Mapping>(() => autoMap(sample.rows[0], fields));
   // Regular has no column in the sample file: it shows a value set by hand.
-  const [fixed, setFixed] = useState<FixedValues>({ regular: 'No', since: '2026-01-01' });
-  const [held, setHeld] = useState<Record<string, unknown>>({ regular: false, since: '2026-01-01' });
+  const [fixed, setFixed] = useState<FixedValues>(oneOf ? {} : { regular: 'No', since: '2026-01-01' });
+  const [held, setHeld] = useState<Record<string, unknown>>(oneOf ? {} : { regular: false, since: '2026-01-01' });
   const change = (settings: CsvSettings) => {
     const next = readCsv(sampleBytes, settings);
     setRead(next);
@@ -134,6 +137,7 @@ function MapExample() {
     <MapStep
       recordName="category"
       fields={fields}
+      oneOf={oneOf}
       fileName="categories.csv"
       rows={read.rows}
       lead={read.lead}
@@ -251,6 +255,9 @@ export function ImportWizardPage() {
           <div className="flex flex-wrap items-start gap-6">
             <Screen title="Map">
               <MapExample />
+            </Screen>
+            <Screen title="Map: no field of a group mapped">
+              <MapExample oneOf={[{ name: 'schedule', fields: ['regular', 'since'] }]} />
             </Screen>
           </div>
           <div className="flex flex-wrap items-start gap-6">
