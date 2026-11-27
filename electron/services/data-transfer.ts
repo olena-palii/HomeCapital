@@ -8,7 +8,7 @@ import type { ImportOptions, ImportResult, Result, ServiceDescription, Transact 
 export type ChooseFolder = () => Promise<string | null>;
 
 /** Tables that are exported and imported together, in import order: a table comes after the tables it points at. */
-export const TRANSFER_TABLES = [
+export const DATA_TRANSFER_TABLES = [
   'rates',
   'categories',
   'incomeCategories',
@@ -23,12 +23,13 @@ export const TRANSFER_TABLES = [
   'taxes',
   'commissions',
   'balances',
+  'transfers',
 ] as const;
 
-export type TransferTable = (typeof TRANSFER_TABLES)[number];
+export type DataTransferTable = (typeof DATA_TRANSFER_TABLES)[number];
 
 /** File of each table inside the folder. */
-export const TRANSFER_FILES: Record<TransferTable, string> = {
+export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   rates: 'rates.csv',
   categories: 'categories.csv',
   incomeCategories: 'income-categories.csv',
@@ -43,10 +44,11 @@ export const TRANSFER_FILES: Record<TransferTable, string> = {
   taxes: 'taxes.csv',
   commissions: 'commissions.csv',
   balances: 'balances.csv',
+  transfers: 'transfers.csv',
 };
 
 /** What the transfer needs from the service of a table. */
-export interface TransferSource {
+export interface DataTransferSource {
   describe(): ServiceDescription;
   export(selection: object, columns: string[]): Result<string[][]>;
   import(data: string[][], options?: ImportOptions): ImportResult;
@@ -55,14 +57,14 @@ export interface TransferSource {
 
 /** The folder written and the number of rows per table, or that the user canceled. */
 export type ExportAllResult =
-  { saved: false } | { saved: true; path: string; rows: Partial<Record<TransferTable, number>> };
+  { saved: false } | { saved: true; path: string; rows: Partial<Record<DataTransferTable, number>> };
 
 /** The folder read and the import result of every table that has a file, or that the user canceled. */
 export type ImportAllResult =
-  { opened: false } | { opened: true; path: string; tables: Partial<Record<TransferTable, ImportResult>> };
+  { opened: false } | { opened: true; path: string; tables: Partial<Record<DataTransferTable, ImportResult>> };
 
 /** Rows of the files found in a folder, header first. */
-type FolderData = Partial<Record<TransferTable, string[][]>>;
+type FolderData = Partial<Record<DataTransferTable, string[][]>>;
 
 /** Whether a caught error says the file does not exist. */
 function isMissing(error: unknown): boolean {
@@ -75,9 +77,9 @@ function messageOf(error: unknown): string {
 }
 
 /** Saving every table into a folder of CSV files, and loading such a folder back. */
-export class TransferService {
+export class DataTransferService {
   constructor(
-    private readonly sources: Record<TransferTable, TransferSource>,
+    private readonly sources: Record<DataTransferTable, DataTransferSource>,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
   ) {}
@@ -91,11 +93,11 @@ export class TransferService {
   async exportAll(): Promise<Result<ExportAllResult>> {
     const folder = await this.chooseFolder();
     if (folder === null) return { ok: true, data: { saved: false } };
-    const rows: Partial<Record<TransferTable, number>> = {};
-    for (const table of TRANSFER_TABLES) {
+    const rows: Partial<Record<DataTransferTable, number>> = {};
+    for (const table of DATA_TRANSFER_TABLES) {
       const exported = this.exportTable(table);
       if (!exported.ok) return exported;
-      const file = TRANSFER_FILES[table];
+      const file = DATA_TRANSFER_FILES[table];
       try {
         // The byte order mark tells Excel the file is UTF-8, as in `FileService.saveCsv`.
         await writeFile(path.join(folder, file), `\uFEFF${Papa.unparse(exported.data)}`, 'utf8');
@@ -137,7 +139,7 @@ export class TransferService {
     if (!read.ok) return read;
     const tables = this.transact(() => {
       // Reverse order: a table is emptied before the tables it points at.
-      for (const table of [...TRANSFER_TABLES].reverse()) {
+      for (const table of [...DATA_TRANSFER_TABLES].reverse()) {
         if (table !== 'rates' || read.data.rates) this.sources[table].batchDelete({});
       }
       return this.importTables(read.data);
@@ -148,8 +150,8 @@ export class TransferService {
   /** Reads the files of the tables that the folder has; files are written in the default formats, with a byte order mark. */
   private async readFolder(folder: string): Promise<Result<FolderData>> {
     const data: FolderData = {};
-    for (const table of TRANSFER_TABLES) {
-      const file = TRANSFER_FILES[table];
+    for (const table of DATA_TRANSFER_TABLES) {
+      const file = DATA_TRANSFER_FILES[table];
       try {
         const text = await readFile(path.join(folder, file), 'utf8');
         data[table] = Papa.parse<string[]>(text.replace(/^\uFEFF/, '').trim()).data;
@@ -162,9 +164,9 @@ export class TransferService {
   }
 
   /** Imports the read files in table order. */
-  private importTables(data: FolderData): Partial<Record<TransferTable, ImportResult>> {
-    const tables: Partial<Record<TransferTable, ImportResult>> = {};
-    for (const table of TRANSFER_TABLES) {
+  private importTables(data: FolderData): Partial<Record<DataTransferTable, ImportResult>> {
+    const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
+    for (const table of DATA_TRANSFER_TABLES) {
       const rows = data[table];
       if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
     }
@@ -172,7 +174,7 @@ export class TransferService {
   }
 
   /** Every row of a table with the columns its import reads, oldest first, so an import stores them in this order. */
-  private exportTable(table: TransferTable): Result<string[][]> {
+  private exportTable(table: DataTransferTable): Result<string[][]> {
     const source = this.sources[table];
     const { exportColumns, importFields } = source.describe();
     const readable = new Set([...importFields.required, ...importFields.optional]);

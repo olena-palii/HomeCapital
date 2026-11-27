@@ -171,7 +171,7 @@ export type RecordPageSpec<
 };
 
 /** Choices of the Months filter. */
-const monthOptions: SelectOption<Month>[] = [
+export const monthOptions: SelectOption<Month>[] = [
   { value: 'all', label: 'All' },
   ...[
     'January',
@@ -192,7 +192,7 @@ const monthOptions: SelectOption<Month>[] = [
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The dates of a year, or of one month of it; none for All. */
-function dateRange(year: DataScope['year'] | undefined, month: Month): { date_from?: string; date_to?: string } {
+export function dateRange(year: DataScope['year'] | undefined, month: Month): { date_from?: string; date_to?: string } {
   if (year === undefined || year === 'all') return {};
   if (month === 'all') return { date_from: `${year}-01-01`, date_to: `${year}-12-31` };
   const m = Number(month);
@@ -202,7 +202,7 @@ function dateRange(year: DataScope['year'] | undefined, month: Month): { date_fr
 }
 
 /** Today's local date as `YYYY-MM-DD`. */
-function todayDate(): string {
+export function todayDate(): string {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

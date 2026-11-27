@@ -16,7 +16,7 @@ cash. Balances point at the account they were taken from.
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
-- [Related records](#related-records) — the balances that point at an account
+- [Related records](#related-records) — the balances and transfers that point at an account
 
 ## Global rules
 
@@ -33,7 +33,7 @@ cash. Balances point at the account they were taken from.
       type, the currency, and the status do not make another account. The page shows a clash as "Duplicate entry".
 - [ ] Wherever an account is named in text, it is the name of its institution, a hyphen, its name, and its number:
       `Monobank - Black •• 1234`, `Cash - Wallet`.
-- [ ] An account that balances point at cannot be deleted; the reason is
+- [ ] An account that balances or transfers point at cannot be deleted; the reason is
       `Accounts with related records cannot be deleted.`
 - [ ] Accounts do not depend on the year.
 
@@ -58,9 +58,9 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
 - [ ] Sending an empty currency or last four digits in an update clears it.
-- [ ] An account with balances in other currencies cannot take one currency:
+- [ ] An account with balances or transfers in other currencies cannot take one currency:
       `Account has records in other currencies`, or `Card has records in other currencies` for a card. It can take
-      the currency all its balances have.
+      the currency all its balances and all its sides of transfers have.
 - [ ] An account that balances point at is kept when deleted, with the reason above.
 
 ---
@@ -92,7 +92,7 @@ Batch update, batch delete, and export pick their accounts as described in the
       bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Institution, name, type, currency, and status can be changed; any other field is rejected with
       `Batch update is not supported for <field> field`.
-- [ ] A currency is rejected for every account when one of them has balances in other currencies, with the reason of
+- [ ] A currency is rejected for every account when one of them has records in other currencies, with the reason of
       [Single-account CRUD](#single-account-crud).
 - [ ] An institution or a name that would make two accounts the same is rejected as a "Duplicate entry": accounts
       renamed together must differ in their last four digits. Accounts moved to Cash are compared without their
@@ -204,6 +204,8 @@ adding one.
 
 **Rules.**
 
-- [ ] The related records of an account are its balances: how many, and their original currencies A→Z.
+- [ ] The related records of an account are its balances and its [transfers](transfers.md), each: how many, and
+      their original currencies A→Z; for transfers, the currencies of the sides the account is on. A transfer counts
+      once, also when the account is on both of its sides.
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an account nothing points at, or an unknown id, has no related records.

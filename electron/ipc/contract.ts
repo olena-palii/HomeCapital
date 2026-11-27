@@ -32,6 +32,7 @@ export const methods = {
   taxes: [...crud, 'originalCurrencies', 'options'],
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
+  transfers: [...crud, 'originalCurrencies', 'options', 'candidates', 'merge', 'split'],
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
@@ -48,7 +49,7 @@ export const methods = {
   ],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
-  transfer: [],
+  dataTransfer: [],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 
 type Methods = typeof methods;

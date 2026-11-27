@@ -58,4 +58,39 @@ describe('AccountService with related balances', () => {
     expect(services.accounts.relations(white.id)).toEqual([]);
     expect(services.accounts.relations(9999)).toEqual([]);
   });
+
+  it('an account with a transfer on either side is kept on delete and lists its transfers among its relations', () => {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const [black, white, gold] = ['Black', 'White', 'Gold'].map((name) =>
+      addAccount(services, { institution_id: mono.id, name }),
+    );
+    const sent = (id: number, values: object = {}) => ({
+      ...{ from_account_id: id, sent_date: '2026-03-10', sent_amount: 10, sent_currency: 'EUR' },
+      ...values,
+    });
+    const received = (id: number, values: object = {}) => ({
+      ...{ to_account_id: id, received_date: '2026-03-10', received_amount: 10, received_currency: 'EUR' },
+      ...values,
+    });
+    const transfer = (input: Record<string, unknown>) => unwrap(services.transfers.create(input));
+    transfer({ ...sent(black.id), ...received(white.id) });
+    transfer(sent(white.id, { sent_currency: 'USD', sent_date: '2024-01-05' }));
+    // An account on both sides of a transfer has one transfer.
+    transfer({ ...sent(white.id), ...received(white.id, { received_currency: 'CZK', received_amount: 250 }) });
+    expect(services.accounts.relations(black.id)).toEqual([{ table: 'transfers', count: 1, currencies: ['EUR'] }]);
+    expect(services.accounts.relations(white.id)).toEqual([
+      { table: 'transfers', count: 3, currencies: ['CZK', 'EUR', 'USD'] },
+    ]);
+    expect(services.accounts.relations(gold.id)).toEqual([]);
+    // An account keeps no single currency its transfers are not in.
+    const kept = { ok: false, issues: [{ field: 'currency', message: 'Account has records in other currencies' }] };
+    expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual(kept);
+    expect(services.accounts.batchUpdate([gold.id, white.id], { currency: 'EUR' })).toEqual(kept);
+    expect(unwrap(services.accounts.update(black.id, { currency: 'EUR' })).currency).toBe('EUR');
+    for (const account of [black, white])
+      expect(services.accounts.delete(account.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+    const result = unwrap(services.accounts.batchDelete([black.id, white.id, gold.id]));
+    expect([result.deleted, result.failed]).toEqual([1, 2]);
+  });
 });

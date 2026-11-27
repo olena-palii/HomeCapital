@@ -310,6 +310,22 @@ describe('Accounts page import', () => {
     expect(open.mock.calls).toEqual([[{ page: 'data/balances', filters: { account_id: ['4'] } }]]);
   });
 
+  it('the transfers link of Account Details asks for Transfers of the account', async () => {
+    const relations = () => Promise.resolve([{ table: 'transfers', count: 2, currencies: ['EUR'] }]);
+    installApi({ list: listStub([account(4)]), relations });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <AccountsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    await panel.getByRole('button', { name: '2 transfers (EUR)' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/transfers', filters: { account_id: ['4'] } }]]);
+  });
+
   it('Account Details of an account of Cash has no Type and no Last Four Digits, as its dialog', async () => {
     const wallet = account(5, {
       institution_id: 0,

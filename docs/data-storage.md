@@ -165,7 +165,7 @@ of one file dialog per table.
 
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `institutions.csv`, `accounts.csv`,
       `stocks.csv`, `stock_prices.csv`, `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`,
-      `taxes.csv`, `commissions.csv`, and `balances.csv`.
+      `taxes.csv`, `commissions.csv`, `balances.csv`, and `transfers.csv`.
 - [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on
       import. Rows are in the order they were added.
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and

@@ -81,7 +81,7 @@ describe('application window', () => {
     await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('ACCOUNTS shows Balances, Accounts, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+  it('ACCOUNTS shows Balances, Transfers, Accounts, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
     installShellApi({
       institutions: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
@@ -93,12 +93,28 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Balances', 'Accounts', 'Banks & Brokers']);
+    expect(items).toEqual(['Balances', 'Transfers', 'Accounts', 'Banks & Brokers']);
 
     await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Banks & Brokers');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Banks & Brokers' })).toBeVisible();
+  });
+
+  it('Transfers of ACCOUNTS opens the page "Transfers" for the year of the header', async () => {
+    const list = vi.fn(() => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }));
+    installShellApi({
+      transfers: { list, originalCurrencies: () => Promise.resolve([]), options: () => Promise.resolve([]) },
+      accounts: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Accounts', 'Transfers').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Transfers');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Transfers' })).toBeVisible();
+    await expect.poll(() => list.mock.lastCall).toBeDefined();
+    expect((list.mock.lastCall as unknown[])[0]).toHaveProperty('date_from');
   });
 
   it('INVESTMENTS shows Investments, Dividends, Stocks, and Stock Prices, and it opens the page "Stocks"', async () => {

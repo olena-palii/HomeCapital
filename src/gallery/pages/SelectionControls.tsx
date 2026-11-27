@@ -54,6 +54,11 @@ export function SelectionControlsPage() {
         <Example title="As a form field: with a label, required">
           <ToggleGroup type="single" label="Line" required value={field} onChange={setField} options={lines} />
         </Example>
+        <Example title="Stretched: the whole width, in equal parts">
+          <div className="w-96">
+            <ToggleGroup type="single" stretch label="Line" value={field} onChange={setField} options={lines} />
+          </div>
+        </Example>
       </Section>
 
       <Section title="Tabs">

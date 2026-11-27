@@ -49,9 +49,31 @@ describe('readCsv encoding', () => {
   it('gives a tie between the Windows encodings to 1251, then 1252, then 1250', () => {
     // 0x96 is a dash in all three: no word to tell them apart.
     expect(readCsv(Uint8Array.from([0x4e, 0x61, 0x6d, 0x65, 0x0a, 0x96])).settings.encoding).toBe('windows-1251');
-    // "příliš" in Windows-1250 reads as "pøíliš" in 1252, a plausible word too, and mixes scripts in 1251.
+    // Words with letters at the same bytes in 1252 and 1250, with no sign of either: "Tür", "café".
+    expect(readCsv(cp1252('N\nT\u00fcr\ncaf\u00e9\n')).settings.encoding).toBe('windows-1252');
+  });
+
+  it('detects Central European text in Windows-1250, which reads as plausible words in 1252 too', () => {
+    // "příliš" reads as "pøíliš" in 1252: "øí" stands as no Western word has it, and š is a letter of both.
     const czech = Uint8Array.from([0x4e, 0x0a, 0x70, 0xf8, 0xed, 0x6c, 0x69, 0x9a]);
-    expect(readCsv(czech).settings.encoding).toBe('windows-1252');
+    expect(readCsv(czech)).toMatchObject({ rows: [['N'], ['příliš']], settings: { encoding: 'windows-1250' } });
+    // The header of a Czech bank statement: "Směr úhrady;Částka;Příchozí;Měna účtu".
+    const statement = Uint8Array.from([
+      ...[0x53, 0x6d, 0xec, 0x72, 0x20, 0xfa, 0x68, 0x72, 0x61, 0x64, 0x79, 0x3b],
+      ...[0xc8, 0xe1, 0x73, 0x74, 0x6b, 0x61, 0x3b],
+      ...[0x50, 0xf8, 0xed, 0x63, 0x68, 0x6f, 0x7a, 0xed, 0x3b],
+      ...[0x4d, 0xec, 0x6e, 0x61, 0x20, 0xfa, 0xe8, 0x74, 0x75, 0x0a],
+    ]);
+    expect(readCsv(statement)).toMatchObject({
+      rows: [['Směr úhrady', 'Částka', 'Příchozí', 'Měna účtu']],
+      settings: { encoding: 'windows-1250' },
+    });
+  });
+
+  it('keeps Western text in Windows-1252 when a few of its words look Central European', () => {
+    // One name with Š among many words with Western accents: "créé" has two accents side by side, the same in both.
+    const words = Array.from({ length: 30 }, () => 'Cr\u00e8me br\u00fbl\u00e9e cr\u00e9\u00e9').join('\n');
+    expect(readCsv(cp1252(`Name\n${words}\n\u0160koda\n`)).settings.encoding).toBe('windows-1252');
   });
 });
 

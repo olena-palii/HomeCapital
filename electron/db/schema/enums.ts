@@ -4,6 +4,13 @@ export type TaxType = (typeof taxTypes)[number];
 export const commissionTypes = ['atm', 'banking', 'broker', 'unknown'] as const;
 export type CommissionType = (typeof commissionTypes)[number];
 
+export const transferTypes = ['transfer', 'atm', 'fx'] as const;
+export type TransferType = (typeof transferTypes)[number];
+
+/** Which side of a transfer a row of `transfer_sides` is: what was sent, or what was received. */
+export const transferDirections = ['outgoing', 'incoming'] as const;
+export type TransferDirection = (typeof transferDirections)[number];
+
 export const institutionKinds = ['cash', 'bank', 'broker'] as const;
 export type InstitutionKind = (typeof institutionKinds)[number];
 

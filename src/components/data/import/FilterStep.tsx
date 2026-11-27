@@ -110,39 +110,41 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
               />
               {/*
                 The value takes the room the dropdowns leave, so the remove buttons line up on the right; in a narrow
-                dialog it goes to a line of its own.
+                dialog it goes to a line of its own, and the remove button goes with it, never alone.
               */}
-              <div className="flex min-w-40 flex-1 flex-col">
-                {'text' in filter && (
-                  <TextInput
-                    aria-label="Text"
-                    placeholder="Enter text"
-                    value={filter.text}
-                    onChange={(text) => set(index, { ...filter, text })}
-                  />
-                )}
-                {'values' in filter && (
-                  <MultiSelect
-                    // A value is chosen by its place among the values: a blank one cannot be the value of an option.
-                    value={filter.values.map((value) => String(values.indexOf(value)))}
-                    options={values.map((value, at) => ({
-                      value: String(at),
-                      label: value === '' ? '(blank)' : value,
-                    }))}
-                    placeholder="Choose values"
-                    allLabel="All values"
-                    onChange={(chosen) => set(index, { ...filter, values: chosen.map((at) => values[Number(at)]) })}
-                  />
-                )}
+              <div className="flex min-w-48 flex-1 items-center gap-2">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  {'text' in filter && (
+                    <TextInput
+                      aria-label="Text"
+                      placeholder="Enter text"
+                      value={filter.text}
+                      onChange={(text) => set(index, { ...filter, text })}
+                    />
+                  )}
+                  {'values' in filter && (
+                    <MultiSelect
+                      // A value is chosen by its place among the values: a blank one cannot be the value of an option.
+                      value={filter.values.map((value) => String(values.indexOf(value)))}
+                      options={values.map((value, at) => ({
+                        value: String(at),
+                        label: value === '' ? '(blank)' : value,
+                      }))}
+                      placeholder="Choose values"
+                      allLabel="All values"
+                      onChange={(chosen) => set(index, { ...filter, values: chosen.map((at) => values[Number(at)]) })}
+                    />
+                  )}
+                </div>
+                <IconButton
+                  icon={Trash2}
+                  label="Remove filter"
+                  onClick={() => {
+                    setKeys(keys.filter((_, at) => at !== index));
+                    onFiltersChange(filters.filter((_, at) => at !== index));
+                  }}
+                />
               </div>
-              <IconButton
-                icon={Trash2}
-                label="Remove filter"
-                onClick={() => {
-                  setKeys(keys.filter((_, at) => at !== index));
-                  onFiltersChange(filters.filter((_, at) => at !== index));
-                }}
-              />
             </div>
           );
         })}

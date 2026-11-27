@@ -34,3 +34,14 @@ export function institutionOption(
     icon: kindIcons[institution.kind],
   };
 }
+
+/**
+ * Options of institutions in the order a list shows them.
+ * @param options - the options, each with its kind icon.
+ * @returns the options with Cash first, then A→Z by name.
+ */
+export function institutionsByName(options: Iterable<SearchOption>): SearchOption[] {
+  return [...options].sort(
+    (a, b) => Number(b.icon === kindIcons.cash) - Number(a.icon === kindIcons.cash) || a.label.localeCompare(b.label),
+  );
+}

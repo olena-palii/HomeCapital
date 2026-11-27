@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { accounts, InstitutionKind, Repository, SortSpec } from '@db';
+import type { accounts, InstitutionKind, Relation, Repository, SortSpec } from '@db';
 import { accountStatuses, accountTypes } from '@db';
 import {
   CurrencyCodeField,
@@ -184,6 +184,8 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   private readonly currencyCodes: string[];
   /** Original currencies of the balances of an account; none until balances register. */
   private balanceCurrencies: (accountId: number) => string[] = () => [];
+  private transferCount?: (accountId: number) => number;
+  private transferCurrencies: (accountId: number) => string[] = () => [];
 
   /**
    * @param repository - storage of accounts.
@@ -244,6 +246,32 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
    */
   setBalancesSource(currenciesOf: (accountId: number) => string[]): void {
     this.balanceCurrencies = currenciesOf;
+  }
+
+  /**
+   * Registers the transfers, so an account lists them among its related records and keeps its currency while they
+   * need it.
+   * @param countOf - the number of transfers with the account of this id on either side.
+   * @param currenciesOf - the currencies of the sides of transfers on the account of this id.
+   */
+  setTransfersSource(countOf: (accountId: number) => number, currenciesOf: (accountId: number) => string[]): void {
+    this.transferCount = countOf;
+    this.transferCurrencies = currenciesOf;
+  }
+
+  /**
+   * The sides of transfers that point at an account are listed as its transfers, each transfer once; each side once
+   * while the transfers are not registered.
+   */
+  override relations(id: number): Relation[] {
+    return super
+      .relations(id)
+      .map((relation) =>
+        relation.table === 'transfer_sides'
+          ? { ...relation, table: 'transfers', count: this.transferCount?.(id) ?? relation.count }
+          : relation,
+      )
+      .sort((a, b) => a.table.localeCompare(b.table));
   }
 
   /** An account of Cash is of the type account and has no last four digits. */
@@ -499,7 +527,8 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   private currencyIssue(account: AccountDto, currency: unknown): Issue | undefined {
     const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
     if (!this.currencyCodes.includes(code)) return undefined;
-    const others = this.balanceCurrencies(account.id).filter((used) => used !== code);
+    const used = [...this.balanceCurrencies(account.id), ...this.transferCurrencies(account.id)];
+    const others = used.filter((currency) => currency !== code);
     if (others.length === 0) return undefined;
     return {
       field: 'currency',

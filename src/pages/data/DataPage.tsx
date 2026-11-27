@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CircleAlert, Download, Plus, SquarePen, Trash2, Upload } from 'lucide-react';
+import { CircleAlert, Download, Plus, SquarePen, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { AlertDialog, Button, RefreshPill, Spinner, useLoadingIndicator } from '../../components/base';
 import { classes } from '../../styles/classes';
 import {
@@ -21,6 +21,7 @@ import type {
   CellValue,
   Column,
   Detail,
+  DetailDivider,
   FormFields,
   PageContext,
   SaveErrors,
@@ -29,6 +30,7 @@ import type {
   WizardField,
 } from '../../components/data';
 import type { BatchDeleteResult, ListSummary, Relation, Result } from '@services';
+import { countOf } from '../../format/formatters';
 import { CellContent } from '../../components/data/table-cells';
 import { relationLabel, relationPage, usePageLinks } from './relations';
 import { PageTitle } from '../PageTitle';
@@ -180,9 +182,11 @@ type OpenDialog<TRow> =
   | { kind: 'delete' }
   | { kind: 'deleteRow'; row: TRow }
   | { kind: 'kept'; names: string[]; reasons: string[] }
+  | { kind: 'notUpdated'; count: number }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
   | { kind: 'section'; row: TRow }
+  | { kind: 'action'; row: TRow }
   | null;
 
 /** A record name as title words: "category" is "Category", "income category" "Income Category". */
@@ -221,6 +225,20 @@ export function DataPage<
   const [symbols, setSymbols] = useState<Record<string, string>>({});
   if (scope && symbols[scope.currency] !== scope.currencySymbol)
     setSymbols({ ...symbols, [scope.currency]: scope.currencySymbol });
+  // The columns a filter hides are set when what it hides changes; Columns may change them until then. A column the
+  // filter hid before is shown again, and one hidden in Columns stays hidden.
+  const hides = config.filters?.hides?.(state.filters);
+  const hidesKey = hides?.join(',');
+  const hiddenByFilter = useRef<string[]>([]);
+  const { setHidden } = state;
+  useEffect(() => {
+    if (!hides) return;
+    const kept = state.hidden.filter((id) => !hiddenByFilter.current.includes(id));
+    setHidden([...new Set([...kept, ...hides])]);
+    // Only what the filter itself hid: a column hidden in Columns before is not shown by it again.
+    hiddenByFilter.current = hides.filter((id) => !kept.includes(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids by their text: a render builds a new list
+  }, [hidesKey]);
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
   // What changes outside the page loads the rows again, without a notice: the page shows what is stored.
   const { reloadOn } = config;
@@ -329,6 +347,22 @@ export function DataPage<
   };
 
   /**
+   * Bulk Update: writes the selected records; when the backend kept some of them as they were, says how many after
+   * the dialog closes.
+   */
+  const saveBulk = async (patch: Partial<TValues>): Promise<SaveErrors | null> => {
+    if (!batchUpdate) return null;
+    let rejected = 0;
+    const errors = await save(async () => {
+      const result = await batchUpdate(state.selected(), patch);
+      if (result.ok) rejected = result.data.rejected ?? 0;
+      return result;
+    }, true);
+    if (!errors && rejected > 0) setOpen({ kind: 'notUpdated', count: rejected });
+    return errors;
+  };
+
+  /**
    * The control of a value set by hand in the import wizard: the control the page gives for the field, or the field
    * of the dialog. A dialog field sees the other fields that have a value set by hand, and sets only its own value.
    */
@@ -370,7 +404,7 @@ export function DataPage<
     aliases: config.import.aliases?.[key],
     control: valueControl(key),
     // The amount of a record: the wizard offers what to do with the sign of its column.
-    amount: key === 'original_amount' || undefined,
+    amount: key === (config.import.amount ?? 'original_amount') || undefined,
   }));
 
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
@@ -411,11 +445,14 @@ export function DataPage<
 
   const shownColumns = config.columns.filter((column) => !state.hidden.includes(column.id));
   /** The field and the file header of a shown column: its original ones with original amounts. */
-  const exportColumns = shownColumns.flatMap((column) =>
-    original && column.original
-      ? [column.original]
-      : (column.exportColumns ?? [{ id: column.id, header: column.exportHeader ?? column.header }]),
-  );
+  const exportColumns = shownColumns
+    .flatMap((column) =>
+      original && column.original
+        ? [column.original]
+        : (column.exportColumns ?? [{ id: column.id, header: column.exportHeader ?? column.header }]),
+    )
+    // Two columns may show one field of the file, such as the converted currency of two amounts: it is written once.
+    .filter((column, index, all) => all.findIndex((other) => other.id === column.id) === index);
 
   /** Exports every matching record with the shown columns, headed by their full names, and saves the file. */
   const exportCsv = async () => {
@@ -590,7 +627,7 @@ export function DataPage<
         {detailsRow && (
           <DetailsPanel
             title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
-            details={detailColumns.flatMap(({ column, field }) => {
+            details={detailColumns.flatMap(({ column, field }): (Detail | DetailDivider)[] => {
               // A value whose field the dialog does not show for this record is left out.
               if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
               const after = (column.detailAfter ?? [])
@@ -598,7 +635,12 @@ export function DataPage<
                 .filter((detail) => detail.value !== null);
               if (column.detailRows)
                 return [
-                  ...column.detailRows.map(({ label, value }) => ({ label, value: value(detailsRow) })),
+                  ...column.detailRows.flatMap((line): (Detail | DetailDivider)[] => {
+                    if ('divider' in line) return line.divider(detailsRow) ? [{ divider: true as const }] : [];
+                    const shown = line.value(detailsRow);
+                    // A value that is not set is the empty value of the panel; `null` leaves the row out.
+                    return shown === null ? [] : [{ label: line.label, value: shown === '' ? noValue : shown }];
+                  }),
                   ...after,
                 ];
               const value = detailValue(column, detailsRow);
@@ -619,6 +661,14 @@ export function DataPage<
                     }))
                   : undefined
             }
+            badge={config.details?.badge?.(detailsRow)}
+            action={
+              config.details?.action && {
+                label: config.details.action.label(detailsRow),
+                icon: config.details.action.icon(detailsRow),
+                onClick: () => setOpen({ kind: 'action', row: detailsRow }),
+              }
+            }
             section={
               config.details?.section && {
                 title: config.details.section.title,
@@ -636,22 +686,34 @@ export function DataPage<
             }}
           />
         )}
+        {open?.kind === 'action' &&
+          config.details?.action?.dialog(open.row, (saved) => {
+            close();
+            if (saved) written();
+          })}
         {open?.kind === 'section' &&
           config.details?.section?.dialog(open.row, (saved) => {
             close();
             if (saved) written();
           })}
-        {open?.kind === 'add' && (
-          <RecordDialog
-            title={`Add ${titleCase(config.recordName)}`}
-            mode="add"
-            fields={config.fields}
-            page={context}
-            initial={defaults}
-            onSave={(values) => save(() => config.create(values))}
-            onClose={close}
-          />
-        )}
+        {open?.kind === 'add' &&
+          (config.dialog?.({
+            mode: 'add',
+            initial: defaults,
+            page: context,
+            onSave: (values) => save(() => config.create(values)),
+            onClose: close,
+          }) ?? (
+            <RecordDialog
+              title={`Add ${titleCase(config.recordName)}`}
+              mode="add"
+              fields={config.fields}
+              page={context}
+              initial={defaults}
+              onSave={(values) => save(() => config.create(values))}
+              onClose={close}
+            />
+          ))}
         {open?.kind === 'bulk' && config.bulk && batchUpdate && (
           <BulkUpdateDialog
             count={selectedCount(state.selection, state.total)}
@@ -659,7 +721,7 @@ export function DataPage<
             page={context}
             bulk={config.bulk}
             common={open.common as Partial<TValues>}
-            onSave={(patch) => save(() => batchUpdate(state.selected(), patch), true)}
+            onSave={(patch) => saveBulk(patch)}
             onClose={close}
           />
         )}
@@ -712,17 +774,42 @@ export function DataPage<
             onClose={close}
           />
         )}
-        {open?.kind === 'edit' && (
-          <RecordDialog
-            title={`Edit ${titleCase(config.recordName)}`}
-            mode="edit"
-            fields={config.fields}
-            page={context}
-            initial={valuesOf(open.row)}
-            onSave={(values) => save(() => config.update(open.row.id, values))}
+        {open?.kind === 'notUpdated' && (
+          <AlertDialog
+            tone="warning"
+            icon={TriangleAlert}
+            title="Cannot Update"
             onClose={close}
-          />
+            actions={
+              <Button variant="primary" onClick={close}>
+                OK
+              </Button>
+            }
+          >
+            <p>
+              <strong>Cannot update {countOf(open.count, config.recordName)}</strong>
+              {config.bulkRejected ? `: ${config.bulkRejected}` : '.'}
+            </p>
+          </AlertDialog>
         )}
+        {open?.kind === 'edit' &&
+          (config.dialog?.({
+            mode: 'edit',
+            initial: valuesOf(open.row),
+            page: context,
+            onSave: (values) => save(() => config.update(open.row.id, values)),
+            onClose: close,
+          }) ?? (
+            <RecordDialog
+              title={`Edit ${titleCase(config.recordName)}`}
+              mode="edit"
+              fields={config.fields}
+              page={context}
+              initial={valuesOf(open.row)}
+              onSave={(values) => save(() => config.update(open.row.id, values))}
+              onClose={close}
+            />
+          ))}
       </div>
       {/* A page that loads its rows again by itself needs no notice. */}
       {state.stale && !reloadOn && <RefreshPill onRefresh={state.reload} />}

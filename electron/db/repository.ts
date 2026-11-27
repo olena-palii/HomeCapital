@@ -44,18 +44,32 @@ export type RangeSpec<T> = { column: keyof T; gte?: unknown; lte?: unknown };
 export type OneOfSpec<T> = { column: keyof T; values: readonly unknown[] };
 
 /**
- * Which rows to match. All given conditions must hold (AND); omitted ones don't constrain.
+ * Conditions on the columns of a row that must all hold (AND); omitted ones don't constrain.
  * `filter`: columns equal to the given values; `null` matches empty values.
- * `ranges`: column values inside each inclusive range.
+ * `ranges`: column values inside each inclusive range; an empty value is in no range.
  * `oneOf`: column values among each set of allowed values.
- * `excludeIds`: rows whose id is not in the list.
- * `search`: text search across columns.
- * @example { filter: { regular: true }, excludeIds: [3], search: { columns: ['name'], term: 'food' } }
+ * `notNull`: columns that have a value.
+ * @example { filter: { currency: 'EUR' }, ranges: [{ column: 'date', gte: '2024-01-01' }], notNull: ['amount'] }
  */
-export type FilterOptions<T> = {
+export type ColumnConditions<T> = {
   filter?: Partial<T>;
   ranges?: RangeSpec<T>[];
   oneOf?: OneOfSpec<T>[];
+  notNull?: readonly (keyof T)[];
+};
+
+/**
+ * Which rows to match. All given conditions must hold (AND); omitted ones don't constrain.
+ * `filter`, `ranges`, `oneOf`, `notNull`: conditions on columns, as `ColumnConditions`.
+ * `anyOf`: groups of alternatives. A row matches a group when any of its alternatives holds (OR), an alternative
+ * being conditions that all hold; every group must match. A group without alternatives matches every row.
+ * `excludeIds`: rows whose id is not in the list.
+ * `search`: text search across columns.
+ * @example { filter: { regular: true }, excludeIds: [3], search: { columns: ['name'], term: 'food' } }
+ * @example { anyOf: [[{ ranges: [{ column: 'sent_date', gte: '2024-01-01' }] }, { ranges: [{ column: 'received_date', gte: '2024-01-01' }] }]] }
+ */
+export type FilterOptions<T> = ColumnConditions<T> & {
+  anyOf?: ColumnConditions<T>[][];
   excludeIds?: number[];
   search?: SearchSpec<T>;
 };

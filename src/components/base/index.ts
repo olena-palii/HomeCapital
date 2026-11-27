@@ -19,6 +19,8 @@ export { ToggleGroup } from './ToggleGroup';
 export type { ToggleGroupProps } from './ToggleGroup';
 export { Tooltip } from './Tooltip';
 export type { TooltipProps } from './Tooltip';
+export { CutText } from './CutText';
+export type { CutTextProps } from './CutText';
 export { MessageBox } from './MessageBox';
 export type { MessageBoxProps, MessageKind } from './MessageBox';
 export { EmptyState } from './EmptyState';

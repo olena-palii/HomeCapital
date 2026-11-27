@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { noSelection } from '../../components/data';
 import type {
   BulkField,
@@ -7,6 +8,7 @@ import type {
   Detail,
   FormFields,
   PageContext,
+  SaveErrors,
   Selection,
   Sort,
   ValueControl,
@@ -106,6 +108,13 @@ export type DataPageConfig<
     defaults: TFilter;
     /** The groups of the panel for the current value. */
     render: (value: TFilter, onChange: (value: TFilter) => void, page: PageContext<TChoices>) => ReactNode;
+    /**
+     * The ids of the columns a filter hides, for a filter that leaves some columns empty in every row it keeps: the
+     * columns of what was received while Transfers shows what was sent. The columns are set whenever the answer
+     * changes, so Columns still shows and hides them one by one until the filter changes again; a column hidden in
+     * Columns that the filter did not hide stays hidden.
+     */
+    hides?: (value: TFilter) => string[];
   };
   /**
    * What the details panel of the page does differently (user-interface.md 4.1, Details Panel). Every page has the
@@ -123,6 +132,17 @@ export type DataPageConfig<
     relationFilters?: Record<string, (id: number, row: TRow) => Record<string, unknown>>;
     /** Ids of the columns in the order the panel lists them, when it is not the order of the dialog fields. */
     order?: string[];
+    /** What stands after the title of the panel for a row, such as a status badge: Linked for a transfer. */
+    badge?: (row: TRow) => ReactNode;
+    /**
+     * A button of the record's own between Edit and Delete, for a record without such a section, with the dialog
+     * it opens; the dialog calls `onClose(true)` after a save, which loads the rows again.
+     */
+    action?: {
+      label: (row: TRow) => string;
+      icon: (row: TRow) => LucideIcon;
+      dialog: (row: TRow, onClose: (saved: boolean) => void) => ReactNode;
+    };
     /**
      * A section of the record's own under Related Records, such as the taxes of a category, with a button between
      * Edit and Delete that opens the dialog that edits it.
@@ -146,12 +166,33 @@ export type DataPageConfig<
   valuesOf?: (row: TRow) => TValues;
   /** The fields of Add / Edit. */
   fields: FormFields<TValues, TChoices>;
+  /**
+   * The page's own Add / Edit dialog, when its form is not a list of fields: the two sides of a transfer. The fields
+   * still name the values in Bulk Update, the details panel, and the import wizard.
+   */
+  dialog?: (props: {
+    mode: 'add' | 'edit';
+    /** Default values for Add, the row's values for Edit. */
+    initial: TValues;
+    page: PageContext<TChoices>;
+    /** Resolves to `null` when saved; the dialog is closed then. */
+    onSave: (values: TValues) => Promise<SaveErrors | null>;
+    onClose: () => void;
+  }) => ReactNode;
   create: (values: TValues) => Promise<Result<TRow>>;
   update: (id: number, values: TValues) => Promise<Result<TRow>>;
   /** Fields of Bulk Update; without them or without `batchUpdate`, no Update button. */
   bulk?: BulkField<TValues, TChoices>[];
   /** Changes the selected rows; left out by a page whose rows are not changed in bulk. */
-  batchUpdate?: (selection: TableSelection<TQuery, TRow>, patch: Partial<TValues>) => Promise<Result<UpdateResult>>;
+  batchUpdate?: (
+    selection: TableSelection<TQuery, TRow>,
+    patch: Partial<TValues>,
+  ) => Promise<Result<UpdateResult & { rejected?: number }>>;
+  /**
+   * Why a bulk update keeps some of the selected records as they were, for a backend that updates the others and
+   * answers how many it `rejected`: the text of Cannot Update after the count.
+   */
+  bulkRejected?: string;
   /**
    * What the selected rows share, by field: Bulk Update starts a field from it; `null` for a field in which the rows
    * differ. Without it Bulk Update starts from the bulk and default values.
@@ -177,6 +218,11 @@ export type DataPageConfig<
     labels?: Partial<Record<keyof TValues & string, string>>;
     /** Other headers a field is mapped from when no column has its key or name. */
     aliases?: Partial<Record<keyof TValues & string, string[]>>;
+    /**
+     * The field that holds the amount of a record, for which the Filter step offers what to do with the sign of its
+     * column; `original_amount` when not given.
+     */
+    amount?: keyof TValues & string;
     /**
      * A value set by hand as a cell of the file, when it is not the value the field of the dialog holds as text
      * (an id as the name it stands for); a field left out goes as text, a flag as Yes or No.

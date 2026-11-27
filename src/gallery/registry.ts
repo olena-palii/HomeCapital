@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { ButtonsPage } from './pages/Buttons';
 import { DataTablePage, DetailsPanelPage, TotalBlockPage } from './pages/Data';
 import { DialogsPage, RecordDialogsPage } from './pages/Dialogs';
+import { TransferCardsPage } from './pages/TransferCards';
 import { DropdownsPage } from './pages/Dropdowns';
 import { BadgesPage, IndicatorsPage, MessagesPage, RefreshPillPage } from './pages/Feedback';
 import { FieldsPage } from './pages/Fields';
@@ -63,6 +64,7 @@ export const galleryGroups: GalleryGroup[] = [
     items: [
       { id: 'dialogs/base', label: 'Dialogs & alerts', component: DialogsPage },
       { id: 'dialogs/records', label: 'Record dialogs', component: RecordDialogsPage },
+      { id: 'dialogs/transfer-cards', label: 'Transfer cards', component: TransferCardsPage },
       { id: 'dialogs/import', label: 'Import wizard', component: ImportWizardPage },
     ],
   },

@@ -48,6 +48,7 @@ A folder of the tree that does not exist yet is created with its first file.
 - A `className` prop of a component in `components/` is for layout only (margins, width), never colors or text styles.
 - Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
 - A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
+- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer; it imports nothing else of `pages/`.
 
 ## Tests
 

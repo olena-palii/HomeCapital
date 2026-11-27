@@ -20,6 +20,12 @@ import {
   balances,
   balancesConverted,
   balancesView,
+  transfers,
+  transferSides,
+  transferSidesConverted,
+  transferSidesView,
+  transfersFlatView,
+  transfersView,
   incomeCategories,
   incomeCategoryTaxes,
   incomes,
@@ -52,6 +58,8 @@ import { ExpenseService } from './expenses';
 import { DividendService } from './dividends';
 import { InvestmentService } from './investments';
 import { BalanceService } from './balances';
+import { TransferService } from './transfers';
+import { TransferSideService, TransferStore } from './transfer-sides';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeService } from './incomes';
 import { TaxService } from './taxes';
@@ -59,8 +67,8 @@ import { CommissionService } from './commissions';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
-import { TransferService } from './transfer';
-import type { ChooseFolder } from './transfer';
+import { DataTransferService } from './data-transfer';
+import type { ChooseFolder } from './data-transfer';
 
 /** A source of stock prices that is never reached. */
 const NO_PRICES: StockPricesClient = {
@@ -211,9 +219,39 @@ export function createServices(
   );
   rateService.addRecordsSource(balanceService);
   accountService.setBalancesSource((id) => balanceService.currenciesOf(id));
+  const transferSideRepo = new DrizzleRepository(db, transferSides);
+  const transferSideService = new TransferSideService(
+    transferSideRepo,
+    new DrizzleReadRepository(db, transferSidesView),
+    new DrizzleRepository(db, transferSidesConverted),
+    accountService,
+    rateService,
+    currencyService,
+    now,
+  );
+  const transferService = new TransferService(
+    new TransferStore(
+      new DrizzleRepository(db, transfers),
+      new DrizzleReadRepository(db, transfersFlatView),
+      transferSideService,
+      transact,
+    ),
+    new DrizzleReadRepository(db, transfersView),
+    transferSideService,
+    accountService,
+    currencyService,
+    rateService,
+    transact,
+    now,
+  );
+  rateService.addRecordsSource(transferSideService);
+  accountService.setTransfersSource(
+    (id) => transferService.countOf(id),
+    (id) => transferService.currenciesOf(id),
+  );
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
-  const transferService = new TransferService(
+  const dataTransferService = new DataTransferService(
     {
       rates: rateService,
       categories: categoryService,
@@ -229,6 +267,7 @@ export function createServices(
       taxes: taxService,
       commissions: commissionService,
       balances: balanceService,
+      transfers: transferService,
     },
     chooseFolder,
     transact,
@@ -250,14 +289,15 @@ export function createServices(
     taxes: taxService,
     commissions: commissionService,
     balances: balanceService,
+    transfers: transferService,
     years: new YearService(
-      [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo],
+      [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
       now,
       [taxRepo],
     ),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
     files: new FileService(chooseSavePath),
-    transfer: transferService,
+    dataTransfer: dataTransferService,
   };
 }
 

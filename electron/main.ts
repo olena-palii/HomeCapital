@@ -157,7 +157,7 @@ void app.whenReady().then(() => {
     }
   });
   setAppMenu(logsPath, {
-    transfer: services.transfer,
+    dataTransfer: services.dataTransfer,
     canReplace: !app.isPackaged,
     // Every page may show imported rows, so the windows load again.
     onDataChanged: () => {

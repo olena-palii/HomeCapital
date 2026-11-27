@@ -65,6 +65,29 @@ describe('YearService.list', () => {
     expect(years(services)).toEqual([2022, 2023, 2024]);
   });
 
+  it('lists the years of transfers', () => {
+    const { services, spend } = withExpenses();
+    spend('2025-05-10');
+    const account = unwrap(services.accounts.create({ institution_id: 0, name: 'Wallet' }));
+    unwrap(
+      services.transfers.create({
+        from_account_id: account.id,
+        sent_date: '2023-02-01',
+        sent_amount: 10,
+        sent_currency: 'EUR',
+      }),
+    );
+    expect(years(services)).toEqual([2023, 2024, 2025]);
+    // A transfer received in another year than it was sent is in both years.
+    unwrap(
+      services.transfers.create({
+        ...{ from_account_id: account.id, sent_date: '2021-12-31', sent_amount: 10, sent_currency: 'EUR' },
+        ...{ to_account_id: account.id, received_date: '2022-01-02', received_amount: 11, received_currency: 'USD' },
+      }),
+    );
+    expect(years(services)).toEqual([2021, 2022, 2023, 2024, 2025]);
+  });
+
   it('does not extend the list to the current year', () => {
     const { services, spend } = withExpenses();
     spend('2024-03-01');

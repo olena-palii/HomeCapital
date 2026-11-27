@@ -17,7 +17,7 @@ export function newFolder(): string {
  * @param folder - what the folder dialog answers; `null` is a canceled dialog.
  * @param choose - the folder dialog, when its answer changes during the test.
  */
-export function newTransferServices(folder: string | null, choose: () => string | null = () => folder): Services {
+export function newDataTransferServices(folder: string | null, choose: () => string | null = () => folder): Services {
   return createServices(
     memoryDb(),
     new FakeRatesClient(() => undefined),
@@ -66,6 +66,7 @@ export const FILES = [
   'taxes.csv',
   'commissions.csv',
   'balances.csv',
+  'transfers.csv',
 ];
 
 /** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
@@ -145,6 +146,31 @@ export const DATA: Record<string, string[][]> = {
     ],
     ['2026-03-12', 'Monobank', 'Black', 'Card', '1234', '5000', 'UAH', ''],
   ],
+  'transfers.csv': [
+    [
+      'type',
+      'from_institution',
+      'from_account_type',
+      'from_account',
+      'from_last_four',
+      'sent_date',
+      'sent_amount',
+      'sent_currency',
+      'sent_description',
+      'to_institution',
+      'to_account_type',
+      'to_account',
+      'to_last_four',
+      'received_date',
+      'received_amount',
+      'received_currency',
+      'received_description',
+    ],
+    [
+      ...['atm', 'Monobank', 'Card', 'Black', '1234', '2026-03-13', '2000', 'UAH', 'Cash'],
+      ...['', '', '', '', '', '', '', ''],
+    ],
+  ],
 };
 
 /** Stores `DATA` through the import of every table; fails the test when a row is rejected. */
@@ -164,6 +190,7 @@ export function fill(services: Services): void {
     ['taxes.csv', services.taxes],
     ['commissions.csv', services.commissions],
     ['balances.csv', services.balances],
+    ['transfers.csv', services.transfers],
   ] as const;
   for (const [file, service] of tables) {
     const result = service.import(DATA[file]);

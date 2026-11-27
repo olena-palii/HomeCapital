@@ -17,6 +17,7 @@ import { IncomesPage } from './pages/IncomesPage';
 import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
+import { TransfersPage } from './pages/TransfersPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import type { ExpensesReportView } from './pages/ExpensesReportPage';
 import type { PageBack } from './pages/PageTitle';
@@ -38,7 +39,14 @@ import type { Selection } from './layout/useSelection';
 type ReturnPoint = { scope: ReportScope; view: ExpensesReportView };
 
 /** The pages that list the records of the header's year. */
-const yearPages: PageId[] = ['data/expenses', 'data/incomes', 'data/dividends', 'data/investments', 'data/balances'];
+const yearPages: PageId[] = [
+  'data/expenses',
+  'data/incomes',
+  'data/dividends',
+  'data/investments',
+  'data/balances',
+  'data/transfers',
+];
 
 /**
  * The page a relation link left, kept mounted in memory while the page it opened shows a Back button, so Back returns
@@ -381,6 +389,18 @@ function Page({
   if (page === 'data/balances' && scope) {
     return (
       <BalancesPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/transfers' && scope) {
+    return (
+      <TransfersPage
         scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.

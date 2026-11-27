@@ -493,21 +493,25 @@ export class DrizzleRepository<T extends TableSource>
       .where(eq(this.dbColumns.id as SQLiteColumn, id))
       .get();
     if (!row) return [];
+    // A table may point at this one through several columns: a row is counted once, whichever of them matches.
+    const columnsOf = new Map<string, typeof this.blockingReferences>();
+    for (const ref of this.blockingReferences)
+      columnsOf.set(ref.tableName, [...(columnsOf.get(ref.tableName) ?? []), ref]);
     const byTable = new Map<string, Relation>();
-    for (const ref of this.blockingReferences) {
-      const currency = getTableColumns(ref.table).original_currency as SQLiteColumn | undefined;
+    for (const [tableName, refs] of columnsOf) {
+      const { table } = refs[0];
+      const currency = getTableColumns(table).original_currency as SQLiteColumn | undefined;
       const rows = this.db
         .select({ currency: currency ?? sql<string>`''`, count: count() })
-        .from(ref.table)
-        .where(eq(ref.column, row[ref.target]))
+        .from(table)
+        .where(or(...refs.map((ref) => eq(ref.column, row[ref.target]))))
         .groupBy(currency ?? sql`1`)
         .all();
-      const relation = byTable.get(ref.tableName) ?? { table: ref.tableName, count: 0, currencies: [] };
-      relation.count += rows.reduce((sum, r) => sum + r.count, 0);
-      relation.currencies = [
-        ...new Set([...relation.currencies, ...rows.map((r) => String(r.currency)).filter(Boolean)]),
-      ];
-      byTable.set(ref.tableName, relation);
+      byTable.set(tableName, {
+        table: tableName,
+        count: rows.reduce((sum, r) => sum + r.count, 0),
+        currencies: [...new Set(rows.map((r) => String(r.currency)).filter(Boolean))],
+      });
     }
     return [...byTable.values()]
       .filter((relation) => relation.count > 0)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# PreToolUse hook: runs every local check before a pull request is created or marked ready, and before a push to a
-# branch whose pull request is ready, and blocks the command when one fails. CI runs only a part of them, so a
+# PreToolUse hook: checks that nothing is left uncommitted, then runs every local check, before a pull request is
+# created or marked ready, and before a push to a branch whose pull request is ready, and blocks the command when one
+# fails. CI runs only a part of them, so a
 # problem is found here.
 
 input=$(cat)
@@ -35,6 +36,16 @@ if grep -qE '(^|[^[:alnum:]_-])gh pr create([^[:alnum:]_-]|$)' <<< "$cmd"; then
     echo "The branch name '$branch' is ${#branch} characters long; the limit is 35. Rename the branch (git branch -m <short-name>), push it, and run the command again." >&2
     exit 2
   fi
+fi
+
+# The checks run on the files of the folder, so a change that is not committed would pass here and be missing from
+# the pull request. Untracked files count too: a new file left out of a commit is the usual case.
+if [ -n "$(git status --porcelain)" ]; then
+  {
+    echo "There are uncommitted changes, so the command was not run. Commit them, or remove them, and run the command again."
+    git status --short
+  } >&2
+  exit 2
 fi
 
 # The build goes before e2e, which runs the built app, and after the tests: it rebuilds better-sqlite3 for Electron.

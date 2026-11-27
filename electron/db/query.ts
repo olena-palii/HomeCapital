@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gte, inArray, isNull, like, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { AnyColumn, SQL } from 'drizzle-orm';
-import type { FilterOptions, RangeSpec, SearchSpec, Selection, SortSpec } from './repository';
+import type { ColumnConditions, FilterOptions, RangeSpec, SearchSpec, Selection, SortSpec } from './repository';
 
 /** Columns of a table or view by property name, as `getTableColumns` returns them. */
 export type Columns = Record<string, AnyColumn>;
@@ -28,18 +28,36 @@ export class Query {
   }
 
   /**
-   * Combines equality filters, ranges, allowed value sets, excluded ids, and search into a single AND-joined WHERE clause.
-   * @param options - filter (equality), ranges (inclusive bounds), oneOf (allowed values), excludeIds, and search.
+   * Combines the conditions on columns, the groups of alternatives, excluded ids, and search into a single
+   * AND-joined WHERE clause.
+   * @param options - conditions on columns, `anyOf` (groups of OR-joined alternatives), excludeIds, and search.
    * @returns the combined SQL condition, or undefined if nothing constrains.
    */
-  whereFromFilter<T>({ filter, ranges, oneOf, excludeIds, search }: FilterOptions<T>): SQL | undefined {
-    const conditions: (SQL | undefined)[] = [];
-    if (filter) conditions.push(...this.equalityConditions(filter));
-    if (ranges) conditions.push(...this.rangeConditions(ranges));
-    if (oneOf) conditions.push(...oneOf.map((o) => inArray(this.columns[o.column as string], [...o.values])));
+  whereFromFilter<T>({ anyOf, excludeIds, search, ...own }: FilterOptions<T>): SQL | undefined {
+    const conditions: (SQL | undefined)[] = this.columnConditions(own);
+    // A group holds when any of its alternatives does; an alternative without conditions holds for every row.
+    for (const group of anyOf ?? []) {
+      const alternatives = group.map((alternative) => and(...this.columnConditions(alternative)));
+      if (alternatives.length > 0 && alternatives.every((sql) => sql !== undefined))
+        conditions.push(or(...alternatives));
+    }
     if (excludeIds?.length) conditions.push(notInArray(this.columns.id, excludeIds));
     if (search) conditions.push(this.likeCondition(search));
     return and(...conditions);
+  }
+
+  /**
+   * Builds the conditions on columns that must all hold: equality, ranges, allowed value sets, and not empty.
+   * @param conditions - `filter`, `ranges`, `oneOf`, and `notNull`.
+   * @returns array of conditions; empty when nothing constrains.
+   */
+  private columnConditions<T>({ filter, ranges, oneOf, notNull }: ColumnConditions<T>): SQL[] {
+    const conditions: SQL[] = [];
+    if (filter) conditions.push(...this.equalityConditions(filter));
+    if (ranges) conditions.push(...this.rangeConditions(ranges));
+    if (oneOf) conditions.push(...oneOf.map((o) => inArray(this.columns[o.column as string], [...o.values])));
+    if (notNull) conditions.push(...notNull.map((column) => isNotNull(this.columns[column as string])));
+    return conditions;
   }
 
   /**

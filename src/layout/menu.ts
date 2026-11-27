@@ -9,6 +9,7 @@ import {
   HandCoins,
   Landmark,
   PiggyBank,
+  Repeat2,
   Receipt,
   Scale,
   Tag,
@@ -29,6 +30,7 @@ export type PageId =
   | 'data/incomes'
   | 'data/income-categories'
   | 'data/balances'
+  | 'data/transfers'
   | 'data/investments'
   | 'data/dividends'
   | 'data/stocks'
@@ -91,6 +93,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       title: 'Accounts',
       items: [
         dataItem('data/balances', 'Balances', PiggyBank),
+        dataItem('data/transfers', 'Transfers', Repeat2),
         dataItem('data/accounts', 'Accounts', WalletCards),
         dataItem('data/institutions', 'Banks & Brokers', Building2),
       ],

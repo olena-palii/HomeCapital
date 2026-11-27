@@ -19,6 +19,9 @@ import {
 import type { AlertTone } from '../../components/base';
 import { BulkUpdateDialog, CannotDeleteDialog, ConfirmDeleteDialog, RecordDialog } from '../../components/data';
 import type { FormFields, SaveErrors } from '../../components/data';
+import { TransferDialog } from '../../pages/TransferDialog';
+import type { TransferValues } from '../../pages/transfers';
+import type { AccountChoice } from '@services';
 import { Section } from '../chrome';
 
 type BaseDialogExample = 'form' | 'long' | AlertTone;
@@ -289,7 +292,72 @@ const failed: SaveErrors = { fields: { name: 'Name is required' }, message: 'Dup
 
 const keptNames = Array.from({ length: 30 }, (_, index) => `Category ${index + 1}`);
 
-type RecordExample = 'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept';
+type RecordExample = 'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept' | 'notUpdated' | 'transfer' | 'transferSent';
+
+/** An account of the transfer examples. */
+const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
+  id,
+  institution_id: 1,
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  name,
+  label: `Monobank - ${name}`,
+  currency: null,
+  type: 'account',
+  last_four: null,
+  status: 'active',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+  ...fields,
+});
+
+const transferAccounts = [
+  transferAccount(4, 'Wallet', { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash' }),
+  transferAccount(1, 'Black', { type: 'card', last_four: '1234' }),
+  transferAccount(2, 'White'),
+  transferAccount(3, 'Koruna', { currency: 'CZK' }),
+];
+
+const transferCurrencies = [
+  { code: 'EUR', name: 'Euro' },
+  { code: 'USD', name: 'US Dollar' },
+  { code: 'CZK', name: 'Czech Koruna' },
+];
+
+const transferTypes = [
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'atm', label: 'ATM' },
+  { value: 'fx', label: 'FX' },
+] as const;
+
+/** A new transfer, and a stored one with only what was sent. */
+const newTransfer: TransferValues = {
+  type: 'transfer',
+  from_account_id: '',
+  sent_amount: '',
+  sent_currency: 'EUR',
+  sent_date: '2026-11-26',
+  sent_description: '',
+  to_account_id: '',
+  received_amount: '',
+  received_currency: 'EUR',
+  received_date: '2026-11-26',
+  received_description: '',
+};
+const sentTransfer: TransferValues = {
+  ...newTransfer,
+  from_account_id: '1',
+  sent_amount: '1500',
+  sent_description: 'Wire sent',
+  received_currency: '',
+  received_date: '',
+};
+
+const transferFailed: SaveErrors = {
+  fields: { sent_amount: 'Sent amount is required' },
+  message: 'An ATM transfer cannot have two bank accounts',
+};
 
 /** Buttons that open each record dialog with Categories fields; saving takes a second, then shows errors or closes. */
 export function RecordDialogsPage() {
@@ -312,6 +380,15 @@ export function RecordDialogsPage() {
       </Button>
       <Button variant="secondary" onClick={() => setOpen('kept')}>
         Cannot Delete
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('notUpdated')}>
+        Cannot Update
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('transfer')}>
+        Add Transfer
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('transferSent')}>
+        Edit Transfer, sent only
       </Button>
 
       {open === 'record' && (
@@ -345,6 +422,32 @@ export function RecordDialogsPage() {
           count={1}
           name="Groceries"
           onDelete={() => later('Could not delete the record')}
+          onClose={close}
+        />
+      )}
+      {/* Some of the selected records were kept as they were by a bulk update. */}
+      {open === 'notUpdated' && (
+        <AlertDialog tone="warning" icon={TriangleAlert} title="Cannot Update" onClose={close} actions={ok(close)}>
+          <p>
+            <strong>Cannot update 2 transfers</strong>: the change breaks a rule of a transfer, or the transfer has no
+            such side.
+          </p>
+        </AlertDialog>
+      )}
+      {/* Saving without an amount shows an issue of a field and an issue of the whole transfer. */}
+      {(open === 'transfer' || open === 'transferSent') && (
+        <TransferDialog
+          mode={open === 'transfer' ? 'add' : 'edit'}
+          initial={open === 'transfer' ? newTransfer : sentTransfer}
+          accounts={transferAccounts}
+          currencies={transferCurrencies}
+          typeOptions={transferTypes}
+          onSave={(values) =>
+            later(values.sent_amount === '' ? transferFailed : null).then((errors) => {
+              if (!errors) close();
+              return errors;
+            })
+          }
           onClose={close}
         />
       )}

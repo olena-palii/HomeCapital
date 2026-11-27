@@ -1,12 +1,12 @@
 import { Menu, dialog, shell } from 'electron';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
-import { TRANSFER_FILES, TRANSFER_TABLES } from '@services';
+import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES } from '@services';
 import type { ExportAllResult, ImportAllResult, Result, Services } from '@services';
 import { log } from '@logger';
 
 /** What the File menu needs: the transfer of all data, and a way to show the imported data. */
 export type DataMenu = {
-  transfer: Services['transfer'];
+  dataTransfer: Services['dataTransfer'];
   /** Whether `Import and Replace All Data...` is offered; only in a development run. */
   canReplace: boolean;
   /** Called after an import changed stored data. */
@@ -31,8 +31,8 @@ async function showIssues(title: string, result: { issues: { message: string }[]
  * @returns for example `expenses.csv: 412 exported`.
  */
 export function exportLines(result: Extract<ExportAllResult, { saved: true }>): string[] {
-  return TRANSFER_TABLES.filter((table) => result.rows[table] !== undefined).map(
-    (table) => `${TRANSFER_FILES[table]}: ${result.rows[table]} exported`,
+  return DATA_TRANSFER_TABLES.filter((table) => result.rows[table] !== undefined).map(
+    (table) => `${DATA_TRANSFER_FILES[table]}: ${result.rows[table]} exported`,
   );
 }
 
@@ -42,19 +42,19 @@ export function exportLines(result: Extract<ExportAllResult, { saved: true }>): 
  * @returns for example `expenses.csv: 412 imported, 3 duplicates, 0 failed`.
  */
 export function importLines(result: Extract<ImportAllResult, { opened: true }>): string[] {
-  return TRANSFER_TABLES.flatMap((table) => {
+  return DATA_TRANSFER_TABLES.flatMap((table) => {
     const counts = result.tables[table];
     if (!counts) return [];
     const updated = counts.updated > 0 ? `, ${counts.updated} updated` : '';
     return [
-      `${TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
+      `${DATA_TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
     ];
   });
 }
 
 /** Runs an export and shows its result. */
 async function exportAll(data: DataMenu): Promise<void> {
-  const result = await data.transfer.exportAll();
+  const result = await data.dataTransfer.exportAll();
   if (!result.ok) return showIssues('Export', result);
   if (!result.data.saved) return;
   const lines = exportLines(result.data);
@@ -84,7 +84,7 @@ async function replaceAll(data: DataMenu): Promise<void> {
     defaultId: 0,
     cancelId: 0,
   });
-  if (response === 1) await showImported(data, await data.transfer.replaceAll());
+  if (response === 1) await showImported(data, await data.dataTransfer.replaceAll());
 }
 
 /** Runs a menu action; a thrown error is logged and shown, never left unhandled. */
@@ -110,7 +110,7 @@ export function setAppMenu(logsPath: string, data: DataMenu): void {
         { label: 'Export All Data...', click: () => run('Export', () => exportAll(data)) },
         {
           label: 'Import All Data...',
-          click: () => run('Import', async () => showImported(data, await data.transfer.importAll())),
+          click: () => run('Import', async () => showImported(data, await data.dataTransfer.importAll())),
         },
         ...(data.canReplace
           ? [{ label: 'Import and Replace All Data...', click: () => run('Import', () => replaceAll(data)) }]

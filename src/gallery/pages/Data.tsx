@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Banknote, CreditCard, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Banknote, CreditCard, Link2, RefreshCw, SquarePen, Trash2, Unlink2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Button, RowIconButton, Switch, ToggleGroup } from '../../components/base';
+import { Button, RowIconButton, StatusBadge, Switch, ToggleGroup } from '../../components/base';
 import { DataTable, DataToolbar, DetailsPanel, FilterGroup, Pagination } from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
 import { TotalCard } from '../../components/reports';
@@ -510,6 +510,31 @@ export function DetailsPanelPage() {
               title="Category Details"
               details={[{ label: 'Name', value: 'Food' }]}
               relations={[]}
+              onClose={ignore}
+            />
+          </div>
+        </Example>
+        <Example title="Details panel with a status badge, two groups of values, and a button of its own">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Transfer Details"
+              badge={<StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />}
+              details={[
+                { label: 'Type', value: 'Transfer' },
+                { label: 'From Institution', value: 'Monobank' },
+                { label: 'From Account', value: 'Black •• 1234' },
+                { label: 'Sent Amount', value: <span className="font-numeric">100.00 EUR</span> },
+                { label: 'Sent Date', value: <span className="font-numeric">2026-03-10</span> },
+                { divider: true },
+                { label: 'To Institution', value: 'Cash' },
+                { label: 'To Account', value: 'Wallet' },
+                { label: 'Received Amount', value: <span className="font-numeric">2,500.00 CZK</span> },
+                { label: 'Received Date', value: <span className="font-numeric">2026-03-12</span> },
+              ]}
+              relations={null}
+              action={{ label: 'Link', icon: Link2, onClick: ignore }}
+              onEdit={ignore}
+              onDelete={ignore}
               onClose={ignore}
             />
           </div>

@@ -36,7 +36,7 @@ The changelog section verbatim. No `## Summary`, no `Test plan` or `Test` sectio
 
 Always open the PR as a draft. The user reviews and comments on the draft first, and the Quality gate does not run on drafts.
 
-A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create`, `gh pr ready`, and a `git push` to a branch whose PR is ready. It blocks the command when a check fails. Fix the failure and run the command again; never go around the hook.
+A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create`, `gh pr ready`, and a `git push` to a branch whose PR is ready. Before the checks it makes sure nothing is left uncommitted, untracked files included: everything the release changes, its docs too, is committed by the time the PR is created. It blocks the command when the folder has uncommitted changes or a check fails. Commit what is left, or fix the failure, and run the command again; never go around the hook.
 
 ```bash
 gh pr create --draft --base main --title "<name>" --body-file <section-file>
@@ -85,6 +85,7 @@ gh workflow run release.yml --ref main
 
 ## Checklist
 
+- [ ] Every change of the release is committed, docs included; no untracked files are left.
 - [ ] PR is opened as a draft.
 - [ ] `package.json` version differs from `main` (CI fails otherwise) and matches the changelog section used.
 - [ ] `CHANGELOG.md` has no `[Unreleased]` section.

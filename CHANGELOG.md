@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.0] - 2026-11-27 - Transfers
+
+### Added
+
+- Transfers page: money moved between accounts, cash, and currencies, with standard record operations.
+- Merge of two one-sided transfers into one, with candidates by amount and date, and split.
+- Import of bank statement rows as one-sided transfers, without duplicates when a statement is loaded again.
+- Transfers among the related records of an account, and in the export and import of all data.
+
+### Changed
+
+- An account takes a single currency only when its balances and transfers are in it.
+- Import reads files in the Windows-1250 encoding.
+- Pull request commands are blocked while changes are left uncommitted.
+
 ## [0.28.0] - 2026-11-26 - Account Lookup
 
 ### Changed

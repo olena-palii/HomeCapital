@@ -1,142 +1,22 @@
 import { useMemo } from 'react';
-import type { AccountChoice } from '@services';
-import { ComboInput, SearchMultiSelect, SearchSelect, TextInput, ToggleGroup } from '../components/base';
-import type { SearchOption } from '../components/base';
-import { FilterGroup } from '../components/data';
-import type { PageContext, ValueControl } from '../components/data';
+import { SearchSelect } from '../components/base';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
 import { AccountLabel } from './AccountLabel';
+import { AccountFilterGroups } from './accountFilters';
+import type { AccountChoices, AccountFilter } from './accountFilters';
+import { accountImportControls, accountParts } from './accountImport';
 import { accountOption } from './accountOption';
-import { accountTypeOptions } from './accounts';
-import type { AccountType } from './accounts';
-import { labelCell } from './data/options';
-import { kindIcons } from './institutions';
 
-/** The own filters of Balances: institution and account ids as the dropdowns hold them. */
-type BalanceFilter = { institution_id: string[]; account_type: AccountType[]; account_id: string[] };
+/** The own filters of Balances. */
+type BalanceFilter = AccountFilter;
 
 /** The own Add / Edit values, as the form holds them. */
 type BalanceValues = { account_id: string };
 
-/** The own lists of Balances. */
-type BalanceChoices = {
-  /** Every account: active ones first, then closed ones. */
-  accounts: AccountChoice[];
-  /** The ids of the accounts of the balances, every year. */
-  usedAccounts: string[];
-};
-
-/**
- * The accounts the Accounts filter offers: the accounts of the balances, of the chosen institutions and types.
- * @param choices - the loaded lists.
- * @param filter - the chosen institutions and account types; none chosen offers every one.
- */
-function offeredAccounts(
-  choices: Partial<BalanceChoices>,
-  filter: Pick<BalanceFilter, 'institution_id' | 'account_type'>,
-): AccountChoice[] {
-  const used = new Set(choices.usedAccounts ?? []);
-  return (choices.accounts ?? [])
-    .filter((account) => used.has(String(account.id)))
-    .filter(
-      (account) => filter.institution_id.length === 0 || filter.institution_id.includes(String(account.institution_id)),
-    )
-    .filter((account) => filter.account_type.length === 0 || filter.account_type.includes(account.type));
-}
-
-/** The institutions of the accounts of the balances, as options: each once, Cash first, then A→Z by name. */
-function institutionOptions(choices: Partial<BalanceChoices>): SearchOption[] {
-  const options = new Map<string, SearchOption>();
-  for (const account of offeredAccounts(choices, { institution_id: [], account_type: [] }))
-    options.set(String(account.institution_id), {
-      value: String(account.institution_id),
-      label: account.institution_name,
-      icon: kindIcons[account.institution_kind],
-    });
-  return [...options.values()].sort(
-    (a, b) => Number(b.icon === kindIcons.cash) - Number(a.icon === kindIcons.cash) || a.label.localeCompare(b.label),
-  );
-}
-
-/**
- * The controls of the values set by hand in the import wizard: a file names an account by its parts, which are not
- * fields of the dialog. Institution offers the institutions of the accounts by name, and Account Name the names of
- * the accounts, of the institution set by hand when there is one; any other name can be typed.
- */
-const importControls: Record<string, (page: PageContext<BalanceChoices>) => ValueControl> = {
-  institution: ({ choices }) => ({
-    start: '',
-    render: ({ value, onChange }) => {
-      const options = new Map<string, SearchOption>();
-      for (const account of choices.accounts ?? [])
-        options.set(account.institution_name, {
-          value: account.institution_name,
-          label: account.institution_name,
-          icon: kindIcons[account.institution_kind],
-        });
-      return (
-        <SearchSelect
-          label="Institution"
-          value={(value as string) || undefined}
-          onChange={onChange}
-          options={[...options.values()].sort(
-            (a, b) =>
-              Number(b.icon === kindIcons.cash) - Number(a.icon === kindIcons.cash) || a.label.localeCompare(b.label),
-          )}
-          placeholder="Select institution..."
-          searchPlaceholder="Search institution..."
-        />
-      );
-    },
-    text: String,
-  }),
-  account: ({ choices }) => ({
-    start: '',
-    render: ({ value, onChange, values }) => {
-      const names = (choices.accounts ?? [])
-        .filter((account) => !values.institution || account.institution_name === values.institution)
-        .map((account) => account.name);
-      return (
-        <ComboInput
-          label="Account Name"
-          placeholder="Enter name"
-          value={value as string}
-          onChange={onChange}
-          suggestions={[...new Set(names)].sort((a, b) => a.localeCompare(b))}
-        />
-      );
-    },
-    text: String,
-  }),
-  account_type: () => ({
-    start: 'account',
-    render: ({ value, onChange }) => (
-      <ToggleGroup
-        type="single"
-        label="Account Type"
-        value={value as AccountType}
-        onChange={onChange}
-        options={accountTypeOptions}
-      />
-    ),
-    text: (value) => labelCell(accountTypeOptions)(value as AccountType),
-  }),
-  last_four: () => ({
-    start: '',
-    // Takes digits only, four at most, like the field of an account.
-    render: ({ value, onChange }) => (
-      <TextInput
-        label="Last Four Digits"
-        placeholder="1234"
-        value={value as string}
-        onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
-      />
-    ),
-    text: String,
-  }),
-};
+/** The own lists of Balances: every account, and the ids of the accounts of the balances, every year. */
+type BalanceChoices = AccountChoices;
 
 /** The currency of the account of this value; none for a multi-currency account or no account. */
 function currencyOf(choices: Partial<BalanceChoices>, accountId: string): string | null {
@@ -211,47 +91,9 @@ const balancesConfig = () =>
         account_type,
         account_id: account_id.map(Number),
       }),
-      render: (value, onChange, { choices }) => {
-        /** Changes the institutions or the types, and keeps only the chosen accounts that are still offered. */
-        const narrow = (next: Pick<BalanceFilter, 'institution_id' | 'account_type'>) => {
-          const offered = new Set(offeredAccounts(choices, next).map((account) => String(account.id)));
-          onChange({ ...next, account_id: value.account_id.filter((id) => offered.has(id)) });
-        };
-        return (
-          <>
-            <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
-              <SearchMultiSelect
-                aria-label="Institutions"
-                value={value.institution_id}
-                onChange={(institution_id) => narrow({ ...value, institution_id })}
-                options={institutionOptions(choices)}
-                placeholder="All institutions"
-                allLabel="All institutions"
-                searchPlaceholder="Search institution..."
-              />
-            </FilterGroup>
-            <FilterGroup title="Account Type" changed={value.account_type.length > 0}>
-              <ToggleGroup
-                type="multiple"
-                value={value.account_type}
-                onChange={(account_type) => narrow({ ...value, account_type })}
-                options={accountTypeOptions}
-              />
-            </FilterGroup>
-            <FilterGroup title="Accounts" changed={value.account_id.length > 0}>
-              <SearchMultiSelect
-                aria-label="Accounts"
-                value={value.account_id}
-                onChange={(account_id) => onChange({ ...value, account_id })}
-                options={offeredAccounts(choices, value).map((account) => accountOption(account))}
-                placeholder="All accounts"
-                allLabel="All accounts"
-                searchPlaceholder="Search account..."
-              />
-            </FilterGroup>
-          </>
-        );
-      },
+      render: (value, onChange, { choices }) => (
+        <AccountFilterGroups value={value} onChange={onChange} choices={choices} />
+      ),
     },
     own: {
       valuesOf: (row) => ({ account_id: String(row.account_id) }),
@@ -316,15 +158,10 @@ const balancesConfig = () =>
       required: [],
       optional: ['institution', 'account_type', 'account', 'last_four', 'description'],
       oneOf: [{ name: 'account', fields: ['institution', 'account_type', 'account', 'last_four'] }],
-      labels: {
-        institution: 'Institution',
-        account: 'Account Name',
-        account_type: 'Account Type',
-        last_four: 'Last Four Digits',
-      },
+      labels: accountParts,
       // A file may name the account as the table does; the Accounts page calls the last four digits Number.
       aliases: { account: ['Account'], last_four: ['Number'] },
-      controls: importControls,
+      controls: accountImportControls(),
     },
   });
 

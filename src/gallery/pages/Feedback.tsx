@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
-import { EmptyState, MessageBox, RefreshPill, Spinner, StatusBadge, Tooltip } from '../../components/base';
+import { CutText, EmptyState, MessageBox, RefreshPill, Spinner, StatusBadge, Tooltip } from '../../components/base';
 import type { StatusKind, StatusVariant } from '../../components/base';
 import { SyncBadge } from '../../components/data/SyncBadge';
 import { Example, Section } from '../chrome';
@@ -127,6 +127,15 @@ export function IndicatorsPage() {
         <Tooltip content="Weekly groceries at the market and the supermarket">
           <span className="font-body underline decoration-dotted">Weekly groceries at the marke...</span>
         </Tooltip>
+      </Section>
+
+      <Section title="Cut text">
+        <span className="font-body flex w-40 text-text">
+          <CutText>Weekly groceries at the market and the supermarket</CutText>
+        </span>
+        <span className="font-body flex w-40 text-text">
+          <CutText>Groceries</CutText>
+        </span>
       </Section>
 
       <Section title="Spinner">
