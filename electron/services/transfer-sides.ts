@@ -25,7 +25,7 @@ import type {
   transfersFlatView,
 } from '@db';
 import { ConvertedService, convertibleFields, descriptionField, EnumField, PositiveNumberField } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, Transact } from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, CreateInputOf, Result, Transact } from './core';
 import { accountIdField } from './accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
@@ -77,13 +77,32 @@ export class TransferSideService extends ConvertedService<TransferSideDto, Trans
     );
   }
 
+  /**
+   * Every pair of an account and a currency a side has, whatever its transfer.
+   * @returns the pairs, each once.
+   */
+  accountCurrencies(): { account: number; currency: string }[] {
+    return this.repository
+      .distinct(['account_id', 'original_currency'])
+      .map((side) => ({ account: side.account_id, currency: side.original_currency }));
+  }
+
   /** The sides written while a run of many writes goes on; none outside one. */
   private written: TransferSideDto[] | null = null;
 
-  /** In a run of many writes the written sides are kept, and converted once when the run ends. */
+  /**
+   * In a run of many writes the written sides are kept, and converted once when the run ends; a write that leaves
+   * the converted amounts as they are keeps nothing.
+   */
   protected override afterWrite(rows: TransferSideDto[]): void {
+    if (this.keepsConverted) return;
     if (this.written) this.written.push(...rows);
     else super.afterWrite(rows);
+  }
+
+  /** A change of the account, the description, or the transfer of a side leaves its converted amounts as they are. */
+  override update(id: number, patch: Partial<CreateInputOf<SideFields>>): Result<TransferSideDto> {
+    return this.writing(patch, () => super.update(id, patch));
   }
 
   /**

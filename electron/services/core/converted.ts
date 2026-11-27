@@ -1,17 +1,20 @@
 import type { FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { ImportService } from './service';
-import type { DuplicatePolicy, ListOptions, TableSelection, WriteCounts } from './service';
+import type { DuplicatePolicy, ListOptions, TableSelection, UpdateResult, WriteCounts } from './service';
 import type { Result } from './errors';
 import { Converter } from './converter';
 import type { ConvertedInsert, ConvertedRow, ConvertibleRow, RateChange, StoredRates } from './converter';
 import { CurrencyCodeField, DateField, NonNegativeNumberField, StringField } from './fields';
-import type { Field, FilterDtoOf, LabelsOf } from './fields';
+import type { CreateInputOf, Field, FilterDtoOf, LabelsOf } from './fields';
 
 /** Sort chosen by the caller. */
 type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 
 /** Converted columns a list row gains when a currency is chosen. */
 export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
+
+/** The values of a record its converted amounts are worked out from. */
+const CONVERTED_FROM = ['date', 'original_amount', 'original_currency'] as const;
 
 /** The earliest date of a record with converted amounts: the first day of the exchange rate history. */
 export const earliestRecordDate = '1999-01-01';
@@ -396,7 +399,35 @@ export abstract class ConvertedService<
    * @param rows - the written rows.
    */
   protected afterWrite(rows: TRow[]): void {
+    if (this.keepsConverted) return;
     const lacking = this.converter.refresh(rows);
     if (lacking.length > 0) void this.rates.ensure(lacking);
+  }
+
+  /** Whether the write that goes on leaves the converted amounts as they are. */
+  protected keepsConverted = false;
+
+  /**
+   * Runs a write of the given values. A record is converted by its date, amount, and currency: a write that gives
+   * none of them leaves the converted amounts as they are.
+   * @param patch - the values the write gives.
+   * @param run - the write.
+   * @returns what the write returns.
+   */
+  protected writing<T>(patch: Record<string, unknown>, run: () => T): T {
+    this.keepsConverted = !CONVERTED_FROM.some((key) => patch[key] !== undefined);
+    try {
+      return run();
+    } finally {
+      this.keepsConverted = false;
+    }
+  }
+
+  /** A bulk update that changes no date and no currency converts nothing. */
+  override batchUpdate(
+    selection: TableSelection<FilterDtoOf<TFields>, TRow>,
+    patch: Partial<CreateInputOf<TFields>>,
+  ): Result<UpdateResult> {
+    return this.writing(patch, () => super.batchUpdate(selection, patch));
   }
 }

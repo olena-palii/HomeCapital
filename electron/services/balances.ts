@@ -281,15 +281,20 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     const cell = (row: string[], key: keyof typeof ACCOUNT_COLUMNS) => row[keys.indexOf(key)] ?? '';
     const labels = new Map(this.accounts.choices().map((account) => [account.id, account.label]));
     this.importAccounts = new Map();
+    // A file names an account on many rows: each account it names is looked up once.
+    const lookups = new Map<string, ReturnType<AccountService['lookup']>>();
     const withAccount = [
       [...header, ACCOUNT_CELL],
       ...rows.map((row) => {
-        const found = this.accounts.lookup({
+        const criteria = {
           institution: cell(row, 'institution'),
           type: cell(row, 'account_type'),
           name: cell(row, 'account'),
           last_four: cell(row, 'last_four'),
-        });
+        };
+        const key = JSON.stringify(criteria);
+        const found = lookups.get(key) ?? this.accounts.lookup(criteria);
+        lookups.set(key, found);
         const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT + found.issues[0].message;
         if (found.ok) this.importAccounts.set(label, found.data);
         return [...header.map((_, i) => row[i] ?? ''), label];

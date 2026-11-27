@@ -82,6 +82,9 @@ const CANDIDATE_DAYS = 10;
 const CANDIDATE_TOLERANCE = 0.1;
 const DAY = 24 * 60 * 60 * 1000;
 
+/** The `YYYY-MM-DD` date a number of days after a date; before it for a negative number. */
+const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
+
 /** Days from one `YYYY-MM-DD` date to another; negative when the second is earlier. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 
@@ -351,6 +354,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     const names = Object.values(SIDE_NAMES);
     const values = ['date', 'original_amount', 'original_currency', 'description'] as const;
     this.importAccounts = new Map();
+    // A statement names one account on every row: each account a file names is looked up once.
+    const lookups = new Map<string, string>();
     const cell = (row: string[], key: string) => {
       const index = keys.indexOf(key);
       return index < 0 ? '' : (row[index] ?? '').trim();
@@ -373,10 +378,13 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
           of(direction, `${name}_${part}`, cell(row, part)),
         );
         if ([institution, type, account, last_four].every((text) => text === '')) return '';
+        const key = JSON.stringify([name, institution, type, account, last_four]);
+        const known = lookups.get(key);
+        if (known !== undefined) return known;
         const found = this.accounts.lookup({ institution, type, name: account, last_four }, `${name} account`);
-        if (!found.ok) return NO_ACCOUNT + found.issues[0].message;
-        const label = labels.get(found.data.id) as string;
-        this.importAccounts.set(label, found.data.id);
+        const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT + found.issues[0].message;
+        if (found.ok) this.importAccounts.set(label, found.data.id);
+        lookups.set(key, label);
         return label;
       };
       const valueOf = (direction: TransferDirection, key: (typeof values)[number]) => {
@@ -572,8 +580,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
    */
   options(column: string): string[] {
     if (column !== 'account_id') return [];
-    const ids = this.repository.find({}).flatMap((row) => [row.from_account_id, row.to_account_id]);
-    return [...new Set(ids.filter((id): id is number => id !== null))].map(String);
+    const ids = this.sides.accountCurrencies().map((side) => side.account);
+    return [...new Set(ids)].map(String);
   }
 
   /**
@@ -591,13 +599,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
    * @returns the codes, each once.
    */
   currenciesOf(accountId: number): string[] {
-    const codes = this.repository
-      .find({})
-      .flatMap((row) => [
-        row.from_account_id === accountId ? row.sent_currency : null,
-        row.to_account_id === accountId ? row.received_currency : null,
-      ]);
-    return [...new Set(codes.filter((code): code is string => code !== null))];
+    const codes = this.sides.accountCurrencies().flatMap((side) => (side.account === accountId ? [side.currency] : []));
+    return [...new Set(codes)];
   }
 
   /**
@@ -763,12 +766,9 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     });
     const own = only(transfer);
     const ranked = this.repository
-      .export({ selection: this.candidateFilter(term), sort: [] })
+      .export({ selection: this.candidateFilter(transfer, term), sort: [] })
       .flatMap((row) => {
-        if ((row.outgoing_id !== null) === outgoing || (row.incoming_id !== null) !== outgoing) return [];
-        // Money never arrives before it left; a search lifts only the limits of days and of the amount.
         const days = outgoing ? daysBetween(transfer.date, row.date) : daysBetween(row.date, transfer.date);
-        if (days < 0 || (!term && days > CANDIDATE_DAYS)) return [];
         const other = only(row);
         const same = other.currency === own.currency;
         // Money does not move from an account to itself in one currency; such a pair cannot be merged.
@@ -788,12 +788,27 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   }
 
   /**
-   * The filter of the candidates for a search text: the text is looked for in the dates, the amounts, and the
-   * descriptions, and in the account of either side as the tables name it.
-   * @param term - the search text; every transfer without one.
+   * The filter of the candidates of a one-sided transfer: the transfers with the other side only, in its days. A
+   * search text is looked for in the dates, the amounts, and the descriptions, and in the account of either side as
+   * the tables name it.
+   * @param transfer - the one-sided transfer.
+   * @param term - the search text; it lifts the limit of days.
    */
-  private candidateFilter(term: string | undefined): FilterOptions<TransferDto> {
-    const filter = this.toRepoFilter({ search: term });
+  private candidateFilter(transfer: TransferDto, term: string | undefined): FilterOptions<TransferDto> {
+    const outgoing = transfer.outgoing_id !== null;
+    const [own, other] = outgoing
+      ? [SIDE_COLUMNS.outgoing, SIDE_COLUMNS.incoming]
+      : [SIDE_COLUMNS.incoming, SIDE_COLUMNS.outgoing];
+    // Money never arrives before it left; a search lifts only the limits of days and of the amount.
+    const far = term ? undefined : addDays(transfer.date, outgoing ? CANDIDATE_DAYS : -CANDIDATE_DAYS);
+    const days = outgoing ? { gte: transfer.date, lte: far } : { gte: far, lte: transfer.date };
+    const searched = this.toRepoFilter({ search: term });
+    const filter: FilterOptions<TransferDto> = {
+      ...searched,
+      filter: { ...searched.filter, [own.id]: null },
+      notNull: [...(searched.notNull ?? []), other.id],
+      ranges: [...(searched.ranges ?? []), { column: other.date, ...days }],
+    };
     if (!term || !filter.search) return filter;
     const wanted = term.toLowerCase();
     const ids = this.accounts

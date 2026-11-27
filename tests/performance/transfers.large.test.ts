@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { days } from '../unit/rates/helpers';
-import { setup } from '../unit/transfers/helpers';
+import { addAccount, addTransfer, sent, setup } from '../unit/transfers/helpers';
 import type { Services } from '../unit/transfers/helpers';
 
 const HEADER = [
@@ -35,7 +35,7 @@ const COUNT = 10_000;
 
 /** One 10,000-transfer dataset shared in order: the import test fills it, the list test reads it. */
 describe('TransferService on 10,000 transfers', () => {
-  const { services } = setup();
+  const { services, mono, black } = setup();
 
   it('import of 10,000 transfers with both sides converts all 20,000 sides quickly', { timeout: 60_000 }, () => {
     loadRates(services);
@@ -65,5 +65,33 @@ describe('TransferService on 10,000 transfers', () => {
     expect(page.summary?.sent).toMatchObject({ count: COUNT, unconverted: 0 });
     expect(page.summary?.received).toMatchObject({ count: COUNT, unconverted: 0 });
     expect(elapsed).toBeLessThan(500);
+  });
+
+  it(
+    'candidates of a one-sided transfer among 10,000 one-sided transfers of a year return quickly',
+    { timeout: 60_000 },
+    () => {
+      const rows = Array.from({ length: COUNT }, (_, n) => ['Monobank', 'White', DATES[n % DATES.length], '99', 'EUR']);
+      const header = ['to_institution', 'to_account', 'received_date', 'received_amount', 'received_currency'];
+      expect(services.transfers.import([header, ...rows])).toMatchObject({ imported: COUNT, failed: 0 });
+      const out = addTransfer(services, sent(black.id, { sent_date: '2025-06-01' }));
+      const start = performance.now();
+      const result = services.transfers.candidates(out.id);
+      const elapsed = performance.now() - start;
+      // The transfers received in the eleven days from the date of the transfer.
+      expect(result).toMatchObject({ ok: true });
+      expect(result.ok && result.data.length).toBeGreaterThan(250);
+      expect(result.ok && result.data.length).toBeLessThan(350);
+      expect(elapsed).toBeLessThan(100);
+    },
+  );
+
+  it('bulk update of the from account of 10,000 transfers updates all of them quickly', { timeout: 60_000 }, () => {
+    const red = addAccount(services, { institution_id: mono.id, name: 'Red' });
+    const start = performance.now();
+    const result = services.transfers.batchUpdate({ sides: 'both' }, { from_account_id: red.id });
+    const elapsed = performance.now() - start;
+    expect(result).toMatchObject({ ok: true, data: { updated: COUNT, rejected: 0 } });
+    expect(elapsed).toBeLessThan(6_000);
   });
 });
