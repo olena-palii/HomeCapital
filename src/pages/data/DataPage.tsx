@@ -23,6 +23,7 @@ import type {
   Detail,
   DetailDivider,
   FormFields,
+  ImportSetup,
   PageContext,
   SaveErrors,
   Sort,
@@ -240,6 +241,8 @@ export function DataPage<
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids by their text: a render builds a new list
   }, [hidesKey]);
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
+  /** How the last import was set, while the page is open: a file with the same columns opens set the same way. */
+  const [lastImport, setLastImport] = useState<ImportSetup>();
   // What changes outside the page loads the rows again, without a notice: the page shows what is stored.
   const { reloadOn } = config;
   const [reloadPending, setReloadPending] = useState(false);
@@ -663,11 +666,13 @@ export function DataPage<
             }
             badge={config.details?.badge?.(detailsRow)}
             action={
-              config.details?.action && {
-                label: config.details.action.label(detailsRow),
-                icon: config.details.action.icon(detailsRow),
-                onClick: () => setOpen({ kind: 'action', row: detailsRow }),
-              }
+              config.details?.action && !config.details.action.hidden?.(detailsRow)
+                ? {
+                    label: config.details.action.label(detailsRow),
+                    icon: config.details.action.icon(detailsRow),
+                    onClick: () => setOpen({ kind: 'action', row: detailsRow }),
+                  }
+                : undefined
             }
             section={
               config.details?.section && {
@@ -763,6 +768,8 @@ export function DataPage<
             onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
             resultDetails={config.import.resultDetails}
+            remembered={lastImport}
+            onRemember={setLastImport}
             onClose={close}
           />
         )}

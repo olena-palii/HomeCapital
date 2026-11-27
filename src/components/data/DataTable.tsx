@@ -357,7 +357,7 @@ export function DataTable<TRow extends { id: number }>({
                     >
                       {/* Every cell is one 24px line (a badge with its padding), so every row is 48px high. */}
                       <div className={classes('flex h-6 items-center', kindStyles[column.kind].content)}>
-                        {column.render ? (
+                        {column.render?.(row.original) !== undefined ? (
                           column.render(row.original)
                         ) : (
                           <CellContent

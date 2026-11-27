@@ -7,6 +7,7 @@ export * from './stocks';
 export * from './stock-prices';
 export * from './accounts';
 export * from './currencies';
+export * from './crypto-currencies';
 export { RateService } from './rates';
 export type { CurrencySyncStatus, SyncStatus } from './rates';
 export * from './expenses';

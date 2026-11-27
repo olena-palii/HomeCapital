@@ -2,7 +2,8 @@
 
 ## Purpose
 
-Keep one list of the places where money is held and who charges fees: banks and brokers, plus the built-in Cash.
+Keep one list of the places where money is held and who charges fees: banks, brokers, and crypto exchanges, plus the
+built-in Cash.
 Accounts belong to an institution, and dividends and investments point at their broker.
 
 ## Capabilities
@@ -18,15 +19,17 @@ Accounts belong to an institution, and dividends and investments point at their 
 
 ## Global rules
 
-- [ ] An institution has a name and a kind. A broker also has a code, its ticker code; a bank has none.
+- [ ] An institution has a name and a kind. A broker also has a code, its ticker code; a bank and a crypto exchange
+      have none.
 - [ ] Names are required, up to 100 characters, and unique regardless of case, surrounding spaces, and singular or
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
-- [ ] The kind is `bank` or `broker`. Any other value is rejected with
-      `Invalid kind: <value>. Expected format: bank | broker`.
+- [ ] The kind is `bank`, `broker`, or `exchange`, a crypto exchange. Any other value is rejected with
+      `Invalid kind: <value>. Expected format: bank | broker | exchange`.
+- [ ] A crypto exchange is the only kind whose accounts can be [crypto accounts](accounts.md#crypto-accounts).
 - [ ] The code is up to 10 characters, stored in capitals without surrounding spaces, and unique ignoring case when
       set: `ibkr` is stored as `IBKR`, and a second `Ibkr` is a "Duplicate entry". A broker
       without a code is rejected with `Code is required`.
-- [ ] A code given to a bank is not stored, and a broker that becomes a bank loses its code.
+- [ ] A code given to a bank or a crypto exchange is not stored, and a broker that becomes one loses its code.
 - [ ] An institution that records point at cannot be deleted; the reason is
       `Institutions with related records cannot be deleted.`
 - [ ] A new installation has the broker Interactive Brokers with the code `IBKR`. It can be changed or deleted like any
@@ -57,6 +60,8 @@ Batch delete and export pick their institutions as described in the
       code: `IBKR has dividends, investments, or broker commissions, so it must stay a broker.`
 - [ ] A bank that ATM or Banking commissions point at cannot become a broker; the reason names it:
       `Monobank has ATM or banking commissions, so it must stay a bank.`
+- [ ] A crypto exchange with a crypto account cannot become a bank or a broker; the reason names it:
+      `Binance has crypto accounts, so it must stay a crypto exchange.`
 - [ ] An institution that records point at is kept when deleted, with the reason above.
 
 ---
@@ -68,7 +73,7 @@ Batch delete and export pick their institutions as described in the
 **Rules.**
 
 - [ ] Listing is sorted by name ascending by default; sort supports kind, name, and code, in either order.
-- [ ] The kind filter accepts banks, brokers, or both; selecting none shows every institution.
+- [ ] The kind filter accepts any of banks, brokers, and crypto exchanges; selecting none shows every institution.
 - [ ] Search is a partial, case-insensitive match on the name and the code.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
@@ -93,7 +98,8 @@ Batch delete and export pick their institutions as described in the
 
 **Rules.**
 
-- [ ] Columns can be `name`, `code`, and `kind`; the kind is written with a capital letter (`Bank`, `Broker`), and an institution
+- [ ] Columns can be `name`, `code`, and `kind`; the kind is written with a capital letter (`Bank`, `Broker`,
+      `Exchange`), and an institution
       without a code has an empty code.
 - [ ] The file is saved as `institutions-{today}.csv`.
 - [ ] An export can be imported back as is.
@@ -106,7 +112,8 @@ Batch delete and export pick their institutions as described in the
 
 **Rules.**
 
-- [ ] `Name` and `Kind` are required. `Code` is required for a broker row and not read for a bank row.
+- [ ] `Name` and `Kind` are required. `Code` is required for a broker row and not read for a row of another
+      kind.
 - [ ] The kind is read ignoring case: `Broker` is `broker`. A row with another kind, `cash` included, fails with the
       reason of the [global rules](#global-rules).
 - [ ] A row whose name or code is already stored, or appears earlier in the file, is a duplicate and skipped.

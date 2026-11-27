@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0] - 2026-11-27 - Crypto
+
+### Added
+
+- Crypto Currencies page: the crypto currencies held, with the quantity of each at the end of the year.
+- Crypto exchanges among the institutions, with crypto accounts that hold crypto currencies.
+- Crypto transfers: crypto currency bought, sold, swapped, and moved, never converted into money.
+- A data page remembers how its last import was set, for a file with the same columns.
+
+### Changed
+
+- Amounts of transfers take up to 8 decimals.
+- In the account dialog, Type stands after Institution.
+- Swap in the transfer dialog exchanges the two cards whole, except their dates.
+- An imported transfer with one date column takes that date on both sides.
+
 ## [0.29.1] - 2026-11-27 - Transfers performance
 
 ### Changed

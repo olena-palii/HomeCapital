@@ -856,6 +856,20 @@ async function openWizard(screen: Awaited<ReturnType<typeof render>>, text: stri
 }
 
 describe('DataPage import', () => {
+  it('while the page is open, a file with the columns of the last import opens the wizard as that import was set', async () => {
+    const screen = await render(<DataPage config={sizedConfig({})} />);
+    const wizard = await openWizard(screen, 'Name,Size\nBolt,M\n');
+    await wizard.getByRole('combobox', { name: 'Column for Size' }).click();
+    await screen.getByRole('option', { name: 'Do not import', exact: true }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+    await wizard.getByRole('button', { name: 'Close' }).click();
+
+    const again = await openWizard(screen, 'Name,Size\nNut,S\n');
+    await expect.element(again.getByRole('combobox', { name: 'Column for Size' })).toHaveTextContent('Do not import');
+  });
+
   it('the import wizard names its fields by import.labels, falling back to the dialog labels', async () => {
     const screen = await render(<DataPage config={sizedConfig({ labels: { size: 'Size Code' } })} />);
 

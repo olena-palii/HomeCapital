@@ -18,6 +18,9 @@ currency, for any year or month.
 
 - [ ] A balance has a date, an account, an original amount, and an original currency; the description is optional.
 - [ ] The account is one of [Accounts](accounts.md); a balance without one is rejected.
+- [ ] A [crypto account](accounts.md#crypto-accounts) has no balances: a balance on one is rejected with
+      `Balances are not kept for crypto accounts`, when it is added, updated, changed in bulk, or imported. What a
+      crypto account holds is the [quantity](crypto-currencies.md#quantity) of each crypto currency.
 - [ ] A balance of an account with a currency is in that currency; another currency is rejected with
       `UAH Account is selected`, when a balance is added, updated, changed in bulk, or imported. A
       multi-currency account takes any currency.

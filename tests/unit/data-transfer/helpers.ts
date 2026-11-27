@@ -55,6 +55,7 @@ export const FILES = [
   'rates.csv',
   'categories.csv',
   'income-categories.csv',
+  'crypto-currencies.csv',
   'institutions.csv',
   'accounts.csv',
   'stocks.csv',
@@ -87,14 +88,21 @@ export const DATA: Record<string, string[][]> = {
     ['Salary', '#84d35e', '2025', '6'],
     ['Gift', '#f97316', '', ''],
   ],
+  'crypto-currencies.csv': [
+    ['code', 'name'],
+    ['USDT', 'Tether'],
+  ],
   'institutions.csv': [
     ['code', 'name', 'kind'],
     ['IBKR', 'Interactive Brokers', 'Broker'],
     ['', 'Monobank', 'Bank'],
+    ['', 'Binance', 'Exchange'],
   ],
   'accounts.csv': [
     ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
     ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
+    ['Binance', 'Euro', 'EUR', 'Account', '', 'Active'],
+    ['Binance', 'Spot', 'Multi-currency', 'Crypto', '', 'Active'],
   ],
   'stocks.csv': [
     ['ticker', 'asset_class', 'currency', 'description'],
@@ -170,6 +178,10 @@ export const DATA: Record<string, string[][]> = {
       ...['atm', 'Monobank', 'Card', 'Black', '1234', '2026-03-13', '2000', 'UAH', 'Cash'],
       ...['', '', '', '', '', '', '', ''],
     ],
+    [
+      ...['crypto', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
+      ...['Binance', 'Crypto', 'Spot', '', '2026-03-14', '102.12345678', 'USDT', 'Bought'],
+    ],
   ],
 };
 
@@ -179,6 +191,7 @@ export function fill(services: Services): void {
     ['rates.csv', services.rates],
     ['categories.csv', services.categories],
     ['income-categories.csv', services.incomeCategories],
+    ['crypto-currencies.csv', services.cryptoCurrencies],
     ['institutions.csv', services.institutions],
     ['accounts.csv', services.accounts],
     ['stocks.csv', services.stocks],

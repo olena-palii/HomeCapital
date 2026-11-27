@@ -1,6 +1,6 @@
 import type { AccountChoice } from '@services';
 import { SearchMultiSelect, ToggleGroup } from '../components/base';
-import type { SearchOption } from '../components/base';
+import type { SearchOption, SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { accountOption } from './accountOption';
 import { accountTypeOptions } from './accounts';
@@ -52,6 +52,8 @@ export type AccountFilterGroupsProps<TFilter extends AccountFilter> = {
   value: TFilter;
   onChange: (value: TFilter) => void;
   choices: Partial<AccountChoices>;
+  /** The types Account Type offers, for a page whose records are not on accounts of every type; every type else. */
+  types?: SelectOption<AccountType>[];
 };
 
 /**
@@ -62,6 +64,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
   value,
   onChange,
   choices,
+  types = accountTypeOptions,
 }: AccountFilterGroupsProps<TFilter>) {
   const narrow = (next: Pick<AccountFilter, 'institution_id' | 'account_type'>) => {
     const offered = new Set(offeredAccounts(choices, next).map((account) => String(account.id)));
@@ -85,7 +88,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           type="multiple"
           value={value.account_type}
           onChange={(account_type) => narrow({ institution_id: value.institution_id, account_type })}
-          options={accountTypeOptions}
+          options={types}
         />
       </FilterGroup>
       <FilterGroup title="Accounts" changed={value.account_id.length > 0}>

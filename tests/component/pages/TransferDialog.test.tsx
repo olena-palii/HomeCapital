@@ -3,13 +3,21 @@ import { render } from 'vitest-browser-react';
 import type { SaveErrors } from '../../../src/components/data';
 import { TransferDialog } from '../../../src/pages/TransferDialog';
 import type { TransferValues } from '../../../src/pages/transfers';
-import { ACCOUNTS, CURRENCIES } from './transfer-fixtures';
+import { ACCOUNTS, CRYPTO_ACCOUNTS, CURRENCIES } from './transfer-fixtures';
+import type { AccountChoice } from './transfer-fixtures';
 
 const TYPES = [
   { value: 'transfer', label: 'Transfer' },
   { value: 'atm', label: 'ATM' },
   { value: 'fx', label: 'FX' },
+  { value: 'crypto', label: 'Crypto' },
 ] as const;
+
+/** Every crypto currency with its name. */
+const CRYPTO = [
+  { code: 'BTC', name: 'Bitcoin' },
+  { code: 'USDT', name: 'Tether' },
+];
 
 /** The values Add opens with: nothing chosen, EUR, the day the page was opened. */
 const NEW: TransferValues = {
@@ -34,6 +42,8 @@ async function open(
     errors?: SaveErrors | null;
     /** The save never answers. */
     pending?: boolean;
+    /** The accounts the dialog offers; those of the bank and of Cash unless given. */
+    accounts?: AccountChoice[];
   } = {},
 ) {
   const onSave = vi.fn<(values: TransferValues) => Promise<SaveErrors | null>>(() =>
@@ -44,8 +54,9 @@ async function open(
     <TransferDialog
       mode={mode}
       initial={{ ...NEW, ...props.initial }}
-      accounts={ACCOUNTS}
+      accounts={props.accounts ?? ACCOUNTS}
       currencies={CURRENCIES}
+      cryptoCurrencies={CRYPTO}
       typeOptions={TYPES}
       onSave={onSave}
       onClose={() => {}}
@@ -305,7 +316,7 @@ describe('Transfer dialog between the cards', () => {
     await expect.element(rate).toHaveTextContent('1 CZK = 0.04 EUR');
   });
 
-  it('Swap exchanges the two accounts only, and the recipient goes on as the sender', async () => {
+  it('Swap exchanges the two accounts, and a recipient that is as the sender goes on as the sender', async () => {
     const { dialog, pick, text, save } = await open();
     const card = dialog.getByRole('region', { name: 'To · Recipient' });
     await pick('From Account *', 'Monobank - Black');
@@ -327,20 +338,28 @@ describe('Transfer dialog between the cards', () => {
     });
   });
 
-  it('Swap keeps what was sent and what was received in Editing; an account with a currency sets that of its card', async () => {
+  it('Swap exchanges the two cards in Editing: the accounts, the amounts, the currencies, and the descriptions; the dates stay', async () => {
     const { dialog, pick, text, save } = await open();
     await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', 'Monobank - Koruna CZK');
     await text('Sent Amount *').fill('100');
+    await text('Sent Description').fill('Sold');
     await text('Received Amount *').fill('2500');
+    await text('Received Description').fill('Bought');
+    await text('Received Date *').fill('2025-03-12');
     await dialog.getByRole('button', { name: 'Swap' }).click();
+    await expect.element(dialog.getByRole('button', { name: 'Rate' })).toHaveTextContent('1 CZK = 0.04 EUR');
     expect(await save()).toMatchObject({
       from_account_id: '3',
-      sent_amount: '100',
+      sent_amount: '2500',
       sent_currency: 'CZK',
+      sent_date: '2025-03-10',
+      sent_description: 'Bought',
       to_account_id: '1',
-      received_amount: '2500',
-      received_currency: 'CZK',
+      received_amount: '100',
+      received_currency: 'EUR',
+      received_date: '2025-03-12',
+      received_description: 'Sold',
     });
   });
 });
@@ -436,5 +455,228 @@ describe('Transfer dialog errors and Edit', () => {
     await expect.element(dialog.getByRole('radio', { name: 'Sent only' })).toBeDisabled();
     await expect.element(type('FX')).toBeDisabled();
     await expect.element(dialog.getByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+});
+
+describe('Transfer dialog: a crypto transfer', () => {
+  /** The dialog with the accounts of the crypto exchanges, and its two cards. */
+  async function openCrypto(props: Parameters<typeof open>[0] = {}) {
+    const opened = await open({ accounts: CRYPTO_ACCOUNTS, ...props });
+    const card = (side: 'from' | 'to') =>
+      opened.dialog.getByRole('region', { name: side === 'from' ? 'From · Sender' : 'To · Recipient' });
+    const account = async (side: 'from' | 'to', name: string | RegExp) => {
+      await card(side).getByRole('combobox', { name: 'Account *' }).click();
+      await opened.screen.getByRole('option', { name }).click();
+    };
+    const offered = async (side: 'from' | 'to') => {
+      await card(side).getByRole('combobox', { name: 'Account *' }).click();
+      const names = opened.screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.getAttribute('aria-label') ?? option.textContent);
+      await opened.dialog.getByRole('heading').first().click({ force: true });
+      return names;
+    };
+    return { ...opened, card, account, offered };
+  }
+
+  it('Crypto is the last type, and no pair of accounts chooses it', async () => {
+    const { dialog, type, account } = await openCrypto();
+    const types = dialog
+      .getByRole('group', { name: 'Type' })
+      .getByRole('radio')
+      .elements()
+      .map((radio) => radio.textContent);
+    expect(types).toEqual(['Transfer', 'ATM', 'FX', 'Crypto']);
+    // Two accounts of a crypto exchange are a transfer as any other, until Crypto is chosen by hand.
+    await account('from', /Black/);
+    await account('to', /Euro/);
+    await expect.element(type('Transfer')).toBeChecked();
+    await expect.element(type('Crypto')).not.toBeChecked();
+  });
+
+  it('other types offer no crypto account; Crypto offers the accounts of crypto exchanges only', async () => {
+    const { type, offered } = await openCrypto();
+    expect((await offered('from')).some((name) => /Spot|Vault/.test(name ?? ''))).toBe(false);
+    expect((await offered('from')).some((name) => /Black/.test(name ?? ''))).toBe(true);
+
+    await type('Crypto').click();
+
+    const names = await offered('from');
+    expect(names.map((name) => /Euro|Spot|Vault/.test(name ?? ''))).toEqual([true, true, true]);
+  });
+
+  it('choosing Crypto sets Both sides, disables Sent only and Received only, and clears the accounts and the amounts', async () => {
+    const { dialog, type, text, pick, card, save } = await openCrypto();
+    await pick('From Account *', /Black/);
+    await pick('To Account *', /White/);
+    await text('Sent Amount *').fill('100');
+    await dialog.getByRole('radio', { name: 'Sent only' }).click();
+
+    await type('Crypto').click();
+
+    await expect.element(dialog.getByRole('radio', { name: 'Both sides' })).toBeChecked();
+    await expect.element(dialog.getByRole('radio', { name: 'Sent only' })).toBeDisabled();
+    await expect.element(dialog.getByRole('radio', { name: 'Received only' })).toBeDisabled();
+    for (const side of ['from', 'to'] as const) {
+      await expect
+        .element(card(side).getByRole('combobox', { name: 'Account *' }))
+        .toHaveTextContent('Select account...');
+      await expect.element(card(side).getByRole('textbox', { name: /Amount \*/ })).toHaveValue('');
+    }
+    // The recipient has fields of its own: what was bought is never what was paid.
+    await expect.element(card('to').getByRole('textbox', { name: 'Received Amount *' })).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Edit' }).query()).toBeNull();
+    expect(dialog.getByText('Auto-detected').query()).toBeNull();
+    const saved = await save();
+    expect(saved).toMatchObject({ type: 'crypto', from_account_id: '', to_account_id: '', sent_amount: '' });
+
+    // Another type clears them again, and the sides can be chosen.
+    await card('from').getByRole('combobox', { name: 'Account *' }).click();
+    await dialog.getByRole('heading').first().click({ force: true });
+    await type('Transfer').click();
+    await expect.element(dialog.getByRole('radio', { name: 'Sent only' })).toBeEnabled();
+  });
+
+  it('the card of a crypto account has Quantity and Crypto; the card of an account of money keeps Amount and Currency', async () => {
+    const { screen, type, card, account, save } = await openCrypto();
+    await type('Crypto').click();
+    await account('from', /Euro/);
+    await account('to', /Spot/);
+
+    await expect.element(card('from').getByRole('textbox', { name: 'Sent Amount *' })).toBeVisible();
+    await expect.element(card('from').getByRole('combobox', { name: 'Currency *' })).toBeVisible();
+    const quantity = card('to').getByRole('textbox', { name: 'Received Quantity *' });
+    const crypto = card('to').getByRole('combobox', { name: 'Crypto *' });
+    await expect.element(quantity).toBeVisible();
+    expect(card('to').getByRole('combobox', { name: 'Currency *' }).query()).toBeNull();
+
+    await crypto.click();
+    const codes = screen
+      .getByRole('option')
+      .elements()
+      .map((option) => option.textContent);
+    expect(codes.map((code) => /^(BTC|USDT)/.exec(code ?? '')?.[1])).toEqual(['BTC', 'USDT']);
+    await screen.getByRole('option', { name: /^USDT/ }).click();
+    await card('from').getByRole('textbox', { name: 'Sent Amount *' }).fill('95.5');
+    await quantity.fill('102.12345678');
+
+    expect(await save()).toMatchObject({
+      type: 'crypto',
+      from_account_id: '5',
+      sent_amount: '95.5',
+      sent_currency: 'EUR',
+      to_account_id: '6',
+      received_amount: '102.12345678',
+      received_currency: 'USDT',
+    });
+  });
+
+  it('shows the rate of one unit of the crypto currency, whichever side it is on, and turns it over', async () => {
+    const { dialog, type, card, account, screen } = await openCrypto();
+    await type('Crypto').click();
+    await account('from', /Euro/);
+    await account('to', /Spot/);
+    await card('to').getByRole('combobox', { name: 'Crypto *' }).click();
+    await screen.getByRole('option', { name: /^USDT/ }).click();
+    await card('from').getByRole('textbox', { name: 'Sent Amount *' }).fill('90');
+    await card('to').getByRole('textbox', { name: 'Received Quantity *' }).fill('100');
+
+    const rate = dialog.getByRole('button', { name: 'Rate' });
+    await expect.element(rate).toHaveTextContent('1 USDT = 0.9 EUR');
+    await rate.click();
+    await expect.element(rate).toHaveTextContent('1 EUR = 1.111111 USDT');
+  });
+
+  it('shows no rate and no difference while a card has no currency', async () => {
+    const { dialog, type, card, account } = await openCrypto();
+    await type('Crypto').click();
+    await account('from', /Euro/);
+    await account('to', /Spot/);
+    await card('from').getByRole('textbox', { name: 'Sent Amount *' }).fill('600');
+    await card('to').getByRole('textbox', { name: 'Received Quantity *' }).fill('0.01');
+    await expect.element(dialog.getByText('Crypto transfer')).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Rate' }).query()).toBeNull();
+    expect(dialog.getByText(/Diff:/).query()).toBeNull();
+  });
+
+  it('Swap turns a purchase into a sale: each card keeps the currency of its account', async () => {
+    const { dialog, type, card, account, screen, save } = await openCrypto();
+    await type('Crypto').click();
+    await account('from', /Euro/);
+    await account('to', /Spot/);
+    await card('to').getByRole('combobox', { name: 'Crypto *' }).click();
+    await screen.getByRole('option', { name: /^BTC/ }).click();
+    await card('from').getByRole('textbox', { name: 'Sent Amount *' }).fill('600');
+    await card('to').getByRole('textbox', { name: 'Received Quantity *' }).fill('0.01');
+    await dialog.getByRole('button', { name: 'Swap' }).click();
+    await expect.element(card('from').getByRole('combobox', { name: 'Crypto *' })).toHaveTextContent('BTC');
+    await expect.element(card('to').getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('EUR');
+    await expect.element(dialog.getByRole('button', { name: 'Rate' })).toHaveTextContent('1 BTC = 60,000 EUR');
+    expect(await save()).toMatchObject({
+      type: 'crypto',
+      from_account_id: '6',
+      sent_amount: '0.01',
+      sent_currency: 'BTC',
+      to_account_id: '5',
+      received_amount: '600',
+      received_currency: 'EUR',
+    });
+  });
+
+  it('two crypto currencies show the rate of the one that was sent; one crypto currency shows the difference', async () => {
+    const { dialog, type, card, account, screen } = await openCrypto();
+    await type('Crypto').click();
+    await account('from', /Spot/);
+    await account('to', /Spot/);
+    const choose = async (side: 'from' | 'to', code: RegExp) => {
+      await card(side).getByRole('combobox', { name: 'Crypto *' }).click();
+      await screen.getByRole('option', { name: code }).click();
+    };
+    await choose('from', /^BTC/);
+    await choose('to', /^USDT/);
+    await card('from').getByRole('textbox', { name: 'Sent Quantity *' }).fill('0.001');
+    await card('to').getByRole('textbox', { name: 'Received Quantity *' }).fill('97');
+    await expect.element(dialog.getByRole('button', { name: 'Rate' })).toHaveTextContent('1 BTC = 97,000 USDT');
+
+    await account('to', /Vault/);
+    await choose('to', /^BTC/);
+    await card('to').getByRole('textbox', { name: 'Received Quantity *' }).fill('0.00099');
+    await expect.element(dialog.getByText('Diff: -0.00001 BTC')).toBeVisible();
+  });
+
+  it('an issue of the pair shows under the account of the recipient', async () => {
+    const message = 'Both accounts must be on the same crypto exchange';
+    const { dialog, type, card, account } = await openCrypto({
+      errors: { fields: { to_account_id: message }, message: null },
+    });
+    await type('Crypto').click();
+    await account('from', /Euro/);
+    await account('to', /Vault/);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(card('to').getByText(message)).toBeVisible();
+  });
+
+  it('Edit opens a crypto transfer with its type, its accounts, and its quantities, and keeps the type', async () => {
+    const { type, card, account } = await openCrypto({
+      mode: 'edit',
+      initial: {
+        type: 'crypto',
+        from_account_id: '5',
+        sent_amount: '95',
+        sent_currency: 'EUR',
+        to_account_id: '6',
+        received_amount: '0.00123456',
+        received_currency: 'BTC',
+      },
+    });
+    await expect.element(type('Crypto')).toBeChecked();
+    await expect.element(card('from').getByRole('combobox', { name: 'Account *' })).toHaveTextContent('Binance - Euro');
+    await expect.element(card('to').getByRole('combobox', { name: 'Account *' })).toHaveTextContent('Binance - Spot');
+    await expect.element(card('to').getByRole('textbox', { name: 'Received Quantity *' })).toHaveValue('0.00123456');
+    await expect.element(card('to').getByRole('combobox', { name: 'Crypto *' })).toHaveTextContent('BTC');
+    // Another account does not change the type, as it would for a transfer of money.
+    await account('to', /Vault/);
+    await expect.element(type('Crypto')).toBeChecked();
   });
 });

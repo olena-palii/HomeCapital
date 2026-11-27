@@ -141,6 +141,13 @@
       "when": 1795712137350,
       "tag": "0019_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795796008959,
+      "tag": "0020_crypto",
+      "breakpoints": true
     }
   ]
 }

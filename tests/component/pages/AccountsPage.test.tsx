@@ -38,6 +38,7 @@ const institutionChoices = () =>
     [
       { id: 0, code: null, name: 'Cash', kind: 'cash' as const },
       { id: 1, code: null, name: 'Monobank', kind: 'bank' as const },
+      { id: 2, code: null, name: 'Binance', kind: 'exchange' as const },
     ].map((i) => ({ ...i, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
   );
 
@@ -107,6 +108,31 @@ describe('Accounts page', () => {
   });
 });
 
+describe('Accounts page: crypto accounts', () => {
+  it('the table marks a crypto account by its icon before the name', async () => {
+    installApi({
+      list: listStub([
+        account(1),
+        account(2, {
+          institution_id: 2,
+          institution_name: 'Binance',
+          institution_kind: 'exchange',
+          name: 'Spot',
+          type: 'crypto',
+        }),
+      ]),
+    });
+    const screen = await render(<AccountsPage />);
+    const table = screen.getByRole('table', { name: 'Accounts' });
+    const spot = table.getByRole('row').filter({ hasText: 'Spot' });
+    await expect.element(spot.getByRole('img', { name: 'Crypto', exact: true })).toBeVisible();
+    await expect.element(spot.getByRole('img', { name: 'Crypto Exchange' })).toBeVisible();
+    expect(
+      table.getByRole('row').filter({ hasText: 'Black' }).getByRole('img', { name: 'Crypto', exact: true }).query(),
+    ).toBeNull();
+  });
+});
+
 describe('Accounts page Add', () => {
   it('opens with Multi-currency, Account, and Active chosen, takes four digits only, and saves the chosen values', async () => {
     const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
@@ -142,6 +168,73 @@ describe('Accounts page Add', () => {
       last_four: '1234',
       status: 'active',
     });
+  });
+
+  it('Type stands after Institution and before Name; a crypto exchange offers Crypto, which sets Currency to Multi-currency and disables it', async () => {
+    const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ create });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
+    const types = () =>
+      dialog
+        .getByRole('group', { name: 'Type' })
+        .getByRole('radio')
+        .elements()
+        .map((radio) => radio.textContent);
+    const before = (first: Element, second: Element) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const type = dialog.getByRole('group', { name: 'Type' }).element();
+    expect(before(dialog.getByRole('combobox', { name: 'Institution *' }).element(), type)).toBe(true);
+    expect(before(type, dialog.getByRole('textbox', { name: 'Name *' }).element())).toBe(true);
+
+    // A bank has accounts and cards.
+    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Monobank' }).click();
+    expect(types()).toEqual(['Account', 'Card']);
+    const currency = dialog.getByRole('combobox', { name: 'Currency *' });
+    await currency.click();
+    await screen.getByRole('option', { name: /^USD/ }).click();
+
+    // A crypto exchange also has crypto accounts, which hold any crypto currency.
+    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Binance' }).click();
+    expect(types()).toEqual(['Account', 'Card', 'Crypto']);
+    await expect.element(currency).toBeEnabled();
+    await dialog.getByRole('radio', { name: 'Crypto' }).click();
+    await expect.element(currency).toHaveTextContent('Multi-currency');
+    await expect.element(currency).toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Last Four Digits' })).toBeVisible();
+    await expect.element(dialog.getByRole('radio', { name: 'Active' })).toBeChecked();
+
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Spot');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith({
+      institution_id: 2,
+      name: 'Spot',
+      currency: null,
+      type: 'crypto',
+      last_four: null,
+      status: 'active',
+    });
+  });
+
+  it('a crypto account moved to an institution that is not a crypto exchange becomes an account', async () => {
+    installApi({});
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
+    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Binance' }).click();
+    await dialog.getByRole('radio', { name: 'Crypto' }).click();
+
+    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Monobank' }).click();
+
+    await expect.element(dialog.getByRole('radio', { name: 'Account' })).toBeChecked();
+    expect(dialog.getByRole('radio', { name: 'Crypto' }).query()).toBeNull();
+    await expect.element(dialog.getByRole('combobox', { name: 'Currency *' })).toBeEnabled();
   });
 
   it('shows no Type and Last Four Digits for Cash', async () => {
@@ -297,10 +390,10 @@ describe('Accounts page import', () => {
     await expect.element(panel.getByRole('button', { name: '13 balances (UAH, USD)' })).toBeVisible();
     expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       'Institution',
+      'Type',
       'Name',
       'Currency',
       'Status',
-      'Type',
       'Last Four Digits',
     ]);
     // Type is a grey badge with the icon of the type.

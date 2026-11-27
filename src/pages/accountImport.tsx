@@ -1,5 +1,5 @@
 import { ComboInput, SearchSelect, TextInput, ToggleGroup } from '../components/base';
-import type { SearchOption } from '../components/base';
+import type { SearchOption, SelectOption } from '../components/base';
 import type { PageContext, ValueControl } from '../components/data';
 import type { AccountChoices } from './accountFilters';
 import { accountTypeOptions } from './accounts';
@@ -21,12 +21,13 @@ type AccountPart = keyof typeof accountParts;
  * fields of a dialog. Institution offers the institutions of the accounts by name, and Account Name the names of the
  * accounts, of the institution set by hand when there is one; any other name can be typed.
  * @param owner - for the parts of one of several accounts of a row: the start of their fields, and of their labels.
+ * @param types - the types Account Type offers, for a page whose records are not on accounts of every type.
  * @returns the controls by the field of each part: `institution`, or `from_institution` for the owner `from`.
  */
-export function accountImportControls(owner?: {
-  key: string;
-  label: string;
-}): Record<string, (page: PageContext<Pick<AccountChoices, 'accounts'>>) => ValueControl> {
+export function accountImportControls(
+  owner?: { key: string; label: string },
+  types: SelectOption<AccountType>[] = accountTypeOptions,
+): Record<string, (page: PageContext<Pick<AccountChoices, 'accounts'>>) => ValueControl> {
   const key = (part: AccountPart) => (owner ? `${owner.key}_${part}` : part);
   const label = (part: AccountPart) => (owner ? `${owner.label} ${accountParts[part]}` : accountParts[part]);
   return {
@@ -80,10 +81,10 @@ export function accountImportControls(owner?: {
           label={label('account_type')}
           value={value as AccountType}
           onChange={onChange}
-          options={accountTypeOptions}
+          options={types}
         />
       ),
-      text: (value) => labelCell(accountTypeOptions)(value as AccountType),
+      text: (value) => labelCell(types)(value as AccountType),
     }),
     [key('last_four')]: () => ({
       start: '',

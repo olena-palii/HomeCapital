@@ -170,6 +170,11 @@ const DUPLICATE: Result<never> = { ok: false, issues: [{ message: errorDuplicate
 
 const IN_USE = 'Accounts with related records cannot be deleted.';
 
+/** Why an account of an institution that is not a crypto exchange is not a crypto account. */
+export const errorCryptoInstitution = 'A crypto account needs a crypto exchange';
+/** Why a crypto account has no currency. */
+export const errorCryptoCurrency = 'A crypto account is multi-currency';
+
 /**
  * Accounts: where the money of one institution is held. An account of Cash has only a name, a currency, and a
  * status.
@@ -272,6 +277,31 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
           : relation,
       )
       .sort((a, b) => a.table.localeCompare(b.table));
+  }
+
+  /**
+   * Whether an institution has a crypto account.
+   * @param institutionId - the id of the institution.
+   */
+  hasCrypto(institutionId: number): boolean {
+    return this.repository.find({ institution_id: institutionId, type: 'crypto' }).length > 0;
+  }
+
+  /**
+   * A crypto account is an account of a crypto exchange, and has no currency of its own: it holds any crypto
+   * currency.
+   */
+  protected override rowIssues(row: Record<string, unknown>): Issue[] {
+    if (row.type !== 'crypto') return [];
+    // An import row names its institution by text, before the name is resolved to an id.
+    const institution =
+      typeof row.institution_id === 'string'
+        ? this.institutionOf(row.institution_id)
+        : this.institutions.get(row.institution_id as number);
+    // An account of Cash is always of the type account, whatever type was given.
+    if (institution?.kind === 'cash') return [];
+    if (institution?.kind !== 'exchange') return [{ field: 'type', message: errorCryptoInstitution }];
+    return row.currency ? [{ field: 'currency', message: errorCryptoCurrency }] : [];
   }
 
   /** An account of Cash is of the type account and has no last four digits. */
@@ -406,12 +436,12 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
 
   /**
    * An account of Cash stays of the type account without last four digits. The currency stays while balances need
-   * it.
+   * it, and an account with transfers stays a crypto account, or an account of money.
    */
   override update(id: number, patch: Partial<CreateInputOf<Fields>>): Result<AccountDto> {
     const stored = this.get(id);
     if (!stored) return super.update(id, patch);
-    const kept = this.currencyIssue(stored, patch.currency);
+    const kept = this.currencyIssue(stored, patch.currency) ?? this.typeIssue(stored, patch.type);
     if (kept) return { ok: false, issues: [kept] };
     const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : stored.institution_id;
     if (institutionId !== CASH_INSTITUTION_ID) return super.update(id, patch);
@@ -424,9 +454,12 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     patch: Partial<CreateInputOf<Fields>>,
   ): Result<UpdateResult> {
     const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+    const parsed = this.parsePatch(patch);
     for (const account of selected) {
-      const kept = this.currencyIssue(account, patch.currency);
+      const kept = this.currencyIssue(account, patch.currency) ?? this.typeIssue(account, patch.type);
       if (kept) return { ok: false, issues: [kept] };
+      const issues = parsed.ok ? this.rowIssues({ ...account, ...parsed.data }) : [];
+      if (issues.length > 0) return { ok: false, issues };
     }
     const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : undefined;
     const name = typeof patch.name === 'string' && patch.name.trim() ? patch.name : undefined;
@@ -524,6 +557,20 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
    * @param currency - the currency a patch gives it; nothing for none.
    * @returns the issue, or undefined when the account can take it.
    */
+  /**
+   * Why an account does not become, or stop being, a crypto account: its transfers hold crypto currencies, or
+   * money, and would not fit the account any more.
+   * @param account - the stored account.
+   * @param type - the type asked for; none when the type is not changed.
+   */
+  private typeIssue(account: AccountDto, type: unknown): Issue | undefined {
+    if (typeof type !== 'string') return undefined;
+    const crypto = this.matchKey('type', type) === this.matchKey('type', 'crypto');
+    if (crypto === (account.type === 'crypto') || !this.transferCount?.(account.id)) return undefined;
+    const label = this.labelsBy(ACCOUNT_LABEL).get(account.id) ?? account.name;
+    return { field: 'type', message: `${label} has transfers` };
+  }
+
   private currencyIssue(account: AccountDto, currency: unknown): Issue | undefined {
     const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
     if (!this.currencyCodes.includes(code)) return undefined;

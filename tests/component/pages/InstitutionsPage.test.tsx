@@ -83,7 +83,7 @@ describe('Banks & Brokers page Add', () => {
         .getByRole('radio')
         .elements()
         .map((item) => item.textContent),
-    ).toEqual(['Bank', 'Broker']);
+    ).toEqual(['Bank', 'Broker', 'Crypto Exchange']);
     await expect.element(dialog.getByText('Kind *')).toBeVisible();
     await expect.element(kind.getByRole('radio', { name: 'Bank' })).toBeChecked();
     await expect.element(dialog.getByRole('textbox', { name: 'Ticker Symbol *' })).not.toBeInTheDocument();
@@ -94,6 +94,30 @@ describe('Banks & Brokers page Add', () => {
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({ kind: 'broker', name: 'Freedom Finance', code: 'ffin' });
+  });
+
+  it('a crypto exchange is added without a code, and the Kind filter offers it', async () => {
+    const create = vi.fn<Api['institutions']['create']>(() =>
+      Promise.resolve({ ok: true as const, data: institution(4, 'Binance', 'exchange') }),
+    );
+    const list = listStub([...rows, institution(4, 'Binance', 'exchange')]);
+    installApi({ list, create });
+    const screen = await render(<InstitutionsPage />);
+    const table = screen.getByRole('table', { name: 'Banks & Brokers' });
+    await expect.element(table.getByText('Crypto Exchange')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Institution' });
+    await dialog.getByRole('radio', { name: 'Crypto Exchange' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Ticker Symbol *' })).not.toBeInTheDocument();
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Binance');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith({ kind: 'exchange', name: 'Binance', code: '' });
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('region', { name: 'Filters' }).getByRole('button', { name: 'Crypto Exchange' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ kind: ['exchange'] });
   });
 
   it('the import wizard names the code Ticker Symbol and maps it from a Code or Ticker Symbol column', async () => {

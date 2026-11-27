@@ -20,6 +20,25 @@ describe('InstitutionService', () => {
   });
 });
 
+describe('InstitutionService: crypto exchanges', () => {
+  it('adds a crypto exchange, lists it, exports its kind as Exchange, and imports the file back', () => {
+    const { institutions } = newServices();
+    const binance = unwrap(institutions.create({ name: 'Binance', kind: 'exchange' }));
+    expect(binance).toMatchObject({ name: 'Binance', kind: 'exchange', code: null });
+    expect(institutions.list({ kind: ['exchange'] }).items.map((i) => i.name)).toEqual(['Binance']);
+    const file = unwrap(institutions.export({}, ['name', 'code', 'kind']));
+    expect(file).toEqual([
+      ['name', 'code', 'kind'],
+      ['Binance', '', 'Exchange'],
+    ]);
+    const other = newServices().institutions;
+    expect(other.import(file)).toMatchObject({ imported: 1, failed: 0 });
+    expect(other.list().items.map(({ name, kind }) => ({ name, kind }))).toEqual([
+      { name: 'Binance', kind: 'exchange' },
+    ]);
+  });
+});
+
 describe('InstitutionService — name and code', () => {
   it('requires a name of up to 100 characters, unique ignoring case', () => {
     const { institutions } = newServices();
@@ -90,15 +109,15 @@ describe('InstitutionService — kind', () => {
     const { institutions } = newServices();
     expect(institutions.create({ name: 'Monobank' })).toEqual({
       ok: false,
-      issues: [{ field: 'kind', message: 'Invalid kind: . Expected format: bank | broker' }],
+      issues: [{ field: 'kind', message: 'Invalid kind: . Expected format: bank | broker | exchange' }],
     });
   });
 
-  it.each(['cash', 'exchange'])('rejects %s with the list of kinds', (kind) => {
+  it.each(['cash', 'fund'])('rejects %s with the list of kinds', (kind) => {
     const { institutions } = newServices();
     expect(institutions.create({ name: 'Monobank', kind })).toEqual({
       ok: false,
-      issues: [{ field: 'kind', message: `Invalid kind: ${kind}. Expected format: bank | broker` }],
+      issues: [{ field: 'kind', message: `Invalid kind: ${kind}. Expected format: bank | broker | exchange` }],
     });
   });
 });

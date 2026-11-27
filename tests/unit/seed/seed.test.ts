@@ -16,6 +16,10 @@ function newInstitutions() {
   return new InstitutionService(new DrizzleRepository(memoryDb(), institutions));
 }
 
+function newCryptoCurrencies() {
+  return createServices(memoryDb(), new FakeRatesClient(), () => NOW).cryptoCurrencies;
+}
+
 describe('ImportService.seed', () => {
   it('seed inserts rows with origin preloaded', () => {
     const service = newCategories();
@@ -55,6 +59,19 @@ describe('loadSeeds', () => {
     expect(services.rates.list().total).toBe(1);
   });
 
+  it('a new database has the crypto currencies BTC, ETH, USDT, and USDC from the seed', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
+    fs.copyFileSync('electron/db/seed/crypto-currencies.csv', path.join(dir, 'crypto-currencies.csv'));
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
+    loadSeeds(services, dir);
+    expect(services.cryptoCurrencies.list().items.map(({ code, name, origin }) => ({ code, name, origin }))).toEqual([
+      { code: 'BTC', name: 'Bitcoin', origin: 'preloaded' },
+      { code: 'ETH', name: 'Ethereum', origin: 'preloaded' },
+      { code: 'USDC', name: 'USD Coin', origin: 'preloaded' },
+      { code: 'USDT', name: 'Tether', origin: 'preloaded' },
+    ]);
+  });
+
   it('a new database has the broker IBKR "Interactive Brokers" from the seed', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.copyFileSync('electron/db/seed/institutions.csv', path.join(dir, 'institutions.csv'));
@@ -81,7 +98,10 @@ describe('loadSeeds', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.writeFileSync(path.join(dir, 'rates.csv'), 'date,from_currency,to_currency,rate\n2025-12-31,USD,UAH,42.3\n');
     const rates = newRateService();
-    const results = loadSeeds({ categories: newCategories(), institutions: newInstitutions(), rates }, dir);
+    const results = loadSeeds(
+      { categories: newCategories(), institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      dir,
+    );
     expect(results.categories).toBeUndefined();
     expect(results.rates).toMatchObject({ imported: 1 });
   });

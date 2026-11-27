@@ -5,7 +5,7 @@ import type { Api } from '@ipc/contract';
 import { TransfersPage } from '../../../src/pages/TransfersPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
-import { ACCOUNTS, KORUNA, incoming, outgoing, transfer } from './transfer-fixtures';
+import { ACCOUNTS, CRYPTO_ACCOUNTS, KORUNA, incoming, outgoing, purchase, transfer } from './transfer-fixtures';
 import type { TransferRow } from './transfer-fixtures';
 
 /** A total of the summary: this many sides of 1700 EUR. */
@@ -57,6 +57,28 @@ const installApi = (stubs: ApiStubs = {}) =>
     ...stubs,
     currencies: { ...currencyApi, ...stubs.currencies },
     accounts: { choices: () => Promise.resolve(ACCOUNTS), ...stubs.accounts },
+    cryptoCurrencies: {
+      list: () =>
+        Promise.resolve({
+          items: [
+            {
+              id: 1,
+              code: 'BTC',
+              name: 'Bitcoin',
+              quantity: 0,
+              transfers: 0,
+              created_at: 0,
+              updated_at: 0,
+              origin: 'manual' as const,
+            },
+          ],
+          total: 1,
+          totalPages: 1,
+          page: 1,
+          size: 1000,
+        }),
+      ...stubs.cryptoCurrencies,
+    },
     transfers: {
       list: listStub(),
       originalCurrencies: () => Promise.resolve(['EUR', 'CZK']),
@@ -185,6 +207,71 @@ describe('Transfers page', () => {
     const row = original.getByRole('table', { name: 'Transfers' }).getByRole('row').filter({ hasText: 'From euro' });
     await expect.element(row.getByText('2,500.00')).toBeVisible();
     await expect.element(row.getByText('CZK', { exact: true })).toBeVisible();
+  });
+
+  it('a side in a crypto currency shows its quantity and its code, whatever the amounts toggle shows', async () => {
+    for (const converted of [true, false]) {
+      installApi({ transfers: { list: listStub([purchase(7)]) } });
+      const screen = await render(page(converted));
+      const table = screen.getByRole('table', { name: 'Transfers' });
+      await expect.element(table.getByText('Bought')).toBeVisible();
+      const cells = table
+        .getByRole('row')
+        .filter({ hasText: 'Bought' })
+        .getByRole('cell')
+        .elements()
+        .map((cell) => cell.textContent);
+      // Type, the two accounts, then the amount and the currency of each side.
+      expect([1, 4, 5, 6, 7, 8, 9].map((place) => cells[place])).toEqual([
+        'Crypto',
+        'Binance-Euro',
+        'Binance-Spot',
+        '95.00',
+        'EUR',
+        '0.00123456',
+        'BTC',
+      ]);
+      // A crypto account has its icon before its name.
+      await expect.element(table.getByRole('img', { name: 'Crypto', exact: true })).toBeVisible();
+      await screen.unmount();
+    }
+  });
+
+  it('the details of a crypto transfer show its quantity and have no Split', async () => {
+    await browser.viewport(1280, 800);
+    installApi({ transfers: { list: listStub([purchase(7)]) } });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Transfers' }).getByText('Bought').click();
+    const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
+    await expect.element(panel.getByText('0.00123456 BTC')).toBeVisible();
+    await expect.element(panel.getByText('95.00 EUR')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Split' }).query()).toBeNull();
+    expect(panel.getByRole('button', { name: 'Link' }).query()).toBeNull();
+    await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await browser.viewport(414, 896);
+  });
+
+  it('the Type and Account Type filters offer Crypto, and the Currency filter the crypto currencies of the transfers', async () => {
+    const list = listStub([purchase(7)]);
+    installApi({
+      accounts: { choices: () => Promise.resolve(CRYPTO_ACCOUNTS) },
+      transfers: {
+        list,
+        originalCurrencies: () => Promise.resolve(['EUR', 'BTC']),
+        options: () => Promise.resolve(['5', '6']),
+      },
+    });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+
+    await panel.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Crypto' }).click();
+    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Crypto' }).click();
+    await panel.getByRole('group', { name: 'Currency' }).getByRole('button', { name: 'BTC' }).click();
+
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ type: ['crypto'], account_type: ['crypto'], currencies: ['BTC'] });
   });
 
   it('shows Total Sent with the outgoing transfers and Total Received with the incoming ones', async () => {

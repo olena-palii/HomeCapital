@@ -5,6 +5,7 @@ import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { AccountsPage } from './pages/AccountsPage';
+import { CryptoCurrenciesPage } from './pages/CryptoCurrenciesPage';
 import { InstitutionsPage } from './pages/InstitutionsPage';
 import { StocksPage } from './pages/StocksPage';
 import { StockPricesPage } from './pages/StockPricesPage';
@@ -299,6 +300,8 @@ function Page({
     };
   // Income categories show the tax rates of the header's year; without a year yet, the latest ones.
   if (page === 'data/income-categories') return <IncomeCategoriesPage scope={scope || undefined} />;
+  // The quantities of the crypto currencies are of the end of the header's year.
+  if (page === 'data/crypto-currencies') return <CryptoCurrenciesPage scope={scope || undefined} />;
   if (page === 'data/stock-prices' && scope) return <StockPricesPage scope={scope} />;
   if (page === 'data/rates' && scope) {
     return (

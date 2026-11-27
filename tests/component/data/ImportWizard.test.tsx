@@ -1288,6 +1288,67 @@ describe('ImportWizard', () => {
     await expect.element(dialog.getByText('1 column detected')).toBeVisible();
   });
 
+  /** Imports the statement with Kind set by hand, only the negative amounts, and a filter; gives what was remembered. */
+  async function rememberedImport() {
+    const onRemember = vi.fn<NonNullable<ImportWizardProps['onRemember']>>();
+    const screen = await render(wizard({ fields: moneyFields, onRemember }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(statementCsv, 'statement.csv'));
+    await choose(dialog, 'Column for Kind', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Kind' }).fill('Paid');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await choose(dialog, 'Amount', 'Only negative');
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await choose(dialog.getByRole('group', { name: 'Filter 1' }), 'Condition', 'contains');
+    await dialog.getByRole('group', { name: 'Filter 1' }).getByRole('textbox', { name: 'Text' }).fill('-01-0');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onRemember.mock.calls.length).toBe(1);
+    await screen.unmount();
+    return onRemember.mock.lastCall?.[0];
+  }
+
+  it('a file with the columns of the remembered import opens as that import was set: the mapping, the values set by hand, the Amount rule, and the filters', async () => {
+    const remembered = await rememberedImport();
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 1 })));
+    const screen = await render(wizard({ fields: moneyFields, onImport, remembered }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const again = 'Date,Amount,Kind\n2026-01-05,-20,Card\n2026-01-06,40,Card\n2026-02-01,-9,Fee\n';
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(again, 'statement.csv'));
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Set a value');
+    await expect.element(dialog.getByRole('textbox', { name: 'Value for Kind' })).toHaveValue('Paid');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('Only negative');
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await expect.element(filter.getByRole('combobox', { name: 'Condition' })).toHaveTextContent('contains');
+    await expect.element(filter.getByRole('textbox', { name: 'Text' })).toHaveValue('-01-0');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall).toEqual([
+      [
+        ['Date', 'Amount', 'Kind', 'Kind (2)'],
+        ['2026-01-05', '20', 'Card', 'Paid'],
+      ],
+      { Date: 'date', Amount: 'amount', 'Kind (2)': 'kind' },
+    ]);
+  });
+
+  it('a file with other columns than the remembered import is mapped from scratch', async () => {
+    const remembered = await rememberedImport();
+    const screen = await render(wizard({ fields: moneyFields, remembered }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const other = 'Date,Amount,Kind,Note\n2026-01-05,-20,Card,x\n';
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(other, 'statement.csv'));
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Kind');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('As is');
+    await expect.element(dialog.getByRole('group', { name: 'Filter 1' })).not.toBeInTheDocument();
+  });
+
   it('in the narrowest window, 600px wide, the step indicator still shows the step names and fits the dialog', async () => {
     await page.viewport(600, 700);
     const screen = await render(wizard());

@@ -15,6 +15,17 @@ import type { DownloadKind, NotSaved } from './ResultStep';
 import { RunningStep } from './RunningStep';
 import type { StepState } from './StepIndicator';
 
+/** How an import was set: the columns of its file, and what its Map and Filter steps held. */
+export type ImportSetup = {
+  /** The header row of the file. */
+  header: string[];
+  mapping: Mapping;
+  fixed: FixedValues;
+  held: Record<string, unknown>;
+  sign: AmountSign;
+  filters: ColumnFilter[];
+};
+
 export type ImportWizardProps = {
   /** "category": the mapping list title "Map category fields to CSV columns". */
   recordName: string;
@@ -32,6 +43,10 @@ export type ImportWizardProps = {
   onClose: () => void;
   /** Lines the Result step shows after the counts of a finished import, such as where some rows went. */
   resultDetails?: (result: ImportResult) => string[];
+  /** How the last import was set: a file with the same columns opens set the same way. */
+  remembered?: ImportSetup;
+  /** Called with how the import is set when it starts. */
+  onRemember?: (setup: ImportSetup) => void;
   /** A file to start with, read at once as if it was dropped: the wizard opens on Map. For the gallery. */
   file?: File;
 };
@@ -88,6 +103,8 @@ export function ImportWizard({
   onDownload,
   onClose,
   resultDetails,
+  remembered,
+  onRemember,
   file,
 }: ImportWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
@@ -95,21 +112,31 @@ export function ImportWizard({
   /** The download that could not be saved last, if any, with the reason. */
   const [notSaved, setNotSaved] = useState<NotSaved | null>(null);
 
-  /** Reads the file with the settings given, detecting the others, and maps its columns from scratch. */
+  /**
+   * Reads the file with the settings given, detecting the others, and maps its columns from scratch; a file with the
+   * columns of the remembered import is set as that import was.
+   */
   const read = async (file: File, passed?: CsvSettings) => {
     const { rows, settings, lead } = readCsv(new Uint8Array(await file.arrayBuffer()), passed);
+    const header = rows[0] ?? [];
+    const same =
+      remembered !== undefined &&
+      remembered.header.length === header.length &&
+      remembered.header.every((name, index) => name === header[index]);
+    const scratch = { mapping: autoMap(header, fields), fixed: {}, held: {}, sign: 'as-is' as const, filters: [] };
+    const { mapping, fixed, held, sign, filters } = same ? remembered : scratch;
     return {
       kind: 'map' as const,
       file,
       rows,
       lead,
       settings,
-      mapping: autoMap(rows[0] ?? [], fields),
-      fixed: {},
-      held: {},
+      mapping,
+      fixed,
+      held,
       checked: false,
-      sign: 'as-is' as const,
-      filters: [],
+      sign,
+      filters,
       noRows: false,
     };
   };
@@ -135,8 +162,10 @@ export function ImportWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the file given when the wizard opens
   }, []);
 
-  const run = async (file: File, { rows, kept, total }: Filtered, mapping: Mapping, fixed: FixedValues) => {
+  const run = async (step: Extract<Step, { rows: string[][] }>, { rows, kept, total }: Filtered) => {
+    const { file, mapping, fixed, held, sign, filters } = step;
     const input = importInput(rows, mapping, fields, fixed);
+    onRemember?.({ header: step.rows[0], mapping, fixed, held, sign, filters });
     setStep({ kind: 'running', fileName: file.name, rowCount: kept });
     // A quick import still shows its screen for a moment, so it does not flash.
     const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns), wait(minimumRunning)]);
@@ -278,7 +307,7 @@ export function ImportWizard({
             <Button variant="secondary" onClick={() => setStep({ ...step, kind: 'filter' })}>
               Back
             </Button>
-            <Button variant="primary" onClick={() => void run(step.file, passing, step.mapping, step.fixed)}>
+            <Button variant="primary" onClick={() => void run(step, passing)}>
               Import
             </Button>
           </>

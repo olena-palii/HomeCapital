@@ -1,7 +1,7 @@
 // Institutions as pages show them: the icon and name of each kind, and the option of a field or a filter
 // (user-interface.md 1.6, 5.11).
 
-import { Banknote, Building2, Landmark } from 'lucide-react';
+import { Banknote, Bitcoin, Building2, Landmark } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { InstitutionDto } from '@services';
 import type { SearchOption } from '../components/base';
@@ -11,10 +11,16 @@ export const kindIcons: Record<InstitutionDto['kind'], LucideIcon> = {
   cash: Banknote,
   bank: Landmark,
   broker: Building2,
+  exchange: Bitcoin,
 };
 
 /** The name of each kind of institution, as tooltips name it. */
-export const kindNames: Record<InstitutionDto['kind'], string> = { cash: 'Cash', bank: 'Bank', broker: 'Broker' };
+export const kindNames: Record<InstitutionDto['kind'], string> = {
+  cash: 'Cash',
+  bank: 'Bank',
+  broker: 'Broker',
+  exchange: 'Crypto Exchange',
+};
 
 /**
  * The option of an institution in a field or a filter, with its kind icon.

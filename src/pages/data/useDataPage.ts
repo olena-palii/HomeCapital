@@ -139,6 +139,8 @@ export type DataPageConfig<
      * it opens; the dialog calls `onClose(true)` after a save, which loads the rows again.
      */
     action?: {
+      /** The rows the panel has no such button for; none by default. */
+      hidden?: (row: TRow) => boolean;
       label: (row: TRow) => string;
       icon: (row: TRow) => LucideIcon;
       dialog: (row: TRow, onClose: (saved: boolean) => void) => ReactNode;

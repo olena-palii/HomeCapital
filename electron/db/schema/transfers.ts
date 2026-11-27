@@ -17,6 +17,8 @@ export const transfers = baseTable('transfers', {
 export const transferSides = convertibleTable(
   'transfer_sides',
   {
+    /** A code of the catalog, or of a crypto currency on a crypto account: the service checks which. */
+    original_currency: text('original_currency').notNull(),
     transfer_id: integer('transfer_id')
       .notNull()
       .references(() => transfers.id, { onDelete: 'cascade' }),
@@ -63,7 +65,10 @@ export const transfersFlatView = sqliteView('transfers_flat', flatColumns).as(
   sql`select ${flatSelect} from ${flatFrom}`,
 );
 
-/** Transfers with their two sides, once per currency the sides are converted into, with both converted amounts. */
+/**
+ * Transfers with their two sides, once per default currency, with both converted amounts; a side that is not
+ * converted, as one in a crypto currency, has none.
+ */
 export const transfersView = sqliteView('transfers_list', {
   ...flatColumns,
   currency: text('currency').notNull(),
@@ -72,5 +77,5 @@ export const transfersView = sqliteView('transfers_list', {
   received_converted: real('received_converted'),
   received_rate_match: text('received_rate_match', { enum: RATE_MATCHES }),
 }).as(
-  sql`select ${flatSelect}, c.currency as currency, oc.amount as sent_converted, oc.rate_match as sent_rate_match, ic.amount as received_converted, ic.rate_match as received_rate_match from ${flatFrom} join (select distinct currency from transfer_sides_converted) c left join transfer_sides_converted oc on oc.source_id = o.id and oc.currency = c.currency left join transfer_sides_converted ic on ic.source_id = i.id and ic.currency = c.currency`,
+  sql`select ${flatSelect}, c.currency as currency, oc.amount as sent_converted, oc.rate_match as sent_rate_match, ic.amount as received_converted, ic.rate_match as received_rate_match from ${flatFrom} join (select code as currency from currencies where "default" = 1) c left join transfer_sides_converted oc on oc.source_id = o.id and oc.currency = c.currency left join transfer_sides_converted ic on ic.source_id = i.id and ic.currency = c.currency`,
 );

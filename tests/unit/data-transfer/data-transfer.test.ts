@@ -49,8 +49,9 @@ describe('DataTransferService.exportAll', () => {
         rates: 2,
         categories: 2,
         incomeCategories: 3,
-        institutions: 2,
-        accounts: 1,
+        cryptoCurrencies: 1,
+        institutions: 3,
+        accounts: 3,
         stocks: 2,
         stockPrices: 3,
         expenses: 2,
@@ -60,7 +61,7 @@ describe('DataTransferService.exportAll', () => {
         taxes: 1,
         commissions: 1,
         balances: 1,
-        transfers: 1,
+        transfers: 2,
       },
     });
   });
@@ -358,8 +359,17 @@ describe('DataTransferService.replaceAll', () => {
         .list({})
         .items.map((i) => i.name)
         .sort(),
-    ).toEqual(['Interactive Brokers', 'Monobank']);
-    expect(services.accounts.list({}).items.map((a) => a.name)).toEqual(['Black']);
+    ).toEqual(['Binance', 'Interactive Brokers', 'Monobank']);
+    expect(
+      services.accounts
+        .list({})
+        .items.map((a) => `${a.name}:${a.type}`)
+        .sort(),
+    ).toEqual(['Black:card', 'Euro:account', 'Spot:crypto']);
+    expect(services.cryptoCurrencies.list({}).items.map((c) => [c.code, c.quantity])).toEqual([['USDT', 102.12345678]]);
+    expect(
+      services.transfers.list({ type: ['crypto'] }).items.map((t) => [t.sent_amount, t.received_currency]),
+    ).toEqual([[95.5, 'USDT']]);
     expect(services.incomeCategories.list({}).items.map((c) => c.name)).toEqual(['Gift', 'Salary']);
     expect(services.expenses.list({}).total).toBe(2);
     expect(services.incomes.list({}).items.map((i) => i.description)).toEqual(['March']);

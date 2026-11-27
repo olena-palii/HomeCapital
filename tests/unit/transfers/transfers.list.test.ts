@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { addRate, addTransfer, received, sent, setup } from './helpers';
+import { unwrap } from '../helpers';
+import { addAccount, addRate, addTransfer, received, sent, setup } from './helpers';
 
 /**
  * Three transfers: 100 EUR from Black to White, received two days later with a description; 100 EUR sent from Black
@@ -148,5 +149,41 @@ describe('TransferService.list', () => {
       received: { totalAmount: 0, currency: 'PLN', unconverted: 2, count: 2 },
     });
     expect(services.transfers.list().summary).toBeUndefined();
+  });
+});
+
+describe('TransferService.list with crypto currencies', () => {
+  /** The transfers of `listed`, and a purchase on 2026-03-10: 40 EUR sent from Euro of Binance, 44 USDT received on Spot. */
+  function withCrypto() {
+    const context = listed();
+    const { services } = context;
+    unwrap(services.cryptoCurrencies.create({ code: 'USDT', name: 'Tether' }));
+    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const euro = addAccount(services, { institution_id: binance.id, name: 'Euro' });
+    const spot = addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
+    const bought = addTransfer(services, {
+      type: 'crypto',
+      ...sent(euro.id, { sent_amount: 40 }),
+      ...received(spot.id, { received_amount: 44, received_currency: 'USDT' }),
+    });
+    return { ...context, bought };
+  }
+
+  it('the summary leaves a side in a crypto currency out of the sum, the count, and unconverted', () => {
+    const { services } = withCrypto();
+    const range = { date_from: '2026-03-01', date_to: '2026-03-31' };
+    const { summary } = services.transfers.list({ currency: 'EUR', ...range });
+    // Sent in March: 100 EUR and the 40 EUR that bought USDT; received: 98.5 EUR, and no USDT.
+    expect(summary?.sent).toMatchObject({ totalAmount: 140, count: 2, unconverted: 0 });
+    expect(summary?.received).toMatchObject({ totalAmount: 98.5, count: 1, unconverted: 0 });
+    const plain = services.transfers.list({ currency: 'XXX', ...range }).summary;
+    expect(plain?.sent).toMatchObject({ count: 2 });
+    expect(plain?.received).toMatchObject({ count: 1 });
+  });
+
+  it('the currency filter and the currencies of the transfers take a crypto currency', () => {
+    const { services, bought } = withCrypto();
+    expect(services.transfers.list({ currencies: ['usdt'] }).items.map((row) => row.id)).toEqual([bought.id]);
+    expect(services.transfers.originalCurrencies()).toContain('USDT');
   });
 });

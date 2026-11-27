@@ -16,7 +16,7 @@ export type { BulkField, FieldControl, FormField, FormFields, PageContext, SaveE
 export { CannotDeleteDialog, ConfirmDeleteDialog } from './DeleteDialogs';
 export type { CannotDeleteDialogProps, ConfirmDeleteDialogProps } from './DeleteDialogs';
 export { ImportWizard } from './import/ImportWizard';
-export type { ImportWizardProps } from './import/ImportWizard';
+export type { ImportSetup, ImportWizardProps } from './import/ImportWizard';
 export { StepIndicator } from './import/StepIndicator';
 export type { StepIndicatorProps, StepState } from './import/StepIndicator';
 export { UploadStep } from './import/UploadStep';

@@ -35,6 +35,7 @@ export const methods = {
   transfers: [...crud, 'originalCurrencies', 'options', 'candidates', 'merge', 'split'],
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
+  cryptoCurrencies: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
   years: ['list'],
   expenseReports: [

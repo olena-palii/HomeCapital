@@ -10,13 +10,14 @@ import type {
   transfersView,
 } from '@db';
 import {
+  AnyCurrencyCodeField,
   capitalize,
-  CurrencyCodeField,
   DateField,
   earliestRecordDate,
   EnumField,
   errorNotFound,
   errorRequired,
+  errorUnsupportedCurrency,
   ImportService,
   inTransaction,
   PositiveNumberField,
@@ -41,23 +42,27 @@ import type {
 import { accountIdField } from './accounts';
 import type { AccountChoice, AccountService } from './accounts';
 import type { AccountType } from '@db';
+import type { CryptoCurrencyService } from './crypto-currencies';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 import { SIDE_COLUMNS } from './transfer-sides';
 import type { TransferInsert, TransferRow, TransferSideService, TransferStore } from './transfer-sides';
 
-const fields = (currencyCodes: readonly string[], accounts: AccountService, now: () => Date) =>
+/** The most decimals an amount of a side has: what a crypto exchange counts a crypto currency to. */
+const AMOUNT_DECIMALS = 8;
+
+const fields = (accounts: AccountService, now: () => Date) =>
   ({
     type: new EnumField('type', transferTypes).default('transfer'),
     from_account_id: accountIdField('from_account_id', accounts).nullable(),
     sent_date: new DateField('sent_date', now).notBefore(earliestRecordDate).noFuture().nullable(),
-    sent_amount: new PositiveNumberField('sent_amount').nullable(),
-    sent_currency: new CurrencyCodeField('sent_currency', currencyCodes).nullable(),
+    sent_amount: new PositiveNumberField('sent_amount', AMOUNT_DECIMALS).nullable(),
+    sent_currency: new AnyCurrencyCodeField('sent_currency').nullable(),
     sent_description: new StringField('sent_description', 500).nullable(),
     to_account_id: accountIdField('to_account_id', accounts).nullable(),
     received_date: new DateField('received_date', now).notBefore(earliestRecordDate).noFuture().nullable(),
-    received_amount: new PositiveNumberField('received_amount').nullable(),
-    received_currency: new CurrencyCodeField('received_currency', currencyCodes).nullable(),
+    received_amount: new PositiveNumberField('received_amount', AMOUNT_DECIMALS).nullable(),
+    received_currency: new AnyCurrencyCodeField('received_currency').nullable(),
     received_description: new StringField('received_description', 500).nullable(),
   }) as const;
 
@@ -75,6 +80,13 @@ const ATM_TWO_BANKS = 'An ATM transfer cannot have two bank accounts';
 const OTHER_SIDE = 'A transfer is merged with a transfer of the other side';
 const BOTH_SIDES = 'Transfer has both sides';
 const ONE_SIDE = 'Transfer has one side';
+const CRYPTO_TYPE = 'A crypto account needs a Crypto transfer';
+const CRYPTO_BOTH_SIDES = 'A crypto transfer needs both sides';
+const CRYPTO_NO_ACCOUNT = 'A crypto transfer needs a crypto account';
+const CRYPTO_OTHER_EXCHANGE = 'Both accounts must be on the same crypto exchange';
+const CRYPTO_BETWEEN_EXCHANGES = 'A transfer between exchanges keeps its crypto currency';
+const CRYPTO_BETWEEN_ACCOUNTS = 'A transfer between crypto accounts keeps its crypto currency';
+const CRYPTO_SPLIT = 'A crypto transfer cannot be split';
 
 /** How many days after an outgoing transfer its incoming side is looked for. */
 const CANDIDATE_DAYS = 10;
@@ -236,6 +248,9 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   /** The accounts the rows of the running import name, by the cell `importRows` added. */
   private importAccounts = new Map<string, number>();
 
+  /** The codes of the catalog of currencies: what a side on an account of money is in. */
+  private readonly catalogCodes: ReadonlySet<string>;
+
   /** The accounts by id while an import or a bulk update checks its rows, so they are read once for all of them. */
   private accountsById: Map<number, AccountChoice> | null = null;
 
@@ -255,16 +270,14 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     private readonly sides: TransferSideService,
     private readonly accounts: AccountService,
     private readonly currencies: CurrencyService,
+    private readonly cryptoCurrencies: CryptoCurrencyService,
     private readonly rates: Pick<RateService, 'storedRate'>,
     private readonly transact: Transact,
     now?: () => Date,
   ) {
     super(store, now);
-    this.fields = fields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
-      accounts,
-      this.now,
-    );
+    this.fields = fields(accounts, this.now);
+    this.catalogCodes = new Set(currencies.list({ size: ALL }).items.map((c) => c.code));
   }
 
   /**
@@ -304,6 +317,7 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     );
     if (notFound.length > 0) return notFound;
     if (!sides.some((side) => side.exists)) return [{ message: errorTransferSide }];
+    const cryptoCodes = new Set(this.cryptoCurrencies.codes());
     const issues: Issue[] = [];
     for (const side of sides.filter((s) => s.exists)) {
       for (const key of REQUIRED) {
@@ -313,8 +327,24 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
       const currency = side.account?.currency;
       if (currency && side.currency && currency !== side.currency)
         issues.push({ field: side.columns.original_currency, message: `${currency} Account is selected` });
+      // The type of the account says what the side is in: a crypto currency, or a currency of the catalog.
+      if (side.account && side.currency) {
+        const field = side.columns.original_currency;
+        const crypto = cryptoCodes.has(side.currency);
+        if (side.account.type === 'crypto') {
+          if (!crypto) issues.push({ field, message: `${side.account.label} takes a crypto currency` });
+        } else if (crypto) issues.push({ field, message: `${side.currency} is a crypto currency` });
+        else if (!this.catalogCodes.has(side.currency))
+          issues.push({ field, message: errorUnsupportedCurrency(side.currency) });
+      }
     }
     const [out, incoming] = sides;
+    const onCrypto = sides.filter((side) => side.exists && side.account?.type === 'crypto');
+    // A transfer whose type was not given is a crypto transfer when a side is on a crypto account.
+    const type = row.type ?? (onCrypto.length > 0 ? 'crypto' : undefined);
+    for (const side of onCrypto)
+      if (type !== 'crypto') issues.push({ field: side.columns.account_id, message: CRYPTO_TYPE });
+    if (type === 'crypto' && !(out.exists && incoming.exists)) issues.push({ message: CRYPTO_BOTH_SIDES });
     if (issues.length > 0 || !out.exists || !incoming.exists) return issues;
     if ((incoming.date as string) < (out.date as string))
       issues.push({ field: 'received_date', message: RECEIVED_EARLY });
@@ -327,6 +357,10 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     if (row.type === 'transfer' && out.currency !== incoming.currency)
       issues.push({ message: TRANSFER_TWO_CURRENCIES });
     if (row.type === 'fx' && out.currency === incoming.currency) issues.push({ message: FX_ONE_CURRENCY });
+    if (type === 'crypto' && out.account && incoming.account) {
+      const pair = this.cryptoPairIssue(out.account, incoming.account, out.currency === incoming.currency);
+      if (pair) issues.push({ field: 'to_account_id', message: pair });
+    }
     if (row.type === 'atm' && out.account && incoming.account) {
       const cash = [out, incoming].filter((side) => side.account?.institution_kind === 'cash').length;
       if (cash === 2) issues.push({ message: ATM_NO_BANK });
@@ -336,10 +370,29 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   }
 
   /**
+   * Why two accounts are not the pair of a crypto transfer. The pair is a crypto account and an account of money
+   * of its exchange, one crypto account in two crypto currencies, or two crypto accounts in one crypto currency.
+   * @param from - the account of the outgoing side.
+   * @param to - the account of the incoming side.
+   * @param oneCurrency - whether both sides are in one currency.
+   * @returns the reason; none for a pair a crypto transfer takes, and for one account in one currency, which every
+   * transfer rejects.
+   */
+  private cryptoPairIssue(from: AccountChoice, to: AccountChoice, oneCurrency: boolean): string | undefined {
+    const crypto = [from, to].filter((account) => account.type === 'crypto').length;
+    if (crypto === 0) return CRYPTO_NO_ACCOUNT;
+    const oneInstitution = from.institution_id === to.institution_id;
+    if (crypto === 1) return oneInstitution ? undefined : CRYPTO_OTHER_EXCHANGE;
+    if (from.id === to.id || oneCurrency) return undefined;
+    return oneInstitution ? CRYPTO_BETWEEN_ACCOUNTS : CRYPTO_BETWEEN_EXCHANGES;
+  }
+
+  /**
    * An import file gives each side by its own columns, as an exported file does, or one side by the columns of no
-   * side, as a bank statement does: its date, amount, currency, description, and account are then of the side its
+   * side, as a bank statement does: its amount, currency, description, and account are then of the side its
    * direction names, the amount without its sign; a row without a direction is outgoing when its amount is negative
-   * or zero, incoming otherwise. A side gets the stored account its four cells name; a side with four blank cells
+   * or zero, incoming otherwise. A side of the row without a date of its own takes the date of no side, else the
+   * date of the other side. A side gets the stored account its four cells name; a side with four blank cells
    * names none; a side that names no account, or several, fails the row. Nothing is added.
    */
   protected override importRows(
@@ -363,7 +416,10 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     /** The cells an import adds to a row: the account of each side, then the values of each side. */
     const added = (row: string[]): string[] => {
       const given = cell(row, 'direction').toLowerCase();
-      const own = [...Object.values(NEUTRAL), ...PARTS].some((key) => cell(row, key) !== '');
+      // A date alone names no side: it is the date of every side the row has.
+      const own = [NEUTRAL.original_amount, NEUTRAL.original_currency, NEUTRAL.description, ...PARTS].some(
+        (key) => cell(row, key) !== '',
+      );
       // The side the columns of no side are of; none for a row that has only the columns of its sides.
       let side: TransferDirection | null = null;
       if (own && given === '') side = leaves(cell(row, NEUTRAL.original_amount)) ? 'outgoing' : 'incoming';
@@ -387,7 +443,21 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
         lookups.set(key, label);
         return label;
       };
+      /** Whether the row has a side: by the columns of no side, or by a cell of its own. */
+      const has = (direction: TransferDirection) =>
+        side === direction ||
+        [...PARTS.map((part) => `${SIDE_NAMES[direction]}_${part}`), ...Object.values(SIDE_COLUMNS[direction])].some(
+          (key) => cell(row, key) !== '',
+        );
+      /** The date of a side the row has: its own, else the date of no side, else the date of the other side. */
+      const dateOf = (direction: TransferDirection) => {
+        const other = direction === 'outgoing' ? 'incoming' : 'outgoing';
+        const date = cell(row, SIDE_COLUMNS[direction].date);
+        if (date !== '' || !has(direction)) return date;
+        return cell(row, NEUTRAL.date) || cell(row, SIDE_COLUMNS[other].date);
+      };
       const valueOf = (direction: TransferDirection, key: (typeof values)[number]) => {
+        if (key === 'date') return dateOf(direction);
         const neutral = cell(row, NEUTRAL[key]);
         // The direction says where the money went, so the sign of the amount says nothing more.
         return of(
@@ -527,6 +597,9 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   /** A new transfer whose type was not given is an FX when its two sides are in two currencies, else a transfer. */
   protected override withDefaults(row: Record<string, unknown>): Record<string, unknown> {
     if (row.type !== undefined) return row;
+    const types = new Map(this.accounts.choices().map((account) => [account.id, account.type]));
+    const onCrypto = [row.from_account_id, row.to_account_id].some((id) => types.get(id as number) === 'crypto');
+    if (onCrypto) return super.withDefaults({ ...row, type: 'crypto' });
     const [sent, got] = [row.sent_currency, row.received_currency];
     return super.withDefaults({ ...row, type: sent != null && got != null && sent !== got ? 'fx' : 'transfer' });
   }
@@ -594,6 +667,26 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   }
 
   /**
+   * How many transfers have a currency on either side.
+   * @param code - the code of a currency of the catalog or of a crypto currency.
+   * @returns the number of transfers; one with the currency on both sides counts once.
+   */
+  countOfCurrency(code: string): number {
+    return this.repository.totals({ ...this.toRepoFilter({ currencies: [code] }), column: 'id' }).count;
+  }
+
+  /**
+   * What the crypto accounts held of each crypto currency at the end of a day: all that was received on them up to
+   * that day less all that was sent from them, each side by its own date.
+   * @param date - the day, as `YYYY-MM-DD`.
+   * @returns the quantity by the code of the crypto currency; a code without such sides is left out.
+   */
+  cryptoQuantities(date: string): Map<string, number> {
+    const crypto = this.accounts.choices().flatMap((account) => (account.type === 'crypto' ? [account.id] : []));
+    return this.sides.quantities(crypto, date);
+  }
+
+  /**
    * The currencies of the sides of transfers on an account.
    * @param accountId - the id of the account.
    * @returns the codes, each once.
@@ -633,7 +726,7 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
 
   /**
    * The two totals of the matching transfers: what was sent, and what was received, in the date range. Each is
-   * counted by the database, over the sides whose own date is in the range.
+   * counted by the database, over the sides in money whose own date is in the range.
    * @param filter - the repository filter of the list.
    * @param range - the date range of the list.
    * @param currency - the currency asked for; the amounts are summed when it is a default one.
@@ -645,12 +738,14 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   ): TransferSummary {
     const converted = this.isDefault(currency);
     const total = (direction: TransferDirection, amount: 'sent_converted' | 'received_converted') => {
-      const { date, original_amount: own } = SIDE_COLUMNS[direction];
-      // A side that does not exist has no date, and is in no range.
+      const { date, original_amount: own, original_currency: code } = SIDE_COLUMNS[direction];
+      // A side that does not exist has no date, and is in no range. A side in a crypto currency is not money: it
+      // is left out, so only the sides in a currency of the catalog are counted.
       const sides = {
         ...filter,
         notNull: [...(filter.notNull ?? []), date],
         ranges: [...(filter.ranges ?? []), { column: date, gte: range.date_from, lte: range.date_to }],
+        oneOf: [...(filter.oneOf ?? []), { column: code, values: [...this.catalogCodes] }],
       };
       const totals = converted
         ? this.converted.totals({ ...(sides as FilterOptions<ConvertedTransfer>), column: amount })
@@ -870,6 +965,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     if (!transfer) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     const incoming = transfer.incoming_id;
     if (transfer.outgoing_id === null || incoming === null) return { ok: false, issues: [{ message: ONE_SIDE }] };
+    // A crypto transfer has both sides, so it does not become two.
+    if (transfer.type === 'crypto') return { ok: false, issues: [{ message: CRYPTO_SPLIT }] };
     return inTransaction(this.transact, () => {
       const added = this.store.add(transfer.type);
       this.store.moveSide(incoming, added);

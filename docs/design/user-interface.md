@@ -193,6 +193,7 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide, the CS
 | Compact amount                        | In the donut center and on chart axes: below 1,000 a whole number (`801`); `k` from 1,000 with one decimal (`147.7k`); `M` from 1,000,000 and `B` from 1,000,000,000 with two decimals (`1.22M`); trailing zeros dropped (`150k`, `1.5M`). A value that rounds up to the next unit uses it (`999.5` is `1k`, `999,950` is `1M`). With a currency symbol, the symbol follows after a space (`147.7k ₴`). |
 | Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                                                                                                                                                                                                                              |
 | Rate                                  | Up to six decimals without trailing zeros, with thousands separators (e.g. `48.9`, `0.020449`, `1,234.5`). In tables: Numeric style, right-aligned.                                                                                                                                                                                                                                                     |
+| Quantity of a crypto currency         | Two to eight decimals with thousands separators, without zeros after the second (e.g. `100.00`, `0.00012345`, `1,234.5678`). In tables: Numeric style, right-aligned.                                                                                                                                                                                                                                   |
 | Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.                                                                                                                                                                                                            |
 | Yes/No flags (Mandatory, Regular)     | `success` `Check` for yes, `border-strong` `X` for no, centered                                                                                                                                                                                                                                                                                                                                         |
 | Color                                 | Square color swatch. Hovering shows the hex code.                                                                                                                                                                                                                                                                                                                                                       |
@@ -236,6 +237,7 @@ All icons come from the Lucide icon set.
 | `CreditCard`                                                      | A card, before the name of its account and in the Type badge of an account                                                                                                                                    |
 | `WalletCards`                                                     | Accounts                                                                                                                                                                                                      |
 | `Layers`                                                          | Multi-currency in the Currency field of an account                                                                                                                                                            |
+| `Bitcoin`                                                         | Crypto Currencies (sidebar); a crypto exchange in Kind badges and institution fields; a crypto account, before its name and in the Type badge of an account; the Crypto type of a transfer                    |
 | `Banknote`                                                        | Cash in institution fields                                                                                                                                                                                    |
 | `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                                                                 |
 | `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                                                                  |
@@ -477,24 +479,25 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Data tab**
 
-| Section     | Item            | Icon               |
-| ----------- | --------------- | ------------------ |
-| EXPENSES    | Expenses        | `Receipt`          |
-|             | Categories      | `Tag`              |
-| EARNINGS    | Incomes         | `Wallet`           |
-|             | Categories      | `Tag`              |
-| ACCOUNTS    | Balances        | `PiggyBank`        |
-|             | Transfers       | `Repeat2`          |
-|             | Accounts        | `WalletCards`      |
-|             | Banks & Brokers | `Building2`        |
-| INVESTMENTS | Investments     | `TrendingUp`       |
-|             | Dividends       | `CircleDollarSign` |
-|             | Stocks          | `ChartCandlestick` |
-|             | Stock Prices    | `ChartLine`        |
-| RATES       | Currencies      | `Coins`            |
-|             | Rates           | `ArrowLeftRight`   |
-| FEES        | Taxes           | `FileText`         |
-|             | Commissions     | `Scale`            |
+| Section     | Item              | Icon               |
+| ----------- | ----------------- | ------------------ |
+| EXPENSES    | Expenses          | `Receipt`          |
+|             | Categories        | `Tag`              |
+| EARNINGS    | Incomes           | `Wallet`           |
+|             | Categories        | `Tag`              |
+| ACCOUNTS    | Balances          | `PiggyBank`        |
+|             | Transfers         | `Repeat2`          |
+|             | Accounts          | `WalletCards`      |
+|             | Banks & Brokers   | `Building2`        |
+| INVESTMENTS | Investments       | `TrendingUp`       |
+|             | Dividends         | `CircleDollarSign` |
+|             | Stocks            | `ChartCandlestick` |
+|             | Stock Prices      | `ChartLine`        |
+| RATES       | Currencies        | `Coins`            |
+|             | Crypto Currencies | `Bitcoin`          |
+|             | Rates             | `ArrowLeftRight`   |
+| FEES        | Taxes             | `FileText`         |
+|             | Commissions       | `Scale`            |
 
 **Reports tab**
 
@@ -810,6 +813,8 @@ A page card can define records that cannot be deleted (for example, a category t
 ### 4.5 CSV Import Wizard
 
 The wizard opens from **Import CSV**. Its title is "Import from CSV". The importable fields of each page are listed in its card.
+
+While a page stays open it remembers how its last import was set, from the moment Import is clicked: the mapping and the values set by hand of Map, and the Amount rule and the filters of Filter. A file whose header row has the same columns in the same order opens set that way, also when a file setting reads it again; any other file is mapped from scratch. Leaving the page forgets it.
 
 A step indicator at the top shows **1 Upload → 2 Map → 3 Filter → 4 Confirm → 5 Result**:
 
@@ -1418,7 +1423,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account with a `CreditCard` icon before it for a card, then in `text-muted` the currency of an account with one and `•• 1234` when the last four digits are set: `Monobank - Black UAH •• 1234`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then number. In an exported file the Account column is four columns, Institution, Account Type, Account Name, and Last Four Digits, so the file is imported back into the same accounts.
 
-**Filters**: Months, Institutions (multi-select with search of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Accounts (multi-select with search of the accounts of every balance, named as in the Add / Edit dialog), Original Currency. The Accounts filter offers only the accounts of the chosen institutions and account types; a chosen account that is no longer offered is dropped.
+**Filters**: Months, Institutions (multi-select with search of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice; a crypto account has no balances, so the page offers no crypto account and no Crypto type, in the filters, the dialogs, and the import wizard), Accounts (multi-select with search of the accounts of every balance, named as in the Add / Edit dialog), Original Currency. The Accounts filter offers only the accounts of the chosen institutions and account types; a chosen account that is no longer offered is dropped.
 
 **Add / Edit dialog**: Date, Account (required; dropdown with search of every account as the Account column shows it, so a multi-currency account has no currency, `Monobank - White •• 5678`: active accounts first, then closed ones, each with "Closed" after it in Caption style, `text-muted`; "Select account..."), Original Amount and Original Currency, Description. In Add, choosing an account with a currency sets Original Currency to it and disables the field; a multi-currency account leaves it open. In Edit, Account and Original Currency are set on their own: a new account leaves Original Currency as it is and open. Saving a balance in another currency than its account shows "UAH Original Currency must be set" under Account and "UAH Account is selected" under Original Currency; a change of either field clears both errors.
 
@@ -1496,7 +1501,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 ### 5.11 Banks & Brokers
 
-Where money is held and who charges fees: banks and brokers. Accounts, dividends, and investments point at them.
+Where money is held and who charges fees: banks, brokers, and crypto exchanges. Accounts, dividends, and investments point at them.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1508,13 +1513,13 @@ Where money is held and who charges fees: banks and brokers. Accounts, dividends
 
 The built-in Cash is not shown here, and the page never changes or deletes it; its name is taken. Fields that pick an institution list Cash first, with the `Banknote` icon, then the others A→Z, each with the icon of its kind.
 
-**Columns**: Kind (a [fixed value badge](#fixed-value-badges): Bank `Landmark`, Broker `Building2`), Name, Code (of a broker; a bank has none).
+**Columns**: Kind (a [fixed value badge](#fixed-value-badges): Bank `Landmark`, Broker `Building2`, Crypto Exchange `Bitcoin`), Name, Code (of a broker; a bank and a crypto exchange have none).
 
-**Filters**: Kind (toggle group `Bank / Broker`, multiple choice, none selected shows all).
+**Filters**: Kind (toggle group `Bank / Broker / Crypto Exchange`, multiple choice, none selected shows all).
 
 **Search** looks at Name and Code.
 
-**Add / Edit dialog**: Kind (required; toggle group `Bank / Broker`; Bank), Name (required, up to 100 characters, "Enter name"), Ticker Symbol (the code of the Code column; shown for a broker only; required, up to 10 characters, "IBKR"; stored in capitals). A name or a code that already exists shows "Duplicate entry". Changing the kind of an institution that records need as the other kind shows the reason in the message box at the top, for example: "IBKR has dividends or broker commissions, so it must stay a broker." or "Monobank has ATM or banking commissions, so it must stay a bank."
+**Add / Edit dialog**: Kind (required; toggle group `Bank / Broker / Crypto Exchange`; Bank), Name (required, up to 100 characters, "Enter name"), Ticker Symbol (the code of the Code column; shown for a broker only; required, up to 10 characters, "IBKR"; stored in capitals). A name or a code that already exists shows "Duplicate entry". Changing the kind of an institution that records need as the other kind shows the reason in the message box at the top, for example: "IBKR has dividends or broker commissions, so it must stay a broker." or "Monobank has ATM or banking commissions, so it must stay a bank.", or "Binance has crypto accounts, so it must stay a crypto exchange."
 
 **Bulk update**: none; the Update button is not shown.
 
@@ -1522,13 +1527,13 @@ The built-in Cash is not shown here, and the page never changes or deletes it; i
 
 **Details panel**: Code is named Ticker Symbol; a bank shows none. Related records: accounts (opens Accounts filtered by the institution), commissions (opens Commissions filtered by the institution), dividends (opens Dividends filtered by the broker), and investments (opens Investments filtered by the broker).
 
-**CSV import**: Name and Kind required; Ticker Symbol (the code; a column named Code, Ticker Code, or Ticker is mapped to it) required for a broker and not read for a bank. Kind is `bank` or `broker` in any case. A name that already exists is a duplicate.
+**CSV import**: Name and Kind required; Ticker Symbol (the code; a column named Code, Ticker Code, or Ticker is mapped to it) required for a broker and not read for another kind. Kind is `bank`, `broker`, or `exchange` in any case. A name that already exists is a duplicate.
 
 A new installation has the broker IBKR "Interactive Brokers".
 
 ### 5.12 Accounts
 
-The accounts where money is held: accounts and cards of banks and brokers, and places of cash. Balances point at them.
+The accounts where money is held: accounts and cards of banks, brokers, and crypto exchanges, places of cash, and the crypto accounts of crypto exchanges, which hold crypto currencies. Balances and transfers point at them.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1538,17 +1543,18 @@ The accounts where money is held: accounts and cards of banks and brokers, and p
 | Total        | None                                                                         |
 | Export file  | `accounts-{today}.csv`                                                       |
 
-**Columns**: Institution (the kind icon and the name), Type (a [fixed value badge](#fixed-value-badges): Account `WalletMinimal`, Card `CreditCard`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card), Number (`•• 1234`; empty without last four digits), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
+**Columns**: Institution (the kind icon and the name), Type (a [fixed value badge](#fixed-value-badges): Account `WalletMinimal`, Card `CreditCard`, Crypto `Bitcoin`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card and a `Bitcoin` icon for a crypto account, as wherever an account is named), Number (`•• 1234`; empty without last four digits), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
 
-**Filters**: Institutions (multi-select with search, Cash first, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
+**Filters**: Institutions (multi-select with search, Cash first, each with its kind icon), Account Type (toggle group `Account / Card / Crypto`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
 
 **Search** looks at Name and the last four digits.
 
-**Add / Edit dialog**: three rows.
+**Add / Edit dialog**: four rows.
 
 - Institution (required; dropdown with search, Cash first; "Select institution...").
-- Name (required, up to 20 characters, "Enter name") and Currency in one row. Currency is the currency dropdown with one more option before the currencies: Multi-currency, with the `Layers` icon on a `surface-muted` row, chosen in a new account.
-- Status (required; toggle group `Active / Closed`; Active), Type (required; toggle group `Account / Card`; Account), and Last Four Digits (optional; 4 digits, placeholder `1234`; the field takes digits only, four at most; "Last four digits must be 4 digits") in one row: the toggle groups are as wide as their buttons, and Last Four Digits takes the room left. Type and Last Four Digits are not shown when the institution is Cash.
+- Type (required; toggle group; Account): `Account / Card` for a bank and a broker, `Account / Card / Crypto` for a crypto exchange. Not shown when the institution is Cash. A crypto account moved to an institution that is not a crypto exchange becomes an account.
+- Name (required, up to 20 characters, "Enter name") and Currency in one row. Currency is the currency dropdown with one more option before the currencies: Multi-currency, with the `Layers` icon on a `surface-muted` row, chosen in a new account. Choosing the type Crypto sets Currency to Multi-currency and disables it: a crypto account holds any crypto currency.
+- Status (required; toggle group `Active / Closed`; Active) and Last Four Digits (optional; 4 digits, placeholder `1234`; the field takes digits only, four at most; "Last four digits must be 4 digits") in one row: the toggle group is as wide as its buttons, and Last Four Digits takes the room left. Last Four Digits is not shown when the institution is Cash.
 
 An account with the same institution, name, and last four digits as another shows "Duplicate entry". A currency that the balances of the account do not have shows the reason under Currency, "Account has records in other currencies", or "Card has records in other currencies" for a card.
 
@@ -1669,7 +1675,7 @@ The daily closing price of the stocks, in the trading currency of each stock. Pr
 
 ### 5.16 Transfers
 
-Money moved between own accounts, to and from cash, and between currencies. A transfer has one or two sides: what was sent from an account, and what was received on an account, each with its own date, amount, currency, and description. A side that is not known does not exist.
+Money moved between own accounts, to and from cash, between currencies, and into and out of crypto currencies. A transfer has one or two sides: what was sent from an account, and what was received on an account, each with its own date, amount, currency, and description. A side that is not known does not exist.
 
 | Property     | Value                                                                  |
 | ------------ | ---------------------------------------------------------------------- |
@@ -1679,21 +1685,21 @@ Money moved between own accounts, to and from cash, and between currencies. A tr
 | Total        | Yes. Two blocks: "Total Sent" and "Total Received", see below          |
 | Export file  | `transfers-{year}-{today}.csv` / `transfers-{today}.csv`               |
 
-**Total**: two blocks, as on [Investments](#514-investments). "Total Sent" is the sum of the sent amounts of the matching transfers sent in the period, converted, with the count "{N} outgoing transfer(s)". "Total Received" is the sum of the received amounts of the matching transfers received in the period, converted, with the count "{N} incoming transfer(s)". A transfer sent in the period and received after it is counted in Total Sent only.
+**Total**: two blocks, as on [Investments](#514-investments). "Total Sent" is the sum of the sent amounts of the matching transfers sent in the period, converted, with the count "{N} outgoing transfer(s)". "Total Received" is the sum of the received amounts of the matching transfers received in the period, converted, with the count "{N} incoming transfer(s)". A transfer sent in the period and received after it is counted in Total Sent only. A side in a crypto currency is in neither block: not in the sum, not in the count, and not among the amounts without a rate.
 
-**Columns**: Type (a grey badge with the icon of the type: Transfer `Repeat2`, ATM `BanknoteArrowDown`, FX `ArrowLeftRight`), then the values of the two sides in pairs, so what was sent stands next to what was received: Sent Date, Received Date, From Account, To Account (an account as the [Balances](#57-balances) table shows it; not sortable), Sent Amount, Sent Ccy, Received Amount, Received Ccy, Sent Description, Received Description. The columns of a side that does not exist are empty. The amounts and their currencies follow the amounts toggle: converted amounts with the code of the display currency, or the amounts as entered with their own currencies. Sorting by Sent Date orders the transfers by their date, so a transfer that was only received stands by its received date.
+**Columns**: Type (a grey badge with the icon of the type: Transfer `Repeat2`, ATM `BanknoteArrowDown`, FX `ArrowLeftRight`, Crypto `Bitcoin`), then the values of the two sides in pairs, so what was sent stands next to what was received: Sent Date, Received Date, From Account, To Account (an account as the [Balances](#57-balances) table shows it; not sortable), Sent Amount, Sent Ccy, Received Amount, Received Ccy, Sent Description, Received Description. The columns of a side that does not exist are empty. The amounts and their currencies follow the amounts toggle: converted amounts with the code of the display currency, or the amounts as entered with their own currencies. A side in a crypto currency is never converted: it shows its [quantity](#14-value-formats) and its own code whatever the toggle shows, `0.00123456` `BTC`. Sorting by Sent Date orders the transfers by their date, so a transfer that was only received stands by its received date.
 
-**Filters**: Months (a transfer sent or received in the month), Show (toggle group `All / Sent / Received`; All), Link Status (toggle group `All / Linked / Unlinked`; All: a linked transfer has both sides, an unlinked one has one), Type (toggle group `Transfer / ATM / FX`, multiple choice), then the account of either side as on [Balances](#57-balances): Institutions (multi-select with search of the institutions of the accounts of every transfer, Cash first), Account Type (toggle group `Account / Card`, multiple choice), and Accounts (multi-select with search of the accounts of every transfer, of the chosen institutions and types, named as in the Add / Edit dialog; a change of the institutions or the types drops the chosen accounts that are no longer offered), Currency (toggle group of the currencies of every transfer, on either side, multiple choice).
+**Filters**: Months (a transfer sent or received in the month), Show (toggle group `All / Sent / Received`; All), Link Status (toggle group `All / Linked / Unlinked`; All: a linked transfer has both sides, an unlinked one has one), Type (toggle group `Transfer / ATM / FX / Crypto`, multiple choice), then the account of either side as on [Balances](#57-balances): Institutions (multi-select with search of the institutions of the accounts of every transfer, Cash first), Account Type (toggle group `Account / Card / Crypto`, multiple choice), and Accounts (multi-select with search of the accounts of every transfer, of the chosen institutions and types, named as in the Add / Edit dialog; a change of the institutions or the types drops the chosen accounts that are no longer offered), Currency (toggle group of the currencies of every transfer, on either side, multiple choice).
 
 **Show**: Sent keeps the transfers that have what was sent and hides the columns of what was received, which are empty or beside the point there; Received does the same for what was received. All shows every transfer and every column Show hid; a column hidden in Columns stays hidden. With Link Status it finds the transfers still to be linked: Sent with Unlinked is what was sent and not yet matched.
 
 **Add / Edit dialog**: a dialog of its own, not a list of fields. From top to bottom:
 
 - **Sides**: toggle group `Both sides / Sent only / Received only`, stretched to the width of the dialog. A side that appears without values of its own has those of the other side, in the currency of its own account when that account has one. While the transfer is saved, Sides, Type, and Edit / Sync take no click, as the fields. Add opens with Both sides, Edit with the sides the transfer has. A side that is not chosen shows no card and is not saved; a side that appears in Edit starts as the other one.
-- **Type**: toggle group `Transfer / ATM / FX`, stretched to the width of the dialog. While the dialog chose the type, "Auto-detected" stands at the right end of the row of its label, in Caption style, `text-muted`; it takes no room of its own, so nothing moves when it shows. With both sides, after a change of an account or a currency the dialog sets ATM when one account is of Cash and the other is not, else FX when the two currencies differ, else Transfer. A type chosen by hand stays until the next such change. In Edit the type is the stored one until then. FX chosen by hand while both sides are in one currency gives the recipient the first other currency of the list and puts its card in Editing, as an FX is between two currencies; a To account in the currency of the sender cannot receive another one and is cleared. Transfer chosen by hand while the two currencies differ gives the recipient the currency of the sender, as a transfer is in one currency; a To account in another currency cannot receive it and is cleared. ATM chosen by hand while both accounts are of Cash, or neither is, clears the To account, as an ATM transfer is between an account of Cash and another one.
+- **Type**: toggle group `Transfer / ATM / FX / Crypto`, stretched to the width of the dialog. Crypto is described under [Crypto](#crypto-transfer) below; the dialog never chooses it itself. While the dialog chose the type, "Auto-detected" stands at the right end of the row of its label, in Caption style, `text-muted`; it takes no room of its own, so nothing moves when it shows. With both sides, after a change of an account or a currency the dialog sets ATM when one account is of Cash and the other is not, else FX when the two currencies differ, else Transfer. A type chosen by hand stays until the next such change. In Edit the type is the stored one until then. FX chosen by hand while both sides are in one currency gives the recipient the first other currency of the list and puts its card in Editing, as an FX is between two currencies; a To account in the currency of the sender cannot receive another one and is cleared. Transfer chosen by hand while the two currencies differ gives the recipient the currency of the sender, as a transfer is in one currency; a To account in another currency cannot receive it and is cleared. ATM chosen by hand while both accounts are of Cash, or neither is, clears the To account, as an ATM transfer is between an account of Cash and another one.
 - With one side, a warning message box: "Link the incoming transfer later." for Sent only, "Link the outgoing transfer later." for Received only.
 - **Card "From · Sender"**: a `surface-muted` card with a `border` border and 8px corners. Its heading row has a `warning` dot and the name in Overline style on the left, and "Outgoing" in Caption style, `text-muted`, on the right. Under it: Account (required; a dropdown with search of every account as on Balances), then Sent Amount, Currency (a dropdown with search of every currency), and Date in one row, all required, then Description (one line, optional). An account with a currency sets the Currency of its card, which then cannot be changed.
-- **Between the cards**: a `ArrowDown` in a 24px circle, then one of: a pill with the rate, `1 EUR = 25 CZK`, when the two currencies differ and both amounts are set (a click turns it over: `1 CZK = 0.04 EUR`); a pill with the received amount less the sent one, always with its sign, `Diff: -5.00 EUR` or `Diff: +2.50 EUR`, when two amounts of one currency differ; else the text "1:1 transfer", or "Same-day cash movement" for ATM, in Caption style, `text-muted`. On the right the secondary button **Swap** (`ArrowUpDown`), which exchanges the two accounts and nothing else: what was sent and what was received stay, and an account with a currency sets the Currency of the card it comes to.
+- **Between the cards**: a `ArrowDown` in a 24px circle, then one of: a pill with the rate, `1 EUR = 25 CZK`, when the two currencies differ and both amounts are set (a click turns it over: `1 CZK = 0.04 EUR`); a pill with the received amount less the sent one, always with its sign, `Diff: -5.00 EUR` or `Diff: +2.50 EUR`, when two amounts of one currency differ; else, and while a card has no amount or no currency, the text "1:1 transfer", or "Same-day cash movement" for ATM, in Caption style, `text-muted`. On the right the secondary button **Swap** (`ArrowUpDown`), which exchanges the two cards: the accounts, the amounts, the currencies, and the descriptions. The dates stay.
 - **Card "To · Recipient"**: the same card with a `success` dot and "Incoming". With both sides it is in one of two states, and the link at the right of its heading row goes to the other one:
   - **Syncing** (the link reads **Edit**): the recipient has the amount, the currency, the date, and the description of the sender, and takes every change of them at once. Under Account the card shows one line, "Received **500.00 EUR** on 2026-11-26", with the amount in bold.
   - **Editing** (the link reads **Sync**): the card shows Received Amount, Currency, and Date in one row and Description, with values of their own; a change of the sender changes none of them. Sync makes the recipient as the sender again.
@@ -1702,12 +1708,22 @@ Money moved between own accounts, to and from cash, and between currencies. A tr
 - For ATM with both sides the received date is the sent date and cannot be changed; "Same day" stands at the right end of the row of the label of the received Date, part of that field: it takes no room of its own.
 - An error of a field shows under that field, as in [4.2](#42-add--edit-dialog). An error of the whole transfer, such as "An ATM transfer cannot have two bank accounts" or "A transfer between two currencies is an FX", shows in the error message box at the top of the dialog.
 
+<a id="crypto-transfer"></a>**Crypto.** A crypto transfer records crypto currency bought, sold, swapped, or moved ([transfers.md](../transfers.md#crypto-transfers)). Its dialog differs from the other types:
+
+- Choosing Crypto, or another type after it, clears the two accounts, the two amounts, and the two currencies; the dates and the descriptions stay.
+- Sides is Both sides, and Sent only and Received only are disabled. "Auto-detected" is not shown, and a change of an account or a currency never changes the type.
+- Account offers the accounts of crypto exchanges only, of money and crypto alike. For any other type it offers no crypto account.
+- Both cards show their fields; the recipient has no Syncing and no Edit / Sync link.
+- The card of a side on a crypto account has **Sent Quantity** or **Received Quantity** in place of the amount, and **Crypto** in place of Currency: a dropdown with search of the crypto currencies. The card of an account of money keeps Amount and Currency, and starts in the currency the dialog opened with.
+- Between the cards, the rate of a crypto currency against money is of one unit of the crypto currency, whichever side it is on: `1 USDT = 0.9 EUR`; with a crypto currency on both sides it is of the one that was sent, `1 BTC = 97,000 USDT`. A click turns it over. Two quantities of one crypto currency show `Diff: -0.00001 BTC`, as a quantity; while a card has no quantity, no amount, or no currency the text reads "Crypto transfer".
+- A pair of accounts a crypto transfer does not take shows its reason under Account of the recipient, such as "Both accounts must be on the same crypto exchange".
+
 **Bulk update**: Type, From Account, To Account. A transfer is kept as it was when it has no side for the chosen account, or when the change breaks a rule of a transfer; the others are updated, and [Cannot Update](#cannot-update) then reads "**Cannot update N transfer(s)**: the change breaks a rule of a transfer, or the transfer has no such side."
 
-**Details panel**: Type, then a group for each side that exists, with a line between the two groups: From Institution, From Account, Sent Amount (with the code of its currency), Sent Date, Sent Description, and the same for To and Received. A description that is not set shows the em dash of an empty value. Amounts and dates are in Numeric style.
+**Details panel**: Type, then a group for each side that exists, with a line between the two groups: From Institution, From Account, Sent Amount (with the code of its currency; a quantity for a side in a crypto currency), Sent Date, Sent Description, and the same for To and Received. A description that is not set shows the em dash of an empty value. Amounts and dates are in Numeric style.
 
 - After the title, a status badge: "Linked" (`success`, soft, `Link2`) for a transfer with both sides, "Unlinked" (`warning`, soft, `Unlink2`, as Outdated rates) for one with one side.
-- Between Edit and Delete, a button of the transfer's own: **Link** (`Link2`) for a transfer with one side, **Split** (`Split`) for one with both sides.
+- Between Edit and Delete, a button of the transfer's own: **Link** (`Link2`) for a transfer with one side, **Split** (`Split`) for one with both sides. A crypto transfer has neither: it always has both sides and is not split.
 - **Link** opens the dialog "Link Transfer". From top to bottom, 16px apart: the transfer itself as a card, with "This transfer" in Caption style, `text-muted`, in place of a button; a Search field ("Search by date, amount, account, or description..."); and the transfers it can be merged with, closest amount first, as a list of the same cards, each with the button **Merge**, as wide as its text. A card is `surface-muted` with a `border` border, as Largest Expenses. Its first line has the account as the tables show it, with the icon of a card, in Label style, `heading`, and the date in Numeric style, `text-muted`, at the right; its second line the amount with the code of its currency in Numeric style, semibold, and the button or the text at the right; a transfer of the list in another currency has after its amount "≈" and the amount in the currency of this transfer, in Label style, `text-muted`, as the last four digits of an account: `147,820.05 UAH ≈ 3,507.00 USD`; 8px under them the description, whole, in Caption style, `text-muted`, on as many lines as it takes, for a transfer that has one. An account that does not fit is cut with "..." and shown whole in a tooltip. "No matching transfers" when there are none; when the list could not be loaded, the reason in an error message box in its place. The list has the transfers whose amount is within 10% of the amount of this transfer; typing in Search also finds transfers further than 10 days away and with any amount, and looks in the accounts too. The list follows the text 300 ms after the last keystroke, at once when the field is cleared, as the search of a table. In a window at least 560px high, the card of this transfer and the Search field stay in place while the list scrolls under them; in a lower window they scroll with the list. Merge makes one transfer of the two, closes the dialog, and loads the table again. The footer has Close.
 - **Split** opens the dialog "Split Transfer", which says what a split does and has Cancel and **Split**. Split makes two transfers with one side each, closes the dialog, and loads the table again.
 - A merge or a split that fails shows the reason in an error message box and keeps the dialog open.
@@ -1715,10 +1731,41 @@ Money moved between own accounts, to and from cash, and between currencies. A tr
 **CSV import**: every field is optional. In the wizard's order: Type; Direction (a toggle group `Outgoing / Incoming` as a value set by hand); the fields of a row of a bank statement, which belong to no side: Date, Amount, Currency, Description, Institution, Account Type, Account Name, Last Four Digits, of which Date, Amount, and Currency set by hand take the date picker, the amount field, and the currency dropdown of a side; then the fields of each side, as an exported file has them: the four parts of its account (From Institution, From Account Type, From Account Name, From Last Four Digits, and the same for To) and its Date, Amount, Currency, and Description (Sent Date, Received Amount, and so on).
 
 - A row of a statement gives one side of a transfer. With a Direction, from a column or set by hand for the whole file, its Date, Amount, Currency, Description, and account are of that side, and the sign of the amount is dropped. Without one, an amount that is negative or zero is outgoing, any other incoming.
+- A side of a row without a date of its own takes Date, else the date of the other side: one date column, mapped to Date, Sent Date, or Received Date, is enough for a row with both sides.
 - The Filter step offers Amount for the Amount field: As is, Absolute, Only negative, and the others of [Step 3](#step-3-filter), so a file can be imported in two runs, the payments and the receipts apart.
 - A file column named Date, Amount, Currency, or CCY is mapped to the field of a statement; the columns of an exported file are mapped to the fields of the sides.
 - Of each of four groups at least one field has to take a column or a value: the parts of an account (of a statement or of a side), the dates, the amounts, and the currencies; Map shows a message for each group that has none: "Please map at least one account field: …", "Please map at least one date field: Date, Sent Date, Received Date".
 - A row names an account by any of its four parts, as on [Balances](#57-balances); nothing is created. A side that names no account, or several, fails the row with the reason: `Couldn't find the from account by institution=Monobank, name=Blak`.
+
+### 5.17 Crypto Currencies
+
+The crypto currencies the user holds or held. Crypto accounts hold them, and crypto transfers move them; none has a rate, so no amount in one is converted.
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Crypto currency (in texts: "crypto currency")                                |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Code, A→Z                                                                    |
+| Total        | None                                                                         |
+| Export file  | `crypto-currencies-{today}.csv`                                              |
+
+**Columns**: Code, Name, Quantity (what the crypto accounts held at the end of the year of the header, from the transfers up to its 31 December, and from the transfers of every year for All; as a [quantity](#14-value-formats): `1,250.50`, `0.00012345`; below zero when a transfer is missing).
+
+**Filters**: none.
+
+**Search** looks at Code and Name.
+
+**Add / Edit dialog**: Code (required; 2 to 10 letters and digits, stored in capitals, "USDT") and Name (required, up to 100 characters, "Tether"). In Edit, Code is disabled for a crypto currency that transfers have. A code that already exists shows "Duplicate entry"; a code of the currency catalog shows "GEL code is taken by a regular currency" under Code.
+
+**Bulk update**: none; the Update button is not shown.
+
+**Delete constraints**: "**Cannot delete N crypto currency/crypto currencies:** Code1, Code2. Crypto currencies with transfers cannot be deleted."
+
+**Details panel**: Code, Name, Quantity. Related records: transfers (opens Transfers with the Currency filter set to the crypto currency).
+
+**CSV import**: Code and Name required; a Quantity column of an exported file is not read. A code that already exists is a duplicate.
+
+A new installation has BTC, ETH, USDT, and USDC.
 
 ## 6. Report Pages
 

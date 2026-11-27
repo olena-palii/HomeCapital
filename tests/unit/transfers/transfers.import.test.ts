@@ -53,6 +53,33 @@ describe('TransferService.import', () => {
     expect(services.transfers.list().items[0].origin).toBe('imported');
   });
 
+  it('an exported crypto transfer imports back as the same transfer', () => {
+    const services = newServices();
+    unwrap(services.cryptoCurrencies.create({ code: 'BTC', name: 'Bitcoin' }));
+    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const euro = addAccount(services, { institution_id: binance.id, name: 'Euro' });
+    const spot = addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
+    addTransfer(services, {
+      type: 'crypto',
+      ...sent(euro.id, { sent_amount: 970.25 }),
+      ...received(spot.id, { received_amount: 0.01234567, received_currency: 'BTC' }),
+    });
+    const before = sidesOf(services.transfers.list().items[0]);
+    const exported = unwrap(services.transfers.export({}, COLUMNS));
+    const cells = Object.fromEntries(exported[0].map((column, i) => [column, exported[1][i]]));
+    expect(cells).toMatchObject({
+      type: 'crypto',
+      to_account_type: 'Crypto',
+      to_account: 'Spot',
+      received_amount: '0.01234567',
+      received_currency: 'BTC',
+    });
+    unwrap(services.transfers.batchDelete({}));
+    const result = services.transfers.import(exported);
+    expect([result.imported, result.failed]).toEqual([1, 0]);
+    expect(sidesOf(services.transfers.list().items[0])).toEqual(before);
+  });
+
   it('a row has a side when any cell of that side is not blank, and the side then needs its account and values', () => {
     const { services, black } = setup();
     const result = services.transfers.import(
@@ -172,7 +199,7 @@ describe('TransferService.import', () => {
     expect(errors(result)).toEqual([
       'CZK Account is selected',
       'Received date cannot be before the sent date',
-      'Invalid type: wire. Expected format: transfer | atm | fx',
+      'Invalid type: wire. Expected format: transfer | atm | fx | crypto',
     ]);
     // A row without a type is an FX for two currencies; one that names the wrong type fails.
     const typed = services.transfers.import([
@@ -295,6 +322,48 @@ describe('TransferService.import', () => {
       to_account_id: wallet.id,
       received_amount: 200,
     });
+  });
+
+  it('a side without a date of its own takes the date of no side, else the date of the other side', () => {
+    const { services } = setup();
+    const header = ['date', 'from_account', 'sent_amount', 'sent_currency', 'sent_date'];
+    const other = ['to_account', 'received_amount', 'received_currency', 'received_date'];
+    const out = (date = '') => ['Black', '100', 'EUR', date];
+    const into = (date = '') => ['White', '100', 'EUR', date];
+    const result = services.transfers.import([
+      [...header, ...other],
+      // One date for the whole row, as a statement of a crypto exchange has.
+      ['2026-02-10', ...out(), ...into()],
+      ['', ...out('2026-02-11'), ...into()],
+      ['', ...out(), ...into('2026-02-12')],
+      // A date of its own stands.
+      ['2026-02-13', ...out(), ...into('2026-02-15')],
+      ['', ...out('2026-02-16'), ...into('2026-02-17')],
+      // A side the row does not have takes no date: the row keeps one side.
+      ['2026-02-18', '', '', '', '', ...into()],
+      ['', ...out('2026-02-19'), '', '', '', ''],
+    ]);
+    expect(errors(result)).toEqual([]);
+    expect(result.imported).toBe(7);
+    const rows = services.transfers.list({ sortBy: 'id', sortOrder: 'asc' }).items;
+    expect(rows.map((item) => [item.sent_date, item.received_date])).toEqual([
+      ['2026-02-10', '2026-02-10'],
+      ['2026-02-11', '2026-02-11'],
+      ['2026-02-12', '2026-02-12'],
+      ['2026-02-13', '2026-02-15'],
+      ['2026-02-16', '2026-02-17'],
+      [null, '2026-02-18'],
+      ['2026-02-19', null],
+    ]);
+  });
+
+  it('a row with no date at all fails for each side it has', () => {
+    const { services } = setup();
+    const result = services.transfers.import([
+      ['from_account', 'sent_amount', 'sent_currency', 'to_account', 'received_amount', 'received_currency'],
+      ['Black', '100', 'EUR', 'White', '100', 'EUR'],
+    ]);
+    expect(errors(result)).toEqual(['Sent date is required; Received date is required']);
   });
 
   it('with columns given, a column of an account left out of them is not read', () => {

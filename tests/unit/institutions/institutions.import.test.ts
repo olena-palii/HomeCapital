@@ -19,7 +19,7 @@ describe('InstitutionService.import', () => {
     expect([result.imported, result.duplicates, result.failed]).toEqual([2, 1, 2]);
     expect(result.failedRows).toEqual([
       ['name', 'code', 'kind', 'Error'],
-      ['Wallet', '', 'cash', 'Invalid kind: cash. Expected format: bank | broker'],
+      ['Wallet', '', 'cash', 'Invalid kind: cash. Expected format: bank | broker | exchange'],
       ['XTB', '', 'broker', 'Code is required'],
     ]);
     expect(institutions.list().items.map(({ name, code, kind }) => ({ name, code, kind }))).toEqual([

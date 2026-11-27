@@ -596,3 +596,32 @@ describe('Balances page export and import', () => {
     ]);
   });
 });
+
+describe('Balances page: crypto accounts', () => {
+  it('offers no crypto account in the dialog, and no Crypto in the Account Type filter', async () => {
+    const accounts = async () => [
+      ...(await accountChoices()),
+      account(7, [3, 'Binance', 'exchange'], 'Euro'),
+      account(8, [3, 'Binance', 'exchange'], 'Spot', { type: 'crypto' }),
+    ];
+    installApi({ accounts: { choices: accounts } });
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Balance' });
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await expect.element(screen.getByRole('option', { name: 'Binance - Euro' })).toBeVisible();
+    await expect.element(screen.getByRole('option', { name: 'Binance - Spot' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const types = screen.getByRole('region', { name: 'Filters' }).getByRole('group', { name: 'Account Type' });
+    expect(
+      types
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['Account', 'Card']);
+  });
+});

@@ -50,6 +50,24 @@ describe('application window', () => {
     await expect.element(header.getByRole('button', { name: 'Hide menu' })).toBeVisible();
   });
 
+  it('Crypto Currencies is in the menu after Currencies and opens its page', async () => {
+    installShellApi({
+      cryptoCurrencies: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }) },
+    });
+    const screen = await render(<App />);
+    const items = screen
+      .getByRole('region', { name: 'Rates' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items.slice(0, 2)).toEqual(['Currencies', 'Crypto Currencies']);
+
+    await menuItem(screen, 'Rates', 'Crypto Currencies').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Crypto Currencies');
+    await expect.element(menuItem(screen, 'Rates', 'Crypto Currencies')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('clicking a menu item opens its page and marks it as the current one', async () => {
     const screen = await render(<App />);
 
@@ -106,6 +124,7 @@ describe('application window', () => {
     installShellApi({
       transfers: { list, originalCurrencies: () => Promise.resolve([]), options: () => Promise.resolve([]) },
       accounts: { choices: () => Promise.resolve([]) },
+      cryptoCurrencies: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 1000 }) },
     });
     const screen = await render(<App />);
 

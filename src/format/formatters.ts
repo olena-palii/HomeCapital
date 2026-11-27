@@ -37,6 +37,15 @@ export function formatAmount(value: number): string {
 }
 
 /**
+ * Quantity of a crypto currency as shown to the user: two to eight decimals, without zeros after the second:
+ * `100.00`, `0.00012345`.
+ * @param value - the quantity.
+ */
+export function formatQuantity(value: number): string {
+  return formatNumber(value, formatConfigs.quantityDecimals, formatConfigs.amountDecimals);
+}
+
+/**
  * Rate as shown to the user: up to six decimals without trailing zeros, `48.9`, `0.020449`.
  * @param value - the rate.
  */

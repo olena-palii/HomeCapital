@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  Bitcoin,
   Building2,
   ChartCandlestick,
   ChartLine,
@@ -35,6 +36,7 @@ export type PageId =
   | 'data/dividends'
   | 'data/stocks'
   | 'data/currencies'
+  | 'data/crypto-currencies'
   | 'data/rates'
   | 'data/stock-prices'
   | 'data/taxes'
@@ -109,7 +111,11 @@ export const menu: Record<MenuTab, MenuSection[]> = {
     },
     {
       title: 'Rates',
-      items: [dataItem('data/currencies', 'Currencies', Coins), dataItem('data/rates', 'Rates', ArrowLeftRight)],
+      items: [
+        dataItem('data/currencies', 'Currencies', Coins),
+        dataItem('data/crypto-currencies', 'Crypto Currencies', Bitcoin),
+        dataItem('data/rates', 'Rates', ArrowLeftRight),
+      ],
     },
     {
       title: 'Fees',

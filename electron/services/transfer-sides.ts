@@ -24,10 +24,18 @@ import type {
   transfers,
   transfersFlatView,
 } from '@db';
-import { ConvertedService, convertibleFields, descriptionField, EnumField, PositiveNumberField } from './core';
+import {
+  AnyCurrencyCodeField,
+  ConvertedService,
+  convertibleFields,
+  descriptionField,
+  EnumField,
+  PositiveNumberField,
+} from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, CreateInputOf, Result, Transact } from './core';
 import { accountIdField } from './accounts';
 import type { AccountService } from './accounts';
+import type { CryptoCurrencyService } from './crypto-currencies';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
@@ -38,7 +46,9 @@ const sideFields = (currencyCodes: readonly string[], accounts: AccountService, 
   ({
     ...convertibleFields(currencyCodes, now),
     // What was sent or received is never nothing.
-    original_amount: new PositiveNumberField('original_amount'),
+    original_amount: new PositiveNumberField('original_amount', 8),
+    // A side on a crypto account is in a crypto currency; the transfer service checks which list a code is of.
+    original_currency: new AnyCurrencyCodeField('original_currency'),
     transfer_id: new PositiveNumberField('transfer_id', 0),
     direction: new EnumField('direction', transferDirections),
     account_id: accountIdField('account_id', accounts),
@@ -67,6 +77,7 @@ export class TransferSideService extends ConvertedService<TransferSideDto, Trans
     accounts: AccountService,
     rates: RateService,
     currencies: CurrencyService,
+    private readonly cryptoCurrencies: CryptoCurrencyService,
     now?: () => Date,
   ) {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
@@ -85,6 +96,33 @@ export class TransferSideService extends ConvertedService<TransferSideDto, Trans
     return this.repository
       .distinct(['account_id', 'original_currency'])
       .map((side) => ({ account: side.account_id, currency: side.original_currency }));
+  }
+
+  /**
+   * What accounts held of each currency at the end of a day: the incoming sides up to that day less the outgoing
+   * ones.
+   * @param accountIds - the ids of the accounts.
+   * @param date - the day, as `YYYY-MM-DD`.
+   * @returns the quantity by currency code, to eight decimals; a currency without such sides is left out.
+   */
+  quantities(accountIds: number[], date: string): Map<string, number> {
+    const held = new Map<string, number>();
+    if (accountIds.length === 0) return held;
+    const groups = this.repository.sum({
+      oneOf: [{ column: 'account_id', values: accountIds }],
+      ranges: [{ column: 'date', lte: date }],
+      column: 'original_amount',
+      groupBy: ['original_currency', 'direction'],
+    });
+    for (const { original_currency: code, direction, sum } of groups)
+      held.set(code, (held.get(code) ?? 0) + (direction === 'incoming' ? 1 : -1) * (sum ?? 0));
+    for (const [code, quantity] of held) held.set(code, Math.round(quantity * 1e8) / 1e8);
+    return held;
+  }
+
+  /** A side in a crypto currency is never converted. */
+  protected override unconvertedCodes(): readonly string[] {
+    return this.cryptoCurrencies.codes();
   }
 
   /** The sides written while a run of many writes goes on; none outside one. */

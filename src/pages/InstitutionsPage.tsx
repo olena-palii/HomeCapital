@@ -20,6 +20,7 @@ type InstitutionValues = { kind: Kind; name: string; code: string };
 const kindOptions: SelectOption<Kind>[] = [
   { value: 'bank', label: 'Bank' },
   { value: 'broker', label: 'Broker' },
+  { value: 'exchange', label: 'Crypto Exchange' },
 ];
 
 const config: DataPageConfig<

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, BanknoteArrowDown, Link2, Repeat2, Split, Unlink2 } from 'lucide-react';
+import { ArrowLeftRight, BanknoteArrowDown, Bitcoin, Link2, Repeat2, Split, Unlink2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TransferType } from '@db';
 import type { AccountChoice, TransferListOptions } from '@services';
@@ -8,7 +8,7 @@ import { AmountInput, DateField, SearchSelect, Select, StatusBadge, TextInput, T
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Column, FormFields, PageContext, ValueControl } from '../components/data';
-import { formatDate } from '../format/formatters';
+import { formatDate, formatQuantity } from '../format/formatters';
 import { currencyChoices } from './currency-choices';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
@@ -23,7 +23,7 @@ import { accountOption } from './accountOption';
 import { accountText } from './accounts';
 import { TransferOtherSideDialog } from './TransferOtherSideDialog';
 import { TransferDialog } from './TransferDialog';
-import { sideAmount, transferInput } from './transfers';
+import { onCrypto, sideAmount, transferInput } from './transfers';
 import type { TransferValues } from './transfers';
 
 /** The two sides of a transfer, as the columns of a file and of a row name them. */
@@ -57,13 +57,20 @@ type TransferFilter = {
 type TransferChoices = {
   /** Every currency with its name, the default ones first. */
   currencies: { code: string; name: string }[];
+  /** Every crypto currency with its name. */
+  cryptoCurrencies: { code: string; name: string }[];
   /** The currencies of the sides of every transfer, every year. */
   usedCurrencies: string[];
 } & AccountChoices;
 
 /** The labels of the types, in their order. */
-const typeLabels: Record<TransferType, string> = { transfer: 'Transfer', atm: 'ATM', fx: 'FX' };
-const typeIcons: Record<TransferType, LucideIcon> = { transfer: Repeat2, atm: BanknoteArrowDown, fx: ArrowLeftRight };
+const typeLabels: Record<TransferType, string> = { transfer: 'Transfer', atm: 'ATM', fx: 'FX', crypto: 'Crypto' };
+const typeIcons: Record<TransferType, LucideIcon> = {
+  transfer: Repeat2,
+  atm: BanknoteArrowDown,
+  fx: ArrowLeftRight,
+  crypto: Bitcoin,
+};
 const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
 const sidesOptions: SelectOption<SidesFilter>[] = [
@@ -169,7 +176,7 @@ function sideColumns(side: Side): Column<TransferRow>[] {
         { label: `${sideLabels[side]} Account`, value: (row) => accountPart(row[side], 'account') },
         {
           label: `${label} Amount`,
-          value: (row) => numeric(sideAmount(row[`${key}_amount`], row[`${key}_currency`])),
+          value: (row) => numeric(sideAmount(row[`${key}_amount`], row[`${key}_currency`], onCrypto(row[side]))),
         },
         {
           label: `${label} Date`,
@@ -190,6 +197,8 @@ function sideColumns(side: Side): Column<TransferRow>[] {
       kind: 'amount',
       sortable: true,
       original: { id: `${key}_amount`, header: `${label} Amount` },
+      // A quantity of a crypto currency is never converted: it stands as it is, whatever the table shows.
+      render: (row) => (onCrypto(row[side]) ? formatQuantity(row[`${key}_amount`] as number) : undefined),
       ...inGroup,
     },
     {
@@ -200,7 +209,9 @@ function sideColumns(side: Side): Column<TransferRow>[] {
       sortable: true,
       sortBy: `${key}_currency`,
       // The code of the display currency beside a converted amount; nothing beside an amount that is not there.
-      value: (row) => (row[`${key}_converted`] == null ? null : row.currency),
+      // A quantity of a crypto currency stands with its own code.
+      value: (row) =>
+        onCrypto(row[side]) ? row[`${key}_currency`] : row[`${key}_converted`] == null ? null : row.currency,
       original: { id: `${key}_currency`, header: `${label} Currency` },
       exportColumns: [{ id: 'currency', header: 'Converted Currency' }],
       ...inGroup,
@@ -369,6 +380,9 @@ function filtersOf(
   );
 }
 
+/** A page size that lists every crypto currency. */
+const EVERY = 1000;
+
 /** The directions of a row of a statement, as the import wizard offers them. */
 const directionOptions: SelectOption<'outgoing' | 'incoming'>[] = [
   { value: 'outgoing', label: 'Outgoing' },
@@ -480,6 +494,10 @@ const stable = {
   }),
   choices: {
     currencies: currencyChoices,
+    cryptoCurrencies: () =>
+      window.api.cryptoCurrencies
+        .list({ size: EVERY })
+        .then(({ items }) => items.map(({ code, name }) => ({ code, name }))),
     usedCurrencies: () => window.api.transfers.originalCurrencies(),
     accounts: () => window.api.accounts.choices(),
     usedAccounts: () => window.api.transfers.options('account_id'),
@@ -530,7 +548,7 @@ function transfersConfig(today: string): Config {
     },
     recordName: 'transfer',
     rowName: (row) =>
-      `${formatDate(row.date)} ${sideAmount(row.sent_amount, row.sent_currency) ?? sideAmount(row.received_amount, row.received_currency) ?? ''}`,
+      `${formatDate(row.date)} ${sideAmount(row.sent_amount, row.sent_currency, onCrypto(row.from)) ?? sideAmount(row.received_amount, row.received_currency, onCrypto(row.to)) ?? ''}`,
     valuesOf: (row) => ({
       type: row.type,
       from_account_id: row.from_account_id === null ? '' : String(row.from_account_id),
@@ -551,6 +569,7 @@ function transfersConfig(today: string): Config {
         initial={initial}
         accounts={page.choices.accounts ?? []}
         currencies={page.choices.currencies ?? []}
+        cryptoCurrencies={page.choices.cryptoCurrencies ?? []}
         typeOptions={typeOptions}
         onSave={onSave}
         onClose={onClose}
@@ -576,7 +595,9 @@ function transfersConfig(today: string): Config {
           <StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />
         ),
       // Link finds the other side of a transfer with one side; Split makes two transfers of one with both.
+      // A crypto transfer always has both sides: it is not split.
       action: {
+        hidden: (row) => row.type === 'crypto',
         label: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? 'Split' : 'Link'),
         icon: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? Split : Link2),
         dialog: (row, onClose) => <TransferOtherSideDialog transfer={row} onClose={onClose} />,

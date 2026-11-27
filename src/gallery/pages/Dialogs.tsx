@@ -292,7 +292,8 @@ const failed: SaveErrors = { fields: { name: 'Name is required' }, message: 'Dup
 
 const keptNames = Array.from({ length: 30 }, (_, index) => `Category ${index + 1}`);
 
-type RecordExample = 'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept' | 'notUpdated' | 'transfer' | 'transferSent';
+type RecordExample =
+  'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept' | 'notUpdated' | 'transfer' | 'transferSent' | 'transferCrypto';
 
 /** An account of the transfer examples. */
 const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
@@ -317,6 +318,18 @@ const transferAccounts = [
   transferAccount(1, 'Black', { type: 'card', last_four: '1234' }),
   transferAccount(2, 'White'),
   transferAccount(3, 'Koruna', { currency: 'CZK' }),
+  transferAccount(5, 'Euro', { institution_id: 2, institution_name: 'Binance', institution_kind: 'exchange' }),
+  transferAccount(6, 'Spot', {
+    institution_id: 2,
+    institution_name: 'Binance',
+    institution_kind: 'exchange',
+    type: 'crypto',
+  }),
+];
+
+const transferCryptoCurrencies = [
+  { code: 'BTC', name: 'Bitcoin' },
+  { code: 'USDT', name: 'Tether' },
 ];
 
 const transferCurrencies = [
@@ -329,6 +342,7 @@ const transferTypes = [
   { value: 'transfer', label: 'Transfer' },
   { value: 'atm', label: 'ATM' },
   { value: 'fx', label: 'FX' },
+  { value: 'crypto', label: 'Crypto' },
 ] as const;
 
 /** A new transfer, and a stored one with only what was sent. */
@@ -352,6 +366,18 @@ const sentTransfer: TransferValues = {
   sent_description: 'Wire sent',
   received_currency: '',
   received_date: '',
+};
+
+/** A stored purchase of a crypto currency: money sent from an account of an exchange, crypto received on it. */
+const cryptoTransfer: TransferValues = {
+  ...newTransfer,
+  type: 'crypto',
+  from_account_id: '5',
+  sent_amount: '95.5',
+  to_account_id: '6',
+  received_amount: '102.12345678',
+  received_currency: 'USDT',
+  received_description: 'Bought',
 };
 
 const transferFailed: SaveErrors = {
@@ -389,6 +415,9 @@ export function RecordDialogsPage() {
       </Button>
       <Button variant="secondary" onClick={() => setOpen('transferSent')}>
         Edit Transfer, sent only
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('transferCrypto')}>
+        Edit Transfer, crypto
       </Button>
 
       {open === 'record' && (
@@ -435,12 +464,13 @@ export function RecordDialogsPage() {
         </AlertDialog>
       )}
       {/* Saving without an amount shows an issue of a field and an issue of the whole transfer. */}
-      {(open === 'transfer' || open === 'transferSent') && (
+      {(open === 'transfer' || open === 'transferSent' || open === 'transferCrypto') && (
         <TransferDialog
           mode={open === 'transfer' ? 'add' : 'edit'}
-          initial={open === 'transfer' ? newTransfer : sentTransfer}
+          initial={open === 'transfer' ? newTransfer : open === 'transferSent' ? sentTransfer : cryptoTransfer}
           accounts={transferAccounts}
           currencies={transferCurrencies}
+          cryptoCurrencies={transferCryptoCurrencies}
           typeOptions={transferTypes}
           onSave={(values) =>
             later(values.sent_amount === '' ? transferFailed : null).then((errors) => {

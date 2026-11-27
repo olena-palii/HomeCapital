@@ -8,6 +8,8 @@ import {
   commissionsView,
   countries,
   currencies,
+  cryptoCurrencies,
+  cryptoCurrenciesView,
   dividends,
   dividendsConverted,
   dividendsView,
@@ -58,6 +60,7 @@ import { ExpenseService } from './expenses';
 import { DividendService } from './dividends';
 import { InvestmentService } from './investments';
 import { BalanceService } from './balances';
+import { CryptoCurrencyService, CryptoCurrencyStore } from './crypto-currencies';
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
 import { ExpenseReportService } from './expense-reports';
@@ -102,6 +105,14 @@ export function createServices(
     currencyRepo,
     new DrizzleRepository(db, rateSyncs),
     client,
+    now,
+  );
+  const cryptoCurrencyService = new CryptoCurrencyService(
+    new CryptoCurrencyStore(
+      new DrizzleRepository(db, cryptoCurrencies),
+      new DrizzleReadRepository(db, cryptoCurrenciesView),
+    ),
+    currencyService,
     now,
   );
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
@@ -191,6 +202,7 @@ export function createServices(
     currencyService,
     now,
   );
+  institutionService.addRecordsSource('exchange', (id) => accountService.hasCrypto(id));
   // Expenses of a category with another target are written through the tax and commission services.
   const expenseRepo = new DrizzleRepository(db, expenses);
   const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
@@ -227,6 +239,7 @@ export function createServices(
     accountService,
     rateService,
     currencyService,
+    cryptoCurrencyService,
     now,
   );
   const transferService = new TransferService(
@@ -240,11 +253,16 @@ export function createServices(
     transferSideService,
     accountService,
     currencyService,
+    cryptoCurrencyService,
     rateService,
     transact,
     now,
   );
   rateService.addRecordsSource(transferSideService);
+  cryptoCurrencyService.setTransfersSource(
+    (code) => transferService.countOfCurrency(code),
+    (date) => transferService.cryptoQuantities(date),
+  );
   accountService.setTransfersSource(
     (id) => transferService.countOf(id),
     (id) => transferService.currenciesOf(id),
@@ -256,6 +274,7 @@ export function createServices(
       rates: rateService,
       categories: categoryService,
       incomeCategories: incomeCategoryService,
+      cryptoCurrencies: cryptoCurrencyService,
       institutions: institutionService,
       accounts: accountService,
       stocks: stockService,
@@ -281,6 +300,7 @@ export function createServices(
     stockPrices: stockPriceService,
     accounts: accountService,
     currencies: currencyService,
+    cryptoCurrencies: cryptoCurrencyService,
     rates: rateService,
     expenses: expenseService,
     incomes: incomeService,

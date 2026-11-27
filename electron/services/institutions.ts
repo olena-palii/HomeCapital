@@ -42,7 +42,7 @@ class InstitutionCodeField extends Field {
 const fields = {
   name: new StringField('name', 100).unique(),
   code: new InstitutionCodeField('code', 10).nullable().unique(),
-  kind: new EnumField<InstitutionKind>('kind', ['bank', 'broker']).capitalized(),
+  kind: new EnumField<InstitutionKind>('kind', ['bank', 'broker', 'exchange']).capitalized(),
 } as const satisfies FieldsOf<InstitutionDto>;
 
 type Fields = typeof fields;
@@ -62,6 +62,7 @@ export const errorBrokerCode = 'Code is required';
 const KIND_KEPT = {
   bank: (label: string) => `${label} has ATM or banking commissions, so it must stay a bank.`,
   broker: (label: string) => `${label} has dividends, investments, or broker commissions, so it must stay a broker.`,
+  exchange: (label: string) => `${label} has crypto accounts, so it must stay a crypto exchange.`,
 };
 
 /** A kind that records can need their institution to keep. */

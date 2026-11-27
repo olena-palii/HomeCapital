@@ -4,17 +4,20 @@ export type TaxType = (typeof taxTypes)[number];
 export const commissionTypes = ['atm', 'banking', 'broker', 'unknown'] as const;
 export type CommissionType = (typeof commissionTypes)[number];
 
-export const transferTypes = ['transfer', 'atm', 'fx'] as const;
+/** `crypto` is a transfer with a side on a crypto account: bought, sold, swapped, or moved crypto currency. */
+export const transferTypes = ['transfer', 'atm', 'fx', 'crypto'] as const;
 export type TransferType = (typeof transferTypes)[number];
 
 /** Which side of a transfer a row of `transfer_sides` is: what was sent, or what was received. */
 export const transferDirections = ['outgoing', 'incoming'] as const;
 export type TransferDirection = (typeof transferDirections)[number];
 
-export const institutionKinds = ['cash', 'bank', 'broker'] as const;
+/** `exchange` is a crypto exchange: the only kind whose accounts hold crypto currencies. */
+export const institutionKinds = ['cash', 'bank', 'broker', 'exchange'] as const;
 export type InstitutionKind = (typeof institutionKinds)[number];
 
-export const accountTypes = ['account', 'card'] as const;
+/** `crypto` is an account of a crypto exchange that holds crypto currencies; the others hold money. */
+export const accountTypes = ['account', 'card', 'crypto'] as const;
 export type AccountType = (typeof accountTypes)[number];
 /** Where the expenses of a category are kept: as expenses, or moved to taxes or commissions. */
 export const categoryTargets = ['expenses', 'taxes', 'commissions'] as const;

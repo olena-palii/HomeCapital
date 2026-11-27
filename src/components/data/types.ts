@@ -23,7 +23,10 @@ export type Column<TRow> = {
   hidden?: boolean;
   /** The header is read by screen readers and named in Columns, but not shown, for example over a column of bookmarks. */
   headerHidden?: boolean;
-  /** Own content of the cell in place of the format of its kind, for example a button. */
+  /**
+   * Own content of the cell in place of the format of its kind, for example a button. `undefined` for a row leaves
+   * that cell to the format of its kind.
+   */
   render?: (row: TRow) => ReactNode;
   /**
    * What the details panel shows for this column when it is not the cell: the icon of a kind with its name. `null`

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { CategoryService, InstitutionService } from '@services';
+import { CategoryService, InstitutionService, createServices } from '@services';
 import { loadSeeds } from '@db/seed/seed';
 import { memoryDb, DrizzleRepository, categories, institutions } from '@db';
-import { newRateService } from '../unit/rates/helpers';
+import { FakeRatesClient, NOW, newRateService } from '../unit/rates/helpers';
 
 /**
  * Loads the real seed files (about 22k rates), so these tests take seconds and run with `npm run test:seed`.
@@ -18,11 +18,18 @@ function newInstitutions() {
   return new InstitutionService(new DrizzleRepository(memoryDb(), institutions));
 }
 
+function newCryptoCurrencies() {
+  return createServices(memoryDb(), new FakeRatesClient(), () => NOW).cryptoCurrencies;
+}
+
 describe('seedNewDatabase with the real seed files', () => {
   it('seedNewDatabase loads the categories.csv', () => {
     const cats = newCategories();
     const rates = newRateService();
-    const results = loadSeeds({ categories: cats, institutions: newInstitutions(), rates }, SEED_DIR);
+    const results = loadSeeds(
+      { categories: cats, institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      SEED_DIR,
+    );
     expect(results.categories).toMatchObject({ imported: 20, failed: 0 });
     const byName = Object.fromEntries(cats.list({ size: 100 }).items.map((c) => [c.name, c]));
     expect(Object.keys(byName)).toHaveLength(20);
@@ -45,7 +52,10 @@ describe('seedNewDatabase with the real seed files', () => {
 
   it('seedNewDatabase loads the rates.csv', () => {
     const rates = newRateService(() => new Date(2026, 0, 1, 12, 0, 0));
-    const results = loadSeeds({ categories: newCategories(), institutions: newInstitutions(), rates }, SEED_DIR);
+    const results = loadSeeds(
+      { categories: newCategories(), institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      SEED_DIR,
+    );
     expect(results.rates).toMatchObject({ failed: 0 });
     // Yesterday is 2025-12-31: the seed covers every default pair up to then.
     expect(rates.syncStatus().currencies.slice(0, 4)).toEqual(

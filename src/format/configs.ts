@@ -7,6 +7,8 @@ export const formatConfigs = {
   amountDecimals: 2,
   /** Rates show up to this many decimals, without trailing zeros. */
   rateDecimals: 6,
+  /** A quantity of a crypto currency shows at least `amountDecimals` and up to this many, without trailing zeros. */
+  quantityDecimals: 8,
   percentDecimals: 1,
   /** Units of compact amounts (donut center, chart axes), smallest first, with the decimals shown in each. */
   compactUnits: [

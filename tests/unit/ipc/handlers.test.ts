@@ -77,6 +77,9 @@ describe('registerHandlers', () => {
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(
           (m) => `institutions:${m}`,
         ),
+        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'].map(
+          (m) => `cryptoCurrencies:${m}`,
+        ),
         ...[...crud, 'choices', 'relations'].map((m) => `accounts:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `stocks:${m}`),
         ...[...crud, 'options', 'syncStatus', 'sync'].map((m) => `stockPrices:${m}`),

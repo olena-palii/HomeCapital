@@ -10,6 +10,7 @@ expense or an income, with what was sent and what was received each kept on its 
 - [Single-transfer CRUD](#single-transfer-crud) — add, update, delete one transfer at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with two totals
 - [Merge and split](#merge-and-split) — make one transfer of two one-sided ones, and undo it
+- [Crypto transfers](#crypto-transfers) — crypto currency bought, sold, swapped, and moved
 - [Batch update](#batch-update) — change the type or an account on many transfers
 - [Batch delete](#batch-delete) — delete many transfers in one call
 - [Export](#export) — export selected transfers as a table with chosen columns
@@ -26,6 +27,10 @@ expense or an income, with what was sent and what was received each kept on its 
       `Received amount is required`.
 - [ ] The date, the amount, and the currency of a side follow the rules of [Expenses](expenses.md#global-rules), but
       the amount is greater than 0: `Sent amount must be greater than 0`.
+- [ ] An amount has up to 8 decimals: `Sent amount must have 8 decimals or less`. Two amounts are the same when
+      they are the same to 8 decimals.
+- [ ] A side on a [crypto account](accounts.md#crypto-accounts) is in a [crypto currency](crypto-currencies.md); a
+      side on any other account is in a currency of the catalog. See [Crypto transfers](#crypto-transfers).
 - [ ] An account is any account of [Accounts](accounts.md), of Cash too. A side whose account has a currency takes
       that currency; another one is rejected with `<CCY> Account is selected`, under the currency of that side.
 - [ ] With both sides, the received date is not before the sent date:
@@ -35,20 +40,21 @@ expense or an income, with what was sent and what was received each kept on its 
       such rule.
 - [ ] With both sides, the two accounts are the same account only when the two currencies differ, as for cash
       exchanged at an exchange office; otherwise `From and to accounts are the same`.
-- [ ] The type is `transfer`, `atm`, or `fx`. Any other value is rejected with
-      `Invalid type: <value>. Expected format: transfer | atm | fx`.
+- [ ] The type is `transfer`, `atm`, `fx`, or `crypto`. Any other value is rejected with
+      `Invalid type: <value>. Expected format: transfer | atm | fx | crypto`.
 - [ ] With both sides, a `transfer` is in one currency and an `fx` in two: a transfer of two currencies is rejected
       with `A transfer between two currencies is an FX`, an FX of one with `An FX transfer needs two currencies`.
       Neither belongs to a field. An `atm` and a transfer with one side take any currencies.
-- [ ] A new transfer whose type is not given is an `fx` when its two sides are in two currencies, else a
-      `transfer`.
+- [ ] A new transfer whose type is not given is a `crypto` when a side is on a crypto account, else an `fx` when
+      its two sides are in two currencies, else a `transfer`.
 - [ ] A transfer of type `atm` moves money between an account of Cash and another account. With both sides, one
       account is of Cash and the other is not: two accounts of Cash are rejected with
       `An ATM transfer needs a bank account on one side`, two accounts that are not of Cash with
       `An ATM transfer cannot have two bank accounts`. Neither belongs to a field. With one side, its account is any
       account.
-- [ ] Each side is kept converted into each default currency by its own date, amount, and currency, as described in
-      [converted amount](expenses.md#shared-concept-converted-amount).
+- [ ] Each side in a currency of the catalog is kept converted into each default currency by its own date, amount,
+      and currency, as described in [converted amount](expenses.md#shared-concept-converted-amount). A side in a
+      crypto currency is never converted: it has no rate, and none is asked for.
 - [ ] The date of a transfer is its sent date, or its received date when it has no outgoing side.
 - [ ] A transfer is neither an expense nor an income: it is in no report of expenses.
 
@@ -62,6 +68,7 @@ How moves are recorded:
 | Cash put on an account               | received on the bank account; sent from a Cash account when tracked; atm |
 | Cash exchanged                       | both sides on the same Cash account, in two currencies; type fx          |
 | A row of a statement                 | the one side of the account of the statement                             |
+| Crypto currency bought or sold       | both sides on one exchange, money on one and crypto on the other; crypto |
 
 The selection model of batch update, batch delete, and export is the
 [selection model of Expenses](expenses.md#shared-concept-selection-model).
@@ -99,6 +106,7 @@ The selection model of batch update, batch delete, and export is the
 - [ ] A row has the values of both sides, the date of the transfer, the account of each side as text, and the account
       itself; the values of a side that does not exist are empty.
 - [ ] With a default currency, a row also has the amount of each side converted into it, and how its rate was found.
+      A side in a crypto currency has neither.
 - [ ] A date range keeps a transfer when its sent date or its received date is in the range.
 - [ ] Filters: types, accounts, institutions, and types of account (a transfer matches when the account of either
       side is one of the accounts, of one of the institutions, and of one of the types given), currencies (a transfer
@@ -112,6 +120,8 @@ The selection model of batch update, batch delete, and export is the
       sent in the range and received after it counts in `sent` only.
 - [ ] Each total has the sum of the converted amounts, the number of sides counted, and how many of them could not
       be converted. In a currency that is not a default one, every counted side is unconverted.
+- [ ] A side in a crypto currency is in no total: not in the sum, not in the number of sides, and not among the
+      unconverted. The money that bought crypto counts in `sent`, and what it bought is not in `received`.
 - [ ] The accounts and the currencies of every transfer, on either side, are listed whatever the year or the filters.
 
 ---
@@ -159,9 +169,52 @@ into one transfer, and undo a wrong join.
       (`Transfer has both sides`), an id no transfer has, and a result that breaks a rule of a transfer, such as an
       incoming side dated before the outgoing one. Nothing is changed then.
 - [ ] Split moves the incoming side of a transfer with both sides to a new transfer of the same type.
-- [ ] Split rejects a transfer with one side: `Transfer has one side`.
+- [ ] Split rejects a transfer with one side: `Transfer has one side`, and a crypto transfer:
+      `A crypto transfer cannot be split`.
 - [ ] A merge that is split gives the two transfers back as they were.
 - [ ] A merge and a split are each written whole or not at all.
+
+---
+
+### Crypto transfers
+
+**Purpose.** Record what became of the money sent to a crypto exchange: the crypto currency it bought, what that was
+swapped for, where it was moved, and the money it was sold for.
+
+**Workflow.**
+
+1. User sends 1,000 EUR from the bank to the account Euro of Binance: a transfer, as between any two accounts.
+2. User buys 1,080 USDT on Binance: a crypto transfer from Euro to the crypto account Spot.
+3. User swaps USDT for BTC: a crypto transfer from Spot to Spot, in two crypto currencies.
+4. User moves BTC to a wallet: a crypto transfer from Spot to the crypto account of another institution.
+5. User sells the rest for euros: a crypto transfer from Spot to Euro.
+
+**Rules.**
+
+- [ ] The currency of a side on a crypto account is one of the crypto currencies; anything else is rejected under
+      the currency of that side with `<account> takes a crypto currency`.
+- [ ] The currency of a side on any other account is a currency of the catalog; a crypto currency is rejected under
+      the currency of that side with `<CODE> is a crypto currency`.
+- [ ] A crypto transfer has both sides: one side only is rejected with `A crypto transfer needs both sides`, under
+      no field.
+- [ ] At least one side of a crypto transfer is on a crypto account; otherwise
+      `A crypto transfer needs a crypto account`.
+- [ ] The pair of a crypto transfer is a crypto account and an account or a card of its exchange (bought, sold),
+      one crypto account in two crypto currencies (swapped), or two crypto accounts in one crypto currency
+      (moved), of one exchange or of two institutions.
+- [ ] A crypto account with an account of money of another institution is rejected with
+      `Both accounts must be on the same crypto exchange`.
+- [ ] Two crypto accounts in two crypto currencies are rejected: of two institutions with
+      `A transfer between exchanges keeps its crypto currency`, of one exchange with
+      `A transfer between crypto accounts keeps its crypto currency`.
+- [ ] One crypto account on both sides in one crypto currency is rejected as for any transfer:
+      `From and to accounts are the same`.
+- [ ] A reason of the pair is shown under the account of the incoming side.
+- [ ] A crypto account is on no transfer of another type: `A crypto account needs a Crypto transfer`, under the
+      account of that side.
+- [ ] The rules of every transfer hold: the received date is not before the sent date, and in one crypto currency
+      the received amount is not greater than the sent amount.
+- [ ] A crypto transfer has both sides, so it is never a candidate of a merge, and it is not split.
 
 ---
 
@@ -219,6 +272,8 @@ loaded again.
 - [ ] A value of a side given by its own column stands; the columns of no side fill only what the row leaves blank
       there. A row may so give one side as a statement does and the other side by its own columns.
 - [ ] A row has a side when any cell of that side is not blank; the side then follows the rules of a side.
+- [ ] A side of a row with no date of its own takes the `date` of no side, else the date of the other side: a file
+      with one date column gives both sides that date. A `date` alone gives no side.
 - [ ] A row with no side fails with `A transfer needs at least one side`.
 - [ ] The account of a side is the stored account its four cells name, found as
       [Accounts](accounts.md#finding-an-account) describes, with the roles `from account` and `to account`.

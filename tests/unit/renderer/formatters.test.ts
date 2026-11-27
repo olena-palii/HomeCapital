@@ -9,6 +9,7 @@ import {
   formatCompactAmount,
   formatDate,
   formatPercent,
+  formatQuantity,
   formatRate,
   withSymbol,
 } from '../../../src/format/formatters';
@@ -149,5 +150,17 @@ describe('filePercent', () => {
     expect(filePercent(66.666)).toBe('66.7');
     expect(filePercent(100)).toBe('100.0');
     expect(filePercent(0)).toBe('0.0');
+  });
+});
+
+describe('formatQuantity', () => {
+  it('shows a quantity of a crypto currency with 2 to 8 decimals, without zeros after the second', () => {
+    expect(formatQuantity(100)).toBe('100.00');
+    expect(formatQuantity(1.5)).toBe('1.50');
+    expect(formatQuantity(0.00012345)).toBe('0.00012345');
+    expect(formatQuantity(1234.5678)).toBe('1,234.5678');
+    expect(formatQuantity(0.123456789)).toBe('0.12345679');
+    expect(formatQuantity(-50)).toBe('-50.00');
+    expect(formatQuantity(0)).toBe('0.00');
   });
 });

@@ -2,6 +2,7 @@ export * from './base';
 export * from './enums';
 export * from './categories';
 export * from './currencies';
+export * from './cryptoCurrencies';
 export * from './rates';
 export * from './rateSyncs';
 export * from './baseConverted';

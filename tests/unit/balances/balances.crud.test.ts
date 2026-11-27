@@ -196,3 +196,32 @@ describe('BalanceService sorting by account', () => {
     }
   });
 });
+
+describe('BalanceService: crypto accounts', () => {
+  const NONE = { ok: false, issues: [{ field: 'account_id', message: 'Balances are not kept for crypto accounts' }] };
+
+  /** Binance with the account Euro, which has a balance, and the crypto account Spot. */
+  function withCrypto() {
+    const services = newBalanceServices();
+    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const euro = addAccount(services, { institution_id: binance.id, name: 'Euro' });
+    const spot = addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
+    const balance = addBalance(services, { account_id: euro.id });
+    return { services, spot, balance };
+  }
+
+  it('a balance is not added on a crypto account, moved to one, or imported on one', () => {
+    const { services, spot, balance } = withCrypto();
+    const input = { date: '2026-03-10', original_amount: 10, original_currency: 'EUR', account_id: spot.id };
+    expect(services.balances.create(input)).toEqual(NONE);
+    expect(services.balances.update(balance.id, { account_id: spot.id })).toEqual(NONE);
+    expect(services.balances.batchUpdate([balance.id], { account_id: spot.id })).toEqual(NONE);
+    const result = services.balances.import([
+      ['date', 'institution', 'account', 'original_amount', 'original_currency'],
+      ['2026-03-11', 'Binance', 'Spot', '5', 'EUR'],
+      ['2026-03-11', 'Binance', 'Euro', '5', 'EUR'],
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(result.failedRows[1][result.failedRows[1].length - 1]).toBe('Balances are not kept for crypto accounts');
+  });
+});
