@@ -72,6 +72,26 @@ describe('CryptoCurrencyService: quantity', () => {
     expect(services.cryptoCurrencies.list({ year: 2024, page: 2, size: 1 })).toMatchObject({ total: 2, totalPages: 2 });
   });
 
+  it('with a year, exports the quantity of that year, in its order', () => {
+    const { services, euro, spot, transfer } = cryptoSetup();
+    transfer({ from: euro, sent: [900, 'EUR'], to: spot, received: [1000, 'USDT'], date: '2024-06-01' });
+    transfer({ from: spot, sent: [1000, 'USDT'], to: spot, received: [0.01, 'BTC'], date: '2025-06-01' });
+    const exported = (selection: object) =>
+      unwrap(services.cryptoCurrencies.export(selection as never, ['code', 'quantity'])).slice(1);
+    expect(exported({ year: 2024 })).toEqual([
+      ['BTC', '0'],
+      ['USDT', '1000'],
+    ]);
+    expect(exported({ year: 2024, sortBy: 'quantity', sortOrder: 'desc' })).toEqual([
+      ['USDT', '1000'],
+      ['BTC', '0'],
+    ]);
+    expect(exported({})).toEqual([
+      ['BTC', '0.01'],
+      ['USDT', '0'],
+    ]);
+  });
+
   it('goes below zero when more was sent than received', () => {
     const { euro, spot, quantities, transfer } = cryptoSetup();
     transfer({ from: spot, sent: [50, 'USDT'], to: euro, received: [45, 'EUR'] });

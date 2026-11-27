@@ -161,7 +161,7 @@ describe('TransferService: the pair of a crypto transfer', () => {
           ...receivedCrypto(wallet.id, { received_currency: 'BTC', received_amount: 0.001 }),
         }),
       ),
-    ).toEqual([['to_account_id', 'A transfer between exchanges keeps its crypto currency']]);
+    ).toEqual([['to_account_id', 'A transfer between exchanges must be in one crypto currency']]);
   });
 
   it('two crypto accounts of one exchange do not swap between them', () => {
@@ -174,7 +174,7 @@ describe('TransferService: the pair of a crypto transfer', () => {
           ...receivedCrypto(earn.id, { received_currency: 'BTC', received_amount: 0.001 }),
         }),
       ),
-    ).toEqual([['to_account_id', 'A transfer between crypto accounts keeps its crypto currency']]);
+    ).toEqual([['to_account_id', 'A transfer between crypto accounts must be in one crypto currency']]);
   });
 
   it('two crypto accounts of one exchange move one crypto currency', () => {

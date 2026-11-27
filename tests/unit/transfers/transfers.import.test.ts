@@ -357,6 +357,37 @@ describe('TransferService.import', () => {
     ]);
   });
 
+  it('a side without a description of its own takes the description of no side', () => {
+    const { services } = setup();
+    const header = ['description', 'from_account', 'sent_date', 'sent_amount', 'sent_currency', 'sent_description'];
+    const other = ['to_account', 'received_date', 'received_amount', 'received_currency', 'received_description'];
+    const out = (description = '') => ['Black', '2026-02-10', '100', 'EUR', description];
+    const into = (description = '') => ['White', '2026-02-10', '100', 'EUR', description];
+    const NONE = ['', '', '', '', ''];
+    const result = services.transfers.import([
+      [...header, ...other],
+      // One description for the whole row, as a statement of a crypto exchange has.
+      ['Buy', ...out(), ...into()],
+      // A description of its own stands, and is not taken by the other side.
+      ['Buy', ...out('Card'), ...into()],
+      ['', ...out('Card'), ...into()],
+      // A side the row does not have takes no description: the row keeps one side.
+      ['Top up', ...NONE, ...into()],
+      // A description alone names no side.
+      ['Note', ...NONE, ...NONE],
+    ]);
+    expect(errors(result)).toEqual(['A transfer needs at least one side']);
+    expect(result.imported).toBe(4);
+    const rows = services.transfers.list({ sortBy: 'id', sortOrder: 'asc' }).items;
+    expect(rows.map((item) => [item.sent_description, item.received_description])).toEqual([
+      ['Buy', 'Buy'],
+      ['Card', 'Buy'],
+      ['Card', null],
+      [null, 'Top up'],
+    ]);
+    expect(rows[3].outgoing_id).toBeNull();
+  });
+
   it('a row with no date at all fails for each side it has', () => {
     const { services } = setup();
     const result = services.transfers.import([

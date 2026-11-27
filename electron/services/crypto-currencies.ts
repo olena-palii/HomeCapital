@@ -21,7 +21,7 @@ import type {
   cryptoCurrenciesView,
 } from '@db';
 import { errorFormat, errorRequired, Field, ImportService, StringField } from './core';
-import type { CreateInputOf, Issue, Result } from './core';
+import type { CreateInputOf, FilterDtoOf, Issue, Result, TableSelection } from './core';
 import type { CurrencyService } from './currencies';
 
 /** A crypto currency with what the crypto accounts hold of it. */
@@ -251,18 +251,38 @@ export class CryptoCurrencyService extends ImportService<CryptoCurrencyDto, Cryp
     const counted = (row: CryptoCurrencyDto) => ({ ...row, transfers: this.store.relations(row.id)[0]?.count ?? 0 });
     const result = super.list(rest);
     if (year === undefined) return { ...result, items: result.items.map(counted) };
-    const held = this.quantitiesAt(`${year}-12-31`);
-    const ofYear = (row: CryptoCurrencyDto) => counted({ ...row, quantity: held.get(row.code) ?? 0 });
-    if (rest.sortBy !== 'quantity') return { ...result, items: result.items.map(ofYear) };
+    if (rest.sortBy !== 'quantity') return { ...result, items: this.ofYear(result.items, year).map(counted) };
     // The stored order knows the quantity of every year only: every row is read in the default order, which
     // breaks the ties, and sorted by the quantity of the year.
-    const sign = rest.sortOrder === 'desc' ? -1 : 1;
-    const every = super
-      .list({ ...rest, sortBy: undefined, page: 1, size: ALL })
-      .items.map(ofYear)
-      .sort((a, b) => sign * (a.quantity - b.quantity));
+    const every = super.list({ ...rest, sortBy: undefined, page: 1, size: ALL }).items;
     const start = (result.page - 1) * result.size;
-    return { ...result, items: every.slice(start, start + result.size) };
+    const items = this.ofYear(every, year, rest.sortOrder).slice(start, start + result.size);
+    return { ...result, items: items.map(counted) };
+  }
+
+  /**
+   * Rows with the quantity the crypto accounts held at the end of a year.
+   * @param rows - the crypto currencies, in the default order when they are sorted here.
+   * @param year - the year.
+   * @param order - sorts the rows by that quantity; without it they keep their order.
+   * @returns the rows with the quantity of the year.
+   */
+  private ofYear(rows: CryptoCurrencyDto[], year: number, order?: 'asc' | 'desc'): CryptoCurrencyDto[] {
+    const held = this.quantitiesAt(`${year}-12-31`);
+    const ofYear = rows.map((row) => ({ ...row, quantity: held.get(row.code) ?? 0 }));
+    if (order === undefined) return ofYear;
+    const sign = order === 'desc' ? -1 : 1;
+    return ofYear.sort((a, b) => sign * (a.quantity - b.quantity));
+  }
+
+  /** With a year the exported quantity of each crypto currency is of the end of that year, as in the list. */
+  protected override exportRows(selection: TableSelection<FilterDtoOf<Fields>, CryptoCurrencyDto>): object[] {
+    if (Array.isArray(selection)) return super.exportRows(selection);
+    const { year, ...rest } = selection as typeof selection & { year?: number };
+    if (year === undefined) return super.exportRows(rest);
+    if (rest.sortBy !== 'quantity') return this.ofYear(super.exportRows(rest) as CryptoCurrencyDto[], year);
+    const every = super.exportRows({ ...rest, sortBy: undefined }) as CryptoCurrencyDto[];
+    return this.ofYear(every, year, rest.sortOrder ?? 'asc');
   }
 
   /** The code of a crypto currency that transfers have stays: they hold it as text. Its name can change. */

@@ -84,8 +84,8 @@ const CRYPTO_TYPE = 'A crypto account needs a Crypto transfer';
 const CRYPTO_BOTH_SIDES = 'A crypto transfer needs both sides';
 const CRYPTO_NO_ACCOUNT = 'A crypto transfer needs a crypto account';
 const CRYPTO_OTHER_EXCHANGE = 'Both accounts must be on the same crypto exchange';
-const CRYPTO_BETWEEN_EXCHANGES = 'A transfer between exchanges keeps its crypto currency';
-const CRYPTO_BETWEEN_ACCOUNTS = 'A transfer between crypto accounts keeps its crypto currency';
+const CRYPTO_BETWEEN_EXCHANGES = 'A transfer between exchanges must be in one crypto currency';
+const CRYPTO_BETWEEN_ACCOUNTS = 'A transfer between crypto accounts must be in one crypto currency';
 const CRYPTO_SPLIT = 'A crypto transfer cannot be split';
 
 /** How many days after an outgoing transfer its incoming side is looked for. */
@@ -392,7 +392,7 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
    * side, as a bank statement does: its amount, currency, description, and account are then of the side its
    * direction names, the amount without its sign; a row without a direction is outgoing when its amount is negative
    * or zero, incoming otherwise. A side of the row without a date of its own takes the date of no side, else the
-   * date of the other side. A side gets the stored account its four cells name; a side with four blank cells
+   * date of the other side, and without a description of its own the description of no side. A side gets the stored account its four cells name; a side with four blank cells
    * names none; a side that names no account, or several, fails the row. Nothing is added.
    */
   protected override importRows(
@@ -416,10 +416,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     /** The cells an import adds to a row: the account of each side, then the values of each side. */
     const added = (row: string[]): string[] => {
       const given = cell(row, 'direction').toLowerCase();
-      // A date alone names no side: it is the date of every side the row has.
-      const own = [NEUTRAL.original_amount, NEUTRAL.original_currency, NEUTRAL.description, ...PARTS].some(
-        (key) => cell(row, key) !== '',
-      );
+      // A date or a description alone names no side: it is of every side the row has.
+      const own = [NEUTRAL.original_amount, NEUTRAL.original_currency, ...PARTS].some((key) => cell(row, key) !== '');
       // The side the columns of no side are of; none for a row that has only the columns of its sides.
       let side: TransferDirection | null = null;
       if (own && given === '') side = leaves(cell(row, NEUTRAL.original_amount)) ? 'outgoing' : 'incoming';
@@ -459,6 +457,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
       const valueOf = (direction: TransferDirection, key: (typeof values)[number]) => {
         if (key === 'date') return dateOf(direction);
         const neutral = cell(row, NEUTRAL[key]);
+        if (key === 'description')
+          return cell(row, SIDE_COLUMNS[direction].description) || (has(direction) ? neutral : '');
         // The direction says where the money went, so the sign of the amount says nothing more.
         return of(
           direction,

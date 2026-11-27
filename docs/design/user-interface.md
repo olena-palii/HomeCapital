@@ -1732,6 +1732,7 @@ Money moved between own accounts, to and from cash, between currencies, and into
 
 - A row of a statement gives one side of a transfer. With a Direction, from a column or set by hand for the whole file, its Date, Amount, Currency, Description, and account are of that side, and the sign of the amount is dropped. Without one, an amount that is negative or zero is outgoing, any other incoming.
 - A side of a row without a date of its own takes Date, else the date of the other side: one date column, mapped to Date, Sent Date, or Received Date, is enough for a row with both sides.
+- A side of a row without a description of its own takes Description: one description column, mapped to Description, is enough for a row with both sides.
 - The Filter step offers Amount for the Amount field: As is, Absolute, Only negative, and the others of [Step 3](#step-3-filter), so a file can be imported in two runs, the payments and the receipts apart.
 - A file column named Date, Amount, Currency, or CCY is mapped to the field of a statement; the columns of an exported file are mapped to the fields of the sides.
 - Of each of four groups at least one field has to take a column or a value: the parts of an account (of a statement or of a side), the dates, the amounts, and the currencies; Map shows a message for each group that has none: "Please map at least one account field: …", "Please map at least one date field: Date, Sent Date, Received Date".
@@ -1741,13 +1742,13 @@ Money moved between own accounts, to and from cash, between currencies, and into
 
 The crypto currencies the user holds or held. Crypto accounts hold them, and crypto transfers move them; none has a rate, so no amount in one is converted.
 
-| Property     | Value                                                                        |
-| ------------ | ---------------------------------------------------------------------------- |
-| Record name  | Crypto currency (in texts: "crypto currency")                                |
-| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
-| Default sort | Code, A→Z                                                                    |
-| Total        | None                                                                         |
-| Export file  | `crypto-currencies-{today}.csv`                                              |
+| Property     | Value                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| Record name  | Crypto currency (in texts: "crypto currency")                                                             |
+| Year         | Quantity is of the end of the selected year; the crypto currencies do not depend on it                    |
+| Default sort | Code, A→Z                                                                                                 |
+| Total        | None                                                                                                      |
+| Export file  | `crypto-currencies-{year}-{today}.csv` / `crypto-currencies-{today}.csv`, with the quantities of the page |
 
 **Columns**: Code, Name, Quantity (what the crypto accounts held at the end of the year of the header, from the transfers up to its 31 December, and from the transfers of every year for All; as a [quantity](#14-value-formats): `1,250.50`, `0.00012345`; below zero when a transfer is missing).
 

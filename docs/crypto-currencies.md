@@ -31,7 +31,7 @@ recorded in the units of each of them. A crypto currency has no rate: its amount
 - [ ] A new installation has BTC (Bitcoin), ETH (Ethereum), USDT (Tether), and USDC (USD Coin). They can be changed
       or deleted like any other crypto currency.
 - [ ] Crypto currencies have no bulk update, no defaults, and no order of their own.
-- [ ] Crypto currencies do not depend on the year.
+- [ ] Crypto currencies do not depend on the year; only their [quantity](#quantity) does.
 
 ## Shared concept: selection model
 
@@ -90,7 +90,9 @@ Batch delete and export pick their crypto currencies as described in the
 
 **Rules.**
 
-- [ ] The columns are `code`, `name`, and `quantity`, in the order asked for. The quantity is over every year.
+- [ ] The columns are `code`, `name`, and `quantity`, in the order asked for.
+- [ ] With a year the quantity is of the end of that year, and rows sorted by quantity follow it, as in the list.
+      Without a year it is over every year.
 - [ ] Rows follow the order of the list.
 
 ---

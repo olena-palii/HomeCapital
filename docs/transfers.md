@@ -205,8 +205,8 @@ swapped for, where it was moved, and the money it was sold for.
 - [ ] A crypto account with an account of money of another institution is rejected with
       `Both accounts must be on the same crypto exchange`.
 - [ ] Two crypto accounts in two crypto currencies are rejected: of two institutions with
-      `A transfer between exchanges keeps its crypto currency`, of one exchange with
-      `A transfer between crypto accounts keeps its crypto currency`.
+      `A transfer between exchanges must be in one crypto currency`, of one exchange with
+      `A transfer between crypto accounts must be in one crypto currency`.
 - [ ] One crypto account on both sides in one crypto currency is rejected as for any transfer:
       `From and to accounts are the same`.
 - [ ] A reason of the pair is shown under the account of the incoming side.
@@ -274,6 +274,8 @@ loaded again.
 - [ ] A row has a side when any cell of that side is not blank; the side then follows the rules of a side.
 - [ ] A side of a row with no date of its own takes the `date` of no side, else the date of the other side: a file
       with one date column gives both sides that date. A `date` alone gives no side.
+- [ ] A side of a row with no description of its own takes the `description` of no side: a file with one
+      description column gives it to both sides. A `description` alone gives no side.
 - [ ] A row with no side fails with `A transfer needs at least one side`.
 - [ ] The account of a side is the stored account its four cells name, found as
       [Accounts](accounts.md#finding-an-account) describes, with the roles `from account` and `to account`.
