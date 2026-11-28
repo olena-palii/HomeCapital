@@ -14,7 +14,7 @@ and have no Mandatory or Regular flags.
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
 - [Unknown category](#unknown-category) — built-in category of incomes without a category
-- [Related records](#related-records) — the incomes and dividends that point at an income category
+- [Related records](#related-records) — the incomes that point at an income category
 - [Taxes by year](#taxes-by-year) — the share of the incomes of a category expected to go to taxes, a rate per year
 
 ## Global rules
@@ -22,9 +22,8 @@ and have no Mandatory or Regular flags.
 - [ ] Names are required, up to 100 characters, and unique regardless of case, surrounding spaces, and singular or
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
 - [ ] Colour values, when provided, must match `#RRGGBB`; without one an imported income category gets a colour of its own, as for [expense categories](categories.md), and any other gets `#2563eb`. The app gives a new colour on request by the same rule.
-- [ ] An income category that has incomes or dividends cannot be deleted; the reason is
-      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`, and for a
-      category kept by its dividends the same with `dividends`.
+- [ ] An income category that has incomes cannot be deleted; the reason is
+      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`
 - [ ] A category may have a tax rate for each year: the share of income expected to go to taxes
       (see [Taxes by year](#taxes-by-year)). It is not a field of the category: adding, updating, and batch updating
       a category do not take it.
@@ -137,10 +136,9 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] The related records of an income category are its incomes and its [dividends](dividends.md): for each, how
-      many, and their original currencies A→Z.
+- [ ] The related records of an income category are its incomes: how many, and their original currencies A→Z.
 - [ ] Records of every year are counted.
-- [ ] A table without such records is left out; an income category nothing points at, or an unknown id, has no related records.
+- [ ] An income category nothing points at, or an unknown id, has no related records.
 
 ---
 

@@ -16,11 +16,6 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   broker: 'IBKR',
   stock_id: 1,
   stock: 'AAPL',
-  category_id: 0,
-  category: 'Unknown',
-  category_color: null,
-  tax_rate: null,
-  expected_taxes: null,
   original_amount: 12.5,
   original_currency: 'EUR',
   amount: 12.5,
@@ -61,16 +56,6 @@ const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
 const optionsStub = (stocks: string[] = ['AAPL', 'MSFT'], brokers: string[] = ['3']) =>
   vi.fn<Api['dividends']['options']>((column) => Promise.resolve(column === 'stock' ? stocks : brokers));
 
-/** The income categories A→Z, then the built-in Unknown, as `incomeCategories.choices` answers them. */
-const categoryChoices = vi.fn<Api['incomeCategories']['choices']>(() =>
-  Promise.resolve(
-    [
-      { id: 4, name: 'Dividends', color: '#84d35e' },
-      { id: 0, name: 'Unknown', color: '#d1d5db' },
-    ].map((c) => ({ ...c, created_at: 0, updated_at: 0, origin: 'manual' as const })),
-  ),
-);
-
 /** Every stock of Stocks A→Z, as `stocks.choices` answers them; no dividend names VT. */
 const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
   Promise.resolve(
@@ -100,7 +85,6 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
     institutions: { choices: brokerChoices, ...stubs.institutions },
     stocks: { choices: stockChoices, ...stubs.stocks },
-    incomeCategories: { choices: categoryChoices, ...stubs.incomeCategories },
   });
 
 /** The page for 2025 in EUR. */
@@ -116,7 +100,7 @@ const today = () => {
 };
 
 describe('Dividends page', () => {
-  it('shows "Total Dividends" and the columns Date, Stock, Amount, Ccy, Category, Description; Broker is hidden until asked for', async () => {
+  it('shows "Total Dividends" and the columns Date, Stock, Amount, Ccy, Description; Broker is hidden until asked for', async () => {
     installApi();
 
     const screen = await render(page());
@@ -129,7 +113,7 @@ describe('Dividends page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Stock', 'Amount', 'Ccy', 'Category', 'Description']);
+    expect(headers).toEqual(['Date', 'Stock', 'Amount', 'Ccy', 'Description']);
   });
 
   it('the Brokers filter, before Stocks, lists the brokers of the dividends and sends the chosen ids', async () => {
@@ -209,8 +193,6 @@ describe('Dividends page Add', () => {
       stock: 'AAPL',
       original_amount: 11,
       original_currency: 'EUR',
-      // No income category chosen: the built-in Unknown.
-      category_id: 0,
       description: null,
     });
   });
@@ -238,7 +220,7 @@ describe('Dividends page Stock suggestions', () => {
 });
 
 describe('Dividends page Bulk Update', () => {
-  it('offers Date, Broker, Stock Ticker Symbol, Original Currency, Income Category, Description', async () => {
+  it('offers Date, Broker, Stock Ticker Symbol, Original Currency, Description', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Q1')).toBeVisible();
@@ -251,14 +233,7 @@ describe('Dividends page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual([
-      'Date',
-      'Broker',
-      'Stock Ticker Symbol',
-      'Original Currency',
-      'Income Category',
-      'Description',
-    ]);
+    expect(offered).toEqual(['Date', 'Broker', 'Stock Ticker Symbol', 'Original Currency', 'Description']);
 
     // Nothing is known of what the dividends share: the date and the broker start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -268,97 +243,26 @@ describe('Dividends page Bulk Update', () => {
   });
 });
 
-describe('Dividends page income category', () => {
-  it('Add has Income Category before Description, not required, with Unknown chosen; Save sends the chosen category', async () => {
-    const create = vi.fn<Api['dividends']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ dividends: { create } });
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Dividend' });
-
-    const labels = [...dialog.element().querySelectorAll('label')].map((label) => label.textContent);
-    expect(labels.slice(-2)).toEqual(['Income Category', 'Description']);
-    const category = dialog.getByRole('combobox', { name: 'Income Category' });
-    await expect.element(category).toHaveTextContent('Unknown');
-    await category.click();
-    await screen.getByRole('option', { name: 'Dividends' }).click();
-    await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('AAPL');
-    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('11');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-
-    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ category_id: 4 });
-  });
-
-  it('Dividend Details show Income Category and Expected Taxes before Description; no Expected Taxes without a rate', async () => {
-    const rows = [
-      dividend(1, {
-        category_id: 4,
-        category: 'Dividends',
-        category_color: '#84d35e',
-        original_amount: 200,
-        original_currency: 'USD',
-        tax_rate: 19,
-        expected_taxes: 38,
-        description: 'Taxed',
-      }),
-      dividend(2, { description: 'Free' }),
-    ];
-    installApi({ dividends: { list: listStub(rows) } });
+describe('Dividends page without an income category', () => {
+  it('the dialog, the details, and the filters have no income category and no expected taxes', async () => {
+    installApi();
     await browser.viewport(1280, 800);
     const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Dividends' }).getByRole('row').nth(1).getByRole('cell').nth(1).click();
     const panel = screen.getByRole('complementary', { name: 'Dividend Details' });
-    const terms = () =>
-      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
-    const open = (description: string) =>
-      screen.getByRole('row').filter({ hasText: description }).getByText('2025-03-10').click();
+    await expect.element(panel).toBeVisible();
+    const names = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(names).toEqual(['Date', 'Broker', 'Stock', 'Original Amount', 'Original Currency', 'Description']);
 
-    await open('Taxed');
-    await expect
-      .poll(() => terms().slice(-3))
-      .toEqual([
-        ['Income Category', 'Dividends'],
-        ['Expected Taxes (19%)', '38.00 USD'],
-        ['Description', 'Taxed'],
-      ]);
-    await open('Free');
-    await expect
-      .poll(() => terms().slice(-2))
-      .toEqual([
-        ['Income Category', 'Unknown'],
-        ['Description', 'Free'],
-      ]);
-    await browser.viewport(414, 896);
-  });
-
-  it('the Income Categories filter, after Stocks, sends the chosen category ids', async () => {
-    const list = listStub();
-    installApi({ dividends: { list } });
-    const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
-    const panel = screen.getByRole('region', { name: 'Filters' });
-    const stocks = panel.getByRole('group', { name: 'Stocks' }).element();
-    const categories = panel.getByRole('group', { name: 'Income Categories' }).element();
-    expect(stocks.compareDocumentPosition(categories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Income Categories' }).elements()).toHaveLength(0);
 
-    await panel.getByRole('group', { name: 'Income Categories' }).getByRole('button').click();
-    await screen.getByRole('menuitemcheckbox', { name: 'Dividends' }).click();
-
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ category_id: [4] });
-  });
-
-  it('the import wizard names the category Income Category, optional, and maps it from a Category column', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const text = 'Date,Broker,Stock,Amount,Currency,Category\n2025-03-10,IBKR,AAPL,3.20,USD,Dividends\n';
-    await userEvent.upload(wizard.getByLabelText('CSV file'), new File([text], 'd.csv', { type: 'text/csv' }));
-
-    await expect
-      .element(wizard.getByRole('combobox', { name: 'Column for Income Category' }))
-      .toHaveTextContent('Category');
-    await expect.element(wizard.getByText('Income Category', { exact: true })).toBeVisible();
-    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Dividend' });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.getByText('Income Category').elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
   });
 });
 
@@ -385,5 +289,40 @@ describe('Dividends page import', () => {
         .toHaveTextContent('Broker');
       await screen.unmount();
     }
+  });
+});
+
+describe('Dividends page fees', () => {
+  it('the details show the fees of the dividend, asked for in the currency of the header', async () => {
+    const of = vi.fn<Api['fees']['of']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            {
+              kind: 'tax',
+              id: 3,
+              date: '2025-03-10',
+              original_amount: 12,
+              original_currency: 'EUR',
+              type: 'social',
+              description: null,
+            },
+          ],
+          percent: 0.8,
+        },
+      }),
+    );
+    installApi({ fees: { of } });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Dividends' }).getByRole('row').nth(1).getByRole('cell').nth(1).click();
+
+    const fees = screen.getByRole('complementary', { name: 'Dividend Details' }).getByRole('region', { name: 'Fees' });
+    await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (0.8%)');
+    await expect.element(fees.getByRole('listitem')).toHaveTextContent('TaxSocial2025-03-1012.00 EUR');
+    await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
+    expect(of.mock.calls[0].slice(0, 1)).toEqual(['dividends']);
+    expect(of.mock.calls[0][2]).toBe('EUR');
   });
 });

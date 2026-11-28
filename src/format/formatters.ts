@@ -100,6 +100,19 @@ export function formatPercent(value: number): string {
 }
 
 /**
+ * Percentage that may be a small share, such as the fees of a record: one decimal from 0.1, two below 0.1
+ * (`0.04%`), three below 0.01 (`0.004%`), and `0%` below 0.001.
+ * @param value - the percentage, 0–100 as the backend returns it.
+ */
+export function formatSmallPercent(value: number): string {
+  const size = Math.abs(value);
+  if (size < 0.001) return '0%';
+  const { percentDecimals } = formatConfigs;
+  const decimals = size < 0.01 ? percentDecimals + 2 : size < 0.1 ? percentDecimals + 1 : percentDecimals;
+  return `${formatNumber(value, decimals)}%`;
+}
+
+/**
  * A number as files have it: a point, no thousands separators; a value that rounds to zero has no sign.
  * @param value - the number.
  * @param decimals - digits after the point.

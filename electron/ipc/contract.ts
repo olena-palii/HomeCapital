@@ -33,6 +33,7 @@ export const methods = {
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
   transfers: [...crud, 'originalCurrencies', 'options', 'candidates', 'merge', 'split'],
+  fees: ['of', 'candidates', 'records', 'link', 'unlink', 'counts'],
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   cryptoCurrencies: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'],

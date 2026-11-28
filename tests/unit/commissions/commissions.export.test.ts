@@ -24,4 +24,62 @@ describe('CommissionService.export', () => {
       ['2026-03-10', '10', 'EUR', '10', 'EUR', 'atm', 'Cash'],
     ]);
   });
+
+  it('a file, an import, and a bulk update neither have nor change the record of a commission', () => {
+    const services = newCommissionServices();
+    const category = unwrap(services.incomeCategories.create({ name: 'Salary' }));
+    const income = unwrap(
+      services.incomes.create({
+        date: '2026-03-10',
+        original_amount: 500,
+        original_currency: 'EUR',
+        category_id: category.id,
+      }),
+    );
+    const linked = addCommission(services, { income_id: income.id });
+    const described = services.commissions.describe();
+    const named = [...described.exportColumns, ...described.importFields.optional, ...described.batchFields];
+    expect(named.filter((name) => /income|transfer_id|dividend|investment_id/.test(name))).toEqual([]);
+    expect(services.commissions.export({}, ['date', 'income_id'] as never)).toEqual({
+      ok: false,
+      issues: [{ message: 'Unknown export column: income_id' }],
+    });
+    // A column of a file named as the link is not read.
+    const imported = services.commissions.import([
+      ['date', 'original_amount', 'original_currency', 'income_id'],
+      ['2026-03-11', '4', 'EUR', String(income.id)],
+    ]);
+    expect([imported.imported, imported.failed]).toEqual([1, 0]);
+    expect(services.commissions.list({ linked: true }).items.map((row) => row.id)).toEqual([linked.id]);
+    expect(services.commissions.batchUpdate([linked.id], { income_id: null })).toMatchObject({ ok: false });
+    unwrap(services.commissions.batchUpdate([linked.id], { description: 'Fee' }));
+    expect(services.commissions.get(linked.id)).toMatchObject({ income_id: income.id, description: 'Fee' });
+  });
+
+  it('an import asked for row ids answers the id each data row was stored as, and none for a failed or a duplicate row', () => {
+    const services = newCommissionServices();
+    const stored = addCommission(services, { original_amount: 7 });
+    const result = services.commissions.import(
+      [
+        ['date', 'original_amount', 'original_currency'],
+        ['2026-03-11', '4', 'EUR'],
+        ['2026-03-11', 'much', 'EUR'],
+        ['2026-03-10', '7', 'EUR'],
+        ['2026-03-12', '5', 'EUR'],
+      ],
+      { rowIds: true },
+    );
+    const byAmount = new Map(services.commissions.list().items.map((row) => [row.original_amount, row.id]));
+    expect(result.ids).toEqual([byAmount.get(4), null, null, byAmount.get(5)]);
+    expect(byAmount.get(7)).toBe(stored.id);
+    expect(
+      services.commissions.import([['date', 'original_amount', 'original_currency']], { rowIds: true }).ids,
+    ).toEqual([]);
+    expect(
+      services.commissions.import([
+        ['date', 'original_amount', 'original_currency'],
+        ['2026-03-13', '6', 'EUR'],
+      ]),
+    ).not.toHaveProperty('ids');
+  });
 });

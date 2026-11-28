@@ -18,6 +18,11 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   currency: 'EUR',
   rate_match: 'exact',
   type: 'atm',
+  income_id: null,
+  transfer_id: null,
+  investment_id: null,
+  dividend_id: null,
+  record: null,
   investment: false,
   institution_id: null,
   institution: null,
@@ -475,5 +480,204 @@ describe('Commissions page details', () => {
     expect(cells[headers.indexOf('Investment')]).toBe('Yes');
     // A type set by hand reads as in the table, not as its code.
     expect(cells[headers.indexOf('Type')]).toBe('Broker');
+  });
+});
+
+describe('Commissions page record of a commission', () => {
+  const record = {
+    table: 'transfers' as const,
+    id: 7,
+    label: 'Black -> Wise',
+    parts: [
+      { date: '2025-03-10', amount: 100, currency: 'EUR' },
+      { date: '2025-03-12', amount: 2500, currency: 'CZK' },
+    ],
+  };
+  const linked = () => commission(1, { transfer_id: 7, record, description: 'Linked one' });
+  const free = () => commission(2, { description: 'Free one' });
+  /** Opens the details of a row by its description. */
+  const openDetails = async (description: string) => {
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    await screen.getByRole('table', { name: 'Commissions' }).getByText(description, { exact: true }).click();
+    return { screen, panel: screen.getByRole('complementary', { name: 'Commission Details' }) };
+  };
+
+  it('the For column is hidden until ticked; the details show Linked and the record as a card in For', async () => {
+    installApi({ commissions: { list: listStub([linked()]) } });
+    const { screen, panel } = await openDetails('Linked one');
+
+    expect(screen.getByRole('columnheader', { name: 'For' }).elements()).toHaveLength(0);
+    await expect.element(panel.getByText('Linked', { exact: true })).toBeVisible();
+    await expect
+      .element(panel.getByRole('region', { name: 'For' }).getByRole('listitem'))
+      .toHaveTextContent('TransferBlack -> Wise2025-03-10 · 100.00 EUR2025-03-12 · 2,500.00 CZK');
+    // The record is in its section, not among the values.
+    expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('For');
+    await browser.viewport(414, 896);
+  });
+
+  it('a commission without a record shows Unlinked and No linked transaction; Link opens the chooser and links the chosen record', async () => {
+    const list = listStub([free()]);
+    const records = vi.fn<Api['fees']['records']>((_kind, _id, table) =>
+      Promise.resolve({
+        ok: true,
+        data:
+          table === 'incomes'
+            ? [
+                {
+                  table: 'incomes',
+                  id: 4,
+                  label: 'Salary',
+                  parts: [{ date: '2025-03-10', amount: 1500, currency: 'EUR' }],
+                },
+              ]
+            : [record],
+      }),
+    );
+    const link = vi.fn<Api['fees']['link']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ commissions: { list }, fees: { records, link } });
+    const { screen, panel } = await openDetails('Free one');
+    const section = panel.getByRole('region', { name: 'For' });
+
+    await expect.element(panel.getByText('Unlinked', { exact: true })).toBeVisible();
+    await expect.element(section.getByText('No linked transaction')).toBeVisible();
+    const loads = list.mock.calls.length;
+    await section.getByRole('button', { name: 'Link', exact: true }).click();
+    const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
+    // An ATM commission is paid for a transfer: the chooser opens on Transfers, with the commission as a card on top.
+    await expect.element(chooser.getByRole('radio', { name: 'Transfers' })).toBeChecked();
+    await expect
+      .element(chooser.getByRole('list', { name: 'This fee' }).getByRole('listitem'))
+      .toHaveTextContent('2.50 EURATM2025-03-10This commissionFree one');
+    expect(records).toHaveBeenCalledWith('commissions', 2, 'transfers', '');
+    await chooser.getByRole('radio', { name: 'Incomes' }).click();
+    await chooser.getByRole('listitem').filter({ hasText: 'Salary' }).getByRole('button', { name: 'Link' }).click();
+
+    await expect.poll(() => link.mock.calls).toEqual([['commissions', [2], 'incomes', 4]]);
+    await expect.poll(() => chooser.query()).toBeNull();
+    // The rows load again, so the panel shows the record.
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
+    await browser.viewport(414, 896);
+  });
+
+  it('the chooser opens on Investments for a Broker commission, and on Transfers for Banking and Unknown', async () => {
+    for (const [type, table] of [
+      ['broker', 'Investments'],
+      ['banking', 'Transfers'],
+      ['unknown', 'Transfers'],
+    ] as const) {
+      const records = vi.fn<Api['fees']['records']>(() => Promise.resolve({ ok: true, data: [] }));
+      installApi({
+        commissions: { list: listStub([commission(2, { type, description: 'Free one' })]) },
+        fees: { records },
+      });
+      const { screen, panel } = await openDetails('Free one');
+
+      await panel.getByRole('region', { name: 'For' }).getByRole('button', { name: 'Link', exact: true }).click();
+
+      const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
+      await expect.element(chooser.getByRole('radio', { name: table })).toBeChecked();
+      expect(records.mock.calls[0][2]).toBe(table.toLowerCase());
+      await screen.unmount();
+    }
+    await browser.viewport(414, 896);
+  });
+
+  it('another table keeps the records shown, with Link disabled, until its own arrive: the dialog does not jump', async () => {
+    let answer: (records: (typeof record)[]) => void = () => {};
+    const records = vi.fn<Api['fees']['records']>((_kind, _id, table) =>
+      table === 'transfers'
+        ? Promise.resolve({ ok: true, data: [record] })
+        : new Promise((resolve) => {
+            answer = (data) => resolve({ ok: true, data });
+          }),
+    );
+    installApi({ commissions: { list: listStub([free()]) }, fees: { records } });
+    const { screen, panel } = await openDetails('Free one');
+    await panel.getByRole('region', { name: 'For' }).getByRole('button', { name: 'Link', exact: true }).click();
+    const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
+    const cards = chooser.getByRole('list', { name: 'Matching records' }).getByRole('listitem');
+    await expect.element(cards.getByText('Black -> Wise')).toBeVisible();
+
+    await chooser.getByRole('radio', { name: 'Incomes' }).click();
+    await expect.poll(() => records.mock.lastCall?.[2]).toBe('incomes');
+    // The transfers stay until the incomes arrive, and are not linked meanwhile.
+    await expect.element(cards.getByText('Black -> Wise')).toBeVisible();
+    await expect.element(cards.getByRole('button', { name: 'Link' })).toBeDisabled();
+
+    answer([]);
+    await expect.element(chooser.getByText('No matching records')).toBeVisible();
+    await browser.viewport(414, 896);
+  });
+
+  it('the button of the card asks first, and Unlink unlinks the commission; Cancel keeps the record', async () => {
+    const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
+    const { screen, panel } = await openDetails('Linked one');
+    const section = panel.getByRole('region', { name: 'For' });
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
+    await expect
+      .element(confirm.getByText(/Unlink this/))
+      .toHaveTextContent(
+        'Unlink this commission from Transfer Black -> Wise? Both stay, and the commission is linked to nothing.',
+      );
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    expect(unlink).not.toHaveBeenCalled();
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    await screen.getByRole('dialog', { name: 'Unlink Transaction' }).getByRole('button', { name: 'Unlink' }).click();
+
+    await expect.poll(() => unlink.mock.calls).toEqual([['commissions', [1]]]);
+    await browser.viewport(414, 896);
+  });
+
+  it('a failed unlink shows why, and the next Unlink Transaction opens without that message', async () => {
+    const unlink = vi.fn<Api['fees']['unlink']>(() =>
+      Promise.resolve({ ok: false, issues: [{ message: 'Not found id=1' }] }),
+    );
+    installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
+    const { screen, panel } = await openDetails('Linked one');
+    const section = panel.getByRole('region', { name: 'For' });
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
+    await confirm.getByRole('button', { name: 'Unlink' }).click();
+    await expect.element(confirm.getByText('Not found id=1')).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    await expect.element(confirm.getByText(/Unlink this/)).toBeVisible();
+    expect(confirm.getByText('Not found id=1').elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
+
+  it('Add and Edit have no For', async () => {
+    installApi({ commissions: { list: listStub([linked()]) } });
+    const { screen, panel } = await openDetails('Linked one');
+
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Commission' });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.getByText('For', { exact: true }).elements()).toHaveLength(0);
+    expect(dialog.getByText(/Black -> Wise/).elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
+
+  it('the Link Status filter sends the commissions with a record, or without one', async () => {
+    const list = listStub();
+    installApi({ commissions: { list } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const group = screen.getByRole('group', { name: 'Link Status' });
+
+    await group.getByRole('radio', { name: 'Linked', exact: true }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: true });
+    await group.getByRole('radio', { name: 'Unlinked' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: false });
+    await group.getByRole('radio', { name: 'All' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]?.linked).toBeUndefined();
   });
 });

@@ -159,7 +159,18 @@ export type DataPageConfig<
       /** The dialog that edits the lines of a row; it calls `onClose(true)` after a save, which loads the rows again. */
       dialog: (row: TRow, onClose: (saved: boolean) => void) => ReactNode;
     };
+    /**
+     * Sections of the record's own at the end of the panel, which load and write by themselves: the fees of a
+     * record. `answer` is the last answer of the list, new after every load, so a section reads its lines again;
+     * `written` loads the rows again after a write of the section that changes them.
+     */
+    extra?: (row: TRow, page: { scope: DataScope | undefined; answer: unknown; written: () => void }) => ReactNode;
   };
+  /**
+   * What Confirm Deletion says after its question for the records to delete, or `null` for nothing: the fees that
+   * stay. `count` is the number of records.
+   */
+  deleteNote?: (selection: TableSelection<TQuery, TRow>, count: number) => Promise<string | null>;
   /** Singular noun: "Add Category", "Edit Category", "Cannot delete 2 categories". */
   recordName: string;
   /** Name of a row in Cannot Delete. */

@@ -703,3 +703,182 @@ describe('Transfers page import', () => {
     await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
   });
 });
+
+describe('Transfers page fees', () => {
+  const commission = {
+    kind: 'commission' as const,
+    id: 5,
+    date: '2025-03-10',
+    original_amount: 5,
+    original_currency: 'EUR',
+    type: 'banking',
+    description: 'SWIFT fee',
+  };
+  const hidden = {
+    kind: 'hidden' as const,
+    id: null,
+    date: '2025-03-12',
+    original_amount: 7,
+    original_currency: 'CZK',
+    type: null,
+    description: null,
+  };
+  const feesOf = (items: (typeof commission | typeof hidden)[], percent: number | null) =>
+    vi.fn<Api['fees']['of']>(() => Promise.resolve({ ok: true, data: { items, percent } }));
+  /** Opens the details of the transfer to koruna. */
+  const openDetails = async () => {
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Transfers' }).getByText('To koruna').click();
+    return {
+      screen,
+      fees: screen.getByRole('complementary', { name: 'Transfer Details' }).getByRole('region', { name: 'Fees' }),
+    };
+  };
+
+  it('the details show the fees of the transfer, asked for in the currency of the header, with the percent in the title', async () => {
+    const of = feesOf([commission, hidden], 1.4);
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of } });
+    const { fees } = await openDetails();
+
+    await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (1.4%)');
+    await expect.element(fees.getByRole('listitem').nth(0)).toHaveTextContent('CommissionBanking2025-03-105.00 EUR');
+    await expect.element(fees.getByRole('listitem').nth(1)).toHaveTextContent('Hidden fee2025-03-127.00 CZK');
+    expect(of).toHaveBeenCalledWith('transfers', 3, 'EUR');
+  });
+
+  it('Commission opens the chooser of the commissions linked to nothing, links the ticked ones, and loads the fees again', async () => {
+    const of = feesOf([], null);
+    const candidates = vi.fn<Api['fees']['candidates']>(() =>
+      Promise.resolve({ ok: true, data: [commission, { ...commission, id: 6, original_amount: 2 }] }),
+    );
+    const link = vi.fn<Api['fees']['link']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of, candidates, link } });
+    const { screen, fees } = await openDetails();
+    await expect.element(fees.getByText('No fees')).toBeVisible();
+
+    await fees.getByRole('button', { name: 'Commission' }).click();
+    const chooser = screen.getByRole('dialog', { name: 'Add Commission' });
+    await chooser.getByRole('checkbox', { name: '2025-03-10 2.00 EUR' }).click();
+    of.mockImplementation(() => Promise.resolve({ ok: true, data: { items: [commission], percent: 2 } }));
+    await chooser.getByRole('button', { name: 'Add', exact: true }).click();
+
+    await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (2.0%)');
+    expect(candidates).toHaveBeenCalledWith('commissions', 'transfers', 3, '');
+    expect(link).toHaveBeenCalledExactlyOnceWith('commissions', [6], 'transfers', 3);
+    expect(chooser.query()).toBeNull();
+  });
+
+  it('Tax opens the chooser of taxes', async () => {
+    const candidates = vi.fn<Api['fees']['candidates']>(() => Promise.resolve({ ok: true, data: [] }));
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), candidates } });
+    const { screen, fees } = await openDetails();
+
+    await fees.getByRole('button', { name: 'Tax' }).click();
+
+    await expect.element(screen.getByRole('dialog', { name: 'Add Tax' }).getByText('No matching taxes')).toBeVisible();
+    expect(candidates).toHaveBeenCalledWith('taxes', 'transfers', 3, '');
+  });
+
+  it('the remove button of a line asks first, and Remove unlinks the fee; Cancel keeps it', async () => {
+    const of = feesOf([commission, hidden], 1.4);
+    const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of, unlink } });
+    const { screen, fees } = await openDetails();
+
+    await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Remove Fee' });
+    await expect
+      .element(confirm.getByText(/from this transfer/))
+      .toHaveTextContent(
+        'Remove Commission 5.00 EUR from this transfer? The commission stays in Commissions, linked to nothing.',
+      );
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    expect(unlink).not.toHaveBeenCalled();
+
+    await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
+    of.mockImplementation(() => Promise.resolve({ ok: true, data: { items: [hidden], percent: 0.3 } }));
+    await screen.getByRole('dialog', { name: 'Remove Fee' }).getByRole('button', { name: 'Remove' }).click();
+
+    await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (0.3%)');
+    expect(unlink).toHaveBeenCalledExactlyOnceWith('commissions', [5]);
+    expect(fees.getByRole('button', { name: /^Remove/ }).elements()).toHaveLength(0);
+  });
+
+  it('a failed removal shows why, and the next Remove Fee opens without that message', async () => {
+    const unlink = vi.fn<Api['fees']['unlink']>(() =>
+      Promise.resolve({ ok: false, issues: [{ message: 'Not found id=5' }] }),
+    );
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([commission], 1), unlink } });
+    const { screen, fees } = await openDetails();
+
+    await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Remove Fee' });
+    await confirm.getByRole('button', { name: 'Remove' }).click();
+    await expect.element(confirm.getByText('Not found id=5')).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
+    await expect.element(confirm.getByText(/from this transfer/)).toBeVisible();
+    expect(confirm.getByText('Not found id=5').elements()).toHaveLength(0);
+  });
+
+  it('Confirm Deletion ignores the fees of a record asked for before: a late answer does not change the note', async () => {
+    let answer: (counts: { commissions: number; taxes: number }) => void = () => {};
+    const counts = vi.fn<Api['fees']['counts']>((_table, selection) =>
+      (selection as number[])[0] === 3
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve({ commissions: 0, taxes: 0 }),
+    );
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), counts } });
+    const { screen } = await openDetails();
+    const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
+    const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+
+    // The transfer to koruna is asked for first, and its answer is late.
+    await panel.getByRole('button', { name: 'Delete' }).click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    // Up shows the transfer before it in the panel.
+    await userEvent.keyboard('{ArrowUp}');
+    await panel.getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(() => counts.mock.calls.length).toBe(2);
+    expect(counts.mock.calls[1][1]).toEqual([2]);
+    answer({ commissions: 2, taxes: 1 });
+
+    await expect.element(confirm.getByText(/cannot be undone/)).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(confirm.getByText(/linked to nothing/).elements()).toHaveLength(0);
+  });
+
+  it('Add Transfer and Edit Transfer have nothing about fees', async () => {
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([commission], 1) } });
+    const { screen } = await openDetails();
+
+    await screen.getByRole('complementary', { name: 'Transfer Details' }).getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Transfer' });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.getByText(/Fees|Commission|Tax/).elements()).toHaveLength(0);
+  });
+
+  it('Confirm Deletion says how many commissions and taxes of the transfer stay; nothing of them without fees', async () => {
+    const counts = vi.fn<Api['fees']['counts']>(() => Promise.resolve({ commissions: 2, taxes: 1 }));
+    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), counts } });
+    const { screen } = await openDetails();
+    const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
+
+    await panel.getByRole('button', { name: 'Delete' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect
+      .element(confirm.getByText('2 commissions and 1 tax charged on it will stay, linked to nothing.'))
+      .toBeVisible();
+    expect(counts).toHaveBeenCalledExactlyOnceWith('transfers', [3]);
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    counts.mockImplementation(() => Promise.resolve({ commissions: 0, taxes: 0 }));
+    await panel.getByRole('button', { name: 'Delete' }).click();
+    await expect.element(confirm.getByText(/cannot be undone/)).toBeVisible();
+    expect(confirm.getByText(/linked to nothing/).elements()).toHaveLength(0);
+  });
+});

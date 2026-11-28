@@ -67,6 +67,7 @@ import { ExpenseReportService } from './expense-reports';
 import { IncomeService } from './incomes';
 import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
+import { FeeService } from './fees';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -147,7 +148,6 @@ export function createServices(
     new DrizzleReadRepository(db, dividendsView),
     new DrizzleRepository(db, dividendsConverted),
     institutionService,
-    incomeCategoryService,
     stockService,
     rateService,
     currencyService,
@@ -269,6 +269,18 @@ export function createServices(
   );
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
+  const feeService = new FeeService({
+    commissions: commissionService,
+    taxes: taxService,
+    incomes: incomeService,
+    transfers: transferService,
+    investments: investmentService,
+    dividends: dividendService,
+    incomeCategories: incomeCategoryService,
+    stocks: stockService,
+    accounts: accountService,
+    rates: rateService,
+  });
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -288,6 +300,7 @@ export function createServices(
       balances: balanceService,
       transfers: transferService,
     },
+    feeService,
     chooseFolder,
     transact,
   );
@@ -310,6 +323,7 @@ export function createServices(
     commissions: commissionService,
     balances: balanceService,
     transfers: transferService,
+    fees: feeService,
     years: new YearService(
       [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
       now,

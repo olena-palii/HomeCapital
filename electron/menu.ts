@@ -1,6 +1,6 @@
 import { Menu, dialog, shell } from 'electron';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
-import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES } from '@services';
+import { DATA_TRANSFER_FILES, DATA_TRANSFER_LINK_FILES, DATA_TRANSFER_TABLES } from '@services';
 import type { ExportAllResult, ImportAllResult, Result, Services } from '@services';
 import { log } from '@logger';
 
@@ -39,10 +39,11 @@ export function exportLines(result: Extract<ExportAllResult, { saved: true }>): 
 /**
  * Lines of an import result, one per table that had a file.
  * @param result - a finished import.
- * @returns for example `expenses.csv: 412 imported, 3 duplicates, 0 failed`.
+ * @returns for example `expenses.csv: 412 imported, 3 duplicates, 0 failed`, and for a file of links
+ * `refs_commissions.csv: 12 linked, 0 failed`.
  */
 export function importLines(result: Extract<ImportAllResult, { opened: true }>): string[] {
-  return DATA_TRANSFER_TABLES.flatMap((table) => {
+  const tables = DATA_TRANSFER_TABLES.flatMap((table) => {
     const counts = result.tables[table];
     if (!counts) return [];
     const updated = counts.updated > 0 ? `, ${counts.updated} updated` : '';
@@ -50,6 +51,11 @@ export function importLines(result: Extract<ImportAllResult, { opened: true }>):
       `${DATA_TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
     ];
   });
+  const links = (Object.keys(DATA_TRANSFER_LINK_FILES) as (keyof typeof DATA_TRANSFER_LINK_FILES)[]).flatMap((kind) => {
+    const counts = result.links[kind];
+    return counts ? [`${DATA_TRANSFER_LINK_FILES[kind]}: ${counts.linked} linked, ${counts.failed} failed`] : [];
+  });
+  return [...tables, ...links];
 }
 
 /** Runs an export and shows its result. */

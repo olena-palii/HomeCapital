@@ -74,6 +74,8 @@ export abstract class Field {
   isUnique = false;
   /** Value of a new row that leaves the field out; `undefined` when there is none. */
   defaultValue: unknown = undefined;
+  /** Whether an import file has a column of this field; a field that is not imported is never read from a file. */
+  isImported = true;
 
   constructor(
     protected readonly schemaMandatory: z.ZodType,

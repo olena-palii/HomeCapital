@@ -60,8 +60,6 @@ const config: DataPageConfig<
   details: {
     title: 'Category Details',
     relations: (id) => window.api.incomeCategories.relations(id),
-    // Dividends are usually opened by their broker.
-    relationFilters: { dividends: (id) => ({ category_id: [String(id)] }) },
     section: {
       title: 'Taxes',
       emptyText: 'No taxes',

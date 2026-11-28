@@ -166,6 +166,10 @@ of one file dialog per table.
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `crypto-currencies.csv`,
       `institutions.csv`, `accounts.csv`, `stocks.csv`, `stock_prices.csv`, `expenses.csv`, `incomes.csv`,
       `dividends.csv`, `investments.csv`, `taxes.csv`, `commissions.csv`, `balances.csv`, and `transfers.csv`.
+- [ ] The folder also gets `refs_commissions.csv` and `refs_taxes.csv`: which record each commission and each tax
+      is linked to, by the row numbers of both in their files ([Fees](fees.md#all-data)). Import reads them after
+      every table and shows how many links were made and how many failed. A row moved or removed in a file by hand
+      changes the rows the links name.
 - [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on
       import. Rows are in the order they were added.
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and

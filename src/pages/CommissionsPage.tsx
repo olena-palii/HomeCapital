@@ -10,11 +10,19 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { enumOptions, labelCell, yesNoAll } from './data/options';
 import { recordPage } from './data/records';
+import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './feeRecord';
+import type { LinkStatus } from './feeRecord';
+import { commissionTypeLabels as typeLabels } from './feeTypes';
 import { KindIcon } from './KindIcon';
 import { institutionOption, kindIcons } from './institutions';
 
 /** The own filters of Commissions. */
-type CommissionFilter = { institution_id: string[]; type: CommissionType[]; investment: 'all' | 'yes' | 'no' };
+type CommissionFilter = {
+  institution_id: string[];
+  type: CommissionType[];
+  investment: 'all' | 'yes' | 'no';
+  linked: LinkStatus;
+};
 
 /** The own Add / Edit values: the institution as a SearchSelect value, empty for none. */
 type CommissionValues = { type: CommissionType; investment: boolean; institution_id: string };
@@ -27,14 +35,6 @@ type CommissionChoices = {
   brokers: InstitutionDto[];
   /** The ids of the institutions of the commissions, every year. */
   usedInstitutions: string[];
-};
-
-/** The labels of the types, in their order. */
-const typeLabels: Record<CommissionType, string> = {
-  atm: 'ATM',
-  banking: 'Banking',
-  broker: 'Broker',
-  unknown: 'Unknown',
 };
 
 /**
@@ -95,6 +95,7 @@ const commissionsConfig = () =>
     total: { label: 'Total Commissions' },
     recordName: 'commission',
     fileName: 'commissions',
+    ...feeFor('commissions'),
     columns: ({ date, amount, currency, description }) => [
       date,
       amount,
@@ -122,6 +123,7 @@ const commissionsConfig = () =>
         detail: (row) =>
           row.institution_name ? <InstitutionCell name={row.institution_name} kind={row.institution_kind} /> : '',
       },
+      forColumn(),
       description,
     ],
     choices: {
@@ -130,8 +132,12 @@ const commissionsConfig = () =>
       usedInstitutions: () => window.api.commissions.options('institution_id'),
     },
     filters: {
-      defaults: { institution_id: [], type: [], investment: 'all' },
-      query: ({ institution_id, ...rest }) => ({ ...rest, institution_id: institution_id.map(Number) }),
+      defaults: { institution_id: [], type: [], investment: 'all', linked: 'all' },
+      query: ({ institution_id, linked, ...rest }) => ({
+        ...rest,
+        institution_id: institution_id.map(Number),
+        linked: linkedQuery(linked),
+      }),
       render: (value, onChange, { choices }) => (
         <>
           <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
@@ -162,6 +168,7 @@ const commissionsConfig = () =>
               options={yesNoAll}
             />
           </FilterGroup>
+          {linkStatusFilter(value.linked, (linked) => onChange({ ...value, linked }))}
         </>
       ),
     },

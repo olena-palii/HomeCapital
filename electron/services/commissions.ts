@@ -1,11 +1,21 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { commissionTypes } from '@db';
-import type { CommissionType, InstitutionKind, commissions, ReadRepository, Repository, SortSpec } from '@db';
+import type {
+  CommissionType,
+  FilterOptions,
+  InstitutionKind,
+  commissions,
+  ReadRepository,
+  Repository,
+  SortSpec,
+} from '@db';
 import { BooleanField, ConvertedService, convertibleFields, descriptionField, EnumField } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, Issue } from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, Issue } from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import type { CurrencyService } from './currencies';
+import { FeeLinks, feeRecordFields, linkValues } from './fee-links';
+import type { FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 
 const fields = (currencyCodes: readonly string[], institutions: InstitutionService, now: () => Date) =>
@@ -16,9 +26,14 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
     investment: new BooleanField('investment').optional(),
     institution_id: institutionIdField('institution_id', institutions).nullable(),
     description: descriptionField(),
+    ...feeRecordFields(),
   }) as const satisfies FieldsOf<CommissionDto>;
 
-type Fields = ReturnType<typeof fields>;
+/**
+ * The fields and the `linked` list filter, which is not a field of a commission: it is only typed here, so the
+ * filter DTO of the list, export, and batch calls names it.
+ */
+type Fields = ReturnType<typeof fields> & { linked: LinkedFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -55,11 +70,15 @@ type CommissionListOptions = Parameters<ConvertedService<CommissionDto, Commissi
 type BaseList = ReturnType<ConvertedService<CommissionDto, CommissionInsert, Fields>['list']>;
 /** The institution of a listed commission; none without one. */
 type CommissionInstitution = { institution_name?: string; institution_kind?: InstitutionKind };
-/** The answer of `list`: a row with an institution has its name and kind. */
-type CommissionListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & CommissionInstitution)[] };
+/** The answer of `list`: a row with an institution has its name and kind, and every row the record it is charged on. */
+type CommissionListResult = Omit<BaseList, 'items'> & {
+  items: (BaseList['items'][number] & CommissionInstitution & { record: FeeRecord | null })[];
+};
 
 export class CommissionService extends ConvertedService<CommissionDto, CommissionInsert, Fields> {
+  // `linked` is only a filter, so the object does not hold it.
   protected fields: Fields;
+  private readonly links = new FeeLinks('commission');
   /** Fields that make two commissions the same charge when importing. */
   protected duplicateKey = [
     'date',
@@ -95,14 +114,30 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
       currencies.list({ size: ALL }).items.map((c) => c.code),
       institutions,
       this.now,
-    );
+    ) as Fields;
   }
 
-  /** Lists commissions; a row with an institution also has its name and kind. */
+  /** Registers what knows the records a commission is charged on. */
+  setRecordsSource(source: FeeRecordsSource): void {
+    this.links.setSource(source);
+  }
+
+  /**
+   * Points commissions at one record, or at none, and changes nothing else of them.
+   * @param ids - ids of the commissions.
+   * @param link - the table and the id of the record; null for no record.
+   * @returns how many commissions were written.
+   */
+  setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
+    if (ids.length === 0) return 0;
+    return this.repository.update(ids, linkValues(link)).updated.length;
+  }
+
+  /** Lists commissions; a row with an institution also has its name and kind, and every row its record. */
   override list(options: CommissionListOptions = {}): CommissionListResult {
     const result = super.list(options);
     const byId = new Map(this.institutions.choices().map((institution) => [institution.id, institution]));
-    const items = result.items.map((row) => {
+    const items = this.links.withRecords(result.items).map((row) => {
       const institution = row.institution_id === null ? undefined : byId.get(row.institution_id);
       if (!institution) return row;
       return { ...row, institution_name: institution.name, institution_kind: institution.kind };
@@ -129,9 +164,20 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
     return this.institutions.rankSort(super.toRepoSort(sortBy, sortOrder), 'institution_id', 'name');
   }
 
-  /** The institution of a commission is of the kind its type needs. */
+  /** The institution of a commission is of the kind its type needs, and its record is one stored record. */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    return [...super.rowIssues(row), ...this.institutionIssues(row)];
+    return [...super.rowIssues(row), ...this.institutionIssues(row), ...this.links.issues(row)];
+  }
+
+  /** With `linked`, the commissions with a record, or without one. */
+  protected override toRepoFilter(filter: FilterDtoOf<Fields>): FilterOptions<CommissionDto> {
+    const repo = super.toRepoFilter(filter);
+    const { filter: none, anyOf } = this.links.conditions(filter.linked);
+    return {
+      ...repo,
+      filter: { ...repo.filter, ...none },
+      anyOf: anyOf ? [...(repo.anyOf ?? []), ...anyOf] : repo.anyOf,
+    };
   }
 
   /**

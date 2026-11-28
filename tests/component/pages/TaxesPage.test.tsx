@@ -14,6 +14,12 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   id,
   date: '2025-03-10',
   original_amount: 12.5,
+  income_id: null,
+  transfer_id: null,
+  investment_id: null,
+  dividend_id: null,
+  record: null,
+  withheld: false,
   original_currency: 'EUR',
   amount: 12.5,
   currency: 'EUR',
@@ -143,7 +149,7 @@ describe('Taxes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Description']);
+    expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Withheld', 'Description']);
   });
 
   it('Type shows a badge with the icon of the type; "Unknown" has no icon', async () => {
@@ -337,7 +343,7 @@ describe('Taxes page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Year', 'Original Currency', 'Country', 'Type', 'Description']);
+    expect(offered).toEqual(['Date', 'Year', 'Original Currency', 'Country', 'Type', 'Withholding Tax', 'Description']);
 
     // Nothing is known of what the taxes share: the date and the type start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -371,10 +377,164 @@ describe('Taxes page Bulk Update', () => {
       ['Original Currency', 'EUR'],
       ['Country', 'DE'],
       ['Type', 'Social'],
+      ['Withholding Tax', 'No'],
       ['Description', 'Set'],
     ]);
-    await screen.getByRole('table', { name: 'Taxes' }).getByText('Unset', { exact: true }).click();
+    // The description is under the panel: the date of the row is in reach.
+    await screen.getByRole('row').filter({ hasText: 'Unset' }).getByText('2025-03-10').click();
     await expect.poll(() => terms()[1]).toEqual(['Year', '2025']);
     await browser.viewport(414, 896);
+  });
+});
+
+describe('Taxes page record of a tax', () => {
+  const record = {
+    table: 'transfers' as const,
+    id: 7,
+    label: 'Black -> Wise',
+    parts: [
+      { date: '2025-03-10', amount: 100, currency: 'EUR' },
+      { date: '2025-03-12', amount: 2500, currency: 'CZK' },
+    ],
+  };
+  const linked = () => tax(1, { withheld: true, transfer_id: 7, record, description: 'Linked one' });
+  const free = () => tax(2, { withheld: true, description: 'Free one' });
+  /** Opens the details of a row by its description. */
+  const openDetails = async (description: string) => {
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    await screen.getByRole('table', { name: 'Taxes' }).getByText(description, { exact: true }).click();
+    return { screen, panel: screen.getByRole('complementary', { name: 'Tax Details' }) };
+  };
+
+  it('the For column is hidden until ticked; the details show Linked and the record as a card in For', async () => {
+    installApi({ taxes: { list: listStub([linked()]) } });
+    const { screen, panel } = await openDetails('Linked one');
+
+    expect(screen.getByRole('columnheader', { name: 'For' }).elements()).toHaveLength(0);
+    await expect.element(panel.getByText('Linked', { exact: true })).toBeVisible();
+    await expect
+      .element(panel.getByRole('region', { name: 'For' }).getByRole('listitem'))
+      .toHaveTextContent('TransferBlack -> Wise2025-03-10 · 100.00 EUR2025-03-12 · 2,500.00 CZK');
+    // The record is in its section, not among the values.
+    expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('For');
+    await browser.viewport(414, 896);
+  });
+
+  it('a tax without a record shows Unlinked and No linked transaction; Link opens the chooser and links the chosen record', async () => {
+    const list = listStub([free()]);
+    const records = vi.fn<Api['fees']['records']>((_kind, _id, table) =>
+      Promise.resolve({
+        ok: true,
+        data:
+          table === 'incomes'
+            ? [
+                {
+                  table: 'incomes',
+                  id: 4,
+                  label: 'Salary',
+                  parts: [{ date: '2025-03-10', amount: 1500, currency: 'EUR' }],
+                },
+              ]
+            : [record],
+      }),
+    );
+    const link = vi.fn<Api['fees']['link']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ taxes: { list }, fees: { records, link } });
+    const { screen, panel } = await openDetails('Free one');
+    const section = panel.getByRole('region', { name: 'For' });
+
+    await expect.element(panel.getByText('Unlinked', { exact: true })).toBeVisible();
+    await expect.element(section.getByText('No linked transaction')).toBeVisible();
+    const loads = list.mock.calls.length;
+    await section.getByRole('button', { name: 'Link', exact: true }).click();
+    const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
+    // A tax is taken from an income: the chooser opens on Incomes, with the tax as a card on top.
+    await expect.element(chooser.getByRole('radio', { name: 'Incomes' })).toBeChecked();
+    await expect.element(chooser.getByRole('list', { name: 'This fee' }).getByText('This tax')).toBeVisible();
+    expect(records).toHaveBeenCalledWith('taxes', 2, 'incomes', '');
+    await chooser.getByRole('listitem').filter({ hasText: 'Salary' }).getByRole('button', { name: 'Link' }).click();
+
+    await expect.poll(() => link.mock.calls).toEqual([['taxes', [2], 'incomes', 4]]);
+    await expect.poll(() => chooser.query()).toBeNull();
+    // The rows load again, so the panel shows the record.
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
+    await browser.viewport(414, 896);
+  });
+
+  it('the button of the card asks first, and Unlink unlinks the tax; Cancel keeps the record', async () => {
+    const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
+    installApi({ taxes: { list: listStub([linked()]) }, fees: { unlink } });
+    const { screen, panel } = await openDetails('Linked one');
+    const section = panel.getByRole('region', { name: 'For' });
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
+    await expect
+      .element(confirm.getByText(/Unlink this/))
+      .toHaveTextContent('Unlink this tax from Transfer Black -> Wise? Both stay, and the tax is linked to nothing.');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    expect(unlink).not.toHaveBeenCalled();
+
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    await screen.getByRole('dialog', { name: 'Unlink Transaction' }).getByRole('button', { name: 'Unlink' }).click();
+
+    await expect.poll(() => unlink.mock.calls).toEqual([['taxes', [1]]]);
+    await browser.viewport(414, 896);
+  });
+
+  it('Add and Edit have no For', async () => {
+    installApi({ taxes: { list: listStub([linked()]) } });
+    const { screen, panel } = await openDetails('Linked one');
+
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Tax' });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.getByText('For', { exact: true }).elements()).toHaveLength(0);
+    expect(dialog.getByText(/Black -> Wise/).elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
+
+  it('the Link Status filter sends the taxes with a record, or without one', async () => {
+    const list = listStub();
+    installApi({ taxes: { list } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const group = screen.getByRole('group', { name: 'Link Status' });
+
+    await group.getByRole('radio', { name: 'Linked', exact: true }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: true });
+    // Unlinked are the withholding taxes still to be linked, not the taxes that take no record.
+    await group.getByRole('radio', { name: 'Unlinked' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: false, withheld: 'yes' });
+    await group.getByRole('radio', { name: 'All' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]?.linked).toBeUndefined();
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('withheld', 'yes');
+  });
+
+  it('a tax that is not a withholding tax has no Linked or Unlinked and no For section', async () => {
+    installApi({ taxes: { list: listStub([tax(3, { description: 'Advance' })]) } });
+    const { panel } = await openDetails('Advance');
+
+    await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+    expect(panel.getByText(/^(Linked|Unlinked)$/).elements()).toHaveLength(0);
+    expect(panel.getByRole('region', { name: 'For' }).elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
+
+  it('Add has Withholding Tax after Type, unchecked, and Save sends it', async () => {
+    const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
+    installApi({ taxes: { create } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
+    const box = dialog.getByRole('checkbox', { name: 'Withholding Tax' });
+
+    await expect.element(box).not.toBeChecked();
+    await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
+    await box.click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ withheld: true });
   });
 });

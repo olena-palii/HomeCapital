@@ -10,6 +10,7 @@ import { labelCell } from './data/options';
 import { recordPage } from './data/records';
 import { assetClassOption } from './stocks';
 import { formatAmount } from '../format/formatters';
+import { recordFees } from './fees';
 
 type Operation = 'buy' | 'sell';
 
@@ -91,6 +92,7 @@ const investmentsConfig = () =>
     amountEntered: false,
     recordName: 'investment',
     fileName: 'investments',
+    ...recordFees('investments', 'investment'),
     columns: ({ date, amount, currency, description }) => [
       date,
       // The backend gives the code of the broker, or its name when it has none; it sorts investments by it. Most

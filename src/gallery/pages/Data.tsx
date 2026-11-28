@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Banknote, CreditCard, Link2, RefreshCw, SquarePen, Trash2, Unlink2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, RowIconButton, StatusBadge, Switch, ToggleGroup } from '../../components/base';
-import { DataTable, DataToolbar, DetailsPanel, FilterGroup, Pagination } from '../../components/data';
+import {
+  DataTable,
+  DataToolbar,
+  DetailsPanel,
+  FeesSection,
+  FilterGroup,
+  ForSection,
+  Pagination,
+} from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
 import { TotalCard } from '../../components/reports';
 import { SyncBadge } from '../../components/data/SyncBadge';
@@ -561,6 +569,104 @@ export function DetailsPanelPage() {
               onDelete={ignore}
               onClose={ignore}
             />
+          </div>
+        </Example>
+        <Example title="Details panel with the fees of a record">
+          <div className="relative h-160 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Transfer Details"
+              details={[
+                { label: 'Type', value: 'FX' },
+                { label: 'Sent Amount', value: <span className="font-numeric">1,000.00 EUR</span> },
+                { label: 'Received Amount', value: <span className="font-numeric">1,080.00 USD</span> },
+              ]}
+              relations={null}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            >
+              <FeesSection
+                lines={[
+                  {
+                    key: 'commission-1',
+                    date: '2026-03-30',
+                    kind: 'Commission',
+                    type: 'Banking',
+                    amount: 5,
+                    currency: 'EUR',
+                  },
+                  {
+                    key: 'hidden',
+                    date: '2026-04-02',
+                    kind: 'Hidden fee',
+                    type: null,
+                    amount: 7,
+                    currency: 'USD',
+                    fixed: true,
+                  },
+                  { key: 'tax-2', date: '2026-04-02', kind: 'Tax', type: 'Tax', amount: 2.5, currency: 'USD' },
+                ]}
+                percent={1.4}
+                onAdd={ignore}
+                onRemove={ignore}
+              />
+            </DetailsPanel>
+          </div>
+        </Example>
+        <Example title="Details panel of a record without fees">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Income Details"
+              details={[{ label: 'Original Amount', value: <span className="font-numeric">1,500.00</span> }]}
+              relations={null}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            >
+              <FeesSection lines={[]} percent={null} onAdd={ignore} onRemove={ignore} />
+            </DetailsPanel>
+          </div>
+        </Example>
+        <Example title="Details panel of a commission linked to a transfer">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Commission Details"
+              badge={<StatusBadge kind="success" variant="soft" icon={Link2} label="Linked" />}
+              details={[{ label: 'Original Amount', value: <span className="font-numeric">5.00</span> }]}
+              relations={null}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            >
+              <ForSection
+                record={{
+                  id: 1,
+                  caption: 'Transfer',
+                  label: 'Monobank Black -> Wise USD',
+                  parts: [
+                    { date: '2026-03-30', amount: 1000, currency: 'EUR' },
+                    { date: '2026-04-02', amount: 1080, currency: 'USD' },
+                  ],
+                }}
+                onLink={ignore}
+                onRemove={ignore}
+              />
+            </DetailsPanel>
+          </div>
+        </Example>
+        <Example title="Details panel of a commission linked to nothing">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Commission Details"
+              badge={<StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />}
+              details={[{ label: 'Original Amount', value: <span className="font-numeric">5.00</span> }]}
+              relations={null}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            >
+              <ForSection record={null} onLink={ignore} onRemove={ignore} />
+            </DetailsPanel>
           </div>
         </Example>
       </div>

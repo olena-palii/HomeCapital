@@ -55,6 +55,11 @@ export interface ImportResult {
   numberFormat: NumberFormat;
   /** Rows import added to the services `ForeignIdField`s point at, by column (e.g. `{ category: 2 }`). */
   created: Record<string, number>;
+  /**
+   * Only when asked with `rowIds`: for each data row of the file, in file order, the id of the record it was stored
+   * as; null for a failed row, a duplicate, and a row written over a stored one.
+   */
+  ids?: (number | null)[];
 }
 
 export interface ImportOptions {
@@ -67,6 +72,8 @@ export interface ImportOptions {
   dateFormat?: string;
   /** Number format of number cells; default `.` decimals without grouping. */
   numberFormat?: NumberFormat;
+  /** Whether the result has `ids`: what each data row was stored as. For a caller that links the stored rows. */
+  rowIds?: boolean;
 }
 
 export type Status = { ok: true } | { ok: false; issues: Issue[] };
@@ -94,6 +101,33 @@ export type UpdateResult = { updated: number };
  */
 function manualPatch(patch: Record<string, unknown>): Record<string, unknown> {
   return Object.keys(patch).length > 0 ? { ...patch, origin: 'manual' } : patch;
+}
+
+/**
+ * The id each data row of an imported file was stored as.
+ * @param count - number of data rows of the file.
+ * @param fresh - the rows given to the write, in file order.
+ * @param duplicates - those of them the write skipped.
+ * @param written - the rows the write stored, in the order of the rows it did not skip.
+ * @param fileIndex - the place of each given row in the file.
+ * @returns an id per data row; null for a row that was not stored, and for every row when the write did not store
+ * one row per row it kept, as a write over stored rows does.
+ */
+function storedIds(
+  count: number,
+  fresh: unknown[],
+  duplicates: unknown[],
+  written: { id: number }[],
+  fileIndex: Map<unknown, number>,
+): (number | null)[] {
+  const ids = new Array<number | null>(count).fill(null);
+  const skipped = new Set(duplicates);
+  const kept = fresh.filter((row) => !skipped.has(row));
+  if (kept.length !== written.length) return ids;
+  kept.forEach((row, index) => {
+    ids[fileIndex.get(row) as number] = written[index].id;
+  });
+  return ids;
 }
 
 /** Failure of a write that would duplicate a stored row. */
@@ -553,6 +587,16 @@ export abstract class CrudService<
   }
 
   /**
+   * The ids of the selected rows.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @returns the ids, in no order.
+   */
+  selectedIds(selection: TableSelection<FilterDtoOf<TFields>, TRow>): number[] {
+    if (Array.isArray(selection)) return selection;
+    return this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }).map((row) => row.id);
+  }
+
+  /**
    * Translates a service-level `TableSelection` (id list, or filter DTO with optional `excludeIds`) into a repo `Selection`.
    * @param s - id list or filter DTO.
    * @returns repository-level selection.
@@ -590,7 +634,7 @@ export abstract class ImportService<
   protected importSchema(formats: Formats): z.ZodObject<z.ZodRawShape> {
     const shape: Record<string, z.ZodType> = {};
     for (const [key, field] of Object.entries(this.fields)) {
-      shape[key] = field.schemaImport(formats);
+      if (field.isImported) shape[key] = field.schemaImport(formats);
     }
     return z.object(shape);
   }
@@ -609,7 +653,7 @@ export abstract class ImportService<
    * @returns the description; constant for the service.
    */
   describe(): ServiceDescription {
-    const entries = Object.entries(this.fields);
+    const entries = Object.entries(this.fields).filter(([, field]) => field.isImported);
     return {
       batchFields: this.batchFields,
       importFields: {
@@ -679,6 +723,7 @@ export abstract class ImportService<
         failedRows: [],
         ...formats,
         created: {},
+        ...(opts.rowIds ? { ids: [] } : {}),
       };
     const schema = this.importSchema(formats);
 
@@ -722,6 +767,7 @@ export abstract class ImportService<
       failedRows: errorTable(header, rawRows, errors),
       ...formats,
       created: Object.fromEntries(Object.entries(created).map(([column, labels]) => [column, labels.length])),
+      ...(opts.rowIds ? { ids: storedIds(rawRows.length, fresh, duplicates, rows, fileIndex) } : {}),
     };
   }
 

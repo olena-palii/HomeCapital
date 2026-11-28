@@ -34,6 +34,25 @@ describe('ConfirmDeleteDialog', () => {
     expect(getComputedStyle(remove.element()).backgroundColor).toBe('rgb(220, 38, 38)');
   });
 
+  it('shows a note after the question when it has one', async () => {
+    const screen = await render(
+      <ConfirmDeleteDialog
+        count={2}
+        note="1 commission charged on them will stay, linked to nothing."
+        onDelete={vi.fn(() => Promise.resolve(null))}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await expect
+      .element(
+        screen
+          .getByRole('dialog', { name: 'Confirm Deletion' })
+          .getByText('1 commission charged on them will stay, linked to nothing.'),
+      )
+      .toBeVisible();
+  });
+
   it('for one record named by the row, the question names it', async () => {
     const screen = await render(
       <ConfirmDeleteDialog count={1} name="Food" onDelete={vi.fn(() => Promise.resolve(null))} onClose={vi.fn()} />,

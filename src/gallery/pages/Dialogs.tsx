@@ -17,7 +17,14 @@ import {
   TextInput,
 } from '../../components/base';
 import type { AlertTone } from '../../components/base';
-import { BulkUpdateDialog, CannotDeleteDialog, ConfirmDeleteDialog, RecordDialog } from '../../components/data';
+import {
+  BulkUpdateDialog,
+  CannotDeleteDialog,
+  ConfirmDeleteDialog,
+  FeeChooser,
+  RecordChooser,
+  RecordDialog,
+} from '../../components/data';
 import type { FormFields, SaveErrors } from '../../components/data';
 import { TransferDialog } from '../../pages/TransferDialog';
 import type { TransferValues } from '../../pages/transfers';
@@ -293,7 +300,26 @@ const failed: SaveErrors = { fields: { name: 'Name is required' }, message: 'Dup
 const keptNames = Array.from({ length: 30 }, (_, index) => `Category ${index + 1}`);
 
 type RecordExample =
-  'record' | 'bulk' | 'confirm' | 'confirmRow' | 'kept' | 'notUpdated' | 'transfer' | 'transferSent' | 'transferCrypto';
+  | 'record'
+  | 'bulk'
+  | 'confirm'
+  | 'confirmFees'
+  | 'confirmRow'
+  | 'kept'
+  | 'notUpdated'
+  | 'transfer'
+  | 'transferSent'
+  | 'transferCrypto'
+  | 'feeChooser'
+  | 'recordChooser';
+
+/** The tables of the record chooser example. */
+const recordTabs = [
+  { value: 'incomes', label: 'Incomes' },
+  { value: 'transfers', label: 'Transfers' },
+  { value: 'investments', label: 'Investments' },
+  { value: 'dividends', label: 'Dividends' },
+] as const;
 
 /** An account of the transfer examples. */
 const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
@@ -419,6 +445,15 @@ export function RecordDialogsPage() {
       <Button variant="secondary" onClick={() => setOpen('transferCrypto')}>
         Edit Transfer, crypto
       </Button>
+      <Button variant="secondary" onClick={() => setOpen('confirmFees')}>
+        Confirm Deletion of records with fees
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('feeChooser')}>
+        Add Commission
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('recordChooser')}>
+        Link Transaction
+      </Button>
 
       {open === 'record' && (
         <RecordDialog
@@ -444,6 +479,59 @@ export function RecordDialogsPage() {
       )}
       {open === 'confirm' && (
         <ConfirmDeleteDialog count={2} onDelete={() => later('Could not delete the records')} onClose={close} />
+      )}
+      {open === 'confirmFees' && (
+        <ConfirmDeleteDialog
+          count={2}
+          note="2 commissions and 1 tax charged on them will stay, linked to nothing."
+          onDelete={() => later('Could not delete the records')}
+          onClose={close}
+        />
+      )}
+      {open === 'feeChooser' && (
+        <FeeChooser
+          title="Add Commission"
+          hint="Commissions linked to nothing, on the date and in the currency of the transfer. Search finds later commissions in the same currency."
+          emptyText="No matching commissions"
+          choices={[
+            { id: 1, date: '2026-03-30', amount: 5, currency: 'EUR', type: 'Banking', description: 'SWIFT fee' },
+            { id: 2, date: '2026-03-30', amount: 120, currency: 'EUR', type: 'Unknown', description: null },
+          ]}
+          onSearch={() => undefined}
+          onAdd={() => later('Could not add the commissions')}
+          onClose={close}
+        />
+      )}
+      {open === 'recordChooser' && (
+        <RecordChooser
+          title="Link Transaction"
+          fee={{
+            id: 1,
+            date: '2026-03-30',
+            amount: 5,
+            currency: 'EUR',
+            type: 'Banking',
+            description: 'SWIFT fee',
+            caption: 'This commission',
+          }}
+          tables={recordTabs}
+          table="transfers"
+          onTable={() => undefined}
+          choices={[
+            {
+              id: 1,
+              label: 'Monobank Black -> Wise USD',
+              parts: [
+                { date: '2026-03-30', amount: 1000, currency: 'EUR' },
+                { date: '2026-04-02', amount: 1080, currency: 'USD' },
+              ],
+            },
+            { id: 2, label: 'Monobank Black', parts: [{ date: '2026-03-30', amount: 200, currency: 'EUR' }] },
+          ]}
+          onSearch={() => undefined}
+          onChoose={close}
+          onClose={close}
+        />
       )}
       {/* The Delete button of a row names the record it deletes. */}
       {open === 'confirmRow' && (

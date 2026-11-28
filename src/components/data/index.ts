@@ -42,3 +42,9 @@ export type {
 } from './DetailsPanel';
 export { useSave } from './useSave';
 export type { SaveState } from './useSave';
+export { FeesSection } from './FeesSection';
+export type { FeeKindName, FeeLine, FeesSectionProps } from './FeesSection';
+export { FeeCard, FeeChooser, RecordCard, RecordChooser } from './FeeChooser';
+export type { FeeChoice, FeeChooserProps, RecordCardProps, RecordChoice, RecordChooserProps } from './FeeChooser';
+export { ForSection } from './ForSection';
+export type { ForSectionProps } from './ForSection';

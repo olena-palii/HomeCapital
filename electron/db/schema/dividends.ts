@@ -1,5 +1,4 @@
 import { integer, text } from 'drizzle-orm/sqlite-core';
-import { incomeCategories } from './incomeCategories';
 import { institutions } from './institutions';
 import { stocks } from './stocks';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
@@ -11,11 +10,6 @@ export const dividends = convertibleTable('dividends', {
   stock_id: integer('stock_id')
     .notNull()
     .references(() => stocks.id),
-  /** The income category of the dividend; the built-in Unknown (id 0) when none is given. */
-  category_id: integer('category_id')
-    .notNull()
-    .default(0)
-    .references(() => incomeCategories.id),
   description: text('description'),
 });
 

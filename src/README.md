@@ -12,13 +12,15 @@ src/
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
     base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog
-    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), CSV import wizard (import/), sync badge
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/), sync badge
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
   pages/                 # what the working area shows, one component per menu item
     PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
     useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
     currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
+    RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
+    feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description; records.tsx builds a record page (Expenses, Incomes, ...) from what it adds to the shared columns, filters, and fields; options.ts holds option helpers
     reports/             # the shared report page state (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; reportYears gives the ranges a report asks for; useReportExport saves a section as PNG or CSV; the columns of report tables
   csv/                   # reading CSV files for the import wizard: decoding, separator, encoding, and header row detection, unique headers, column mapping, row filters and the sign of the amount

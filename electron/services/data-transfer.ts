@@ -3,6 +3,7 @@ import path from 'node:path';
 import Papa from 'papaparse';
 import { DEFAULT_FORMATS } from './core';
 import type { ImportOptions, ImportResult, Result, ServiceDescription, Transact } from './core';
+import type { FeeKind } from './fees';
 
 /** Asks for a folder; `null` when the user cancels. Main passes the system folder dialog; tests pass a fake. */
 export type ChooseFolder = () => Promise<string | null>;
@@ -49,6 +50,23 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   transfers: 'transfers.csv',
 };
 
+/** File of the links of each kind of fee inside the folder: which record each fee was charged on, by row numbers. */
+export const DATA_TRANSFER_LINK_FILES: Record<FeeKind, string> = {
+  commissions: 'refs_commissions.csv',
+  taxes: 'refs_taxes.csv',
+};
+
+const LINK_KINDS = Object.keys(DATA_TRANSFER_LINK_FILES) as FeeKind[];
+
+/** How many links of fees an import made, and how many it could not make. */
+export type LinkCounts = { linked: number; failed: number };
+
+/** What the transfer needs from the service of the fees: their links as a file and back. */
+export interface DataTransferLinks {
+  exportLinks(kind: FeeKind): string[][];
+  importLinks(kind: FeeKind, data: string[][], ids: Partial<Record<string, (number | null)[]>>): LinkCounts;
+}
+
 /** What the transfer needs from the service of a table. */
 export interface DataTransferSource {
   describe(): ServiceDescription;
@@ -63,10 +81,20 @@ export type ExportAllResult =
 
 /** The folder read and the import result of every table that has a file, or that the user canceled. */
 export type ImportAllResult =
-  { opened: false } | { opened: true; path: string; tables: Partial<Record<DataTransferTable, ImportResult>> };
+  | { opened: false }
+  | {
+      opened: true;
+      path: string;
+      tables: Partial<Record<DataTransferTable, ImportResult>>;
+      /** The links of the fees, for each link file the folder has. */
+      links: Partial<Record<FeeKind, LinkCounts>>;
+    };
 
-/** Rows of the files found in a folder, header first. */
-type FolderData = Partial<Record<DataTransferTable, string[][]>>;
+/** Rows of the files found in a folder, header first: those of the tables, and those of the links of fees. */
+type FolderData = {
+  tables: Partial<Record<DataTransferTable, string[][]>>;
+  links: Partial<Record<FeeKind, string[][]>>;
+};
 
 /** Whether a caught error says the file does not exist. */
 function isMissing(error: unknown): boolean {
@@ -82,13 +110,15 @@ function messageOf(error: unknown): string {
 export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
+    private readonly links: DataTransferLinks,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
   ) {}
 
   /**
    * Asks for a folder, then writes one CSV file per table into it: the columns the import of the table reads, rows
-   * in the order they were added. A file of the same name is overwritten; other files are left alone.
+   * in the order they were added, then the two files of the links of fees. A file of the same name is overwritten;
+   * other files are left alone.
    * @returns the folder and the number of rows per table, `{ saved: false }` when the user canceled, or an issue
    *   that names the file that could not be written.
    */
@@ -96,24 +126,33 @@ export class DataTransferService {
     const folder = await this.chooseFolder();
     if (folder === null) return { ok: true, data: { saved: false } };
     const rows: Partial<Record<DataTransferTable, number>> = {};
-    for (const table of DATA_TRANSFER_TABLES) {
-      const exported = this.exportTable(table);
-      if (!exported.ok) return exported;
-      const file = DATA_TRANSFER_FILES[table];
+    const write = async (file: string, data: string[][]): Promise<Result<null>> => {
       try {
         // The byte order mark tells Excel the file is UTF-8, as in `FileService.saveCsv`.
-        await writeFile(path.join(folder, file), `\uFEFF${Papa.unparse(exported.data)}`, 'utf8');
+        await writeFile(path.join(folder, file), `\uFEFF${Papa.unparse(data)}`, 'utf8');
+        return { ok: true, data: null };
       } catch (error) {
         return { ok: false, issues: [{ message: `Cannot write ${file}: ${messageOf(error)}` }] };
       }
+    };
+    for (const table of DATA_TRANSFER_TABLES) {
+      const exported = this.exportTable(table);
+      if (!exported.ok) return exported;
+      const written = await write(DATA_TRANSFER_FILES[table], exported.data);
+      if (!written.ok) return written;
       rows[table] = exported.data.length - 1;
+    }
+    for (const kind of LINK_KINDS) {
+      const written = await write(DATA_TRANSFER_LINK_FILES[kind], this.links.exportLinks(kind));
+      if (!written.ok) return written;
     }
     return { ok: true, data: { saved: true, path: folder, rows } };
   }
 
   /**
-   * Asks for a folder, then imports its files, in table order, through the import of each table. Stored rows are
-   * kept; duplicates follow the rule of each table. A missing file is skipped; failed rows do not stop the others.
+   * Asks for a folder, then imports its files, in table order, through the import of each table, then links the
+   * fees by the link files. Stored rows are kept; duplicates follow the rule of each table. A missing file is
+   * skipped; failed rows do not stop the others.
    * @returns the folder and the import result of every table that has a file, `{ opened: false }` when the user
    *   canceled, or an issue when a file cannot be read or the folder has none of the files.
    */
@@ -122,10 +161,10 @@ export class DataTransferService {
     if (folder === null) return { ok: true, data: { opened: false } };
     const read = await this.readFolder(folder);
     if (!read.ok) return read;
-    if (Object.keys(read.data).length === 0) {
+    if (Object.keys(read.data.tables).length === 0) {
       return { ok: false, issues: [{ message: `No data files found in ${folder}` }] };
     }
-    return { ok: true, data: { opened: true, path: folder, tables: this.importTables(read.data) } };
+    return { ok: true, data: { opened: true, path: folder, ...this.importTables(read.data) } };
   }
 
   /**
@@ -139,40 +178,62 @@ export class DataTransferService {
     if (folder === null) return { ok: true, data: { opened: false } };
     const read = await this.readFolder(folder);
     if (!read.ok) return read;
-    const tables = this.transact(() => {
+    const imported = this.transact(() => {
       // Reverse order: a table is emptied before the tables it points at.
       for (const table of [...DATA_TRANSFER_TABLES].reverse()) {
-        if (table !== 'rates' || read.data.rates) this.sources[table].batchDelete({});
+        if (table !== 'rates' || read.data.tables.rates) this.sources[table].batchDelete({});
       }
       return this.importTables(read.data);
     });
-    return { ok: true, data: { opened: true, path: folder, tables } };
+    return { ok: true, data: { opened: true, path: folder, ...imported } };
   }
 
   /** Reads the files of the tables that the folder has; files are written in the default formats, with a byte order mark. */
   private async readFolder(folder: string): Promise<Result<FolderData>> {
-    const data: FolderData = {};
-    for (const table of DATA_TRANSFER_TABLES) {
-      const file = DATA_TRANSFER_FILES[table];
+    const data: FolderData = { tables: {}, links: {} };
+    /** The rows of a file; null for a file the folder does not have. */
+    const read = async (file: string): Promise<Result<string[][] | null>> => {
       try {
         const text = await readFile(path.join(folder, file), 'utf8');
-        data[table] = Papa.parse<string[]>(text.replace(/^\uFEFF/, '').trim()).data;
+        return { ok: true, data: Papa.parse<string[]>(text.replace(/^\uFEFF/, '').trim()).data };
       } catch (error) {
-        if (isMissing(error)) continue;
+        if (isMissing(error)) return { ok: true, data: null };
         return { ok: false, issues: [{ message: `Cannot read ${file}: ${messageOf(error)}` }] };
       }
+    };
+    for (const table of DATA_TRANSFER_TABLES) {
+      const rows = await read(DATA_TRANSFER_FILES[table]);
+      if (!rows.ok) return rows;
+      if (rows.data) data.tables[table] = rows.data;
+    }
+    for (const kind of LINK_KINDS) {
+      const rows = await read(DATA_TRANSFER_LINK_FILES[kind]);
+      if (!rows.ok) return rows;
+      if (rows.data) data.links[kind] = rows.data;
     }
     return { ok: true, data };
   }
 
-  /** Imports the read files in table order. */
-  private importTables(data: FolderData): Partial<Record<DataTransferTable, ImportResult>> {
+  /** Imports the read files in table order, then links the fees by what each row of the files was stored as. */
+  private importTables(data: FolderData): {
+    tables: Partial<Record<DataTransferTable, ImportResult>>;
+    links: Partial<Record<FeeKind, LinkCounts>>;
+  } {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
+    const ids: Partial<Record<string, (number | null)[]>> = {};
     for (const table of DATA_TRANSFER_TABLES) {
-      const rows = data[table];
-      if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
+      const rows = data.tables[table];
+      if (!rows) continue;
+      const { ids: stored, ...result } = this.sources[table].import(rows, { ...DEFAULT_FORMATS, rowIds: true });
+      tables[table] = result;
+      ids[table] = stored;
     }
-    return tables;
+    const links: Partial<Record<FeeKind, LinkCounts>> = {};
+    for (const kind of LINK_KINDS) {
+      const rows = data.links[kind];
+      if (rows) links[kind] = this.links.importLinks(kind, rows, ids);
+    }
+    return { tables, links };
   }
 
   /** Every row of a table with the columns its import reads, oldest first, so an import stores them in this order. */

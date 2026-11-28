@@ -512,6 +512,23 @@ export function DataPage<
     return null;
   };
 
+  // What Confirm Deletion adds to its question, asked for when it opens.
+  const [deleteNote, setDeleteNote] = useState<string | null>(null);
+  // Counts the times the note was asked for: an answer to an earlier asking is for other records, and is dropped.
+  const noteAsked = useRef(0);
+  /** Opens Confirm Deletion for the selection, or for one row. */
+  const askDelete = (row?: TRow) => {
+    const asked = ++noteAsked.current;
+    setDeleteNote(null);
+    setOpen(row ? { kind: 'deleteRow', row } : { kind: 'delete' });
+    if (!config.deleteNote) return;
+    const count = row ? 1 : selectedCount(state.selection, state.total);
+    void config
+      .deleteNote(row ? [row.id] : state.selected(), count)
+      .then((note) => asked === noteAsked.current && setDeleteNote(note))
+      .catch(() => undefined);
+  };
+
   return (
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
     <div className="relative flex min-h-full flex-col">
@@ -590,7 +607,7 @@ export function DataPage<
                     Update
                   </Button>
                 )}
-                <Button variant="danger" toolbar icon={Trash2} onClick={() => setOpen({ kind: 'delete' })}>
+                <Button variant="danger" toolbar icon={Trash2} onClick={() => askDelete()}>
                   Delete
                 </Button>
               </>
@@ -611,7 +628,7 @@ export function DataPage<
             loading={state.loading}
             error={state.error}
             onEdit={(row) => setOpen({ kind: 'edit', row })}
-            onDelete={(row) => setOpen({ kind: 'deleteRow', row })}
+            onDelete={(row) => askDelete(row)}
             onRowClick={(row) => setDetailsId(row.id)}
             activeId={shownId}
             onPageStep={stepPage}
@@ -683,13 +700,15 @@ export function DataPage<
               }
             }
             onEdit={() => setOpen({ kind: 'edit', row: detailsRow })}
-            onDelete={() => setOpen({ kind: 'deleteRow', row: detailsRow })}
+            onDelete={() => askDelete(detailsRow)}
             onClose={() => {
               setDetailsId(null);
               // A panel closed while the page asked for loads stays closed.
               setOpenFirst(false);
             }}
-          />
+          >
+            {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written })}
+          </DetailsPanel>
         )}
         {open?.kind === 'action' &&
           config.details?.action?.dialog(open.row, (saved) => {
@@ -733,6 +752,7 @@ export function DataPage<
         {open?.kind === 'delete' && (
           <ConfirmDeleteDialog
             count={selectedCount(state.selection, state.total)}
+            note={deleteNote}
             onDelete={() => remove()}
             onClose={close}
           />
@@ -741,6 +761,7 @@ export function DataPage<
           <ConfirmDeleteDialog
             count={1}
             name={config.rowName(open.row)}
+            note={deleteNote}
             onDelete={() => remove(open.row)}
             onClose={close}
           />

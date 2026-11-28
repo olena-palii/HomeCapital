@@ -2,12 +2,14 @@ import { integer, text } from 'drizzle-orm/sqlite-core';
 import { institutions } from './institutions';
 import { commissionTypes } from './enums';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
+import { feeRecordColumns } from './feeRecords';
 
 export const commissions = convertibleTable('commissions', {
   type: text('type', { enum: commissionTypes }).notNull().default('unknown'),
   investment: integer('investment', { mode: 'boolean' }).notNull().default(false),
   institution_id: integer('institution_id').references(() => institutions.id),
   description: text('description'),
+  ...feeRecordColumns(),
 });
 
 export const commissionsConverted = convertedTable(commissions, 'commissions_converted');

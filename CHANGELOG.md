@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.0] - 2026-11-28 - Linked Fees
+
+### Added
+
+- Commissions and taxes link to the income, transfer, investment, or dividend they were charged on.
+- Fees in the details of a record, with their share of its amount.
+- Hidden fee of a transfer: what was lost against the exchange rate.
+- Commissions and Taxes show the linked record, with a Link Status filter.
+- Withholding Tax mark on taxes: only a withholding tax is linked to a record.
+- Export All Data and Import All Data keep the links of commissions and taxes.
+
+### Removed
+
+- Income category and expected taxes of a dividend: its taxes are the ones linked to it.
+
+### Fixed
+
+- A filter line of the import wizard stays on one row with a long column name.
+
 ## [0.30.1] - 2026-11-27 - Crypto fixes
 
 ### Changed

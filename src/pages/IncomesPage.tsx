@@ -6,6 +6,7 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
 import { formatAmount, formatNumber } from '../format/formatters';
+import { recordFees } from './fees';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = {
@@ -32,6 +33,7 @@ const incomesConfig = () =>
     total: { label: 'Total Incomes' },
     recordName: 'income',
     fileName: 'incomes',
+    ...recordFees('incomes', 'income'),
     columns: ({ date, amount, currency, description }) => [
       date,
       amount,

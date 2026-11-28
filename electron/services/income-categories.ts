@@ -89,7 +89,7 @@ function rateOf(taxes: IncomeCategoryTax[], year?: number): number | null {
   return (reached[reached.length - 1] ?? byYear[0]).tax_rate;
 }
 
-/** What a listed income or dividend says about the taxes expected from it. */
+/** What a listed income says about the taxes expected from it. */
 export type ExpectedTaxes = {
   /** The tax rate of its category for the year of its date, 0-100; `null` when the category has no taxes. */
   tax_rate: number | null;

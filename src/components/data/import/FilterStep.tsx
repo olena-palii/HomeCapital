@@ -84,7 +84,7 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
   return (
     <div className="flex flex-col gap-4">
       {sign !== undefined && <Select label="Amount" value={sign} options={signOptions} onChange={onSignChange} />}
-      <div className="flex flex-col items-start gap-2">
+      <div className="@container flex flex-col items-start gap-2">
         <h3 className="font-subheading text-heading">Filters</h3>
         {filters.map((filter, index) => {
           const choices = valuesOf(filter.column);
@@ -94,23 +94,27 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
               key={keys[index]}
               role="group"
               aria-label={`Filter ${index + 1}`}
-              className="flex w-full flex-wrap items-center gap-2"
+              // Where the dialog has room for one line, the line never wraps: the column gives way and cuts its
+              // text, whole in a tooltip. In a narrower one the value goes to a line of its own.
+              className="flex w-full flex-wrap items-center gap-2 @md:flex-nowrap"
             >
               <Select
                 aria-label="Column"
+                className="min-w-0 shrink"
                 value={String(filter.column)}
                 options={columnOptions}
                 onChange={(column) => set(index, withColumn(filter, Number(column)))}
               />
               <Select
                 aria-label="Condition"
+                className="shrink-0"
                 value={filter.condition}
                 options={choices === null ? textConditions : [...choiceConditions, ...textConditions]}
                 onChange={(condition) => set(index, withCondition(filter, condition))}
               />
               {/*
-                The value takes the room the dropdowns leave, so the remove buttons line up on the right; in a narrow
-                dialog it goes to a line of its own, and the remove button goes with it, never alone.
+                The value takes the room the dropdowns leave, so the remove buttons line up on the right; in a dialog
+                too narrow for one line it goes to a line of its own, and the remove button goes with it, never alone.
               */}
               <div className="flex min-w-48 flex-1 items-center gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">

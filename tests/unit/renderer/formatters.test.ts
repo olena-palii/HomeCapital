@@ -9,6 +9,7 @@ import {
   formatCompactAmount,
   formatDate,
   formatPercent,
+  formatSmallPercent,
   formatQuantity,
   formatRate,
   withSymbol,
@@ -50,6 +51,24 @@ describe('formatPercent', () => {
     expect(formatPercent(100)).toBe('100.0%');
     expect(formatPercent(-25)).toBe('-25.0%');
     expect(formatPercent(-0.04)).toBe('0.0%');
+  });
+});
+
+describe('formatSmallPercent', () => {
+  it('shows one decimal from 0.1, two below 0.1, and three below 0.01, whatever the sign', () => {
+    expect(formatSmallPercent(12.345)).toBe('12.3%');
+    expect(formatSmallPercent(0.1)).toBe('0.1%');
+    expect(formatSmallPercent(0.0421)).toBe('0.04%');
+    expect(formatSmallPercent(0.01)).toBe('0.01%');
+    expect(formatSmallPercent(0.0042)).toBe('0.004%');
+    expect(formatSmallPercent(-0.0421)).toBe('-0.04%');
+    expect(formatSmallPercent(0.001)).toBe('0.001%');
+  });
+
+  it('shows 0% below 0.001', () => {
+    expect(formatSmallPercent(0.0009)).toBe('0%');
+    expect(formatSmallPercent(-0.0004)).toBe('0%');
+    expect(formatSmallPercent(0)).toBe('0%');
   });
 });
 

@@ -297,3 +297,30 @@ describe('TaxService year', () => {
     ]);
   });
 });
+
+describe('TaxService record', () => {
+  it('create and update take the record; two records are rejected, and so is an id of no record', () => {
+    const services = newTaxServices();
+    const category = unwrap(services.incomeCategories.create({ name: 'Salary' }));
+    const income = unwrap(
+      services.incomes.create({
+        date: '2026-03-10',
+        original_amount: 500,
+        original_currency: 'EUR',
+        category_id: category.id,
+      }),
+    );
+    const tax = addTax(services.taxes, { income_id: income.id, country: 'DE', withheld: true });
+    expect(tax).toMatchObject({ income_id: income.id, dividend_id: null, country: 'DE' });
+    expect(services.taxes.update(tax.id, { dividend_id: 3 })).toEqual({
+      ok: false,
+      issues: [{ field: 'dividend_id', message: 'A tax is linked to one record' }],
+    });
+    expect(services.taxes.update(tax.id, { income_id: 99 })).toEqual({
+      ok: false,
+      issues: [{ field: 'income_id', message: 'Not found id=99' }],
+    });
+    expect(unwrap(services.taxes.update(tax.id, { income_id: null }))).toMatchObject({ income_id: null });
+    expect(services.taxes.list({ linked: false }).total).toBe(1);
+  });
+});

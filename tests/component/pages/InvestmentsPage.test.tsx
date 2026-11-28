@@ -365,3 +365,40 @@ describe('Investments page import', () => {
     expect(column('Original Amount').elements()).toEqual([]);
   });
 });
+
+describe('Investments page fees', () => {
+  it('the details show the fees of the investment, asked for in the currency of the header', async () => {
+    const of = vi.fn<Api['fees']['of']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            {
+              kind: 'tax',
+              id: 3,
+              date: '2025-03-10',
+              original_amount: 12,
+              original_currency: 'EUR',
+              type: 'social',
+              description: null,
+            },
+          ],
+          percent: 0.8,
+        },
+      }),
+    );
+    installApi({ fees: { of } });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Investments' }).getByText('Monthly').click();
+
+    const fees = screen
+      .getByRole('complementary', { name: 'Investment Details' })
+      .getByRole('region', { name: 'Fees' });
+    await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (0.8%)');
+    await expect.element(fees.getByRole('listitem')).toHaveTextContent('TaxSocial2025-03-1012.00 EUR');
+    await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
+    expect(of.mock.calls[0].slice(0, 1)).toEqual(['investments']);
+    expect(of.mock.calls[0][2]).toBe('EUR');
+  });
+});

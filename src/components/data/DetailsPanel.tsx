@@ -47,6 +47,8 @@ export type DetailsPanelProps = {
   section?: DetailsSection;
   /** A button of the record's own between Edit and Delete, for a record without such a section. */
   action?: DetailsAction;
+  /** Sections of the record's own at the end of the panel, drawn by the page: the fees of a record. */
+  children?: ReactNode;
   /** Opens the Edit dialog of the record; without it, no Edit button. */
   onEdit?: () => void;
   /** Asks to delete the record; without it, no Delete button. */
@@ -69,6 +71,7 @@ export function DetailsPanel({
   relations,
   section,
   action,
+  children,
   onEdit,
   onDelete,
   onClose,
@@ -171,6 +174,7 @@ export function DetailsPanel({
             )}
           </section>
         )}
+        {children}
       </div>
     </aside>
   );

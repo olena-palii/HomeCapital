@@ -3,11 +3,14 @@ import { integer, text } from 'drizzle-orm/sqlite-core';
 import { countries } from './catalogs';
 import { taxTypes } from './enums';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
+import { feeRecordColumns } from './feeRecords';
 
 export const taxes = convertibleTable('taxes', {
   /** Null when the tax has no country. */
   country: text('country').references(() => countries.code),
   type: text('type', { enum: taxTypes }).notNull().default('unknown'),
+  /** True for a tax that was withheld from a payment when it was made: only such a tax is linked to a record. */
+  withheld: integer('withheld', { mode: 'boolean' }).notNull().default(false),
   /** The year the tax was paid for; null when it is the year of its date. */
   year: integer('year'),
   /** The year the tax was paid for, or the year of its date: computed by the database, never written. */
@@ -15,6 +18,7 @@ export const taxes = convertibleTable('taxes', {
     .notNull()
     .generatedAlwaysAs(sql`coalesce("year", cast(strftime('%Y', "date") as integer))`, { mode: 'virtual' }),
   description: text('description'),
+  ...feeRecordColumns(),
 });
 
 export const taxesConverted = convertedTable(taxes, 'taxes_converted');

@@ -173,6 +173,7 @@ into one transfer, and undo a wrong join.
       `A crypto transfer cannot be split`.
 - [ ] A merge that is split gives the two transfers back as they were.
 - [ ] A merge and a split are each written whole or not at all.
+- [ ] The [fees](fees.md#transfers-that-are-merged-and-split) of the transfers follow a merge and a split.
 
 ---
 
@@ -233,7 +234,8 @@ swapped for, where it was moved, and the money it was sold for.
 
 **Rules.**
 
-- [ ] Deletes the selected transfers with their sides.
+- [ ] Deletes the selected transfers with their sides. The commissions and the taxes linked to them stay, linked to
+      nothing ([Fees](fees.md#linking)).
 
 ---
 

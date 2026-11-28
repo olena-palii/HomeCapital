@@ -9,17 +9,17 @@ one chosen currency, so dividends in several currencies can be compared and tota
 
 - [Single-dividend CRUD](#single-dividend-crud) — add, update, delete one dividend at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, broker, stock, currency, income category, or description on many dividends
+- [Batch update](#batch-update) — change date, broker, stock, currency, or description on many dividends
 - [Batch delete](#batch-delete) — delete many dividends in one call
 - [Export](#export) — export selected dividends as a table with chosen columns
 - [Import](#import) — load dividends from a table file, row by row
 
 ## Global rules
 
-- [ ] A dividend has a date, an original amount, an original currency, a broker, and a stock; the income category
-      and the description are optional.
-- [ ] A dividend is an income: its category is one of the [income categories](income-categories.md). A dividend
-      without one is of the built-in Unknown.
+- [ ] A dividend has a date, an original amount, an original currency, a broker, and a stock; the description is
+      optional.
+- [ ] The taxes of a dividend are the taxes [linked to it](fees.md#linking): a tax on a dividend is usually withheld
+      when it is paid.
 - [ ] Dates, original amounts, original currencies, converted amounts, and the source of a record follow the rules of
       [Expenses](expenses.md#global-rules).
 - [ ] The broker is one of the brokers of [Banks & Brokers](institutions.md). A bank or Cash is rejected with
@@ -54,7 +54,6 @@ The selection model of batch update, batch delete, and export is the
 - [ ] Sending an empty description in an update clears it.
 - [ ] Changing the date, amount, or currency updates the converted amounts.
 - [ ] A missing broker or stock is rejected with `<Field> is required`.
-- [ ] A dividend added without an income category is of Unknown; an income category that does not exist is rejected.
 
 ---
 
@@ -65,8 +64,8 @@ The selection model of batch update, batch delete, and export is the
 **Workflow.**
 
 1. User picks a default currency, for example EUR, and browses dividends, newest first.
-2. User filters by a date range, by original currency, by broker, by stock (each picked from those of their
-   dividends), and by income category.
+2. User filters by a date range, by original currency, by broker, and by stock (each picked from those of their
+   dividends).
 3. User searches for "aapl".
 
 **Rules.**
@@ -75,13 +74,6 @@ The selection model of batch update, batch delete, and export is the
       summary work as for [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns dividends by date descending, then by the order they were added, newest first, by default.
 - [ ] Sorting by broker orders dividends by the code of the broker, ignoring case.
-- [ ] Every listed dividend shows its income category name and color; a dividend of Unknown has no color. Sorting by
-      category orders dividends by category id, as for [Incomes](incomes.md#list-and-browse).
-- [ ] Every listed dividend shows the taxes expected from it, by the rule of [Incomes](incomes.md#list-and-browse):
-      the tax rate of its income category for the year of its date and that share of its original amount, in its
-      original currency and to 2 decimals. A dividend of a category without taxes, such as Unknown, expects none.
-- [ ] The income category filter accepts any number of income categories, Unknown among them, and shows dividends
-      of any selected one; selecting none shows all dividends.
 - [ ] The broker filter accepts any number of brokers and shows dividends of any selected broker; selecting none
       shows all dividends. The brokers to pick from are those of every dividend, whatever the year or the filters.
 - [ ] The stock filter accepts any number of stocks and shows dividends of any selected stock; selecting none shows
@@ -109,7 +101,7 @@ The selection model of batch update, batch delete, and export is the
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected dividends share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, broker, stock, original currency, income category, and description can be changed; changing the original amount on many
+- [ ] Date, broker, stock, original currency, and description can be changed; changing the original amount on many
       dividends at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] The broker and the stock follow the [global rules](#global-rules).
 - [ ] Sending an empty description clears it on every selected dividend; leaving description out keeps each one.
@@ -146,12 +138,12 @@ currency.
 
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
-- [ ] Columns can be `date`, `broker`, `stock`, `original_amount`, `original_currency`, `amount`, `currency`,
-      `category`, and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `broker` is the code of the broker, and `category` the name of the income category.
+- [ ] Columns can be `date`, `broker`, `stock`, `original_amount`, `original_currency`, `amount`, `currency`, and
+      `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] `broker` is the code of the broker.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no rate
       or no default currency was chosen.
-- [ ] An export with the columns `date`, `broker`, `stock`, `original_amount`, `original_currency`, `category`, and
+- [ ] An export with the columns `date`, `broker`, `stock`, `original_amount`, `original_currency`, and
       `description` can be imported back as is.
 
 ---
@@ -164,7 +156,7 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, `original_currency`, `broker`,
-   and `stock`, and optionally `category` and `description`, or says which file column holds each of them (see
+   and `stock`, and optionally `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -183,11 +175,8 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
       [global rules](#global-rules). A ticker no stock has adds the stock, and the result reports how many stocks
       the import added.
-- [ ] The income category is found by its name, as for [Incomes](incomes.md#import): a name that matches no income
-      category adds one, with a colour of its own; a blank cell, or no `category` column, gives Unknown.
 - [ ] Two dividends are the same when date, broker, stock, original amount (to 2 decimals), original currency, and
-      description (ignoring surrounding spaces; blank and missing are the same) match. The income category is not
-      compared: the same payment with another category is a duplicate.
+      description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical dividends already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time, while several identical dividends in one file are all kept.
 - [ ] An imported dividend never replaces a stored one, so the updated count is always zero.

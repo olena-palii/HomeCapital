@@ -192,6 +192,7 @@ Fixed sizes: header height 56px; sidebar width 224px; dialogs 512px wide, the CS
 | Amount                                | Two decimals with thousands separators (e.g. `1,234.50`). In tables: Numeric style, right-aligned. Outside tables, the text style of the element (for example Title for the total on data pages).                                                                                                                                                                                                       |
 | Compact amount                        | In the donut center and on chart axes: below 1,000 a whole number (`801`); `k` from 1,000 with one decimal (`147.7k`); `M` from 1,000,000 and `B` from 1,000,000,000 with two decimals (`1.22M`); trailing zeros dropped (`150k`, `1.5M`). A value that rounds up to the next unit uses it (`999.5` is `1k`, `999,950` is `1M`). With a currency symbol, the symbol follows after a space (`147.7k ₴`). |
 | Percentage                            | One decimal (e.g. `12.3%`)                                                                                                                                                                                                                                                                                                                                                                              |
+| Percentage of a small share           | One decimal from 0.1, two below 0.1 (`0.04%`), three below 0.01 (`0.004%`), `0%` below 0.001: the fees of a record                                                                                                                                                                                                                                                                                      |
 | Rate                                  | Up to six decimals without trailing zeros, with thousands separators (e.g. `48.9`, `0.020449`, `1,234.5`). In tables: Numeric style, right-aligned.                                                                                                                                                                                                                                                     |
 | Quantity of a crypto currency         | Two to eight decimals with thousands separators, without zeros after the second (e.g. `100.00`, `0.00012345`, `1,234.5678`). In tables: Numeric style, right-aligned.                                                                                                                                                                                                                                   |
 | Category name (on other pages) / type | Small "pill" badge: `surface-subtle` background, `text` text. In tables, a name longer than 30 characters is cut to 30 characters with "...", and hovering shows the full name in a tooltip.                                                                                                                                                                                                            |
@@ -718,10 +719,29 @@ Every data page has a details panel: the values of one record and, where other r
   - **A value the table does not show**: a page may add a row after a column for a value computed from it, such as "Expected Taxes (6%)" under the Category of an income; its name may carry something of the record. The row is left out for a record without that value.
 - A page may show the status of the record after the title, as a status badge: "Linked" or "Unlinked" for a transfer.
 - A page may add a button of its own between Edit and Delete, with its own icon and a name that says what it does for this record: **Link** or **Split** for a transfer.
+- A page may add sections at the end of the panel that load and write by themselves: [Fees](#fees) of an income, a transfer, an investment, and a dividend.
 - A related-records button shows the count with its noun and, for records with a currency, their original currencies A→Z in brackets: "13 balances (UAH, USD)", "2 accounts", "1 expense (EUR)". Records of every year are counted. A record nothing points at shows "No relations" in `text-faint`. A page whose records nothing can point at, such as Expenses, has no Related Records and no line above it.
 - Clicking a related-records button opens the page of those records with the filter of this record applied and the filter panel open. On a page that depends on the year the Year filter is set to All, so the page lists every counted record. The opened page shows a breadcrumb pill above its title row, as a page opened from a report does: "Back to Accounts", with the title of the page the link was on. While the pill is shown, that page stays mounted in memory (hidden), so Back shows the same page as it was left: its search, filters, sort, page of rows, details panel, and scroll position, and the Year filter as it was. A write on the opened page (add, edit, bulk update, delete, import) or opening a page from the menu removes the pill and lets the kept page go. Only the page of the last link is kept: a link on a page that has a pill keeps that page and lets the earlier one go.
 - **X** or **Esc** closes the panel; Esc first closes an open dialog or dropdown. Leaving the page closes it.
 - After a write on the page the panel shows the record and its related records as they are now; when the record is no longer among the rows shown, the panel closes.
+
+#### Fees
+
+The details panel of an income, a transfer, an investment, and a dividend ends with the section **Fees**, after a `border` line across the panel: what the record was charged ([fees.md](../fees.md)). The Add and Edit dialogs of these records have nothing of fees: a record is added first, and its fees are linked in its details.
+
+- The title in Overline style, `text-muted`: "Fees (1.4%)" with the [percent](../fees.md#percent) in the currency of the header, or "Fees" when there is none. A small percent has more decimals: two below 0.1 ("0.04%"), three below 0.01 ("0.004%"), and "0%" below 0.001.
+- A line per fee, in the order of [fees.md](../fees.md#fees-of-a-record): on the left its kind ("Commission", "Tax", or "Hidden fee") with the type of the commission or of the tax after it in Caption style, `text-muted`, and under them its date in Numeric Caption style, `text-muted`; on the right its amount with the code of its own currency in Numeric style, then a **Remove** button, the small X of the app (16px icon, named "Remove Commission 5.00 EUR" in its tooltip). The hidden fee has no button and keeps the place of one, so the amounts stand in one column. A record without fees shows "No fees" in `text-faint`. Nothing is shown under the title while the fees load.
+- Under the lines, two Secondary buttons with a `Plus` icon: **Commission** and **Tax**. Each opens the chooser of the commissions or of the taxes; of the taxes only withholding taxes are offered. No commission and no tax is added or deleted here.
+- **Chooser of fees**, a dialog "Add Commission" or "Add Tax": a `text-muted` line that says which fees are listed, a **Search** field, and a card per [candidate](../fees.md#candidates) with a checkbox, its amount with its currency in Numeric style, its type, its date on the right, and its description under them. A click anywhere on a card ticks or unticks its fee; the card has a pointer cursor and a `border-strong` border on hover. Without a search text it lists the candidates of the record: commissions on its date and in its currency, taxes on the date and in the currency of what it received and below half of that amount; a search text, sent 300 ms after the last keystroke, looks further by the [rules of a search](../fees.md#candidates): fees dated no earlier than the record and in its currency, taxes up to the amount they are taken from. "No matching commissions" (or taxes) in `text-faint` when the list is empty. Buttons: **Cancel** and **Add**, disabled until a fee is ticked. Add links the ticked fees at once, closes the chooser, and the section shows them. A failure stays in the chooser as an error message.
+- **Remove Fee**: the Remove button of a line opens an alert dialog ([2.3](#23-dialog-frame)), Warning, with an `Unlink2` icon and the title "Remove Fee". The text: "Remove **Commission 5.00 EUR** from this transfer? The commission stays in Commissions, linked to nothing." Buttons: **Cancel** and **Remove** (danger button). Remove unlinks the fee at once and the section shows the fees as they are now.
+- **For**, on Commissions and Taxes, is the other end: the record a fee is for. The Add and Edit dialogs of a commission and of a tax have nothing of it.
+  - After the title of the details panel stands a status badge, as for a transfer: "Linked" (`Link2`, success) for a fee with a record, "Unlinked" (`Unlink2`, warning) for one without.
+  - The panel ends with the section **For**, after a `border` line across the panel, with its title in Overline style, `text-muted`. With a record it shows the record as a card, as the chooser draws it: its table in the singular in Caption style ("Transfer"), its name, and a line per date and amount; on the right the small X of the app, named "Unlink transaction". Without a record it shows "No linked transaction" in `text-faint` and, under it, a Secondary **Link** button (`Link2`).
+  - Link opens the dialog "Link Transaction", laid out as Link Transfer ([5.16](#516-transfers)). Top to bottom: the fee itself as a card, as the chooser of fees draws it, with "This commission" or "This tax" under its date; a **Search** field; a toggle group of the tables, `Incomes / Transfers / Investments / Dividends`, single choice; and a card per [candidate](../fees.md#candidates) of the chosen table with a Secondary **Link** button, which links the record at once and closes the chooser; while it is linked, the search, the toggle, and the Link buttons are disabled. Another table keeps the search text, and the records shown stay, dimmed and with Link disabled, until those of the chosen table arrive, so the dialog does not change its height in between. The table chosen when the dialog opens: Incomes for a tax; for a commission, Investments when its type is Broker, else Transfers. "No matching records" in `text-faint` when the list is empty. A failure stays in the chooser as an error message.
+  - The X of the card opens an alert dialog ([2.3](#23-dialog-frame)), Warning, with an `Unlink2` icon and the title "Unlink Transaction". The text: "Unlink this commission from **Transfer Black -> Wise**? Both stay, and the commission is linked to nothing." Buttons: **Cancel** and **Unlink** (danger button). Unlink writes at once.
+  - After a link or an unlink the rows load again, so the badge, the section, and the For column show the record as it is now.
+  - The table has the column **For**, hidden until ticked in Columns, with the record as one line, such as "Transfer: Black -> Wise, 2026-03-30 1,000.00 EUR -> 2026-04-02 1,080.00 USD"; an exported file does not have it.
+  - The filter **Link Status** (toggle group `All / Linked / Unlinked`; All), before Original Currency, as on [Transfers](#516-transfers): the fees with a record, or without one.
 
 #### Pagination
 
@@ -798,6 +818,7 @@ A page card can define records a bulk update keeps as they were (for example, a 
 This dialog opens from the **Delete** button of the selection bar, or from the **Delete** button of a row, which deletes that record only. Its title is "Confirm Deletion".
 
 - An alert dialog ([2.3](#23-dialog-frame)), Danger, with a `Trash2` icon. The text: "Are you sure you want to delete **N selected record(s)**? This action cannot be undone." From a row, it names the record as Cannot Delete does: "Are you sure you want to delete **Groceries**? This action cannot be undone."
+- On Incomes, Transfers, Investments, and Dividends, when commissions or taxes are linked to the records, a second paragraph says that they stay: "2 commissions and 1 tax charged on them will stay, linked to nothing." ("charged on it" for one record).
 - Buttons: **Cancel** and **Delete** (danger button).
 - Saving and save errors work as in [4.2](#42-add--edit-dialog).
 - **Success**: the dialog closes, the records are removed, the table refreshes, and the selection is cleared (from a row, only that record leaves it). The table stays on the current page if it still exists ([Pagination](#pagination)).
@@ -894,7 +915,7 @@ Says which rows of the file are imported. A statement mixes what belongs to diff
   - An amount is negative when its cell starts with `-` or `−`, spaces aside; it is zero when the cell has no digit from 1 to 9; otherwise it is positive. The number format of the file does not matter.
   - A cell with no digit at all (blank, text) passes every option, so the import reports it as an error.
 
-- **Filters**: a list under the heading "Filters", empty at first. **Add filter** (`Plus` icon, secondary) adds a line: the column, the condition, the value, and a **Remove filter** icon button (`Trash2`), as in the Category Taxes dialog. The value takes the rest of the line, so the remove buttons line up on the right. Where the dialog is too narrow for one line, the value goes to a line of its own together with its remove button, which never stands on a line alone.
+- **Filters**: a list under the heading "Filters", empty at first. **Add filter** (`Plus` icon, secondary) adds a line: the column, the condition, the value, and a **Remove filter** icon button (`Trash2`), as in the Category Taxes dialog. The value takes the rest of the line, so the remove buttons line up on the right. A long name of a column is cut in its dropdown, so the line stays on one row whatever the column and the condition. Where the dialog is too narrow for one line, the value goes to a line of its own together with its remove button, which never stands on a line alone.
 
   - The column is a dropdown of every column of the file, mapped or not.
   - **is one of** and **is not one of** are offered only for a column with at most 50 distinct values. Their value is a [multi-select dropdown](#21-multi-select-dropdown) of those values, trimmed, in file order, with the labels "Choose values" and "All values"; a blank value is shown as `(blank)`.
@@ -1376,7 +1397,7 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 
 **Add / Edit dialog**: Date, Original Amount and Original Currency, Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
 
-**Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it.
+**Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it. The panel ends with [Fees](#fees).
 
 **Bulk update**: Date, Original Currency, Category, Description.
 
@@ -1401,9 +1422,9 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Bulk update**: Color (`#2563eb`).
 
-**Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first." A category kept by its dividends shows the same reason with "dividends".
+**Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first."
 
-**Details panel**: "Category Details". Related records: incomes (opens Incomes filtered by the category) and dividends (opens Dividends filtered by the income category). Under them the section **Taxes**: a line per year that has a rate, by year ascending, the year on the left and the rate on the right (`2025` `19.5%`), or "No taxes". The **Taxes** button between Edit and Delete opens Category Taxes.
+**Details panel**: "Category Details". Related records: incomes (opens Incomes filtered by the category). Under them the section **Taxes**: a line per year that has a rate, by year ascending, the year on the left and the rate on the right (`2025` `19.5%`), or "No taxes". The **Taxes** button between Edit and Delete opens Category Taxes.
 
 **Category Taxes dialog**: a line of text that names the category, then a line per year: Year (required; 4 digits, placeholder `YYYY`; from 1999 to the current year), Tax % (required; from 0 to 100, up to 3 decimals, placeholder `0`), and an icon button (`Trash2`, "Remove line N") that removes the line; "No taxes" in `text-faint` while there is no line. A Secondary **Add Year** button (`Plus`) adds a blank line; a line left blank is not saved. **Cancel** and **Save**: Save replaces the taxes of the category, closes the dialog, and loads the table and the panel again. Validation shows under the field of its line: "Year is required", "Year must be from 1999 to 2026", "Duplicate year: 2025", "Tax % is required", "Tax % must be from 0 to 100".
 
@@ -1443,19 +1464,19 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 | Total       | Yes. Label: "Total dividends"                            |
 | Export file | `dividends-{year}-{today}.csv` / `dividends-{today}.csv` |
 
-**Columns**: Date, Broker (code; hidden until ticked in Columns), Stock, Amount, Currency, Category (the income category, as a badge with a dot of its color; Unknown has no dot; named Income Category in the dialogs, the details panel, and the import wizard), Description.
+**Columns**: Date, Broker (code; hidden until ticked in Columns), Stock, Amount, Currency, Description.
 
-**Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Income Categories (multi-select of every income category by name, then Unknown), Original Currency.
+**Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Original Currency.
 
-**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock Ticker Symbol (required; "AAPL"; a text field with suggestions of every stock of [Stocks](#513-stocks); a ticker no stock has adds the stock; the table, its filter, and Columns name it Stock), Original Amount and Original Currency, Income Category (optional; every income category by name, then the built-in Unknown, which a new dividend starts with), Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
+**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock Ticker Symbol (required; "AAPL"; a text field with suggestions of every stock of [Stocks](#513-stocks); a ticker no stock has adds the stock; the table, its filter, and Columns name it Stock), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
 
-**Details panel**: Income Category before Description, and under it a row "Expected Taxes (19%)" as for an income ([5.5](#55-incomes)): the rate of the income category for the year of the dividend, and that share of the original amount with the code of the original currency. A dividend of a category without taxes has no such row.
+**Details panel**: the panel ends with [Fees](#fees): a tax withheld from a dividend is linked to it there.
 
-**Bulk update**: Date, Broker, Stock Ticker Symbol, Original Currency, Income Category, Description.
+**Bulk update**: Date, Broker, Stock Ticker Symbol, Original Currency, Description.
 
 **Search** also looks at Stock.
 
-**CSV import**: Broker Ticker Symbol (the broker, named Broker where it is picked from a dropdown) and Stock Ticker Symbol required, both read ignoring case; the broker is found by code or name; Income Category and Description optional. An unknown income category name creates a new income category; a blank one, or no such column, gives Unknown; a column named Category is mapped to Income Category. A column named Broker is mapped to Broker Ticker Symbol; a column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol.
+**CSV import**: Broker Ticker Symbol (the broker, named Broker where it is picked from a dropdown) and Stock Ticker Symbol required, both read ignoring case; the broker is found by code or name; Description optional. A column named Broker is mapped to Broker Ticker Symbol; a column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol.
 
 ### 5.9 Taxes
 
@@ -1465,17 +1486,19 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 | Total       | Yes. Label: "Total taxes"                        |
 | Export file | `taxes-{year}-{today}.csv` / `taxes-{today}.csv` |
 
-**Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Description. Type is a [fixed value badge](#fixed-value-badges): Tax `Percent`, Social `Users`, Medical `HeartPulse`, Military `Shield`; Unknown has no icon; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
+**Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Withheld (a Yes / No flag column like Mandatory: whether the tax was withheld from a payment; named Withholding Tax in the dialogs, the details panel, and the import wizard), Description. Type is a [fixed value badge](#fixed-value-badges): Tax `Percent`, Social `Users`, Medical `HeartPulse`, Military `Shield`; Unknown has no icon; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
 
-**Filters**: Year by (toggle group `Date paid / Tax year`, single choice, Date paid; which of the two the header year selects; Months always select by date paid; with All years it is not shown, like Months, and goes back to Date paid), Months, Countries (multi-select of the countries of every tax, each code with its name), Types (multi-select `Tax / Social / Medical / Military / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Original Currency.
+**Filters**: Year by (toggle group `Date paid / Tax year`, single choice, Date paid; which of the two the header year selects; Months always select by date paid; with All years it is not shown, like Months, and goes back to Date paid), Months, Countries (multi-select of the countries of every tax, each code with its name), Types (multi-select `Tax / Social / Medical / Military / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Link Status (`All / Linked / Unlinked`), Original Currency.
 
-**Add / Edit dialog**: Date and Year (optional; 4 digits, placeholder: the year of Date; from 1999 to the current year) in one row, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Unknown), Description. Validation adds "Unknown country: XX".
+**For**: the column For, the badge Linked or Unlinked and the section For of the details panel, and the filter Link Status, as in [Fees](#fees), for withholding taxes only. A tax that is not one has no badge and no section For, and Link Status counts it as neither: Unlinked keeps the withholding taxes without a record.
 
-**Bulk update**: Date, Year (empty: the year of the date of each tax), Original Currency, Country, Type, Description.
+**Add / Edit dialog**: Date and Year (optional; 4 digits, placeholder: the year of Date; from 1999 to the current year) in one row, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Unknown), Withholding Tax (checkbox, unchecked), Description. Unchecking it on a linked tax unlinks the tax. Validation adds "Unknown country: XX".
+
+**Bulk update**: Date, Year (empty: the year of the date of each tax), Original Currency, Country, Type, Withholding Tax, Description.
 
 **Search** also looks at Country.
 
-**CSV import**: Year, Country, Type, and Description optional; a blank Year means no year. Country is a code, read ignoring case; blank means no country. Type accepts singular or plural forms in any case; blank means Unknown.
+**CSV import**: Year, Country, Type, Withholding Tax, and Description optional; Withholding Tax is a yes / no column as for expenses, mapped from a column named Withheld, and blank means no; a blank Year means no year. Country is a code, read ignoring case; blank means no country. Type accepts singular or plural forms in any case; blank means Unknown.
 
 ### 5.10 Commissions
 
@@ -1487,7 +1510,9 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Columns**: Date, Amount, Currency, Type, Investment, Institution (the kind icon and the name; empty when not set; sorts by the name of the institution), Description. Type is a [fixed value badge](#fixed-value-badges): ATM `BanknoteArrowDown`, Banking `Landmark`, Broker `Building2`, the icons of a bank and a broker; Unknown has no icon; exported files write it as stored (`atm`, `banking`, `broker`, `unknown`). Investment is a Yes / No flag column like Mandatory: whether the commission was paid for investing.
 
-**Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Original Currency.
+**Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Link Status (`All / Linked / Unlinked`), Original Currency.
+
+**For**: the column For, the badge Linked or Unlinked and the section For of the details panel, and the filter Link Status, as in [Fees](#fees).
 
 **Details panel**: Institution is the kind icon and the name; a commission without one shows the dash of an empty value.
 
@@ -1612,7 +1637,7 @@ Buys and sales of stocks at a broker. The proceeds of an investment, quantity ×
 
 **Add / Edit dialog**: Date, Broker (required; as for a [dividend](#58-dividends); IBKR when it exists), Stock Ticker Symbol (required; as for a dividend; picking a stock that has a trading currency sets Original Currency to it), Operation (required; toggle group `Buy / Sell`; Buy), then Quantity (required; "10"), Price (required; "0.00"), and Original Currency in one row, Description. There is no Original Amount field. Validation adds "Quantity is required", "Quantity must be greater than 0", "Price is required", "Price must be 0 or greater", and "Quantity must have 6 decimals or less" (the same for Price), besides the errors of the broker and the stock of a dividend.
 
-**Details panel**: the values in the order of the table, with Price and Proceeds as entered: Date, Broker, Stock, Asset Class, Operation, Quantity, Price, Original Currency, Proceeds (the amount, then the code of the original currency: "1,711.44 USD"), Description.
+**Details panel**: the values in the order of the table, with Price and Proceeds as entered: Date, Broker, Stock, Asset Class, Operation, Quantity, Price, Original Currency, Proceeds (the amount, then the code of the original currency: "1,711.44 USD"), Description. The panel ends with [Fees](#fees).
 
 **Bulk update**: Date, Broker, Operation, Original Currency, Description.
 
@@ -1720,7 +1745,7 @@ Money moved between own accounts, to and from cash, between currencies, and into
 
 **Bulk update**: Type, From Account, To Account. A transfer is kept as it was when it has no side for the chosen account, or when the change breaks a rule of a transfer; the others are updated, and [Cannot Update](#cannot-update) then reads "**Cannot update N transfer(s)**: the change breaks a rule of a transfer, or the transfer has no such side."
 
-**Details panel**: Type, then a group for each side that exists, with a line between the two groups: From Institution, From Account, Sent Amount (with the code of its currency; a quantity for a side in a crypto currency), Sent Date, Sent Description, and the same for To and Received. A description that is not set shows the em dash of an empty value. Amounts and dates are in Numeric style.
+**Details panel**: Type, then a group for each side that exists, with a line between the two groups: From Institution, From Account, Sent Amount (with the code of its currency; a quantity for a side in a crypto currency), Sent Date, Sent Description, and the same for To and Received. A description that is not set shows the em dash of an empty value. Amounts and dates are in Numeric style. The panel ends with [Fees](#fees).
 
 - After the title, a status badge: "Linked" (`success`, soft, `Link2`) for a transfer with both sides, "Unlinked" (`warning`, soft, `Unlink2`, as Outdated rates) for one with one side.
 - Between Edit and Delete, a button of the transfer's own: **Link** (`Link2`) for a transfer with one side, **Split** (`Split`) for one with both sides. A crypto transfer has neither: it always has both sides and is not split.

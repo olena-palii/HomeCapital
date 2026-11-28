@@ -2,11 +2,24 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { taxTypes } from '@db';
 import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
-import { CatalogCodeField, ConvertedService, convertibleFields, descriptionField, EnumField, Field } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf } from './core';
+import {
+  BooleanField,
+  CatalogCodeField,
+  ConvertedService,
+  convertibleFields,
+  descriptionField,
+  EnumField,
+  Field,
+} from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, Issue } from './core';
 import type { CatalogService } from './catalogs';
 import type { CurrencyService } from './currencies';
+import { FEE_RECORD_COLUMNS, FeeLinks, feeRecordFields, linkOf, linkValues } from './fee-links';
+import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
+
+/** Why a tax that is not a withholding tax takes no record. */
+export const ERROR_NOT_WITHHELD = 'Only a withholding tax is linked to a record';
 
 /** The earliest year of a tax: the first year of the exchange rate history. */
 const EARLIEST_YEAR = 1999;
@@ -56,17 +69,20 @@ const fields = (currencyCodes: readonly string[], countries: CatalogService, now
     country: new CatalogCodeField('country', countries.codes()).nullable(),
     // A tax without a type is `unknown`.
     type: new EnumField('type', taxTypes).default('unknown'),
+    // A tax that does not say so is not a withholding tax.
+    withheld: new BooleanField('withheld').optional(),
     // No year is `null`: the year of the date.
     year: new YearField('year', now).nullable(),
     description: descriptionField(),
+    ...feeRecordFields(),
   }) as const satisfies FieldsOf<Omit<TaxDto, 'tax_year'>>;
 
 type Fields = ReturnType<typeof fields>;
 /**
- * The fields and the `yearBy` list filter. `yearBy` is not a field of a tax, so `fields` does not hold it: it is
- * only typed here, so the filter DTO of the list, export, and batch calls names it.
+ * The fields and the `yearBy` and `linked` list filters. They are not fields of a tax, so `fields` does not hold
+ * them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
  */
-type TaxFields = Fields & { yearBy: YearByFilter };
+type TaxFields = Fields & { yearBy: YearByFilter; linked: LinkedFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -77,6 +93,7 @@ const EXPORT_COLUMNS = [
   'currency',
   'country',
   'type',
+  'withheld',
   'year',
   'description',
 ] as const;
@@ -89,9 +106,15 @@ export type TaxInsert = InferInsertModel<typeof taxes>;
 export type TaxField = keyof TaxDto;
 export type TaxListRow = TaxDto & ConvertedColumns;
 
+type TaxListOptions = Parameters<ConvertedService<TaxDto, TaxInsert, TaxFields>['list']>[0];
+type BaseList = ReturnType<ConvertedService<TaxDto, TaxInsert, TaxFields>['list']>;
+/** The answer of `list`: every row has the record it is charged on. */
+type TaxListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & { record: FeeRecord | null })[] };
+
 export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
-  // `yearBy` is only a filter, so the object does not hold it.
+  // `yearBy` and `linked` are only filters, so the object does not hold them.
   protected fields: TaxFields;
+  private readonly links = new FeeLinks('tax');
   /** Fields that make two taxes the same payment when importing. */
   protected duplicateKey = [
     'date',
@@ -105,7 +128,7 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
   protected optionColumns = ['country'] as const;
   protected searchColumns: TaxField[] = ['date', 'original_amount', 'country', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'year', 'original_currency', 'country', 'type', 'description'];
+    return ['date', 'year', 'original_currency', 'country', 'type', 'withheld', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -132,6 +155,60 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
     ) as TaxFields;
   }
 
+  /** Registers what knows the records a tax is charged on. */
+  setRecordsSource(source: FeeRecordsSource): void {
+    this.links.setSource(source);
+  }
+
+  /**
+   * Points taxes at one record, or at none, and changes nothing else of them.
+   * @param ids - ids of the taxes.
+   * @param link - the table and the id of the record; null for no record.
+   * @returns how many taxes were written.
+   */
+  setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
+    if (ids.length === 0) return 0;
+    return this.repository.update(ids, linkValues(link)).updated.length;
+  }
+
+  /** Lists taxes; every row also has the record it is charged on. */
+  override list(options: TaxListOptions = {}): TaxListResult {
+    const result = super.list(options);
+    return { ...result, items: this.links.withRecords(result.items) };
+  }
+
+  /**
+   * A tax that stops being a withholding tax loses its record. A patch that also names a record says two things at
+   * once, and is left to be rejected.
+   * @param id - tax id.
+   * @param patch - partial tax values.
+   * @returns the updated tax, or the issues.
+   */
+  override update(id: number, patch: Parameters<ConvertedService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
+    const unlinks = patch.withheld === false && linkOf(patch as Partial<FeeLink>) === null;
+    return super.update(id, unlinks ? { ...patch, ...linkValues(null) } : patch);
+  }
+
+  /**
+   * Unlinks the taxes a bulk update left with a record and without being withholding taxes.
+   * @param rows - the written rows.
+   */
+  protected override afterWrite(rows: TaxDto[]): void {
+    this.setRecord(
+      rows.filter((row) => !row.withheld && linkOf(row) !== null).map((row) => row.id),
+      null,
+    );
+    super.afterWrite(rows);
+  }
+
+  /** The record of a tax is one stored record, and only a withholding tax has one. */
+  protected override rowIssues(row: Record<string, unknown>): Issue[] {
+    const link = linkOf(row);
+    const withheld =
+      link && row.withheld !== true ? [{ field: FEE_RECORD_COLUMNS[link.table], message: ERROR_NOT_WITHHELD }] : [];
+    return [...super.rowIssues(row), ...this.links.issues(row), ...withheld];
+  }
+
   /**
    * The service filter as repository options. With `yearBy: 'tax_year'`, a date range of whole years selects taxes by
    * the year they were paid for; any other range, such as a month, still selects by date.
@@ -139,7 +216,13 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
    * @returns the repository filter.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TaxFields>): FilterOptions<TaxDto> {
-    const repo = super.toRepoFilter(filter);
+    const base = super.toRepoFilter(filter);
+    const { filter: none, anyOf } = this.links.conditions(filter.linked);
+    const repo = {
+      ...base,
+      filter: { ...base.filter, ...none },
+      anyOf: anyOf ? [...(base.anyOf ?? []), ...anyOf] : base.anyOf,
+    };
     const years = filter.yearBy === 'tax_year' ? wholeYears(filter) : undefined;
     if (!years) return repo;
     const ranges = [

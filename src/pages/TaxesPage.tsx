@@ -1,13 +1,16 @@
 import { useMemo } from 'react';
 import { HeartPulse, Percent, Shield, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
+import { Checkbox, MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { catalogOptions, enumOptions, labelCell } from './data/options';
 import { recordPage } from './data/records';
+import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './feeRecord';
+import type { LinkStatus } from './feeRecord';
+import { taxTypeLabels } from './feeTypes';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
 type TaxFilter = {
@@ -15,6 +18,7 @@ type TaxFilter = {
   yearBy: 'date' | 'tax_year';
   country: string[];
   type: string[];
+  linked: LinkStatus;
 };
 
 /** The own Add / Edit values: an empty country is no country, an empty year is no year. */
@@ -22,6 +26,7 @@ type TaxValues = {
   country: string;
   type: string;
   year: string;
+  withheld: boolean;
 };
 
 /** The choices of the Year by filter. */
@@ -50,13 +55,7 @@ const typeIcons: Record<string, LucideIcon> = {
 };
 
 /** The tax types, in the order of their values, each with its icon. */
-const typeOptions = enumOptions({
-  tax: 'Tax',
-  social: 'Social',
-  medical: 'Medical',
-  military: 'Military',
-  unknown: 'Unknown',
-}).map((option) => ({ ...option, icon: typeIcons[option.value] }));
+const typeOptions = enumOptions(taxTypeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
 /** The label of a stored type. */
 const typeLabel = (type: string) => typeOptions.find((option) => option.value === type)?.label ?? type;
@@ -73,6 +72,8 @@ const taxesConfig = () =>
     total: { label: 'Total Taxes' },
     recordName: 'tax',
     fileName: 'taxes',
+    // Only a withholding tax is linked to a record.
+    ...feeFor('taxes', (row) => row.withheld),
     columns: ({ date, amount, currency, description }) => [
       date,
       {
@@ -98,6 +99,9 @@ const taxesConfig = () =>
         icon: (row) => typeIcons[row.type],
         minWidth: 'min-w-24',
       },
+      // Whether the tax was withheld from a payment; the dialog and the details have room for its full name.
+      { id: 'withheld', header: 'Withheld', detailLabel: 'Withholding Tax', kind: 'flag', sortable: true },
+      forColumn(),
       description,
     ],
     choices: {
@@ -105,7 +109,13 @@ const taxesConfig = () =>
       usedCountries: () => window.api.taxes.options('country'),
     },
     filters: {
-      defaults: { yearBy: 'date', country: [], type: [] },
+      defaults: { yearBy: 'date', country: [], type: [], linked: 'all' },
+      // Unlinked are the withholding taxes still to be linked: a tax that is not one takes no record.
+      query: ({ linked, ...rest }) => ({
+        ...rest,
+        linked: linkedQuery(linked),
+        ...(linked === 'unlinked' && { withheld: 'yes' }),
+      }),
       // Without a year there is nothing to select by: All shows no Year by, and it goes back to Date paid.
       forYear: (_, year) => (year === 'all' ? { yearBy: 'date' } : {}),
       leading: (value, onChange, page) =>
@@ -144,6 +154,7 @@ const taxesConfig = () =>
                 allLabel="All types"
               />
             </FilterGroup>
+            {linkStatusFilter(value.linked, (linked) => onChange({ ...value, linked }))}
           </>
         );
       },
@@ -153,6 +164,7 @@ const taxesConfig = () =>
         country: row.country ?? '',
         type: row.type,
         year: row.year === null ? '' : String(row.year),
+        withheld: row.withheld,
       }),
       // No country and no year are `null`.
       toInput: (values) => ({
@@ -213,6 +225,14 @@ const taxesConfig = () =>
           />
         ),
       },
+      {
+        id: 'withheld',
+        label: 'Withholding Tax',
+        defaultValue: false,
+        render: ({ value, onChange, disabled }) => (
+          <Checkbox label="Withholding Tax" checked={value} onChange={onChange} disabled={disabled} />
+        ),
+      },
       description,
     ],
     bulk: [
@@ -221,13 +241,14 @@ const taxesConfig = () =>
       { field: 'original_currency', value: '' },
       { field: 'country', value: '' },
       { field: 'type', value: '' },
+      { field: 'withheld' },
       { field: 'description' },
     ],
     import: {
       required: [],
-      optional: ['year', 'country', 'type', 'description'],
+      optional: ['year', 'country', 'type', 'withheld', 'description'],
       // A type set by hand reads as in the table.
-      cells: { type: labelCell(typeOptions) },
+      cells: { type: labelCell(typeOptions), withheld: (withheld: boolean) => (withheld ? 'Yes' : 'No') },
     },
   });
 

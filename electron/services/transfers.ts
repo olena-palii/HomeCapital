@@ -223,6 +223,14 @@ export type TransferListOptions = ListOptions<TransferFilter, ConvertedTransfer>
 /** The answer of `list`: every row has the account of each of its sides. */
 export type TransferListResult = ListResult<TransferListRow> & { summary?: TransferSummary };
 
+/** What follows the fees of transfers when two become one and one becomes two; `FeeService` is the one. */
+export interface TransferFeesSource {
+  /** Two transfers became one: the fees of the dropped one go to the kept one. Called before the drop. */
+  merged(keptId: number, droppedId: number): void;
+  /** One transfer became two: its fees, all still on `from`, are divided between the two. */
+  split(from: TransferDto, to: TransferDto): void;
+}
+
 /** One move of money: what was sent from an account and what was received on an account, as its two sides. */
 export class TransferService extends ImportService<TransferDto, TransferInsert, Fields> {
   protected fields: Fields;
@@ -657,6 +665,14 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     return [...new Set(ids)].map(String);
   }
 
+  /** What follows the fees of merged and split transfers; nothing until it is registered. */
+  private fees: TransferFeesSource | undefined;
+
+  /** Registers what follows the fees of transfers that are merged and split. */
+  setFeesSource(source: TransferFeesSource): void {
+    this.fees = source;
+  }
+
   /**
    * How many transfers have an account on either side.
    * @param accountId - the id of the account.
@@ -948,6 +964,7 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     const moved = (dropped === out ? out.outgoing_id : incoming.incoming_id) as number;
     return inTransaction(this.transact, () => {
       this.store.moveSide(moved, kept.id);
+      this.fees?.merged(kept.id, dropped.id);
       this.store.delete([dropped.id]);
       if (type !== kept.type) this.store.update([kept.id], { type });
       return { ok: true, data: this.get(kept.id) as TransferDto };
@@ -970,7 +987,9 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     return inTransaction(this.transact, () => {
       const added = this.store.add(transfer.type);
       this.store.moveSide(incoming, added);
-      return { ok: true, data: { from: this.get(id) as TransferDto, to: this.get(added) as TransferDto } };
+      const [from, to] = [this.get(id) as TransferDto, this.get(added) as TransferDto];
+      this.fees?.split(from, to);
+      return { ok: true, data: { from, to } };
     });
   }
 }

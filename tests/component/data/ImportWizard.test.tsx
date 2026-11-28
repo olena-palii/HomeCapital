@@ -1364,6 +1364,25 @@ describe('ImportWizard', () => {
     expect(indicator.scrollWidth).toBeLessThanOrEqual(indicator.clientWidth);
   });
 
+  it('a line of a filter stays on one row with a long column name and a long condition', async () => {
+    const screen = await render(wizard({ fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const long = 'Description of the payment as the bank wrote it';
+    await openFilter(dialog, `Date,Amount,${long}\n2026-01-01,5,Card payment\n2026-01-02,-7,Fee\n`);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    const filter = dialog.getByRole('group', { name: 'Filter 1' });
+    await choose(filter, 'Column', long);
+    await choose(filter, 'Condition', 'does not contain');
+    const box = (locator: Locator) => locator.element().getBoundingClientRect();
+    const column = box(filter.getByRole('combobox', { name: 'Column' }));
+    // The value and the remove button stand next to the dropdowns, not under them.
+    expect(box(filter.getByRole('button', { name: 'Remove filter' })).top).toBeLessThan(column.bottom);
+    expect(box(filter.getByRole('textbox', { name: 'Text' })).top).toBeLessThan(column.bottom);
+    expect(box(filter.getByRole('textbox', { name: 'Text' })).width).toBeGreaterThan(100);
+    // The whole name of the column is in the tooltip of its cut text.
+    await expect.element(filter.getByRole('combobox', { name: 'Column' })).toHaveTextContent(long);
+  });
+
   it('in a narrow dialog the fields of a step take new lines instead of being squeezed', async () => {
     await page.viewport(400, 900);
     const screen = await render(wizard({ fields: moneyFields }));

@@ -415,16 +415,17 @@ describe('app migrations', () => {
     expect(
       db
         .prepare(
-          'SELECT d.date, s.ticker, d.broker_id, d.category_id, d.description FROM dividends d JOIN stocks s ON s.id = d.stock_id ORDER BY d.id',
+          'SELECT d.date, s.ticker, d.broker_id, d.description FROM dividends d JOIN stocks s ON s.id = d.stock_id ORDER BY d.id',
         )
         .all(),
     ).toEqual([
-      { date: '2025-01-01', ticker: 'VT', broker_id: 1, category_id: 0, description: 'Q' },
-      { date: '2025-02-01', ticker: 'AAPL', broker_id: 1, category_id: 0, description: 'Q' },
-      { date: '2025-03-01', ticker: 'VT', broker_id: 1, category_id: 0, description: 'Q' },
+      { date: '2025-01-01', ticker: 'VT', broker_id: 1, description: 'Q' },
+      { date: '2025-02-01', ticker: 'AAPL', broker_id: 1, description: 'Q' },
+      { date: '2025-03-01', ticker: 'VT', broker_id: 1, description: 'Q' },
     ]);
     const columns = (db.prepare('PRAGMA table_info(dividends)').all() as { name: string }[]).map((c) => c.name);
     expect(columns).not.toContain('stock');
+    expect(columns).not.toContain('category_id');
     // The converted amounts stay.
     expect(db.prepare('SELECT source_id, amount FROM dividends_converted').all()).toEqual([
       { source_id: 1, amount: 5.5 },

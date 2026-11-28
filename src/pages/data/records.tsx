@@ -168,6 +168,15 @@ export type RecordPageSpec<
   rowName?: (row: RowOf<TApi>) => string;
   /** Ids of the columns in the order the details panel lists them, when it is not the order of the dialog fields. */
   detailsOrder?: string[];
+  /** Sections of the record's own at the end of the details panel: the fees of a record. */
+  detailsExtra?: (
+    row: RowOf<TApi>,
+    page: { scope: DataScope | undefined; answer: unknown; written: () => void },
+  ) => ReactNode;
+  /** What stands after the title of the details panel for a row: Linked for a commission with a record. */
+  detailsBadge?: (row: RowOf<TApi>) => ReactNode;
+  /** What Confirm Deletion says after its question for the records to delete: the fees that stay. */
+  deleteNote?: (selection: number[] | object, count: number) => Promise<string | null>;
 };
 
 /** Choices of the Months filter. */
@@ -403,7 +412,12 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     batchUpdate: (selection, patch) => api().batchUpdate(selection as never, toInput(patch) as never),
     batchValues: (selection) => api().batchValues(selection as never),
     batchDelete: (selection) => api().batchDelete(selection as never),
-    details: spec.detailsOrder && { order: spec.detailsOrder },
+    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge) && {
+      order: spec.detailsOrder,
+      extra: spec.detailsExtra,
+      badge: spec.detailsBadge,
+    },
+    deleteNote: spec.deleteNote,
     fileName: spec.fileName,
     export: (selection, columns) => api().export(selection as never, columns as never),
     import: {

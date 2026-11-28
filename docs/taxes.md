@@ -13,7 +13,7 @@ here.
 
 - [Single-tax CRUD](#single-tax-crud) — add, update, delete one tax at a time
 - [List and browse](#list-and-browse) — filter by country, type, and year, with a total
-- [Batch update](#batch-update) — change date, year, currency, country, type, or description on many taxes
+- [Batch update](#batch-update) — change date, year, currency, country, type, withholding, or description on many taxes
 - [Batch delete](#batch-delete) — delete many taxes in one call
 - [Export](#export) — export selected taxes as a table with chosen columns
 - [Import](#import) — load taxes from a table file, row by row
@@ -21,6 +21,9 @@ here.
 ## Global rules
 
 - [ ] A tax has a date, an original amount, and an original currency; country, type, year, and description are optional.
+- [ ] A tax is a withholding tax when it was withheld from a payment as it was made, such as the tax a broker keeps
+      from a dividend. A tax that does not say so is not one: an advance, or a tax paid for a year.
+- [ ] The list filters the withholding taxes, or the others.
 - [ ] Date, original amount, and original currency follow the rules of
       [Expenses](expenses.md#global-rules), and every tax is kept converted like an expense (see
       [converted amount](expenses.md#shared-concept-converted-amount)).
@@ -31,6 +34,10 @@ here.
 - [ ] The year is the year the tax was paid for: a whole number from 1999 to the current year, or none. A year outside
       that range is rejected. A tax with no year is for the year of its date; that year is its tax year, and a tax with a
       year has that year as its tax year, whatever its date. Every listed tax has its tax year.
+- [ ] A withholding tax may be linked to the income, transfer, investment, or dividend it was withheld from, one at
+      most; see [Fees](fees.md#linking). Any other tax is linked to nothing: linking one is rejected with
+      `Only a withholding tax is linked to a record`, and a tax that stops being a withholding tax loses its record. The list filters the taxes with a record, or without one, and each listed tax carries
+      its record. A file, an import, and a batch update neither read nor write the link.
 - [ ] Every tax records its source: entered or imported, as for expenses.
 - [ ] Nothing prevents deleting a tax.
 
@@ -98,7 +105,7 @@ here.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected taxes share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, year, original currency, country, type, and description can be changed; changing the original amount on
+- [ ] Date, year, original currency, country, type, withholding, and description can be changed; changing the original amount on
       many taxes at once is rejected, as for expenses.
 - [ ] Sending an empty year gives every selected tax no year, so the year of its date; sending an empty country gives
       no country; sending an empty description clears it; leaving a field out keeps each tax's value.
@@ -135,11 +142,11 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `year`,
+- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `withheld`, `year`,
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `type` is written as stored (`tax`, `social`, `medical`,
+- [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` is `Yes` or `No`; `type` is written as stored (`tax`, `social`, `medical`,
       `military`, `unknown`).
-- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, and
+- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `withheld`, and
       `description` can be imported back as is.
 
 ---
@@ -152,7 +159,7 @@ again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `country`, `type`, `year`, and `description`, or says which file column holds each of them (see
+   optionally `country`, `type`, `withheld`, `year`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -160,6 +167,8 @@ again. Each row is validated on its own so bad rows never block the rest.
 
 **Rules.**
 
+- [ ] `withheld` is read as yes or no, as the flags of [Expenses](expenses.md#import) are; a blank cell, or no such
+      column, is no.
 - [ ] Dates, amounts, missing columns, and bad rows are handled as for [Expenses](expenses.md#import).
 - [ ] A country code is read in any case; a blank or missing country gives the tax no country; a code that is not in
       the catalog fails the row with `Unknown country: XX`.

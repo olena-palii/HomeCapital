@@ -9,6 +9,7 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Column, FormFields, PageContext, ValueControl } from '../components/data';
 import { formatDate, formatQuantity } from '../format/formatters';
+import { recordFees } from './fees';
 import { currencyChoices } from './currency-choices';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
@@ -520,6 +521,7 @@ function transfersConfig(today: string): Config {
     accountField('to'),
     ...movedFields('to', today),
   ];
+  const fees = recordFees('transfers', 'transfer');
   return {
     ...stable,
     title: 'Transfers',
@@ -602,7 +604,9 @@ function transfersConfig(today: string): Config {
         icon: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? Split : Link2),
         dialog: (row, onClose) => <TransferOtherSideDialog transfer={row} onClose={onClose} />,
       },
+      extra: fees.detailsExtra,
     },
+    deleteNote: fees.deleteNote,
     fileName: 'transfers',
     export: (selection, exported) => window.api.transfers.export(selection as never, exported as never),
     import: {

@@ -340,3 +340,76 @@ describe('CommissionService Institutions filter', () => {
     expect(services.commissions.options('institution_id').sort()).toEqual([String(mono.id), String(alfa.id)].sort());
   });
 });
+
+describe('CommissionService record', () => {
+  /** Services with an income and a transfer of one side to charge a commission on. */
+  function setup() {
+    const services = newCommissionServices();
+    const category = unwrap(services.incomeCategories.create({ name: 'Salary' }));
+    const income = unwrap(services.incomes.create({ ...BASE, original_amount: 500, category_id: category.id }));
+    const cash = services.institutions.choices(['cash'])[0];
+    const account = unwrap(services.accounts.create({ institution_id: cash.id, name: 'Wallet' }));
+    const transfer = unwrap(
+      services.transfers.create({
+        from_account_id: account.id,
+        sent_date: '2026-03-09',
+        sent_amount: 40,
+        sent_currency: 'USD',
+      }),
+    );
+    return { services, income, transfer, account };
+  }
+
+  it('create and update take the record; two records are rejected, and so is an id of no record', () => {
+    const { services, income, transfer } = setup();
+    const created = unwrap(services.commissions.create({ ...BASE, type: 'atm', income_id: income.id }));
+    expect(created).toMatchObject({ income_id: income.id, transfer_id: null, type: 'atm', original_amount: 10 });
+    const moved = unwrap(services.commissions.update(created.id, { income_id: null, transfer_id: transfer.id }));
+    expect(moved).toMatchObject({ income_id: null, transfer_id: transfer.id, type: 'atm', original_amount: 10 });
+    expect(services.commissions.update(created.id, { income_id: income.id })).toEqual({
+      ok: false,
+      issues: [{ field: 'transfer_id', message: 'A commission is linked to one record' }],
+    });
+    expect(services.commissions.create({ ...BASE, income_id: income.id, dividend_id: 1 })).toEqual({
+      ok: false,
+      issues: [{ field: 'dividend_id', message: 'A commission is linked to one record' }],
+    });
+    expect(services.commissions.create({ ...BASE, investment_id: 77 })).toEqual({
+      ok: false,
+      issues: [{ field: 'investment_id', message: 'Not found id=77' }],
+    });
+    expect(unwrap(services.commissions.update(created.id, { transfer_id: null }))).toMatchObject({
+      transfer_id: null,
+    });
+  });
+
+  it('linked lists the commissions with a record or without one, and every row has its record', () => {
+    const { services, income, transfer, account } = setup();
+    const free = addCommission(services);
+    const ofIncome = addCommission(services, { income_id: income.id });
+    const ofTransfer = addCommission(services, { transfer_id: transfer.id });
+    const ids = (filter: object) =>
+      services.commissions
+        .list(filter)
+        .items.map((row) => row.id)
+        .sort();
+    expect(ids({ linked: true })).toEqual([ofIncome.id, ofTransfer.id]);
+    expect(ids({ linked: false })).toEqual([free.id]);
+    expect(ids({})).toEqual([free.id, ofIncome.id, ofTransfer.id]);
+    expect(ids({ linked: true, currency: 'EUR' })).toEqual([ofIncome.id, ofTransfer.id]);
+    const records = new Map(services.commissions.list().items.map((row) => [row.id, row.record]));
+    expect(records.get(free.id)).toBeNull();
+    expect(records.get(ofIncome.id)).toEqual({
+      table: 'incomes',
+      id: income.id,
+      label: 'Salary',
+      parts: [{ date: '2026-03-10', amount: 500, currency: 'EUR' }],
+    });
+    expect(records.get(ofTransfer.id)).toEqual({
+      table: 'transfers',
+      id: transfer.id,
+      label: services.accounts.choices().find((choice) => choice.id === account.id)!.label,
+      parts: [{ date: '2026-03-09', amount: 40, currency: 'USD' }],
+    });
+  });
+});

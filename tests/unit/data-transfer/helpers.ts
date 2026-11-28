@@ -70,6 +70,9 @@ export const FILES = [
   'transfers.csv',
 ];
 
+/** The files of the links of fees, written after the tables. */
+export const LINK_FILES = ['refs_commissions.csv', 'refs_taxes.csv'];
+
 /** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
 export const DATA: Record<string, string[][]> = {
   'rates.csv': [
@@ -125,8 +128,8 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-01', '1600', 'EUR', 'Salary', 'March'],
   ],
   'dividends.csv': [
-    ['date', 'broker', 'stock', 'original_amount', 'original_currency', 'category', 'description'],
-    ['2026-03-05', 'IBKR', 'AAPL', '3.2', 'USD', 'Salary', ''],
+    ['date', 'broker', 'stock', 'original_amount', 'original_currency', 'description'],
+    ['2026-03-05', 'IBKR', 'AAPL', '3.2', 'USD', ''],
   ],
   'investments.csv': [
     ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
@@ -134,8 +137,8 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-07', 'IBKR', 'BNDX', 'sell', '0.5', '50', 'EUR', ''],
   ],
   'taxes.csv': [
-    ['date', 'original_amount', 'original_currency', 'country', 'type', 'year', 'description'],
-    ['2026-02-01', '96', 'EUR', 'UA', 'tax', '2025', 'Q4'],
+    ['date', 'original_amount', 'original_currency', 'country', 'type', 'withheld', 'year', 'description'],
+    ['2026-02-01', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
     ['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution', 'description'],

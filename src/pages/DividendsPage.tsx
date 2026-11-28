@@ -1,21 +1,18 @@
 import { useMemo } from 'react';
-import type { IncomeCategoryDto, InstitutionDto } from '@services';
-import { ComboInput, MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../components/base';
+import type { InstitutionDto } from '@services';
+import { ComboInput, MultiSelect, SearchMultiSelect, SearchSelect } from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
-import { formatAmount, formatNumber } from '../format/formatters';
+import { recordFees } from './fees';
 
 /** The own filters of Dividends. */
-type DividendFilter = { broker_id: string[]; stock: string[]; category_id: string[] };
+type DividendFilter = { broker_id: string[]; stock: string[] };
 
-/** The own Add / Edit values: the broker and the income category as dropdown values. */
-type DividendValues = { broker_id: string; stock: string; category_id: string };
-
-/** The built-in income category Unknown, as a dropdown value: the category of a new dividend. */
-const UNKNOWN = '0';
+/** The own Add / Edit values: the broker as a dropdown value. */
+type DividendValues = { broker_id: string; stock: string };
 
 /** The own lists of Dividends. */
 type DividendChoices = {
@@ -27,8 +24,6 @@ type DividendChoices = {
   stocks: string[];
   /** The tickers of every stock of Stocks, A→Z. */
   allStocks: string[];
-  /** Every income category A→Z, then Unknown. */
-  categories: IncomeCategoryDto[];
 };
 
 /**
@@ -61,6 +56,7 @@ const dividendsConfig = () =>
     total: { label: 'Total Dividends' },
     recordName: 'dividend',
     fileName: 'dividends',
+    ...recordFees('dividends', 'dividend'),
     columns: ({ date, amount, currency, description }) => [
       date,
       // The backend gives the code of the broker, or its name when it has none; it sorts dividends by it. Most people
@@ -69,30 +65,6 @@ const dividendsConfig = () =>
       { id: 'stock', header: 'Stock', kind: 'text', sortable: true },
       amount,
       currency,
-      // The income category: a dot of its color before its name; the backend gives Unknown none. The table calls it
-      // Category; the dialogs, the details, and the import wizard say Income Category.
-      {
-        id: 'category',
-        header: 'Category',
-        detailLabel: 'Income Category',
-        kind: 'badge',
-        sortable: true,
-        sortBy: 'category_id',
-        color: (row) => row.category_color,
-        // The taxes expected from the dividend, as for an income: the rate of the year of its date is in the name of
-        // the row, and the value is that share of the original amount, in the original currency.
-        detailAfter: [
-          {
-            label: (row) => `Expected Taxes (${formatNumber(row.tax_rate ?? 0, 3, 0)}%)`,
-            value: (row) =>
-              row.tax_rate === null || row.expected_taxes === null ? null : (
-                <>
-                  <span className="font-numeric">{formatAmount(row.expected_taxes)}</span> {row.original_currency}
-                </>
-              ),
-          },
-        ],
-      },
       description,
     ],
     choices: {
@@ -100,15 +72,10 @@ const dividendsConfig = () =>
       usedBrokers: () => window.api.dividends.options('broker_id'),
       stocks: () => window.api.dividends.options('stock'),
       allStocks: async () => (await window.api.stocks.choices()).map((stock) => stock.ticker),
-      categories: () => window.api.incomeCategories.choices(),
     },
     filters: {
-      defaults: { broker_id: [], stock: [], category_id: [] },
-      query: ({ broker_id, stock, category_id }) => ({
-        broker_id: broker_id.map(Number),
-        stock,
-        category_id: category_id.map(Number),
-      }),
+      defaults: { broker_id: [], stock: [] },
+      query: ({ broker_id, stock }) => ({ broker_id: broker_id.map(Number), stock }),
       render: (value, onChange, { choices }) => {
         const used = new Set(choices.usedBrokers ?? []);
         return (
@@ -140,15 +107,6 @@ const dividendsConfig = () =>
                 allLabel="All stocks"
               />
             </FilterGroup>
-            <FilterGroup title="Income Categories" changed={value.category_id.length > 0}>
-              <MultiSelect
-                value={value.category_id}
-                onChange={(category_id) => onChange({ ...value, category_id })}
-                options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
-                placeholder="All categories"
-                allLabel="All categories"
-              />
-            </FilterGroup>
           </>
         );
       },
@@ -157,12 +115,10 @@ const dividendsConfig = () =>
       valuesOf: (row) => ({
         broker_id: String(row.broker_id),
         stock: row.stock ?? '',
-        category_id: String(row.category_id),
       }),
       // An empty broker is `null`, so the backend answers that it is required; the stock goes as typed.
       toInput: (values) => ({
         ...('broker_id' in values && { broker_id: values.broker_id ? Number(values.broker_id) : null }),
-        ...('category_id' in values && { category_id: Number(values.category_id || UNKNOWN) }),
       }),
     },
     fields: ({ date, amount, description }) => [
@@ -206,24 +162,6 @@ const dividendsConfig = () =>
         ),
       },
       ...amount,
-      {
-        id: 'category_id',
-        label: 'Income Category',
-        // Optional: a dividend without one is of Unknown.
-        defaultValue: UNKNOWN,
-        render: ({ value, onChange, error, disabled }, { choices }) => (
-          <Select
-            label="Income Category"
-            emptyText="No categories"
-            options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
-            value={value || undefined}
-            placeholder="Select category..."
-            onChange={onChange}
-            error={error}
-            disabled={disabled}
-          />
-        ),
-      },
       description,
     ],
     bulk: [
@@ -231,21 +169,17 @@ const dividendsConfig = () =>
       { field: 'broker_id', value: '' },
       { field: 'stock', value: '' },
       { field: 'original_currency', value: '' },
-      { field: 'category_id' },
       { field: 'description' },
     ],
     import: {
       required: ['broker_id', 'stock'],
-      // A blank or missing Income Category gives Unknown.
-      optional: ['category_id', 'description'],
+      optional: ['description'],
       // A dropdown names the broker Broker; here it is the text of a file column, read as a ticker symbol or a name.
       labels: { broker_id: 'Broker Ticker Symbol' },
       // A file of a broker names the stock Symbol or Ticker.
-      // The table and a file exported from it name the income category Category.
-      aliases: { broker_id: ['Broker'], stock: ['Symbol', 'Ticker', 'Ticker Symbol'], category_id: ['Category'] },
+      aliases: { broker_id: ['Broker'], stock: ['Symbol', 'Ticker', 'Ticker Symbol'] },
       // A file names a broker by its code, or its name when it has none.
       cells: {
-        category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',
         broker_id: (id: string, choices) => {
           const broker = choices.brokers?.find((b) => String(b.id) === id);
           return broker ? (broker.code ?? broker.name) : '';

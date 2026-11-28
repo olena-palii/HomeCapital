@@ -156,13 +156,8 @@ describe('Income Categories page', () => {
     });
   });
 
-  it('a click on a row opens Category Details, whose links ask for Incomes and Dividends of the category', async () => {
-    const relations = vi.fn(() =>
-      Promise.resolve([
-        { table: 'dividends', count: 1, currencies: ['USD'] },
-        { table: 'incomes', count: 2, currencies: ['EUR', 'USD'] },
-      ]),
-    );
+  it('a click on a row opens Category Details, whose link asks for the Incomes of the category', async () => {
+    const relations = vi.fn(() => Promise.resolve([{ table: 'incomes', count: 2, currencies: ['EUR', 'USD'] }]));
     installFakeApi({
       incomeCategories: {
         randomColor: () => Promise.resolve('#c2410c'),
@@ -180,12 +175,7 @@ describe('Income Categories page', () => {
     await screen.getByRole('table', { name: 'Income Categories' }).getByText('Salary').click();
     const panel = screen.getByRole('complementary', { name: 'Category Details' });
     await panel.getByRole('button', { name: '2 incomes (EUR, USD)' }).click();
-    // The dividends of a category are filtered by the category, not by a broker.
-    await panel.getByRole('button', { name: '1 dividend (USD)' }).click();
-    expect(open.mock.calls).toEqual([
-      [{ page: 'data/incomes', filters: { category_id: ['3'] } }],
-      [{ page: 'data/dividends', filters: { category_id: ['3'] } }],
-    ]);
+    expect(open.mock.calls).toEqual([[{ page: 'data/incomes', filters: { category_id: ['3'] } }]]);
   });
 
   it('Category Details show Tax %, and a dash without one', async () => {
