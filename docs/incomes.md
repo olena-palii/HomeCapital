@@ -17,6 +17,7 @@ currency, so income in several currencies can be compared and totalled. An incom
 
 ## Global rules
 
+- [ ] An income may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
 - [ ] An income has a date, an original amount, an original currency, and an income category; description is
       optional.
 - [ ] Dates, the original amount, the original currency, and the source of an income follow the
@@ -96,7 +97,7 @@ The selection model and the converted amount are the same as for expenses: see
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected incomes share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, original currency, category, and description can be changed; changing the original amount on many
+- [ ] Date, account, original currency, category, and description can be changed; changing the original amount on many
       incomes at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected income; leaving description out keeps each one.
 - [ ] Changing the date or currency updates the converted amounts.
@@ -132,7 +133,7 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, and
+- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, and
       `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `category` shows the income category name; `amount` and `currency` show the converted amount and its currency,
       and `amount` is empty when there is no rate or no default currency was chosen.

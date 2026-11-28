@@ -646,9 +646,13 @@ export interface ForeignIdSource<TRow extends { id: number } = { id: number }> {
  * The field only records which service it points at; it never calls it. The owning service does every lookup.
  * `TRow` is the type of that service's rows, inferred from `source`.
  */
-export class ForeignIdField<TRow extends { id: number } = { id: number }, TColorKey = undefined> extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
-  declare readonly filterInput: number[];
+export class ForeignIdField<
+  TRow extends { id: number } = { id: number },
+  TColorKey = undefined,
+  TFilter = number,
+> extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key; `TFilter` adds `null` where rows may point at nothing. */
+  declare readonly filterInput: TFilter[];
   isAutoCreate = false;
   /** Id an import row gets when its cell is blank; `undefined` when the cell is required. */
   importDefaultId?: number;
@@ -730,7 +734,7 @@ export class ForeignIdField<TRow extends { id: number } = { id: number }, TColor
     return typeof value === 'number' ? String(value) : '';
   }
 
-  toRepoOneOf(input: number[] | undefined): number[] | undefined {
+  toRepoOneOf(input: TFilter[] | undefined): TFilter[] | undefined {
     return input && input.length > 0 ? input : undefined;
   }
 }

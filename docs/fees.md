@@ -128,6 +128,10 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [ ] **Taxes without a search text** are taken from money that arrived: they match on the date and in the currency
       of what a transfer received, or of an income, a dividend, or an investment, and only when below 50% of that
       amount; the newest first. A transfer that only sent money has no candidates.
+- [ ] **Without a search text** a fee with an account is a candidate of an income or a dividend on that account or
+      without one, of a transfer with that account on either side, and of every investment. A fee without an
+      account, and a record without one, are not limited. With a search text the account limits nothing, and
+      linking takes a fee and a record of any accounts and changes neither.
 - [ ] **With a search text** a fee is a candidate when the search of its page finds it and it is dated no earlier
       than the record: than what a transfer sent, or its only side.
   - A commission is in the currency of the record, for a transfer of either side. Its amount is not compared: a

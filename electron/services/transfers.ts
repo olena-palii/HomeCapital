@@ -703,16 +703,6 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   }
 
   /**
-   * The currencies of the sides of transfers on an account.
-   * @param accountId - the id of the account.
-   * @returns the codes, each once.
-   */
-  currenciesOf(accountId: number): string[] {
-    const codes = this.sides.accountCurrencies().flatMap((side) => (side.account === accountId ? [side.currency] : []));
-    return [...new Set(codes)];
-  }
-
-  /**
    * Lists transfers; with a default `currency`, every row also carries the amount of each side converted into it.
    * With any `currency`, the result has a summary of what was sent and what was received in the date range.
    * @param options - filter DTO, sort, pagination, and the currency to convert into.

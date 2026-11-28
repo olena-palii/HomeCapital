@@ -3,6 +3,7 @@ import { integer, text } from 'drizzle-orm/sqlite-core';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { countries } from './catalogs';
 import { taxTypes } from './enums';
+import { accounts } from './accounts';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
 import { feeRecordColumns } from './feeRecords';
 
@@ -18,6 +19,8 @@ export const taxes = convertibleTable('taxes', {
   tax_year: integer('tax_year')
     .notNull()
     .generatedAlwaysAs(sql`coalesce("year", cast(strftime('%Y', "date") as integer))`, { mode: 'virtual' }),
+  /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
+  account_id: integer('account_id').references(() => accounts.id),
   description: text('description'),
   /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
   refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => taxes.id, { onDelete: 'set null' }),

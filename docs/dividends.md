@@ -23,6 +23,11 @@ one chosen currency, so dividends in several currencies can be compared and tota
 - [ ] Dates, original amounts, original currencies, converted amounts, and the source of a record follow the rules of
       [Expenses](expenses.md#global-rules). A dividend with an amount below zero is a reversal: a dividend that was
       taken back, as a refund is among expenses.
+- [ ] A dividend may have an account, by the rules of the
+      [account of a record](expenses.md#shared-concept-account-of-a-record). The account is an account
+      of the broker of the dividend: any other is rejected with `Account must be an account of the broker`, as is a
+      change of the broker that leaves the account of another one, unless the same change sets or clears the
+      account. A dividend added with an account and no broker takes the broker of the account.
 - [ ] The broker is one of the brokers of [Banks & Brokers](institutions.md). A bank or Cash is rejected with
       `Broker must be a broker`.
 - [ ] A dividend names its broker by the broker's code, or by its name when the broker has no code: `IBKR`, `XTB`.
@@ -102,7 +107,7 @@ The selection model of batch update, batch delete, and export is the
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected dividends share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, broker, stock, original currency, and description can be changed; changing the original amount on many
+- [ ] Date, account, broker, stock, original currency, and description can be changed; changing the original amount on many
       dividends at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] The broker and the stock follow the [global rules](#global-rules).
 - [ ] Sending an empty description clears it on every selected dividend; leaving description out keeps each one.
@@ -139,8 +144,9 @@ currency.
 
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
-- [ ] Columns can be `date`, `broker`, `stock`, `original_amount`, `original_currency`, `amount`, `currency`, and
-      `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] Columns can be `date`, `broker`, `account_type`, `account`, `last_four`, `stock`, `original_amount`,
+      `original_currency`, `amount`, `currency`, and `description`. `account_type`, `account`, and `last_four` name
+      the account of the broker. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `broker` is the code of the broker.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no rate
       or no default currency was chosen.
@@ -173,6 +179,8 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] The broker is found by its code or its name, ignoring case: `ibkr` and `interactive brokers` are both IBKR. A
       code wins over a name. A row whose broker matches no institution fails with `Unknown broker: <value>`; a row
       whose broker is a bank fails with `Broker must be a broker`.
+- [ ] The account of a row is looked up only when the row gives `account` or `last_four`, among the accounts of its
+      broker; a row with the broker alone has the account Unknown.
 - [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
       [global rules](#global-rules). A ticker no stock has adds the stock, and the result reports how many stocks
       the import added.

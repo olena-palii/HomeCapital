@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, FormRow, FormStack, MessageBox } from '../base';
 import { noPageContext } from './form';
 import type { FormFields, PageContext, SaveErrors } from './form';
-import { useSave } from './useSave';
+import { topMessage, useSave } from './useSave';
 
 export type RecordDialogProps<TValues, TChoices = object> = {
   /** "Add Category" or "Edit Category". */
@@ -42,48 +42,53 @@ export function RecordDialog<TValues, TChoices = object>({
 }: RecordDialogProps<TValues, TChoices>) {
   const [values, setValues] = useState(initial);
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave(values));
+  // The ids of the fields that show a control: the error of any other field is said at the top.
+  const seen: string[] = [];
+  const rows = rowsOf(fields).map((row) => {
+    // A field that shows nothing, such as one another value hides, takes no place in its row.
+    const shown = row
+      .map((field) => ({
+        field,
+        control: field.render(
+          {
+            value: values[field.id],
+            values,
+            onChange: (value) => {
+              setValues({ ...values, [field.id]: value });
+              clearError(field.id);
+            },
+            setValues: (patch) => {
+              setValues({ ...values, ...patch });
+              for (const id of Object.keys(patch)) clearError(id);
+            },
+            error: fieldErrors[field.id],
+            disabled: saving,
+            mode,
+          },
+          page,
+        ),
+      }))
+      .filter(({ control }) => control !== null && control !== undefined && control !== false);
+    seen.push(...shown.map(({ field }) => String(field.id)));
+    const controls = shown.map(({ field, control }) => <Fragment key={field.id}>{control}</Fragment>);
+    if (row.length === 1) return controls;
+    // A row keeps two halves unless one of its fields asks for a width.
+    const tracks = row.some((field) => field.track)
+      ? shown.map(({ field }) => field.track ?? 'minmax(0, 1fr)')
+      : undefined;
+    return (
+      <FormRow key={row[0].id} tracks={tracks}>
+        {controls}
+      </FormRow>
+    );
+  });
+  const said = topMessage(message, fieldErrors, seen);
   return (
     <Dialog title={title} onClose={onClose} busy={saving}>
       <DialogBody>
         <FormStack>
-          {message && <MessageBox kind="error">{message}</MessageBox>}
-          {rowsOf(fields).map((row) => {
-            // A field that shows nothing, such as one another value hides, takes no place in its row.
-            const shown = row
-              .map((field) => ({
-                field,
-                control: field.render(
-                  {
-                    value: values[field.id],
-                    values,
-                    onChange: (value) => {
-                      setValues({ ...values, [field.id]: value });
-                      clearError(field.id);
-                    },
-                    setValues: (patch) => {
-                      setValues({ ...values, ...patch });
-                      for (const id of Object.keys(patch)) clearError(id);
-                    },
-                    error: fieldErrors[field.id],
-                    disabled: saving,
-                    mode,
-                  },
-                  page,
-                ),
-              }))
-              .filter(({ control }) => control !== null && control !== undefined && control !== false);
-            const controls = shown.map(({ field, control }) => <Fragment key={field.id}>{control}</Fragment>);
-            if (row.length === 1) return controls;
-            // A row keeps two halves unless one of its fields asks for a width.
-            const tracks = row.some((field) => field.track)
-              ? shown.map(({ field }) => field.track ?? 'minmax(0, 1fr)')
-              : undefined;
-            return (
-              <FormRow key={row[0].id} tracks={tracks}>
-                {controls}
-              </FormRow>
-            );
-          })}
+          {said && <MessageBox kind="error">{said}</MessageBox>}
+          {rows}
         </FormStack>
       </DialogBody>
       <DialogFooter>

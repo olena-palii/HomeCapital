@@ -106,6 +106,7 @@ export const DATA: Record<string, string[][]> = {
     ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
     ['Binance', 'Euro', 'EUR', 'Account', '', 'Active'],
     ['Binance', 'Spot', 'Multi-currency', 'Crypto', '', 'Active'],
+    ['IBKR', 'Main', 'USD', 'Account', '', 'Active'],
   ],
   'stocks.csv': [
     ['ticker', 'asset_class', 'currency', 'description'],
@@ -119,17 +120,26 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-10', 'BNDX', '49.16'],
   ],
   'expenses.csv': [
-    ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular', 'subscription', 'description'],
-    ['2026-03-10', '80', 'EUR', 'Food', 'Yes', 'No', 'No', 'Bills, utilities'],
-    ['2026-03-11', '12.5', 'UAH', 'Unknown', 'No', 'No', 'Yes', ''],
+    [
+      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ...['category', 'mandatory', 'regular', 'subscription', 'description'],
+    ],
+    ['2026-03-10', '', '', '', '', '80', 'EUR', 'Food', 'Yes', 'No', 'No', 'Bills, utilities'],
+    ['2026-03-11', 'Monobank', 'Card', 'Black', '1234', '12.5', 'UAH', 'Unknown', 'No', 'No', 'Yes', ''],
   ],
   'incomes.csv': [
-    ['date', 'original_amount', 'original_currency', 'category', 'description'],
-    ['2026-03-01', '1600', 'EUR', 'Salary', 'March'],
+    [
+      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ...['category', 'description'],
+    ],
+    ['2026-03-01', 'Binance', 'Account', 'Euro', '', '1600', 'EUR', 'Salary', 'March'],
   ],
   'dividends.csv': [
-    ['date', 'broker', 'stock', 'original_amount', 'original_currency', 'description'],
-    ['2026-03-05', 'IBKR', 'AAPL', '3.2', 'USD', ''],
+    [
+      ...['date', 'broker', 'account_type', 'account', 'last_four', 'stock', 'original_amount', 'original_currency'],
+      'description',
+    ],
+    ['2026-03-05', 'IBKR', 'Account', 'Main', '', 'AAPL', '3.2', 'USD', ''],
   ],
   'investments.csv': [
     ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
@@ -137,12 +147,18 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-07', 'IBKR', 'BNDX', 'sell', '0.5', '50', 'EUR', ''],
   ],
   'taxes.csv': [
-    ['date', 'original_amount', 'original_currency', 'country', 'type', 'withheld', 'year', 'description'],
-    ['2026-02-01', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
+    [
+      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ...['country', 'type', 'withheld', 'year', 'description'],
+    ],
+    ['2026-02-01', '', '', '', '', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
-    ['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution', 'description'],
-    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Trade'],
+    [
+      ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution'],
+      ...['account_type', 'account', 'last_four', 'description'],
+    ],
+    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Account', 'Main', '', 'Trade'],
   ],
   'balances.csv': [
     [

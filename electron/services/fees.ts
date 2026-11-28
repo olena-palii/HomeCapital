@@ -175,16 +175,19 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       ? fees
           .list({ ...unlinked, search: term, date_from: record.parts[0].date, size: SEARCH_READ })
           .items.filter((row) => searched(kind, partOf(row), described))
-      : parts.flatMap(
-          (part) =>
-            fees.list({
-              ...unlinked,
-              date_from: part.date,
-              date_to: part.date,
-              original_currency: [part.currency],
-              size: ALL,
-            }).items,
-        );
+      : parts
+          .flatMap(
+            (part) =>
+              fees.list({
+                ...unlinked,
+                date_from: part.date,
+                date_to: part.date,
+                original_currency: [part.currency],
+                size: ALL,
+              }).items,
+          )
+          // Without a search, a fee with an account is offered only to a record on it, or to one without an account.
+          .filter((row) => sameAccount(row.account_id, described));
     const small = (row: FeeRow) =>
       isSmall({ amount: row.original_amount, currency: row.original_currency }, parts, SHARES[kind]);
     // A tax is a candidate only below its share; a search finds the others too.
@@ -232,7 +235,9 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
         return { described, parts, small: isSmall(own, parts, SHARES[kind]) };
       })
       .filter(({ described, parts, small }) =>
-        term ? searched(kind, own, described) : parts.some(matches) && (kind !== 'taxes' || small),
+        term
+          ? searched(kind, own, described)
+          : parts.some(matches) && (kind !== 'taxes' || small) && sameAccount(fee.account_id, described),
       )
       .sort(
         (a, b) =>
@@ -437,14 +442,18 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       { date: row.date, amount: row.original_amount, currency: row.original_currency },
     ];
     /** A record with one amount: a tax is matched with that amount. */
-    const single = (label: string, parts: Part[]): Described => ({ record: { table, id, label, parts }, taxed: parts });
+    const single = (label: string, parts: Part[], account: number | null = null): Described => ({
+      record: { table, id, label, parts },
+      taxed: parts,
+      accounts: account === null ? [] : [account],
+    });
     if (table === 'incomes') {
       const row = incomes.get(id);
-      return row && single(incomeCategories.get(row.category_id)?.name ?? '', one(row));
+      return row && single(incomeCategories.get(row.category_id)?.name ?? '', one(row), row.account_id);
     }
     if (table === 'dividends') {
       const row = dividends.get(id);
-      return row && single(stocks.get(row.stock_id)?.ticker ?? '', one(row));
+      return row && single(stocks.get(row.stock_id)?.ticker ?? '', one(row), row.account_id);
     }
     if (table === 'investments') {
       const row = investments.get(id);
@@ -459,7 +468,11 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     );
     // A tax is taken from money that arrived: from what the transfer received.
     const received = sideOf(row, 'received');
-    return { record: { table, id, label: names.join(' -> '), parts: sidesOf(row) }, taxed: received ? [received] : [] };
+    return {
+      record: { table, id, label: names.join(' -> '), parts: sidesOf(row) },
+      taxed: received ? [received] : [],
+      accounts: [row.from_account_id, row.to_account_id].filter((account): account is number => account !== null),
+    };
   }
 
   /**
@@ -524,6 +537,8 @@ type FeeRow = {
   type: string;
   description: string | null;
   refund_of_id?: number | null;
+  /** The account of the fee; none for the account Unknown. */
+  account_id?: number | null;
 };
 
 /** A listed commission or tax as an item. */
@@ -551,7 +566,20 @@ function isSmall(fee: { amount: number; currency: string }, parts: Part[], share
 }
 
 /** A record with the amounts a tax is matched with: what a transfer received, the amount of any other record. */
-type Described = { record: FeeRecord; taxed: Part[] };
+type Described = {
+  record: FeeRecord;
+  taxed: Part[];
+  /** The accounts of the record: of either side of a transfer; none for a record without an account. */
+  accounts: number[];
+};
+
+/**
+ * Whether the accounts let a fee and a record be offered to each other without a search: a fee with an account goes
+ * with a record on that account, and with a record without an account.
+ */
+function sameAccount(feeAccount: number | null | undefined, described: Described): boolean {
+  return feeAccount == null || described.accounts.length === 0 || described.accounts.includes(feeAccount);
+}
 
 /** The amounts of a record a fee of a kind is matched with: every amount for a commission, `taxed` for a tax. */
 function partsFor(kind: FeeKind, described: Described): Part[] {

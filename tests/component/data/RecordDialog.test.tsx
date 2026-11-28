@@ -123,6 +123,21 @@ describe('RecordDialog', () => {
     expect(alert.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(name.getBoundingClientRect().top);
   });
 
+  it('an error of a field the dialog does not show is in the message box, after the message', async () => {
+    const onSave = vi.fn(() =>
+      Promise.resolve({ fields: { name: 'Name is required', owner: 'Owner must be a bank' }, message: 'Not saved' }),
+    );
+    const screen = await render(dialog({ onSave }));
+    const box = screen.getByRole('dialog', { name: 'Edit Record' });
+
+    await box.getByRole('button', { name: 'Save' }).click();
+
+    const alert = box.getByRole('alert');
+    // The error of Name is under its field only.
+    await expect.element(alert).toHaveTextContent('Not saved Owner must be a bank');
+    await expect.element(box.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription('Name is required');
+  });
+
   it('a save that throws shows its error in the message box, and the fields and buttons work again', async () => {
     const onSave = vi.fn(() => Promise.reject(new Error('Connection lost')));
     const screen = await render(dialog({ onSave }));

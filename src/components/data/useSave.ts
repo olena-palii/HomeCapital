@@ -46,3 +46,23 @@ export function useSave(run: () => Promise<SaveErrors | null>): SaveState {
     clearError: (field) => setFieldErrors((current) => ({ ...current, [field]: undefined })),
   };
 }
+
+/**
+ * What a failed save says at the top of a dialog: its message, then the errors of the fields the dialog does not
+ * show, which no control can say.
+ * @param message - the message of the save without a field.
+ * @param fieldErrors - the errors of the save by field.
+ * @param shown - the ids of the fields the dialog shows a control of.
+ * @returns the text, a line each; `null` when there is nothing to say.
+ */
+export function topMessage(
+  message: string | null,
+  fieldErrors: SaveErrors['fields'],
+  shown: readonly string[],
+): string | null {
+  const unseen = Object.entries(fieldErrors).flatMap(([field, error]) =>
+    error && !shown.includes(field) ? [error] : [],
+  );
+  const lines = [...(message ? [message] : []), ...new Set(unseen)];
+  return lines.length > 0 ? lines.join('\n') : null;
+}

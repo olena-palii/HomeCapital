@@ -207,4 +207,59 @@ describe('FeeService: candidates', () => {
     expect(unwrap(services.fees.records('taxes', other.id, 'incomes'))).toEqual([]);
     expect(unwrap(services.fees.records('taxes', same.id, 'incomes')).map((record) => record.id)).toEqual([pay.id]);
   });
+
+  it('without a search, a fee with an account goes with the incomes and dividends on it or without one, a transfer with it on either side, and every investment', () => {
+    const { services, income, dividend, investment, transfer, commission, tax, broker, black, white, wallet } =
+      feesSetup();
+    const main = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Main' }));
+    const records = {
+      incomes: [income({ account_id: black.id }), income({ account_id: white.id }), income()],
+      dividends: [dividend({ account_id: main.id }), dividend()],
+      investments: [investment()],
+      transfers: [transfer(), transfer({ ...sent(wallet.id), ...received(white.id) })],
+    } as const;
+    for (const kind of ['commissions', 'taxes'] as const) {
+      const add = kind === 'commissions' ? commission : tax;
+      const fees = { black: add({ account_id: black.id }), main: add({ account_id: main.id }), unknown: add() };
+      const offered = (table: keyof typeof records, index: number) =>
+        unwrap(services.fees.candidates(kind, table, records[table][index].id))
+          .map((fee) => fee.id)
+          .sort((a, b) => (a as number) - (b as number));
+      const all = [fees.black.id, fees.main.id, fees.unknown.id];
+      expect(offered('incomes', 0), kind).toEqual([fees.black.id, fees.unknown.id]);
+      expect(offered('incomes', 1), kind).toEqual([fees.unknown.id]);
+      expect(offered('incomes', 2), kind).toEqual(all);
+      expect(offered('dividends', 0), kind).toEqual([fees.main.id, fees.unknown.id]);
+      expect(offered('dividends', 1), kind).toEqual(all);
+      expect(offered('investments', 0), kind).toEqual(all);
+      // Black is the account the first transfer was sent from.
+      expect(offered('transfers', 0), kind).toEqual([fees.black.id, fees.unknown.id]);
+      expect(offered('transfers', 1), kind).toEqual([fees.unknown.id]);
+      // From the fee, the same pairs.
+      const of = (feeId: number, table: keyof typeof records) =>
+        unwrap(services.fees.records(kind, feeId, table))
+          .map((record) => record.id)
+          .sort((a, b) => a - b);
+      expect(of(fees.black.id, 'incomes'), kind).toEqual([records.incomes[0].id, records.incomes[2].id]);
+      expect(of(fees.black.id, 'transfers'), kind).toEqual([records.transfers[0].id]);
+      expect(of(fees.main.id, 'dividends'), kind).toEqual(records.dividends.map((row) => row.id));
+      expect(of(fees.main.id, 'investments'), kind).toEqual([records.investments[0].id]);
+      expect(of(fees.unknown.id, 'incomes'), kind).toEqual(records.incomes.map((row) => row.id));
+      expect(services[kind].batchDelete(all).ok).toBe(true);
+    }
+  });
+
+  it('with a search, the account limits no candidate', () => {
+    const { services, income, commission, black, white } = feesSetup();
+    const paid = income({ account_id: white.id, description: 'Invoice' });
+    const fee = commission({ account_id: black.id, description: 'Wire fee' });
+    expect(unwrap(services.fees.candidates('commissions', 'incomes', paid.id)).map((row) => row.id)).toEqual([]);
+    expect(unwrap(services.fees.candidates('commissions', 'incomes', paid.id, 'wire')).map((row) => row.id)).toEqual([
+      fee.id,
+    ]);
+    expect(unwrap(services.fees.records('commissions', fee.id, 'incomes')).map((row) => row.id)).toEqual([]);
+    expect(unwrap(services.fees.records('commissions', fee.id, 'incomes', 'invoice')).map((row) => row.id)).toEqual([
+      paid.id,
+    ]);
+  });
 });

@@ -20,6 +20,7 @@ here.
 
 ## Global rules
 
+- [ ] A tax may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
 - [ ] A tax has a date, an original amount, and an original currency; country, type, year, and description are optional.
 - [ ] A tax is a withholding tax when it was withheld from a payment as it was made, such as the tax a broker keeps
       from a dividend. A tax that does not say so is not one: an advance, or a tax paid for a year.
@@ -111,7 +112,7 @@ here.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected taxes share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, year, original currency, country, type, withholding, and description can be changed; changing the original amount on
+- [ ] Date, year, account, original currency, country, type, withholding, and description can be changed; changing the original amount on
       many taxes at once is rejected, as for expenses.
 - [ ] Sending an empty year gives every selected tax no year, so the year of its date; sending an empty country gives
       no country; sending an empty description clears it; leaving a field out keeps each tax's value.
@@ -148,7 +149,7 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `withheld`, `year`,
+- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `withheld`, `year`,
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` is `Yes` or `No`; `type` is written as stored (`tax`, `social`, `medical`,
       `military`, `unknown`).

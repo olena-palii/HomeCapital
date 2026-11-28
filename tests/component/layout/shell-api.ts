@@ -105,9 +105,13 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
         ]),
       ...stubs.categories,
     },
+    // The Account field and filters of Expenses load the accounts.
+    accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
     expenses: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       originalCurrencies: () => Promise.resolve([]),
+      // No expense has an account.
+      options: () => Promise.resolve([]),
       ...stubs.expenses,
     },
     expenseReports: {

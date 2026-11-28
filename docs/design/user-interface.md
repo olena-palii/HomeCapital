@@ -805,7 +805,7 @@ Uses the [dialog frame](#23-dialog-frame). The title is "Add {Record}" or "Edit 
 - **Validation**: Save sends the form to the backend, which checks it. Errors appear in `danger-light` text under the field. An error disappears as soon as you change the field. The error texts are listed in the page card.
 - **Saving**: while saving, all fields and both buttons are disabled, X and Esc do nothing, and Save reads "Saving...".
 - **Success**: the dialog closes and the table refreshes. The table stays on the current page if it still exists ([Pagination](#pagination)).
-- **Save error**: if the backend returns an error, an error message box ([2.2](#22-message-boxes)) without a title, with the error message, appears at the top of the dialog. The dialog stays open with the entered values, so the user can fix them and try again.
+- **Save error**: if the backend returns an error, an error message box ([2.2](#22-message-boxes)) without a title, with the error message, appears at the top of the dialog. The error of a field the dialog does not show is in that box too. The dialog stays open with the entered values, so the user can fix them and try again.
 
 ### 4.3 Bulk Update
 
@@ -819,7 +819,7 @@ This dialog opens from the **Update** button when at least one row is selected. 
 - A field's checkbox shows the field's label and is named "Update {label}" for screen readers, so it is told apart from the input under it, which has the same label.
 - When the user clicks **Update**, only the ticked fields are applied to all selected records, with the values shown in their inputs. Fields that are not ticked keep their previous values in each record.
 - The **Update** button is disabled until at least one field is ticked. **Cancel** closes the dialog without changing anything.
-- Saving and save errors work as in [4.2](#42-add--edit-dialog): while saving, Update reads "Saving..."; a backend error is shown in an error message box and the dialog stays open.
+- Saving and save errors work as in [4.2](#42-add--edit-dialog): while saving, Update reads "Saving..."; a backend error is shown in an error message box and the dialog stays open. The error of a field that is not ticked is in that box too.
 - **Success**: the dialog closes, the table refreshes, and the selection is cleared. The table stays on the current page if it still exists ([Pagination](#pagination)).
 
 #### Cannot Update

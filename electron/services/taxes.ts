@@ -2,15 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { taxTypes } from '@db';
 import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
-import {
-  BooleanField,
-  CatalogCodeField,
-  ConvertedService,
-  refundFields,
-  descriptionField,
-  EnumField,
-  Field,
-} from './core';
+import { BooleanField, CatalogCodeField, refundFields, descriptionField, EnumField, Field } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -21,6 +13,9 @@ import type {
   RefundFilter,
 } from './core';
 import type { CatalogService } from './catalogs';
+import { AccountRecordService, recordAccountField } from './record-accounts';
+import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
+import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import { FEE_COLUMNS, FEE_RECORD_COLUMNS, FeeLinks, feeRecordFields, linkOf, linkValues } from './fee-links';
 import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
@@ -70,7 +65,12 @@ abstract class YearByFilter extends Field {
   declare readonly filterInput: 'date' | 'tax_year';
 }
 
-const fields = (currencyCodes: readonly string[], countries: CatalogService, now: () => Date) =>
+const fields = (
+  currencyCodes: readonly string[],
+  accounts: AccountService,
+  countries: CatalogService,
+  now: () => Date,
+) =>
   ({
     // A tax with an amount below zero is a tax return.
     ...refundFields(currencyCodes, now),
@@ -82,11 +82,12 @@ const fields = (currencyCodes: readonly string[], countries: CatalogService, now
     withheld: new BooleanField('withheld').optional(),
     // No year is `null`: the year of the date.
     year: new YearField('year', now).nullable(),
+    account_id: recordAccountField(accounts),
     description: descriptionField(),
     ...feeRecordFields(),
   }) as const satisfies FieldsOf<Omit<TaxDto, 'tax_year'>>;
 
-type Fields = ReturnType<typeof fields>;
+type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter; institution_id: AccountInstitutionFilter };
 /**
  * The fields and the `yearBy`, `linked`, and `refund` list filters. They are not fields of a tax, so `fields` does
  * not hold them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
@@ -96,6 +97,10 @@ type TaxFields = Fields & { yearBy: YearByFilter; linked: LinkedFilter; refund: 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
   'date',
+  'institution',
+  'account_type',
+  'account',
+  'last_four',
   'original_amount',
   'original_currency',
   'amount',
@@ -115,12 +120,13 @@ export type TaxInsert = InferInsertModel<typeof taxes>;
 export type TaxField = keyof TaxDto;
 export type TaxListRow = TaxDto & ConvertedColumns;
 
-type TaxListOptions = Parameters<ConvertedService<TaxDto, TaxInsert, TaxFields>['list']>[0];
-type BaseList = ReturnType<ConvertedService<TaxDto, TaxInsert, TaxFields>['list']>;
+type TaxListOptions = Parameters<AccountRecordService<TaxDto, TaxInsert, TaxFields>['list']>[0];
+type BaseList = ReturnType<AccountRecordService<TaxDto, TaxInsert, TaxFields>['list']>;
 /** The answer of `list`: every row has the record it is charged on. */
 type TaxListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & { record: FeeRecord | null })[] };
 
-export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
+export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxFields> {
+  protected readonly recordsName = 'Taxes';
   // `yearBy`, `linked`, and `refund` are only filters, so the object does not hold them.
   protected fields: TaxFields;
   /** A return is linked to the tax it gives back, and keeps these values equal to it. */
@@ -145,7 +151,7 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
   protected optionColumns = ['country'] as const;
   protected searchColumns: TaxField[] = ['date', 'original_amount', 'country', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'year', 'original_currency', 'country', 'type', 'withheld', 'description'];
+    return ['date', 'account_id', 'year', 'original_currency', 'country', 'type', 'withheld', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -160,6 +166,7 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
     readRepository: ReadRepository<TaxListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     countries: CatalogService,
+    protected readonly accounts: AccountService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -167,6 +174,7 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
       currencies.list({ size: ALL }).items.map((c) => c.code),
+      accounts,
       countries,
       this.now,
     ) as TaxFields;
@@ -204,7 +212,7 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
    * @param patch - partial tax values.
    * @returns the updated tax, or the issues.
    */
-  override update(id: number, patch: Parameters<ConvertedService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
+  override update(id: number, patch: Parameters<AccountRecordService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
     const unlinks = patch.withheld === false && linkOf(patch as Partial<FeeLink>) === null;
     return super.update(id, unlinks ? { ...patch, ...linkValues(null) } : patch);
   }

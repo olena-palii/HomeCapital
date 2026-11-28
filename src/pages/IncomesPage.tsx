@@ -5,21 +5,36 @@ import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import {
+  accountChoices,
+  accountColumn,
+  accountField,
+  accountFilterDefaults,
+  accountImport,
+  accountInput,
+  accountQuery,
+  accountRequired,
+  accountValuesOf,
+  unknownAccountOption,
+} from './recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
+import { AccountFilterGroups } from './accountFilters';
+import { moneyTypeOptions } from './accounts';
 import { formatAmount, formatNumber } from '../format/formatters';
 import { recordFees } from './fees';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
-type IncomeFilter = {
+type IncomeFilter = RecordAccountFilter & {
   category_id: string[];
 };
 
 /** The own Add / Edit values: the category as a Select value. */
-type IncomeValues = {
+type IncomeValues = RecordAccountValues & {
   category_id: string;
 };
 
 /** The own lists of Incomes. */
-type IncomeChoices = {
+type IncomeChoices = RecordAccountChoices & {
   /** Every income category A→Z, then Unknown. */
   categories: IncomeCategoryDto[];
 };
@@ -34,10 +49,12 @@ const incomesConfig = () =>
     // Income that was taken back is a reversal.
     refund: { name: 'Reversal', plural: 'Reversals', past: 'Reversed', table: 'incomes', mirrored: ['category_id'] },
     recordName: 'income',
+    validate: accountRequired,
     fileName: 'incomes',
     ...recordFees('incomes', 'income'),
     columns: ({ date, amount, currency, description }) => [
       date,
+      accountColumn(),
       amount,
       currency,
       // The backend sorts incomes by category id, not by the category name (user-interface.md 5.5).
@@ -68,29 +85,42 @@ const incomesConfig = () =>
     choices: {
       // A→Z, then the built-in Unknown.
       categories: () => window.api.incomeCategories.choices(),
+      ...accountChoices((column) => window.api.incomes.options(column)),
     },
     filters: {
-      defaults: { category_id: [] },
-      query: ({ category_id }) => ({ category_id: category_id.map(Number) }),
+      defaults: { ...accountFilterDefaults, category_id: [] },
+      query: ({ category_id, ...account }) => ({ category_id: category_id.map(Number), ...accountQuery(account) }),
       render: (value, onChange, { choices }) => (
-        <FilterGroup title="Categories" changed={value.category_id.length > 0}>
-          <MultiSelect
-            value={value.category_id}
-            onChange={(category_id) => onChange({ ...value, category_id })}
-            options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
-            placeholder="All categories"
-            allLabel="All categories"
+        <>
+          <AccountFilterGroups
+            value={value}
+            onChange={onChange}
+            choices={choices}
+            types={moneyTypeOptions}
+            unknown={unknownAccountOption}
           />
-        </FilterGroup>
+          <FilterGroup title="Categories" changed={value.category_id.length > 0}>
+            <MultiSelect
+              value={value.category_id}
+              onChange={(category_id) => onChange({ ...value, category_id })}
+              options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+              placeholder="All categories"
+              allLabel="All categories"
+            />
+          </FilterGroup>
+        </>
       ),
     },
     own: {
-      valuesOf: (row) => ({ category_id: String(row.category_id) }),
+      valuesOf: (row) => ({ category_id: String(row.category_id), ...accountValuesOf(row) }),
       // An empty category is `null`, so the backend answers that it is required.
-      toInput: (values) =>
-        'category_id' in values ? { category_id: values.category_id ? Number(values.category_id) : null } : {},
+      toInput: (values) => ({
+        ...('category_id' in values && { category_id: values.category_id ? Number(values.category_id) : null }),
+        ...accountInput(values),
+      }),
     },
     fields: ({ date, amount, description }) => [
+      accountField(),
       date,
       ...amount,
       {
@@ -115,6 +145,7 @@ const incomesConfig = () =>
     ],
     bulk: [
       { field: 'date', value: '' },
+      { field: 'account_id' },
       { field: 'original_currency', value: '' },
       { field: 'category_id' },
       { field: 'description' },
@@ -122,7 +153,10 @@ const incomesConfig = () =>
     import: {
       required: [],
       // A blank or missing Category gives Unknown.
-      optional: ['category_id', 'description'],
+      optional: [...accountImport().optional, 'category_id', 'description'],
+      labels: accountImport().labels,
+      aliases: accountImport().aliases,
+      controls: accountImport().controls,
       // A file names a category by its name.
       cells: {
         category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',

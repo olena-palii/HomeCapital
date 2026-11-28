@@ -52,7 +52,7 @@ describe('DataTransferService.exportAll', () => {
         incomeCategories: 3,
         cryptoCurrencies: 1,
         institutions: 3,
-        accounts: 3,
+        accounts: 4,
         stocks: 2,
         stockPrices: 3,
         expenses: 2,
@@ -76,6 +76,10 @@ describe('DataTransferService.exportAll', () => {
 
     expect(readCsv(folder, 'expenses.csv')[0]).toEqual([
       'date',
+      'institution',
+      'account_type',
+      'account',
+      'last_four',
       'original_amount',
       'original_currency',
       'category',
@@ -96,7 +100,10 @@ describe('DataTransferService.exportAll', () => {
     const result = unwrap(await services.dataTransfer.exportAll());
 
     expect(readCsv(folder, 'taxes.csv')).toEqual([
-      ['date', 'original_amount', 'original_currency', 'country', 'type', 'withheld', 'year', 'description'],
+      [
+        ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+        ...['country', 'type', 'withheld', 'year', 'description'],
+      ],
     ]);
     expect(result).toMatchObject({ rows: { taxes: 0 } });
   });
@@ -485,7 +492,7 @@ describe('DataTransferService.replaceAll', () => {
         .list({})
         .items.map((a) => `${a.name}:${a.type}`)
         .sort(),
-    ).toEqual(['Black:card', 'Euro:account', 'Spot:crypto']);
+    ).toEqual(['Black:card', 'Euro:account', 'Main:account', 'Spot:crypto']);
     expect(services.cryptoCurrencies.list({}).items.map((c) => [c.code, c.quantity])).toEqual([['USDT', 102.12345678]]);
     expect(
       services.transfers.list({ type: ['crypto'] }).items.map((t) => [t.sent_amount, t.received_currency]),

@@ -170,6 +170,12 @@ const DUPLICATE: Result<never> = { ok: false, issues: [{ message: errorDuplicate
 
 const IN_USE = 'Accounts with related records cannot be deleted.';
 
+/** Why an account that records point at stays with its institution. */
+export const errorInstitutionInUse = 'Accounts with related records cannot change the institution';
+
+/** The tables that point at an account, in the order its related records are listed. */
+const RELATION_ORDER = ['balances', 'transfers', 'expenses', 'incomes', 'taxes', 'commissions', 'dividends'];
+
 /** Why an account of an institution that is not a crypto exchange is not a crypto account. */
 export const errorCryptoInstitution = 'A crypto account needs a crypto exchange';
 /** Why a crypto account has no currency. */
@@ -187,10 +193,7 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     { column: 'name', order: 'asc' },
   ];
   private readonly currencyCodes: string[];
-  /** Original currencies of the balances of an account; none until balances register. */
-  private balanceCurrencies: (accountId: number) => string[] = () => [];
   private transferCount?: (accountId: number) => number;
-  private transferCurrencies: (accountId: number) => string[] = () => [];
 
   /**
    * @param repository - storage of accounts.
@@ -246,29 +249,19 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   }
 
   /**
-   * Registers the balances, so an account keeps its currency while they need it.
-   * @param currenciesOf - the original currencies of the balances of the account of this id.
-   */
-  setBalancesSource(currenciesOf: (accountId: number) => string[]): void {
-    this.balanceCurrencies = currenciesOf;
-  }
-
-  /**
-   * Registers the transfers, so an account lists them among its related records and keeps its currency while they
-   * need it.
+   * Registers the transfers, so an account counts each of them once among its related records.
    * @param countOf - the number of transfers with the account of this id on either side.
-   * @param currenciesOf - the currencies of the sides of transfers on the account of this id.
    */
-  setTransfersSource(countOf: (accountId: number) => number, currenciesOf: (accountId: number) => string[]): void {
+  setTransfersSource(countOf: (accountId: number) => number): void {
     this.transferCount = countOf;
-    this.transferCurrencies = currenciesOf;
   }
 
   /**
    * The sides of transfers that point at an account are listed as its transfers, each transfer once; each side once
-   * while the transfers are not registered.
+   * while the transfers are not registered. Balances come first, then transfers, then the tables of records.
    */
   override relations(id: number): Relation[] {
+    const place = (table: string) => (RELATION_ORDER.indexOf(table) + 1 || RELATION_ORDER.length + 1) - 1;
     return super
       .relations(id)
       .map((relation) =>
@@ -276,7 +269,7 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
           ? { ...relation, table: 'transfers', count: this.transferCount?.(id) ?? relation.count }
           : relation,
       )
-      .sort((a, b) => a.table.localeCompare(b.table));
+      .sort((a, b) => place(a.table) - place(b.table) || a.table.localeCompare(b.table));
   }
 
   /**
@@ -441,7 +434,10 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   override update(id: number, patch: Partial<CreateInputOf<Fields>>): Result<AccountDto> {
     const stored = this.get(id);
     if (!stored) return super.update(id, patch);
-    const kept = this.currencyIssue(stored, patch.currency) ?? this.typeIssue(stored, patch.type);
+    const kept =
+      this.currencyIssue(stored, patch.currency) ??
+      this.typeIssue(stored, patch.type) ??
+      this.institutionIssue(stored, patch.institution_id);
     if (kept) return { ok: false, issues: [kept] };
     const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : stored.institution_id;
     if (institutionId !== CASH_INSTITUTION_ID) return super.update(id, patch);
@@ -456,7 +452,10 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
     const parsed = this.parsePatch(patch);
     for (const account of selected) {
-      const kept = this.currencyIssue(account, patch.currency) ?? this.typeIssue(account, patch.type);
+      const kept =
+        this.currencyIssue(account, patch.currency) ??
+        this.typeIssue(account, patch.type) ??
+        this.institutionIssue(account, patch.institution_id);
       if (kept) return { ok: false, issues: [kept] };
       const issues = parsed.ok ? this.rowIssues({ ...account, ...parsed.data }) : [];
       if (issues.length > 0) return { ok: false, issues };
@@ -571,10 +570,22 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     return { field: 'type', message: `${label} has transfers` };
   }
 
+  /**
+   * Why an account does not move to another institution: records point at it, the ones that keep it from being
+   * deleted.
+   * @param account - the stored account.
+   * @param institutionId - the institution asked for; none when it is not changed.
+   */
+  private institutionIssue(account: AccountDto, institutionId: unknown): Issue | undefined {
+    if (typeof institutionId !== 'number' || institutionId === account.institution_id) return undefined;
+    if (this.relations(account.id).length === 0) return undefined;
+    return { field: 'institution_id', message: errorInstitutionInUse };
+  }
+
   private currencyIssue(account: AccountDto, currency: unknown): Issue | undefined {
     const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
     if (!this.currencyCodes.includes(code)) return undefined;
-    const used = [...this.balanceCurrencies(account.id), ...this.transferCurrencies(account.id)];
+    const used = this.relations(account.id).flatMap((relation) => relation.currencies);
     const others = used.filter((currency) => currency !== code);
     if (others.length === 0) return undefined;
     return {

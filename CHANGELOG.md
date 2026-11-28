@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.0] - 2026-11-28 - Record Accounts
+
+### Added
+
+- Optional account on expenses, incomes, taxes, commissions, and dividends, with Unknown for none.
+- Account column, field, filters, and Bulk Update on the pages of these records.
+- Export, import, and all data keep the account of a record.
+- Related Records of an account list its expenses, incomes, taxes, commissions, and dividends.
+
+### Changed
+
+- A commission takes its institution from its account, and a dividend an account of its broker.
+- Refunds and fees are offered records of the same account first.
+- An account with related records keeps its institution.
+- Linking a refund copies the account to the record without one.
+
 ## [0.32.0] - 2026-11-28 - Refunds and Returns
 
 ### Added

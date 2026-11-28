@@ -82,4 +82,40 @@ describe('CommissionService.export', () => {
       ]),
     ).not.toHaveProperty('ids');
   });
+
+  it('writes the account next to the institution, and the file is imported back as is', () => {
+    const services = newCommissionServices();
+    const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const black = unwrap(
+      services.accounts.create({ institution_id: mono.id, name: 'Black', type: 'card', last_four: '1234' }),
+    );
+    addCommission(services, { type: 'banking', account_id: black.id });
+    addCommission(services, { type: 'banking', institution_id: mono.id, original_amount: 3 });
+    const columns = [
+      'date',
+      'original_amount',
+      'original_currency',
+      'type',
+      'institution',
+      'account_type',
+      'account',
+      'last_four',
+    ];
+    const file = unwrap(services.commissions.export({ sortBy: 'id', sortOrder: 'asc' }, columns as CommissionField[]));
+    expect(file).toEqual([
+      columns,
+      ['2026-03-10', '10', 'EUR', 'banking', 'Monobank', 'Card', 'Black', '1234'],
+      ['2026-03-10', '3', 'EUR', 'banking', 'Monobank', '', '', ''],
+    ]);
+    unwrap(services.commissions.batchDelete({}));
+    expect(services.commissions.import(file)).toMatchObject({ imported: 2, failed: 0 });
+    expect(
+      services.commissions
+        .list({ sortBy: 'id', sortOrder: 'asc' })
+        .items.map((row) => [row.account_id, row.institution_id]),
+    ).toEqual([
+      [black.id, mono.id],
+      [null, mono.id],
+    ]);
+  });
 });

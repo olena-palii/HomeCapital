@@ -83,4 +83,32 @@ describe('RefundService.candidates', () => {
     });
     expect(services.refunds.candidates('expenses', small.id)).toMatchObject({ ok: false });
   });
+
+  it('without a search, a refund with an account is offered the records on that account or without one; one without an account, every record', () => {
+    const { services, expense, black, white } = refundsSetup();
+    const onBlack = expense({ account_id: black.id, original_amount: 60 });
+    const onWhite = expense({ account_id: white.id, original_amount: 70 });
+    const unknown = expense({ original_amount: 80 });
+    const ids = (input: Record<string, unknown>, search?: string) => {
+      const back = expense({ original_amount: -50, ...input });
+      return unwrap(services.refunds.candidates('expenses', back.id, search))
+        .map((row) => row.id)
+        .sort((a, b) => a - b);
+    };
+    expect(ids({ account_id: black.id })).toEqual([onBlack.id, unknown.id]);
+    expect(ids({})).toEqual([onBlack.id, onWhite.id, unknown.id]);
+  });
+
+  it('with a search, the candidates are of any account', () => {
+    const { services, expense, black, white } = refundsSetup();
+    const onBlack = expense({ account_id: black.id, description: 'Shoes' });
+    const onWhite = expense({ account_id: white.id, description: 'Shoes' });
+    const unknown = expense({ description: 'Shoes' });
+    const back = expense({ original_amount: -50, account_id: black.id });
+    expect(
+      unwrap(services.refunds.candidates('expenses', back.id, 'shoes'))
+        .map((row) => row.id)
+        .sort((a, b) => a - b),
+    ).toEqual([onBlack.id, onWhite.id, unknown.id]);
+  });
 });

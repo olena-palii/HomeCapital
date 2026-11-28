@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page as browser } from 'vitest/browser';
+import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { CommissionsPage } from '../../../src/pages/CommissionsPage';
 import { installFakeApi } from '../fake-api';
@@ -28,23 +28,57 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   institution: null,
   description: 'Withdrawal',
   refund_of_id: null,
+  account_id: null,
+  account: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
   ...fields,
 });
 
-/** The banks and brokers of Banks & Brokers, as `institutions.choices` answers a kind. */
-const institutionChoices = vi.fn<Api['institutions']['choices']>((kinds) => {
-  const kind = kinds?.[0] === 'broker' ? 'broker' : 'bank';
-  const rows =
-    kind === 'broker'
-      ? [{ id: 2, code: 'IBKR', name: 'Interactive Brokers' }]
-      : [{ id: 1, code: null, name: 'Monobank' }];
-  return Promise.resolve(
-    rows.map((row) => ({ ...row, kind, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
-  );
+/** Cash and the banks and brokers of Banks & Brokers, as `institutions.choices` answers them. */
+const institutionChoices = vi.fn<Api['institutions']['choices']>(() =>
+  Promise.resolve(
+    [
+      { id: 9, code: null, name: 'Cash', kind: 'cash' as const },
+      { id: 2, code: 'IBKR', name: 'Interactive Brokers', kind: 'broker' as const },
+      { id: 1, code: null, name: 'Monobank', kind: 'bank' as const },
+    ].map((row) => ({ ...row, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
+  ),
+);
+
+type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
+
+/** An account as `accounts.choices` answers it: by default an active multi-currency account. */
+const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => ({
+  id,
+  institution_id: 1,
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  name: 'Black',
+  label: 'Monobank - Black',
+  currency: null,
+  type: 'account',
+  last_four: null,
+  status: 'active',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+  ...fields,
 });
+
+/** The card Black of the bank Monobank and the account Main of the broker Interactive Brokers. */
+const accountChoices = () =>
+  Promise.resolve([
+    account(11, { type: 'card', last_four: '1234', label: 'Monobank - Black •• 1234' }),
+    account(12, {
+      institution_id: 2,
+      institution_name: 'Interactive Brokers',
+      institution_kind: 'broker',
+      name: 'Main',
+      label: 'Interactive Brokers - Main',
+    }),
+  ]);
 
 /** A `commissions.list` that answers with these rows and a summary in EUR, recording every request. */
 const listStub = (items: CommissionRow[] = [commission(1)]) =>
@@ -91,6 +125,7 @@ const installApi = (stubs: ApiStubs = {}) =>
     currencies: currencyApi,
     ...stubs,
     institutions: { choices: institutionChoices, ...stubs.institutions },
+    accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
     commissions: {
       list: listStub(),
       originalCurrencies: () => Promise.resolve([]),
@@ -112,7 +147,7 @@ const today = () => {
 };
 
 describe('Commissions page', () => {
-  it('shows "Total Commissions" and the columns Date, Amount, Ccy, Type, Investment, Institution, Description', async () => {
+  it('shows "Total Commissions" and the columns Date, Account, Amount, Ccy, Type, Investment, Institution, Description', async () => {
     installApi({ commissions: { list: listStub([commission(1, { type: 'broker', investment: true })]) } });
 
     const screen = await render(page());
@@ -125,7 +160,7 @@ describe('Commissions page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Type', 'Investment', 'Institution', 'Description']);
+    expect(headers).toEqual(['Date', 'Account', 'Amount', 'Ccy', 'Type', 'Investment', 'Institution', 'Description']);
   });
 
   it('Type shows a badge with the icon of the type, "Unknown" without an icon; Investment shows as a flag column', async () => {
@@ -140,8 +175,9 @@ describe('Commissions page', () => {
 
     const table = screen.getByRole('table', { name: 'Commissions' });
     await expect.element(table.getByText('Withdrawal').first()).toBeVisible();
+    // Unknown is also the account of every commission here: the badge of the type is the last of them.
     const iconOf = (label: string) => {
-      const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
+      const badge = table.getByText(label, { exact: true }).last().element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
@@ -230,6 +266,76 @@ describe('Commissions page', () => {
   });
 });
 
+describe('Commissions page account filters', () => {
+  it('keeps its Institutions filter and adds Account Type and Accounts, with Unknown among the accounts', async () => {
+    const list = listStub();
+    installApi({
+      accounts: { choices: accountChoices },
+      commissions: {
+        list,
+        options: (column: string) => Promise.resolve(column === 'account_id' ? ['11', '12'] : ['1']),
+      },
+    });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+
+    // One Institutions filter: the institution of a commission with an account is the one of the account.
+    expect(screen.getByRole('group', { name: 'Institutions' }).elements()).toHaveLength(1);
+    await screen.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_type: ['card'], account_id: [] });
+    await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'Unknown' })).toBeVisible();
+    // The accounts of the chosen type, after Select all and Unknown.
+    const offered = screen
+      .getByRole('option')
+      .elements()
+      .map((item) => item.getAttribute('aria-label') ?? item.textContent)
+      .slice(1);
+    expect(offered).toEqual(['Unknown', 'Monobank - Black •• 1234']);
+    await screen.getByRole('option', { name: 'Unknown' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null], institution_id: [] });
+  });
+});
+
+describe('Commissions page filters of the account', () => {
+  it('the Institutions filter lists Cash for a commission on an account of Cash', async () => {
+    installApi({ commissions: { options: () => Promise.resolve(['9', '1']) } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+
+    await screen.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    const offered = screen
+      .getByRole('option')
+      .elements()
+      .map((item) => item.textContent);
+    expect(offered.filter((name) => name !== 'Select all')).toEqual(['Cash', 'Monobank']);
+  });
+
+  it('choosing an institution keeps only the chosen accounts of it', async () => {
+    const list = listStub();
+    installApi({
+      accounts: { choices: accountChoices },
+      commissions: {
+        list,
+        options: (column: string) => Promise.resolve(column === 'account_id' ? ['11', '12'] : ['1', '2']),
+      },
+    });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+    await screen.getByRole('option', { name: 'Unknown' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 11] });
+    await userEvent.keyboard('{Escape}');
+
+    await screen.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'Interactive Brokers' }).click();
+
+    // The card of Monobank is not offered any more; Unknown stays.
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [2], account_id: [null] });
+  });
+});
+
 describe('Commissions page Add / Bulk Update', () => {
   it('Add opens with Unknown as the type and Investment unchecked', async () => {
     installApi();
@@ -257,45 +363,55 @@ describe('Commissions page Add / Bulk Update', () => {
     await expect.element(investment).toBeDisabled();
   });
 
-  it('the Institution field lists banks for ATM and Banking and brokers for Broker; changing the type clears a value of the wrong kind', async () => {
-    installApi();
+  it('the form has no Institution field; Broker is offered for an account of a broker and for no account, and another account on a Broker commission sets Unknown', async () => {
+    const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ accounts: { choices: accountChoices }, commissions: { create } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
-    const institution = dialog.getByRole('combobox', { name: 'Institution' });
-    const optionNames = () =>
-      screen
+    const type = dialog.getByRole('combobox', { name: 'Type' });
+    const accountField = dialog.getByRole('combobox', { name: 'Account *' });
+    const types = async () => {
+      await type.click();
+      const offered = screen
         .getByRole('option')
         .elements()
         .map((option) => option.textContent);
-    const setType = async (name: string) => {
-      await dialog.getByRole('combobox', { name: 'Type' }).click();
-      await screen.getByRole('option', { name, exact: true }).click();
+      // Closes the list on the type the commission has.
+      await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+      return offered;
+    };
+    const pick = async (name: string) => {
+      await accountField.click();
+      await screen.getByRole('option', { name }).click();
     };
 
-    await institution.click();
-    expect(optionNames()).toEqual(['No institution']);
-    await screen.getByRole('option', { name: 'No institution' }).click();
-    await setType('ATM');
-    await institution.click();
-    expect(optionNames()).toEqual(['No institution', 'Monobank']);
-    await screen.getByRole('option', { name: 'Monobank' }).click();
-    await expect.element(institution).toHaveTextContent('Monobank');
-    await setType('Banking');
-    await expect.element(institution).toHaveTextContent('Monobank');
-    await setType('Broker');
-    await expect.element(institution).toHaveTextContent('No institution');
-    await institution.click();
-    expect(optionNames()).toEqual(['No institution', 'Interactive Brokers']);
-    // A broker is named as the column names it: by its name, not its code.
-    await screen.getByRole('option', { name: 'Interactive Brokers' }).click();
-    await expect.element(institution).toHaveTextContent('Interactive Brokers');
-    await institution.click();
-    // Every institution has the icon of its kind in the list.
-    expect(screen.getByRole('option', { name: 'Interactive Brokers' }).element().querySelector('svg')).not.toBeNull();
+    expect(dialog.getByRole('combobox', { name: 'Institution' }).elements()).toHaveLength(0);
+    // No account yet: every type.
+    expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
+    await pick('Monobank - Black •• 1234');
+    expect(await types()).toEqual(['ATM', 'Banking', 'Unknown']);
+    await pick('Unknown');
+    expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
+    await pick('Interactive Brokers - Main');
+    await type.click();
+    await screen.getByRole('option', { name: 'Broker' }).click();
+    const investment = dialog.getByRole('checkbox', { name: 'Investment' });
+    await expect.element(investment).toBeChecked();
+    // A card of a bank takes no Broker commission: the type goes back to Unknown, and it is no investment.
+    await pick('Monobank - Black •• 1234');
+    await expect.element(type).toHaveTextContent('Unknown');
+    await expect.element(investment).not.toBeChecked();
+
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('3');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => create.mock.lastCall?.[0])
+      .toMatchObject({ account_id: 11, type: 'unknown', investment: false });
+    expect(create.mock.lastCall?.[0]).not.toHaveProperty('institution_id');
   });
 
-  it('Bulk Update offers Date, Original Currency, Type, Investment, Institution, and Description; Type starts with the type the commissions share, else empty', async () => {
+  it('Bulk Update offers Date, Account, Original Currency, Type, Investment, and Description, and no Institution; Type starts with the type the commissions share, else empty', async () => {
     const batchValues = vi
       .fn<Api['commissions']['batchValues']>()
       .mockResolvedValueOnce({ ok: true, data: { type: 'unknown', date: null } })
@@ -312,7 +428,7 @@ describe('Commissions page Add / Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Original Currency', 'Type', 'Investment', 'Institution', 'Description']);
+    expect(offered).toEqual(['Date', 'Account', 'Original Currency', 'Type', 'Investment', 'Description']);
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -322,35 +438,6 @@ describe('Commissions page Add / Bulk Update', () => {
     await screen.getByRole('button', { name: 'Update' }).click();
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Select type...');
-  });
-
-  it('Bulk Update: Institution starts with the shared one, lists the institutions of the shared type, and is saved', async () => {
-    const batchValues = vi
-      .fn<Api['commissions']['batchValues']>()
-      .mockResolvedValue({ ok: true, data: { type: 'atm', institution_id: 1 } });
-    const batchUpdate = vi
-      .fn<Api['commissions']['batchUpdate']>()
-      .mockResolvedValue({ ok: true, data: { updated: 1 } });
-    installApi({ commissions: { batchValues, batchUpdate } });
-    const screen = await render(page());
-    await expect.element(screen.getByText('Withdrawal')).toBeVisible();
-    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('button', { name: 'Update' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-
-    await dialog.getByRole('checkbox', { name: 'Update Institution' }).click();
-    const institution = dialog.getByRole('combobox', { name: 'Institution' });
-    await expect.element(institution).toHaveTextContent('Monobank');
-    await institution.click();
-    const names = screen
-      .getByRole('option')
-      .elements()
-      .map((option) => option.textContent);
-    expect(names).toEqual(['No institution', 'Monobank']);
-    await screen.getByRole('option', { name: 'No institution' }).click();
-    await dialog.getByRole('button', { name: 'Update' }).click();
-
-    await expect.poll(() => batchUpdate.mock.calls[0]?.[1]).toEqual({ institution_id: null });
   });
 
   it('Bulk Update: Investment starts with what the commissions share, and unchecked when they differ', async () => {
@@ -439,6 +526,7 @@ describe('Commissions page details', () => {
     await screen.getByRole('table', { name: 'Commissions' }).getByText('Trade', { exact: true }).click();
     await expect.element(panel).toBeVisible();
     expect(terms()).toEqual([
+      ['Account', 'Unknown'],
       ['Date', '2025-03-10'],
       ['Original Amount', '2.50 EUR'],
       ['Type', 'Broker'],
@@ -449,7 +537,7 @@ describe('Commissions page details', () => {
     await expect.element(panel.getByRole('img', { name: 'Broker' })).toBeVisible();
     // The description is under the panel: the date of the row is in reach.
     await screen.getByRole('row').filter({ hasText: 'No one' }).getByText('2025-03-10').click();
-    await expect.poll(() => terms()[4]).toEqual(['Institution', '\u2014']);
+    await expect.poll(() => terms()[5]).toEqual(['Institution', '\u2014']);
     await browser.viewport(414, 896);
   });
 
@@ -698,5 +786,42 @@ describe('Commissions page refund', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
     await expect.element(dialog.getByRole('checkbox', { name: 'Refund', exact: true })).not.toBeChecked();
+  });
+
+  it('Edit of a linked refund of a Broker commission keeps Broker on another account, and shows why it is not saved under Account', async () => {
+    const update = vi.fn<Api['commissions']['update']>(() =>
+      Promise.resolve({
+        ok: false as const,
+        issues: [{ field: 'account_id', message: 'Institution must be a broker' }],
+      }),
+    );
+    const refund = commission(2, {
+      original_amount: -2.5,
+      amount: -2.5,
+      type: 'broker',
+      investment: true,
+      institution_id: 2,
+      account_id: 12,
+      refund_of_id: 1,
+      description: 'Back',
+    });
+    installApi({ accounts: { choices: accountChoices }, commissions: { list: listStub([refund]), update } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Back')).toBeVisible();
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Commission' });
+    const type = dialog.getByRole('combobox', { name: 'Type' });
+    await expect.element(type).toBeDisabled();
+
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+    await expect.element(type).toHaveTextContent('Broker');
+    await expect.element(dialog.getByRole('checkbox', { name: 'Investment' })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => update.mock.lastCall?.[1]).toMatchObject({ account_id: 11, type: 'broker' });
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Account *' }))
+      .toHaveAccessibleDescription('Institution must be a broker');
   });
 });

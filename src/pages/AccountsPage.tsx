@@ -197,7 +197,16 @@ const config: DataPageConfig<
       </>
     ),
   },
-  details: { relations: (id) => window.api.accounts.relations(id) },
+  details: {
+    relations: (id) => window.api.accounts.relations(id),
+    // The records of an account: their pages are filtered by the account, not by a category or an institution.
+    relationFilters: Object.fromEntries(
+      ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'].map((table) => [
+        table,
+        (id: number) => ({ account_id: [String(id)] }),
+      ]),
+    ),
+  },
   recordName: 'account',
   rowName: (row) => `${row.institution_name} - ${row.name}${row.last_four ? ` ${accountNumber(row.last_four)}` : ''}`,
   fields: [

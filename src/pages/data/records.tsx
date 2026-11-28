@@ -236,6 +236,11 @@ export type RecordPageSpec<
     /** The controls of the values set by hand of the fields that are not fields of the dialog. */
     controls?: Record<string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>;
   };
+  /**
+   * What the form itself asks of the values before they are sent, for a rule the backend does not have: a choice the
+   * dialog wants made by hand. Runs for Add, Edit, and Bulk Update, on the values each of them sends.
+   */
+  validate?: (values: Partial<CommonValues & TOwnValues>) => { field: string; message: string }[];
   /** Name of a row in Cannot Delete; default: the date, the original amount and currency. */
   rowName?: (row: RowOf<TApi>) => string;
   /** Ids of the columns in the order the details panel lists them, when it is not the order of the dialog fields. */
@@ -609,10 +614,19 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       }),
     fields: following(spec.fields(recordFields<Values, CommonChoices & TOwnChoices>(today, spec.refund?.name))),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
-    create: (values) => api().create(toInput(values) as never),
-    update: (id, values) => api().update(id, toInput(values) as never),
+    create: (values) => refused(values) ?? api().create(toInput(values) as never),
+    update: (id, values) => refused(values) ?? api().update(id, toInput(values) as never),
     bulk: spec.bulk,
-    batchUpdate: (selection, patch) => api().batchUpdate(selection as never, toInput(patch) as never),
+    // The records the backend skipped for their currency are the ones Cannot Update counts.
+    batchUpdate: async (selection, patch) => {
+      const issues = spec.validate?.(patch) ?? [];
+      if (issues.length > 0) return { ok: false as const, issues };
+      const result = await api().batchUpdate(selection as never, toInput(patch) as never);
+      return result.ok && result.data.otherCurrency
+        ? { ok: true as const, data: { ...result.data, rejected: result.data.otherCurrency } }
+        : result;
+    },
+    bulkRejected: 'the currency is not the currency of the account.',
     batchValues: (selection) => api().batchValues(selection as never),
     batchDelete: (selection) => api().batchDelete(selection as never),
     details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || refund) && {
@@ -692,6 +706,12 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       run: (rows, columns) => api().import(rows, { columns } as never),
     },
   };
+
+  /** The answer of a write the form does not send: the issues of its own rule; nothing when the values pass it. */
+  function refused(values: Partial<Values>): Promise<Result<never>> | undefined {
+    const issues = spec.validate?.(values) ?? [];
+    return issues.length > 0 ? Promise.resolve({ ok: false, issues }) : undefined;
+  }
 
   /** Common and own values as the backend takes them; the common values are converted last, whatever `own` returns. */
   function toInput(values: Partial<Values>): Record<string, unknown> {

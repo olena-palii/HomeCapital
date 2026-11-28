@@ -1,13 +1,21 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
+import { refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, LinkedFilter, RefundFilter } from './core';
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
+import { AccountRecordService, recordAccountField } from './record-accounts';
+import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
+import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
-const fields = (currencyCodes: readonly string[], incomeCategories: IncomeCategoryService, now: () => Date) =>
+const fields = (
+  currencyCodes: readonly string[],
+  accounts: AccountService,
+  incomeCategories: IncomeCategoryService,
+  now: () => Date,
+) =>
   ({
     // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
@@ -15,6 +23,7 @@ const fields = (currencyCodes: readonly string[], incomeCategories: IncomeCatego
       .autoCreate()
       .importDefault(UNKNOWN_CATEGORY_ID)
       .withColor('color'),
+    account_id: recordAccountField(accounts),
     description: descriptionField(),
   }) as const satisfies FieldsOf<IncomeDto>;
 
@@ -22,11 +31,18 @@ const fields = (currencyCodes: readonly string[], incomeCategories: IncomeCatego
  * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
  * filter DTO names them.
  */
-type Fields = ReturnType<typeof fields> & { refund: RefundFilter; linked: LinkedFilter };
+type Fields = ReturnType<typeof fields> & {
+  account_type: AccountTypeFilter;
+  institution_id: AccountInstitutionFilter;
+} & { refund: RefundFilter; linked: LinkedFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
   'date',
+  'institution',
+  'account_type',
+  'account',
+  'last_four',
   'original_amount',
   'original_currency',
   'amount',
@@ -43,14 +59,15 @@ export type IncomeInsert = InferInsertModel<typeof incomes>;
 export type IncomeField = keyof IncomeDto;
 export type IncomeListRow = IncomeDto & ConvertedColumns;
 
-type IncomeListOptions = Parameters<ConvertedService<IncomeDto, IncomeInsert, Fields>['list']>[0];
-type BaseList = ReturnType<ConvertedService<IncomeDto, IncomeInsert, Fields>['list']>;
+type IncomeListOptions = Parameters<AccountRecordService<IncomeDto, IncomeInsert, Fields>['list']>[0];
+type BaseList = ReturnType<AccountRecordService<IncomeDto, IncomeInsert, Fields>['list']>;
 /** What a listed income says about the taxes expected from it. */
 export type IncomeTaxes = ExpectedTaxes;
 /** The answer of `list`: every row has its expected taxes. */
 type IncomeListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & IncomeTaxes)[] };
 
-export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fields> {
+export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert, Fields> {
+  protected readonly recordsName = 'Incomes';
   protected fields: Fields;
   /** A reversal is linked to the income it gives back, and keeps these values equal to it. */
   protected override refunds = { noun: 'income', name: 'reversal', mirrored: ['category_id'] };
@@ -58,7 +75,7 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: IncomeField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'original_currency', 'category_id', 'description'];
+    return ['date', 'account_id', 'original_currency', 'category_id', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -73,6 +90,7 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
     readRepository: ReadRepository<IncomeListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly incomeCategories: IncomeCategoryService,
+    protected readonly accounts: AccountService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -80,6 +98,7 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
       currencies.list({ size: ALL }).items.map((c) => c.code),
+      accounts,
       incomeCategories,
       this.now,
     ) as Fields;

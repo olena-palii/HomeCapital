@@ -17,7 +17,7 @@ cash. Balances point at the account they were taken from.
 - [Crypto accounts](#crypto-accounts) — accounts of a crypto exchange that hold crypto currencies
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
-- [Related records](#related-records) — the balances and transfers that point at an account
+- [Related records](#related-records) — the balances, transfers, and records that point at an account
 
 ## Global rules
 
@@ -35,8 +35,11 @@ cash. Balances point at the account they were taken from.
       type, the currency, and the status do not make another account. The page shows a clash as "Duplicate entry".
 - [ ] Wherever an account is named in text, it is the name of its institution, a hyphen, its name, and its number:
       `Monobank - Black •• 1234`, `Cash - Wallet`.
-- [ ] An account that balances or transfers point at cannot be deleted; the reason is
+- [ ] An account that [related records](#related-records) point at cannot be deleted; the reason is
       `Accounts with related records cannot be deleted.`
+- [ ] The institution of an account with related records does not change; the reason is
+      `Accounts with related records cannot change the institution`. An account nothing points at moves to another
+      institution.
 - [ ] Accounts do not depend on the year.
 
 ## Shared concept: selection model
@@ -60,9 +63,10 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
 - [ ] Sending an empty currency or last four digits in an update clears it.
-- [ ] An account with balances or transfers in other currencies cannot take one currency:
+- [ ] An account with related records in other currencies cannot take one currency:
       `Account has records in other currencies`, or `Card has records in other currencies` for a card. It can take
-      the currency all its balances and all its sides of transfers have.
+      the currency all its related records have: its balances, its sides of transfers, and its expenses, incomes,
+      taxes, commissions, and dividends.
 - [ ] An account that balances point at is kept when deleted, with the reason above.
 
 ---
@@ -96,6 +100,8 @@ Batch update, batch delete, and export pick their accounts as described in the
       `Batch update is not supported for <field> field`.
 - [ ] A currency is rejected for every account when one of them has records in other currencies, with the reason of
       [Single-account CRUD](#single-account-crud).
+- [ ] An institution is rejected for every account when one of them has related records, with the reason of the
+      [global rules](#global-rules).
 - [ ] An institution or a name that would make two accounts the same is rejected as a "Duplicate entry": accounts
       renamed together must differ in their last four digits. Accounts moved to Cash are compared without their
       last four digits.
@@ -233,8 +239,10 @@ adding one.
 
 **Rules.**
 
-- [ ] The related records of an account are its balances and its [transfers](transfers.md), each: how many, and
-      their original currencies A→Z; for transfers, the currencies of the sides the account is on. A transfer counts
-      once, also when the account is on both of its sides.
+- [ ] The related records of an account are its balances, its [transfers](transfers.md), and the
+      [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md), and
+      [dividends](dividends.md) on it, in this order, each: how many, and their original currencies A→Z; for
+      transfers, the currencies of the sides the account is on. A transfer counts once, also when the account is on
+      both of its sides.
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an account nothing points at, or an unknown id, has no related records.

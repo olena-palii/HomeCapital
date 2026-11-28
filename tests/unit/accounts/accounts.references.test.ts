@@ -94,3 +94,87 @@ describe('AccountService with related balances', () => {
     expect([result.deleted, result.failed]).toEqual([1, 2]);
   });
 });
+
+describe('AccountService with related records of the five tables', () => {
+  /** An account Black of Monobank and an account Main of IBKR, and what adds a record of each of the five tables. */
+  function records() {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
+    const main = addAccount(services, { institution_id: ibkr.id, name: 'Main' });
+    const food = unwrap(services.categories.create({ name: 'Food' }));
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary' }));
+    const base = { date: '2026-03-10', original_amount: 10, original_currency: 'EUR' };
+    const add = {
+      expenses: (input: object = {}) => unwrap(services.expenses.create({ ...base, category_id: food.id, ...input })),
+      incomes: (input: object = {}) => unwrap(services.incomes.create({ ...base, category_id: salary.id, ...input })),
+      taxes: (input: object = {}) => unwrap(services.taxes.create({ ...base, ...input })),
+      commissions: (input: object = {}) => unwrap(services.commissions.create({ ...base, ...input })),
+      dividends: (input: object = {}) =>
+        unwrap(services.dividends.create({ ...base, broker_id: ibkr.id, stock: 'AAPL', ...input })),
+    };
+    return { services, mono, ibkr, black, main, add };
+  }
+  const TABLES = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'] as const;
+
+  it('the relations count the records of the five tables with their currencies, after balances and transfers', () => {
+    const { services, black, main, add } = records();
+    addBalance(services, { account_id: black.id, original_currency: 'EUR' });
+    add.commissions({ account_id: black.id });
+    add.taxes({ account_id: black.id, original_currency: 'USD' });
+    add.incomes({ account_id: black.id });
+    add.expenses({ account_id: black.id });
+    add.expenses({ account_id: black.id, original_currency: 'UAH', date: '2024-01-05' });
+    add.dividends({ account_id: main.id });
+    expect(services.accounts.relations(black.id)).toEqual([
+      { table: 'balances', count: 1, currencies: ['EUR'] },
+      { table: 'expenses', count: 2, currencies: ['EUR', 'UAH'] },
+      { table: 'incomes', count: 1, currencies: ['EUR'] },
+      { table: 'taxes', count: 1, currencies: ['USD'] },
+      { table: 'commissions', count: 1, currencies: ['EUR'] },
+    ]);
+    expect(services.accounts.relations(main.id)).toEqual([{ table: 'dividends', count: 1, currencies: ['EUR'] }]);
+  });
+
+  it('an account that a record of any of the five tables points at is kept by delete and batch delete', () => {
+    for (const table of TABLES) {
+      const { services, black, main, add } = records();
+      const account = table === 'dividends' ? main : black;
+      const other = table === 'dividends' ? black : main;
+      add[table]({ account_id: account.id });
+      expect(services.accounts.delete(account.id), table).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+      const res = unwrap(services.accounts.batchDelete([account.id, other.id]));
+      expect([res.deleted, res.errors.map((e) => e.message)], table).toEqual([1, [IN_USE]]);
+    }
+  });
+
+  it('an account does not take a currency while a record on it is in another one, and takes the one all have', () => {
+    for (const table of TABLES) {
+      const { services, black, main, add } = records();
+      const account = table === 'dividends' ? main : black;
+      const record = add[table]({ account_id: account.id, original_currency: 'USD' });
+      expect(services.accounts.update(account.id, { currency: 'EUR' }), table).toEqual({
+        ok: false,
+        issues: [{ field: 'currency', message: 'Account has records in other currencies' }],
+      });
+      expect(unwrap(services.accounts.update(account.id, { currency: 'USD' })).currency).toBe('USD');
+      expect(services[table].get(record.id)).toMatchObject({ account_id: account.id });
+    }
+  });
+
+  it('the institution of an account with related records is not changed; an account nothing points at moves', () => {
+    const { services, mono, ibkr, black, add } = records();
+    const white = addAccount(services, { institution_id: mono.id, name: 'White' });
+    add.expenses({ account_id: black.id });
+    const kept = {
+      ok: false,
+      issues: [{ field: 'institution_id', message: 'Accounts with related records cannot change the institution' }],
+    };
+    expect(services.accounts.update(black.id, { institution_id: ibkr.id })).toEqual(kept);
+    expect(services.accounts.batchUpdate([white.id, black.id], { institution_id: ibkr.id })).toEqual(kept);
+    expect(services.accounts.get(white.id)?.institution_id).toBe(mono.id);
+    expect(unwrap(services.accounts.update(black.id, { institution_id: mono.id, name: 'Dark' })).name).toBe('Dark');
+    expect(unwrap(services.accounts.update(white.id, { institution_id: ibkr.id })).institution_id).toBe(ibkr.id);
+  });
+});

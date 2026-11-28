@@ -11,9 +11,24 @@ import type { DataScope } from './data/useDataPage';
 import { yesNoAll } from './data/options';
 import { recordPage } from './data/records';
 import type { CommonFilter } from './data/records';
+import {
+  accountChoices,
+  accountColumn,
+  accountField,
+  accountFilterDefaults,
+  accountImport,
+  accountInput,
+  accountQuery,
+  accountRequired,
+  accountValuesOf,
+  unknownAccountOption,
+} from './recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
+import { AccountFilterGroups } from './accountFilters';
+import { moneyTypeOptions } from './accounts';
 
 /** The own filters of Expenses; Select and MultiSelect take strings. */
-type ExpenseFilter = {
+type ExpenseFilter = RecordAccountFilter & {
   category_id: string[];
   mandatory: 'all' | 'yes' | 'no';
   regular: 'all' | 'yes' | 'no';
@@ -26,7 +41,7 @@ export type ExpenseInitialFilter = Partial<CommonFilter & ExpenseFilter> & {
 };
 
 /** The own Add / Edit values: the category as a Select value. */
-type ExpenseValues = {
+type ExpenseValues = RecordAccountValues & {
   category_id: string;
   mandatory: boolean;
   regular: boolean;
@@ -34,7 +49,7 @@ type ExpenseValues = {
 };
 
 /** The own lists of Expenses. */
-type ExpenseChoices = {
+type ExpenseChoices = RecordAccountChoices & {
   /** Every category A→Z, then Unknown. */
   categories: CategoryDto[];
 };
@@ -68,9 +83,11 @@ const expensesConfig = () =>
       mirrored: ['category_id', 'mandatory', 'regular', 'subscription'],
     },
     recordName: 'expense',
+    validate: accountRequired,
     fileName: 'expenses',
     columns: ({ date, amount, currency, description }) => [
       date,
+      accountColumn(),
       amount,
       currency,
       // The backend sorts expenses by category id, not by the category name (user-interface.md 5.1).
@@ -103,12 +120,24 @@ const expensesConfig = () =>
     choices: {
       // A→Z, then the built-in Unknown.
       categories: () => window.api.categories.choices(),
+      ...accountChoices((column) => window.api.expenses.options(column)),
     },
     filters: {
-      defaults: { category_id: [], mandatory: 'all', regular: 'all', subscription: 'all' },
-      query: ({ category_id, ...filters }) => ({ category_id: category_id.map(Number), ...filters }),
+      defaults: { ...accountFilterDefaults, category_id: [], mandatory: 'all', regular: 'all', subscription: 'all' },
+      query: ({ category_id, institution_id, account_type, account_id, ...filters }) => ({
+        category_id: category_id.map(Number),
+        ...accountQuery({ institution_id, account_type, account_id }),
+        ...filters,
+      }),
       render: (value, onChange, { choices }) => (
         <>
+          <AccountFilterGroups
+            value={value}
+            onChange={onChange}
+            choices={choices}
+            types={moneyTypeOptions}
+            unknown={unknownAccountOption}
+          />
           <FilterGroup title="Categories" changed={value.category_id.length > 0}>
             <MultiSelect
               value={value.category_id}
@@ -151,12 +180,16 @@ const expensesConfig = () =>
         mandatory: row.mandatory,
         regular: row.regular,
         subscription: row.subscription,
+        ...accountValuesOf(row),
       }),
       // An empty category is `null`, so the backend answers that it is required.
-      toInput: (values) =>
-        'category_id' in values ? { category_id: values.category_id ? Number(values.category_id) : null } : {},
+      toInput: (values) => ({
+        ...('category_id' in values && { category_id: values.category_id ? Number(values.category_id) : null }),
+        ...accountInput(values),
+      }),
     },
     fields: ({ date, amount, description }) => [
+      accountField(),
       date,
       ...amount,
       {
@@ -216,6 +249,7 @@ const expensesConfig = () =>
     // Each field on its own: a category set here leaves the flags of the expenses as they are.
     bulk: [
       { field: 'date', value: '' },
+      { field: 'account_id' },
       { field: 'original_currency', value: '' },
       { field: 'category_id' },
       { field: 'mandatory' },
@@ -226,8 +260,10 @@ const expensesConfig = () =>
     import: {
       required: [],
       // A blank or missing Category gives Unknown; missing Subscription defaults to false.
-      optional: ['category_id', 'description', 'mandatory', 'regular', 'subscription'],
-      aliases: { subscription: ['Sub', 'Subs', 'Subscriptions'] },
+      optional: [...accountImport().optional, 'category_id', 'description', 'mandatory', 'regular', 'subscription'],
+      labels: accountImport().labels,
+      aliases: { ...accountImport().aliases, subscription: ['Sub', 'Subs', 'Subscriptions'] },
+      controls: accountImport().controls,
       // A file names a category by its name.
       cells: {
         category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',

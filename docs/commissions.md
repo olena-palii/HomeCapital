@@ -22,8 +22,21 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] A commission is marked as an investment when it was paid for investing. A Broker commission is always an
       investment, whatever was sent when adding, changing, batch updating, or importing it; a commission of any other
       type is an investment only when marked, and is not one when left unmarked.
-- [ ] The institution is a bank for ATM and Banking commissions and a broker for Broker commissions; a commission of
-      type Unknown has none. Any other institution is rejected with `Institution must be a bank` or
+- [ ] A commission may have an account, by the rules of the
+      [account of a record](expenses.md#shared-concept-account-of-a-record).
+- [ ] The institution of a commission with an account is the institution of that account; a different institution
+      sent with it is rejected with `Institution must be the institution of the account`. ATM, Banking, and Unknown
+      commissions take an account of any institution. A Broker commission takes only an account of a broker:
+      otherwise `Institution must be a broker` under the account, also when a commission is changed to Broker or
+      changed in bulk, and for a linked refund of a Broker commission.
+- [ ] A commission does not become a Broker commission while a linked refund of it is on an account of no broker:
+      the change is rejected under the type with
+      `A refund of the commission is on an account that is not of a broker`, unless the same bulk update moves the
+      refund to an account of a broker.
+- [ ] A commission that loses its account keeps its institution when the rule of its type takes it, and loses it
+      otherwise.
+- [ ] Without an account, the institution is a bank for ATM and Banking commissions and a broker for Broker
+      commissions; a commission of type Unknown has none. Any other institution is rejected with `Institution must be a bank` or
       `Institution must be a broker`, and an institution on an Unknown commission with
       `Institution is not allowed for an unknown type`. A commission may have no institution.
 - [ ] Dates, original amounts, original currencies, the source of a commission, and the converted amounts follow the
@@ -104,7 +117,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected commissions share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, original currency, type, investment, institution, and description can be changed; changing the original
+- [ ] Date, account, original currency, type, investment, institution, and description can be changed; changing the original
       amount on many commissions at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] A Broker commission stays an investment whatever investment value the update sets.
 - [ ] An institution set in a batch update must be of the kind the type of every selected commission needs: the type
@@ -148,7 +161,8 @@ chosen currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
-      `institution`, and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+      `institution`, `account_type`, `account`, `last_four`, and `description`. The last three name the account of the
+      institution. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `type` is written as stored (`atm`, `banking`, `broker`, `unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
@@ -181,6 +195,8 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 - [ ] Investment is read as yes or no; a blank or missing cell is no, and yes for a Broker commission.
 - [ ] Institution is found by code or name ignoring case, without adding one: an unknown institution is a failed row,
       as is one of the wrong kind for the type.
+- [ ] The account of a row is looked up only when the row gives `account` or `last_four`, together with its
+      institution and `account_type`; a row with the institution alone has the institution and the account Unknown.
 - [ ] Two commissions are the same when date, original amount (to 2 decimals), original currency, type, institution,
       and description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical commissions already stored and more in the file, only the extra ones are added: importing

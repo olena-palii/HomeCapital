@@ -187,6 +187,25 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByText('Note is too long')).not.toBeInTheDocument();
   });
 
+  it('an error of a field that is not ticked, or not offered, is in the message box', async () => {
+    const onSave = vi.fn(() =>
+      Promise.resolve({
+        fields: { note: 'Note is too long', done: 'Done follows the note', name: 'Name is taken' },
+        message: null,
+      }),
+    );
+    const screen = await render(dialog({ onSave }));
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
+
+    await box.getByRole('button', { name: 'Update' }).click();
+
+    const alert = box.getByRole('alert');
+    // The error of Note is under its field only.
+    await expect.element(alert).toHaveTextContent('Done follows the note Name is taken');
+    await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveAccessibleDescription('Note is too long');
+  });
+
   it('the control of a ticked field starts under the name of the field, not under its checkbox', async () => {
     const screen = await render(dialog());
     const box = screen.getByRole('dialog', { name: 'Bulk Update' });

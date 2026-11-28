@@ -15,24 +15,40 @@ import type { LinkStatus } from './feeRecord';
 import { commissionTypeLabels as typeLabels } from './feeTypes';
 import { KindIcon } from './KindIcon';
 import { institutionOption, kindIcons } from './institutions';
+import {
+  accountChoices,
+  accountColumn,
+  accountField,
+  accountImport,
+  accountInput,
+  accountQuery,
+  accountRequired,
+  accountValuesOf,
+  UNKNOWN_ACCOUNT,
+  unknownAccountOption,
+} from './recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
+import { AccountFilterGroups } from './accountFilters';
+import { keptAccounts } from './offeredAccounts';
+import { moneyTypeOptions } from './accounts';
 
 /** The own filters of Commissions. */
-type CommissionFilter = {
-  institution_id: string[];
+type CommissionFilter = RecordAccountFilter & {
   type: CommissionType[];
   investment: 'all' | 'yes' | 'no';
   linked: LinkStatus;
 };
 
-/** The own Add / Edit values: the institution as a SearchSelect value, empty for none. */
-type CommissionValues = { type: CommissionType; investment: boolean; institution_id: string };
+/**
+ * The own Add / Edit values. The institution of a commission is the one of its account; the form has no field of
+ * it, and only the import wizard sets it by hand.
+ */
+type CommissionValues = RecordAccountValues & { type: CommissionType; investment: boolean; institution_id?: string };
 
 /** The own lists of Commissions. */
-type CommissionChoices = {
-  /** Every bank, A→Z by name. */
-  banks: InstitutionDto[];
-  /** Every broker, A→Z by name. */
-  brokers: InstitutionDto[];
+type CommissionChoices = RecordAccountChoices & {
+  /** Every institution: a commission with an account has the institution of it, of any kind. */
+  institutions: InstitutionDto[];
   /** The ids of the institutions of the commissions, every year. */
   usedInstitutions: string[];
 };
@@ -49,28 +65,28 @@ const typeIcons: Partial<Record<CommissionType, LucideIcon>> = {
 
 const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
-/** The first option of the Institution field: no institution. */
+/** The first option of the Institution of the import wizard: no institution. */
 const NO_INSTITUTION: SearchOption = { value: '', label: 'No institution' };
 
 /**
- * The institutions a type of commission takes: banks for ATM and Banking, brokers for Broker, none for Unknown.
- * @param type - the type of the commission; empty while it is not known, which takes banks and brokers: in Bulk
- * Update while the selected commissions are of different types, and for a value set by hand in the import wizard.
- * @param choices - the loaded banks and brokers.
+ * Whether a commission on this account may be a Broker commission: the account is one of a broker, or the commission
+ * has no account, which takes every type.
+ * @param accountId - the value of the Account field.
+ * @param choices - the loaded accounts.
  */
-function institutionsOf(type: CommissionType | '', choices: Partial<CommissionChoices>): InstitutionDto[] {
-  if (type === '') return [...(choices.banks ?? []), ...(choices.brokers ?? [])];
-  if (type === 'broker') return choices.brokers ?? [];
-  return type === 'unknown' ? [] : (choices.banks ?? []);
+function takesBroker(accountId: string | undefined, choices: Partial<CommissionChoices>): boolean {
+  if (!accountId || accountId === UNKNOWN_ACCOUNT) return true;
+  const account = (choices.accounts ?? []).find((one) => String(one.id) === accountId);
+  return !account || account.institution_kind === 'broker';
 }
 
 /**
  * The institutions the commissions point at: A→Z by name.
- * @param choices - the loaded banks, brokers, and used ids.
+ * @param choices - the loaded institutions and used ids.
  */
 function usedInstitutions(choices: Partial<CommissionChoices>): InstitutionDto[] {
   const used = new Set(choices.usedInstitutions ?? []);
-  return [...(choices.banks ?? []), ...(choices.brokers ?? [])]
+  return (choices.institutions ?? [])
     .filter((institution) => used.has(String(institution.id)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
@@ -99,13 +115,18 @@ const commissionsConfig = () =>
       plural: 'Refunds',
       past: 'Refunded',
       table: 'commissions',
-      mirrored: ['type', 'investment', 'institution_id'],
+      mirrored: ['type', 'investment'],
     },
     recordName: 'commission',
+    validate: accountRequired,
     fileName: 'commissions',
     ...feeFor('commissions'),
+    // The institution is no field of the dialog: the details keep it after Investment, before the description.
+    detailsOrder: ['account', 'date', 'amount', 'currency', 'type', 'investment', 'institution', 'for', 'description'],
     columns: ({ date, amount, currency, description }) => [
       date,
+      // A file names the institution of a commission by a column of its own.
+      accountColumn(false),
       amount,
       currency,
       // A grey badge with the icon of the type before its name; Unknown has none.
@@ -135,15 +156,17 @@ const commissionsConfig = () =>
       description,
     ],
     choices: {
-      banks: () => window.api.institutions.choices(['bank']),
-      brokers: () => window.api.institutions.choices(['broker']),
+      institutions: () => window.api.institutions.choices(),
       usedInstitutions: () => window.api.commissions.options('institution_id'),
+      ...accountChoices((column) => window.api.commissions.options(column)),
     },
     filters: {
-      defaults: { institution_id: [], type: [], investment: 'all', linked: 'all' },
-      query: ({ institution_id, linked, ...rest }) => ({
+      defaults: { institution_id: [], account_type: [], account_id: [], type: [], investment: 'all', linked: 'all' },
+      // The institution of a commission is its own filter: with an account it is the institution of the account.
+      query: ({ institution_id, account_type, account_id, linked, ...rest }) => ({
         ...rest,
         institution_id: institution_id.map(Number),
+        ...accountQuery({ institution_id, account_type, account_id }, false),
         linked: linkedQuery(linked),
       }),
       render: (value, onChange, { choices }) => (
@@ -152,13 +175,33 @@ const commissionsConfig = () =>
             <SearchMultiSelect
               aria-label="Institutions"
               value={value.institution_id}
-              onChange={(institution_id) => onChange({ ...value, institution_id })}
+              // The chosen accounts of other institutions are not offered any more: they are dropped.
+              onChange={(institution_id) =>
+                onChange({
+                  ...value,
+                  institution_id,
+                  account_id: keptAccounts(
+                    choices,
+                    { institution_id, account_type: value.account_type },
+                    value.account_id,
+                    unknownAccountOption,
+                  ),
+                })
+              }
               options={usedInstitutions(choices).map((institution) => institutionOption(institution))}
               placeholder="All institutions"
               allLabel="All institutions"
               searchPlaceholder="Search institution..."
             />
           </FilterGroup>
+          <AccountFilterGroups
+            value={value}
+            onChange={onChange}
+            choices={choices}
+            types={moneyTypeOptions}
+            institutions={false}
+            unknown={unknownAccountOption}
+          />
           <FilterGroup title="Types" changed={value.type.length > 0}>
             <MultiSelect
               value={value.type}
@@ -184,35 +227,53 @@ const commissionsConfig = () =>
       valuesOf: (row) => ({
         type: row.type,
         investment: row.investment,
-        institution_id: row.institution_id === null ? '' : String(row.institution_id),
+        ...accountValuesOf(row),
       }),
       // No institution is `null`.
       toInput: (values) => ({
         ...('type' in values && { type: values.type }),
+        ...accountInput(values),
         ...('institution_id' in values && {
           institution_id: values.institution_id ? Number(values.institution_id) : null,
         }),
       }),
     },
     fields: ({ date, amount, description }) => [
+      // A Broker commission takes an account of a broker only: on any other account it becomes Unknown. A linked
+      // refund keeps the type of its commission, and the save says that it takes no such account.
+      accountField({
+        onPick: (account, { values, mode }) => {
+          const { refund, refund_of_id: original } = values as { refund?: boolean; refund_of_id?: number | null };
+          const follows = mode === 'edit' && original != null && Boolean(refund);
+          return values.type === 'broker' && account && account.institution_kind !== 'broker' && !follows
+            ? { type: 'unknown', investment: false }
+            : {};
+        },
+      }),
       date,
       ...amount,
       {
         id: 'type',
         label: 'Type',
         defaultValue: 'unknown',
-        // A Broker commission is always an investment; an institution of another kind than the new type needs goes.
+        // Broker is offered for an account of a broker and for no account. A Broker commission is always an
+        // investment; any other type starts as none.
         render: ({ value, setValues, error, disabled, values }, { choices }) => (
           <Select
             label="Type"
-            options={typeOptions}
+            options={typeOptions.filter(
+              (option) => option.value !== 'broker' || value === 'broker' || takesBroker(values.account_id, choices),
+            )}
             // Empty in Bulk Update while the selected commissions are of different types.
             value={value || undefined}
             placeholder="Select type..."
-            onChange={(type) => {
-              const kept = institutionsOf(type, choices).some((i) => String(i.id) === values.institution_id);
-              setValues({ type, ...(type === 'broker' && { investment: true }), ...(!kept && { institution_id: '' }) });
-            }}
+            onChange={(type) =>
+              setValues({
+                type,
+                ...(type === 'broker' && { investment: true }),
+                ...(type !== 'broker' && value === 'broker' && { investment: false }),
+              })
+            }
             error={error}
             disabled={disabled}
           />
@@ -233,45 +294,44 @@ const commissionsConfig = () =>
           />
         ),
       },
-      {
-        id: 'institution_id',
-        label: 'Institution',
-        defaultValue: '',
-        render: ({ value, onChange, error, disabled, values }, { choices }) => (
-          <SearchSelect
-            label="Institution"
-            value={value}
-            onChange={onChange}
-            error={error}
-            disabled={disabled}
-            options={[
-              NO_INSTITUTION,
-              // No type in the import wizard while Type has no value set by hand: banks and brokers.
-              ...institutionsOf(values.type ?? '', choices).map((i) => institutionOption(i)),
-            ]}
-            searchPlaceholder="Search institution..."
-          />
-        ),
-      },
       description,
     ],
     bulk: [
       { field: 'date', value: '' },
+      { field: 'account_id' },
       { field: 'original_currency', value: '' },
       { field: 'type', value: '' },
       { field: 'investment' },
-      { field: 'institution_id' },
       { field: 'description' },
     ],
     import: {
       required: [],
-      optional: ['type', 'investment', 'institution_id', 'description'],
+      optional: ['type', 'investment', 'institution_id', ...accountImport(false).optional, 'description'],
+      // The institution is not a field of the dialog: a file names it next to the account.
+      labels: { institution_id: 'Institution', ...accountImport(false).labels },
+      aliases: accountImport(false).aliases,
       // A file names an institution by its name; a Broker commission is an investment, as its checkbox shows.
       cells: {
         type: labelCell(typeOptions),
         investment: (investment: boolean, _choices, values) => (investment || values.type === 'broker' ? 'Yes' : 'No'),
         institution_id: (id: string, choices) =>
-          [...(choices.banks ?? []), ...(choices.brokers ?? [])].find((i) => String(i.id) === id)?.name ?? '',
+          (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
+      },
+      controls: {
+        ...accountImport(false).controls,
+        institution_id: ({ choices }) => ({
+          start: '',
+          render: ({ value, onChange }) => (
+            <SearchSelect
+              label="Institution"
+              value={value as string}
+              onChange={onChange}
+              options={[NO_INSTITUTION, ...(choices.institutions ?? []).map((i) => institutionOption(i))]}
+              searchPlaceholder="Search institution..."
+            />
+          ),
+          text: (id) => (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
+        }),
       },
     },
   });

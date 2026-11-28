@@ -30,6 +30,8 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   description: 'Contribution',
   tax_year: 2025,
   refund_of_id: null,
+  account_id: null,
+  account: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -110,9 +112,11 @@ const installApi = (stubs: ApiStubs = {}) =>
     taxes: {
       list: listStub(),
       originalCurrencies: () => Promise.resolve([]),
-      options: () => Promise.resolve(['DE', 'UA']),
+      // The countries of the taxes; no tax has an account.
+      options: (column: string) => Promise.resolve(column === 'country' ? ['DE', 'UA'] : []),
       ...stubs.taxes,
     },
+    accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
     countries: { ...countriesApi, ...stubs.countries },
     currencies: { ...currencyApi, ...stubs.currencies },
   });
@@ -150,7 +154,7 @@ describe('Taxes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Year', 'Amount', 'Ccy', 'Country', 'Type', 'Withheld', 'Description']);
+    expect(headers).toEqual(['Date', 'Year', 'Account', 'Amount', 'Ccy', 'Country', 'Type', 'Withheld', 'Description']);
   });
 
   it('Type shows a badge with the icon of the type; "Unknown" has no icon', async () => {
@@ -160,9 +164,10 @@ describe('Taxes page', () => {
     const screen = await render(page());
 
     const table = screen.getByRole('table', { name: 'Taxes' });
-    await expect.element(table.getByText('Unknown', { exact: true })).toBeVisible();
+    // Unknown is also the account of every tax here: the badge of the type is the last of them.
+    await expect.element(table.getByText('Unknown', { exact: true }).last()).toBeVisible();
     const iconOf = (label: string) => {
-      const badge = table.getByText(label, { exact: true }).element().closest('[data-badge]')!;
+      const badge = table.getByText(label, { exact: true }).last().element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
@@ -270,9 +275,13 @@ describe('Taxes page filters', () => {
 });
 
 /** Opens Add Tax. */
+/** Opens Add with the account Unknown chosen: the form asks for the account to be chosen by hand. */
 async function openAdd(screen: Screen) {
   await screen.getByRole('button', { name: 'Add' }).click();
-  return screen.getByRole('dialog', { name: 'Add Tax' });
+  const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
+  await dialog.getByRole('combobox', { name: 'Account *' }).click();
+  await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+  return dialog;
 }
 
 describe('Taxes page Add / Edit', () => {
@@ -355,7 +364,16 @@ describe('Taxes page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Year', 'Original Currency', 'Country', 'Type', 'Withholding Tax', 'Description']);
+    expect(offered).toEqual([
+      'Date',
+      'Year',
+      'Account',
+      'Original Currency',
+      'Country',
+      'Type',
+      'Withholding Tax',
+      'Description',
+    ]);
 
     // Nothing is known of what the taxes share: the date and the type start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -383,11 +401,12 @@ describe('Taxes page Bulk Update', () => {
     await screen.getByRole('table', { name: 'Taxes' }).getByText('Set', { exact: true }).click();
     await expect.element(panel).toBeVisible();
     // The country is the code with its name from the catalog; the table keeps the code.
-    await expect.poll(() => terms()[3]).toEqual(['Country', 'DE Germany']);
+    await expect.poll(() => terms()[4]).toEqual(['Country', 'DE Germany']);
     await expect
       .element(screen.getByRole('table', { name: 'Taxes' }).getByText('DE', { exact: true }).first())
       .toBeVisible();
     expect(terms()).toEqual([
+      ['Account', 'Unknown'],
       ['Date', '2025-03-10'],
       ['Year', '2024'],
       ['Original Amount', '12.50 EUR'],
@@ -398,7 +417,7 @@ describe('Taxes page Bulk Update', () => {
     ]);
     // The description is under the panel: the date of the row is in reach.
     await screen.getByRole('row').filter({ hasText: 'Unset' }).getByText('2025-03-10').click();
-    await expect.poll(() => terms()[1]).toEqual(['Year', '2025']);
+    await expect.poll(() => terms()[2]).toEqual(['Year', '2025']);
     await browser.viewport(414, 896);
   });
 });
@@ -613,8 +632,7 @@ describe('Taxes page record of a tax', () => {
     const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
     installApi({ taxes: { create } });
     const screen = await render(page());
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
+    const dialog = await openAdd(screen);
     const box = dialog.getByRole('checkbox', { name: 'Withholding Tax' });
 
     await expect.element(box).not.toBeChecked();
@@ -703,11 +721,11 @@ describe('Taxes page return', () => {
 
     await screen.getByRole('table', { name: 'Taxes' }).getByText('Refund', { exact: true }).click();
     await expect.element(panel).toBeVisible();
-    expect(terms()[2]).toEqual(['Return Amount', '80.00 EUR']);
+    expect(terms()[3]).toEqual(['Return Amount', '80.00 EUR']);
     expect(terms().map(([name]) => name)).not.toContain('Return Currency');
 
     await screen.getByRole('row').filter({ hasText: 'Paid' }).getByText('2025-03-10').click();
-    await expect.poll(() => terms()[2]).toEqual(['Original Amount', '12.50 EUR']);
+    await expect.poll(() => terms()[3]).toEqual(['Original Amount', '12.50 EUR']);
     await browser.viewport(414, 896);
   });
 

@@ -118,4 +118,15 @@ describe('FeeService: the link of a fee', () => {
     expect(services.fees.counts('transfers', { excludeIds: [first.id] })).toEqual({ commissions: 1, taxes: 0 });
     expect(services.fees.counts('transfers', [])).toEqual({ commissions: 0, taxes: 0 });
   });
+
+  it('links a fee and a record of different accounts and changes neither account', () => {
+    const { services, income, commission, black, white } = feesSetup();
+    const paid = income({ account_id: white.id });
+    const fee = commission({ account_id: black.id });
+    const plain = commission();
+    expect(unwrap(services.fees.link('commissions', [fee.id, plain.id], 'incomes', paid.id))).toBe(2);
+    expect(services.commissions.get(fee.id)).toMatchObject({ income_id: paid.id, account_id: black.id });
+    expect(services.commissions.get(plain.id)).toMatchObject({ income_id: paid.id, account_id: null });
+    expect(services.incomes.get(paid.id)?.account_id).toBe(white.id);
+  });
 });

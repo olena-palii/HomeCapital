@@ -25,6 +25,8 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   expected_taxes: null,
   description: 'March pay',
   refund_of_id: null,
+  account_id: null,
+  account: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -69,8 +71,14 @@ const categoriesStub = (items: IncomeCategoryDto[] = [category(1, 'Salary'), cat
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
-    incomes: { list: listStub(), originalCurrencies: () => Promise.resolve([]), ...stubs.incomes },
+    incomes: {
+      list: listStub(),
+      originalCurrencies: () => Promise.resolve([]),
+      options: () => Promise.resolve([]),
+      ...stubs.incomes,
+    },
     incomeCategories: { choices: categoriesStub(), ...stubs.incomeCategories },
+    accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
   });
 
 /** Opens the filter panel. */
@@ -131,7 +139,7 @@ describe('Incomes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Amount', 'Ccy', 'Category', 'Description']);
+    expect(headers).toEqual(['Date', 'Account', 'Amount', 'Ccy', 'Category', 'Description']);
   });
 });
 
@@ -187,6 +195,8 @@ describe('Incomes page Add / Edit', () => {
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('99.5');
     await dialog.getByRole('combobox', { name: 'Category *' }).click();
     await screen.getByRole('option', { name: 'Gifts' }).click();
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
@@ -196,6 +206,7 @@ describe('Incomes page Add / Edit', () => {
       original_currency: 'EUR',
       category_id: 2,
       description: null,
+      account_id: null,
     });
   });
 });
@@ -217,7 +228,7 @@ describe('Incomes page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Original Currency', 'Category', 'Description']);
+    expect(offered).toEqual(['Date', 'Account', 'Original Currency', 'Category', 'Description']);
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Salary');
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -255,6 +266,7 @@ describe('Incomes page details', () => {
     await open('Taxed');
     await expect.element(panel).toBeVisible();
     expect(terms()).toEqual([
+      ['Account', 'Unknown'],
       ['Date', '2025-03-10'],
       ['Original Amount', '1,600.00 UAH'],
       ['Category', 'Salary'],
@@ -264,9 +276,9 @@ describe('Incomes page details', () => {
     await open('Free');
     await expect
       .poll(() => terms().map(([label]) => label))
-      .toEqual(['Date', 'Original Amount', 'Category', 'Description']);
+      .toEqual(['Account', 'Date', 'Original Amount', 'Category', 'Description']);
     await open('Zero');
-    await expect.poll(() => terms()[3]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
+    await expect.poll(() => terms()[4]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
     await browser.viewport(414, 896);
   });
 });

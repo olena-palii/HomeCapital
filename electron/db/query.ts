@@ -75,14 +75,19 @@ export class Query {
    * Maps sort specs to Drizzle ORDER BY clauses in the given order.
    * When `nulls` is set, emits a raw `<col> <dir> NULLS FIRST|LAST` fragment;
    * otherwise delegates to Drizzle's `asc()` / `desc()` helpers. An `alphanumeric` spec sorts by `sort_key(<col>)`.
-   * A `rank` spec sorts by the position of the value in the list.
+   * A `rank` spec sorts by the position of the value in the list; with `nulls`, an empty value has no position and
+   * goes where `nulls` says.
    * @param sort - list of column + direction (+ optional nulls and alphanumeric) tuples.
    * @returns array of SQL ORDER BY clauses.
    */
   orderByClauses<T>(sort: SortSpec<T>[]): SQL[] {
     return sort.map((s) => {
       const source = this.columns[s.column as string];
-      const column = s.rank?.length ? rankOf(source, s.rank) : s.alphanumeric ? sql`sort_key(${source})` : source;
+      const column = s.rank?.length
+        ? rankOf(source, s.rank, s.nulls !== undefined)
+        : s.alphanumeric
+          ? sql`sort_key(${source})`
+          : source;
       if (s.nulls) {
         const direction = s.order === 'desc' ? sql`desc` : sql`asc`;
         const nullsClause = s.nulls === 'first' ? sql`nulls first` : sql`nulls last`;
@@ -141,9 +146,11 @@ function escapeLike(s: string): string {
  * The position of a column's value in a list, as a SQL expression; a value outside the list comes after all of them.
  * @param column - the column.
  * @param values - the values in their order; not empty.
+ * @param emptyApart - whether an empty value has no position, so the sort places it by its `nulls`.
  * @returns a `CASE` expression.
  */
-function rankOf(column: AnyColumn, values: readonly unknown[]): SQL {
+function rankOf(column: AnyColumn, values: readonly unknown[], emptyApart = false): SQL {
   const cases = values.map((value, index) => sql`when ${value} then ${index}`);
-  return sql`case ${column} ${sql.join(cases, sql` `)} else ${values.length} end`;
+  const rank = sql`case ${column} ${sql.join(cases, sql` `)} else ${values.length} end`;
+  return emptyApart ? sql`case when ${column} is null then null else ${rank} end` : rank;
 }

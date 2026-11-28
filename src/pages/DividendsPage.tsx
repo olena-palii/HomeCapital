@@ -7,15 +7,30 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
 import { recordFees } from './fees';
+import {
+  accountChoices,
+  accountColumn,
+  accountField,
+  accountImport,
+  accountInput,
+  accountQuery,
+  accountRequired,
+  accountValuesOf,
+  unknownAccountOption,
+} from './recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
+import { AccountFilterGroups } from './accountFilters';
+import { keptAccounts } from './offeredAccounts';
+import { moneyTypeOptions } from './accounts';
 
 /** The own filters of Dividends. */
-type DividendFilter = { broker_id: string[]; stock: string[] };
+type DividendFilter = Omit<RecordAccountFilter, 'institution_id'> & { broker_id: string[]; stock: string[] };
 
 /** The own Add / Edit values: the broker as a dropdown value. */
-type DividendValues = { broker_id: string; stock: string };
+type DividendValues = RecordAccountValues & { broker_id: string; stock: string };
 
 /** The own lists of Dividends. */
-type DividendChoices = {
+type DividendChoices = RecordAccountChoices & {
   /** The brokers of Banks & Brokers, A→Z. */
   brokers: InstitutionDto[];
   /** The ids of the brokers of the dividends, every year. */
@@ -63,10 +78,13 @@ const dividendsConfig = () =>
       mirrored: ['broker_id', 'stock'],
     },
     recordName: 'dividend',
+    validate: accountRequired,
     fileName: 'dividends',
     ...recordFees('dividends', 'dividend'),
     columns: ({ date, amount, currency, description }) => [
       date,
+      // A file names the broker of a dividend by a column of its own.
+      accountColumn(false),
       // The backend gives the code of the broker, or its name when it has none; it sorts dividends by it. Most people
       // have one broker, so the column is shown only when asked for.
       { id: 'broker', header: 'Broker', kind: 'text', sortable: true, sortBy: 'broker_id', hidden: true },
@@ -80,10 +98,16 @@ const dividendsConfig = () =>
       usedBrokers: () => window.api.dividends.options('broker_id'),
       stocks: () => window.api.dividends.options('stock'),
       allStocks: async () => (await window.api.stocks.choices()).map((stock) => stock.ticker),
+      ...accountChoices((column) => window.api.dividends.options(column)),
     },
     filters: {
-      defaults: { broker_id: [], stock: [] },
-      query: ({ broker_id, stock }) => ({ broker_id: broker_id.map(Number), stock }),
+      defaults: { broker_id: [], account_type: [], account_id: [], stock: [] },
+      // The broker of a dividend is its own filter: an account of a dividend is an account of its broker.
+      query: ({ broker_id, account_type, account_id, stock }) => ({
+        broker_id: broker_id.map(Number),
+        ...accountQuery({ institution_id: broker_id, account_type, account_id }, false),
+        stock,
+      }),
       render: (value, onChange, { choices }) => {
         const used = new Set(choices.usedBrokers ?? []);
         return (
@@ -92,7 +116,19 @@ const dividendsConfig = () =>
               <SearchMultiSelect
                 aria-label="Brokers"
                 value={value.broker_id}
-                onChange={(broker_id) => onChange({ ...value, broker_id })}
+                // The chosen accounts of other brokers are not offered any more: they are dropped.
+                onChange={(broker_id) =>
+                  onChange({
+                    ...value,
+                    broker_id,
+                    account_id: keptAccounts(
+                      choices,
+                      { institution_id: broker_id, account_type: value.account_type },
+                      value.account_id,
+                      unknownAccountOption,
+                    ),
+                  })
+                }
                 // The name after the code, so a broker is found by either.
                 options={(choices.brokers ?? [])
                   .filter((b) => used.has(String(b.id)))
@@ -106,6 +142,18 @@ const dividendsConfig = () =>
                 searchPlaceholder="Search broker..."
               />
             </FilterGroup>
+            <AccountFilterGroups
+              value={{
+                institution_id: value.broker_id,
+                account_type: value.account_type,
+                account_id: value.account_id,
+              }}
+              onChange={({ account_type, account_id }) => onChange({ ...value, account_type, account_id })}
+              choices={choices}
+              types={moneyTypeOptions}
+              institutions={false}
+              unknown={unknownAccountOption}
+            />
             <FilterGroup title="Stocks" changed={value.stock.length > 0}>
               <MultiSelect
                 value={value.stock}
@@ -123,25 +171,32 @@ const dividendsConfig = () =>
       valuesOf: (row) => ({
         broker_id: String(row.broker_id),
         stock: row.stock ?? '',
+        ...accountValuesOf(row),
       }),
       // An empty broker is `null`, so the backend answers that it is required; the stock goes as typed.
       toInput: (values) => ({
         ...('broker_id' in values && { broker_id: values.broker_id ? Number(values.broker_id) : null }),
+        ...accountInput(values),
       }),
     },
     fields: ({ date, amount, description }) => [
-      date,
       {
         id: 'broker_id',
         label: 'Broker',
         defaultValue: '',
         initialValue: ibkrId,
-        render: ({ value, onChange, error, disabled }, { choices }) => (
+        // The account of a dividend is one of its broker: with another broker the account is chosen again.
+        render: ({ value, setValues, error, disabled }, { choices }) => (
           <SearchSelect
             label="Broker"
             required
             value={value || undefined}
-            onChange={onChange}
+            onChange={(broker_id) =>
+              setValues({
+                broker_id,
+                ...(broker_id !== value && { account_id: '' }),
+              })
+            }
             error={error}
             disabled={disabled}
             options={brokerOptions(choices.brokers ?? [], choices.usedBrokers ?? [])}
@@ -150,6 +205,12 @@ const dividendsConfig = () =>
           />
         ),
       },
+      // The accounts of the picked broker: in Bulk Update, of the broker it sets, or else the one the dividends share.
+      accountField({
+        accounts: (choices, values) =>
+          (choices.accounts ?? []).filter((account) => String(account.institution_id) === values.broker_id),
+      }),
+      date,
       {
         id: 'stock',
         // The table, its filter, and Columns call it Stock; a dialog and the import wizard have room for the full name.
@@ -175,17 +236,19 @@ const dividendsConfig = () =>
     bulk: [
       { field: 'date', value: '' },
       { field: 'broker_id', value: '' },
+      { field: 'account_id' },
       { field: 'stock', value: '' },
       { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
     import: {
       required: ['broker_id', 'stock'],
-      optional: ['description'],
+      optional: [...accountImport(false).optional, 'description'],
       // A dropdown names the broker Broker; here it is the text of a file column, read as a ticker symbol or a name.
-      labels: { broker_id: 'Broker Ticker Symbol' },
+      labels: { broker_id: 'Broker Ticker Symbol', ...accountImport(false).labels },
       // A file of a broker names the stock Symbol or Ticker.
-      aliases: { broker_id: ['Broker'], stock: ['Symbol', 'Ticker', 'Ticker Symbol'] },
+      aliases: { ...accountImport(false).aliases, broker_id: ['Broker'], stock: ['Symbol', 'Ticker', 'Ticker Symbol'] },
+      controls: accountImport(false).controls,
       // A file names a broker by its code, or its name when it has none.
       cells: {
         broker_id: (id: string, choices) => {

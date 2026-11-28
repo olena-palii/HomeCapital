@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { dividends, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, refundFields, descriptionField, ForeignIdField } from './core';
+import { refundFields, descriptionField, ForeignIdField } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -17,6 +17,9 @@ import type {
 } from './core';
 import { errorInstitutionKind, INSTITUTION_LABEL, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
+import { AccountRecordService, recordAccountField } from './record-accounts';
+import type { AccountTypeFilter } from './record-accounts';
+import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 import { STOCK_LABEL } from './stocks';
@@ -24,6 +27,7 @@ import type { StockService } from './stocks';
 
 const fields = (
   currencyCodes: readonly string[],
+  accounts: AccountService,
   institutions: InstitutionService,
   stocks: StockService,
   now: () => Date,
@@ -34,19 +38,29 @@ const fields = (
     broker_id: institutionIdField('broker_id', institutions),
     // A dividend is written with the ticker of its stock; a ticker no stock has adds the stock.
     stock_id: new ForeignIdField('stock_id', stocks, STOCK_LABEL).autoCreate(),
+    account_id: recordAccountField(accounts),
     description: descriptionField(),
   }) as const satisfies FieldsOf<DividendDto>;
+
+/** Why a dividend takes no account of another institution than its broker. */
+export const errorAccountBroker = 'Account must be an account of the broker';
 
 /**
  * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
  * filter DTO names them.
  */
-type Fields = ReturnType<typeof fields> & { refund: RefundFilter; linked: LinkedFilter };
+type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
+  refund: RefundFilter;
+  linked: LinkedFilter;
+};
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
   'date',
   'broker',
+  'account_type',
+  'account',
+  'last_four',
   'stock',
   'original_amount',
   'original_currency',
@@ -72,15 +86,20 @@ type WithTicker<T> = T & { stock?: unknown };
 /** The filter of the list: the fields' filters, and the tickers of the stocks to keep. */
 type DividendFilter = FilterDtoOf<Fields> & { stock?: string[] };
 
-type BaseListOptions = NonNullable<Parameters<ConvertedService<DividendDto, DividendInsert, Fields>['list']>[0]>;
+type BaseListOptions = NonNullable<Parameters<AccountRecordService<DividendDto, DividendInsert, Fields>['list']>[0]>;
 /** What `list` takes: also the tickers of the stocks to keep, and `stock` as a sort column. */
 type DividendListOptions = Omit<BaseListOptions, 'sortBy'> & {
   stock?: string[];
   sortBy?: BaseListOptions['sortBy'] | 'stock';
 };
-type DividendList = ReturnType<ConvertedService<DividendDto, DividendInsert, Fields>['list']>;
+type DividendList = ReturnType<AccountRecordService<DividendDto, DividendInsert, Fields>['list']>;
 
-export class DividendService extends ConvertedService<DividendDto, DividendInsert, Fields> {
+export class DividendService extends AccountRecordService<DividendDto, DividendInsert, Fields> {
+  protected readonly recordsName = 'Dividends';
+  /** A file names the account next to the broker of the record, by the name or the last four digits of the account. */
+  protected override accountColumns = ['account_type', 'account', 'last_four'] as const;
+  protected override accountNeedsName = true;
+  protected override institutionColumn = 'broker';
   protected fields: Fields;
   /** A reversal is linked to the dividend it gives back, and keeps these values equal to it. */
   protected override refunds = { noun: 'dividend', name: 'reversal', mirrored: ['broker_id', 'stock_id'] };
@@ -95,7 +114,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   ] as const;
   protected searchColumns: (keyof DividendDto)[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'broker_id', 'stock_id', 'original_currency', 'description'];
+    return ['date', 'account_id', 'broker_id', 'stock_id', 'original_currency', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -111,6 +130,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly institutions: InstitutionService,
     private readonly stocks: StockService,
+    protected readonly accounts: AccountService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -118,6 +138,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
       currencies.list({ size: ALL }).items.map((c) => c.code),
+      accounts,
       institutions,
       stocks,
       this.now,
@@ -133,7 +154,13 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   /** The stock is named by its ticker; a ticker no stock has adds the stock. */
   override create(input: WithTicker<Partial<CreateInputOf<Fields>>>): Result<DividendWithStock> {
     // A dividend without a stock is answered as one with an empty ticker: "Stock is required".
-    const named = input.stock === undefined && input.stock_id === undefined ? { ...input, stock: '' } : input;
+    const stocked = input.stock === undefined && input.stock_id === undefined ? { ...input, stock: '' } : input;
+    // A dividend added with an account and no broker is paid through the broker of the account.
+    const account =
+      stocked.broker_id === undefined && typeof stocked.account_id === 'number'
+        ? this.accounts.get(stocked.account_id)
+        : null;
+    const named = account ? { ...stocked, broker_id: account.institution_id } : stocked;
     return this.stocks.withStock(named, (resolved) => this.tickerOf(super.create(resolved as CreateInputOf<Fields>)));
   }
 
@@ -150,7 +177,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
     selection: number[] | (DividendListOptions & { excludeIds?: number[] }),
     columns: (DividendField | 'amount' | 'currency')[],
   ): Result<string[][]> {
-    type Base = ConvertedService<DividendDto, DividendInsert, Fields>['export'];
+    type Base = AccountRecordService<DividendDto, DividendInsert, Fields>['export'];
     return super.export(selection as Parameters<Base>[0], columns as Parameters<Base>[1]);
   }
 
@@ -172,7 +199,32 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
 
   /** A dividend is paid through a broker. */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    return [...super.rowIssues(row), ...this.brokerIssues(row.broker_id), ...this.stocks.tickerIssues(row.stock_id)];
+    return [
+      ...super.rowIssues(row),
+      ...this.brokerIssues(row.broker_id),
+      ...this.accountBrokerIssues(this.accountOf(row), row.broker_id),
+      ...this.stocks.tickerIssues(row.stock_id),
+    ];
+  }
+
+  /**
+   * Checks that the account of a dividend is an account of its broker.
+   * @param account - the account; none for a dividend without one.
+   * @param broker - the id of the broker, or in import its code or name.
+   * @returns the issue when the account is of another institution.
+   */
+  private accountBrokerIssues(account: { institution_id: number } | null | undefined, broker: unknown): Issue[] {
+    const institution = this.institutions.find(broker);
+    if (!account || !institution || account.institution_id === institution.id) return [];
+    return [{ field: 'account_id', message: errorAccountBroker }];
+  }
+
+  /** The broker of a reversal with an account is the one of its account, not the one of its original. */
+  protected override mirroredFor(refund: Record<string, unknown>): readonly string[] {
+    const mirrored = super.mirroredFor(refund);
+    return refund.account_id == null || refund.account_id === ''
+      ? mirrored
+      : mirrored.filter((key) => key !== 'broker_id');
   }
 
   /** A dividend is paid through a broker. */
@@ -182,6 +234,18 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
   ): Result<UpdateResult> {
     const issues = this.brokerIssues(patch.broker_id);
     if (issues.length > 0) return { ok: false, issues };
+    if (patch.broker_id !== undefined || patch.account_id !== undefined) {
+      const target = typeof patch.account_id === 'number' ? this.accounts.get(patch.account_id) : null;
+      const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+      for (const row of selected) {
+        const account =
+          patch.account_id !== undefined ? target : row.account_id === null ? null : this.accounts.get(row.account_id);
+        // A linked reversal without an account keeps the broker of the dividend it gives back, and has no account
+        // to check; one with an account takes the broker as any dividend.
+        const wrong = this.accountBrokerIssues(account, patch.broker_id ?? row.broker_id);
+        if (wrong.length > 0) return { ok: false, issues: wrong };
+      }
+    }
     return this.stocks.withStock(patch, (resolved) => super.batchUpdate(selection, resolved));
   }
 

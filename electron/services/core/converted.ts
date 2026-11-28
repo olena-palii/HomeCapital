@@ -434,15 +434,27 @@ export abstract class ConvertedService<
       selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
       sort: [],
     });
-    const left = new Map<string, number>();
-    for (const row of stored) left.set(this.signature(row), (left.get(this.signature(row)) ?? 0) + 1);
+    const left = new Map<string, TRow[]>();
+    for (const row of stored) left.set(this.signature(row), [...(left.get(this.signature(row)) ?? []), row]);
     return rows.filter((row) => {
-      const key = this.signature(row);
-      const count = left.get(key) ?? 0;
-      if (count === 0) return true;
-      left.set(key, count - 1);
+      const same = left.get(this.signature(row)) ?? [];
+      const at = same.findIndex((other) => this.sameRecord(row, other));
+      if (at < 0) return true;
+      same.splice(at, 1);
       return false;
     });
+  }
+
+  /**
+   * Whether an imported row and a stored record of the same `duplicateKey` values are the same record. A table
+   * with a value that counts only when the row gives it compares that value here.
+   * @param imported - the imported row.
+   * @param stored - a stored record with the same `duplicateKey` values.
+   */
+  protected sameRecord(imported: TInsert, stored: TRow): boolean {
+    void imported;
+    void stored;
+    return true;
   }
 
   /**
@@ -530,7 +542,10 @@ export abstract class ConvertedService<
     const original = this.originalOf((input as Record<string, unknown>).refund_of_id);
     if (!original) return super.create(input);
     // A value the original does not have is left out, so the new refund does not have it either.
-    const mirrored = Object.entries(this.mirroredOf(original)).map(([key, value]) => [key, value ?? undefined]);
+    const mirrored = Object.entries(this.mirroredOf(original, input as Record<string, unknown>)).map(([key, value]) => [
+      key,
+      value ?? undefined,
+    ]);
     return super.create({ ...input, ...Object.fromEntries(mirrored) } as CreateInputOf<TFields>);
   }
 
@@ -551,19 +566,27 @@ export abstract class ConvertedService<
       if ((amount as number) >= 0) changes.refund_of_id = null;
       else {
         const parsed = this.parsePatch(changes);
+        const after = parsed.ok ? this.mirroredFor({ ...stored, ...parsed.data }) : [];
+        // What the refund kept as its own and follows again after the change, as the institution of a refund that
+        // loses its account: taken from the original, whatever the patch says of it.
+        const before = this.mirroredFor(stored);
+        const again = after.filter((key) => !before.includes(key));
         const followed = parsed.ok
-          ? linking.mirrored.filter(
+          ? after.filter(
               (key) =>
+                !again.includes(key) &&
                 parsed.data[key] !== undefined &&
                 this.matchKey(key, parsed.data[key]) !== this.matchKey(key, stored[key]),
             )
           : [];
         if (followed.length > 0)
           return { ok: false, issues: followed.map((field) => ({ field, message: errorFollows(linking.noun) })) };
+        const original = again.length > 0 ? (this.originalOf(stored.refund_of_id) as Record<string, unknown>) : null;
+        if (original) for (const key of again) changes[key] = original[key];
       }
     } else {
       const original = this.originalOf(changes.refund_of_id);
-      if (original) Object.assign(changes, this.mirroredOf(original));
+      if (original) Object.assign(changes, this.mirroredOf(original, { ...stored, ...changes }));
     }
     return super.update(id, changes);
   }
@@ -571,7 +594,8 @@ export abstract class ConvertedService<
   /**
    * Updates the selected records; an update that changes no date and no currency converts nothing. The mirrored
    * values of the refunds linked to an original are left as they are: such a refund follows its original, which the
-   * same update may change.
+   * same update may change. A value a refund keeps as its own, as the institution of a refund with an account, is
+   * written to it.
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
    * @param patch - partial record values.
    * @returns the number of records updated, and `following`: the linked refunds whose mirrored values were kept.
@@ -581,26 +605,39 @@ export abstract class ConvertedService<
     patch: Partial<CreateInputOf<TFields>>,
   ): Result<UpdateResult> {
     const mirrored = this.refunds?.mirrored ?? [];
-    const values = patch as Record<string, unknown>;
+    const sent = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
     const update = (rows: TableSelection<FilterDtoOf<TFields>, TRow>, changes: Partial<CreateInputOf<TFields>>) =>
       this.writing(changes, () => super.batchUpdate(rows, changes));
-    if (!mirrored.some((key) => values[key] !== undefined)) return update(selection, patch);
+    if (!mirrored.some((key) => key in sent)) return update(selection, patch);
     const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }) as Record<
       string,
       unknown
     >[];
-    const following = rows.filter((row) => row.refund_of_id != null).map((row) => row.id as number);
-    if (following.length === 0) return update(selection, patch);
+    const linked = rows.filter((row) => row.refund_of_id != null);
+    if (linked.length === 0) return update(selection, patch);
     const free = rows.filter((row) => row.refund_of_id == null).map((row) => row.id as number);
-    const rest = Object.fromEntries(Object.entries(values).filter(([key]) => !mirrored.includes(key)));
     // The originals first: their refunds follow them before the refunds take the rest of the patch.
     const first = update(free, patch);
     if (!first.ok) return first;
-    const second = Object.values(rest).some((value) => value !== undefined)
-      ? update(following, rest as Partial<CreateInputOf<TFields>>)
-      : ({ ok: true, data: { updated: 0 } } as const);
-    if (!second.ok) return second;
-    return { ok: true, data: { updated: first.data.updated + second.data.updated, following: following.length } };
+    // The refunds by the values of the patch each of them leaves to its original.
+    const groups = new Map<string, { ids: number[]; kept: string[] }>();
+    for (const row of linked) {
+      const kept = this.mirroredFor({ ...row, ...sent }).filter((key) => key in sent);
+      const group = groups.get(kept.join()) ?? { ids: [], kept };
+      group.ids.push(row.id as number);
+      groups.set(kept.join(), group);
+    }
+    let updated = first.data.updated;
+    let following = 0;
+    for (const { ids, kept } of groups.values()) {
+      if (kept.length > 0) following += ids.length;
+      const rest = Object.fromEntries(Object.entries(sent).filter(([key]) => !kept.includes(key)));
+      if (Object.keys(rest).length === 0) continue;
+      const result = update(ids, rest as Partial<CreateInputOf<TFields>>);
+      if (!result.ok) return result;
+      updated += result.data.updated;
+    }
+    return { ok: true, data: following > 0 ? { updated, following } : { updated } };
   }
 
   /** A refund is linked to a record of its table that is not a refund. */
@@ -643,10 +680,21 @@ export abstract class ConvertedService<
     return this.refunds && typeof id === 'number' ? this.get(id) : null;
   }
 
+  /**
+   * The columns a linked refund takes from its original: the mirrored ones, unless a table keeps one of them the
+   * refund's own, as the institution of a refund that has an account.
+   * @param refund - the values of the refund.
+   * @returns the columns.
+   */
+  protected mirroredFor(refund: Record<string, unknown>): readonly string[] {
+    void refund;
+    return this.refunds?.mirrored ?? [];
+  }
+
   /** The values a refund takes from its original. */
-  private mirroredOf(original: TRow): Record<string, unknown> {
+  private mirroredOf(original: TRow, refund: Record<string, unknown>): Record<string, unknown> {
     const row = original as Record<string, unknown>;
-    return Object.fromEntries((this.refunds?.mirrored ?? []).map((key) => [key, row[key]]));
+    return Object.fromEntries(this.mirroredFor(refund).map((key) => [key, row[key]]));
   }
 
   /**
@@ -668,17 +716,44 @@ export abstract class ConvertedService<
     });
     const written = new Map(stored.map((row) => [row.id, row]));
     const unlinked: number[] = [];
-    const behind = new Map<number, number[]>();
+    const behind: Record<string, unknown>[] = [];
     for (const refund of refunds) {
       const original = written.get(refund.refund_of_id as number);
       if (!original) continue;
       if (original.original_amount < 0) unlinked.push(refund.id as number);
-      else if (linking.mirrored.some((key) => refund[key] !== (original as Record<string, unknown>)[key]))
-        behind.set(original.id, [...(behind.get(original.id) ?? []), refund.id as number]);
+      else if (this.mirroredFor(refund).some((key) => refund[key] !== (original as Record<string, unknown>)[key]))
+        behind.push(refund);
     }
     if (unlinked.length > 0) this.repository.update(unlinked, { refund_of_id: null } as unknown as Partial<TInsert>);
-    for (const [id, ids] of behind)
-      this.repository.update(ids, this.mirroredOf(written.get(id) as TRow) as Partial<TInsert>);
+    for (const refund of behind) {
+      const original = written.get(refund.refund_of_id as number) as TRow;
+      this.repository.update([refund.id as number], this.mirroredOf(original, refund) as Partial<TInsert>);
+    }
+  }
+
+  /**
+   * Makes written refunds follow their originals: a linked refund takes the mirrored values it does not have, as
+   * the institution of a refund that lost its account in a batch update.
+   * @param ids - ids of the written records; those that are no linked refunds are left.
+   */
+  protected followOriginals(ids: number[]): void {
+    if (!this.refunds || ids.length === 0) return;
+    const refunds = (this.repository.export({ selection: ids, sort: [] }) as Record<string, unknown>[]).filter(
+      (row) => row.refund_of_id != null,
+    );
+    if (refunds.length === 0) return;
+    const originals = new Map(
+      this.repository
+        .export({ selection: [...new Set(refunds.map((refund) => refund.refund_of_id as number))], sort: [] })
+        .map((row) => [row.id, row]),
+    );
+    for (const refund of refunds) {
+      const original = originals.get(refund.refund_of_id as number);
+      if (!original) continue;
+      const values = this.mirroredOf(original, refund);
+      if (Object.entries(values).some(([key, value]) => refund[key] !== value))
+        this.repository.update([refund.id as number], values as Partial<TInsert>);
+    }
   }
 
   /**

@@ -556,6 +556,8 @@ describe('amounts toggle', () => {
             category: 'Food',
             category_color: '#16a34a',
             refund_of_id: null,
+            account_id: null,
+            account: null,
             mandatory: false,
             regular: false,
             subscription: false,
@@ -1086,6 +1088,9 @@ describe('Data → Expenses', () => {
     const screen = await render(<App />);
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
+    // The form asks for the account to be chosen by hand.
+    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
     await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
 
     await expect.poll(() => years.mock.calls.length).toBe(2);
@@ -1110,6 +1115,9 @@ describe('Data → Expenses', () => {
     await expect.element(syncBadge(screen)).toHaveAccessibleName('Missing rates');
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
+    // The form asks for the account to be chosen by hand.
+    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
     await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
 
     await expect.element(syncBadge(screen)).toHaveAccessibleName('Synced rates');
@@ -1149,6 +1157,8 @@ describe('Data → Expenses', () => {
       category: 'Food',
       category_color: '#16a34a',
       refund_of_id: null,
+      account_id: null,
+      account: null,
       mandatory: false,
       regular: false,
       subscription: false,
@@ -1535,6 +1545,9 @@ describe('Reports → Expenses deep-linking', () => {
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
     await expect.element(back).toBeVisible();
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
+    // The form asks for the account to be chosen by hand.
+    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
     await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect.element(back).not.toBeInTheDocument();
 
@@ -1663,6 +1676,8 @@ describe('relation links of a details panel', () => {
       category: 'Food',
       category_color: '#16a34a',
       refund_of_id: null,
+      account_id: null,
+      account: null,
       mandatory: false,
       regular: false,
       subscription: false,

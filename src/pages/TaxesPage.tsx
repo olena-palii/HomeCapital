@@ -11,9 +11,24 @@ import { recordPage } from './data/records';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './feeRecord';
 import type { LinkStatus } from './feeRecord';
 import { taxTypeLabels } from './feeTypes';
+import {
+  accountChoices,
+  accountColumn,
+  accountField,
+  accountFilterDefaults,
+  accountImport,
+  accountInput,
+  accountQuery,
+  accountRequired,
+  accountValuesOf,
+  unknownAccountOption,
+} from './recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
+import { AccountFilterGroups } from './accountFilters';
+import { moneyTypeOptions } from './accounts';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
-type TaxFilter = {
+type TaxFilter = RecordAccountFilter & {
   /** Which of the two the header year selects: the date the tax was paid, or the year it was paid for. */
   yearBy: 'date' | 'tax_year';
   country: string[];
@@ -22,7 +37,7 @@ type TaxFilter = {
 };
 
 /** The own Add / Edit values: an empty country is no country, an empty year is no year. */
-type TaxValues = {
+type TaxValues = RecordAccountValues & {
   country: string;
   type: string;
   year: string;
@@ -36,7 +51,7 @@ const yearByOptions: SelectOption<TaxFilter['yearBy']>[] = [
 ];
 
 /** The own lists of Taxes. */
-type TaxChoices = {
+type TaxChoices = RecordAccountChoices & {
   /** Every country of the catalog, A→Z by code. */
   countries: { code: string; name: string }[];
   /** The countries of every tax, A→Z. */
@@ -102,6 +117,7 @@ const taxesConfig = () =>
       mirrored: ['type', 'country', 'year', 'withheld'],
     },
     recordName: 'tax',
+    validate: accountRequired,
     fileName: 'taxes',
     // Only a withholding tax is linked to a record.
     ...feeFor('taxes', (row) => row.withheld),
@@ -117,6 +133,7 @@ const taxesConfig = () =>
         // A year that is not set is the year of the date, shown muted.
         render: (row) => <span className={row.year === null ? 'text-text-faint' : undefined}>{row.tax_year}</span>,
       },
+      accountColumn(),
       amount,
       currency,
       // The table has room for the code; the details write the name after it.
@@ -145,12 +162,17 @@ const taxesConfig = () =>
     choices: {
       countries: async () => (await window.api.countries.list({ size: ALL })).items,
       usedCountries: () => window.api.taxes.options('country'),
+      ...accountChoices((column) => window.api.taxes.options(column)),
     },
     filters: {
-      defaults: { yearBy: 'date', country: [], type: [], linked: 'all' },
+      defaults: { ...accountFilterDefaults, yearBy: 'date', country: [], type: [], linked: 'all' },
       // Unlinked are the returns without the tax they give back and the withholding taxes without a record: a tax
       // that is neither takes no link, and the backend leaves it out.
-      query: ({ linked, ...rest }) => ({ ...rest, linked: linkedQuery(linked) }),
+      query: ({ linked, institution_id, account_type, account_id, ...rest }) => ({
+        ...rest,
+        ...accountQuery({ institution_id, account_type, account_id }),
+        linked: linkedQuery(linked),
+      }),
       // Without a year there is nothing to select by: All shows no Year by, and it goes back to Date paid.
       forYear: (_, year) => (year === 'all' ? { yearBy: 'date' } : {}),
       leading: (value, onChange, page) =>
@@ -168,6 +190,13 @@ const taxesConfig = () =>
         const names = new Map((choices.countries ?? []).map((c) => [c.code, c.name]));
         return (
           <>
+            <AccountFilterGroups
+              value={value}
+              onChange={onChange}
+              choices={choices}
+              types={moneyTypeOptions}
+              unknown={unknownAccountOption}
+            />
             <FilterGroup title="Countries" changed={value.country.length > 0}>
               <MultiSelect
                 value={value.country}
@@ -200,14 +229,17 @@ const taxesConfig = () =>
         type: row.type,
         year: row.year === null ? '' : String(row.year),
         withheld: row.withheld,
+        ...accountValuesOf(row),
       }),
       // No country and no year are `null`.
       toInput: (values) => ({
+        ...accountInput(values),
         ...('country' in values ? { country: values.country || null } : {}),
         ...('year' in values ? { year: values.year ? Number(values.year) : null } : {}),
       }),
     },
     fields: ({ date, amount, description }) => [
+      accountField(),
       { ...date, row: 'date' },
       {
         id: 'year',
@@ -273,6 +305,7 @@ const taxesConfig = () =>
     bulk: [
       { field: 'date', value: '' },
       { field: 'year' },
+      { field: 'account_id' },
       { field: 'original_currency', value: '' },
       { field: 'country', value: '' },
       { field: 'type', value: '' },
@@ -281,7 +314,10 @@ const taxesConfig = () =>
     ],
     import: {
       required: [],
-      optional: ['year', 'country', 'type', 'withheld', 'description'],
+      optional: [...accountImport().optional, 'year', 'country', 'type', 'withheld', 'description'],
+      labels: accountImport().labels,
+      aliases: accountImport().aliases,
+      controls: accountImport().controls,
       // A type set by hand reads as in the table.
       cells: { type: labelCell(typeOptions), withheld: (withheld: boolean) => (withheld ? 'Yes' : 'No') },
     },

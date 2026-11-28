@@ -35,6 +35,7 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [ ] Every expense records its source: entered or imported. Adding or editing an expense by hand marks it as
       entered; an import marks it as imported. The user cannot set the source directly.
 - [ ] A category that has expenses cannot be deleted (see [Categories](categories.md)).
+- [ ] An expense may have an account; see [account of a record](#shared-concept-account-of-a-record).
 
 ## Shared concept: selection model
 
@@ -43,6 +44,37 @@ Batch update, batch delete, and export pick _which_ expenses they act on in the 
 - **Picks specific rows** by passing an explicit list of ids, or
 - **Picks everything matching a filter** — the same filter the list uses, minus pagination — optionally excluding a
   few ids.
+
+## Shared concept: account of a record
+
+An expense, an income, a tax, a commission, and a dividend may say which account the money left or reached. The
+account is one of [Accounts](accounts.md) and is optional: a record without one has the account Unknown.
+
+- [ ] A closed account is taken as an active one. A [crypto account](accounts.md#crypto-accounts) is rejected with
+      `Expenses are not kept for crypto accounts`, with the name of the table.
+- [ ] A record on an account with a currency is in that currency; another currency is rejected with
+      `UAH Account is selected`, and an update that leaves it so also under the account, with
+      `UAH Original Currency must be set`. A multi-currency account takes any currency.
+- [ ] Sending an empty account in an update clears it.
+- [ ] A batch update sets an account, or clears it. It never changes a currency the update does not name: a record
+      the update would leave in another currency than its account is skipped whole, the others are changed, and the
+      app reports how many were skipped. An account with a currency set on 250 UAH, 85 UAH, and 20 EUR changes two
+      records and skips one. The same holds for a currency set on records whose accounts have another one.
+- [ ] Every listed record with an account comes with the account as text, its institution with its name and kind,
+      and the name, type, last four digits, currency, and status of the account.
+- [ ] The account filter accepts any number of accounts and Unknown; the account type and institution filters limit
+      the records to the accounts that match them. The accounts to filter by are those of every record of the table.
+- [ ] Sorting by account orders records by the name of the institution, then the name of the account, then its last
+      four digits; the records of Unknown come first.
+- [ ] Search also matches the name of the institution, the name, and the last four digits of the account.
+- [ ] An export names the account by the columns `institution`, `account_type`, `account`, and `last_four`, written
+      as [Balances](balances.md#export) writes them and empty for Unknown.
+- [ ] An import row that gives none of the four parts is imported with the account Unknown. A row that gives any of
+      them names a stored account as described in [Finding an account](accounts.md#finding-an-account); a row whose
+      account is not found, or that matches several, fails with that reason. An import adds no accounts.
+- [ ] An import row that names an account is the same as a stored record only on that account; a row that names
+      none is the same as a stored record on any account.
+- [ ] An account that records point at cannot be deleted (see [Accounts](accounts.md#related-records)).
 
 ## Shared concept: converted amount
 
@@ -147,7 +179,7 @@ before deleting it.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected expenses share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, original currency, category, mandatory, regular, subscription, and description can be changed; changing the original
+- [ ] Date, account, original currency, category, mandatory, regular, subscription, and description can be changed; changing the original
       amount on many expenses at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected expense; leaving description out keeps each one.
 - [ ] Changing the date or currency updates the converted amounts.
@@ -183,7 +215,8 @@ currency.
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model); a filter selection also
       carries the list's currency.
-- [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `mandatory`,
+- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`,
+      `original_currency`, `amount`, `currency`, `category`, `mandatory`,
       `regular`, `subscription`, and `description`. An empty column list, a repeated column, or any other column is rejected with a
       clear error.
 - [ ] `category` shows the category name; `amount` and `currency` show the converted amount and its currency, and

@@ -3,7 +3,7 @@ import { countOf } from '../../format/formatters';
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, FormStack, MessageBox } from '../base';
 import { noPageContext } from './form';
 import type { BulkField, FormFields, PageContext, SaveErrors } from './form';
-import { useSave } from './useSave';
+import { topMessage, useSave } from './useSave';
 
 export type BulkUpdateDialogProps<TValues, TChoices = object> = {
   /** Number of selected records, for "Update N selected record(s)". */
@@ -103,12 +103,18 @@ export function BulkUpdateDialog<TValues, TChoices = object>({
       },
       page,
     );
+  // A field that is not ticked shows no control: its error is said at the top.
+  const said = topMessage(
+    message,
+    fieldErrors,
+    sent.map((id) => String(id)),
+  );
   const tick = (id: string, on: boolean) => setTicked(on ? [...ticked, id] : ticked.filter((other) => other !== id));
   return (
     <Dialog title="Bulk Update" onClose={onClose} busy={saving}>
       <DialogBody>
         <FormStack>
-          {message && <MessageBox kind="error">{message}</MessageBox>}
+          {said && <MessageBox kind="error">{said}</MessageBox>}
           <div className="flex flex-col gap-1">
             <p className="font-body text-text">
               Update <strong>{countOf(count, 'selected record')}</strong>

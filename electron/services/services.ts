@@ -117,6 +117,14 @@ export function createServices(
     currencyService,
     now,
   );
+  const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
+  const accountService = new AccountService(
+    new DrizzleRepository(db, accounts),
+    institutionService,
+    currencyService,
+    now,
+  );
+  institutionService.addRecordsSource('exchange', (id) => accountService.hasCrypto(id));
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
   const incomeCategoryService = new IncomeCategoryService(
     new DrizzleRepository(db, incomeCategories),
@@ -129,12 +137,12 @@ export function createServices(
     new DrizzleReadRepository(db, incomesView),
     new DrizzleRepository(db, incomesConverted),
     incomeCategoryService,
+    accountService,
     rateService,
     currencyService,
     now,
   );
   rateService.addRecordsSource(incomeService);
-  const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const stockService = new StockService(new DrizzleRepository(db, stocks), currencyService, now);
   const stockPriceService = new StockPriceService(
     new DrizzleRepository(db, stockPrices),
@@ -150,6 +158,7 @@ export function createServices(
     new DrizzleRepository(db, dividendsConverted),
     institutionService,
     stockService,
+    accountService,
     rateService,
     currencyService,
     now,
@@ -179,6 +188,7 @@ export function createServices(
     new DrizzleReadRepository(db, taxesView),
     new DrizzleRepository(db, taxesConverted),
     countryService,
+    accountService,
     rateService,
     currencyService,
     now,
@@ -190,6 +200,7 @@ export function createServices(
     new DrizzleReadRepository(db, commissionsView),
     new DrizzleRepository(db, commissionsConverted),
     institutionService,
+    accountService,
     rateService,
     currencyService,
     now,
@@ -197,13 +208,6 @@ export function createServices(
   rateService.addRecordsSource(commissionService);
   institutionService.addRecordsSource('bank', (id) => commissionService.hasInstitution(id, ['atm', 'banking']));
   institutionService.addRecordsSource('broker', (id) => commissionService.hasInstitution(id, ['broker']));
-  const accountService = new AccountService(
-    new DrizzleRepository(db, accounts),
-    institutionService,
-    currencyService,
-    now,
-  );
-  institutionService.addRecordsSource('exchange', (id) => accountService.hasCrypto(id));
   const expenseRepo = new DrizzleRepository(db, expenses);
   const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
   const expenseService = new ExpenseService(
@@ -211,6 +215,7 @@ export function createServices(
     expenseViewRepo,
     new DrizzleRepository(db, expensesConverted),
     categoryService,
+    accountService,
     rateService,
     currencyService,
     now,
@@ -227,7 +232,6 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(balanceService);
-  accountService.setBalancesSource((id) => balanceService.currenciesOf(id));
   const transferSideRepo = new DrizzleRepository(db, transferSides);
   const transferSideService = new TransferSideService(
     transferSideRepo,
@@ -260,10 +264,7 @@ export function createServices(
     (code) => transferService.countOfCurrency(code),
     (date) => transferService.cryptoQuantities(date),
   );
-  accountService.setTransfersSource(
-    (id) => transferService.countOf(id),
-    (id) => transferService.currenciesOf(id),
-  );
+  accountService.setTransfersSource((id) => transferService.countOf(id));
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   const feeService = new FeeService({

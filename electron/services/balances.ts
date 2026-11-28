@@ -1,16 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type {
-  AccountStatus,
-  AccountType,
-  balances,
-  FilterOptions,
-  InstitutionKind,
-  Origin,
-  ReadRepository,
-  Repository,
-  SortSpec,
-} from '@db';
-import { capitalize, ConvertedService, convertibleFields, descriptionField } from './core';
+import type { AccountType, balances, FilterOptions, Origin, ReadRepository, Repository, SortSpec } from '@db';
+import { ConvertedService, convertibleFields, descriptionField } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -29,7 +19,9 @@ import type {
   UpdateResult,
 } from './core';
 import { accountIdField } from './accounts';
-import type { AccountChoice, AccountDto, AccountService } from './accounts';
+import { ACCOUNT_COLUMNS, accountCurrencyIssue, currencyToSet, withAccountColumns } from './record-accounts';
+import type { RecordAccountColumns } from './record-accounts';
+import type { AccountDto, AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 
@@ -56,25 +48,11 @@ const EXPORT_COLUMNS = [
   'description',
 ] as const;
 
-/** Columns of an import or export file that name the account of a balance, each with what it holds. */
-const ACCOUNT_COLUMNS = {
-  institution: (account: AccountChoice) => account.institution_name,
-  account: (account: AccountChoice) => account.name,
-  account_type: (account: AccountChoice) => capitalize(account.type),
-  last_four: (account: AccountChoice) => account.last_four ?? '',
-} as const;
-
 /** Header of the column an import adds to its file: the label of the account of each row, or why it has none. */
 const ACCOUNT_CELL = '\u0000account';
 
 /** Starts the added cell of a row whose account was not found; the reason follows. */
 const NO_ACCOUNT = '\u0000no-account:';
-
-/** Under the account of an edited balance in another currency: the currency to set with that account. */
-const currencyToSet = (currency: string): Issue => ({
-  field: 'account_id',
-  message: `${currency} Original Currency must be set`,
-});
 
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -86,16 +64,7 @@ export type BalanceDto = InferSelectModel<typeof balances>;
 export type BalanceInsert = InferInsertModel<typeof balances>;
 export type BalanceField = keyof BalanceDto;
 /** The account of a balance and its institution, which listed rows carry. */
-export type BalanceAccountColumns = {
-  institution_id?: number;
-  institution_name?: string;
-  institution_kind?: InstitutionKind;
-  account_name?: string;
-  account_type?: AccountType;
-  last_four?: string | null;
-  account_currency?: string | null;
-  account_status?: AccountStatus;
-};
+export type BalanceAccountColumns = RecordAccountColumns;
 export type BalanceListRow = BalanceDto & ConvertedColumns & BalanceAccountColumns;
 
 /** Filters of balances by the account they belong to. */
@@ -156,16 +125,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
   }
 
   /**
-   * The original currencies of the balances of an account.
-   * @param accountId - id of the account.
-   * @returns the codes, each once.
-   */
-  currenciesOf(accountId: number): string[] {
-    const rows = this.repository.find({ account_id: accountId });
-    return [...new Set(rows.map((row) => row.original_currency))];
-  }
-
-  /**
    * The ids of the accounts of every balance, or of their institutions, as text, whatever its year or the list's
    * filters.
    * @param column - `account_id` or `institution_id`.
@@ -211,7 +170,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     const account = typeof cell === 'number' ? this.accounts.get(cell) : this.importAccounts.get(cell as string);
     // A crypto account holds crypto currencies, which have no balances: their quantity comes from the transfers.
     if (account?.type === 'crypto') return [CRYPTO_ACCOUNT];
-    const issue = account && this.currencyIssue(account.currency, row.original_currency);
+    const issue = account && accountCurrencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
   }
 
@@ -224,7 +183,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     if (result.ok) return result;
     const accountId = typeof patch.account_id === 'number' ? patch.account_id : this.get(id)?.account_id;
     const account = accountId === undefined ? null : this.accounts.get(accountId);
-    const wrong = account && this.currencyIssue(account.currency, '');
+    const wrong = account && accountCurrencyIssue(account.currency, '');
     const at = result.issues.findIndex(
       (issue) => issue.field === 'original_currency' && issue.message === wrong?.message,
     );
@@ -248,28 +207,18 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     const target = typeof patch.account_id === 'number' ? this.accounts.get(patch.account_id) : null;
     if (target?.type === 'crypto') return { ok: false, issues: [CRYPTO_ACCOUNT] };
     if (target?.currency) {
-      const wrong = currency === undefined ? undefined : this.currencyIssue(target.currency, currency);
+      const wrong = currency === undefined ? undefined : accountCurrencyIssue(target.currency, currency);
       if (currency === undefined || wrong)
         return { ok: false, issues: [currencyToSet(target.currency), ...(wrong ? [wrong] : [])] };
     } else if (patch.account_id !== undefined || patch.original_currency !== undefined) {
       const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
       for (const row of selected) {
         const account = target ?? this.accounts.get(row.account_id);
-        const issue = account && this.currencyIssue(account.currency, currency ?? row.original_currency);
+        const issue = account && accountCurrencyIssue(account.currency, currency ?? row.original_currency);
         if (issue) return { ok: false, issues: [issue] };
       }
     }
     return super.batchUpdate(selection, patch);
-  }
-
-  /**
-   * Why a balance cannot be in a currency: its account has another one.
-   * @param accountCurrency - the currency of the account; none for a multi-currency account.
-   * @param currency - the original currency of the balance.
-   */
-  private currencyIssue(accountCurrency: string | null, currency: unknown): Issue | undefined {
-    if (!accountCurrency || typeof currency !== 'string' || currency === accountCurrency) return undefined;
-    return { field: 'original_currency', message: `${accountCurrency} Account is selected` };
   }
 
   /**
@@ -359,22 +308,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
   /** Lists balances; each row also has its account and the institution of that account. */
   override list(options: BalanceListOptions = {}): BalanceListResult {
     const result = super.list(options);
-    const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
-    const items = result.items.map((row) => {
-      const account = byId.get(row.account_id);
-      if (!account) return row;
-      return {
-        ...row,
-        institution_id: account.institution_id,
-        institution_name: account.institution_name,
-        institution_kind: account.institution_kind,
-        account_name: account.name,
-        account_type: account.type,
-        last_four: account.last_four,
-        account_currency: account.currency,
-        account_status: account.status,
-      };
-    });
+    const items = withAccountColumns(result.items, this.accounts);
     return { ...result, items };
   }
 

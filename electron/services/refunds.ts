@@ -41,12 +41,14 @@ type RefundRow = {
   original_currency: string;
   description: string | null;
   refund_of_id: number | null;
+  /** The account of the record; none for the account Unknown. */
+  account_id: number | null;
 };
 
 /** What every table with refunds does the same way, whatever its own columns. */
 type RefundRows = {
   get(id: number): RefundRow | null;
-  update(id: number, patch: { refund_of_id: number | null }): Result<unknown>;
+  update(id: number, patch: { refund_of_id?: number | null; account_id?: number }): Result<unknown>;
   list(options: object): { items: RefundRow[] };
   selectedIds(selection: object): number[];
 };
@@ -111,15 +113,25 @@ export class RefundService {
   }
 
   /**
-   * Points a refund at its original, in place of the one it had; the refund takes the mirrored values of it.
+   * Points a refund at its original, in place of the one it had; the refund takes the mirrored values of it. When
+   * one of the two has no account, it takes the account of the other, unless its own rules keep it from that
+   * account; two records with accounts keep them.
    * @param table - the table of both records.
    * @param refundId - the id of the refund.
    * @param originalId - the id of the record it gives back.
    * @returns nothing, or why the two are not linked.
    */
   link(table: RefundTable, refundId: number, originalId: number): Result<void> {
-    const result = this.rows(table).update(refundId, { refund_of_id: originalId });
-    return result.ok ? { ok: true, data: undefined } : result;
+    const rows = this.rows(table);
+    const result = rows.update(refundId, { refund_of_id: originalId });
+    if (!result.ok) return result;
+    const [refund, original] = [rows.get(refundId), rows.get(originalId)];
+    // A record that cannot take the account, for its currency or its broker, stays without one.
+    if (refund && original && refund.account_id === null && original.account_id !== null)
+      rows.update(refundId, { account_id: original.account_id });
+    else if (refund && original && original.account_id === null && refund.account_id !== null)
+      rows.update(originalId, { account_id: refund.account_id });
+    return { ok: true, data: undefined };
   }
 
   /**
@@ -170,7 +182,8 @@ export class RefundService {
   /**
    * The records a refund may be linked to: of its table, not refunds, in its currency, dated no later than it.
    * Without a search, only those whose remainder, the amount less the refunds already linked, is not below the
-   * refund. With one, the matching records of any amount. The exact remainder first, then newest first.
+   * refund, and for a refund with an account only those on that account or without one. With a search, the matching
+   * records of any amount and any account. The exact remainder first, then newest first.
    * @param table - the table of the refund.
    * @param refundId - the id of the refund.
    * @param search - text to find the records by.
@@ -187,6 +200,7 @@ export class RefundService {
       original_currency: [refund.original_currency],
       date_to: refund.date,
       search: term || undefined,
+      ...(!term && refund.account_id !== null && { account_id: [refund.account_id, null] }),
       size: CANDIDATES_READ,
     }).items;
     const taken = new Map<number, number>();

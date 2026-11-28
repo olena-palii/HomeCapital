@@ -260,7 +260,7 @@ describe('ExpenseService.list sort by category', () => {
 describe('ExpenseService.list unknown sort column', () => {
   const SORTABLE =
     'id, created_at, updated_at, origin, date, original_amount, original_currency, category_id, mandatory, regular, ' +
-    'subscription, description, refund_of_id, currency, amount, rate_match';
+    'subscription, account_id, description, refund_of_id, currency, amount, rate_match';
 
   it('throws an error naming the column and listing the sortable columns', () => {
     const services = newExpenseServices();
@@ -272,11 +272,11 @@ describe('ExpenseService.list unknown sort column', () => {
     );
   });
 
-  it('sorts by every column of a listed row except the category label and color, in a default currency and without one', () => {
+  it('sorts by every column of a listed row except the labels and the category color, in a default currency and without one', () => {
     const services = newExpenseServices();
     add(services, { description: 'Lunch' });
     const columns = Object.keys(services.expenses.list({ currency: 'EUR' }).items[0]).filter(
-      (c) => c !== 'category' && c !== 'category_color',
+      (c) => c !== 'category' && c !== 'category_color' && c !== 'account',
     );
     expect(columns).toContain('amount');
     for (const sortBy of columns) {

@@ -375,6 +375,27 @@ describe('Accounts page import', () => {
     await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
   });
 
+  it('Related Records list the records of the five tables, and each link asks for its page filtered by the account', async () => {
+    const tables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'];
+    const relations = () =>
+      Promise.resolve(tables.map((table, index) => ({ table, count: index + 2, currencies: ['EUR'] })));
+    installApi({ list: listStub([account(4)]), relations });
+    const open = vi.fn<(target: { page: string; filters: Record<string, unknown> }) => void>();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <AccountsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    const names = ['2 expenses (EUR)', '3 incomes (EUR)', '4 taxes (EUR)', '5 commissions (EUR)', '6 dividends (EUR)'];
+    for (const name of names) await panel.getByRole('button', { name }).click();
+    expect(open.mock.calls.map(([target]) => target)).toEqual(
+      tables.map((table) => ({ page: `data/${table}`, filters: { account_id: ['4'] } })),
+    );
+  });
+
   it('a click on a row opens Account Details with every column, and its balances link asks for Balances of the account', async () => {
     const relations = vi.fn(() => Promise.resolve([{ table: 'balances', count: 13, currencies: ['UAH', 'USD'] }]));
     installApi({ list: listStub([account(4, { type: 'card', last_four: '1234' })]), relations });

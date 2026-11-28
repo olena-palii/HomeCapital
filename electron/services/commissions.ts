@@ -9,7 +9,7 @@ import type {
   Repository,
   SortSpec,
 } from '@db';
-import { BooleanField, ConvertedService, refundFields, descriptionField, EnumField } from './core';
+import { BooleanField, refundFields, descriptionField, EnumField } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -21,12 +21,20 @@ import type {
 } from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
+import { accountCurrencyIssue, AccountRecordService, recordAccountField } from './record-accounts';
+import type { AccountTypeFilter } from './record-accounts';
+import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import { FEE_COLUMNS, FeeLinks, feeRecordFields, linkValues } from './fee-links';
 import type { FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 
-const fields = (currencyCodes: readonly string[], institutions: InstitutionService, now: () => Date) =>
+const fields = (
+  currencyCodes: readonly string[],
+  accounts: AccountService,
+  institutions: InstitutionService,
+  now: () => Date,
+) =>
   ({
     // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
@@ -34,6 +42,7 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
     // Whether the commission was paid for investing; a `broker` commission always is. A blank value is false.
     investment: new BooleanField('investment').optional(),
     institution_id: institutionIdField('institution_id', institutions).nullable(),
+    account_id: recordAccountField(accounts),
     description: descriptionField(),
     ...feeRecordFields(),
   }) as const satisfies FieldsOf<CommissionDto>;
@@ -42,7 +51,10 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
  * The fields and the `linked` and `refund` list filters, which are not fields of a commission: they are only typed
  * here, so the filter DTO of the list, export, and batch calls names them.
  */
-type Fields = ReturnType<typeof fields> & { linked: LinkedFilter; refund: RefundFilter };
+type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
+  linked: LinkedFilter;
+  refund: RefundFilter;
+};
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -54,6 +66,9 @@ const EXPORT_COLUMNS = [
   'type',
   'investment',
   'institution',
+  'account_type',
+  'account',
+  'last_four',
   'description',
 ] as const;
 
@@ -63,6 +78,12 @@ const INSTITUTION_KIND: Partial<Record<CommissionType, InstitutionKind>> = {
   banking: 'bank',
   broker: 'broker',
 };
+
+/** Why a commission with an account takes no other institution. */
+export const errorAccountInstitution = 'Institution must be the institution of the account';
+
+/** Why a commission does not become a broker commission: its refund has its type, and is on another account. */
+export const errorRefundAccount = 'A refund of the commission is on an account that is not of a broker';
 
 /** Why a commission of type `unknown` has no institution. */
 export const errorUnknownTypeInstitution = 'Institution is not allowed for an unknown type';
@@ -75,8 +96,8 @@ export type CommissionInsert = InferInsertModel<typeof commissions>;
 export type CommissionField = keyof CommissionDto;
 export type CommissionListRow = CommissionDto & ConvertedColumns;
 
-type CommissionListOptions = Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['list']>[0];
-type BaseList = ReturnType<ConvertedService<CommissionDto, CommissionInsert, Fields>['list']>;
+type CommissionListOptions = Parameters<AccountRecordService<CommissionDto, CommissionInsert, Fields>['list']>[0];
+type BaseList = ReturnType<AccountRecordService<CommissionDto, CommissionInsert, Fields>['list']>;
 /** The institution of a listed commission; none without one. */
 type CommissionInstitution = { institution_name?: string; institution_kind?: InstitutionKind };
 /** The answer of `list`: a row with an institution has its name and kind, and every row the record it is charged on. */
@@ -84,7 +105,11 @@ type CommissionListResult = Omit<BaseList, 'items'> & {
   items: (BaseList['items'][number] & CommissionInstitution & { record: FeeRecord | null })[];
 };
 
-export class CommissionService extends ConvertedService<CommissionDto, CommissionInsert, Fields> {
+export class CommissionService extends AccountRecordService<CommissionDto, CommissionInsert, Fields> {
+  protected readonly recordsName = 'Commissions';
+  /** A file names the account next to the institution of the record, by the name or the last four digits of the account. */
+  protected override accountColumns = ['account_type', 'account', 'last_four'] as const;
+  protected override accountNeedsName = true;
   // `linked` is only a filter, so the object does not hold it.
   protected fields: Fields;
   /** A refund is linked to the commission it gives back, and keeps these values equal to it. */
@@ -107,7 +132,7 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
   ] as const;
   protected searchColumns: CommissionField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'original_currency', 'type', 'investment', 'institution_id', 'description'];
+    return ['date', 'account_id', 'original_currency', 'type', 'investment', 'institution_id', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -122,6 +147,7 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
     readRepository: ReadRepository<CommissionListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly institutions: InstitutionService,
+    protected readonly accounts: AccountService,
     rates: RateService,
     currencies: CurrencyService,
     now?: () => Date,
@@ -129,6 +155,7 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
       currencies.list({ size: ALL }).items.map((c) => c.code),
+      accounts,
       institutions,
       this.now,
     ) as Fields;
@@ -203,11 +230,41 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    */
   private institutionIssues(row: Record<string, unknown>): Issue[] {
     const institution = this.institutions.find(row.institution_id);
+    const type = (row.type ?? 'unknown') as CommissionType;
+    const account = this.accountOf(row);
+    if (account) {
+      // The institution of a commission with an account is the one of the account, of any kind; only a broker
+      // commission asks for an account of a broker.
+      if (institution && institution.id !== account.institution_id)
+        return [{ field: 'institution_id', message: errorAccountInstitution }];
+      if (type !== 'broker' || this.institutions.find(account.institution_id)?.kind === 'broker') return [];
+      // Under the account: a form sets the institution of a commission by its account only.
+      return [{ field: 'account_id', message: errorInstitutionKind('Institution', 'broker') }];
+    }
     if (!institution) return [];
-    const kind = INSTITUTION_KIND[(row.type ?? 'unknown') as CommissionType];
+    const kind = INSTITUTION_KIND[type];
     if (kind === undefined) return [{ field: 'institution_id', message: errorUnknownTypeInstitution }];
     if (institution.kind === kind) return [];
     return [{ field: 'institution_id', message: errorInstitutionKind('Institution', kind) }];
+  }
+
+  /**
+   * Checks the refunds of commissions that become broker commissions: a linked refund has the type of its
+   * commission, and a broker commission takes an account of a broker only.
+   * @param ids - ids of the commissions that get the type.
+   * @param accountOf - the account a refund is left with: its own, unless the same update changes it.
+   * @returns the issue when a refund of one of them is on an account of another institution.
+   */
+  private refundAccountIssues(ids: number[], accountOf: (refund: CommissionDto) => unknown): Issue[] {
+    const originals = new Set(ids);
+    const wrong = this.repository
+      .export({ selection: { notNull: ['refund_of_id'] }, sort: [] })
+      .filter((refund) => originals.has(refund.refund_of_id as number))
+      .some((refund) => {
+        const account = this.accountOf({ account_id: accountOf(refund) });
+        return account && this.institutions.find(account.institution_id)?.kind !== 'broker';
+      });
+    return wrong ? [{ field: 'type', message: errorRefundAccount }] : [];
   }
 
   /**
@@ -225,7 +282,39 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    * @returns the row, with `investment` true for a broker commission.
    */
   protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    return row.type === 'broker' ? { ...row, investment: true } : row;
+    const account = this.accountOf(row);
+    const complete = account ? { ...row, institution_id: account.institution_id } : row;
+    return complete.type === 'broker' ? { ...complete, investment: true } : complete;
+  }
+
+  /** The institution of a refund with an account is the one of its account, not the one of its original. */
+  protected override mirroredFor(refund: Record<string, unknown>): readonly string[] {
+    const mirrored = super.mirroredFor(refund);
+    return refund.account_id == null || refund.account_id === ''
+      ? mirrored
+      : mirrored.filter((key) => key !== 'institution_id');
+  }
+
+  /**
+   * The institution a change of the account gives a commission, when the change names none: the one of a new
+   * account; none when the account is cleared and the type does not take the institution the commission is left with.
+   * @param patch - partial commission values.
+   * @param stored - the stored commission; none in a batch update, which clears a wrong institution after it.
+   * @returns the patch, with the institution when the account decides it.
+   */
+  private withAccountInstitution<P extends Record<string, unknown>>(patch: P, stored?: CommissionDto | null): P {
+    if (patch.institution_id !== undefined) return patch;
+    if (typeof patch.account_id === 'number') {
+      const account = this.accounts.get(patch.account_id);
+      return account ? { ...patch, institution_id: account.institution_id } : patch;
+    }
+    const cleared = patch.account_id === null || patch.account_id === '';
+    if (!cleared || !stored || stored.account_id === null) return patch;
+    const type = typeof patch.type === 'string' ? patch.type.trim().toLowerCase() : stored.type;
+    const institution = this.institutions.find(stored.institution_id);
+    return institution && institution.kind !== INSTITUTION_KIND[type as CommissionType]
+      ? { ...patch, institution_id: null }
+      : patch;
   }
 
   /**
@@ -233,7 +322,7 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    * @param input - commission values.
    * @returns the stored commission, or the issues.
    */
-  override create(input: Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['create']>[0]) {
+  override create(input: Parameters<AccountRecordService<CommissionDto, CommissionInsert, Fields>['create']>[0]) {
     const { institution_id: institution, ...rest } = input;
     return super.create(institution === null || institution === '' ? rest : input);
   }
@@ -246,11 +335,17 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    */
   override update(
     id: number,
-    patch: Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['update']>[1],
+    patch: Parameters<AccountRecordService<CommissionDto, CommissionInsert, Fields>['update']>[1],
   ) {
     // Compared as the type field compares it: a type is taken with spaces around it.
-    const broker = this.matchKey('type', patch.type ?? this.get(id)?.type) === this.matchKey('type', 'broker');
-    return super.update(id, broker ? { ...patch, investment: true } : patch);
+    const stored = this.get(id);
+    const broker = this.matchKey('type', patch.type ?? stored?.type) === this.matchKey('type', 'broker');
+    const changes = this.withAccountInstitution(patch, stored);
+    if (broker && stored && stored.type !== 'broker' && stored.refund_of_id === null) {
+      const issues = this.refundAccountIssues([id], (refund) => refund.account_id);
+      if (issues.length > 0) return { ok: false as const, issues };
+    }
+    return super.update(id, broker ? { ...changes, investment: true } : changes);
   }
 
   /**
@@ -259,23 +354,41 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
    * @param patch - partial commission values.
    * @returns the number of commissions updated, or the issues; nothing is changed when one commission cannot take
-   * the institution. A linked refund is not asked: its institution is the one of its original.
+   * the institution. A linked refund without an account is not asked: its institution is the one of its original.
    */
   override batchUpdate(
-    selection: Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['batchUpdate']>[0],
-    patch: Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['batchUpdate']>[1],
+    selection: Parameters<AccountRecordService<CommissionDto, CommissionInsert, Fields>['batchUpdate']>[0],
+    patch: Parameters<AccountRecordService<CommissionDto, CommissionInsert, Fields>['batchUpdate']>[1],
   ) {
     const parsed = this.parsePatch(patch);
-    if (parsed.ok && this.institutions.find(parsed.data.institution_id)) {
+    const sent = parsed.ok ? parsed.data : {};
+    if (sent.institution_id != null || sent.account_id !== undefined || sent.type !== undefined) {
       const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
       for (const row of selected) {
-        // A linked refund keeps the institution of the commission it gives back: the update skips it.
-        if (row.refund_of_id !== null) continue;
-        const issues = this.institutionIssues({ type: row.type, ...parsed.data });
+        const values = { type: row.type, account_id: row.account_id, ...sent };
+        // A linked refund has the type of the commission it gives back, and without an account its institution:
+        // only the account it is left with is checked.
+        if (row.refund_of_id !== null && values.account_id == null) continue;
+        const issues = this.institutionIssues(row.refund_of_id === null ? values : { ...values, type: row.type });
         if (issues.length > 0) return { ok: false as const, issues };
       }
     }
-    return super.batchUpdate(selection, patch);
+    if (sent.type === 'broker') {
+      const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+      const ids = new Set(selected.map((row) => row.id));
+      const issues = this.refundAccountIssues(
+        selected.filter((row) => row.refund_of_id === null && row.type !== 'broker').map((row) => row.id),
+        // A refund of the selection takes the account of the update, unless it is skipped for its currency.
+        (refund) => {
+          if (sent.account_id === undefined || !ids.has(refund.id)) return refund.account_id;
+          const target = this.accountOf({ account_id: sent.account_id });
+          const currency = (sent.original_currency as string | undefined) ?? refund.original_currency;
+          return accountCurrencyIssue(target?.currency ?? null, currency) ? refund.account_id : sent.account_id;
+        },
+      );
+      if (issues.length > 0) return { ok: false as const, issues };
+    }
+    return super.batchUpdate(selection, this.withAccountInstitution(patch));
   }
 
   /**
@@ -300,6 +413,8 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    */
   private clearWrongInstitutions(rows: CommissionDto[]): void {
     const wrong = rows.filter((row) => {
+      // The institution of a commission with an account is the one of the account, of any kind.
+      if (row.account_id !== null) return false;
       const institution = this.institutions.find(row.institution_id);
       return institution && institution.kind !== INSTITUTION_KIND[row.type];
     });

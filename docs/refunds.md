@@ -56,6 +56,9 @@ classified as that record is, so reports stay clean without sorting every refund
 - [ ] The original is not a refund itself: otherwise `A refund is linked to an expense that is not a refund`. A
       record of no id is not found.
 - [ ] Linking replaces the original a refund had.
+- [ ] A refund and its original may be on any accounts. On linking, the one without an account takes the account of
+      the other; two without an account and two with accounts stay as they are. One that cannot take the account,
+      for its currency or its broker, is linked and stays without one. After linking, either takes any account.
 - [ ] A refund that stops being negative loses its original. A record that becomes a refund loses its refunds. A
       deleted original leaves its refunds, linked to nothing.
 - [ ] Nothing else is checked after linking: either record may get any currency, date, or amount, and the link
@@ -90,6 +93,10 @@ really spent or received.
   | Commissions | type, investment, institution, and the record it is charged on     |
   | Taxes       | type, country, year, withholding, and the record it is withheld of |
 
+- [ ] A refund of a commission with an account has the institution of its account, and a reversal of a dividend with
+      an account the broker of its account: these two follow the original only for a refund without an account.
+      One that loses its account has the institution or the broker of its original again. The same holds in a
+      bulk update.
 - [ ] A change of the original, alone or in a batch, writes the same values to its refunds.
 - [ ] A change of a mirrored value of a linked refund is rejected with `Follows the linked expense`, with the noun of
       the table; its date, amount, currency, and description are changed as usual.
@@ -130,8 +137,11 @@ really spent or received.
 - [ ] Without a search, a candidate also has a remainder not below the refund. The remainder is its amount less the
       refunds in its currency already linked to it; a refund in another currency takes nothing from it: a purchase of 200 EUR with a refund of -50 EUR has 150 EUR left, so it is a
       candidate for a refund of -150 EUR and not for one of -180 EUR.
+- [ ] Without a search, a refund with an account is offered the records on that account and the records without
+      one; a refund without an account, the records of every account.
 - [ ] The records whose remainder is the amount of the refund come first, then the newest first.
-- [ ] With a search, the matching records of any amount are candidates, by the same table, sign, currency, and date.
+- [ ] With a search, the matching records of any amount and any account are candidates, by the same table, sign,
+      currency, and date.
 - [ ] At most 100 candidates are given, of the 1,000 newest records read.
 
 ---

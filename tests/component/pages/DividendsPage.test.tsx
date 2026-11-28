@@ -23,6 +23,8 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   rate_match: 'exact',
   description: 'Q1',
   refund_of_id: null,
+  account_id: null,
+  account: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -53,9 +55,35 @@ const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
   ),
 );
 
+type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
+
+/** An account of a broker, as `accounts.choices` answers it. */
+const account = (id: number, institution_id: number, institution_name: string, name: string): AccountChoice => ({
+  id,
+  institution_id,
+  institution_name,
+  institution_kind: 'broker',
+  name,
+  label: `${institution_name} - ${name}`,
+  currency: null,
+  type: 'account',
+  last_four: null,
+  status: 'active',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+});
+
+/** The account Main of Interactive Brokers and the account Trade of XTB. */
+const accountChoices = () =>
+  Promise.resolve([account(21, 1, 'Interactive Brokers', 'Main'), account(22, 3, 'XTB', 'Trade')]);
+
 /** An `options` that answers the stocks and the broker ids of the dividends. */
 const optionsStub = (stocks: string[] = ['AAPL', 'MSFT'], brokers: string[] = ['3']) =>
-  vi.fn<Api['dividends']['options']>((column) => Promise.resolve(column === 'stock' ? stocks : brokers));
+  vi.fn<Api['dividends']['options']>((column) =>
+    // No dividend has an account.
+    Promise.resolve(column === 'stock' ? stocks : column === 'account_id' ? [] : brokers),
+  );
 
 /** Every stock of Stocks A→Z, as `stocks.choices` answers them; no dividend names VT. */
 const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
@@ -86,6 +114,7 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
     institutions: { choices: brokerChoices, ...stubs.institutions },
     stocks: { choices: stockChoices, ...stubs.stocks },
+    accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
   });
 
 /** The page for 2025 in EUR. */
@@ -114,7 +143,7 @@ describe('Dividends page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Stock', 'Amount', 'Ccy', 'Description']);
+    expect(headers).toEqual(['Date', 'Account', 'Stock', 'Amount', 'Ccy', 'Description']);
   });
 
   it('the Brokers filter, before Stocks, lists the brokers of the dividends and sends the chosen ids', async () => {
@@ -135,6 +164,25 @@ describe('Dividends page', () => {
 
     expect(brokers.filter((name) => name !== 'Select all')).toEqual(['XTB']);
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ broker_id: [3] });
+  });
+
+  it('choosing a broker keeps only the chosen accounts of it', async () => {
+    const list = listStub();
+    const options = vi.fn<Api['dividends']['options']>((column) =>
+      Promise.resolve(column === 'stock' ? ['AAPL'] : column === 'account_id' ? ['21', '22'] : ['1', '3']),
+    );
+    installApi({ accounts: { choices: accountChoices }, dividends: { list, options } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'Interactive Brokers - Main' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [21] });
+    await userEvent.keyboard('{Escape}');
+
+    await screen.getByRole('group', { name: 'Brokers' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'XTB' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ broker_id: [3], account_id: [] });
   });
 
   it('the Stocks filter lists options("stock") and sends the chosen stocks', async () => {
@@ -185,6 +233,8 @@ describe('Dividends page Add', () => {
 
     await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('AAPL');
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('11');
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
@@ -195,7 +245,45 @@ describe('Dividends page Add', () => {
       original_amount: 11,
       original_currency: 'EUR',
       description: null,
+      account_id: null,
     });
+  });
+
+  it('the form starts with Broker, then Account; Account offers Unknown and the accounts of the picked broker, and another broker empties it', async () => {
+    const create = vi.fn<Api['dividends']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ accounts: { choices: accountChoices }, dividends: { create } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Dividend' });
+    const broker = dialog.getByRole('combobox', { name: 'Broker *' });
+    const accountField = dialog.getByRole('combobox', { name: 'Account *' });
+    const offered = async () => {
+      await accountField.click();
+      return screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent);
+    };
+
+    const labels = [...dialog.element().querySelectorAll('label')].map((label) => label.textContent);
+    expect(labels.slice(0, 3)).toEqual(['Broker *', 'Account *', 'Date *']);
+    await expect.element(accountField).toHaveTextContent('Select account...');
+    // The dialog opens with IBKR: its account, after Unknown.
+    expect(await offered()).toEqual(['Unknown', 'Interactive Brokers - Main']);
+    await screen.getByRole('option', { name: 'Interactive Brokers - Main' }).click();
+    await expect.element(accountField).toHaveTextContent('Interactive Brokers - Main');
+
+    await broker.click();
+    await screen.getByRole('option', { name: 'XTB' }).click();
+    // Another broker: the account is chosen again.
+    await expect.element(accountField).toHaveTextContent('Select account...');
+    expect(await offered()).toEqual(['Unknown', 'XTB - Trade']);
+    await screen.getByRole('option', { name: 'XTB - Trade' }).click();
+
+    await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('AAPL');
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('11');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ broker_id: 3, account_id: 22 });
   });
 });
 
@@ -234,13 +322,46 @@ describe('Dividends page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Broker', 'Stock Ticker Symbol', 'Original Currency', 'Description']);
+    expect(offered).toEqual(['Date', 'Broker', 'Account', 'Stock Ticker Symbol', 'Original Currency', 'Description']);
 
     // Nothing is known of what the dividends share: the date and the broker start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
     await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
     await dialog.getByRole('checkbox', { name: 'Update Broker' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Broker *' })).toHaveTextContent('Select broker...');
+  });
+
+  it('Account offers the accounts of the broker the dividends share, and of the broker the update sets', async () => {
+    const batchValues = vi
+      .fn<Api['dividends']['batchValues']>()
+      .mockResolvedValue({ ok: true, data: { broker_id: 1, stock_id: null, stock: null } });
+    const batchUpdate = vi.fn<Api['dividends']['batchUpdate']>().mockResolvedValue({ ok: true, data: { updated: 1 } });
+    installApi({ accounts: { choices: accountChoices }, dividends: { batchValues, batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Q1')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    const accountField = dialog.getByRole('combobox', { name: 'Account *' });
+    const offered = async () => {
+      await accountField.click();
+      return screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent);
+    };
+
+    await dialog.getByRole('checkbox', { name: 'Update Account' }).click();
+    expect(await offered()).toEqual(['Unknown', 'Interactive Brokers - Main']);
+    await screen.getByRole('option', { name: 'Unknown' }).click();
+    await dialog.getByRole('checkbox', { name: 'Update Broker' }).click();
+    await dialog.getByRole('combobox', { name: 'Broker *' }).click();
+    await screen.getByRole('option', { name: 'XTB' }).click();
+    expect(await offered()).toEqual(['Unknown', 'XTB - Trade']);
+    await screen.getByRole('option', { name: 'XTB - Trade' }).click();
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    await expect.poll(() => batchUpdate.mock.calls[0]?.[1]).toEqual({ broker_id: 3, account_id: 22 });
   });
 });
 
@@ -254,7 +375,7 @@ describe('Dividends page without an income category', () => {
     const panel = screen.getByRole('complementary', { name: 'Dividend Details' });
     await expect.element(panel).toBeVisible();
     const names = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
-    expect(names).toEqual(['Date', 'Broker', 'Stock', 'Original Amount', 'Description']);
+    expect(names).toEqual(['Broker', 'Account', 'Date', 'Stock', 'Original Amount', 'Description']);
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     expect(screen.getByRole('group', { name: 'Income Categories' }).elements()).toHaveLength(0);

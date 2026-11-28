@@ -50,6 +50,7 @@ describe('ExpenseService.batchUpdate', () => {
 describe('ExpenseService.batchValues', () => {
   const NOTHING = {
     date: null,
+    account_id: null,
     original_currency: null,
     category_id: null,
     mandatory: null,
@@ -77,6 +78,7 @@ describe('ExpenseService.batchValues', () => {
     });
     expect(unwrap(services.expenses.batchValues([a.id]))).toEqual({
       date: '2026-03-10',
+      account_id: null,
       original_currency: 'EUR',
       category_id: food,
       mandatory: true,
