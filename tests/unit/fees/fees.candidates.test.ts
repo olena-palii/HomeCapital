@@ -145,6 +145,24 @@ describe('FeeService: candidates', () => {
     expect(ids('incomes', pay.id)).toEqual([large.id, small.id]);
   });
 
+  it('a refund of a commission and a return of a tax are no candidates, with or without a search, linked to a record or not', () => {
+    const { services, income, dividend, tax, commission } = feesSetup();
+    const pay = income({ original_amount: 1000 });
+    const other = dividend({ original_amount: 1000 });
+    const returned = tax({ original_amount: -60, description: 'Back' });
+    const refunded = commission({ original_amount: -1, description: 'Back' });
+    const ids = (kind: 'taxes' | 'commissions', search?: string) =>
+      unwrap(services.fees.candidates(kind, 'incomes', pay.id, search)).map((fee) => fee.id);
+    for (const kind of ['taxes', 'commissions'] as const) {
+      expect(ids(kind), kind).toEqual([]);
+      expect(ids(kind, 'back'), kind).toEqual([]);
+    }
+    // One linked to another record without the fee it gives back is not offered again either.
+    unwrap(services.fees.link('taxes', [returned.id], 'dividends', other.id));
+    unwrap(services.fees.link('commissions', [refunded.id], 'dividends', other.id));
+    expect([ids('taxes'), ids('commissions')]).toEqual([[], []]);
+  });
+
   it('the records a tax may be of: on its date and in its currency by what was received, the tax below 50% of it', () => {
     const { services, white, transfer, income, tax } = feesSetup();
     const due = tax({ original_amount: 150, original_currency: 'USD' });

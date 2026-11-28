@@ -19,6 +19,8 @@ export type SearchOption = {
   label: string;
   /** Shown after the label in the list only, such as a currency's name; never in the trigger. */
   description?: string;
+  /** What the trigger shows for the chosen option when it is not the label: a code with its name, "CZ Czechia". */
+  chosenLabel?: string;
 } & OptionMark;
 
 export type SearchSelectProps = Omit<FieldProps, 'className'> & {
@@ -53,11 +55,15 @@ export function SearchSelect({
   const [highlight, setHighlight] = useState(0);
   const listId = useId();
   const shown = searchOptions(options, search);
-  const label = options.find((option) => option.value === value)?.label ?? placeholder ?? '';
+  const chosen = options.find((option) => option.value === value);
+  const label = chosen?.chosenLabel ?? chosen?.label ?? placeholder ?? '';
   const labelRef = useRef<HTMLSpanElement>(null);
   // A label cut to the trigger's width is shown whole in a tooltip, like `Select`.
   const truncated = useIsTextCut(labelRef, label);
-  const candidates = [...(placeholder ? [placeholder] : []), ...options.map((option) => option.label)];
+  const candidates = [
+    ...(placeholder ? [placeholder] : []),
+    ...options.map((option) => option.chosenLabel ?? option.label),
+  ];
   const pick = (option: SearchOption) => {
     onChange(option.value);
     setOpen(false);

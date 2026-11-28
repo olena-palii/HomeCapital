@@ -19,14 +19,12 @@ export type ResultStepProps = {
   result: ImportResult;
   /** The rows of the file the Filter step left out; its line shows when there are any. */
   filteredOut?: number;
-  /** Lines after the counts, one per line. */
-  details?: string[];
   /** The download that could not be saved last, with the reason; its error shows under the result. */
   notSaved: NotSaved | null;
 };
 
 /** Step 5 of the import wizard: what the import did. Its downloads are in the footer, before Close. */
-export function ResultStep({ result, filteredOut = 0, details = [], notSaved }: ResultStepProps) {
+export function ResultStep({ result, filteredOut = 0, notSaved }: ResultStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <ResultPanel
@@ -36,9 +34,6 @@ export function ResultStep({ result, filteredOut = 0, details = [], notSaved }: 
         <p>{`Successfully imported ${countOf(result.imported, 'record')}`}</p>
         {result.duplicates > 0 && <p>{`${countOf(result.duplicates, 'duplicate')} skipped`}</p>}
         {filteredOut > 0 && <p>{`${countOf(filteredOut, 'row')} filtered out`}</p>}
-        {details.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
         {result.failed > 0 && <p>{`${countOf(result.failed, 'error')} occurred`}</p>}
       </ResultPanel>
       {notSaved && (

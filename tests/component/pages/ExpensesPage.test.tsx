@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { userEvent, page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { ExpensesPage } from '../../../src/pages/ExpensesPage';
 import type { ExpensesPageProps } from '../../../src/pages/ExpensesPage';
@@ -26,6 +26,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   regular: false,
   subscription: false,
   description: 'Lunch',
+  refund_of_id: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -54,7 +55,6 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   mandatory: false,
   regular: false,
   color: '#2563eb',
-  target: 'expenses',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -704,7 +704,7 @@ describe('Expenses page Bulk Update', () => {
 
   it('Bulk Update of Category leaves Mandatory and Regular as they are', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
-      Promise.resolve({ ok: true as const, data: { updated: 1, moved: { taxes: 0, commissions: 0 } } }),
+      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
     );
     const categories = categoriesStub([category(1, 'Food'), category(2, 'Rent', { mandatory: true, regular: true })]);
     installApi({ currencies: currencyApi, categories: { choices: categories }, expenses: { batchUpdate } });
@@ -726,7 +726,7 @@ describe('Expenses page Bulk Update', () => {
 
   it('Bulk Update sends the category id as a number', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
-      Promise.resolve({ ok: true as const, data: { updated: 1, moved: { taxes: 0, commissions: 0 } } }),
+      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
     );
     installApi({ currencies: currencyApi, expenses: { batchUpdate } });
     const screen = await render(page());
@@ -743,15 +743,11 @@ describe('Expenses page Bulk Update', () => {
   });
 });
 
-describe('Expenses page categories of another table', () => {
-  /** Food keeps its expenses; Taxes keeps them as taxes. */
-  const targets = () => categoriesStub([category(1, 'Food'), category(3, 'Taxes', { target: 'taxes' })]);
-
-  it('saving with a category of another target asks "This expense will be moved to Taxes." and saves only on confirm', async () => {
-    const create = vi.fn<Api['expenses']['create']>(() =>
-      Promise.resolve({ ok: true as const, data: { moved: { table: 'taxes' as const, id: 5 } } }),
-    );
-    installApi({ currencies: currencyApi, categories: { choices: targets() }, expenses: { create } });
+describe('Expenses page categories named after another table', () => {
+  it('saves an expense of the category Taxes without asking to move it', async () => {
+    const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: expense(5) }));
+    const choices = categoriesStub([category(1, 'Food'), category(3, 'Taxes')]);
+    installApi({ currencies: currencyApi, categories: { choices }, expenses: { create } });
     const screen = await render(page());
     const dialog = await openAdd(screen);
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('120');
@@ -759,47 +755,10 @@ describe('Expenses page categories of another table', () => {
     await screen.getByRole('option', { name: 'Taxes' }).click();
 
     await dialog.getByRole('button', { name: 'Save' }).click();
-    const confirm = screen.getByRole('dialog', { name: 'Move to Taxes?' });
-    await expect
-      .element(confirm.getByText('This expense will be moved to Taxes and removed from Expenses.'))
-      .toBeVisible();
-    await confirm.getByRole('button', { name: 'Cancel' }).click();
-    await expect.element(confirm).not.toBeInTheDocument();
-    await expect.element(dialog).toBeVisible();
-    expect(create).not.toHaveBeenCalled();
-
-    await dialog.getByRole('button', { name: 'Save' }).click();
-    await screen.getByRole('dialog', { name: 'Move to Taxes?' }).getByRole('button', { name: 'Move' }).click();
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledOnce();
-  });
-
-  it('Bulk Update with such a category asks the same with the number of expenses', async () => {
-    const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
-      Promise.resolve({ ok: true as const, data: { updated: 0, moved: { taxes: 2, commissions: 0 } } }),
-    );
-    const list = listStub([expense(1), expense(2, { description: 'Dinner' })]);
-    installApi({ currencies: currencyApi, categories: { choices: targets() }, expenses: { list, batchUpdate } });
-    const screen = await render(page());
-    await expect.element(screen.getByText('Dinner')).toBeVisible();
-    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('checkbox', { name: 'Select row' }).last().click();
-    await screen.getByRole('button', { name: 'Update' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-    await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
-    await dialog.getByRole('combobox', { name: 'Category *' }).click();
-    await screen.getByRole('option', { name: 'Taxes' }).click();
-
-    await dialog.getByRole('button', { name: 'Update' }).click();
-    const confirm = screen.getByRole('dialog', { name: 'Move to Taxes?' });
-    await expect
-      .element(confirm.getByText('2 expenses will be moved to Taxes and removed from Expenses.'))
-      .toBeVisible();
-    expect(batchUpdate).not.toHaveBeenCalled();
-    await confirm.getByRole('button', { name: 'Move' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(batchUpdate.mock.lastCall?.[1]).toEqual({ category_id: 3 });
+    expect(create.mock.lastCall?.[0]).toMatchObject({ category_id: 3, original_amount: 120 });
+    expect(screen.getByRole('dialog').elements()).toHaveLength(0);
   });
 });
 
@@ -897,7 +856,6 @@ describe('Expenses page import', () => {
         dateFormat: 'YYYY-MM-DD',
         numberFormat: { decimal: '.', group: '' },
         created: {},
-        moved: { taxes: 0, commissions: 0 },
       }),
     );
     installApi({ categories: { choices: categories }, expenses: { originalCurrencies, import: run } });
@@ -925,7 +883,6 @@ describe('Expenses page import', () => {
         dateFormat: 'YYYY-MM-DD',
         numberFormat: { decimal: '.', group: '' },
         created: {},
-        moved: { taxes: 0, commissions: 0 },
       }),
     );
     installApi({ expenses: { import: run } });
@@ -1036,8 +993,7 @@ describe('Expenses page details', () => {
     ]);
     expect(terms).toEqual([
       ['Date', '2025-03-10'],
-      ['Original Amount', '500.00'],
-      ['Original Currency', 'UAH'],
+      ['Original Amount', '500.00 UAH'],
       ['Category', 'Food'],
       ['Mandatory', 'Yes'],
       ['Regular', 'No'],
@@ -1045,5 +1001,205 @@ describe('Expenses page details', () => {
       ['Description', '\u2014'],
     ]);
     expect(panel.getByRole('region', { name: 'Related Records' }).elements()).toHaveLength(0);
+  });
+});
+
+describe('Expenses page refund', () => {
+  it('names a record with an amount below zero Refund: the checkbox of Add and the filter', async () => {
+    installApi();
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await expect.element(screen.getByRole('group', { name: 'Refund' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    await expect.element(dialog.getByRole('checkbox', { name: 'Refund', exact: true })).not.toBeChecked();
+  });
+});
+
+describe('Expenses page original of a refund', () => {
+  const bought = expense(1, { original_amount: 200, amount: 200, description: 'Jacket' });
+  const linked = expense(2, { original_amount: -50, amount: -50, description: 'Back', refund_of_id: 1 });
+  const free = expense(3, { original_amount: -20, amount: -20, description: 'Loose' });
+  const original = {
+    id: 1,
+    date: '2025-03-10',
+    original_amount: 200,
+    original_currency: 'EUR',
+    description: 'Jacket',
+    label: 'Food',
+  };
+  type Refunds = Api['refunds'];
+  const ofStub = () =>
+    vi.fn<Refunds['of']>((_table, id) =>
+      Promise.resolve({
+        ok: true as const,
+        data:
+          id === 1
+            ? {
+                original: null,
+                items: [{ ...original, id: 2, original_amount: -50, description: 'Back' }],
+                percent: 25,
+              }
+            : { original: id === 2 ? original : null, items: [], percent: null },
+      }),
+    );
+  /** Opens the details of the row with this description. */
+  const openDetails = async (stubs: ApiStubs, description: string) => {
+    installApi({ ...stubs, expenses: { list: listStub([bought, linked, free]), ...stubs.expenses } });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    await screen.getByRole('row').filter({ hasText: description }).getByText('2025-03-10').click();
+    return { screen, panel: screen.getByRole('complementary', { name: 'Expense Details' }) };
+  };
+
+  it('a linked refund shows Linked and its expense as a card in Refund For; the button asks first and unlinks', async () => {
+    const unlink = vi.fn<Refunds['unlink']>(() => Promise.resolve({ ok: true as const, data: 1 }));
+    const { screen, panel } = await openDetails({ refunds: { of: ofStub(), unlink } }, 'Back');
+
+    await expect.element(panel.getByText('Linked', { exact: true })).toBeVisible();
+    const section = panel.getByRole('region', { name: 'Refund For' });
+    await expect.element(section.getByRole('listitem')).toHaveTextContent('Food200.00 EUR2025-03-10Jacket');
+    await section.getByRole('button', { name: 'Unlink transaction' }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
+    await expect.element(confirm.getByText('Expense Food 200.00 EUR')).toBeVisible();
+    expect(unlink).not.toHaveBeenCalled();
+    await confirm.getByRole('button', { name: 'Unlink' }).click();
+
+    await expect.poll(() => unlink.mock.lastCall).toEqual(['expenses', [2]]);
+    await browser.viewport(414, 896);
+  });
+
+  it('a refund without an expense shows Unlinked and No linked transaction; Link opens the chooser with a search and links the chosen expense', async () => {
+    const candidates = vi.fn<Refunds['candidates']>(() =>
+      Promise.resolve({ ok: true as const, data: [{ ...original, remainder: 150 }] }),
+    );
+    const link = vi.fn<Refunds['link']>(() => Promise.resolve({ ok: true as const, data: undefined }));
+    const { screen, panel } = await openDetails({ refunds: { of: ofStub(), candidates, link } }, 'Loose');
+
+    await expect.element(panel.getByText('Unlinked', { exact: true })).toBeVisible();
+    const section = panel.getByRole('region', { name: 'Refund For' });
+    await expect.element(section.getByText('No linked transaction')).toBeVisible();
+    await section.getByRole('button', { name: 'Link', exact: true }).click();
+
+    const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
+    await expect.element(chooser.getByRole('list', { name: 'This refund' }).getByText('This refund')).toBeVisible();
+    await expect.element(chooser.getByRole('textbox', { name: 'Search' })).toBeVisible();
+    expect(chooser.getByRole('radiogroup').elements()).toHaveLength(0);
+    expect(candidates.mock.calls[0].slice(0, 2)).toEqual(['expenses', 3]);
+    // A candidate shows its description under its values.
+    await expect.element(chooser.getByRole('list', { name: 'Matching records' }).getByText('Jacket')).toBeVisible();
+    await chooser.getByRole('list', { name: 'Matching records' }).getByRole('button', { name: 'Link' }).click();
+
+    await expect.poll(() => link.mock.lastCall).toEqual(['expenses', 3, 1]);
+    await browser.viewport(414, 896);
+  });
+
+  it('an expense with refunds shows Total Refunded and Net Amount under its amount; one without refunds has neither', async () => {
+    const withRefunds = { ...bought, refunded: 50 };
+    installApi({ refunds: { of: ofStub() }, expenses: { list: listStub([withRefunds, free]) } });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    const panel = screen.getByRole('complementary', { name: 'Expense Details' });
+    const terms = () =>
+      [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+
+    await screen.getByRole('row').filter({ hasText: 'Jacket' }).getByText('2025-03-10').click();
+    await expect.element(panel).toBeVisible();
+    expect(terms().slice(1, 4)).toEqual([
+      ['Original Amount', '200.00 EUR'],
+      ['Total Refunded', '50.00 EUR'],
+      ['Net Amount', '150.00 EUR'],
+    ]);
+
+    await screen.getByRole('row').filter({ hasText: 'Loose' }).getByText('2025-03-10').click();
+    await expect.poll(() => terms()[1]).toEqual(['Refund Amount', '20.00 EUR']);
+    expect(terms().map(([name]) => name)).not.toContain('Net Amount');
+    await browser.viewport(414, 896);
+  });
+
+  it('an expense with refunds lists them in Refunds with the percent given back and no button that adds; one without has no section and no badge', async () => {
+    const { panel } = await openDetails({ refunds: { of: ofStub() } }, 'Jacket');
+
+    const section = panel.getByRole('region', { name: 'Refunds' });
+    await expect.element(section.getByRole('heading')).toHaveTextContent('Refunds (25.0%)');
+    await expect.element(section.getByRole('listitem')).toHaveTextContent('Refund2025-03-1050.00 EUR');
+    await expect.element(section.getByRole('button', { name: 'Remove Refund 50.00 EUR' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Link' }).elements()).toHaveLength(0);
+    expect(panel.getByRole('region', { name: 'Refund For' }).elements()).toHaveLength(0);
+    expect(panel.getByText(/^(Linked|Unlinked)$/).elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
+
+  it('Edit of a linked refund shows the mirrored fields disabled with the hint; a refund without an expense has them enabled', async () => {
+    installApi({ expenses: { list: listStub([linked, free]) } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Back')).toBeVisible();
+
+    await screen.getByRole('row').filter({ hasText: 'Back' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toBeDisabled();
+    await expect.element(dialog.getByText('Follows the linked expense')).toBeVisible();
+    for (const name of ['Mandatory', 'Regular', 'Subscription'])
+      await expect.element(dialog.getByRole('checkbox', { name })).toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await screen.getByRole('row').filter({ hasText: 'Loose' }).getByRole('button', { name: 'Edit' }).click();
+    const other = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await expect.element(other.getByRole('combobox', { name: 'Category *' })).toBeEnabled();
+    expect(other.getByText('Follows the linked expense').elements()).toHaveLength(0);
+  });
+
+  it('unticking Refund in Edit of a linked refund frees the mirrored fields: saved, it is no refund and follows nothing', async () => {
+    installApi({ expenses: { list: listStub([linked]) } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Back')).toBeVisible();
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    const category = dialog.getByRole('combobox', { name: 'Category *' });
+    await expect.element(category).toBeDisabled();
+
+    await dialog.getByRole('checkbox', { name: 'Refund', exact: true }).click();
+    await expect.element(category).toBeEnabled();
+    await expect.element(dialog.getByRole('checkbox', { name: 'Mandatory' })).toBeEnabled();
+    expect(dialog.getByText('Follows the linked expense').elements()).toHaveLength(0);
+
+    await dialog.getByRole('checkbox', { name: 'Refund', exact: true }).click();
+    await expect.element(category).toBeDisabled();
+  });
+
+  it('Bulk Update says how many refunds follow their linked expense', async () => {
+    const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 3, following: 2 } }),
+    );
+    installApi({ expenses: { list: listStub([bought, linked, free]), batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Jacket')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await dialog.getByRole('checkbox', { name: 'Update Mandatory' }).click();
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    const said = screen.getByRole('dialog', { name: 'Updated' });
+    await expect
+      .element(said.getByText('2 refunds follow their linked expense: the values they share with it were not changed.'))
+      .toBeVisible();
+  });
+
+  it('the Link Status filter sends the refunds with an expense, or without one', async () => {
+    const list = listStub();
+    installApi({ expenses: { list } });
+    const screen = await render(page());
+    await openFilters(screen);
+    const group = screen.getByRole('group', { name: 'Link Status' });
+
+    await group.getByRole('radio', { name: 'Linked', exact: true }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: true });
+    await group.getByRole('radio', { name: 'Unlinked' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: false });
+    await group.getByRole('radio', { name: 'All' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('linked');
   });
 });

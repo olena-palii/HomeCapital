@@ -19,9 +19,6 @@ export type InstitutionKind = (typeof institutionKinds)[number];
 /** `crypto` is an account of a crypto exchange that holds crypto currencies; the others hold money. */
 export const accountTypes = ['account', 'card', 'crypto'] as const;
 export type AccountType = (typeof accountTypes)[number];
-/** Where the expenses of a category are kept: as expenses, or moved to taxes or commissions. */
-export const categoryTargets = ['expenses', 'taxes', 'commissions'] as const;
-export type CategoryTarget = (typeof categoryTargets)[number];
 
 export const accountStatuses = ['active', 'closed'] as const;
 export type AccountStatus = (typeof accountStatuses)[number];

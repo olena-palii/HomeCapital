@@ -31,6 +31,8 @@ const incomesConfig = () =>
     api: () => window.api.incomes,
     title: 'Incomes',
     total: { label: 'Total Incomes' },
+    // Income that was taken back is a reversal.
+    refund: { name: 'Reversal', plural: 'Reversals', past: 'Reversed', table: 'incomes', mirrored: ['category_id'] },
     recordName: 'income',
     fileName: 'incomes',
     ...recordFees('incomes', 'income'),

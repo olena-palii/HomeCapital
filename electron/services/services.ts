@@ -68,6 +68,7 @@ import { IncomeService } from './incomes';
 import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
 import { FeeService } from './fees';
+import { RefundService } from './refunds';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -203,7 +204,6 @@ export function createServices(
     now,
   );
   institutionService.addRecordsSource('exchange', (id) => accountService.hasCrypto(id));
-  // Expenses of a category with another target are written through the tax and commission services.
   const expenseRepo = new DrizzleRepository(db, expenses);
   const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
   const expenseService = new ExpenseService(
@@ -211,14 +211,11 @@ export function createServices(
     expenseViewRepo,
     new DrizzleRepository(db, expensesConverted),
     categoryService,
-    { taxes: taxService, commissions: commissionService },
-    transact,
     rateService,
     currencyService,
     now,
   );
   rateService.addRecordsSource(expenseService);
-  categoryService.addRecordsSource((id) => expenseService.hasCategory(id));
   const balanceRepo = new DrizzleRepository(db, balances);
   const balanceService = new BalanceService(
     balanceRepo,
@@ -281,6 +278,16 @@ export function createServices(
     accounts: accountService,
     rates: rateService,
   });
+  const refundService = new RefundService(
+    {
+      expenses: expenseService,
+      incomes: incomeService,
+      dividends: dividendService,
+      commissions: commissionService,
+      taxes: taxService,
+    },
+    { categories: categoryService, incomeCategories: incomeCategoryService, stocks: stockService },
+  );
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -301,6 +308,7 @@ export function createServices(
       transfers: transferService,
     },
     feeService,
+    refundService,
     chooseFolder,
     transact,
   );
@@ -324,6 +332,7 @@ export function createServices(
     balances: balanceService,
     transfers: transferService,
     fees: feeService,
+    refunds: refundService,
     years: new YearService(
       [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
       now,

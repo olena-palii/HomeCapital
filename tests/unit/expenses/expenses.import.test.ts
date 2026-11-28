@@ -202,33 +202,30 @@ describe('ExpenseService.import', () => {
     expect(services.expenses.list({}).items[0]).toMatchObject({ original_amount: 0 });
   });
 
-  it('rejects a negative amount with a minus or a minus sign', () => {
+  it('reads an amount with a minus or a minus sign as a refund', () => {
     const services = newExpenseServices();
     const result = services.expenses.import([
       HEADER,
       ['2026-03-10', '-3', 'EUR', 'Food'],
       ['2026-03-10', '\u22123', 'EUR', 'Food'],
     ]);
-    expect(result).toMatchObject({ imported: 0, failed: 2 });
-    expect(result.failedRows.slice(1).map((r) => r[4])).toEqual([
-      'Original amount must be 0 or greater',
-      'Original amount must be 0 or greater',
-    ]);
+    expect(result).toMatchObject({ imported: 2, failed: 0 });
+    expect(services.expenses.list().items.map((expense) => expense.original_amount)).toEqual([-3, -3]);
   });
 
-  it('rejects a future date, a negative amount, and an unknown currency per row', () => {
+  it('rejects a future date, an amount that is not a number, and an unknown currency per row', () => {
     const services = newExpenseServices();
     const result = services.expenses.import([
       HEADER,
       ['2026-03-16', '3', 'EUR', 'Food'],
-      ['2026-03-10', '-3', 'EUR', 'Food'],
+      ['2026-03-10', 'three', 'EUR', 'Food'],
       ['2026-03-10', '3', 'XYZ', 'Food'],
       ['2026-03-10', '3', 'EUR', 'Food'],
     ]);
     expect(result).toMatchObject({ imported: 1, failed: 3 });
     expect(result.failedRows.slice(1).map((r) => r[4])).toEqual([
       'Date cannot be in the future: 2026-03-16',
-      'Original amount must be 0 or greater',
+      'Invalid original_amount: three. Cannot recognize the number format',
       'Unsupported currency: XYZ',
     ]);
   });
@@ -246,10 +243,10 @@ describe('ExpenseService.import', () => {
 
   it('reports a future date together with the other issues of the row', () => {
     const services = newExpenseServices();
-    const result = services.expenses.import([HEADER, ['2026-03-16', '-3', 'EUR', 'Food']]);
+    const result = services.expenses.import([HEADER, ['2026-03-16', 'three', 'EUR', 'Food']]);
     expect(result).toMatchObject({ imported: 0, failed: 1 });
     expect(result.failedRows[1][4]).toBe(
-      'Date cannot be in the future: 2026-03-16; Original amount must be 0 or greater',
+      'Date cannot be in the future: 2026-03-16; Invalid original_amount: three. Cannot recognize the number format',
     );
   });
 });

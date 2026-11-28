@@ -6,15 +6,23 @@ import {
   BooleanField,
   CatalogCodeField,
   ConvertedService,
-  convertibleFields,
+  refundFields,
   descriptionField,
   EnumField,
   Field,
 } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, Issue } from './core';
+import type {
+  ConvertedColumns,
+  ConvertedInsert,
+  ConvertedRow,
+  FieldsOf,
+  FilterDtoOf,
+  Issue,
+  RefundFilter,
+} from './core';
 import type { CatalogService } from './catalogs';
 import type { CurrencyService } from './currencies';
-import { FEE_RECORD_COLUMNS, FeeLinks, feeRecordFields, linkOf, linkValues } from './fee-links';
+import { FEE_COLUMNS, FEE_RECORD_COLUMNS, FeeLinks, feeRecordFields, linkOf, linkValues } from './fee-links';
 import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 
@@ -64,7 +72,8 @@ abstract class YearByFilter extends Field {
 
 const fields = (currencyCodes: readonly string[], countries: CatalogService, now: () => Date) =>
   ({
-    ...convertibleFields(currencyCodes, now),
+    // A tax with an amount below zero is a tax return.
+    ...refundFields(currencyCodes, now),
     // No country is `null`; a blank country is none.
     country: new CatalogCodeField('country', countries.codes()).nullable(),
     // A tax without a type is `unknown`.
@@ -79,10 +88,10 @@ const fields = (currencyCodes: readonly string[], countries: CatalogService, now
 
 type Fields = ReturnType<typeof fields>;
 /**
- * The fields and the `yearBy` and `linked` list filters. They are not fields of a tax, so `fields` does not hold
- * them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
+ * The fields and the `yearBy`, `linked`, and `refund` list filters. They are not fields of a tax, so `fields` does
+ * not hold them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
  */
-type TaxFields = Fields & { yearBy: YearByFilter; linked: LinkedFilter };
+type TaxFields = Fields & { yearBy: YearByFilter; linked: LinkedFilter; refund: RefundFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -112,8 +121,16 @@ type BaseList = ReturnType<ConvertedService<TaxDto, TaxInsert, TaxFields>['list'
 type TaxListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & { record: FeeRecord | null })[] };
 
 export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
-  // `yearBy` and `linked` are only filters, so the object does not hold them.
+  // `yearBy`, `linked`, and `refund` are only filters, so the object does not hold them.
   protected fields: TaxFields;
+  /** A return is linked to the tax it gives back, and keeps these values equal to it. */
+  protected override refunds = {
+    noun: 'tax',
+    name: 'return',
+    mirrored: ['type', 'country', 'year', 'withheld', ...FEE_COLUMNS],
+  };
+  // A fee that is not a refund has a link of its own: the record it was charged on.
+  protected override linkedByOriginal = false;
   private readonly links = new FeeLinks('tax');
   /** Fields that make two taxes the same payment when importing. */
   protected duplicateKey = [
@@ -168,7 +185,10 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
    */
   setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
     if (ids.length === 0) return 0;
-    return this.repository.update(ids, linkValues(link)).updated.length;
+    const { updated } = this.repository.update(ids, linkValues(link));
+    // The returns of these taxes are withheld from the record of their original.
+    this.followRefunds(updated);
+    return updated.length;
   }
 
   /** Lists taxes; every row also has the record it is charged on. */
@@ -216,13 +236,10 @@ export class TaxService extends ConvertedService<TaxDto, TaxInsert, TaxFields> {
    * @returns the repository filter.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TaxFields>): FilterOptions<TaxDto> {
-    const base = super.toRepoFilter(filter);
-    const { filter: none, anyOf } = this.links.conditions(filter.linked);
-    const repo = {
-      ...base,
-      filter: { ...base.filter, ...none },
-      anyOf: anyOf ? [...(base.anyOf ?? []), ...anyOf] : base.anyOf,
-    };
+    const base = super.toRepoFilter({ ...filter, linked: undefined });
+    // Only a withholding tax takes a record.
+    const { anyOf } = this.links.conditions(filter.linked, { withheld: true }) as Pick<FilterOptions<TaxDto>, 'anyOf'>;
+    const repo = { ...base, anyOf: anyOf ? [...(base.anyOf ?? []), ...anyOf] : base.anyOf };
     const years = filter.yearBy === 'tax_year' ? wholeYears(filter) : undefined;
     if (!years) return repo;
     const ranges = [

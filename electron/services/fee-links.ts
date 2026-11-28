@@ -1,6 +1,7 @@
-import { z } from 'zod';
-import type { ColumnConditions } from '@db';
-import { errorFormat, errorNotFound, Field } from './core';
+import { errorNotFound, RecordIdField, refundLinkConditions } from './core';
+import type { LinkedFilter } from './core';
+
+export type { LinkedFilter };
 import type { Issue } from './core';
 
 /** The column of a commission or a tax that points at a record of each table a fee goes with. */
@@ -16,6 +17,9 @@ export type FeeRecordTable = keyof typeof FEE_RECORD_COLUMNS;
 export const FEE_RECORD_TABLES = Object.keys(FEE_RECORD_COLUMNS) as FeeRecordTable[];
 
 type FeeRecordColumn = (typeof FEE_RECORD_COLUMNS)[FeeRecordTable];
+
+/** The four columns of a fee that point at its record. */
+export const FEE_COLUMNS = Object.values(FEE_RECORD_COLUMNS);
 
 /** The record of a commission or a tax: at most one of the four is set. */
 export type FeeLink = Record<FeeRecordColumn, number | null>;
@@ -36,38 +40,6 @@ export interface FeeRecordsSource {
   has(table: FeeRecordTable, id: number): boolean;
   /** The records of these ids, by id; an id of no record is left out. */
   recordsOf(table: FeeRecordTable, ids: number[]): Map<number, FeeRecord>;
-}
-
-/**
- * The id of the record a fee was charged on, or none. It is set through create, update, and `FeeService`; a file
- * never has it.
- */
-export class RecordIdField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
-  declare readonly filterInput: number[];
-  override isImported = false;
-
-  /** @param name - field name used in error messages. */
-  constructor(name: string) {
-    const schema = z
-      .number({ error: (i) => errorFormat(name, i.input, 'id') })
-      .int({ error: (i) => errorFormat(name, i.input, 'id') });
-    const read = (value: unknown): unknown => value ?? undefined;
-    super(z.preprocess(read, schema), z.preprocess(read, schema.optional()));
-  }
-
-  exportFormat(value: unknown): string {
-    return typeof value === 'number' ? String(value) : '';
-  }
-
-  toRepoOneOf(input: number[] | undefined): number[] | undefined {
-    return input && input.length > 0 ? input : undefined;
-  }
-}
-
-/** Type-only: the list filter `linked`, which the fields do not hold; see `FeeLinks.conditions`. */
-export abstract class LinkedFilter extends Field {
-  declare readonly filterInput: boolean;
 }
 
 /** The four fields of a fee that point at its record. */
@@ -134,16 +106,23 @@ export class FeeLinks {
   }
 
   /**
-   * The conditions of the `linked` filter.
-   * @param linked - true for the fees with a record, false for those without one; undefined for every fee.
-   * @returns the conditions to add to a repository filter.
+   * The conditions of the `linked` filter. A fee has the link it is expected to have: a refund its original, any
+   * other fee the record it was charged on.
+   * @param linked - true for the fees with their link, false for those without it; undefined for every fee.
+   * @param charged - what a fee that is not a refund also has to be to take a record: a withholding tax.
+   * @returns the group of alternatives to add to a repository filter; none for every fee.
    */
-  conditions(linked: boolean | undefined): Pick<ColumnConditions<FeeLink>, 'filter'> & {
-    anyOf?: ColumnConditions<FeeLink>[][];
-  } {
+  conditions(linked: boolean | undefined, charged: Record<string, unknown> = {}): { anyOf?: object[][] } {
     if (linked === undefined) return {};
-    if (!linked) return { filter: linkValues(null) };
-    return { anyOf: [FEE_RECORD_TABLES.map((table) => ({ notNull: [FEE_RECORD_COLUMNS[table]] }))] };
+    const fee = { ranges: [{ column: 'original_amount', gte: 0 }] };
+    if (!linked)
+      return { anyOf: [[refundLinkConditions(false), { ...fee, filter: { ...linkValues(null), ...charged } }]] };
+    const withRecord = FEE_RECORD_TABLES.map((table) => ({
+      ...fee,
+      filter: charged,
+      notNull: [FEE_RECORD_COLUMNS[table]],
+    }));
+    return { anyOf: [[refundLinkConditions(true), ...withRecord]] };
   }
 
   /**

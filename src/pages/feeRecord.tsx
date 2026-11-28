@@ -41,8 +41,12 @@ export function feeFor<TRow extends FeeRow = FeeRow>(kind: FeeKind, linkable: (r
       ) : (
         <StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />
       ),
+    // A refund of a fee is charged on the record of the fee it gives back, and takes that record with its link to
+    // the fee: its section shows a record it has, and is never an empty one to link from.
     detailsExtra: (row: TRow, page: { written: () => void }) =>
-      linkable(row) ? <FeeFor kind={kind} fee={row} onWritten={page.written} /> : null,
+      linkable(row) && (row.original_amount >= 0 || row.record) ? (
+        <FeeFor kind={kind} fee={row} onWritten={page.written} />
+      ) : null,
   };
 }
 

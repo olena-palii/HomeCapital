@@ -4,11 +4,9 @@ import type {
   CommissionService,
   CurrencyService,
   ExpenseDto,
-  ExpenseMoved,
   ExpenseReportService,
   ExpenseService,
   RateService,
-  Result,
   TaxService,
   YearService,
 } from '@services';
@@ -49,9 +47,7 @@ export function categoryId(services: ExpenseServices, name = 'Food'): number {
   return res.data.id;
 }
 
-/** The stored expense of a create or update; fails the test when the expense moved to another table. */
-export function stored(result: Result<ExpenseDto | ExpenseMoved>): ExpenseDto {
-  const data = unwrap(result);
-  if ('moved' in data) throw new Error(`Moved to ${data.moved.table}`);
-  return data;
+/** The stored expense of a create or update. */
+export function stored(result: Parameters<typeof unwrap<ExpenseDto>>[0]): ExpenseDto {
+  return unwrap(result);
 }

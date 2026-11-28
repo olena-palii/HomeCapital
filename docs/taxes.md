@@ -24,9 +24,14 @@ here.
 - [ ] A tax is a withholding tax when it was withheld from a payment as it was made, such as the tax a broker keeps
       from a dividend. A tax that does not say so is not one: an advance, or a tax paid for a year.
 - [ ] The list filters the withholding taxes, or the others.
-- [ ] Date, original amount, and original currency follow the rules of
-      [Expenses](expenses.md#global-rules), and every tax is kept converted like an expense (see
-      [converted amount](expenses.md#shared-concept-converted-amount)).
+- [ ] Date, original amount, and original currency follow the rules of [Expenses](expenses.md#global-rules), and
+      every tax is kept converted like an expense (see [converted amount](expenses.md#shared-concept-converted-amount)).
+- [ ] A tax with an amount below zero is a tax return: tax that came back, as a refund is among expenses. It has the
+      type of the tax, or `unknown` for a return of several kinds at once. Taxes of 100 EUR and a return of -30 EUR
+      total 70 EUR.
+- [ ] Nothing else marks a return, and no rule ties it to the type or to withholding: a return may be a withholding
+      tax and be linked to a record, whose fees it lowers (see [Fees](fees.md#percent)).
+- [ ] The list filters the returns, or the others; a tax of `0` is not a return.
 - [ ] The country is a code of the country catalog, such as `DE`; a tax may have no country. The code is stored in
       upper case whatever case was typed. A code that is not in the catalog is rejected with `Unknown country: XX`.
 - [ ] The type is one of `tax`, `social`, `medical`, `military`, and `unknown`; a tax without a type is `unknown`. Any
@@ -86,7 +91,8 @@ here.
       other date range, such as one month, still selects by date.
 - [ ] Batch update, batch delete, and export with a filter selection select by the same choice as the list.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, the country, and the
-      description.
+      description. `120` finds a tax of `120` and a return of `-120`.
+- [ ] Sorted by the amount, returns come below payments.
 
 ---
 
@@ -146,6 +152,7 @@ currency.
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` is `Yes` or `No`; `type` is written as stored (`tax`, `social`, `medical`,
       `military`, `unknown`).
+- [ ] A return is written with its minus, in the original and in the converted amount.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `withheld`, and
       `description` can be imported back as is.
 
@@ -169,7 +176,9 @@ again. Each row is validated on its own so bad rows never block the rest.
 
 - [ ] `withheld` is read as yes or no, as the flags of [Expenses](expenses.md#import) are; a blank cell, or no such
       column, is no.
-- [ ] Dates, amounts, missing columns, and bad rows are handled as for [Expenses](expenses.md#import).
+- [ ] Dates, amounts, missing columns, and bad rows are handled as for [Expenses](expenses.md#import), but an amount
+      with a minus is read as a tax return and not rejected.
+- [ ] A return and a payment that differ only in sign are two taxes, not duplicates.
 - [ ] A country code is read in any case; a blank or missing country gives the tax no country; a code that is not in
       the catalog fails the row with `Unknown country: XX`.
 - [ ] A blank or missing year gives the tax no year; a year outside the range fails the row.

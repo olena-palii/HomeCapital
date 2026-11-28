@@ -4,6 +4,7 @@ import type { TransferCandidate, TransferListRow } from '@services';
 import { Button, CutText, Dialog, DialogBody, DialogFooter, MessageBox, TextInput } from '../components/base';
 import { formatDate } from '../format/formatters';
 import { classes } from '../styles/classes';
+import { PINNED } from '../components/data/pinned';
 import type { AccountChoice } from '@services';
 import { AccountLabel } from './AccountLabel';
 import { candidateAmount, sideAmount } from './transfers';
@@ -78,10 +79,6 @@ const cardOf = (transfer: TransferListRow) => ({
 
 /** How long after the last keystroke the candidates are asked for, in ms; as the search of a table. */
 const SEARCH_DELAY = 300;
-
-/** From a window 560px high: stays at the top of the body of the dialog, over what scrolls. */
-const PINNED =
-  '[@media(min-height:560px)]:sticky [@media(min-height:560px)]:-top-4 [@media(min-height:560px)]:z-10 [@media(min-height:560px)]:-mt-4 [@media(min-height:560px)]:pt-4';
 
 /**
  * The other side of a transfer (user-interface.md 5.16). For a transfer with one side, Link Transfer: the transfer

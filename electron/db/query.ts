@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { AnyColumn, SQL } from 'drizzle-orm';
 import type { ColumnConditions, FilterOptions, RangeSpec, SearchSpec, Selection, SortSpec } from './repository';
 
@@ -93,7 +93,7 @@ export class Query {
   }
 
   /**
-   * Builds inclusive `column >= gte` / `column <= lte` conditions; undefined bounds are skipped.
+   * Builds `column >= gte`, `column <= lte`, and `column < lt` conditions; undefined bounds are skipped.
    * @param ranges - columns with optional lower and upper bounds.
    * @returns array of bound conditions.
    */
@@ -103,6 +103,7 @@ export class Query {
       const column = this.columns[r.column as string];
       if (r.gte !== undefined) conditions.push(gte(column, r.gte));
       if (r.lte !== undefined) conditions.push(lte(column, r.lte));
+      if (r.lt !== undefined) conditions.push(lt(column, r.lt));
     }
     return conditions;
   }

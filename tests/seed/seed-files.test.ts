@@ -30,9 +30,9 @@ describe('seedNewDatabase with the real seed files', () => {
       { categories: cats, institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
       SEED_DIR,
     );
-    expect(results.categories).toMatchObject({ imported: 20, failed: 0 });
+    expect(results.categories).toMatchObject({ imported: 18, failed: 0 });
     const byName = Object.fromEntries(cats.list({ size: 100 }).items.map((c) => [c.name, c]));
-    expect(Object.keys(byName)).toHaveLength(20);
+    expect(Object.keys(byName)).toHaveLength(18);
     expect(byName['Groceries']).not.toHaveProperty('type');
     expect(byName['Groceries']).toMatchObject({
       mandatory: true,
@@ -40,12 +40,8 @@ describe('seedNewDatabase with the real seed files', () => {
       color: '#6fd2cf',
       origin: 'preloaded',
     });
-    expect(byName['Taxes']).toMatchObject({ mandatory: true, regular: true, color: '#a6a6a4' });
-    expect(byName['Commissions']).toMatchObject({
-      mandatory: true,
-      regular: false,
-      color: '#fe616a',
-    });
+    // Taxes and commissions have tables of their own.
+    expect([byName['Taxes'], byName['Commissions']]).toEqual([undefined, undefined]);
     expect(byName['Transportation']).toMatchObject({ mandatory: true, regular: false, color: '#557dff' });
     expect(byName['Dining Out']).toMatchObject({ mandatory: false, regular: false, color: '#ffa81b' });
   });

@@ -8,7 +8,8 @@ export type ReportColumn<Row> = {
   fileHeader?: string;
   /** How the value is shown: text as is, cut; amounts, counts, and percentages through the formatters, percentages muted. */
   kind: 'text' | 'amount' | 'percent' | 'count' | 'shareBar';
-  value: (row: Row) => string | number;
+  /** `null` for a value a row does not have, such as the share of a category of refunds: an empty cell. */
+  value: (row: Row) => string | number | null;
   /** Optional category/series color dot shown before a `text` cell when non-null. */
   color?: (row: Row) => string | null;
   /** Optional bar fill color for `shareBar` cells on non-Total rows. */
@@ -20,7 +21,7 @@ export type ReportColumn<Row> = {
   /** Whether clicking the header sorts the rows. */
   sortable?: boolean;
   /** Optional value used for sorting instead of `value`. */
-  sortValue?: (row: Row) => string | number;
+  sortValue?: (row: Row) => string | number | null;
 };
 
 export type ReportSort = { key: string; direction: 'asc' | 'desc' };
@@ -37,8 +38,9 @@ export function sortReportRows<Row>(
   const getValue = column.sortValue ?? column.value;
   const factor = sort.direction === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const av = getValue(a);
-    const bv = getValue(b);
+    // A row without the value sorts as the least one.
+    const av = getValue(a) ?? Number.NEGATIVE_INFINITY;
+    const bv = getValue(b) ?? Number.NEGATIVE_INFINITY;
     if (typeof av === 'number' && typeof bv === 'number') {
       return (av < bv ? -1 : av > bv ? 1 : 0) * factor;
     }
@@ -47,7 +49,8 @@ export function sortReportRows<Row>(
 }
 
 /** What a file has for a value: amounts, counts, and percentages as numbers (user-interface.md 4.6). */
-function inFile<Row>(column: ReportColumn<Row>, value: string | number): string {
+function inFile<Row>(column: ReportColumn<Row>, value: string | number | null): string {
+  if (value === null) return '';
   if (column.kind === 'amount') return fileAmount(Number(value));
   if (column.kind === 'percent' || column.kind === 'shareBar') return filePercent(Number(value));
   if (column.kind === 'count') {

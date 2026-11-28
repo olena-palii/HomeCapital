@@ -32,6 +32,13 @@ shares per category, monthly averages, year-by-year history, and a side-by-side 
       category like the others and counts in totals and shares.
 - [ ] A percentage or an average whose base is 0 is 0, except a change from 0 (see
       [Expense comparison](#expense-comparison)).
+- [ ] Every report sums the amounts with their signs: a [refund](expenses.md#global-rules) lowers the category, the
+      month, and the year of its own date, whenever the purchase was. A category, a month, or a year may add up to
+      less than 0.
+- [ ] A share is counted among what is above 0: its base is the sum of the positive parts of a whole, and a part
+      below 0 has no share. Food 300, Transport 100, and Clothing -100 total 300, and their shares are 75%, 25%, and
+      none. The parts of a whole are the categories of a period, the two sides of a pair (mandatory and not, regular
+      and not, subscription and not), the four quadrants, and the original currencies.
 - [ ] Amounts and percentages are not rounded.
 
 ## Shared concept: year period
@@ -79,10 +86,10 @@ Example:
 - [ ] Only categories with spending in the period are shown.
 - [ ] Non-mandatory is the total minus mandatory; non-regular is the total minus regular; non-subscription is the total minus subscription.
 - [ ] Each row also carries its converted expense `count`, its four `mandatory x regular` quadrant totals (`mandatory_regular`, `mandatory_non_regular`, `non_mandatory_regular`, `non_mandatory_non_regular`), and its category-relative percentages (`mandatory_of_category`, `non_mandatory_of_category`, `regular_of_category`, `non_regular_of_category`, `subscription_of_category`, `non_subscription_of_category`), and its converted subscription expense count `subscription_count`.
-- [ ] Every grand percentage is a share of the period's total: in the totals row the total is 100%, mandatory plus non-mandatory is 100%, regular plus non-regular is 100%, and subscription plus non-subscription is 100%; in a category row every pair adds up to the category's share.
+- [ ] Every grand percentage is a share counted among what is above 0: in the totals row the total is 100%, or none when the period adds up to less than 0, and each pair (mandatory and not, regular and not, subscription and not) shares 100% between its two sides; in a category row the total and both sides of every pair are shares among the categories above 0, and every `*_of_category` percentage is the share of a side inside its pair in that category.
 - [ ] Rows are sorted by total, largest first, then by category name.
-- [ ] The report also gives the slices of the expenses donut over the categories whose total is above 0, largest first: with up to 10 such categories, one slice each; with more, the 9 largest and an `Other` slice (no id, no color) with the sum of the rest and its share of the period's total, plus `other_categories` listing the grouped tail categories largest first.
-- [ ] The report gives `quadrants` summarizing all four `mandatory x regular` combinations (`fixed_essentials`, `irregular_essentials`, `recurring_lifestyle`, `one_off_discretionary`) with total, share of grand total, whole-month average, subscription amount with its share of the quadrant (`subscription`, `subscription_share`), and top 3 contributing categories.
+- [ ] The report also gives the slices of the expenses donut over the categories whose total is above 0, largest first: with up to 10 such categories, one slice each; with more, the 9 largest and an `Other` slice (no id, no color) with the sum of the rest and its share among the categories above 0, plus `other_categories` listing the grouped tail categories largest first.
+- [ ] The report gives `quadrants` summarizing all four `mandatory x regular` combinations (`fixed_essentials`, `irregular_essentials`, `recurring_lifestyle`, `one_off_discretionary`) with total, share among the quadrants above 0, whole-month average, subscription amount with its share of the quadrant (`subscription`, `subscription_share`), and top 3 contributing categories.
 - [ ] The report gives `unconverted` (count of expenses in the period with missing rates and their distinct original currency codes, sorted A->Z) and `rate_matches` (counts of `exact`, `nearest`, `cross`, `missing`, and `exact_percent`).
 - [ ] The report gives `annualized_total` (`(whole_months_total / whole_months.months) * 12` when `is_partial`, else `null`), `previous_year_total` (total of the previous calendar year when > 0, else `null`), and `yoy_percent` (comparing `annualized_total` when partial, else `totals.total`, against `previous_year_total`).
 - [ ] The report gives `subscriptions` summarizing the subscription expenses of the period: `total`, `share` of the period's total, converted expense `count`, whole-month `monthly_average`, `annualized_total` (`monthly_average * 12` when `is_partial`, else `null`), and the `mandatory` and `non_mandatory` amounts with `mandatory_percent` of the subscription total.

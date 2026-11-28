@@ -15,6 +15,27 @@ export function percentage(part: number, base: number): number {
 }
 
 /**
+ * The shares of the parts of a whole that may hold refunds: a share is counted among what is above zero.
+ * @param parts - the amounts of the parts, each with its sign.
+ * @returns per part, its percentage of the sum of the positive parts, not rounded; `null` for a part below zero,
+ * which has no share; 0 when no part is above zero.
+ */
+export function shares(parts: number[]): (number | null)[] {
+  const base = parts.reduce((sum, part) => (part > 0 ? sum + part : sum), 0);
+  return parts.map((part) => (part < 0 ? null : percentage(part, base)));
+}
+
+/**
+ * The share of one part of a whole whose positive parts add up to `base`.
+ * @param part - the amount of the part, with its sign.
+ * @param base - the sum of the positive parts.
+ * @returns its percentage of `base`, not rounded; `null` for a part below zero; 0 when `base` is 0.
+ */
+export function shareOf(part: number, base: number): number | null {
+  return part < 0 ? null : percentage(part, base);
+}
+
+/**
  * Value divided by a divisor, such as a number of months.
  * @param value - the value.
  * @param divisor - the divisor.

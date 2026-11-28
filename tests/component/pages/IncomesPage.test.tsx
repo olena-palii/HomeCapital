@@ -24,6 +24,7 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   tax_rate: null,
   expected_taxes: null,
   description: 'March pay',
+  refund_of_id: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -255,8 +256,7 @@ describe('Incomes page details', () => {
     await expect.element(panel).toBeVisible();
     expect(terms()).toEqual([
       ['Date', '2025-03-10'],
-      ['Original Amount', '1,600.00'],
-      ['Original Currency', 'UAH'],
+      ['Original Amount', '1,600.00 UAH'],
       ['Category', 'Salary'],
       ['Expected Taxes (6%)', '96.00 UAH'],
       ['Description', 'Taxed'],
@@ -264,9 +264,9 @@ describe('Incomes page details', () => {
     await open('Free');
     await expect
       .poll(() => terms().map(([label]) => label))
-      .toEqual(['Date', 'Original Amount', 'Original Currency', 'Category', 'Description']);
+      .toEqual(['Date', 'Original Amount', 'Category', 'Description']);
     await open('Zero');
-    await expect.poll(() => terms()[4]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
+    await expect.poll(() => terms()[3]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
     await browser.viewport(414, 896);
   });
 });
@@ -286,6 +286,7 @@ describe('Incomes page fees', () => {
               original_currency: 'EUR',
               type: 'social',
               description: null,
+              follows: false,
             },
           ],
           percent: 0.8,
@@ -303,5 +304,43 @@ describe('Incomes page fees', () => {
     await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
     expect(of.mock.calls[0].slice(0, 1)).toEqual(['incomes']);
     expect(of.mock.calls[0][2]).toBe('EUR');
+  });
+});
+
+describe('Incomes page reversal', () => {
+  it('names a record with an amount below zero Reversal: the checkbox of Add and the filter', async () => {
+    installApi();
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await expect.element(screen.getByRole('group', { name: 'Reversal' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Income' });
+    await expect.element(dialog.getByRole('checkbox', { name: 'Reversal', exact: true })).not.toBeChecked();
+  });
+
+  it('a linked return among the fees of an income has no button that removes it', async () => {
+    const item = { date: '2025-03-10', original_currency: 'EUR', type: 'social', description: null };
+    const of = vi.fn<Api['fees']['of']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            { ...item, kind: 'tax' as const, id: 3, original_amount: 12, follows: false },
+            { ...item, kind: 'tax' as const, id: 4, original_amount: -2, follows: true },
+          ],
+          percent: 0.7,
+        },
+      }),
+    );
+    installApi({ fees: { of } });
+    const screen = await render(page());
+
+    await screen.getByRole('row').filter({ hasText: 'March pay' }).getByText('2025-03-10').click();
+
+    const fees = screen.getByRole('complementary', { name: 'Income Details' }).getByRole('region', { name: 'Fees' });
+    await expect.element(fees.getByRole('button', { name: 'Remove Tax 12.00 EUR' })).toBeVisible();
+    expect(fees.getByRole('listitem').elements()).toHaveLength(2);
+    expect(fees.getByRole('button', { name: /^Remove/ }).elements()).toHaveLength(1);
   });
 });

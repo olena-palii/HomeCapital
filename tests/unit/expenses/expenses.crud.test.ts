@@ -105,20 +105,6 @@ describe('ExpenseService.create', () => {
     expect(addExpense(services, { original_amount: 0 })).toMatchObject({ original_amount: 0 });
   });
 
-  it('rejects a negative original_amount', () => {
-    const services = newExpenseServices();
-    const res = services.expenses.create({
-      date: '2026-03-10',
-      original_amount: -5,
-      original_currency: 'EUR',
-      category_id: categoryId(services),
-    });
-    expect(res).toEqual({
-      ok: false,
-      issues: [{ field: 'original_amount', message: 'Original amount must be 0 or greater' }],
-    });
-  });
-
   it('rejects an unknown original_currency', () => {
     const services = newExpenseServices();
     const res = services.expenses.create({
@@ -304,5 +290,38 @@ describe('ExpenseService required fields', () => {
 
     expect(result.ok).toBe(false);
     expect(result.ok ? [] : result.issues.map((issue) => issue.field)).toEqual(['original_currency', 'description']);
+  });
+});
+
+describe('ExpenseService categories named after another table', () => {
+  it('an expense of the category Taxes or Commissions stays an expense: added, updated, bulk updated, and imported', () => {
+    const services = newExpenseServices();
+    const taxes = categoryId(services, 'Taxes');
+    const commissions = categoryId(services, 'Commissions');
+
+    const added = unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 80,
+        original_currency: 'EUR',
+        category_id: taxes,
+      }),
+    );
+    expect(added).toMatchObject({ category_id: taxes, original_amount: 80 });
+    expect(unwrap(services.expenses.update(added.id, { category_id: commissions }))).toMatchObject({
+      id: added.id,
+      category_id: commissions,
+    });
+    expect(unwrap(services.expenses.batchUpdate([added.id], { category_id: taxes }))).toEqual({ updated: 1 });
+    const result = services.expenses.import([
+      ['date', 'original_amount', 'original_currency', 'category'],
+      ['2026-03-11', '5', 'EUR', 'Taxes'],
+      ['2026-03-12', '6', 'EUR', 'Commissions'],
+    ]);
+    expect(result).toMatchObject({ imported: 2, failed: 0 });
+    expect(result).not.toHaveProperty('moved');
+
+    expect(services.expenses.list().total).toBe(3);
+    expect([services.taxes.list().total, services.commissions.list().total]).toEqual([0, 0]);
   });
 });

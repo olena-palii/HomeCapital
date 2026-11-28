@@ -1,4 +1,5 @@
 import { integer, text } from 'drizzle-orm/sqlite-core';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { institutions } from './institutions';
 import { commissionTypes } from './enums';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
@@ -9,6 +10,8 @@ export const commissions = convertibleTable('commissions', {
   investment: integer('investment', { mode: 'boolean' }).notNull().default(false),
   institution_id: integer('institution_id').references(() => institutions.id),
   description: text('description'),
+  /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
+  refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => commissions.id, { onDelete: 'set null' }),
   ...feeRecordColumns(),
 });
 

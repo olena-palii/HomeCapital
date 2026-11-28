@@ -2,12 +2,31 @@
 // header's currency, with a total (user-interface.md 4.1, 5.1).
 
 import type { ReactNode } from 'react';
-import type { BatchDeleteResult, ImportResult, Result, UpdateResult } from '@services';
-import { AmountInput, DateField, SearchSelect, Select, TextArea, ToggleGroup } from '../../components/base';
+import { Link2, Unlink2 } from 'lucide-react';
+import type { BatchDeleteResult, ImportResult, RefundTable, Result, UpdateResult } from '@services';
+import {
+  AmountInput,
+  Checkbox,
+  DateField,
+  SearchSelect,
+  Select,
+  StatusBadge,
+  TextArea,
+  ToggleGroup,
+} from '../../components/base';
 import type { SelectOption } from '../../components/base';
 import { FilterGroup } from '../../components/data';
-import type { BulkField, Column, FormField, FormFields, PageContext, ValueControl } from '../../components/data';
-import { formatAmount, formatDate } from '../../format/formatters';
+import type {
+  BulkField,
+  Column,
+  FieldControl,
+  FormField,
+  FormFields,
+  PageContext,
+  ValueControl,
+} from '../../components/data';
+import { countOf, formatAmount, formatDate } from '../../format/formatters';
+import { RefundLinks } from '../RefundLinks';
 import { currencyChoices } from '../currency-choices';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 
@@ -15,10 +34,40 @@ import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 export type Month = 'all' | `${number}`;
 
 /** Filters every record page has: Months first, Original Currency last. */
-export type CommonFilter = { month: Month; original_currency: string[] };
+export type CommonFilter = {
+  month: Month;
+  original_currency: string[];
+  /** On a page whose records may be refunds: the refunds, or the others. */
+  refund?: 'all' | 'yes' | 'no';
+  /** On such a page without a Link Status filter of its own: the refunds with an original, or without one. */
+  linked?: 'all' | 'linked' | 'unlinked';
+};
 
-/** Values every record page has, as the form holds them: the amount as typed. */
+/**
+ * Values every record page has, as the form holds them: the amount as typed. On a page whose records may be refunds
+ * the amount is typed without a minus, and the form also holds `refund`: whether it is one (`RefundValue`).
+ */
 export type CommonValues = { date: string; original_amount: string; original_currency: string; description: string };
+
+/**
+ * What the form of a page whose records may be refunds holds besides its values: the checkbox of a refund, and the
+ * original the record is linked to, which says whether its mirrored fields follow it.
+ */
+type RefundValue = { refund?: boolean; refund_of_id?: number | null };
+
+/** The choices of the Link Status filter. */
+const linkStatusOptions: SelectOption<NonNullable<CommonFilter['linked']>>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'linked', label: 'Linked' },
+  { value: 'unlinked', label: 'Unlinked' },
+];
+
+/** The choices of the filter of refunds. */
+const refundOptions: SelectOption<NonNullable<CommonFilter['refund']>>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'yes', label: 'Yes' },
+  { value: 'no', label: 'No' },
+];
 
 /** Lists every record page loads. */
 export type CommonChoices = {
@@ -37,6 +86,10 @@ export type RecordRow = {
   description: string | null;
   amount?: number | null;
   currency?: string;
+  /** On a page with refunds: the record a refund gives back; none for any other record. */
+  refund_of_id?: number | null;
+  /** On a page with refunds: what the refunds of the record give back; `null` when one is in another currency. */
+  refunded?: number | null;
 };
 
 /** The backend of a record page: a `window.api` service of a convertible table. */
@@ -72,7 +125,7 @@ type AnyField<TValues, TChoices> = FormFields<TValues, TChoices>[number];
 /** Fields every record page has, placed by the page. */
 export type RecordFields<TValues, TChoices> = {
   date: AnyField<TValues, TChoices>;
-  /** Original Amount and Original Currency, in one row. */
+  /** Original Amount and Original Currency, in one row, then the checkbox of a refund on a page that has one. */
   amount: AnyField<TValues, TChoices>[];
   description: AnyField<TValues, TChoices>;
 };
@@ -97,6 +150,25 @@ export type RecordPageSpec<
    * Default true.
    */
   amountEntered?: boolean;
+  /**
+   * How the page names a record with an amount below zero, money that came back: "Refund", "Return", "Reversal". It
+   * gives the page the checkbox after the amount row, which stands for the minus, the filter, and the names of the
+   * amount and the currency of such a record in the details. A refund is linked to the record of the page it gives
+   * back: the details show that record, or the refunds of a record, the status badge and the Link Status filter read
+   * the link, and Edit of a linked refund keeps the `mirrored` fields, which follow its original. Left out by a page
+   * whose amounts are never negative.
+   */
+  refund?: {
+    name: string;
+    /** Several of them, as the title of their section in the details: "Refunds". */
+    plural: string;
+    /** What happened to an amount that came back, as the details name the total of it: "Refunded". */
+    past: string;
+    /** The table of the page, as the backend of the links names it. */
+    table: RefundTable;
+    /** The ids of the dialog fields a linked refund takes from its original. */
+    mirrored: string[];
+  };
   /** Singular noun: "Add Expense", "Cannot delete 2 expenses". */
   recordName: string;
   /** First part of the export file name: `expenses` gives `expenses-2026-11-22.csv`. */
@@ -231,8 +303,30 @@ function commonInput(values: Partial<CommonValues>): Record<string, unknown> {
   return input;
 }
 
-/** The common columns. */
-function recordColumns<TRow extends RecordRow>(): RecordColumns<TRow> {
+/**
+ * An amount with the code of its currency after it, as the details panel writes the two in one value.
+ * @param amount - the amount.
+ * @param currency - the code of its currency.
+ */
+export function amountWithCurrency(amount: number, currency: string): ReactNode {
+  return (
+    <>
+      <span className="font-numeric">{formatAmount(amount)}</span> {currency}
+    </>
+  );
+}
+
+/**
+ * The common columns. In the details panel the original amount has the code of its currency after it, and the
+ * currency has no value of its own.
+ * @param refund - how the page names a refund, when its records may be refunds: the details name the amount of one
+ * after it, and show it without its minus.
+ * @param past - how the page names what came back of a record: under the amount of a record with refunds the
+ * details write the total of them, "Total Refunded", and what is left of the record, "Net Amount".
+ */
+function recordColumns<TRow extends RecordRow>(refund?: string, past?: string): RecordColumns<TRow> {
+  /** What the refunds of a record give back, when it has refunds in its own currency. */
+  const refunded = (row: TRow) => (typeof row.refunded === 'number' ? row.refunded : null);
   return {
     date: { id: 'date', header: 'Date', kind: 'date', sortable: true },
     amount: {
@@ -242,7 +336,33 @@ function recordColumns<TRow extends RecordRow>(): RecordColumns<TRow> {
       exportHeader: 'Converted Amount',
       kind: 'amount',
       sortable: true,
-      original: { id: 'original_amount', header: 'Original Amount' },
+      original: {
+        id: 'original_amount',
+        header: 'Original Amount',
+        ...(refund && {
+          detailLabel: (row: TRow) => (row.original_amount < 0 ? `${refund} Amount` : 'Original Amount'),
+        }),
+      },
+      detail: (row) =>
+        amountWithCurrency(refund ? Math.abs(row.original_amount) : row.original_amount, row.original_currency),
+      detailAfter: past
+        ? [
+            {
+              label: () => `Total ${past}`,
+              value: (row) => {
+                const back = refunded(row);
+                return back === null ? null : amountWithCurrency(back, row.original_currency);
+              },
+            },
+            {
+              label: () => 'Net Amount',
+              value: (row) => {
+                const back = refunded(row);
+                return back === null ? null : amountWithCurrency(row.original_amount - back, row.original_currency);
+              },
+            },
+          ]
+        : undefined,
     },
     currency: {
       id: 'currency',
@@ -254,6 +374,8 @@ function recordColumns<TRow extends RecordRow>(): RecordColumns<TRow> {
       sortable: true,
       value: (row) => (row.amount === null ? null : row.currency),
       original: { id: 'original_currency', header: 'Original Currency' },
+      // The details write the currency after the amount.
+      detail: () => null,
     },
     description: { id: 'description', header: 'Description', kind: 'longText', sortable: true },
   };
@@ -262,6 +384,7 @@ function recordColumns<TRow extends RecordRow>(): RecordColumns<TRow> {
 /** The common fields; Today is the day the page was opened. */
 function recordFields<TValues extends CommonValues, TChoices extends CommonChoices>(
   today: string,
+  refund?: string,
 ): RecordFields<TValues, TChoices> {
   type F = AnyField<TValues, TChoices>;
   const date: FormField<CommonValues, 'date', CommonChoices> = {
@@ -307,7 +430,23 @@ function recordFields<TValues extends CommonValues, TChoices extends CommonChoic
   // Each common field edits a common value, which every page's values have.
   return {
     date: date as unknown as F,
-    amount: [amount as unknown as F, currency as unknown as F],
+    amount: [
+      amount as unknown as F,
+      currency as unknown as F,
+      // The amount is typed without a minus; the checkbox stands for it.
+      ...(refund
+        ? [
+            {
+              id: 'refund',
+              label: refund,
+              defaultValue: false,
+              render: ({ value, onChange, disabled }) => (
+                <Checkbox label={refund} checked={Boolean(value)} onChange={onChange} disabled={disabled} />
+              ),
+            } as FormField<RefundValue, 'refund', CommonChoices> as unknown as F,
+          ]
+        : []),
+    ],
     description: description as unknown as F,
   };
 }
@@ -334,17 +473,53 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
   const ownQuery = spec.filters.query ?? ((filters: TOwnFilter) => filters);
   const amountEntered = spec.amountEntered ?? true;
   const today = todayDate();
+  const refund = spec.refund;
+  /** Whether the page has a Link Status filter of its own, which reads more than the original of a refund. */
+  const ownsLinkStatus = 'linked' in spec.filters.defaults;
+  /**
+   * The fields of the dialog, with the mirrored ones kept as they are in Edit of a linked refund: they follow its
+   * original, and the first of them says so.
+   */
+  const following = <TFields extends { id: string }[]>(fields: TFields): TFields => {
+    if (!refund) return fields;
+    type Loose = {
+      id: string;
+      render: (control: FieldControl<unknown, unknown>, page: PageContext<CommonChoices & TOwnChoices>) => ReactNode;
+    };
+    const first = fields.find((field) => refund.mirrored.includes(field.id))?.id;
+    return (fields as unknown as Loose[]).map((field) => {
+      if (!refund.mirrored.includes(field.id)) return field;
+      const render: Loose['render'] = (control, page) => {
+        // A record that is being saved as no refund loses its original with the save, and follows nothing.
+        const { refund: isRefund, refund_of_id: original } = control.values as RefundValue;
+        const follows = control.mode === 'edit' && original != null && Boolean(isRefund);
+        if (!follows) return field.render(control, page);
+        return (
+          <div className="flex flex-col gap-1">
+            {field.render({ ...control, disabled: true }, page)}
+            {field.id === first && (
+              <p className="font-caption text-text-muted">{`Follows the linked ${spec.recordName}`}</p>
+            )}
+          </div>
+        );
+      };
+      return { ...field, render };
+    }) as unknown as TFields;
+  };
   return {
     title: spec.title,
     total: spec.total,
     list: (request) => api().list(request as never) as Promise<PageOf<TApi>>,
-    query: ({ month, original_currency, ...own }, scope) => ({
+    query: ({ month, original_currency, refund: sign, linked, ...own }, scope) => ({
       ...dateRange(scope?.year, month),
       currency: scope?.currency,
       original_currency,
-      ...ownQuery(own as unknown as TOwnFilter),
+      ...(sign && sign !== 'all' && { refund: sign === 'yes' }),
+      ...(!ownsLinkStatus && linked && linked !== 'all' && { linked: linked === 'linked' }),
+      // A page with a Link Status filter of its own sends it itself.
+      ...ownQuery((ownsLinkStatus ? { ...own, linked } : own) as unknown as TOwnFilter),
     }),
-    columns: spec.columns(recordColumns<RowOf<TApi>>()),
+    columns: spec.columns(recordColumns<RowOf<TApi>>(spec.refund?.name, spec.refund?.past)),
     defaultSort: { column: 'date', order: 'desc' },
     choices: {
       currencies: currencyChoices,
@@ -352,7 +527,13 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       ...spec.choices,
     } as { [K in keyof (CommonChoices & TOwnChoices)]: () => Promise<(CommonChoices & TOwnChoices)[K]> },
     filters: {
-      defaults: { month: 'all', original_currency: [], ...spec.filters.defaults },
+      defaults: {
+        month: 'all',
+        original_currency: [],
+        ...(spec.refund && { refund: 'all' as const }),
+        ...(spec.refund && !ownsLinkStatus && { linked: 'all' as const }),
+        ...spec.filters.defaults,
+      },
       // A month means nothing without a year: All shows every month.
       forYear: (filters, year) => ({
         ...filters,
@@ -373,6 +554,26 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
             </FilterGroup>
           )}
           {spec.filters.render(value, (own) => onChange({ ...value, ...own }), page)}
+          {spec.refund && !ownsLinkStatus && (
+            <FilterGroup title="Link Status" changed={(value.linked ?? 'all') !== 'all'}>
+              <ToggleGroup
+                type="single"
+                value={value.linked ?? 'all'}
+                onChange={(linked) => onChange({ ...value, linked })}
+                options={linkStatusOptions}
+              />
+            </FilterGroup>
+          )}
+          {spec.refund && (
+            <FilterGroup title={spec.refund.name} changed={(value.refund ?? 'all') !== 'all'}>
+              <ToggleGroup
+                type="single"
+                value={value.refund ?? 'all'}
+                onChange={(refund) => onChange({ ...value, refund })}
+                options={refundOptions}
+              />
+            </FilterGroup>
+          )}
           {/* Nothing to choose before the first record. */}
           {page.choices.originalCurrencies && page.choices.originalCurrencies.length > 0 && (
             <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>
@@ -391,9 +592,11 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       const record: RecordRow = row;
       return {
         date: record.date,
-        original_amount: String(record.original_amount),
+        // A refund shows its amount without the minus, which the checkbox stands for.
+        original_amount: String(spec.refund ? Math.abs(record.original_amount) : record.original_amount),
         original_currency: record.original_currency,
         description: record.description ?? '',
+        ...(spec.refund && { refund: record.original_amount < 0, refund_of_id: record.refund_of_id ?? null }),
         ...spec.own.valuesOf(row),
       };
     },
@@ -404,7 +607,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
         const record: RecordRow = row;
         return `${formatDate(record.date)} ${formatAmount(record.original_amount)} ${record.original_currency}`;
       }),
-    fields: spec.fields(recordFields<Values, CommonChoices & TOwnChoices>(today)),
+    fields: following(spec.fields(recordFields<Values, CommonChoices & TOwnChoices>(today, spec.refund?.name))),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
     create: (values) => api().create(toInput(values) as never),
     update: (id, values) => api().update(id, toInput(values) as never),
@@ -412,11 +615,48 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     batchUpdate: (selection, patch) => api().batchUpdate(selection as never, toInput(patch) as never),
     batchValues: (selection) => api().batchValues(selection as never),
     batchDelete: (selection) => api().batchDelete(selection as never),
-    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge) && {
+    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || refund) && {
       order: spec.detailsOrder,
-      extra: spec.detailsExtra,
-      badge: spec.detailsBadge,
+      // A refund says first what it gives back, then what the page adds; any other record has the sections of the
+      // page first, then its refunds.
+      extra: (row, page) => {
+        const links = refund && (
+          <RefundLinks
+            table={refund.table}
+            row={{ ...(row as RecordRow), refund_of_id: (row as RecordRow).refund_of_id ?? null }}
+            names={{ name: refund.name, plural: refund.plural, noun: spec.recordName }}
+            version={page.answer}
+            onWritten={page.written}
+          />
+        );
+        const own = spec.detailsExtra?.(row, page);
+        return (row as RecordRow).original_amount < 0 ? (
+          <>
+            {links}
+            {own}
+          </>
+        ) : (
+          <>
+            {own}
+            {links}
+          </>
+        );
+      },
+      // A refund is Linked when it has its original; any other record has the badge of the page, if any.
+      badge: (row) => {
+        const record: RecordRow = row;
+        if (!refund || !(record.original_amount < 0)) return spec.detailsBadge?.(row);
+        return record.refund_of_id != null ? (
+          <StatusBadge kind="success" variant="soft" icon={Link2} label="Linked" />
+        ) : (
+          <StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />
+        );
+      },
     },
+    bulkFollowing: refund
+      ? (count) =>
+          `${countOf(count, refund.name.toLowerCase())} ${count === 1 ? 'follows its' : 'follow their'} linked ${spec.recordName}: the values ${count === 1 ? 'it shares' : 'they share'} with it were not changed.`
+      : undefined,
     deleteNote: spec.deleteNote,
     fileName: spec.fileName,
     export: (selection, columns) => api().export(selection as never, columns as never),
@@ -457,6 +697,12 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
   function toInput(values: Partial<Values>): Record<string, unknown> {
     const input = commonInput({ ...values, ...spec.own.toInput(values) });
     if (!amountEntered) delete input.original_amount;
+    // A refund gets its minus; an amount of nothing has none.
+    if ((values as RefundValue).refund && typeof input.original_amount === 'number' && input.original_amount > 0)
+      input.original_amount = -input.original_amount;
+    delete input.refund;
+    // The original of a refund is set in its details, not by the dialog.
+    delete input.refund_of_id;
     return input;
   }
 }

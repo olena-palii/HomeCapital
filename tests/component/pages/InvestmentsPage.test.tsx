@@ -266,8 +266,7 @@ describe('Investments page details', () => {
       ['Asset Class', 'Equities'],
       ['Operation', 'Buy'],
       ['Quantity', '12'],
-      ['Price', '142.62'],
-      ['Original Currency', 'USD'],
+      ['Price', '142.62 USD'],
       ['Proceeds', '1,711.44 USD'],
       ['Description', 'Monthly'],
     ]);
@@ -381,6 +380,7 @@ describe('Investments page fees', () => {
               original_currency: 'EUR',
               type: 'social',
               description: null,
+              follows: false,
             },
           ],
           percent: 0.8,

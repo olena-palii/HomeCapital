@@ -1,4 +1,4 @@
-import { errorNotFound, percentage } from './core';
+import { errorFollows, errorNotFound, percentage } from './core';
 import type { Issue, Result } from './core';
 import type { AccountService } from './accounts';
 import type { CommissionService } from './commissions';
@@ -32,6 +32,8 @@ export type FeeItem = {
   /** The type of the commission or of the tax; none for `hidden`. */
   type: string | null;
   description: string | null;
+  /** True for a refund linked to its original: it is charged on the record of that original, and is not unlinked here. */
+  follows: boolean;
 };
 
 /** The fees of a record. */
@@ -165,8 +167,9 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const { record } = described;
     const parts = partsFor(kind, described);
     const fees = this.services[kind] as Lister<FeeRow>;
-    // Only a tax that was withheld is linked to a record.
-    const unlinked = { linked: false, ...(kind === 'taxes' && { withheld: 'yes' }) };
+    // Only a tax that was withheld is linked to a record. A refund is not offered: it is charged on the record of
+    // the fee it gives back, and takes that record with its link to the fee.
+    const unlinked = { linked: false, refund: false, ...(kind === 'taxes' && { withheld: 'yes' }) };
     const term = search?.trim();
     const rows = term
       ? fees
@@ -263,7 +266,8 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    */
   unlink(kind: FeeKind, feeIds: number[]): Result<number> {
     // Any fee that exists is unlinked, whether it takes a record or not.
-    const issues = this.missingIssues(kind, feeIds);
+    const missing = this.missingIssues(kind, feeIds);
+    const issues = missing.length > 0 ? missing : this.followingIssues(kind, feeIds);
     if (issues.length > 0) return { ok: false, issues };
     return { ok: true, data: this.services[kind].setRecord(feeIds, null) };
   }
@@ -296,7 +300,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const rowOf = (ids: number[]) => new Map([...ids].sort((a, b) => a - b).map((id, index) => [id, index + 1]));
     const feeRows = rowOf(this.services[kind].selectedIds({}));
     const recordRows = new Map<FeeRecordTable, Map<number, number>>();
-    const linked = (this.services[kind] as Lister<FeeRow & FeeLink>).list({ linked: true, size: ALL }).items;
+    const linked = (this.services[kind] as Lister<FeeRow & FeeLink>).list({ size: ALL }).items;
     const rows = linked
       .sort((a, b) => a.id - b.id)
       .flatMap((fee) => {
@@ -341,7 +345,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
   /** Two transfers became one: the fees of the dropped one go to the kept one. */
   merged(keptId: number, droppedId: number): void {
     for (const kind of FEE_KINDS) {
-      const ids = this.linkedTo(kind, droppedId).map((fee) => fee.id);
+      const ids = this.movable(kind, droppedId).map((fee) => fee.id);
       this.services[kind].setRecord(ids, { table: 'transfers', id: keptId });
     }
   }
@@ -360,9 +364,17 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       return sent.date !== received.date && fee.date === received.date;
     };
     for (const kind of FEE_KINDS) {
-      const ids = this.linkedTo(kind, from.id).flatMap((fee) => (withReceived(fee) ? [fee.id] : []));
+      const ids = this.movable(kind, from.id).flatMap((fee) => (withReceived(fee) ? [fee.id] : []));
       this.services[kind].setRecord(ids, { table: 'transfers', id: to.id });
     }
+  }
+
+  /**
+   * The fees of one kind linked to a transfer that go to another transfer by themselves. A refund linked to the fee
+   * it gives back is not one: it goes where its fee goes, with it.
+   */
+  private movable(kind: FeeKind, transferId: number): FeeRow[] {
+    return this.linkedTo(kind, transferId).filter((fee) => fee.refund_of_id == null);
   }
 
   /** The fees of one kind linked to a transfer. */
@@ -380,7 +392,15 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
   private feeIssues(kind: FeeKind, feeIds: number[]): Issue[] {
     const missing = this.missingIssues(kind, feeIds);
     if (missing.length > 0) return missing;
+    const following = this.followingIssues(kind, feeIds);
+    if (following.length > 0) return following;
     return feeIds.every((feeId) => this.takesRecord(kind, feeId)) ? [] : [{ message: ERROR_NOT_WITHHELD }];
+  }
+
+  /** A refund linked to its original is charged on the record of that original, and takes no other. */
+  private followingIssues(kind: FeeKind, feeIds: number[]): Issue[] {
+    const follows = feeIds.some((feeId) => this.services[kind].get(feeId)?.refund_of_id != null);
+    return follows ? [{ message: errorFollows(kind === 'taxes' ? 'tax' : 'commission') }] : [];
   }
 
   /** The not found issue of the first fee id that no fee has. */
@@ -464,6 +484,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       original_currency: received.currency,
       type: null,
       description: null,
+      follows: false,
     };
   }
 
@@ -502,6 +523,7 @@ type FeeRow = {
   original_currency: string;
   type: string;
   description: string | null;
+  refund_of_id?: number | null;
 };
 
 /** A listed commission or tax as an item. */
@@ -514,6 +536,7 @@ function feeItem(kind: 'commission' | 'tax', row: FeeRow): FeeItem {
     original_currency: row.original_currency,
     type: row.type,
     description: row.description,
+    follows: row.refund_of_id != null,
   };
 }
 

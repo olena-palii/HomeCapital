@@ -1,11 +1,10 @@
 import type { Api } from '@ipc/contract';
 import type { CategoryDto } from '@services';
-import { Checkbox, ColorField, Select, TextInput, ToggleGroup } from '../components/base';
+import { Checkbox, ColorField, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { enumOptions, labelCell } from './data/options';
 
 /** The filters of the Categories page, as the backend's `list` takes them. */
 type CategoryFilter = Required<Pick<NonNullable<Parameters<Api['categories']['list']>[0]>, 'mandatory' | 'regular'>>;
@@ -18,15 +17,7 @@ const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
 ];
 
 /** The values of the Add / Edit form, as the backend's `create` takes them. */
-type CategoryValues = Pick<CategoryDto, 'color' | 'name' | 'mandatory' | 'regular' | 'target'>;
-
-/** Where the expenses of a category are kept, as the page names it. */
-const targetLabels: Record<CategoryDto['target'], string> = {
-  expenses: 'Expenses',
-  taxes: 'Taxes',
-  commissions: 'Commissions',
-};
-const targetOptions = enumOptions(targetLabels);
+type CategoryValues = Pick<CategoryDto, 'color' | 'name' | 'mandatory' | 'regular'>;
 
 /** The lists of the page: a color for the next new category, far from the colors of the others. */
 type ColorChoices = { newColor: string };
@@ -48,7 +39,6 @@ const config: DataPageConfig<
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
     { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
     { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
-    { id: 'target', header: 'Target', kind: 'text', sortable: true, value: (row) => targetLabels[row.target] },
   ],
   defaultSort: { column: 'name', order: 'asc' },
   // Loaded again after every write, so the next new category gets a color unlike the one just added.
@@ -118,22 +108,6 @@ const config: DataPageConfig<
         <Checkbox label="Regular" checked={value} onChange={onChange} disabled={disabled} />
       ),
     },
-    {
-      id: 'target',
-      label: 'Target',
-      defaultValue: 'expenses',
-      render: ({ value, onChange, error, disabled }) => (
-        <Select
-          label="Target"
-          required
-          options={targetOptions}
-          value={value}
-          onChange={onChange}
-          error={error}
-          disabled={disabled}
-        />
-      ),
-    },
   ],
   create: (values) => window.api.categories.create(values),
   update: (id, values) => window.api.categories.update(id, values),
@@ -145,9 +119,7 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),
   import: {
     required: ['name'],
-    optional: ['color', 'mandatory', 'regular', 'target'],
-    // A target set by hand reads as in the table.
-    cells: { target: labelCell(targetOptions) },
+    optional: ['color', 'mandatory', 'regular'],
     run: (rows, columns) => window.api.categories.import(rows, { columns: columns }),
   },
 };

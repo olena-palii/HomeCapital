@@ -484,6 +484,37 @@ describe('ExpensesReportPage', () => {
     ]);
   });
 
+  it('a category of refunds shows its total with an empty share, in the table and in the file', async () => {
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true, data: { saved: true, path: '/x.csv' } }),
+    );
+    const clothing = { ...row(3, 'Clothing', -100, 0, 0, 3000, { count: 1 }), total_percent: null };
+    const net = row(null, 'Total', 2900, 2400, 2000, 2900, { count: 21, color: null });
+    backend({ summary: () => Promise.resolve(summaryOf([bills, food, clothing], net)) }, { files: { saveCsv } });
+    const screen = await render(<ExpensesReportPage scope={scope} />);
+    const section = screen.getByRole('region', { name: 'Expense Breakdown' });
+    const table = section.getByRole('table');
+    await expect.element(table.getByText('Clothing')).toBeVisible();
+
+    expect(cellsOf(table.element()).map((cells) => cells.slice(0, 3))).toEqual([
+      ['Category', 'Yearly', 'Share'],
+      ['Bills', '2,000.00 €', '66.7%'],
+      ['Food', '1,000.00 €', '33.3%'],
+      ['Clothing', '-100.00 €', ''],
+      ['Total', '2,900.00 €', '100.0%'],
+    ]);
+
+    await section.getByRole('button', { name: 'Export CSV' }).click();
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+    expect(saveCsv.mock.lastCall?.[1].map((cells) => cells.slice(0, 3))).toEqual([
+      ['Category', 'Yearly (EUR)', 'Share %'],
+      ['Bills', '2000.00', '66.7'],
+      ['Food', '1000.00', '33.3'],
+      ['Clothing', '-100.00', ''],
+      ['Total', '2900.00', '100.0'],
+    ]);
+  });
+
   it('clicking a category in Expenses by Category scrolls to and expands the Expense Breakdown drill-down, caches top expenses, and triggers onOpenExpenses', async () => {
     const onOpenExpenses = vi.fn();
     const { topExpenses } = backend();

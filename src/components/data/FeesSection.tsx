@@ -27,24 +27,27 @@ export type FeesSectionProps = {
   lines?: FeeLine[];
   /** The fees against the amount of the record, 0-100; `null` when there is none. */
   percent: number | null;
-  /** Asks for the chooser of the fees of a kind. */
-  onAdd: (kind: FeeKindName) => void;
   /** Asks to remove the line with this key from the record. */
   onRemove: (key: string) => void;
+  /** The name of the section: "Fees" by default, or what a page names the refunds of a record. */
+  title?: string;
+  /** Asks for the chooser of the fees of a kind; left out by a section whose lines are added elsewhere. */
+  onAdd?: (kind: FeeKindName) => void;
 };
 
 /**
  * The fees of a record in its details panel ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)):
  * the commissions, the taxes, and the hidden fee it was charged, each in its own currency, with the buttons that add
- * a stored commission or tax and remove one.
+ * a stored commission or tax and remove one. The refunds of a record are listed the same way, under their own
+ * title and without the buttons that add.
  */
-export function FeesSection({ lines, percent, onAdd, onRemove }: FeesSectionProps) {
+export function FeesSection({ lines, percent, onAdd, onRemove, title = 'Fees' }: FeesSectionProps) {
   return (
-    <section aria-label="Fees" className="flex flex-col gap-2 border-t border-border p-5">
+    <section aria-label={title} className="flex flex-col gap-2 border-t border-border p-5">
       <h3 className="font-overline text-text-muted uppercase">
-        {percent === null ? 'Fees' : `Fees (${formatSmallPercent(percent)})`}
+        {percent === null ? title : `${title} (${formatSmallPercent(percent)})`}
       </h3>
-      {lines?.length === 0 && <p className="text-text-faint">No fees</p>}
+      {lines?.length === 0 && <p className="text-text-faint">{`No ${title.toLowerCase()}`}</p>}
       {lines && lines.length > 0 && (
         <ul className="flex flex-col gap-2">
           {lines.map((line) => {
@@ -85,14 +88,16 @@ export function FeesSection({ lines, percent, onAdd, onRemove }: FeesSectionProp
           })}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <Button variant="secondary" icon={Plus} onClick={() => onAdd('commissions')} disabled={lines === undefined}>
-          Commission
-        </Button>
-        <Button variant="secondary" icon={Plus} onClick={() => onAdd('taxes')} disabled={lines === undefined}>
-          Tax
-        </Button>
-      </div>
+      {onAdd && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button variant="secondary" icon={Plus} onClick={() => onAdd('commissions')} disabled={lines === undefined}>
+            Commission
+          </Button>
+          <Button variant="secondary" icon={Plus} onClick={() => onAdd('taxes')} disabled={lines === undefined}>
+            Tax
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

@@ -383,6 +383,13 @@ export class PositiveNumberField extends NumberField {
   }
 }
 
+/** Any number: negative, zero, or positive. */
+export class SignedNumberField extends NumberField {
+  constructor(name: string, decimals?: number) {
+    super(name, (schema) => schema, decimals);
+  }
+}
+
 /** Number 0 or greater. */
 export class NonNegativeNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
@@ -742,4 +749,31 @@ export function capitalize(text: string): string {
 export function textMatchKey(value: unknown): string {
   const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return text ? pluralize(text) : '';
+}
+
+/**
+ * The id of a record another record is linked to, or none: the record a fee was charged on, the original of a
+ * refund. It is set through create and update only; a file never has it.
+ */
+export class RecordIdField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: number[];
+  override isImported = false;
+
+  /** @param name - field name used in error messages. */
+  constructor(name: string) {
+    const schema = z
+      .number({ error: (i) => errorFormat(name, i.input, 'id') })
+      .int({ error: (i) => errorFormat(name, i.input, 'id') });
+    const read = (value: unknown): unknown => value ?? undefined;
+    super(z.preprocess(read, schema), z.preprocess(read, schema.optional()));
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'number' ? String(value) : '';
+  }
+
+  toRepoOneOf(input: number[] | undefined): number[] | undefined {
+    return input && input.length > 0 ? input : undefined;
+  }
 }

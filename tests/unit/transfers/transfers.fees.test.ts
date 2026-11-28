@@ -76,4 +76,27 @@ describe('TransferService: the fees of merged and split transfers', () => {
     expect(feesOf('transfers', third.from.id)).toEqual(fees.map((fee) => ['commission', fee.id]));
     expect(feesOf('transfers', third.to.id)).toEqual([]);
   });
+
+  it('a refund linked to its fee goes where the fee goes when a transfer is split or merged, whatever its own date', () => {
+    const { services, transfer, commission } = feesSetup();
+    const moved = transfer({ sent_date: '2026-03-05', received_date: '2026-03-10' });
+    // By their dates the commission stays with the sent side, and its refund alone would go with the received one.
+    const charged = commission({ date: '2026-03-05' });
+    unwrap(services.fees.link('commissions', [charged.id], 'transfers', moved.id));
+    const back = unwrap(
+      services.commissions.create({
+        date: '2026-03-10',
+        original_amount: -1,
+        original_currency: 'EUR',
+        refund_of_id: charged.id,
+      }),
+    );
+    const recordsOf = () => [charged, back].map((fee) => services.commissions.get(fee.id)?.transfer_id);
+
+    const halves = unwrap(services.transfers.split(moved.id));
+    expect(recordsOf()).toEqual([halves.from.id, halves.from.id]);
+
+    const whole = unwrap(services.transfers.merge(halves.to.id, halves.from.id));
+    expect(recordsOf()).toEqual([whole.id, whole.id]);
+  });
 });

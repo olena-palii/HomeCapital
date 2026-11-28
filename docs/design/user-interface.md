@@ -734,14 +734,33 @@ The details panel of an income, a transfer, an investment, and a dividend ends w
 - Under the lines, two Secondary buttons with a `Plus` icon: **Commission** and **Tax**. Each opens the chooser of the commissions or of the taxes; of the taxes only withholding taxes are offered. No commission and no tax is added or deleted here.
 - **Chooser of fees**, a dialog "Add Commission" or "Add Tax": a `text-muted` line that says which fees are listed, a **Search** field, and a card per [candidate](../fees.md#candidates) with a checkbox, its amount with its currency in Numeric style, its type, its date on the right, and its description under them. A click anywhere on a card ticks or unticks its fee; the card has a pointer cursor and a `border-strong` border on hover. Without a search text it lists the candidates of the record: commissions on its date and in its currency, taxes on the date and in the currency of what it received and below half of that amount; a search text, sent 300 ms after the last keystroke, looks further by the [rules of a search](../fees.md#candidates): fees dated no earlier than the record and in its currency, taxes up to the amount they are taken from. "No matching commissions" (or taxes) in `text-faint` when the list is empty. Buttons: **Cancel** and **Add**, disabled until a fee is ticked. Add links the ticked fees at once, closes the chooser, and the section shows them. A failure stays in the chooser as an error message.
 - **Remove Fee**: the Remove button of a line opens an alert dialog ([2.3](#23-dialog-frame)), Warning, with an `Unlink2` icon and the title "Remove Fee". The text: "Remove **Commission 5.00 EUR** from this transfer? The commission stays in Commissions, linked to nothing." Buttons: **Cancel** and **Remove** (danger button). Remove unlinks the fee at once and the section shows the fees as they are now.
-- **For**, on Commissions and Taxes, is the other end: the record a fee is for. The Add and Edit dialogs of a commission and of a tax have nothing of it.
+- **Commission For** and **Tax For**, on Commissions and Taxes, are the other end: the record a fee is for. The Add and Edit dialogs of a commission and of a tax have nothing of it.
   - After the title of the details panel stands a status badge, as for a transfer: "Linked" (`Link2`, success) for a fee with a record, "Unlinked" (`Unlink2`, warning) for one without.
-  - The panel ends with the section **For**, after a `border` line across the panel, with its title in Overline style, `text-muted`. With a record it shows the record as a card, as the chooser draws it: its table in the singular in Caption style ("Transfer"), its name, and a line per date and amount; on the right the small X of the app, named "Unlink transaction". Without a record it shows "No linked transaction" in `text-faint` and, under it, a Secondary **Link** button (`Link2`).
+  - The panel has the section **Commission For** or **Tax For**, after a `border` line across the panel, with its title in Overline style, `text-muted`. With a record it shows the record as a card, as the chooser draws it, with its table in the singular in Caption style ("Transfer") 4px above its name; on the right the small X of the app, named "Unlink transaction". Without a record it shows "No linked transaction" in `text-faint` and, under it, a Secondary **Link** button (`Link2`).
   - Link opens the dialog "Link Transaction", laid out as Link Transfer ([5.16](#516-transfers)). Top to bottom: the fee itself as a card, as the chooser of fees draws it, with "This commission" or "This tax" under its date; a **Search** field; a toggle group of the tables, `Incomes / Transfers / Investments / Dividends`, single choice; and a card per [candidate](../fees.md#candidates) of the chosen table with a Secondary **Link** button, which links the record at once and closes the chooser; while it is linked, the search, the toggle, and the Link buttons are disabled. Another table keeps the search text, and the records shown stay, dimmed and with Link disabled, until those of the chosen table arrive, so the dialog does not change its height in between. The table chosen when the dialog opens: Incomes for a tax; for a commission, Investments when its type is Broker, else Transfers. "No matching records" in `text-faint` when the list is empty. A failure stays in the chooser as an error message.
   - The X of the card opens an alert dialog ([2.3](#23-dialog-frame)), Warning, with an `Unlink2` icon and the title "Unlink Transaction". The text: "Unlink this commission from **Transfer Black -> Wise**? Both stay, and the commission is linked to nothing." Buttons: **Cancel** and **Unlink** (danger button). Unlink writes at once.
   - After a link or an unlink the rows load again, so the badge, the section, and the For column show the record as it is now.
   - The table has the column **For**, hidden until ticked in Columns, with the record as one line, such as "Transfer: Black -> Wise, 2026-03-30 1,000.00 EUR -> 2026-04-02 1,080.00 USD"; an exported file does not have it.
   - The filter **Link Status** (toggle group `All / Linked / Unlinked`; All), before Original Currency, as on [Transfers](#516-transfers): the fees with a record, or without one.
+
+#### Refunds
+
+On Expenses, Commissions, Taxes, Incomes, and Dividends a record with an amount below zero is money that came back. The page names it: a **Refund** of an expense or a commission, a **Return** of a tax, a **Reversal** of an income or a dividend. Transfers and Investments take no amount below zero.
+
+- **Table**: the amount and the original amount of a refund are shown with their minus, and the total of the page is what was paid less what came back.
+- **Add / Edit dialog**: a checkbox named Refund, Return, or Reversal stands after the row of Original Amount and Original Currency, unchecked. The amount is typed without a minus, and a ticked checkbox saves it as a refund; an amount of 0 is never one. Edit of a refund shows the amount without the minus and the checkbox ticked. Bulk Update has no such checkbox, as it does not change the amount.
+- **Details panel**: a refund names its amount and currency after the page, "Refund Amount" and "Refund Currency" on Expenses, with the amount without the minus. Any other record shows Original Amount and Original Currency.
+- **Filter**: a toggle group `All / Yes / No` (single choice, All) named Refund, Return, or Reversal, before Original Currency: the refunds, or the others.
+- **Card of a record**, in Link Transaction and in the sections that show a linked record: laid out as a card of Link Transfer ([5.16](#516-transfers)). Its name in Label style, `heading`, with its date in Numeric Caption style, `text-muted`, at the right; under them its amount with the code of its currency in Numeric style, semibold, `heading`, with the button of the card at the right; and under them its description in Caption style, `text-muted`, whole, when it has one. A record of several parts, such as a transfer with both sides, has no date at the right and a line per part: its amount, then its date. A card with the small X that unlinks its record has the X in its top right corner, level with the first line of the card, and its date at the right of the amount.
+- **Files**: a refund is an amount with a minus in an exported file and in an imported one. The file has no other mark of it.
+- **Refund For**, **Return For**, or **Reversal For**: the details panel of a refund has this section, after a `border` line across the panel, laid out as [Tax For](#fees): the record it gives back ([refunds.md](../refunds.md)) as the card the chooser draws, without its table, which is the one of the page, and with the small X on the right; or "No linked transaction" in `text-faint` and a Secondary button **Link** (`Link2` icon). On Commissions and Taxes it stands before Commission For or Tax For.
+  - Link opens the dialog "Link Transaction": the refund itself as a card with "This refund", "This return", or "This reversal" under its date; a **Search** field; and a card per [candidate](../refunds.md#candidates) with a Secondary button **Link** and its description under its values, or "No matching records". It has no toggle of tables: the records are of the page. In a window 560px high and more the card of the refund and the search stay in place while the candidates scroll under them, as in Link Transfer; in a lower window they scroll with the list. The same holds for the fee, the search, and the tables of Link Transaction of a fee. Link writes at once and closes the dialog.
+  - The X opens the alert dialog "Unlink Transaction", Warning, with an `Unlink2` icon: "Unlink this refund from **Expense Clothing 200.00 EUR**? Both stay, and the refund is linked to nothing." Buttons: **Cancel** and **Unlink** (danger button).
+- **Total and net**: under the Original Amount of a record that has refunds the details panel has two more values, each an amount with the currency of the record: "Total Refunded", "Total Returned", or "Total Reversed", what its refunds give back, and "Net Amount", what is left of the record. A record with a refund in another currency has neither.
+- **Refunds**, **Returns**, or **Reversals**: the details panel of a record that has refunds lists them in this section, laid out as [Fees](#fees): the title with the percent given back, "Refunds (75%)", and a line per refund as a fee has, "Refund" with its date under it and its amount on the right without the minus, "50.00 EUR", and without its description, and a button that unlinks it after the same confirmation. The section has no button that adds: a refund is linked from its own details. A record without refunds has no such section.
+- **Status badge and Link Status**: after the title of the details panel of a refund stands "Linked" (`Link2`, success) when it has its original and "Unlinked" (`Unlink2`, warning) when it has none; a record that is not a refund has no badge, but for the badge of a fee on Commissions and Taxes. The filter **Link Status** (toggle group `All / Linked / Unlinked`; All), before the filter of refunds, lists the refunds with an original, or without one; on Commissions and Taxes it also lists the fees that are not refunds by their record.
+- **Mirrored fields**: a linked refund is classified as its original ([refunds.md](../refunds.md#mirroring)). In Edit of a linked refund the mirrored fields are disabled, and under the first of them a Caption line in `text-muted` says "Follows the linked expense", with the noun of the page. Unticking the checkbox of a refund there enables them at once: saved so, the record is no refund and follows nothing. After a Bulk Update that left such values as they were, an alert dialog "Updated" says "2 refunds follow their linked expense: the values they share with it were not changed." with **OK**.
+- **A refund of a fee**: in its details Refund For or Return For comes first, before Commission For or Tax For. It takes the record of the fee it is linked to, so its Commission For or Tax For is never empty and never has Link: the section is there only when the refund has a record. For a linked refund the section has no X either, and its line among the [Fees](#fees) of that record has no Remove button.
 
 #### Pagination
 
@@ -908,10 +927,12 @@ Says which rows of the file are imported. A statement mixes what belongs to diff
   | ----------------- | -------------- | ------------------- |
   | **As is**         | all            | kept as in the file |
   | **Absolute**      | all            | minus removed       |
+  | **Invert**        | all            | turned around       |
   | **Only negative** | less than 0    | minus removed       |
   | **Only positive** | greater than 0 | kept                |
   | **Non-negative**  | 0 and greater  | kept                |
   | **Non-positive**  | 0 and less     | minus removed       |
+  - The options are the same for every table. Invert removes the minus of a negative amount and gives one to a positive amount, so a statement that lists payments with a minus and returns without one is read the other way around; zero stays as it is.
   - An amount is negative when its cell starts with `-` or `−`, spaces aside; it is zero when the cell has no digit from 1 to 9; otherwise it is positive. The number format of the file does not matter.
   - A cell with no digit at all (blank, text) passes every option, so the import reports it as an error.
 
@@ -1093,6 +1114,7 @@ Each card lists only what is specific to the page. Everything else follows [4.1 
 | Categories        | Multi-select, sorted A→Z                       | None selected (shows all) | Selecting one or more limits rows to those categories.                                                                                                                                                                                                                                    |
 | Mandatory         | Toggle group `All / Yes / No` (single choice)  | All                       |                                                                                                                                                                                                                                                                                           |
 | Regular           | Toggle group `All / Yes / No` (single choice)  | All                       |                                                                                                                                                                                                                                                                                           |
+| Refund            | Toggle group `All / Yes / No` (single choice)  | All                       | The refunds, or the others ([Refunds](#refunds)).                                                                                                                                                                                                                                         |
 | Original Currency | Toggle group (multiple choice)                 | None selected (shows all) | Shows the currencies of every expense in the table, the same for every year; reloaded after expenses are created, edited, deleted, or imported. Selecting one or more limits rows to those currencies. It filters by the Original Currency column. Not shown while there are no expenses. |
 
 Search looks at Date, Original Amount, and Description only; Amount, Currency, Original Currency, Category, Mandatory, and Regular are not searched.
@@ -1104,8 +1126,9 @@ Sorting by Category orders expenses by category id, not by the category name.
 | Field             | Required | Default (Add)                              | Behavior                                                                                                                                                                                                                                           |
 | ----------------- | -------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Date              | Yes      | Today                                      | Date field: typed or picked in the calendar. From 1999-01-01 to today.                                                                                                                                                                             |
-| Original Amount   | Yes      | Empty (placeholder `0.00`)                 | The original amount. Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored. Must be zero or more.                                                                                          |
+| Original Amount   | Yes      | Empty (placeholder `0.00`)                 | The original amount. Accepts only digits and one decimal point. A typed comma is turned into a point. Other characters are ignored; a minus is not typed.                                                                                          |
 | Original Currency | Yes      | EUR                                        | The original currency: a dropdown with search over every currency, the default currencies first in default order, then A→Z; each shows its name after the code, and the search matches the code or the name.                                       |
+| Refund            | No       | Unchecked                                  | Checkbox: saves the amount as a refund ([Refunds](#refunds)).                                                                                                                                                                                      |
 | Category          | Yes      | "Select category..."                       | Lists all categories by name, then the built-in Unknown, which is always last (`categories.choices()`). **Choosing a category copies its Mandatory and Regular values into the checkboxes below.** You can still change the checkboxes afterwards. |
 | Mandatory         | No       | Unchecked                                  | Checkbox.                                                                                                                                                                                                                                          |
 | Regular           | No       | Unchecked                                  | Checkbox.                                                                                                                                                                                                                                          |
@@ -1113,9 +1136,7 @@ Sorting by Category orders expenses by category id, not by the category name.
 
 Original Amount and Original Currency share a row, and so do Mandatory and Regular; every other field has a row of its own.
 
-**Categories of another table.** A category whose Target is Taxes or Commissions ([5.2](#52-categories)) can be picked like any other. Saving an expense with it opens an alert dialog "Move to Taxes?" (or Commissions): "This expense will be moved to Taxes and removed from Expenses." with Cancel and Move. Move saves it as a tax of type Unknown (or a commission of type Unknown) with the same date, amount, currency, and description, closes the dialog, and the expense leaves the list. Bulk Update asks the same with the count: "3 expenses will be moved to Taxes and removed from Expenses." An import moves such rows without asking, and its result also says "2 moved to Taxes, 1 moved to Commissions".
-
-Validation errors: "Date is required", "Invalid date: 2025-03. Expected format: YYYY-MM-DD", "Original amount is required", "Original currency is required", "Category is required", "Original amount must be 0 or greater", and "Description must be 500 characters or less".
+Validation errors: "Date is required", "Invalid date: 2025-03. Expected format: YYYY-MM-DD", "Original amount is required", "Original currency is required", "Category is required", and "Description must be 500 characters or less".
 
 **Bulk update fields and defaults**
 
@@ -1164,7 +1185,6 @@ The built-in category Unknown is not shown here, and the page never changes or d
 - Name
 - Mandatory
 - Regular
-- Target (Expenses, Taxes, or Commissions)
 
 **Filters**
 
@@ -1177,13 +1197,12 @@ Search looks at Name only; Color, Mandatory, and Regular are not searched.
 
 **Add / Edit dialog**
 
-| Field     | Required | Default (Add)                             | Behavior                                                                                                                                                                                                             |
-| --------- | -------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Color     | No       | A color of its own                        | Color field: click the swatch to open the system color picker. The hex code is shown next to the swatch. The dice before it puts in another color of its own.                                                        |
-| Name      | Yes      | Empty (placeholder "Enter category name") | Up to 100 characters.                                                                                                                                                                                                |
-| Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                                                                                                                            |
-| Regular   | No       | Unchecked                                 | Checkbox.                                                                                                                                                                                                            |
-| Target    | Yes      | Expenses                                  | Dropdown Expenses, Taxes, Commissions: where expenses of this category are kept ([5.1](#51-expenses)). A category that has expenses keeps its target: "Categories with related expenses cannot change their target." |
+| Field     | Required | Default (Add)                             | Behavior                                                                                                                                                      |
+| --------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Color     | No       | A color of its own                        | Color field: click the swatch to open the system color picker. The hex code is shown next to the swatch. The dice before it puts in another color of its own. |
+| Name      | Yes      | Empty (placeholder "Enter category name") | Up to 100 characters.                                                                                                                                         |
+| Mandatory | No       | Unchecked                                 | Checkbox.                                                                                                                                                     |
+| Regular   | No       | Unchecked                                 | Checkbox.                                                                                                                                                     |
 
 Validation errors: "Name is required" and "Name must be 100 characters or less". A name that already exists shows "Duplicate entry" in the message box at the top of the dialog.
 
@@ -1205,17 +1224,15 @@ A category that still has related expenses cannot be deleted. The [Cannot Delete
 
 **CSV import**
 
-| Required | Optional                          |
-| -------- | --------------------------------- |
-| Name     | Color, Mandatory, Regular, Target |
+| Required | Optional                  |
+| -------- | ------------------------- |
+| Name     | Color, Mandatory, Regular |
 
 What users should know about imported categories:
 
 - Names are compared without regard to case. A name that already exists is counted as a duplicate.
 - Color accepts a hex code such as `#2563eb`, ignoring case. An empty or missing Color gives the category a color of its own: a clear, not grey color whose hue is as far as possible from the colors of the other categories. A category added by hand starts with Blue `#2563eb`.
 - Yes/no columns follow the same rules as for expenses.
-- Target is `expenses`, `taxes`, or `commissions` in any case; blank means Expenses.
-- A new installation has the categories Taxes and Commissions with their targets.
 
 ### 5.3 Currencies
 
@@ -1393,9 +1410,9 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 
 **Columns**: Date, Amount, Currency, Category (badge with a dot of the category color; none for Unknown), Description. Sorting by Category orders incomes by category id.
 
-**Filters**: Months, Categories (multi-select of every income category A→Z, none selected shows all), Original Currency.
+**Filters**: Months, Categories (multi-select of every income category A→Z, none selected shows all), Reversal ([Refunds](#refunds)), Original Currency.
 
-**Add / Edit dialog**: Date, Original Amount and Original Currency, Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
+**Add / Edit dialog**: Date, Original Amount and Original Currency, Reversal ([Refunds](#refunds)), Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
 
 **Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it. The panel ends with [Fees](#fees).
 
@@ -1466,9 +1483,9 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Columns**: Date, Broker (code; hidden until ticked in Columns), Stock, Amount, Currency, Description.
 
-**Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Original Currency.
+**Filters**: Months, Brokers (multi-select with search of the brokers of every dividend, by code with the name after it, A→Z by name), Stocks (multi-select of the stocks of every dividend, A→Z), Reversal ([Refunds](#refunds)), Original Currency.
 
-**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock Ticker Symbol (required; "AAPL"; a text field with suggestions of every stock of [Stocks](#513-stocks); a ticker no stock has adds the stock; the table, its filter, and Columns name it Stock), Original Amount and Original Currency, Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
+**Add / Edit dialog**: Date, Broker (required; dropdown of the brokers of [Banks & Brokers](#511-banks--brokers), used ones first; IBKR when it exists), Stock Ticker Symbol (required; "AAPL"; a text field with suggestions of every stock of [Stocks](#513-stocks); a ticker no stock has adds the stock; the table, its filter, and Columns name it Stock), Original Amount and Original Currency, Reversal ([Refunds](#refunds)), Description. The stock is a ticker: 1 to 6 letters or digits, optionally followed by a point or a dash and 1 to 4 letters or digits (AAPL, BRK.B, VOW3.DE, RDS-A); it is stored in capitals. Validation adds "Broker is required", "Broker must be a broker", "Unknown broker: XYZ", "Stock is required", and "Invalid stock: BRK B. Expected format: AAPL".
 
 **Details panel**: the panel ends with [Fees](#fees): a tax withheld from a dividend is linked to it there.
 
@@ -1488,11 +1505,15 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Withheld (a Yes / No flag column like Mandatory: whether the tax was withheld from a payment; named Withholding Tax in the dialogs, the details panel, and the import wizard), Description. Type is a [fixed value badge](#fixed-value-badges): Tax `Percent`, Social `Users`, Medical `HeartPulse`, Military `Shield`; Unknown has no icon; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
 
-**Filters**: Year by (toggle group `Date paid / Tax year`, single choice, Date paid; which of the two the header year selects; Months always select by date paid; with All years it is not shown, like Months, and goes back to Date paid), Months, Countries (multi-select of the countries of every tax, each code with its name), Types (multi-select `Tax / Social / Medical / Military / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Link Status (`All / Linked / Unlinked`), Original Currency.
+**Return**: tax that came back is a Return, as [Refunds](#refunds) describe. A return has a type like any tax, and may be a withholding tax.
+
+**Filters**: Year by (toggle group `Date paid / Tax year`, single choice, Date paid; which of the two the header year selects; Months always select by date paid; with All years it is not shown, like Months, and goes back to Date paid), Months, Countries (multi-select of the countries of every tax, each code with its name), Types (multi-select `Tax / Social / Medical / Military / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Link Status (`All / Linked / Unlinked`), Return ([Refunds](#refunds)), Original Currency.
+
+**Details panel**: Country is the code with the name of the country after it, "CZ Czechia"; the table shows the code alone.
 
 **For**: the column For, the badge Linked or Unlinked and the section For of the details panel, and the filter Link Status, as in [Fees](#fees), for withholding taxes only. A tax that is not one has no badge and no section For, and Link Status counts it as neither: Unlinked keeps the withholding taxes without a record.
 
-**Add / Edit dialog**: Date and Year (optional; 4 digits, placeholder: the year of Date; from 1999 to the current year) in one row, Original Amount and Original Currency, Country (catalog dropdown of countries, "No country" first; none), Type (Unknown), Withholding Tax (checkbox, unchecked), Description. Unchecking it on a linked tax unlinks the tax. Validation adds "Unknown country: XX".
+**Add / Edit dialog**: Date and Year (optional; 4 digits, placeholder: the year of Date; from 1999 to the current year) in one row, Original Amount and Original Currency, Return ([Refunds](#refunds)), Country (catalog dropdown of countries, "No country" first; none; the chosen country shows as its code with its name, "CZ Czechia"), Type (Unknown), Withholding Tax (checkbox, unchecked), Description. Unchecking it on a linked tax unlinks the tax. Validation adds "Unknown country: XX".
 
 **Bulk update**: Date, Year (empty: the year of the date of each tax), Original Currency, Country, Type, Withholding Tax, Description.
 
@@ -1510,13 +1531,13 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Columns**: Date, Amount, Currency, Type, Investment, Institution (the kind icon and the name; empty when not set; sorts by the name of the institution), Description. Type is a [fixed value badge](#fixed-value-badges): ATM `BanknoteArrowDown`, Banking `Landmark`, Broker `Building2`, the icons of a bank and a broker; Unknown has no icon; exported files write it as stored (`atm`, `banking`, `broker`, `unknown`). Investment is a Yes / No flag column like Mandatory: whether the commission was paid for investing.
 
-**Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Link Status (`All / Linked / Unlinked`), Original Currency.
+**Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Link Status (`All / Linked / Unlinked`), Refund ([Refunds](#refunds)), Original Currency.
 
 **For**: the column For, the badge Linked or Unlinked and the section For of the details panel, and the filter Link Status, as in [Fees](#fees).
 
 **Details panel**: Institution is the kind icon and the name; a commission without one shows the dash of an empty value.
 
-**Add / Edit dialog**: Date, Original Amount and Original Currency, Type (Unknown), Investment (checkbox, unchecked), Institution (optional; dropdown with search, "No institution" first, then each institution by its name with its kind icon: banks for ATM and Banking, brokers for Broker, nothing else for Unknown; changing the type clears an institution of the wrong kind), Description. A Broker commission is always an investment: choosing Broker checks Investment and disables it. Validation adds "Institution must be a bank", "Institution must be a broker", and "Institution is not allowed for an unknown type".
+**Add / Edit dialog**: Date, Original Amount and Original Currency, Refund ([Refunds](#refunds)), Type (Unknown), Investment (checkbox, unchecked), Institution (optional; dropdown with search, "No institution" first, then each institution by its name with its kind icon: banks for ATM and Banking, brokers for Broker, nothing else for Unknown; changing the type clears an institution of the wrong kind), Description. A Broker commission is always an investment: choosing Broker checks Investment and disables it. Validation adds "Institution must be a bank", "Institution must be a broker", and "Institution is not allowed for an unknown type".
 
 **Bulk update**: Date, Original Currency, Type, Investment, Institution, Description. A Broker commission stays an investment whatever the bulk value. Institution lists the institutions of the type the commissions share or the bulk value of Type, and banks and brokers while the types differ; an institution of another kind than a selected commission needs shows the validation message of Add / Edit and changes nothing. Without Institution, a commission whose new type needs another kind of institution loses its institution.
 
@@ -1807,6 +1828,8 @@ Above the tabs, the page shows:
 Below the context area, the report is organized into three tabs with icons: **Overview** (`LayoutDashboard`), **Insights** (`Lightbulb`), and **History** (`History`). When a tab has no data for the selected year, it displays a single `"No data available for {year}"` empty state instead of multiple empty sections. Deep-link actions throughout all three tabs open **Data → Expenses** for the same year with the relevant filter pre-applied and the filter panel open.
 
 **Back to the report.** Data → Expenses opened by a deep-link shows a "Back to Expenses Report" breadcrumb button above its title row ([4.1](#41-data-page)), and also responds to `Alt+ArrowLeft` and `Cmd+[`. While this back button is visible, the Expenses Report page stays mounted in memory (hidden) and its scroll position is saved, so clicking Back reveals the exact same report instance at the exact same scroll offset without remounting or scrolling after render. Searching, filtering, sorting, paging, and changing the year or currency on Data → Expenses do not affect the kept-alive report. Modifying expenses on Data → Expenses (adding, editing, bulk updating, deleting, or importing records) unmounts the kept-alive report and removes the back button, because the report would no longer match the data. Going back, or opening any other page (from the menu, the header, or a link), also forgets the way back: there is no history beyond this one step, and Data → Expenses opened any other way has no back button. A year or currency that is no longer available is not restored; the header keeps what it shows.
+
+**Refunds.** The report counts [refunds](#refunds), so an amount of a category, a month, or a year may be below zero, and is shown with its minus. A share is counted among what is above zero ([reports.md](../reports.md)): a category, a side of a pair, a quadrant, or a currency whose amount is below zero shows its amount with no percentage, an empty Share cell in a table and in its file, and is no slice or bar of a chart.
 
 #### Tab 1: Overview
 

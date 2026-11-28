@@ -19,6 +19,7 @@ export * from './taxes';
 export * from './commissions';
 export * from './fee-links';
 export * from './fees';
+export * from './refunds';
 export * from './balances';
 export * from './transfers';
 export * from './years';

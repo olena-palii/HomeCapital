@@ -124,7 +124,12 @@ describe('ExpenseReportService.monthlySummary', () => {
     spend(services, categoryId(services, 'Rent'), '2025-03-10', 960, { regular: true });
     const range = { currency: 'UAH', from: '2025-01-01', to: '2025-12-31' };
     const percents = (
-      rows: { category: string; total_percent: number; mandatory_percent: number; regular_percent: number }[],
+      rows: {
+        category: string;
+        total_percent: number | null;
+        mandatory_percent: number | null;
+        regular_percent: number | null;
+      }[],
     ) => rows.map((r) => [r.category, r.total_percent, r.mandatory_percent, r.regular_percent]);
     expect(percents(unwrap(services.reports.monthlySummary(range)).rows)).toEqual(
       percents(unwrap(services.reports.summary(range)).rows),

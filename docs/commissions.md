@@ -28,7 +28,9 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       `Institution is not allowed for an unknown type`. A commission may have no institution.
 - [ ] Dates, original amounts, original currencies, the source of a commission, and the converted amounts follow the
       same rules as [Expenses](expenses.md#global-rules). A commission is converted like an expense (see
-      [Shared concept: converted amount](expenses.md#shared-concept-converted-amount)).
+      [Shared concept: converted amount](expenses.md#shared-concept-converted-amount)). A commission with an amount
+      below zero is a refund: a commission that came back. Linked to a record, it lowers the fees of that record (see
+      [Fees](fees.md#percent)).
 - [ ] A commission may be linked to the income, transfer, investment, or dividend it was charged on, one at most; see
       [Fees](fees.md#linking). The list filters the commissions with a record, or without one, and each listed commission
       carries its record. A file, an import, and a batch update neither read nor write the link.

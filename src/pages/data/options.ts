@@ -1,8 +1,9 @@
 import type { SearchOption, SelectOption } from '../../components/base';
 
 /**
- * Options of a catalog dropdown (country): the code, its name after it, searched by both. The codes the page's
- * records use come first, then every other code; each group A→Z by code.
+ * Options of a catalog dropdown (country): the code, its name after it, searched by both; the chosen one shows the
+ * code with the name, "CZ Czechia". The codes the page's records use come first, then every other code; each group
+ * A→Z by code.
  * @param items - the whole catalog.
  * @param used - the codes the records use.
  * @returns the options.
@@ -14,6 +15,7 @@ export function catalogOptions(items: { code: string; name: string }[], used: st
     value: c.code,
     label: c.code,
     description: c.name,
+    chosenLabel: `${c.code} ${c.name}`,
   }));
 }
 

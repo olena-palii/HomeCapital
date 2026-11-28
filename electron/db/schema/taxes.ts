@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { integer, text } from 'drizzle-orm/sqlite-core';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { countries } from './catalogs';
 import { taxTypes } from './enums';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
@@ -18,6 +19,8 @@ export const taxes = convertibleTable('taxes', {
     .notNull()
     .generatedAlwaysAs(sql`coalesce("year", cast(strftime('%Y', "date") as integer))`, { mode: 'virtual' }),
   description: text('description'),
+  /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
+  refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => taxes.id, { onDelete: 'set null' }),
   ...feeRecordColumns(),
 });
 

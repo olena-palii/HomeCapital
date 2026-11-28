@@ -1,14 +1,30 @@
 import type { FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { ImportService } from './service';
 import type { DuplicatePolicy, ListOptions, TableSelection, UpdateResult, WriteCounts } from './service';
-import type { Result } from './errors';
+import { errorNotFound } from './errors';
+import type { Issue, Result } from './errors';
 import { Converter } from './converter';
 import type { ConvertedInsert, ConvertedRow, ConvertibleRow, RateChange, StoredRates } from './converter';
-import { CurrencyCodeField, DateField, NonNegativeNumberField, StringField } from './fields';
-import type { CreateInputOf, Field, FilterDtoOf, LabelsOf } from './fields';
+import {
+  CurrencyCodeField,
+  DateField,
+  Field,
+  NonNegativeNumberField,
+  RecordIdField,
+  SignedNumberField,
+  StringField,
+} from './fields';
+import type { CreateInputOf, FilterDtoOf, LabelsOf } from './fields';
 
 /** Sort chosen by the caller. */
 type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
+
+/**
+ * What a listed record of a table with refunds says of the refunds linked to it: what they give back, as a positive
+ * amount in the currency of the record, or `null` when one of them is in another currency. A record without refunds
+ * does not have it.
+ */
+export type RefundedColumn = { refunded?: number | null };
 
 /** Converted columns a list row gains when a currency is chosen. */
 export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
@@ -40,6 +56,58 @@ export function convertibleFields(currencyCodes: readonly string[], now: () => D
     original_amount: new NonNegativeNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes),
   };
+}
+
+/**
+ * The fields of a convertible table whose records may be refunds: the amount takes any number, and an amount below
+ * zero is a refund, money that came back.
+ * @param currencyCodes - every currency code.
+ * @param now - clock that sets today's date.
+ * @returns the three fields.
+ */
+export function refundFields(currencyCodes: readonly string[], now: () => Date) {
+  return {
+    ...convertibleFields(currencyCodes, now),
+    original_amount: new SignedNumberField('original_amount'),
+    // The record of the same table a refund gives back.
+    refund_of_id: new RecordIdField('refund_of').nullable(),
+  };
+}
+
+/**
+ * What a table with `refundFields` says of its refunds, so `ConvertedService` keeps the link of a refund to its
+ * original. `noun` and `name` are how messages name a record and a refund of the table: `expense` and `refund`.
+ * `mirrored` are the columns a linked refund takes from its original and keeps equal to it.
+ */
+export type RefundLinking = { noun: string; name: string; mirrored: readonly string[] };
+
+/** Why a value of a linked refund is not changed: it is the one of its original. */
+export const errorFollows = (noun: string) => `Follows the linked ${noun}`;
+
+/**
+ * Type-only: the list filter `linked`, which the fields do not hold: the records with the link they are expected to
+ * have, or without it. In a table with `RefundLinking` these are the refunds with an original, or without one.
+ */
+export abstract class LinkedFilter extends Field {
+  declare readonly filterInput: boolean;
+}
+
+/**
+ * The conditions of the refunds with an original, or without one.
+ * @param linked - with an original, or without.
+ * @returns conditions on the columns of a table with `refundFields`.
+ */
+export function refundLinkConditions(linked: boolean) {
+  const refund = { ranges: [{ column: 'original_amount' as const, lt: 0 }] };
+  return linked ? { ...refund, notNull: ['refund_of_id' as const] } : { ...refund, filter: { refund_of_id: null } };
+}
+
+/**
+ * Type-only: the list filter `refund` of a table with `refundFields`, which the fields do not hold: the refunds, or
+ * the others. `ConvertedService` reads it from the sign of the amount.
+ */
+export abstract class RefundFilter extends Field {
+  declare readonly filterInput: boolean;
 }
 
 /**
@@ -98,6 +166,13 @@ export abstract class ConvertedService<
   protected abstract duplicateKey: readonly (keyof TInsert & keyof TFields & string)[];
   /** Columns `options` answers for; none by default. */
   protected optionColumns: readonly (keyof TRow & string)[] = [];
+  /** Set by a table whose refunds are linked to their originals; see `RefundLinking`. */
+  protected refunds?: RefundLinking;
+  /**
+   * Whether the `linked` filter reads the original of a refund and nothing else. False in a table where another
+   * record has a link of its own, which builds the filter itself.
+   */
+  protected linkedByOriginal = true;
 
   constructor(
     repository: Repository<TRow, TInsert>,
@@ -186,6 +261,36 @@ export abstract class ConvertedService<
    * @returns paginated result with totals, and the summary when a currency was given.
    */
   list(
+    options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string } = {},
+  ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields> & RefundedColumn> & { summary?: TSummary } {
+    const result = this.listed(options);
+    return { ...result, items: this.withRefunded(result.items) };
+  }
+
+  /**
+   * Adds to every listed record with refunds what they give back.
+   * @param rows - listed rows.
+   * @returns the rows; one with refunds also has `refunded`.
+   */
+  private withRefunded<R extends { id: number; original_currency: string }>(rows: R[]): (R & RefundedColumn)[] {
+    if (!this.refunds || rows.length === 0) return rows;
+    const listed = new Map(rows.map((row) => [row.id, row]));
+    const back = new Map<number, number | null>();
+    for (const refund of this.linkedRefunds()) {
+      const original = listed.get(refund.refund_of_id as number);
+      if (!original) continue;
+      const sum = back.has(original.id) ? back.get(original.id) : 0;
+      const same = refund.original_currency === original.original_currency;
+      back.set(
+        original.id,
+        sum === null || sum === undefined || !same ? null : sum - (refund.original_amount as number),
+      );
+    }
+    return rows.map((row) => (back.has(row.id) ? { ...row, refunded: back.get(row.id) } : row));
+  }
+
+  /** The rows of `list`, before what their refunds give back. */
+  private listed(
     options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string } = {},
   ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields>> & { summary?: TSummary } {
     const { currency, ...rest } = options;
@@ -395,6 +500,188 @@ export abstract class ConvertedService<
   }
 
   /**
+   * The service filter as repository options. `refund` selects the records with an amount below zero, or the others.
+   * @param filter - service filter DTO.
+   * @returns the repository filter.
+   */
+  protected override toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
+    const { refund, ...own } = (filter ?? {}) as { refund?: boolean; linked?: boolean };
+    const byOriginal = this.refunds && this.linkedByOriginal ? own.linked : undefined;
+    const rest = this.refunds && this.linkedByOriginal ? { ...own, linked: undefined } : own;
+    const base = super.toRepoFilter(rest as FilterDtoOf<TFields>);
+    const link = (byOriginal === undefined ? {} : refundLinkConditions(byOriginal)) as unknown as FilterOptions<TRow>;
+    const repo: FilterOptions<TRow> = {
+      ...base,
+      filter: { ...base.filter, ...link.filter } as Partial<TRow>,
+      ranges: [...(base.ranges ?? []), ...(link.ranges ?? [])],
+      notNull: [...(base.notNull ?? []), ...(link.notNull ?? [])],
+    };
+    if (refund === undefined) return repo;
+    const sign = { column: 'original_amount' as keyof TRow, ...(refund ? { lt: 0 } : { gte: 0 }) };
+    return { ...repo, ranges: [...(repo.ranges ?? []), sign] };
+  }
+
+  /**
+   * Stores a record. A refund that names its original takes the mirrored values of it.
+   * @param input - record values.
+   * @returns the stored record, or the issues.
+   */
+  override create(input: CreateInputOf<TFields>): Result<TRow | TSavedElsewhere> {
+    const original = this.originalOf((input as Record<string, unknown>).refund_of_id);
+    if (!original) return super.create(input);
+    // A value the original does not have is left out, so the new refund does not have it either.
+    const mirrored = Object.entries(this.mirroredOf(original)).map(([key, value]) => [key, value ?? undefined]);
+    return super.create({ ...input, ...Object.fromEntries(mirrored) } as CreateInputOf<TFields>);
+  }
+
+  /**
+   * Updates a record. A refund that gets an original takes the mirrored values of it; one that keeps its original
+   * keeps them, so a patch that changes one is rejected; one that stops being negative loses its original.
+   * @param id - record id.
+   * @param patch - partial record values.
+   * @returns the updated record, or the issues.
+   */
+  override update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
+    const linking = this.refunds;
+    const stored = linking ? (this.get(id) as Record<string, unknown> | null) : null;
+    if (!linking || !stored) return super.update(id, patch);
+    const changes: Record<string, unknown> = { ...patch };
+    if (changes.refund_of_id === undefined && stored.refund_of_id !== null) {
+      const amount = typeof changes.original_amount === 'number' ? changes.original_amount : stored.original_amount;
+      if ((amount as number) >= 0) changes.refund_of_id = null;
+      else {
+        const parsed = this.parsePatch(changes);
+        const followed = parsed.ok
+          ? linking.mirrored.filter(
+              (key) =>
+                parsed.data[key] !== undefined &&
+                this.matchKey(key, parsed.data[key]) !== this.matchKey(key, stored[key]),
+            )
+          : [];
+        if (followed.length > 0)
+          return { ok: false, issues: followed.map((field) => ({ field, message: errorFollows(linking.noun) })) };
+      }
+    } else {
+      const original = this.originalOf(changes.refund_of_id);
+      if (original) Object.assign(changes, this.mirroredOf(original));
+    }
+    return super.update(id, changes);
+  }
+
+  /**
+   * Updates the selected records; an update that changes no date and no currency converts nothing. The mirrored
+   * values of the refunds linked to an original are left as they are: such a refund follows its original, which the
+   * same update may change.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @param patch - partial record values.
+   * @returns the number of records updated, and `following`: the linked refunds whose mirrored values were kept.
+   */
+  override batchUpdate(
+    selection: TableSelection<FilterDtoOf<TFields>, TRow>,
+    patch: Partial<CreateInputOf<TFields>>,
+  ): Result<UpdateResult> {
+    const mirrored = this.refunds?.mirrored ?? [];
+    const values = patch as Record<string, unknown>;
+    const update = (rows: TableSelection<FilterDtoOf<TFields>, TRow>, changes: Partial<CreateInputOf<TFields>>) =>
+      this.writing(changes, () => super.batchUpdate(rows, changes));
+    if (!mirrored.some((key) => values[key] !== undefined)) return update(selection, patch);
+    const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }) as Record<
+      string,
+      unknown
+    >[];
+    const following = rows.filter((row) => row.refund_of_id != null).map((row) => row.id as number);
+    if (following.length === 0) return update(selection, patch);
+    const free = rows.filter((row) => row.refund_of_id == null).map((row) => row.id as number);
+    const rest = Object.fromEntries(Object.entries(values).filter(([key]) => !mirrored.includes(key)));
+    // The originals first: their refunds follow them before the refunds take the rest of the patch.
+    const first = update(free, patch);
+    if (!first.ok) return first;
+    const second = Object.values(rest).some((value) => value !== undefined)
+      ? update(following, rest as Partial<CreateInputOf<TFields>>)
+      : ({ ok: true, data: { updated: 0 } } as const);
+    if (!second.ok) return second;
+    return { ok: true, data: { updated: first.data.updated + second.data.updated, following: following.length } };
+  }
+
+  /** A refund is linked to a record of its table that is not a refund. */
+  protected override rowIssues(row: Record<string, unknown>): Issue[] {
+    return [...super.rowIssues(row), ...this.originalIssues(row)];
+  }
+
+  /**
+   * What is wrong with the original a row names.
+   * @param row - record values.
+   * @returns the issues; none for a row without an original, or in a table without linked refunds.
+   */
+  private originalIssues(row: Record<string, unknown>): Issue[] {
+    const linking = this.refunds;
+    const id = row.refund_of_id;
+    if (!linking || typeof id !== 'number') return [];
+    const issue = (message: string) => [{ field: 'refund_of_id', message }];
+    const { noun, name } = linking;
+    if (!((row.original_amount as number) < 0)) return issue(`Only a ${name} is linked to the ${noun} it gives back`);
+    const original = this.get(id);
+    if (!original) return issue(errorNotFound(id));
+    if (original.original_amount < 0)
+      return issue(`A ${name} is linked to ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun} that is not a ${name}`);
+    return [];
+  }
+
+  /**
+   * Every refund of the table that has an original. They are few, and are read whole: a list of the ids they may
+   * point at, such as the rows of a large import, would not fit one query.
+   */
+  private linkedRefunds(): Record<string, unknown>[] {
+    return this.repository.export({
+      selection: { notNull: ['refund_of_id' as keyof TRow] },
+      sort: [],
+    });
+  }
+
+  /** The record an id names as an original; none in a table without linked refunds. */
+  private originalOf(id: unknown): TRow | null {
+    return this.refunds && typeof id === 'number' ? this.get(id) : null;
+  }
+
+  /** The values a refund takes from its original. */
+  private mirroredOf(original: TRow): Record<string, unknown> {
+    const row = original as Record<string, unknown>;
+    return Object.fromEntries((this.refunds?.mirrored ?? []).map((key) => [key, row[key]]));
+  }
+
+  /**
+   * Makes the refunds of written records follow them: the refunds of an original take its mirrored values as they
+   * are stored, and the refunds of a record that became a refund itself lose it.
+   * @param rows - the written rows.
+   */
+  protected followRefunds(rows: TRow[]): void {
+    const linking = this.refunds;
+    if (!linking || rows.length === 0) return;
+    const ids = new Set(rows.map((row) => row.id));
+    const refunds = this.linkedRefunds().filter((refund) => ids.has(refund.refund_of_id as number));
+    if (refunds.length === 0) return;
+    // The originals as they are stored now, not as the caller has them: a service that corrects the rows of a
+    // write after it, such as a tax that loses its record, hands on rows from before its correction.
+    const stored = this.repository.export({
+      selection: [...new Set(refunds.map((refund) => refund.refund_of_id as number))],
+      sort: [],
+    });
+    const written = new Map(stored.map((row) => [row.id, row]));
+    const unlinked: number[] = [];
+    const behind = new Map<number, number[]>();
+    for (const refund of refunds) {
+      const original = written.get(refund.refund_of_id as number);
+      if (!original) continue;
+      if (original.original_amount < 0) unlinked.push(refund.id as number);
+      else if (linking.mirrored.some((key) => refund[key] !== (original as Record<string, unknown>)[key]))
+        behind.set(original.id, [...(behind.get(original.id) ?? []), refund.id as number]);
+    }
+    if (unlinked.length > 0) this.repository.update(unlinked, { refund_of_id: null } as unknown as Partial<TInsert>);
+    for (const [id, ids] of behind)
+      this.repository.update(ids, this.mirroredOf(written.get(id) as TRow) as Partial<TInsert>);
+  }
+
+  /**
    * Sort of the list view. A row without a rate has no amount; it goes last in either direction.
    * @param options - chosen sort column and order.
    * @returns the sort chain.
@@ -411,6 +698,7 @@ export abstract class ConvertedService<
    * @param rows - the written rows.
    */
   protected afterWrite(rows: TRow[]): void {
+    this.followRefunds(rows);
     if (this.keepsConverted) return;
     const lacking = this.converter.refresh(rows);
     if (lacking.length > 0) void this.rates.ensure(lacking);
@@ -433,13 +721,5 @@ export abstract class ConvertedService<
     } finally {
       this.keepsConverted = false;
     }
-  }
-
-  /** A bulk update that changes no date and no currency converts nothing. */
-  override batchUpdate(
-    selection: TableSelection<FilterDtoOf<TFields>, TRow>,
-    patch: Partial<CreateInputOf<TFields>>,
-  ): Result<UpdateResult> {
-    return this.writing(patch, () => super.batchUpdate(selection, patch));
   }
 }

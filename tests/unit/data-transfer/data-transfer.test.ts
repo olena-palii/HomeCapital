@@ -21,17 +21,17 @@ describe('DataTransferService.exportAll', () => {
     const folder = newFolder();
     const services = newDataTransferServices(folder);
     services.categories.import([
-      ['name', 'mandatory', 'regular', 'color', 'target'],
-      ['Food', 'yes', 'no', '#6fd2cf', 'expenses'],
-      ['Taxes', 'yes', 'yes', '#a6a6a4', 'taxes'],
+      ['name', 'mandatory', 'regular', 'color'],
+      ['Food', 'yes', 'no', '#6fd2cf'],
+      ['Taxes', 'yes', 'yes', '#a6a6a4'],
     ]);
 
     unwrap(await services.dataTransfer.exportAll());
 
     expect(readCsv(folder, 'categories.csv')).toEqual([
-      ['name', 'mandatory', 'regular', 'color', 'target'],
-      ['Food', 'Yes', 'No', '#6fd2cf', 'expenses'],
-      ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'taxes'],
+      ['name', 'mandatory', 'regular', 'color'],
+      ['Food', 'Yes', 'No', '#6fd2cf'],
+      ['Taxes', 'Yes', 'Yes', '#a6a6a4'],
     ]);
   });
 
@@ -109,7 +109,7 @@ describe('DataTransferService.exportAll', () => {
 
     await services.dataTransfer.exportAll();
 
-    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['name', 'mandatory', 'regular', 'color', 'target']);
+    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['name', 'mandatory', 'regular', 'color']);
     expect(readFileSync(path.join(folder, 'notes.txt'), 'utf8')).toBe('mine');
   });
 
@@ -175,6 +175,19 @@ describe('DataTransferService.importAll', () => {
     }
   });
 
+  it('gives a tax return back with its negative amount', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    unwrap(source.taxes.create({ date: '2026-03-10', original_amount: -80, original_currency: 'EUR', type: 'social' }));
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ tables: { taxes: { imported: 1, failed: 0 } } });
+    expect(services.taxes.list().items).toMatchObject([{ original_amount: -80, type: 'social' }]);
+  });
+
   it('writes the links of the fees by the row numbers of both ends, and an import into an empty database makes them again', async () => {
     const first = newFolder();
     const source = newDataTransferServices(first);
@@ -218,6 +231,37 @@ describe('DataTransferService.importAll', () => {
     folder = second;
     await services.dataTransfer.exportAll();
     for (const file of LINK_FILES) expect(readCsv(second, file), file).toEqual(readCsv(first, file));
+  });
+
+  it('writes the links of refunds by the row numbers of both ends, an import into an empty database makes them again, and a link of no stored row is counted as failed', async () => {
+    const first = newFolder();
+    const source = newDataTransferServices(first);
+    const tax = (original_amount: number) =>
+      unwrap(source.taxes.create({ date: '2026-03-10', original_amount, original_currency: 'EUR', type: 'social' }));
+    const [paid, back] = [tax(100), tax(-30)];
+    tax(-5);
+    unwrap(source.refunds.link('taxes', back.id, paid.id));
+    await source.dataTransfer.exportAll();
+
+    expect(readCsv(first, 'refs_refunds.csv')).toEqual([
+      ['table', 'refund_row', 'original_row'],
+      ['taxes', '2', '1'],
+    ]);
+
+    writeCsv(first, 'refs_refunds.csv', [
+      ...readCsv(first, 'refs_refunds.csv'),
+      ['taxes', '3', '9'],
+      ['transfers', '1', '1'],
+    ]);
+    const services = newDataTransferServices(first);
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ links: { refunds: { linked: 1, failed: 2 } } });
+    expect(services.taxes.list({ sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.refund_of_id)).toEqual([
+      null,
+      1,
+      null,
+    ]);
   });
 
   it('a link that names no stored row or no table of records is counted as failed, and the others are made', async () => {

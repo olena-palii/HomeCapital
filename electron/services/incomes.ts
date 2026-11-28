@@ -1,7 +1,7 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, convertibleFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf } from './core';
+import { ConvertedService, refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, LinkedFilter, RefundFilter } from './core';
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
 import type { CurrencyService } from './currencies';
@@ -9,7 +9,8 @@ import type { RateService } from './rates';
 
 const fields = (currencyCodes: readonly string[], incomeCategories: IncomeCategoryService, now: () => Date) =>
   ({
-    ...convertibleFields(currencyCodes, now),
+    // An amount below zero is a refund: money that came back.
+    ...refundFields(currencyCodes, now),
     category_id: new ForeignIdField('category_id', incomeCategories, 'name')
       .autoCreate()
       .importDefault(UNKNOWN_CATEGORY_ID)
@@ -17,7 +18,11 @@ const fields = (currencyCodes: readonly string[], incomeCategories: IncomeCatego
     description: descriptionField(),
   }) as const satisfies FieldsOf<IncomeDto>;
 
-type Fields = ReturnType<typeof fields>;
+/**
+ * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
+ * filter DTO names them.
+ */
+type Fields = ReturnType<typeof fields> & { refund: RefundFilter; linked: LinkedFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -47,6 +52,8 @@ type IncomeListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][nu
 
 export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fields> {
   protected fields: Fields;
+  /** A reversal is linked to the income it gives back, and keeps these values equal to it. */
+  protected override refunds = { noun: 'income', name: 'reversal', mirrored: ['category_id'] };
   /** Fields that make two incomes the same receipt when importing. */
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: IncomeField[] = ['date', 'original_amount', 'description'];
@@ -75,7 +82,7 @@ export class IncomeService extends ConvertedService<IncomeDto, IncomeInsert, Fie
       currencies.list({ size: ALL }).items.map((c) => c.code),
       incomeCategories,
       this.now,
-    );
+    ) as Fields;
   }
 
   /**

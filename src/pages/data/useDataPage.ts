@@ -202,6 +202,12 @@ export type DataPageConfig<
     patch: Partial<TValues>,
   ) => Promise<Result<UpdateResult & { rejected?: number }>>;
   /**
+   * What the page says after a bulk update that left some values of some of the selected records as they were,
+   * because those records follow another record: the linked refunds, which follow their originals. The backend
+   * answers how many as `following`.
+   */
+  bulkFollowing?: (count: number) => string;
+  /**
    * Why a bulk update keeps some of the selected records as they were, for a backend that updates the others and
    * answers how many it `rejected`: the text of Cannot Update after the count.
    */
@@ -247,8 +253,6 @@ export type DataPageConfig<
     controls?: Partial<Record<keyof TValues & string, (page: PageContext<TChoices>) => ValueControl>>;
     /** Imports the rows with the mapping file header -> field key. */
     run: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
-    /** Lines of the result the page adds after the counts of the import wizard. */
-    resultDetails?: (result: ImportResult) => string[];
   };
 };
 

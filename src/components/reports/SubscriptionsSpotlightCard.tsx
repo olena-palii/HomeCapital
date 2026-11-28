@@ -11,7 +11,8 @@ export type SubscriptionsSpotlightCardProps = {
   isPartial: boolean;
   mandatory: number;
   nonMandatory: number;
-  mandatoryPercent: number;
+  /** The share of the mandatory subscriptions; `null` when they are below zero and have none. */
+  mandatoryPercent: number | null;
   items: TopExpenseItem[];
   currency: string;
   currencySymbol: string;
@@ -40,8 +41,17 @@ export function SubscriptionsSpotlightCard({
     );
   }
 
-  const mandatoryClamped = Math.max(0, Math.min(100, mandatoryPercent));
-  const optionalPercent = Math.max(0, 100 - mandatoryClamped);
+  // A part below zero has no share, and the other is the whole.
+  const mandatoryClamped = mandatoryPercent === null ? null : Math.max(0, Math.min(100, mandatoryPercent));
+  const optionalPercent =
+    nonMandatory < 0
+      ? null
+      : mandatoryClamped === null
+        ? nonMandatory > 0
+          ? 100
+          : 0
+        : Math.max(0, 100 - mandatoryClamped);
+  const shareText = (share: number | null) => (share === null ? '' : ` (${formatPercent(share)})`);
 
   return (
     <div className="flex flex-col gap-4">
@@ -71,19 +81,21 @@ export function SubscriptionsSpotlightCard({
           <span>
             Mandatory:{' '}
             <strong className="font-medium text-heading">
-              {withSymbol(formatAmount(mandatory), currencySymbol)} ({formatPercent(mandatoryClamped)})
+              {withSymbol(formatAmount(mandatory), currencySymbol)}
+              {shareText(mandatoryClamped)}
             </strong>
           </span>
           <span>
             Optional:{' '}
             <strong className="font-medium text-heading">
-              {withSymbol(formatAmount(nonMandatory), currencySymbol)} ({formatPercent(optionalPercent)})
+              {withSymbol(formatAmount(nonMandatory), currencySymbol)}
+              {shareText(optionalPercent)}
             </strong>
           </span>
         </div>
         <div className="flex h-2 w-full overflow-hidden rounded-full bg-border">
-          <div style={{ width: `${mandatoryClamped}%`, backgroundColor: chartSeriesColors.mandatory }} />
-          <div style={{ width: `${optionalPercent}%`, backgroundColor: chartSeriesColors.subscription }} />
+          <div style={{ width: `${mandatoryClamped ?? 0}%`, backgroundColor: chartSeriesColors.mandatory }} />
+          <div style={{ width: `${optionalPercent ?? 0}%`, backgroundColor: chartSeriesColors.subscription }} />
         </div>
       </div>
 

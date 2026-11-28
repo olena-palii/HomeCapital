@@ -38,6 +38,7 @@ describe('FeeService: the fees of a record', () => {
       original_currency: 'USD',
       type: 'banking',
       description: 'SWIFT',
+      follows: false,
     });
   });
 });

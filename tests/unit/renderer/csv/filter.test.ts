@@ -52,6 +52,15 @@ describe('filterRows', () => {
     expect(filterRows(file, { amountColumn: 0, sign: 'negative', filters: [] }).rows).toEqual([['Amount'], ['5']]);
   });
 
+  it('"invert" keeps every row, removes the minus of a negative amount, and gives one to a positive amount', () => {
+    const file = [['Amount'], ['-125.50'], [' − 20'], ['300'], [' 7,5'], ['0.00'], ['-0'], ['n/a'], ['']];
+    expect(filterRows(file, { amountColumn: 0, sign: 'invert', filters: [] })).toEqual({
+      rows: [['Amount'], ['125.50'], ['20'], ['-300'], ['-7,5'], ['0.00'], ['0'], ['n/a'], ['']],
+      kept: 8,
+      total: 8,
+    });
+  });
+
   it('"absolute" keeps every row and removes the minus', () => {
     expect(filterRows(rows, { amountColumn: 1, sign: 'absolute', filters: [] })).toEqual({
       rows: [rows[0], ['2026-01-01', '125.50', 'Card'], rows[2], rows[3]],

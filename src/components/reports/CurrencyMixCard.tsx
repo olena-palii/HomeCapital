@@ -6,7 +6,8 @@ import { ColorDot } from './ColorDot';
 export type CurrencyMixItem = {
   currency: string;
   amount: number;
-  percent: number;
+  /** `null` for a currency whose amount is below zero: it has no share. */
+  percent: number | null;
   count: number;
 };
 
@@ -27,7 +28,7 @@ export function CurrencyMixCard({ items, currencySymbol, onSelectCurrency }: Cur
             data-segment={item.currency}
             className="h-full"
             style={{
-              width: `${Math.max(0, item.percent)}%`,
+              width: `${Math.max(0, item.percent ?? 0)}%`,
               backgroundColor: chartFallbackPalette[i % chartFallbackPalette.length],
             }}
           />
@@ -48,7 +49,9 @@ export function CurrencyMixCard({ items, currencySymbol, onSelectCurrency }: Cur
                 <span className="font-numeric text-heading">
                   {withSymbol(formatAmount(item.amount), currencySymbol)}
                 </span>
-                <span className="font-numeric text-text-muted">({formatPercent(item.percent)})</span>
+                {item.percent !== null && (
+                  <span className="font-numeric text-text-muted">({formatPercent(item.percent)})</span>
+                )}
               </div>
             </>
           );

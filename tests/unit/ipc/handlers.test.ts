@@ -85,6 +85,7 @@ describe('registerHandlers', () => {
         ...[...crud, 'options', 'syncStatus', 'sync'].map((m) => `stockPrices:${m}`),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         ...['of', 'candidates', 'records', 'link', 'unlink', 'counts'].map((m) => `fees:${m}`),
+        ...['of', 'candidates', 'link', 'unlink'].map((m) => `refunds:${m}`),
         'files:savePng',
       ].sort(),
     );

@@ -7,6 +7,8 @@ import {
   prefixed,
   rangeIssues,
   percentage,
+  shareOf,
+  shares,
   wholeMonths,
   yearRangeIssues,
   yearsInRange,
@@ -63,24 +65,24 @@ export type QuadrantSummary = {
   mandatory: boolean;
   regular: boolean;
   total: number;
-  share: number;
+  share: number | null;
   monthly_average: number;
   subscription: number;
-  subscription_share: number;
+  subscription_share: number | null;
   /** Top 3 categories contributing to this quadrant, amount descending. */
   top_categories: QuadrantCategory[];
 };
 
 export type SubscriptionSummary = {
   total: number;
-  share: number;
+  share: number | null;
   count: number;
   monthly_average: number;
   /** Annualized run-rate `(whole_months_sub / whole_months.months) * 12` when `is_partial`, else `null`. */
   annualized_total: number | null;
   mandatory: number;
   non_mandatory: number;
-  mandatory_percent: number;
+  mandatory_percent: number | null;
 };
 
 /** One category of a summary, or the totals row (`category_id: null`, `category: 'Total'`, `color: null`). */
@@ -91,25 +93,25 @@ export type SummaryRow = {
   count: number;
   subscription_count: number;
   total: number;
-  total_percent: number;
+  total_percent: number | null;
   mandatory: number;
-  mandatory_percent: number;
-  mandatory_of_category: number;
+  mandatory_percent: number | null;
+  mandatory_of_category: number | null;
   non_mandatory: number;
-  non_mandatory_percent: number;
-  non_mandatory_of_category: number;
+  non_mandatory_percent: number | null;
+  non_mandatory_of_category: number | null;
   regular: number;
-  regular_percent: number;
-  regular_of_category: number;
+  regular_percent: number | null;
+  regular_of_category: number | null;
   non_regular: number;
-  non_regular_percent: number;
-  non_regular_of_category: number;
+  non_regular_percent: number | null;
+  non_regular_of_category: number | null;
   subscription: number;
-  subscription_percent: number;
-  subscription_of_category: number;
+  subscription_percent: number | null;
+  subscription_of_category: number | null;
   non_subscription: number;
-  non_subscription_percent: number;
-  non_subscription_of_category: number;
+  non_subscription_percent: number | null;
+  non_subscription_of_category: number | null;
   mandatory_regular: number;
   mandatory_non_regular: number;
   non_mandatory_regular: number;
@@ -122,7 +124,7 @@ export type DonutSlice = {
   category: string;
   color: string | null;
   total: number;
-  total_percent: number;
+  total_percent: number | null;
 };
 
 export type SummaryReport = {
@@ -187,7 +189,7 @@ export type MonthlyTimelineReport = {
 export type CurrencyMixRow = {
   currency: string;
   amount: number;
-  percent: number;
+  percent: number | null;
   count: number;
 };
 
@@ -363,7 +365,7 @@ export class ExpenseReportService {
       : this.amounts(options.currency, whole_months.from, whole_months.to);
 
     const { rows, totals } = this.buildTable(periodAmounts, 1, names, colors);
-    const { slices, other_categories } = donutSlices(rows, totals.total);
+    const { slices, other_categories } = donutSlices(rows);
     const { unconverted, rate_matches } = this.currencyBreakdown(options.currency, period);
 
     const periodTotals = addAmounts([...periodAmounts.values()]);
@@ -392,13 +394,13 @@ export class ExpenseReportService {
     const subNonMandatory = periodTotals.subscription - subMandatory;
     const subscriptions: SubscriptionSummary = {
       total: periodTotals.subscription,
-      share: percentage(periodTotals.subscription, totals.total),
+      share: shares([periodTotals.subscription, totals.total - periodTotals.subscription])[0],
       count: periodTotals.subscription_count,
       monthly_average: subMonthlyAvg,
       annualized_total: subAnnualized,
       mandatory: subMandatory,
       non_mandatory: subNonMandatory,
-      mandatory_percent: percentage(subMandatory, periodTotals.subscription),
+      mandatory_percent: shares([subMandatory, subNonMandatory])[0],
     };
 
     return {
@@ -725,11 +727,13 @@ export class ExpenseReportService {
   ): { rows: SummaryRow[]; totals: SummaryRow } {
     const scale = (a: Amounts) => divideAmounts(a, divisor);
     const all = scale(addAmounts([...amounts.values()]));
-    const rows = [...amounts]
-      .filter(([id, a]) => !isZeroUnknown(id, a.total))
-      .map(([id, a]) => summaryRow(id, names.get(id) ?? '', colors.get(id) ?? null, scale(a), all.total))
+    const kept = [...amounts].filter(([id, a]) => !isZeroUnknown(id, a.total));
+    // A share is counted among the categories above zero: a category of refunds takes nothing from the others.
+    const base = positiveSum(kept.map(([, a]) => scale(a).total));
+    const rows = kept
+      .map(([id, a]) => summaryRow(id, names.get(id) ?? '', colors.get(id) ?? null, scale(a), base))
       .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
-    return { rows, totals: summaryRow(null, TOTAL, null, all, all.total) };
+    return { rows, totals: summaryRow(null, TOTAL, null, all, null) };
   }
 
   /**
@@ -819,12 +823,13 @@ export class ExpenseReportService {
       currencies: [...missingCurrencies].sort((a, b) => a.localeCompare(b)),
     };
 
-    const grandTotal = [...byCurrency.values()].reduce((s, e) => s + e.amount, 0);
-    const rows: CurrencyMixRow[] = [...byCurrency]
-      .map(([code, e]) => ({
+    const mix = [...byCurrency];
+    const percents = shares(mix.map(([, e]) => e.amount));
+    const rows: CurrencyMixRow[] = mix
+      .map(([code, e], index) => ({
         currency: code,
         amount: e.amount,
-        percent: percentage(e.amount, grandTotal),
+        percent: percents[index],
         count: e.count,
       }))
       .sort((a, b) => b.amount - a.amount || a.currency.localeCompare(b.currency));
@@ -997,10 +1002,9 @@ const OTHER = 'Other';
  * Slices of the expenses donut over the categories whose total is above 0: up to `DONUT_SLICES` one by one,
  * otherwise the largest ones, `Other`, and the folded tail categories.
  * @param rows - category rows of a summary, largest first.
- * @param grand - grand total of the period.
  * @returns the slices, largest first, `Other` last, plus `other_categories`.
  */
-function donutSlices(rows: SummaryRow[], grand: number): { slices: DonutSlice[]; other_categories: DonutSlice[] } {
+function donutSlices(rows: SummaryRow[]): { slices: DonutSlice[]; other_categories: DonutSlice[] } {
   const slices = rows
     .filter((row) => row.total > 0)
     .map(({ category_id, category, color, total, total_percent }) => ({
@@ -1019,7 +1023,7 @@ function donutSlices(rows: SummaryRow[], grand: number): { slices: DonutSlice[];
     category: OTHER,
     color: null,
     total: rest,
-    total_percent: percentage(rest, grand),
+    total_percent: percentage(rest, positiveSum(slices.map((slice) => slice.total))),
   };
   return { slices: [...head, other], other_categories: tail };
 }
@@ -1034,7 +1038,8 @@ function buildQuadrants(
   names: Map<number, string>,
   colors: Map<number, string>,
 ): QuadrantSummary[] {
-  return QUADRANT_DEFS.map(({ key, mandatory, regular, field, subField }) => {
+  const quadrantShares = shares(QUADRANT_DEFS.map(({ field }) => totals[field]));
+  return QUADRANT_DEFS.map(({ key, mandatory, regular, field, subField }, index) => {
     const total = totals[field];
     const subscription = periodTotals[subField];
     const top_categories: QuadrantCategory[] = [...periodAmounts]
@@ -1052,29 +1057,39 @@ function buildQuadrants(
       mandatory,
       regular,
       total,
-      share: percentage(total, totals.total),
+      share: quadrantShares[index],
       monthly_average: divide(wholeTotals[field], months),
       subscription,
-      subscription_share: percentage(subscription, total),
+      subscription_share: shares([subscription, total - subscription])[0],
       top_categories,
     };
   });
 }
 
 /**
- * Summary row of one category, every grand percentage a share of `grand` and `*_of_category` a share of the row's total.
+ * The sum of the amounts above zero: what shares are counted among.
+ * @param amounts - amounts with their signs.
+ */
+function positiveSum(amounts: number[]): number {
+  return amounts.reduce((sum, amount) => (amount > 0 ? sum + amount : sum), 0);
+}
+
+/**
+ * Summary row of one category, or the totals row. A share is counted among what is above zero, and a part below zero
+ * has none. In a category row every grand percentage is a share of `base`; in the totals row the total is the whole,
+ * and each pair shares it between its two parts. `*_of_category` is the share of a part in its pair inside the row.
  * @param category_id - category id.
  * @param category - category name.
  * @param color - category color, or `null` for the totals row.
- * @param a - the category's amounts.
- * @param grand - grand total of the period.
+ * @param a - the amounts of the row.
+ * @param base - the sum of the category totals above zero; `null` for the totals row.
  */
 function summaryRow(
   category_id: number | null,
   category: string,
   color: string | null,
   a: Amounts,
-  grand: number,
+  base: number | null,
 ): SummaryRow {
   const mandatory = a.mandatory_regular + a.mandatory_non_regular;
   const non_mandatory = a.non_mandatory_regular + a.non_mandatory_non_regular;
@@ -1082,6 +1097,16 @@ function summaryRow(
   const non_regular = a.mandatory_non_regular + a.non_mandatory_non_regular;
   const subscription = a.subscription;
   const non_subscription = a.total - subscription;
+  /** The two shares of a pair: among the categories in a category row, inside the pair in the totals row. */
+  const pair = (first: number, second: number) => ({
+    grand: base === null ? shares([first, second]) : [shareOf(first, base), shareOf(second, base)],
+    own: shares([first, second]),
+  });
+  const [byMandatory, byRegular, bySubscription] = [
+    pair(mandatory, non_mandatory),
+    pair(regular, non_regular),
+    pair(subscription, non_subscription),
+  ];
   return {
     category_id,
     category,
@@ -1089,25 +1114,26 @@ function summaryRow(
     count: a.count,
     subscription_count: a.subscription_count,
     total: a.total,
-    total_percent: percentage(a.total, grand),
+    // The whole of what is above zero: none when the row adds up to less than nothing.
+    total_percent: shareOf(a.total, base ?? a.total),
     mandatory,
-    mandatory_percent: percentage(mandatory, grand),
-    mandatory_of_category: percentage(mandatory, a.total),
+    mandatory_percent: byMandatory.grand[0],
+    mandatory_of_category: byMandatory.own[0],
     non_mandatory,
-    non_mandatory_percent: percentage(non_mandatory, grand),
-    non_mandatory_of_category: percentage(non_mandatory, a.total),
+    non_mandatory_percent: byMandatory.grand[1],
+    non_mandatory_of_category: byMandatory.own[1],
     regular,
-    regular_percent: percentage(regular, grand),
-    regular_of_category: percentage(regular, a.total),
+    regular_percent: byRegular.grand[0],
+    regular_of_category: byRegular.own[0],
     non_regular,
-    non_regular_percent: percentage(non_regular, grand),
-    non_regular_of_category: percentage(non_regular, a.total),
+    non_regular_percent: byRegular.grand[1],
+    non_regular_of_category: byRegular.own[1],
     subscription,
-    subscription_percent: percentage(subscription, grand),
-    subscription_of_category: percentage(subscription, a.total),
+    subscription_percent: bySubscription.grand[0],
+    subscription_of_category: bySubscription.own[0],
     non_subscription,
-    non_subscription_percent: percentage(non_subscription, grand),
-    non_subscription_of_category: percentage(non_subscription, a.total),
+    non_subscription_percent: bySubscription.grand[1],
+    non_subscription_of_category: bySubscription.own[1],
     mandatory_regular: a.mandatory_regular,
     mandatory_non_regular: a.mandatory_non_regular,
     non_mandatory_regular: a.non_mandatory_regular,

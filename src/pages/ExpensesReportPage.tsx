@@ -178,7 +178,8 @@ function toDonutSlice(slice: ServiceDonutSlice): DonutSlice {
     name: slice.category,
     color: slice.color ?? chartSeriesColors.other,
     amount: slice.total,
-    share: slice.total_percent,
+    // A slice is a category above zero, which has a share.
+    share: slice.total_percent ?? 0,
   };
 }
 
@@ -241,7 +242,7 @@ function categorySubtitle(summary: SummaryReport | undefined): string | undefine
   if (active.length === 0) return undefined;
   const base = countOf(active.length, 'active category');
   if (active.length < 2) return base;
-  const topTwoShare = active[0].total_percent + active[1].total_percent;
+  const topTwoShare = (active[0].total_percent ?? 0) + (active[1].total_percent ?? 0);
   return `${base} · Top 2 (${active[0].category}, ${active[1].category}) account for ${formatPercent(topTwoShare)}`;
 }
 
@@ -291,7 +292,7 @@ function rankedBarsOf(summary: SummaryReport): RankedBarItem[] {
       name: row.category,
       color: row.color ?? chartSeriesColors.other,
       amount: row.total,
-      share: row.total_percent,
+      share: row.total_percent ?? 0,
       splitAmount: row.mandatory,
       count: row.count,
     }));

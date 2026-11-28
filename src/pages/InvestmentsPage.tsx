@@ -7,9 +7,8 @@ import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { labelCell } from './data/options';
-import { recordPage } from './data/records';
+import { amountWithCurrency, recordPage } from './data/records';
 import { assetClassOption } from './stocks';
-import { formatAmount } from '../format/formatters';
 import { recordFees } from './fees';
 
 type Operation = 'buy' | 'sell';
@@ -132,6 +131,8 @@ const investmentsConfig = () =>
         kind: 'amount',
         sortable: true,
         original: { id: 'price', header: 'Price' },
+        // The details write the code of the currency after the price, as after the proceeds.
+        detail: (row) => amountWithCurrency(row.price, row.original_currency),
       },
       // The proceeds are the amount of an investment; the details panel writes the code of their currency after them.
       {
@@ -139,11 +140,7 @@ const investmentsConfig = () =>
         header: 'Proceeds',
         exportHeader: 'Converted Proceeds',
         original: { id: 'original_amount', header: 'Proceeds' },
-        detail: (row) => (
-          <>
-            <span className="font-numeric">{formatAmount(row.original_amount)}</span> {row.original_currency}
-          </>
-        ),
+        detail: (row) => amountWithCurrency(row.original_amount, row.original_currency),
       },
       currency,
       description,

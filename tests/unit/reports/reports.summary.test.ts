@@ -390,4 +390,73 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
       subscription_share: 100,
     });
   });
+
+  it('sums a refund in the period of its own date; a category below zero has its total and no share, and is no slice', () => {
+    const services = newReportServices();
+    const [food, transport, clothing] = ['Food', 'Transport', 'Clothing'].map((name) => categoryId(services, name));
+    spend(services, clothing, '2025-12-20', 100);
+    spend(services, clothing, '2026-01-12', -100);
+    spend(services, food, '2026-01-10', 300);
+    spend(services, transport, '2026-01-11', 100);
+
+    const report = summary(services);
+
+    expect(report.rows.map((row) => [row.category, row.total, row.total_percent])).toEqual([
+      ['Food', 300, 75],
+      ['Transport', 100, 25],
+      ['Clothing', -100, null],
+    ]);
+    expect(report.totals).toMatchObject({ total: 300, total_percent: 100 });
+    expect(report.slices.map((slice) => [slice.category, slice.total_percent])).toEqual([
+      ['Food', 75],
+      ['Transport', 25],
+    ]);
+    // Over both years the purchase and its refund add up to nothing.
+    expect(totals(services, { from: '2025-01-01' }).Clothing).toBe(0);
+  });
+
+  it('the pairs, the quadrants, and the pairs inside a category give no share to a part below zero', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-01-10', 500, { mandatory: true, regular: true, subscription: true });
+    spend(services, food, '2026-01-11', -100, { mandatory: false, regular: false, subscription: false });
+
+    const report = summary(services);
+
+    expect(report.totals).toMatchObject({
+      total: 400,
+      mandatory: 500,
+      mandatory_percent: 100,
+      non_mandatory: -100,
+      non_mandatory_percent: null,
+      regular_percent: 100,
+      non_regular_percent: null,
+      subscription_percent: 100,
+      non_subscription_percent: null,
+    });
+    expect(report.rows[0]).toMatchObject({
+      total_percent: 100,
+      mandatory_of_category: 100,
+      non_mandatory_of_category: null,
+      regular_of_category: 100,
+      non_regular_of_category: null,
+      subscription_of_category: 100,
+      non_subscription_of_category: null,
+    });
+    const quadrants = Object.fromEntries(report.quadrants.map((quadrant) => [quadrant.key, quadrant]));
+    expect(quadrants.fixed_essentials).toMatchObject({ total: 500, share: 100, subscription_share: 100 });
+    expect(quadrants.one_off_discretionary).toMatchObject({ total: -100, share: null });
+    expect(report.subscriptions).toMatchObject({ total: 500, share: 100, mandatory_percent: 100 });
+  });
+
+  it('the Total row has no share when the period adds up to less than nothing, and a share of 0 when it adds up to nothing', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2026-01-10', 100);
+    spend(services, food, '2026-01-11', -300);
+    expect(summary(services).totals).toMatchObject({ total: -200, total_percent: null });
+
+    spend(services, food, '2026-01-12', 200);
+    expect(summary(services).totals).toMatchObject({ total: 0, total_percent: 0 });
+  });
 });

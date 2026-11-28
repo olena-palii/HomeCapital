@@ -1,5 +1,5 @@
 /** What the import does with the sign of the amount column. */
-export type AmountSign = 'as-is' | 'absolute' | 'negative' | 'positive' | 'non-negative' | 'non-positive';
+export type AmountSign = 'as-is' | 'absolute' | 'invert' | 'negative' | 'positive' | 'non-negative' | 'non-positive';
 
 /** A filter on one column of the file. */
 export type ColumnFilter =
@@ -66,7 +66,10 @@ function withSign(row: string[], column: number, sign: AmountSign): string[] | n
   // A cell that is not a number is left to the import, which reports it.
   if (amount === null) return row;
   if (!passes[sign].includes(amount)) return null;
-  return unsigned.includes(sign) ? row.map((cell, index) => (index === column ? cell.replace(minus, '') : cell)) : row;
+  // Turned around, a positive amount gets a minus; any other loses the one it has.
+  const signed = (cell: string) =>
+    sign === 'invert' && amount === 'positive' ? `-${cell.trimStart()}` : cell.replace(minus, '');
+  return unsigned.includes(sign) ? row.map((cell, index) => (index === column ? signed(cell) : cell)) : row;
 }
 
 /** The minus an amount cell starts with ("-" or U+2212), with the spaces around it. */
@@ -78,14 +81,15 @@ type Sign = 'negative' | 'zero' | 'positive';
 const passes: Record<AmountSign, Sign[]> = {
   'as-is': ['negative', 'zero', 'positive'],
   absolute: ['negative', 'zero', 'positive'],
+  invert: ['negative', 'zero', 'positive'],
   negative: ['negative'],
   positive: ['positive'],
   'non-negative': ['zero', 'positive'],
   'non-positive': ['negative', 'zero'],
 };
 
-/** The rules that remove the minus of the amounts they let through. */
-const unsigned: AmountSign[] = ['absolute', 'negative', 'non-positive'];
+/** The rules that change the sign of the amounts they let through: all remove a minus, and `invert` also adds one. */
+const unsigned: AmountSign[] = ['absolute', 'invert', 'negative', 'non-positive'];
 
 /** The sign of an amount cell: zero without a digit from 1 to 9, negative when it starts with a minus; none without a digit. */
 function signOf(cell: string): Sign | null {

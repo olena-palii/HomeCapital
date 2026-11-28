@@ -22,7 +22,8 @@ const lineOf = (item: FeeItem): FeeLine => ({
   type: item.kind === 'hidden' ? null : feeTypeLabel(kindOf[item.kind], item.type),
   amount: item.original_amount,
   currency: item.original_currency,
-  fixed: item.kind === 'hidden',
+  // The hidden fee is worked out, and a linked refund follows its original: neither is removed here.
+  fixed: item.kind === 'hidden' || item.follows,
 });
 
 export type RecordFeesProps = {

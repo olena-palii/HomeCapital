@@ -167,7 +167,8 @@ of one file dialog per table.
       `institutions.csv`, `accounts.csv`, `stocks.csv`, `stock_prices.csv`, `expenses.csv`, `incomes.csv`,
       `dividends.csv`, `investments.csv`, `taxes.csv`, `commissions.csv`, `balances.csv`, and `transfers.csv`.
 - [ ] The folder also gets `refs_commissions.csv` and `refs_taxes.csv`: which record each commission and each tax
-      is linked to, by the row numbers of both in their files ([Fees](fees.md#all-data)). Import reads them after
+      is linked to, by the row numbers of both in their files ([Fees](fees.md#all-data)), and `refs_refunds.csv`:
+      which record each refund gives back ([Refunds](refunds.md#all-data)). Import reads them after
       every table and shows how many links were made and how many failed. A row moved or removed in a file by hand
       changes the rows the links name.
 - [ ] A file has every column the import of its table reads; converted amounts are left out and computed again on

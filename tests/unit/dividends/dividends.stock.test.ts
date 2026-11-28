@@ -35,7 +35,7 @@ describe('DividendService stock of the catalog', () => {
     const broker_id = institutionId(services);
     const input = { date: '2026-03-10', broker_id, original_amount: 10, original_currency: 'EUR' };
 
-    expect(services.dividends.create({ ...input, stock: 'AAPL', original_amount: -1 }).ok).toBe(false);
+    expect(services.dividends.create({ ...input, stock: 'AAPL', original_currency: 'XXX' }).ok).toBe(false);
     expect(services.dividends.create({ ...input, stock: 'BRK B' }).ok).toBe(false);
     const stored = addDividend(services, { stock: 'VT' });
     expect(services.dividends.update(stored.id, { stock: 'MSFT', original_currency: 'XXX' }).ok).toBe(false);

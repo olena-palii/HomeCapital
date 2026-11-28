@@ -346,7 +346,7 @@ describe('app migrations', () => {
     db.close();
   });
 
-  it('a database of the previous version keeps its taxes and commissions with their converted amounts: other becomes unknown, investment becomes broker; categories get the target expenses', () => {
+  it('a database of the previous version keeps its taxes and commissions with their converted amounts: other becomes unknown, investment becomes broker; the categories stay', () => {
     runMigrations(dbPath(), appMigrationsUpTo('0012_expense_subscription'));
     const old = new Database(dbPath());
     const insert = (table: string, type: string) =>
@@ -375,7 +375,7 @@ describe('app migrations', () => {
       { type: 'atm', investment: 0 },
     ]);
     expect(db.prepare('SELECT type FROM taxes ORDER BY id').all()).toEqual([{ type: 'unknown' }, { type: 'social' }]);
-    expect(db.prepare("SELECT target FROM categories WHERE name = 'Rent'").get()).toEqual({ target: 'expenses' });
+    expect(db.prepare("SELECT name FROM categories WHERE name = 'Rent'").get()).toEqual({ name: 'Rent' });
     // The converted amounts stay.
     for (const table of ['commissions', 'taxes'])
       expect(db.prepare(`SELECT source_id, amount FROM ${table}_converted`).all()).toEqual([

@@ -24,6 +24,7 @@ describe('FeeService: the hidden fee of a transfer', () => {
         original_currency: 'USD',
         type: null,
         description: null,
+        follows: false,
       },
     ]);
     expect(feesOf('transfers', moved.id)).toEqual([['hidden', null]]);

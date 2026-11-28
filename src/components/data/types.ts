@@ -51,9 +51,15 @@ export type Column<TRow> = {
   sortBy?: string;
   /**
    * The field this column shows while the page shows original amounts, and the header of that field in an exported
-   * file: Amount shows `original_amount`, Currency `original_currency`.
+   * file: Amount shows `original_amount`, Currency `original_currency`. The details panel names the field by
+   * `detailLabel` and shows `detailValue` for the records a page gives them for: Return Amount, without its minus.
    */
-  original?: { id: string; header: string };
+  original?: {
+    id: string;
+    header: string;
+    detailLabel?: (row: TRow) => string;
+    detailValue?: (row: TRow) => CellValue;
+  };
   /** The header in an exported file when it is not `header`: "Converted Amount" for Amount. */
   exportHeader?: string;
   /**

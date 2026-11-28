@@ -71,7 +71,7 @@ export const FILES = [
 ];
 
 /** The files of the links of fees, written after the tables. */
-export const LINK_FILES = ['refs_commissions.csv', 'refs_taxes.csv'];
+export const LINK_FILES = ['refs_commissions.csv', 'refs_taxes.csv', 'refs_refunds.csv'];
 
 /** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
 export const DATA: Record<string, string[][]> = {
@@ -81,9 +81,9 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-10', 'USD', 'UAH', '41.2'],
   ],
   'categories.csv': [
-    ['name', 'mandatory', 'regular', 'color', 'target'],
-    ['Food', 'Yes', 'No', '#6fd2cf', 'expenses'],
-    ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'taxes'],
+    ['name', 'mandatory', 'regular', 'color'],
+    ['Food', 'Yes', 'No', '#6fd2cf'],
+    ['Taxes', 'Yes', 'Yes', '#a6a6a4'],
   ],
   'income-categories.csv': [
     ['name', 'color', 'year', 'tax_rate'],

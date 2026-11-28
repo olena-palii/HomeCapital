@@ -26,7 +26,7 @@ describe('ForSection', () => {
     const region = screen.getByRole('region', { name: 'For' });
     await expect
       .element(region.getByRole('listitem'))
-      .toHaveTextContent('TransferMonobank Black -> Wise USD2026-03-30 · 1,000.00 EUR2026-04-02 · 1,080.00 USD');
+      .toHaveTextContent('TransferMonobank Black -> Wise USD1,000.00 EUR2026-03-301,080.00 USD2026-04-02');
     expect(region.getByRole('button', { name: 'Link', exact: true }).elements()).toHaveLength(0);
     await region.getByRole('button', { name: 'Unlink transaction' }).click();
 
@@ -43,5 +43,42 @@ describe('ForSection', () => {
     await region.getByRole('button', { name: 'Link', exact: true }).click();
 
     expect(onLink).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ForSection of a named link', () => {
+  it('is named by its title, and a fixed section has neither Link nor the button that unlinks', async () => {
+    const screen = await render(section({ title: 'Refund For', fixed: true }));
+    const region = screen.getByRole('region', { name: 'Refund For' });
+    await expect.element(region.getByRole('heading')).toHaveTextContent('Refund For');
+    await expect.element(region.getByRole('listitem')).toBeVisible();
+    expect(region.getByRole('button').elements()).toHaveLength(0);
+
+    await screen.rerender(section({ title: 'Tax For', fixed: true, record: null }));
+    const empty = screen.getByRole('region', { name: 'Tax For' });
+    await expect.element(empty.getByText('No linked transaction')).toBeVisible();
+    expect(empty.getByRole('button').elements()).toHaveLength(0);
+  });
+
+  it('the button that unlinks stands in the top right corner, and the date of the record at the right of its amount', async () => {
+    const one = { id: 3, label: 'Food', parts: [{ date: '2026-03-10', amount: 200, currency: 'EUR' }] };
+    const screen = await render(section({ title: 'Refund For', record: one }));
+    const card = screen.getByRole('region', { name: 'Refund For' }).getByRole('listitem');
+    const top = (text: string) => card.getByText(text).element().getBoundingClientRect().top;
+    const button = card.getByRole('button', { name: 'Unlink transaction' }).element().getBoundingClientRect();
+
+    await expect.element(card).toHaveTextContent('Food200.00 EUR2026-03-10');
+    // The button is level with the name, above the date; a fixed card has the date there.
+    expect(button.top).toBeLessThan(top('2026-03-10'));
+    expect(button.bottom).toBeLessThanOrEqual(top('200.00 EUR') + 1);
+
+    await screen.rerender(section({ title: 'Refund For', record: one, fixed: true }));
+    await expect.element(card).toHaveTextContent('Food2026-03-10200.00 EUR');
+
+    // With the table of the record above its name the button stays in the corner, level with the table.
+    await screen.rerender(section({ title: 'Tax For', record: { ...one, caption: 'Income' } }));
+    const tall = screen.getByRole('region', { name: 'Tax For' }).getByRole('listitem');
+    const corner = tall.getByRole('button', { name: 'Unlink transaction' }).element().getBoundingClientRect();
+    expect(corner.top).toBeLessThan(tall.getByText('Food').element().getBoundingClientRect().top);
   });
 });

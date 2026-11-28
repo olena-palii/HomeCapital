@@ -119,4 +119,26 @@ describe('KpiStrip', () => {
     const tops = Array.from(grid.children).map((el) => el.getBoundingClientRect().top);
     expect(new Set(tops).size).toBe(1);
   });
+
+  it('a pair whose both sides are below zero shows no share on either side', async () => {
+    const screen = await render(
+      <KpiStrip {...baseProps} mandatory={-100} mandatoryPercent={null} nonMandatory={-50} />,
+    );
+    const bar = screen.getByRole('progressbar', { name: 'Mandatory Share' });
+    await expect.element(bar).toBeInTheDocument();
+    const texts = bar.element().previousElementSibling?.textContent ?? '';
+
+    expect(texts).toContain('Mandatory');
+    expect(texts).toContain('Optional');
+    expect(texts).not.toContain('%');
+  });
+
+  it('a side without a share takes no room of the bar: the other side fills what it has', async () => {
+    const screen = await render(<KpiStrip {...baseProps} mandatory={500} mandatoryPercent={100} nonMandatory={-100} />);
+    const bar = screen.getByRole('progressbar', { name: 'Mandatory Share' });
+    await expect.element(bar).toBeInTheDocument();
+
+    const widths = [...bar.element().children].map((segment) => (segment as HTMLElement).style.width);
+    expect(widths).toEqual(['100%', '0%']);
+  });
 });

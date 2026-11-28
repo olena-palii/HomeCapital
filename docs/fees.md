@@ -24,6 +24,9 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
       to that payment, while an advance or a tax paid for a year belongs to no one record.
 - [ ] A fee is never added or deleted from a record: a record only links fees that are stored, and unlinks them.
 - [ ] A fee with a record is linked, and one without is unlinked, as a transfer with both sides and with one is.
+- [ ] A [refund](refunds.md) of a commission or of a tax that is linked to the fee it gives back is charged on the
+      record of that fee, and is linked to a record and unlinked only with it. A refund is never a
+      [candidate](#candidates) of a record: it reaches a record through its fee.
 
 ---
 
@@ -102,6 +105,9 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
       sent amount of a transfer, or its only side.
 - [ ] Each fee is brought into the chosen currency at the stored rate of its own date, and the record at the rate
       of its own date. The conversion is only for the percent.
+- [ ] A linked tax return or refund of a commission, a fee with an amount below zero, lowers the sum: a dividend of
+      100 USD with a tax of 15 USD and a return of -5 USD has fees of 10%. The percent is below zero when more came
+      back than was charged.
 - [ ] There is no percent without a chosen currency, for a record without fees, when a fee or the record has no
       stored rate, and when the amount of the record is `0`.
 
@@ -141,6 +147,8 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [ ] A [merge](transfers.md#merge-and-split) gives the transfer that is kept the fees of both.
 - [ ] A split sends each fee with one of the two transfers: a fee in the currency of one side only goes with that
       side; otherwise a fee on the date of one side only goes with that side; otherwise it goes with the sent side.
+- [ ] A [refund](refunds.md) linked to the fee it gives back goes where that fee goes, whatever its own date and
+      currency.
 
 ---
 

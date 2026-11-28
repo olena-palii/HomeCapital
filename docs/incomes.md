@@ -20,7 +20,8 @@ currency, so income in several currencies can be compared and totalled. An incom
 - [ ] An income has a date, an original amount, an original currency, and an income category; description is
       optional.
 - [ ] Dates, the original amount, the original currency, and the source of an income follow the
-      [expense rules](expenses.md#global-rules).
+      [expense rules](expenses.md#global-rules). An income with an amount below zero is a reversal: income that was
+      taken back, as a refund is among expenses.
 - [ ] The category must be an existing income category; the built-in income category Unknown is one of them.
 - [ ] Incomes count in the year list and in the exchange rate sync like expenses.
 
@@ -70,7 +71,8 @@ The selection model and the converted amount are the same as for expenses: see
       original amount, in its original currency and to 2 decimals. The rate is the one of the year of the date of the
       income, or else of the last year before it that has one, as
       [Income Categories](income-categories.md#taxes-by-year) describe. An income of 1,600 EUR in a category of 6%
-      expects 96.00 EUR. An income of a category without taxes expects none; a rate of 0 expects 0.
+      expects 96.00 EUR. An income of a category without taxes expects none; a rate of 0 expects 0. A reversal
+      expects taxes below zero: -1,600 EUR in a category of 6% expects -96.00 EUR.
 - [ ] Sorting by category orders incomes by category id, not by the category name.
 - [ ] The category filter accepts any number of ids and shows incomes of any selected category; selecting none shows
       all incomes.

@@ -54,6 +54,14 @@ const dividendsConfig = () =>
     api: () => window.api.dividends,
     title: 'Dividends',
     total: { label: 'Total Dividends' },
+    // A dividend that was taken back is a reversal.
+    refund: {
+      name: 'Reversal',
+      plural: 'Reversals',
+      past: 'Reversed',
+      table: 'dividends',
+      mirrored: ['broker_id', 'stock'],
+    },
     recordName: 'dividend',
     fileName: 'dividends',
     ...recordFees('dividends', 'dividend'),

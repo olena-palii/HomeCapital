@@ -9,6 +9,7 @@ import { RowCount } from './RowCount';
 const signOptions: SelectOption<AmountSign>[] = [
   { value: 'as-is', label: 'As is' },
   { value: 'absolute', label: 'Absolute' },
+  { value: 'invert', label: 'Invert' },
   { value: 'negative', label: 'Only negative' },
   { value: 'positive', label: 'Only positive' },
   { value: 'non-negative', label: 'Non-negative' },

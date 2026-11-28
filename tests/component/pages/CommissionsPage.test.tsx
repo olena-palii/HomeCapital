@@ -27,6 +27,7 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   institution_id: null,
   institution: null,
   description: 'Withdrawal',
+  refund_of_id: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -439,8 +440,7 @@ describe('Commissions page details', () => {
     await expect.element(panel).toBeVisible();
     expect(terms()).toEqual([
       ['Date', '2025-03-10'],
-      ['Original Amount', '2.50'],
-      ['Original Currency', 'EUR'],
+      ['Original Amount', '2.50 EUR'],
       ['Type', 'Broker'],
       ['Investment', 'Yes'],
       ['Institution', 'Interactive Brokers'],
@@ -449,7 +449,7 @@ describe('Commissions page details', () => {
     await expect.element(panel.getByRole('img', { name: 'Broker' })).toBeVisible();
     // The description is under the panel: the date of the row is in reach.
     await screen.getByRole('row').filter({ hasText: 'No one' }).getByText('2025-03-10').click();
-    await expect.poll(() => terms()[5]).toEqual(['Institution', '\u2014']);
+    await expect.poll(() => terms()[4]).toEqual(['Institution', '\u2014']);
     await browser.viewport(414, 896);
   });
 
@@ -503,15 +503,15 @@ describe('Commissions page record of a commission', () => {
     return { screen, panel: screen.getByRole('complementary', { name: 'Commission Details' }) };
   };
 
-  it('the For column is hidden until ticked; the details show Linked and the record as a card in For', async () => {
+  it('the For column is hidden until ticked; the details show Linked and the record as a card in Commission For', async () => {
     installApi({ commissions: { list: listStub([linked()]) } });
     const { screen, panel } = await openDetails('Linked one');
 
     expect(screen.getByRole('columnheader', { name: 'For' }).elements()).toHaveLength(0);
     await expect.element(panel.getByText('Linked', { exact: true })).toBeVisible();
     await expect
-      .element(panel.getByRole('region', { name: 'For' }).getByRole('listitem'))
-      .toHaveTextContent('TransferBlack -> Wise2025-03-10 · 100.00 EUR2025-03-12 · 2,500.00 CZK');
+      .element(panel.getByRole('region', { name: 'Commission For' }).getByRole('listitem'))
+      .toHaveTextContent('TransferBlack -> Wise100.00 EUR2025-03-102,500.00 CZK2025-03-12');
     // The record is in its section, not among the values.
     expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('For');
     await browser.viewport(414, 896);
@@ -538,7 +538,7 @@ describe('Commissions page record of a commission', () => {
     const link = vi.fn<Api['fees']['link']>(() => Promise.resolve({ ok: true, data: 1 }));
     installApi({ commissions: { list }, fees: { records, link } });
     const { screen, panel } = await openDetails('Free one');
-    const section = panel.getByRole('region', { name: 'For' });
+    const section = panel.getByRole('region', { name: 'Commission For' });
 
     await expect.element(panel.getByText('Unlinked', { exact: true })).toBeVisible();
     await expect.element(section.getByText('No linked transaction')).toBeVisible();
@@ -574,7 +574,10 @@ describe('Commissions page record of a commission', () => {
       });
       const { screen, panel } = await openDetails('Free one');
 
-      await panel.getByRole('region', { name: 'For' }).getByRole('button', { name: 'Link', exact: true }).click();
+      await panel
+        .getByRole('region', { name: 'Commission For' })
+        .getByRole('button', { name: 'Link', exact: true })
+        .click();
 
       const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
       await expect.element(chooser.getByRole('radio', { name: table })).toBeChecked();
@@ -595,7 +598,10 @@ describe('Commissions page record of a commission', () => {
     );
     installApi({ commissions: { list: listStub([free()]) }, fees: { records } });
     const { screen, panel } = await openDetails('Free one');
-    await panel.getByRole('region', { name: 'For' }).getByRole('button', { name: 'Link', exact: true }).click();
+    await panel
+      .getByRole('region', { name: 'Commission For' })
+      .getByRole('button', { name: 'Link', exact: true })
+      .click();
     const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
     const cards = chooser.getByRole('list', { name: 'Matching records' }).getByRole('listitem');
     await expect.element(cards.getByText('Black -> Wise')).toBeVisible();
@@ -615,7 +621,7 @@ describe('Commissions page record of a commission', () => {
     const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
     installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
     const { screen, panel } = await openDetails('Linked one');
-    const section = panel.getByRole('region', { name: 'For' });
+    const section = panel.getByRole('region', { name: 'Commission For' });
 
     await section.getByRole('button', { name: 'Unlink transaction' }).click();
     const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
@@ -640,7 +646,7 @@ describe('Commissions page record of a commission', () => {
     );
     installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
     const { screen, panel } = await openDetails('Linked one');
-    const section = panel.getByRole('region', { name: 'For' });
+    const section = panel.getByRole('region', { name: 'Commission For' });
 
     await section.getByRole('button', { name: 'Unlink transaction' }).click();
     const confirm = screen.getByRole('dialog', { name: 'Unlink Transaction' });
@@ -679,5 +685,18 @@ describe('Commissions page record of a commission', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: false });
     await group.getByRole('radio', { name: 'All' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]?.linked).toBeUndefined();
+  });
+});
+
+describe('Commissions page refund', () => {
+  it('names a record with an amount below zero Refund: the checkbox of Add and the filter', async () => {
+    installApi();
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await expect.element(screen.getByRole('group', { name: 'Refund' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
+    await expect.element(dialog.getByRole('checkbox', { name: 'Refund', exact: true })).not.toBeChecked();
   });
 });

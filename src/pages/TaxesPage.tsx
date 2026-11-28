@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HeartPulse, Percent, Shield, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Checkbox, MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
@@ -60,6 +60,29 @@ const typeOptions = enumOptions(taxTypeLabels).map((option) => ({ ...option, ico
 /** The label of a stored type. */
 const typeLabel = (type: string) => typeOptions.find((option) => option.value === type)?.label ?? type;
 
+/**
+ * A country as the details panel names it: its code, then its name from the catalog, "CZ Czechia"; the code alone
+ * until the catalog arrives, and for a code it does not have.
+ */
+function CountryName({ code }: { code: string }) {
+  // The name is kept with the code it is of, so the name of the country shown before is never written after this code.
+  const [found, setFound] = useState<{ code: string; name: string | undefined }>();
+  useEffect(() => {
+    let current = true;
+    void Promise.resolve()
+      .then(() => window.api.countries.list({ size: ALL }))
+      .then(
+        (catalog) => current && setFound({ code, name: catalog.items.find((country) => country.code === code)?.name }),
+      )
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [code]);
+  const name = found?.code === code ? found.name : undefined;
+  return <>{name ? `${code} ${name}` : code}</>;
+}
+
 /** The first option of the Country field: no country. */
 const NO_COUNTRY = { value: '', label: 'No country' };
 
@@ -70,6 +93,14 @@ const taxesConfig = () =>
     api: () => window.api.taxes,
     title: 'Taxes',
     total: { label: 'Total Taxes' },
+    // Tax that came back is a return.
+    refund: {
+      name: 'Return',
+      plural: 'Returns',
+      past: 'Returned',
+      table: 'taxes',
+      mirrored: ['type', 'country', 'year', 'withheld'],
+    },
     recordName: 'tax',
     fileName: 'taxes',
     // Only a withholding tax is linked to a record.
@@ -88,7 +119,14 @@ const taxesConfig = () =>
       },
       amount,
       currency,
-      { id: 'country', header: 'Country', kind: 'text', sortable: true },
+      // The table has room for the code; the details write the name after it.
+      {
+        id: 'country',
+        header: 'Country',
+        kind: 'text',
+        sortable: true,
+        detail: (row) => (row.country ? <CountryName code={row.country} /> : ''),
+      },
       // A grey badge with the icon of the type before its name; Unknown has none.
       {
         id: 'type',
@@ -110,12 +148,9 @@ const taxesConfig = () =>
     },
     filters: {
       defaults: { yearBy: 'date', country: [], type: [], linked: 'all' },
-      // Unlinked are the withholding taxes still to be linked: a tax that is not one takes no record.
-      query: ({ linked, ...rest }) => ({
-        ...rest,
-        linked: linkedQuery(linked),
-        ...(linked === 'unlinked' && { withheld: 'yes' }),
-      }),
+      // Unlinked are the returns without the tax they give back and the withholding taxes without a record: a tax
+      // that is neither takes no link, and the backend leaves it out.
+      query: ({ linked, ...rest }) => ({ ...rest, linked: linkedQuery(linked) }),
       // Without a year there is nothing to select by: All shows no Year by, and it goes back to Date paid.
       forYear: (_, year) => (year === 'all' ? { yearBy: 'date' } : {}),
       leading: (value, onChange, page) =>

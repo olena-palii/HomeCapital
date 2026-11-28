@@ -82,3 +82,24 @@ describe('FeesSection', () => {
     expect(onRemove).toHaveBeenCalledExactlyOnceWith('tax-4');
   });
 });
+
+describe('FeesSection of refunds', () => {
+  it('is named by its title with the percent, and without onAdd has no button that adds', async () => {
+    const onRemove = vi.fn();
+    const refunds: FeeLine[] = [
+      { key: '4', date: '2026-01-12', kind: 'Refund', type: null, amount: -50, currency: 'EUR' },
+      { key: '5', date: '2026-01-20', kind: 'Refund', type: 'Part', amount: -100, currency: 'EUR' },
+    ];
+    const screen = await render(<FeesSection title="Refunds" lines={refunds} percent={75} onRemove={onRemove} />);
+
+    const region = screen.getByRole('region', { name: 'Refunds' });
+    await expect.element(region.getByRole('heading')).toHaveTextContent('Refunds (75.0%)');
+    expect(shown(region.element())).toEqual([
+      ['Refund', '2026-01-12', '-50.00 EUR'],
+      ['Refund', 'Part', '2026-01-20', '-100.00 EUR'],
+    ]);
+    expect(region.getByRole('button', { name: 'Commission' }).elements()).toHaveLength(0);
+    await region.getByRole('button', { name: 'Remove Refund -100.00 EUR' }).click();
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith('5');
+  });
+});

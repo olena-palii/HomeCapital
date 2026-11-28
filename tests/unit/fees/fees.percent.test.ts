@@ -53,6 +53,35 @@ describe('FeeService: the percent of the fees of a record', () => {
     expect(percent('transfers', got.id)).toBeCloseTo(2, 10);
   });
 
+  it('a linked tax return is a line with a negative amount that lowers the percent', () => {
+    const { services, dividend, tax, percent } = percentSetup();
+    const paid = dividend({ original_currency: 'USD' });
+    const back = tax({ original_amount: -5, original_currency: 'USD' });
+    unwrap(
+      services.fees.link(
+        'taxes',
+        [tax({ original_amount: 15, original_currency: 'USD' }).id, back.id],
+        'dividends',
+        paid.id,
+      ),
+    );
+
+    const fees = unwrap(services.fees.of('dividends', paid.id, 'USD'));
+
+    expect(fees.items.find((item) => item.id === back.id)).toMatchObject({ kind: 'tax', original_amount: -5 });
+    expect(percent('dividends', paid.id, 'USD')).toBeCloseTo(10, 10);
+  });
+
+  it('a linked refund of a commission lowers the percent, below zero when more came back than was charged', () => {
+    const { services, income, commission, percent } = percentSetup();
+    const paid = income();
+    const charged = commission({ original_amount: 4 });
+    unwrap(services.fees.link('commissions', [charged.id, commission({ original_amount: -1 }).id], 'incomes', paid.id));
+    expect(percent('incomes', paid.id)).toBeCloseTo(3, 10);
+    unwrap(services.fees.link('commissions', [commission({ original_amount: -5 }).id], 'incomes', paid.id));
+    expect(percent('incomes', paid.id)).toBeCloseTo(-2, 10);
+  });
+
   it('is none without a currency or a fee, without a rate for a fee or the record, for a crypto transfer, and for a record of nothing', () => {
     const { services, income, commission, percent } = percentSetup();
     const paid = income();

@@ -13,8 +13,6 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [Batch delete](#batch-delete) — delete many expenses in one call
 - [Export](#export) — export selected expenses as a table with chosen columns
 - [Import](#import) — load expenses from a table file, row by row
-- [Categories of another table](#categories-of-another-table) — expenses of a category with the target taxes or
-  commissions are kept there
 
 ## Global rules
 
@@ -22,7 +20,12 @@ currency, so spending in several currencies can be compared and totalled. Bank e
       subscription, and description are optional.
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be earlier than 1999-01-01, the first
       day of the exchange rate history, or later than today.
-- [ ] The original amount must be 0 or greater.
+- [ ] The original amount is any number. An expense with an amount below zero is a refund: money that came back.
+      Its converted amount is below zero too, so a total is what was spent less what came back: expenses of 200 EUR
+      and a refund of -50 EUR total 150 EUR. An expense of `0` is not a refund. Nothing else marks a refund: a file
+      has it as an amount with a minus. A refund may be linked to the expense it gives back, and is then classified
+      as that expense is; see [Refunds](refunds.md).
+- [ ] The list filters the refunds, or the others.
 - [ ] The original currency must exist in the currency catalog.
 - [ ] The category must be an existing category; the built-in category Unknown is one of them (see
       [Categories](categories.md#unknown-category)).
@@ -32,8 +35,6 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [ ] Every expense records its source: entered or imported. Adding or editing an expense by hand marks it as
       entered; an import marks it as imported. The user cannot set the source directly.
 - [ ] A category that has expenses cannot be deleted (see [Categories](categories.md)).
-- [ ] No expense is kept in a category whose target is taxes or commissions: adding, editing, batch update, and
-      import keep it in that table instead (see [Categories of another table](#categories-of-another-table)).
 
 ## Shared concept: selection model
 
@@ -117,7 +118,8 @@ Every expense is kept converted into each default currency, using the exchange r
 - [ ] The original currencies to filter by are those of every expense, whatever the year or the filters, each once:
       default currencies first, in their default order, then the others A→Z. With no expenses, there are none.
 - [ ] Search is a partial, case-insensitive match, Cyrillic included, on the date, the original amount, and the
-      description. The original amount matches as stored, for example `1234.5` or `100.0`. The converted amount and the
+      description. The original amount matches as stored, for example `1234.5` or `100.0`; `120` finds an expense of
+      `120` and a refund of `-120`. The converted amount and the
       currencies are not searched.
 - [ ] Pagination uses `page` (1-based) and `size`; the response includes the total number of matching expenses and
       the total number of pages.
@@ -227,40 +229,6 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] With some identical expenses already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time, while several identical purchases in one file are all kept.
 - [ ] An imported expense never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad, too early, or future date, a bad or negative amount, or an unknown currency is not imported; the import
+- [ ] A row with a bad, too early, or future date, a bad amount, or an unknown currency is not imported; the import
       continues with the next row. The error table lists all of these problems of the row at once.
 - [ ] Files covering ten years of daily expenses import in one go.
-
----
-
-### Categories of another table
-
-**Purpose.** Let a bank export or a quick entry of expenses record taxes and commissions where they belong, by
-picking a category such as Taxes or Commissions.
-
-**Workflow.**
-
-1. User adds an expense, or changes the category of one or many expenses, to a category whose target is taxes or
-   commissions.
-2. The app asks to confirm: "This expense will be moved to Taxes and removed from Expenses.", or with the count for
-   many expenses.
-3. On confirm, the app stores a tax or a commission with the expense's values and removes the expense; it reports
-   where each one went.
-4. _Alternative:_ an import puts such rows into taxes or commissions without asking and reports how many went to
-   each.
-
-**Rules.**
-
-- [ ] The tax or commission keeps the date, the original amount and currency, and the description; its type is
-      Unknown. A commission is not an investment and has no bank or broker; a tax has no country.
-- [ ] Adding or editing such an expense returns the table and the id of the new tax or commission; no expense is
-      kept.
-- [ ] Batch update to such a category moves every selected expense and reports how many went to taxes and to
-      commissions; if any of them cannot be stored there, nothing changes.
-- [ ] Such a batch update changes only what a batch update may change: with the original amount it is rejected, as
-      any batch update is, and nothing moves.
-- [ ] Import counts the moved rows as imported and reports how many went to taxes and to commissions; the rest are
-      imported as expenses, all in one go.
-- [ ] Duplicates of moved rows are counted by the rules of that table against the rows stored there: importing the
-      same file twice adds no tax or commission the second time, while several identical rows in one file add only
-      the extra ones.

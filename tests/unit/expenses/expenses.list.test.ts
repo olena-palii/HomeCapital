@@ -260,7 +260,7 @@ describe('ExpenseService.list sort by category', () => {
 describe('ExpenseService.list unknown sort column', () => {
   const SORTABLE =
     'id, created_at, updated_at, origin, date, original_amount, original_currency, category_id, mandatory, regular, ' +
-    'subscription, description, currency, amount, rate_match';
+    'subscription, description, refund_of_id, currency, amount, rate_match';
 
   it('throws an error naming the column and listing the sortable columns', () => {
     const services = newExpenseServices();

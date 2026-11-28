@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import {
   Button,
   Checkbox,
+  CutText,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -14,6 +15,7 @@ import {
 import type { SelectOption } from '../base';
 import { formatAmount, formatDate } from '../../format/formatters';
 import { classes } from '../../styles/classes';
+import { PINNED } from './pinned';
 import { useSave } from './useSave';
 
 /** How long after the last keystroke a chooser asks for what was typed, in ms; as the search of a table. */
@@ -189,30 +191,67 @@ export type RecordChoice = {
   label: string;
   /** One for an income, an investment, and a dividend; one per side of a transfer, sent first. */
   parts: { date: string; amount: number; currency: string }[];
+  /** Shown whole under the values, when the record has one. */
+  description?: string | null;
 };
 
 export type RecordCardProps = {
   record: RecordChoice;
   /** Above the name, where the table is not told otherwise: "Transfer". */
   caption?: string;
-  /** What stands at the right of the card: a button. */
-  action: ReactNode;
+  /** What stands at the right of the amount: a button. */
+  action?: ReactNode;
+  /**
+   * What stands in the top right corner in place of the date: the button that unlinks the record. The date then
+   * stands at the right of the amount.
+   */
+  corner?: ReactNode;
 };
 
-/** A record a fee is for, as a card: its name, a line per date and amount, and what the caller puts at the right. */
-export function RecordCard({ record, caption, action }: RecordCardProps) {
+/**
+ * A record another record is linked to, as a card of Link Transfer: its name with its date on the right, its amount
+ * with what the caller puts at the right, and under them its description, whole, when it has one. A record of
+ * several parts, such as a transfer with both sides, has a line per part: its amount, then its date. With `corner`
+ * the top right corner is the caller's, and the date stands at the right of the amount.
+ */
+export function RecordCard({ record, caption, action, corner }: RecordCardProps) {
+  const [only, ...others] = record.parts;
+  const single = others.length === 0 ? only : undefined;
+  const amountOf = (part: RecordChoice['parts'][number]) => `${formatAmount(part.amount)} ${part.currency}`;
+  /** The date of a record of one part; a record of several has the dates after their amounts. */
+  const date = (
+    <span className="font-numeric font-caption justify-self-end whitespace-nowrap text-text-muted">
+      {single && formatDate(single.date)}
+    </span>
+  );
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md border border-border bg-surface-muted px-3 py-2">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-md border border-border bg-surface-muted px-3 py-2">
+      {/* 4px between the table of the record and its name. */}
       <span className="flex min-w-0 flex-col gap-1">
         {caption && <span className="font-caption text-text-muted">{caption}</span>}
-        <span className="font-label truncate text-heading">{record.label}</span>
-        {record.parts.map((part, index) => (
-          <span key={index} className="font-numeric font-caption whitespace-nowrap text-text-muted">
-            {formatDate(part.date)} · {formatAmount(part.amount)} {part.currency}
-          </span>
-        ))}
+        <CutText className="font-label text-heading">{record.label}</CutText>
       </span>
-      {action}
+      {/* In the corner whatever the height of the name beside it, which has the table of the record above it. */}
+      {corner ? <span className="flex self-start justify-self-end">{corner}</span> : date}
+      <span className="flex min-w-0 flex-col gap-1">
+        {single ? (
+          <span className="font-numeric font-semibold whitespace-nowrap text-heading">{amountOf(single)}</span>
+        ) : (
+          record.parts.map((part, index) => (
+            <span key={index} className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-numeric font-semibold whitespace-nowrap text-heading">{amountOf(part)}</span>
+              <span className="font-numeric font-caption whitespace-nowrap text-text-muted">
+                {formatDate(part.date)}
+              </span>
+            </span>
+          ))
+        )}
+      </span>
+      {/* As wide as its content, whatever stands above it. */}
+      {corner ? date : <span className="flex justify-self-end">{action}</span>}
+      {record.description && (
+        <p className="font-caption col-span-2 mt-1 break-words text-text-muted">{record.description}</p>
+      )}
     </li>
   );
 }
@@ -220,15 +259,17 @@ export function RecordCard({ record, caption, action }: RecordCardProps) {
 export type RecordChooserProps<T extends string> = {
   /** "Link Transaction". */
   title: string;
-  /** Why the chosen record was not taken; shown above the tabs. */
+  /** Why the chosen record was not taken; shown above the records. */
   error?: string | null;
   /** The fee the record is looked for, shown as a card above the search, with what the card says of it: "This commission". */
   fee?: FeeChoice & { caption: string };
-  /** The tables of records, as a toggle under the search. */
-  tables: readonly SelectOption<T>[];
+  /** How the card above the search is named for screen readers: "This fee" by default. */
+  feeLabel?: string;
+  /** The tables of records, as a toggle under the search; left out when the records are of one table. */
+  tables?: readonly SelectOption<T>[];
   /** The chosen table. */
-  table: T;
-  onTable: (table: T) => void;
+  table?: T;
+  onTable?: (table: T) => void;
   /** The records of the chosen table, in order; `undefined` while the first ones load. */
   choices?: RecordChoice[];
   /** The records shown are those of the table left, while those of the chosen one load: they are dimmed and not linked. */
@@ -243,14 +284,15 @@ export type RecordChooserProps<T extends string> = {
 };
 
 /**
- * The chooser of the record a commission or a tax is for
- * ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)): the fee as a card, a search, the tables
- * as a toggle, which keeps the search, and a card per record with Link.
+ * The chooser of the record a commission or a tax is for, or of the record a refund gives back
+ * ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)): the fee or the refund as a card, a
+ * search, the tables as a toggle, which keeps the search, and a card per record with Link.
  */
 export function RecordChooser<T extends string>({
   title,
   error,
   fee,
+  feeLabel = 'This fee',
   tables,
   table,
   onTable,
@@ -265,25 +307,37 @@ export function RecordChooser<T extends string>({
   return (
     <Dialog title={title} onClose={onClose} busy={busy}>
       <DialogBody>
-        <div className="flex flex-col gap-4">
-          {error && <MessageBox kind="error">{error}</MessageBox>}
-          {fee && (
-            <ul aria-label="This fee" className="flex flex-col">
-              <FeeCard fee={fee} note={fee.caption} />
-            </ul>
+        <div className="flex flex-col">
+          {/*
+            What the record is looked for, the search, and the tables stay in place while the records scroll under
+            them, in a window high enough: they cover the padding of the body above and the gap below.
+          */}
+          <div className={classes('flex flex-col gap-4 bg-surface pb-4', PINNED)}>
+            {fee && (
+              <ul aria-label={feeLabel} className="flex flex-col">
+                <FeeCard fee={fee} note={fee.caption} />
+              </ul>
+            )}
+            <TextInput label="Search" placeholder="Search records..." value={search} onChange={type} disabled={busy} />
+            {/* Named for screen readers only: the buttons say what they are. */}
+            {tables && table !== undefined && onTable && (
+              <FieldLabelHidden value>
+                <ToggleGroup
+                  type="single"
+                  label="Records"
+                  value={table}
+                  onChange={onTable}
+                  // Another table is not asked for while a record is linked.
+                  options={busy ? tables.map((option) => ({ ...option, disabled: true })) : tables}
+                />
+              </FieldLabelHidden>
+            )}
+          </div>
+          {error && (
+            <div className="pb-4">
+              <MessageBox kind="error">{error}</MessageBox>
+            </div>
           )}
-          <TextInput label="Search" placeholder="Search records..." value={search} onChange={type} disabled={busy} />
-          {/* Named for screen readers only: the buttons say what they are. */}
-          <FieldLabelHidden value>
-            <ToggleGroup
-              type="single"
-              label="Records"
-              value={table}
-              onChange={onTable}
-              // Another table is not asked for while a record is linked.
-              options={busy ? tables.map((option) => ({ ...option, disabled: true })) : tables}
-            />
-          </FieldLabelHidden>
           {choices?.length === 0 && <p className="text-text-faint">No matching records</p>}
           {choices && choices.length > 0 && (
             <ul aria-label="Matching records" className={classes('flex flex-col gap-2', loading && 'opacity-50')}>

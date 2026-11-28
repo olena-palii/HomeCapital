@@ -29,13 +29,15 @@ export type SortSpec<T> = {
 export type SearchSpec<T> = { columns: readonly (keyof T)[]; term: string; orOneOf?: OneOfSpec<T>[] };
 
 /**
- * Inclusive range on one column.
+ * Range on one column.
  * `gte` means "greater than or equal" (`>=`): the lower bound.
  * `lte` means "less than or equal" (`<=`): the upper bound.
- * Either bound may be omitted to leave that side open.
+ * `lt` means "less than" (`<`): an upper bound that leaves the value itself out.
+ * Any bound may be omitted to leave that side open.
  * @example { column: 'date', gte: '2024-01-01', lte: '2024-12-31' } // whole year 2024
+ * @example { column: 'original_amount', lt: 0 } // below zero
  */
-export type RangeSpec<T> = { column: keyof T; gte?: unknown; lte?: unknown };
+export type RangeSpec<T> = { column: keyof T; gte?: unknown; lte?: unknown; lt?: unknown };
 
 /**
  * Set of allowed values for one column: the column must equal any of `values`.

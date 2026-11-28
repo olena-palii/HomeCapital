@@ -164,6 +164,17 @@ describe('IncomeService expected taxes', () => {
     expect(row()).toMatchObject({ tax_rate: 12.5, expected_taxes: 25 });
   });
 
+  it('the taxes expected from a reversal are negative', () => {
+    const services = newIncomeServices();
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;
+    unwrap(services.incomeCategories.setTaxes(salary, [{ year: 2026, tax_rate: 6 }]));
+    const back = unwrap(services.incomes.create({ ...input, category_id: salary, original_amount: -1600 }));
+    expect(services.incomes.list().items.find((row) => row.id === back.id)).toMatchObject({
+      tax_rate: 6,
+      expected_taxes: -96,
+    });
+  });
+
   it('an income takes the rate of the year of its date, or else of the last year before it that has one: 5% of 2021 and 6% of 2025', () => {
     const services = newIncomeServices();
     const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;

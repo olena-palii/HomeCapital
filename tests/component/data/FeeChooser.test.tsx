@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { page as browser } from 'vitest/browser';
 import { FeeChooser, RecordChooser } from '../../../src/components/data';
 import type { FeeChoice, FeeChooserProps, RecordChoice, RecordChooserProps } from '../../../src/components/data';
 
@@ -125,7 +126,7 @@ describe('RecordChooser', () => {
     const records = dialog.getByRole('list', { name: 'Matching records' });
     await expect
       .element(records.getByRole('listitem'))
-      .toHaveTextContent('Monobank Black -> Wise USD2026-03-30 · 1,000.00 EUR2026-04-02 · 1,080.00 USDLink');
+      .toHaveTextContent('Monobank Black -> Wise USD1,000.00 EUR2026-03-301,080.00 USD2026-04-02Link');
     // Top to bottom: the fee, the search, the toggle, the records.
     const tops = [fee, dialog.getByRole('textbox', { name: 'Search' }), toggle, records].map(
       (part) => part.element().getBoundingClientRect().top,
@@ -160,5 +161,36 @@ describe('RecordChooser', () => {
     const screen = await render(recordChooser({ choices: [] }));
 
     await expect.element(screen.getByText('No matching records')).toBeVisible();
+  });
+
+  it('the card on top and the search stay in place while the records scroll under them, but not in a low window', async () => {
+    const many: RecordChoice[] = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      label: `Shop ${index + 1}`,
+      parts: [{ date: '2026-03-10', amount: 100 + index, currency: 'EUR' }],
+    }));
+    for (const [height, pinned] of [
+      [800, true],
+      [500, false],
+    ] as const) {
+      await browser.viewport(1280, height);
+      const screen = await render(recordChooser({ tables: undefined, choices: many, feeLabel: 'This refund' }));
+      const dialog = screen.getByRole('dialog', { name: 'Link Transaction' });
+      const own = dialog.getByRole('list', { name: 'This refund' });
+      const items = dialog.getByRole('list', { name: 'Matching records' }).getByRole('listitem');
+      await expect.poll(() => items.elements().length).toBe(12);
+      const top = own.element().getBoundingClientRect().top;
+      // The list starts under the search, not behind it.
+      const header = own.element().parentElement as HTMLElement;
+      expect(items.first().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        header.getBoundingClientRect().bottom,
+      );
+      items.last().element().scrollIntoView();
+      const moved = top - own.element().getBoundingClientRect().top;
+      if (pinned) expect(moved).toBe(0);
+      else expect(moved).toBeGreaterThan(100);
+      await screen.unmount();
+    }
+    await browser.viewport(414, 896);
   });
 });

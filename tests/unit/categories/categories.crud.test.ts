@@ -162,26 +162,21 @@ describe('CategoryService name matching', () => {
   });
 });
 
-describe('CategoryService target', () => {
-  it('a category without a target is expenses; a category with expenses cannot change its target', () => {
+describe('CategoryService without a target', () => {
+  it('a category has no target: it is neither taken nor given, and a file with a target column is imported without it', () => {
     const services = newExpenseServices();
-    const food = unwrap(services.categories.create({ name: 'Food' }));
-    const fees = unwrap(services.categories.create({ name: 'Fees' }));
-    expect(food.target).toBe('expenses');
-    unwrap(
-      services.expenses.create({
-        date: '2026-03-10',
-        original_amount: 80,
-        original_currency: 'EUR',
-        category_id: food.id,
-      }),
-    );
-    expect(services.categories.update(food.id, { target: 'taxes' })).toEqual({
-      ok: false,
-      issues: [{ field: 'target', message: 'Categories with related expenses cannot change their target.' }],
-    });
-    expect(services.categories.get(food.id)?.target).toBe('expenses');
-    expect(unwrap(services.categories.update(fees.id, { target: 'commissions' })).target).toBe('commissions');
+    const food = unwrap(services.categories.create({ name: 'Food', target: 'taxes' } as never));
+    expect(food).not.toHaveProperty('target');
+    expect(unwrap(services.categories.update(food.id, { target: 'taxes' } as never))).not.toHaveProperty('target');
+    expect(services.categories.list().items[0]).not.toHaveProperty('target');
+    expect(services.categories.export({}, ['target'] as never)).toMatchObject({ ok: false });
+
+    const result = services.categories.import([
+      ['name', 'mandatory', 'regular', 'color', 'target'],
+      ['Taxes', 'yes', 'yes', '#a6a6a4', 'taxes'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 0 });
+    expect(services.categories.describe().importFields.optional).not.toContain('target');
   });
 });
 

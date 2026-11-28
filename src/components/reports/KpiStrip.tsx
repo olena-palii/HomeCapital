@@ -14,10 +14,11 @@ export type KpiStripProps = {
   wholeMonths: number;
   annualizedTotal: number | null;
   mandatory: number;
-  mandatoryPercent: number;
+  /** The share of the mandatory part of the pair; `null` when it is below zero and has none. */
+  mandatoryPercent: number | null;
   nonMandatory: number;
   regular: number;
-  regularPercent: number;
+  regularPercent: number | null;
   nonRegular: number;
   currencySymbol: string;
 };
@@ -47,8 +48,18 @@ export function KpiStrip({
         ? `Avg per expense: ${withSymbol(formatAmount(total / count), currencySymbol)}`
         : null;
 
-  const clampedMandatory = Math.max(0, Math.min(100, mandatoryPercent));
-  const clampedRegular = Math.max(0, Math.min(100, regularPercent));
+  /**
+   * The shares of a pair by the share of its first part: a part below zero has none, and the other is the whole, or
+   * nothing when it is of nothing.
+   */
+  const pair = (left: number | null, rightAmount: number) => {
+    if (rightAmount < 0) return { left: left === null ? null : Math.max(0, Math.min(100, left)), right: null };
+    if (left === null) return { left: null, right: rightAmount > 0 ? 100 : 0 };
+    const clamped = Math.max(0, Math.min(100, left));
+    return { left: clamped, right: Math.max(0, 100 - clamped) };
+  };
+  const byMandatory = pair(mandatoryPercent, nonMandatory);
+  const byRegular = pair(regularPercent, nonRegular);
 
   return (
     <div className="@container">
@@ -85,11 +96,11 @@ export function KpiStrip({
               ariaLabel="Mandatory Share"
               leftLabel="Mandatory"
               leftAmount={mandatory}
-              leftPercent={clampedMandatory}
+              leftPercent={byMandatory.left}
               leftColor={chartSeriesColors.mandatory}
               rightLabel="Optional"
               rightAmount={nonMandatory}
-              rightPercent={Math.max(0, 100 - clampedMandatory)}
+              rightPercent={byMandatory.right}
               rightColor={chartSeriesColors.nonMandatory}
               currencySymbol={currencySymbol}
             />
@@ -98,11 +109,11 @@ export function KpiStrip({
               ariaLabel="Regular Share"
               leftLabel="Regular"
               leftAmount={regular}
-              leftPercent={clampedRegular}
+              leftPercent={byRegular.left}
               leftColor={chartSeriesColors.regular}
               rightLabel="One-off"
               rightAmount={nonRegular}
-              rightPercent={Math.max(0, 100 - clampedRegular)}
+              rightPercent={byRegular.right}
               rightColor={chartSeriesColors.nonRegular}
               currencySymbol={currencySymbol}
             />
@@ -128,11 +139,11 @@ function StructureBar({
   ariaLabel: string;
   leftLabel: string;
   leftAmount: number;
-  leftPercent: number;
+  leftPercent: number | null;
   leftColor: string;
   rightLabel: string;
   rightAmount: number;
-  rightPercent: number;
+  rightPercent: number | null;
   rightColor: string;
   currencySymbol: string;
 }) {
@@ -140,25 +151,26 @@ function StructureBar({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-4 font-caption tabular-nums">
         <span className="shrink-0 font-medium whitespace-nowrap text-heading">
-          {leftLabel} <span style={{ color: leftColor }}>{formatPercent(leftPercent)}</span>{' '}
+          {leftLabel} {leftPercent !== null && <span style={{ color: leftColor }}>{formatPercent(leftPercent)}</span>}{' '}
           <span className="font-normal text-text-muted">
             ({withSymbol(formatCompactAmount(leftAmount), currencySymbol)})
           </span>
         </span>
         <span className="hidden shrink-0 whitespace-nowrap text-text-muted @min-[22rem]:inline">
-          {rightLabel} {formatPercent(rightPercent)} ({withSymbol(formatCompactAmount(rightAmount), currencySymbol)})
+          {rightLabel} {rightPercent === null ? '' : formatPercent(rightPercent)} (
+          {withSymbol(formatCompactAmount(rightAmount), currencySymbol)})
         </span>
       </div>
       <div
         role="progressbar"
         aria-label={ariaLabel}
-        aria-valuenow={leftPercent}
+        aria-valuenow={leftPercent ?? 0}
         aria-valuemin={0}
         aria-valuemax={100}
         className="flex h-2 w-full overflow-hidden rounded-full bg-border"
       >
-        <div style={{ width: `${leftPercent}%`, backgroundColor: leftColor }} />
-        <div style={{ width: `${rightPercent}%`, backgroundColor: rightColor }} />
+        <div style={{ width: `${leftPercent ?? 0}%`, backgroundColor: leftColor }} />
+        <div style={{ width: `${rightPercent ?? 0}%`, backgroundColor: rightColor }} />
       </div>
     </div>
   );

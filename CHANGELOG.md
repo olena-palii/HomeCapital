@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.0] - 2026-11-28 - Refunds and Returns
+
+### Added
+
+- Refunds of expenses and commissions, returns of taxes, and reversals of incomes and dividends as negative amounts.
+- Refund, Return, and Reversal checkbox in the dialogs and filter on the pages.
+- A refund links to the record it gives back and takes its category, flags, and other classification.
+- Refunds of a record in its details, with the share given back.
+- Invert option for the amounts of a file in the import wizard.
+- Export All Data and Import All Data keep the links of refunds.
+
+### Changed
+
+- Expense reports count refunds, and shares are counted among the positive amounts.
+- Details show an amount with its currency in one row, and a country with its name.
+- Link Transaction pins its search and draws its cards as Link Transfer does.
+
+### Removed
+
+- Moving expenses to Taxes or Commissions by their category, with the category target.
+
 ## [0.31.0] - 2026-11-28 - Linked Fees
 
 ### Added

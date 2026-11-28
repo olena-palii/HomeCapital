@@ -660,21 +660,6 @@ describe('ImportWizard', () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(400);
   });
 
-  it('the result shows the lines resultDetails gives for the result after the counts', async () => {
-    const onImport = vi.fn(() => Promise.resolve(importResult({ imported: 3 })));
-    const resultDetails = vi.fn((result: ImportResult) => [`${result.imported - 1} moved to Taxes`]);
-    const screen = await render(wizard({ onImport, resultDetails }));
-    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
-
-    await importFile(dialog);
-
-    const box = await messageBox(dialog, 'Import Successful!');
-    expect([...box.querySelectorAll('p')].map((line) => line.textContent).slice(-2)).toEqual([
-      'Successfully imported 3 records',
-      '2 moved to Taxes',
-    ]);
-  });
-
   it('with skipped duplicates, the success box also shows "N duplicates skipped" and Download Duplicates appears', async () => {
     const duplicateRows = [
       ['Name', 'Type'],
@@ -884,7 +869,7 @@ describe('ImportWizard', () => {
     await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
   });
 
-  it('Filter shows the Amount dropdown, "As is" at first, with the six rules, when the amount field has a column', async () => {
+  it('Filter shows the Amount dropdown, "As is" at first, with the seven rules, when the amount field has a column', async () => {
     const screen = await render(wizard({ fields: moneyFields }));
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
     await openFilter(dialog);
@@ -896,7 +881,7 @@ describe('ImportWizard', () => {
         .getByRole('option')
         .elements()
         .map((option) => option.textContent),
-    ).toEqual(['As is', 'Absolute', 'Only negative', 'Only positive', 'Non-negative', 'Non-positive']);
+    ).toEqual(['As is', 'Absolute', 'Invert', 'Only negative', 'Only positive', 'Non-negative', 'Non-positive']);
     await page.getByRole('option', { name: 'Only negative' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('Only negative');
 
@@ -939,6 +924,24 @@ describe('ImportWizard', () => {
       ['Date', 'Amount', 'Kind'],
       ['2026-01-01', '125.50', 'Card'],
       ['2026-01-03', '7', 'Fee'],
+    ]);
+  });
+
+  it('"Invert" imports every row with the opposite sign of its amount', async () => {
+    const onImport = vi.fn<ImportWizardProps['onImport']>(() => Promise.resolve(importResult({ imported: 2 })));
+    const screen = await render(wizard({ onImport, fields: moneyFields }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog, 'Date,Amount,Kind\n2026-01-01,-125.50,Card\n2026-01-02,300,Transfer\n');
+
+    await choose(dialog, 'Amount', 'Invert');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.lastCall?.[0]).toEqual([
+      ['Date', 'Amount', 'Kind'],
+      ['2026-01-01', '125.50', 'Card'],
+      ['2026-01-02', '-300', 'Transfer'],
     ]);
   });
 

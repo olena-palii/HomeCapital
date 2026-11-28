@@ -21,7 +21,8 @@ one chosen currency, so dividends in several currencies can be compared and tota
 - [ ] The taxes of a dividend are the taxes [linked to it](fees.md#linking): a tax on a dividend is usually withheld
       when it is paid.
 - [ ] Dates, original amounts, original currencies, converted amounts, and the source of a record follow the rules of
-      [Expenses](expenses.md#global-rules).
+      [Expenses](expenses.md#global-rules). A dividend with an amount below zero is a reversal: a dividend that was
+      taken back, as a refund is among expenses.
 - [ ] The broker is one of the brokers of [Banks & Brokers](institutions.md). A bank or Cash is rejected with
       `Broker must be a broker`.
 - [ ] A dividend names its broker by the broker's code, or by its name when the broker has no code: `IBKR`, `XTB`.
@@ -180,5 +181,5 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] With some identical dividends already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time, while several identical dividends in one file are all kept.
 - [ ] An imported dividend never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad, too early, or future date, a bad or negative amount, or an unknown currency is not imported;
+- [ ] A row with a bad, too early, or future date, a bad amount, or an unknown currency is not imported;
       the import continues with the next row. The error table lists all of these problems of the row at once.

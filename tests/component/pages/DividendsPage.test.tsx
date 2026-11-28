@@ -22,6 +22,7 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   currency: 'EUR',
   rate_match: 'exact',
   description: 'Q1',
+  refund_of_id: null,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -253,7 +254,7 @@ describe('Dividends page without an income category', () => {
     const panel = screen.getByRole('complementary', { name: 'Dividend Details' });
     await expect.element(panel).toBeVisible();
     const names = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
-    expect(names).toEqual(['Date', 'Broker', 'Stock', 'Original Amount', 'Original Currency', 'Description']);
+    expect(names).toEqual(['Date', 'Broker', 'Stock', 'Original Amount', 'Description']);
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     expect(screen.getByRole('group', { name: 'Income Categories' }).elements()).toHaveLength(0);
@@ -307,6 +308,7 @@ describe('Dividends page fees', () => {
               original_currency: 'EUR',
               type: 'social',
               description: null,
+              follows: false,
             },
           ],
           percent: 0.8,
@@ -324,5 +326,18 @@ describe('Dividends page fees', () => {
     await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
     expect(of.mock.calls[0].slice(0, 1)).toEqual(['dividends']);
     expect(of.mock.calls[0][2]).toBe('EUR');
+  });
+});
+
+describe('Dividends page reversal', () => {
+  it('names a record with an amount below zero Reversal: the checkbox of Add and the filter', async () => {
+    installApi();
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await expect.element(screen.getByRole('group', { name: 'Reversal' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Dividend' });
+    await expect.element(dialog.getByRole('checkbox', { name: 'Reversal', exact: true })).not.toBeChecked();
   });
 });

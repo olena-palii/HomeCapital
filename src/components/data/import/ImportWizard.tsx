@@ -41,8 +41,6 @@ export type ImportWizardProps = {
   /** Saves the duplicates or the errors table; the page picks the file name. */
   onDownload: (kind: DownloadKind, rows: string[][]) => Promise<Result<SaveFileResult>>;
   onClose: () => void;
-  /** Lines the Result step shows after the counts of a finished import, such as where some rows went. */
-  resultDetails?: (result: ImportResult) => string[];
   /** How the last import was set: a file with the same columns opens set the same way. */
   remembered?: ImportSetup;
   /** Called with how the import is set when it starts. */
@@ -102,7 +100,6 @@ export function ImportWizard({
   onImport,
   onDownload,
   onClose,
-  resultDetails,
   remembered,
   onRemember,
   file,
@@ -252,12 +249,7 @@ export function ImportWizard({
           {step.kind === 'running' && <RunningStep fileName={step.fileName} rowCount={step.rowCount} />}
           {step.kind === 'failed' && <FailedStep message={step.message} />}
           {step.kind === 'result' && (
-            <ResultStep
-              result={step.result}
-              filteredOut={step.filteredOut}
-              details={resultDetails?.(step.result)}
-              notSaved={notSaved}
-            />
+            <ResultStep result={step.result} filteredOut={step.filteredOut} notSaved={notSaved} />
           )}
         </div>
       </DialogBody>

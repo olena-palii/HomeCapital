@@ -50,13 +50,21 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   transfers: 'transfers.csv',
 };
 
-/** File of the links of each kind of fee inside the folder: which record each fee was charged on, by row numbers. */
-export const DATA_TRANSFER_LINK_FILES: Record<FeeKind, string> = {
+/** A file of links inside the folder: the links of a kind of fee, or the links of the refunds of every table. */
+export type DataTransferLink = FeeKind | 'refunds';
+
+/**
+ * The files of links inside the folder, by row numbers: which record each fee was charged on, and which record each
+ * refund gives back.
+ */
+export const DATA_TRANSFER_LINK_FILES: Record<DataTransferLink, string> = {
   commissions: 'refs_commissions.csv',
   taxes: 'refs_taxes.csv',
+  refunds: 'refs_refunds.csv',
 };
 
-const LINK_KINDS = Object.keys(DATA_TRANSFER_LINK_FILES) as FeeKind[];
+const LINK_KINDS: FeeKind[] = ['commissions', 'taxes'];
+const LINK_FILES = Object.keys(DATA_TRANSFER_LINK_FILES) as DataTransferLink[];
 
 /** How many links of fees an import made, and how many it could not make. */
 export type LinkCounts = { linked: number; failed: number };
@@ -65,6 +73,12 @@ export type LinkCounts = { linked: number; failed: number };
 export interface DataTransferLinks {
   exportLinks(kind: FeeKind): string[][];
   importLinks(kind: FeeKind, data: string[][], ids: Partial<Record<string, (number | null)[]>>): LinkCounts;
+}
+
+/** What the transfer needs from the service of the refunds: their links as a file and back. */
+export interface DataTransferRefunds {
+  exportLinks(): string[][];
+  importLinks(data: string[][], ids: Partial<Record<string, (number | null)[]>>): LinkCounts;
 }
 
 /** What the transfer needs from the service of a table. */
@@ -86,14 +100,14 @@ export type ImportAllResult =
       opened: true;
       path: string;
       tables: Partial<Record<DataTransferTable, ImportResult>>;
-      /** The links of the fees, for each link file the folder has. */
-      links: Partial<Record<FeeKind, LinkCounts>>;
+      /** The links of the fees and of the refunds, for each link file the folder has. */
+      links: Partial<Record<DataTransferLink, LinkCounts>>;
     };
 
-/** Rows of the files found in a folder, header first: those of the tables, and those of the links of fees. */
+/** Rows of the files found in a folder, header first: those of the tables, and those of the links. */
 type FolderData = {
   tables: Partial<Record<DataTransferTable, string[][]>>;
-  links: Partial<Record<FeeKind, string[][]>>;
+  links: Partial<Record<DataTransferLink, string[][]>>;
 };
 
 /** Whether a caught error says the file does not exist. */
@@ -111,13 +125,14 @@ export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
     private readonly links: DataTransferLinks,
+    private readonly refunds: DataTransferRefunds,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
   ) {}
 
   /**
    * Asks for a folder, then writes one CSV file per table into it: the columns the import of the table reads, rows
-   * in the order they were added, then the two files of the links of fees. A file of the same name is overwritten;
+   * in the order they were added, then the files of the links of fees and of refunds. A file of the same name is overwritten;
    * other files are left alone.
    * @returns the folder and the number of rows per table, `{ saved: false }` when the user canceled, or an issue
    *   that names the file that could not be written.
@@ -146,6 +161,8 @@ export class DataTransferService {
       const written = await write(DATA_TRANSFER_LINK_FILES[kind], this.links.exportLinks(kind));
       if (!written.ok) return written;
     }
+    const written = await write(DATA_TRANSFER_LINK_FILES.refunds, this.refunds.exportLinks());
+    if (!written.ok) return written;
     return { ok: true, data: { saved: true, path: folder, rows } };
   }
 
@@ -206,7 +223,7 @@ export class DataTransferService {
       if (!rows.ok) return rows;
       if (rows.data) data.tables[table] = rows.data;
     }
-    for (const kind of LINK_KINDS) {
+    for (const kind of LINK_FILES) {
       const rows = await read(DATA_TRANSFER_LINK_FILES[kind]);
       if (!rows.ok) return rows;
       if (rows.data) data.links[kind] = rows.data;
@@ -214,10 +231,13 @@ export class DataTransferService {
     return { ok: true, data };
   }
 
-  /** Imports the read files in table order, then links the fees by what each row of the files was stored as. */
+  /**
+   * Imports the read files in table order, then links the fees and the refunds by what each row of the files was
+   * stored as. The fees first: a linked refund of a fee is charged on the record of its original.
+   */
   private importTables(data: FolderData): {
     tables: Partial<Record<DataTransferTable, ImportResult>>;
-    links: Partial<Record<FeeKind, LinkCounts>>;
+    links: Partial<Record<DataTransferLink, LinkCounts>>;
   } {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
     const ids: Partial<Record<string, (number | null)[]>> = {};
@@ -228,11 +248,12 @@ export class DataTransferService {
       tables[table] = result;
       ids[table] = stored;
     }
-    const links: Partial<Record<FeeKind, LinkCounts>> = {};
+    const links: Partial<Record<DataTransferLink, LinkCounts>> = {};
     for (const kind of LINK_KINDS) {
       const rows = data.links[kind];
       if (rows) links[kind] = this.links.importLinks(kind, rows, ids);
     }
+    if (data.links.refunds) links.refunds = this.refunds.importLinks(data.links.refunds, ids);
     return { tables, links };
   }
 

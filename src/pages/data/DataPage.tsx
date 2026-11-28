@@ -184,6 +184,7 @@ type OpenDialog<TRow> =
   | { kind: 'deleteRow'; row: TRow }
   | { kind: 'kept'; names: string[]; reasons: string[] }
   | { kind: 'notUpdated'; count: number }
+  | { kind: 'following'; count: number }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
   | { kind: 'section'; row: TRow }
@@ -356,12 +357,14 @@ export function DataPage<
   const saveBulk = async (patch: Partial<TValues>): Promise<SaveErrors | null> => {
     if (!batchUpdate) return null;
     let rejected = 0;
+    let following = 0;
     const errors = await save(async () => {
       const result = await batchUpdate(state.selected(), patch);
-      if (result.ok) rejected = result.data.rejected ?? 0;
+      if (result.ok) ({ rejected = 0, following = 0 } = result.data);
       return result;
     }, true);
     if (!errors && rejected > 0) setOpen({ kind: 'notUpdated', count: rejected });
+    else if (!errors && following > 0 && config.bulkFollowing) setOpen({ kind: 'following', count: following });
     return errors;
   };
 
@@ -434,8 +437,13 @@ export function DataPage<
     // An amount and its currency are always the original ones, whatever the table shows, under their own names.
     const shown = config.columns.map(({ original: field, ...column }) =>
       field
-        ? { ...column, header: field.header, value: (row: TRow) => row[field.id as keyof TRow] as CellValue }
-        : column,
+        ? {
+            ...column,
+            header: field.header,
+            rowLabel: field.detailLabel,
+            value: field.detailValue ?? ((row: TRow) => row[field.id as keyof TRow] as CellValue),
+          }
+        : { ...column, rowLabel: undefined },
     );
     const listed = config.details?.order
       ? config.details.order.flatMap((id) => shown.filter((column) => column.id === id))
@@ -664,7 +672,8 @@ export function DataPage<
                   ...after,
                 ];
               const value = detailValue(column, detailsRow);
-              return value === null ? after : [{ label: column.detailLabel ?? column.header, value }, ...after];
+              const label = column.rowLabel?.(detailsRow) ?? column.detailLabel ?? column.header;
+              return value === null ? after : [{ label, value }, ...after];
             })}
             relations={
               !loadRelations
@@ -788,7 +797,6 @@ export function DataPage<
             oneOf={config.import.oneOf}
             onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
-            resultDetails={config.import.resultDetails}
             remembered={lastImport}
             onRemember={setLastImport}
             onClose={close}
@@ -801,6 +809,21 @@ export function DataPage<
             reasons={open.reasons}
             onClose={close}
           />
+        )}
+        {open?.kind === 'following' && config.bulkFollowing && (
+          <AlertDialog
+            tone="neutral"
+            icon={CircleAlert}
+            title="Updated"
+            onClose={close}
+            actions={
+              <Button variant="primary" onClick={close}>
+                OK
+              </Button>
+            }
+          >
+            <p>{config.bulkFollowing(open.count)}</p>
+          </AlertDialog>
         )}
         {open?.kind === 'notUpdated' && (
           <AlertDialog

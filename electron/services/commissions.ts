@@ -9,18 +9,27 @@ import type {
   Repository,
   SortSpec,
 } from '@db';
-import { BooleanField, ConvertedService, convertibleFields, descriptionField, EnumField } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, Issue } from './core';
+import { BooleanField, ConvertedService, refundFields, descriptionField, EnumField } from './core';
+import type {
+  ConvertedColumns,
+  ConvertedInsert,
+  ConvertedRow,
+  FieldsOf,
+  FilterDtoOf,
+  Issue,
+  RefundFilter,
+} from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import type { CurrencyService } from './currencies';
-import { FeeLinks, feeRecordFields, linkValues } from './fee-links';
+import { FEE_COLUMNS, FeeLinks, feeRecordFields, linkValues } from './fee-links';
 import type { FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 
 const fields = (currencyCodes: readonly string[], institutions: InstitutionService, now: () => Date) =>
   ({
-    ...convertibleFields(currencyCodes, now),
+    // An amount below zero is a refund: money that came back.
+    ...refundFields(currencyCodes, now),
     type: new EnumField('type', commissionTypes).default('unknown'),
     // Whether the commission was paid for investing; a `broker` commission always is. A blank value is false.
     investment: new BooleanField('investment').optional(),
@@ -30,10 +39,10 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
   }) as const satisfies FieldsOf<CommissionDto>;
 
 /**
- * The fields and the `linked` list filter, which is not a field of a commission: it is only typed here, so the
- * filter DTO of the list, export, and batch calls names it.
+ * The fields and the `linked` and `refund` list filters, which are not fields of a commission: they are only typed
+ * here, so the filter DTO of the list, export, and batch calls names them.
  */
-type Fields = ReturnType<typeof fields> & { linked: LinkedFilter };
+type Fields = ReturnType<typeof fields> & { linked: LinkedFilter; refund: RefundFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -78,6 +87,14 @@ type CommissionListResult = Omit<BaseList, 'items'> & {
 export class CommissionService extends ConvertedService<CommissionDto, CommissionInsert, Fields> {
   // `linked` is only a filter, so the object does not hold it.
   protected fields: Fields;
+  /** A refund is linked to the commission it gives back, and keeps these values equal to it. */
+  protected override refunds = {
+    noun: 'commission',
+    name: 'refund',
+    mirrored: ['type', 'investment', 'institution_id', ...FEE_COLUMNS],
+  };
+  // A fee that is not a refund has a link of its own: the record it was charged on.
+  protected override linkedByOriginal = false;
   private readonly links = new FeeLinks('commission');
   /** Fields that make two commissions the same charge when importing. */
   protected duplicateKey = [
@@ -130,7 +147,10 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    */
   setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
     if (ids.length === 0) return 0;
-    return this.repository.update(ids, linkValues(link)).updated.length;
+    const { updated } = this.repository.update(ids, linkValues(link));
+    // The refunds of these commissions are charged on the record of their original.
+    this.followRefunds(updated);
+    return updated.length;
   }
 
   /** Lists commissions; a row with an institution also has its name and kind, and every row its record. */
@@ -169,15 +189,11 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
     return [...super.rowIssues(row), ...this.institutionIssues(row), ...this.links.issues(row)];
   }
 
-  /** With `linked`, the commissions with a record, or without one. */
+  /** With `linked`, the commissions with the link they are expected to have, or without it. */
   protected override toRepoFilter(filter: FilterDtoOf<Fields>): FilterOptions<CommissionDto> {
-    const repo = super.toRepoFilter(filter);
-    const { filter: none, anyOf } = this.links.conditions(filter.linked);
-    return {
-      ...repo,
-      filter: { ...repo.filter, ...none },
-      anyOf: anyOf ? [...(repo.anyOf ?? []), ...anyOf] : repo.anyOf,
-    };
+    const repo = super.toRepoFilter({ ...filter, linked: undefined });
+    const { anyOf } = this.links.conditions(filter.linked) as Pick<FilterOptions<CommissionDto>, 'anyOf'>;
+    return { ...repo, anyOf: anyOf ? [...(repo.anyOf ?? []), ...anyOf] : repo.anyOf };
   }
 
   /**
@@ -243,7 +259,7 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
    * @param patch - partial commission values.
    * @returns the number of commissions updated, or the issues; nothing is changed when one commission cannot take
-   * the institution.
+   * the institution. A linked refund is not asked: its institution is the one of its original.
    */
   override batchUpdate(
     selection: Parameters<ConvertedService<CommissionDto, CommissionInsert, Fields>['batchUpdate']>[0],
@@ -253,6 +269,8 @@ export class CommissionService extends ConvertedService<CommissionDto, Commissio
     if (parsed.ok && this.institutions.find(parsed.data.institution_id)) {
       const selected = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
       for (const row of selected) {
+        // A linked refund keeps the institution of the commission it gives back: the update skips it.
+        if (row.refund_of_id !== null) continue;
         const issues = this.institutionIssues({ type: row.type, ...parsed.data });
         if (issues.length > 0) return { ok: false as const, issues };
       }

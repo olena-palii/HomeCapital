@@ -92,7 +92,11 @@ export type ServiceDescription = {
   exportColumns: string[];
 };
 export type BatchDeleteResult<TRow> = { deleted: number; failed: number; errors: { row: TRow; message: string }[] };
-export type UpdateResult = { updated: number };
+/**
+ * What a batch update did: the rows it updated, and where a table has refunds linked to originals, the linked
+ * refunds whose mirrored values it left as they are.
+ */
+export type UpdateResult = { updated: number; following?: number };
 
 /**
  * Marks a validated patch as a manual edit. An empty patch is returned unchanged so it stays a no-op.

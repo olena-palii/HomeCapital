@@ -9,12 +9,12 @@ const countries = [
 ];
 
 describe('catalogOptions', () => {
-  it('lists the used codes first, then the others, each A→Z by code, each with its name as description', () => {
+  it('lists the used codes first, then the others, each A→Z by code, each with its name as description and after its code when chosen', () => {
     expect(catalogOptions(countries, ['UA', 'CZ'])).toEqual([
-      { value: 'CZ', label: 'CZ', description: 'Czechia' },
-      { value: 'UA', label: 'UA', description: 'Ukraine' },
-      { value: 'AT', label: 'AT', description: 'Austria' },
-      { value: 'DE', label: 'DE', description: 'Germany' },
+      { value: 'CZ', label: 'CZ', description: 'Czechia', chosenLabel: 'CZ Czechia' },
+      { value: 'UA', label: 'UA', description: 'Ukraine', chosenLabel: 'UA Ukraine' },
+      { value: 'AT', label: 'AT', description: 'Austria', chosenLabel: 'AT Austria' },
+      { value: 'DE', label: 'DE', description: 'Germany', chosenLabel: 'DE Germany' },
     ]);
   });
 

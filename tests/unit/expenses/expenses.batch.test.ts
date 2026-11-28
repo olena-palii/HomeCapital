@@ -29,7 +29,6 @@ describe('ExpenseService.batchUpdate', () => {
     const b = addExpense(services, food);
     expect(unwrap(services.expenses.batchUpdate({ category_id: [food] }, { category_id: gifts }))).toEqual({
       updated: 2,
-      moved: { taxes: 0, commissions: 0 },
     });
     expect([a, b].map((e) => services.expenses.get(e.id)?.category_id)).toEqual([gifts, gifts]);
   });

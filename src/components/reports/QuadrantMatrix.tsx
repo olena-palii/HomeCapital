@@ -11,10 +11,11 @@ export type QuadrantCardData = {
   mandatory: boolean;
   regular: boolean;
   total: number;
-  share: number;
+  /** `null` for a quadrant whose total is below zero: it has no share. */
+  share: number | null;
   monthlyAverage: number;
   subscription: number;
-  subscriptionShare: number;
+  subscriptionShare: number | null;
   topCategories: { categoryId: number; name: string; amount: number }[];
 };
 
@@ -30,8 +31,8 @@ export function QuadrantMatrix({ quadrants, currencySymbol, onOpenQuadrant }: Qu
     <div className="@container">
       <div className="grid grid-cols-1 gap-3 @min-[50rem]:grid-cols-2">
         {quadrants.map((q) => {
-          const shareClamped = Math.max(0, Math.min(100, q.share));
-          const subClamped = Math.max(0, Math.min(100, q.subscriptionShare));
+          const shareClamped = Math.max(0, Math.min(100, q.share ?? 0));
+          const subClamped = Math.max(0, Math.min(100, q.subscriptionShare ?? 0));
           return (
             <div
               key={q.key}
@@ -57,7 +58,7 @@ export function QuadrantMatrix({ quadrants, currencySymbol, onOpenQuadrant }: Qu
                     {withSymbol(formatAmount(q.total), currencySymbol)}
                   </div>
                   <div className="font-caption font-medium whitespace-nowrap" style={{ color: q.color }}>
-                    {formatPercent(q.share)}
+                    {q.share === null ? '' : formatPercent(q.share)}
                   </div>
                 </div>
               </div>
@@ -101,8 +102,8 @@ export function QuadrantMatrix({ quadrants, currencySymbol, onOpenQuadrant }: Qu
                         color: chartSeriesColors.subscription,
                       }}
                     >
-                      Subs: {withSymbol(formatCompactAmount(q.subscription), currencySymbol)} (
-                      {formatPercent(q.subscriptionShare)})
+                      Subs: {withSymbol(formatCompactAmount(q.subscription), currencySymbol)}
+                      {q.subscriptionShare === null ? '' : ` (${formatPercent(q.subscriptionShare)})`}
                     </span>
                   )}
                 </div>

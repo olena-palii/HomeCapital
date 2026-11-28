@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { dividends, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, convertibleFields, descriptionField, ForeignIdField } from './core';
+import { ConvertedService, refundFields, descriptionField, ForeignIdField } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -9,6 +9,8 @@ import type {
   FieldsOf,
   FilterDtoOf,
   Issue,
+  LinkedFilter,
+  RefundFilter,
   Result,
   TableSelection,
   UpdateResult,
@@ -27,14 +29,19 @@ const fields = (
   now: () => Date,
 ) =>
   ({
-    ...convertibleFields(currencyCodes, now),
+    // An amount below zero is a refund: money that came back.
+    ...refundFields(currencyCodes, now),
     broker_id: institutionIdField('broker_id', institutions),
     // A dividend is written with the ticker of its stock; a ticker no stock has adds the stock.
     stock_id: new ForeignIdField('stock_id', stocks, STOCK_LABEL).autoCreate(),
     description: descriptionField(),
   }) as const satisfies FieldsOf<DividendDto>;
 
-type Fields = ReturnType<typeof fields>;
+/**
+ * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
+ * filter DTO names them.
+ */
+type Fields = ReturnType<typeof fields> & { refund: RefundFilter; linked: LinkedFilter };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -75,6 +82,8 @@ type DividendList = ReturnType<ConvertedService<DividendDto, DividendInsert, Fie
 
 export class DividendService extends ConvertedService<DividendDto, DividendInsert, Fields> {
   protected fields: Fields;
+  /** A reversal is linked to the dividend it gives back, and keeps these values equal to it. */
+  protected override refunds = { noun: 'dividend', name: 'reversal', mirrored: ['broker_id', 'stock_id'] };
   /** Fields that make two dividends the same payment when importing. */
   protected duplicateKey = [
     'date',
@@ -112,7 +121,7 @@ export class DividendService extends ConvertedService<DividendDto, DividendInser
       institutions,
       stocks,
       this.now,
-    );
+    ) as Fields;
   }
 
   /** A dividend with the ticker of its stock. */

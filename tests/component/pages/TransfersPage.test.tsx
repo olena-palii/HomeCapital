@@ -713,6 +713,7 @@ describe('Transfers page fees', () => {
     original_currency: 'EUR',
     type: 'banking',
     description: 'SWIFT fee',
+    follows: false,
   };
   const hidden = {
     kind: 'hidden' as const,
@@ -722,6 +723,7 @@ describe('Transfers page fees', () => {
     original_currency: 'CZK',
     type: null,
     description: null,
+    follows: false,
   };
   const feesOf = (items: (typeof commission | typeof hidden)[], percent: number | null) =>
     vi.fn<Api['fees']['of']>(() => Promise.resolve({ ok: true, data: { items, percent } }));

@@ -18,7 +18,6 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   mandatory: false,
   regular: false,
   color: '#2563eb',
-  target: 'expenses',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -50,7 +49,7 @@ describe('Categories page', () => {
     await expect.element(table.getByText('Rent')).toBeVisible();
   });
 
-  it('shows Color, Name, Mandatory, Regular, and Target, and no Type column, filter, dialog field, bulk field, or import field', async () => {
+  it('shows Color, Name, Mandatory, and Regular, and no Target or Type column, filter, or dialog field', async () => {
     installFakeApi({ categories: { randomColor, list: () => Promise.resolve(listOf([category(1, 'Bank')])) } });
 
     const screen = await render(<CategoriesPage />);
@@ -61,16 +60,17 @@ describe('Categories page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Color', 'Name', 'Mandatory', 'Regular', 'Target']);
+    expect(headers).toEqual(['Color', 'Name', 'Mandatory', 'Regular']);
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     await expect.element(screen.getByRole('group', { name: 'Mandatory' })).toBeVisible();
     await expect.element(screen.getByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('group', { name: 'Target' })).not.toBeInTheDocument();
 
     await screen.getByRole('button', { name: 'Add' }).click();
     const add = screen.getByRole('dialog', { name: 'Add Category' });
     await expect.element(add.getByRole('textbox', { name: 'Name *' })).toBeVisible();
-    await expect.element(add.getByRole('combobox', { name: 'Type' })).not.toBeInTheDocument();
+    expect(add.getByRole('combobox').elements()).toHaveLength(0);
     await add.getByRole('button', { name: 'Cancel' }).click();
 
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
@@ -180,37 +180,6 @@ const pagedStub = () =>
   });
 
 describe('Categories page writes', () => {
-  it('Target shows as a column and a field with Expenses, Taxes, Commissions', async () => {
-    const create = vi.fn<Api['categories']['create']>(() =>
-      Promise.resolve({ ok: true as const, data: category(2, 'Bank fees', { target: 'commissions' }) }),
-    );
-    installFakeApi({
-      categories: { randomColor, list: listStub([category(1, 'Vat', { target: 'taxes' })]), create },
-    });
-    const screen = await render(<CategoriesPage />);
-    const table = screen.getByRole('table', { name: 'Categories' });
-    await expect.element(table.getByRole('columnheader', { name: 'Target' })).toBeVisible();
-    await expect.element(table.getByRole('cell', { name: 'Taxes' })).toBeVisible();
-
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Category' });
-    const target = dialog.getByRole('combobox', { name: 'Target *' });
-    await expect.element(target).toHaveTextContent('Expenses');
-    await target.click();
-    expect(
-      screen
-        .getByRole('option')
-        .elements()
-        .map((option) => option.textContent),
-    ).toEqual(['Expenses', 'Taxes', 'Commissions']);
-    await screen.getByRole('option', { name: 'Commissions' }).click();
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Bank fees');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(create.mock.lastCall?.[0]).toMatchObject({ name: 'Bank fees', target: 'commissions' });
-  });
-
   it('Add opens "Add Category"; Save creates the category with the typed name, closes, and reloads the rows', async () => {
     const list = listStub([category(1, 'Food')]);
     const create = vi.fn<Api['categories']['create']>(() =>
@@ -231,7 +200,6 @@ describe('Categories page writes', () => {
       name: 'Travel',
       mandatory: false,
       regular: false,
-      target: 'expenses',
     });
     expect(list).toHaveBeenCalledTimes(2);
   });
@@ -276,7 +244,6 @@ describe('Categories page writes', () => {
       name: 'Taxes',
       mandatory: true,
       regular: true,
-      target: 'expenses',
     });
     expect(list).toHaveBeenCalledTimes(2);
   });
@@ -494,8 +461,8 @@ describe('Categories page export', () => {
       Promise.resolve({
         ok: true as const,
         data: [
-          ['color', 'name', 'mandatory', 'regular', 'target'],
-          ['#2563eb', 'Food', 'No', 'No', 'expenses'],
+          ['color', 'name', 'mandatory', 'regular'],
+          ['#2563eb', 'Food', 'No', 'No'],
         ],
       }),
     );
@@ -514,11 +481,11 @@ describe('Categories page export', () => {
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(exportRows).toHaveBeenCalledWith(
       { mandatory: 'all', regular: 'all', search: '', sortBy: 'name', sortOrder: 'asc' },
-      ['color', 'name', 'mandatory', 'regular', 'target'],
+      ['color', 'name', 'mandatory', 'regular'],
     );
     expect(saveCsv).toHaveBeenCalledWith(`categories-${today()}.csv`, [
-      ['Color', 'Name', 'Mandatory', 'Regular', 'Target'],
-      ['#2563eb', 'Food', 'No', 'No', 'expenses'],
+      ['Color', 'Name', 'Mandatory', 'Regular'],
+      ['#2563eb', 'Food', 'No', 'No'],
     ]);
   });
 });
@@ -584,21 +551,5 @@ describe('Categories page import', () => {
     expect(importRows.mock.lastCall?.[1]).toEqual({
       columns: { Color: 'color', Name: 'name', Mandatory: 'mandatory', Regular: 'regular' },
     });
-  });
-
-  it('Category Details show Target', async () => {
-    installFakeApi({
-      categories: {
-        randomColor,
-        relations: () => Promise.resolve([]),
-        list: listStub([category(7, 'Vat', { target: 'taxes' })]),
-      },
-    });
-    const screen = await render(<CategoriesPage />);
-    await screen.getByRole('table', { name: 'Categories' }).getByText('Vat').click();
-    const panel = screen.getByRole('complementary', { name: 'Category Details' });
-    const target = panel.getByText('Target', { exact: true });
-    await expect.element(target).toBeVisible();
-    expect(target.element().nextElementSibling?.textContent).toBe('Taxes');
   });
 });

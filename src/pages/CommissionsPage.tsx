@@ -93,6 +93,14 @@ const commissionsConfig = () =>
     api: () => window.api.commissions,
     title: 'Commissions',
     total: { label: 'Total Commissions' },
+    // A commission that came back is a refund.
+    refund: {
+      name: 'Refund',
+      plural: 'Refunds',
+      past: 'Refunded',
+      table: 'commissions',
+      mirrored: ['type', 'investment', 'institution_id'],
+    },
     recordName: 'commission',
     fileName: 'commissions',
     ...feeFor('commissions'),

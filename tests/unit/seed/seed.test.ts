@@ -82,16 +82,14 @@ describe('loadSeeds', () => {
     ).toEqual([{ code: 'IBKR', name: 'Interactive Brokers', kind: 'broker', origin: 'preloaded' }]);
   });
 
-  it('the seed categories Taxes and Commissions have their targets', () => {
+  it('the seed has no Taxes and no Commissions category', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.copyFileSync('electron/db/seed/categories.csv', path.join(dir, 'categories.csv'));
     const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
     loadSeeds(services, dir);
-    const targets = services.categories.choices().filter((c) => c.target !== 'expenses');
-    expect(targets.map(({ name, target }) => ({ name, target }))).toEqual([
-      { name: 'Commissions', target: 'commissions' },
-      { name: 'Taxes', target: 'taxes' },
-    ]);
+    const names = services.categories.choices().map((category) => category.name);
+    expect(names).toContain('Groceries');
+    expect(names.filter((name) => name === 'Taxes' || name === 'Commissions')).toEqual([]);
   });
 
   it('skips a failed seed and continues with the next file', () => {

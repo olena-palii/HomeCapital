@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest';
+import { refundsSetup, unwrap } from './helpers';
+
+describe('RefundService.candidates', () => {
+  it('the records that are not refunds, in the currency of the refund, dated no later, with a remainder not below it: the exact one first, then newest first', () => {
+    const { services, expense, income } = refundsSetup();
+    const back = expense({ date: '2026-03-14', original_amount: -50 });
+    const larger = expense({ date: '2026-03-13', original_amount: 80 });
+    const exactOld = expense({ date: '2026-03-01', original_amount: 50 });
+    const exactNew = expense({ date: '2026-03-12', original_amount: 50 });
+    const sameDay = expense({ date: '2026-03-14', original_amount: 200 });
+    expense({ date: '2026-03-15', original_amount: 50, description: 'Later' });
+    expense({ date: '2026-03-10', original_amount: 49.99, description: 'Smaller' });
+    expense({ date: '2026-03-10', original_amount: 50, original_currency: 'USD', description: 'Other currency' });
+    expense({ date: '2026-03-10', original_amount: -50, description: 'A refund' });
+    income({ original_amount: 50 });
+
+    const found = unwrap(services.refunds.candidates('expenses', back.id));
+
+    expect(found.map((row) => row.id)).toEqual([exactNew.id, exactOld.id, sameDay.id, larger.id]);
+    expect(found[0]).toEqual({
+      id: exactNew.id,
+      date: '2026-03-12',
+      original_amount: 50,
+      original_currency: 'EUR',
+      description: null,
+      label: 'Food',
+      remainder: 50,
+    });
+  });
+
+  it('the remainder counts the refunds already linked: a record given back in full is none, one given back in part is one for what is left', () => {
+    const { services, expense } = refundsSetup();
+    const bought = expense({ original_amount: 200 });
+    expense({ original_amount: -50, refund_of_id: bought.id });
+    const ids = (amount: number) => {
+      const back = expense({ original_amount: amount });
+      return unwrap(services.refunds.candidates('expenses', back.id)).map((row) => [row.id, row.remainder]);
+    };
+
+    expect(ids(-150)).toEqual([[bought.id, 150]]);
+    expect(ids(-180)).toEqual([]);
+    expense({ original_amount: -150, refund_of_id: bought.id });
+    expect(ids(-1)).toEqual([]);
+    // The refund itself does not count against its own original.
+    const linked = expense({ original_amount: -1 });
+    const other = expense({ original_amount: 1 });
+    unwrap(services.refunds.link('expenses', linked.id, other.id));
+    expect(unwrap(services.refunds.candidates('expenses', linked.id)).map((row) => row.id)).toEqual([other.id]);
+  });
+
+  it('a refund in another currency takes nothing from the remainder of its original', () => {
+    const { services, expense } = refundsSetup();
+    const bought = expense({ original_amount: 100 });
+    const foreign = expense({ original_amount: -5, refund_of_id: bought.id });
+    // The currency of a linked refund may be changed later: the link stays.
+    unwrap(services.expenses.update(foreign.id, { original_amount: -5000, original_currency: 'USD' }));
+    const back = expense({ original_amount: -100 });
+
+    expect(unwrap(services.refunds.candidates('expenses', back.id)).map((row) => [row.id, row.remainder])).toEqual([
+      [bought.id, 100],
+    ]);
+  });
+
+  it('with a search, the matching records of any amount, still not refunds, in the currency of the refund, and dated no later', () => {
+    const { services, expense } = refundsSetup();
+    const back = expense({ date: '2026-03-14', original_amount: -50 });
+    const small = expense({ original_amount: 10, description: 'Jacket' });
+    const full = expense({ original_amount: 50, description: 'Jacket, again' });
+    expense({ original_amount: -50, refund_of_id: full.id });
+    expense({ date: '2026-03-15', original_amount: 50, description: 'Jacket later' });
+    expense({ original_amount: 50, original_currency: 'USD', description: 'Jacket in dollars' });
+    expense({ original_amount: -5, description: 'Jacket refund' });
+    expense({ original_amount: 50, description: 'Shoes' });
+
+    expect(unwrap(services.refunds.candidates('expenses', back.id, 'jacket')).map((row) => row.id)).toEqual([
+      full.id,
+      small.id,
+    ]);
+    expect(services.refunds.candidates('expenses', 999)).toEqual({
+      ok: false,
+      issues: [{ message: 'Not found id=999' }],
+    });
+    expect(services.refunds.candidates('expenses', small.id)).toMatchObject({ ok: false });
+  });
+});

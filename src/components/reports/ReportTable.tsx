@@ -60,7 +60,8 @@ const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => 
 const alignOf = <Row,>(column: ReportColumn<Row>) => (column.kind === 'text' ? 'text-left' : 'text-right');
 
 /** What a cell shows for its value. */
-function shown<Row>(column: ReportColumn<Row>, value: string | number, currencySymbol?: string): string {
+function shown<Row>(column: ReportColumn<Row>, value: string | number | null, currencySymbol?: string): string {
+  if (value === null) return '';
   if (column.kind === 'amount') {
     const formatted = formatAmount(Number(value));
     return currencySymbol ? withSymbol(formatted, currencySymbol) : formatted;
@@ -108,13 +109,14 @@ export function ReportTable<Row>({
     onSortChange?.(next);
   };
 
-  const isZeroMuted = (column: ReportColumn<Row>, raw: string | number, isTotal: boolean) =>
+  const isZeroMuted = (column: ReportColumn<Row>, raw: string | number | null, isTotal: boolean) =>
     !isTotal &&
+    raw !== null &&
     Boolean(column.muteZero) &&
     (column.kind === 'amount' || column.kind === 'percent') &&
     Math.abs(Number(raw)) < 0.005;
 
-  const renderCellContent = (column: ReportColumn<Row>, row: Row, raw: string | number, isTotal: boolean) => {
+  const renderCellContent = (column: ReportColumn<Row>, row: Row, raw: string | number | null, isTotal: boolean) => {
     if (column.kind === 'text') {
       const dot = column.color?.(row) ?? null;
       const text = <CutText text={String(raw)} />;
@@ -132,7 +134,7 @@ export function ReportTable<Row>({
       return '—';
     }
 
-    if (column.kind === 'shareBar' && !isTotal) {
+    if (column.kind === 'shareBar' && !isTotal && raw !== null) {
       const numeric = Number(raw);
       const width = `${Math.max(0, Math.min(100, numeric))}%`;
       const fill = column.barColor?.(row) ?? null;

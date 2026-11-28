@@ -22,6 +22,8 @@ export type FeeRow = {
   description: string | null;
   /** The record the fee is linked to; `null` for none. */
   record: FeeRecord | null;
+  /** The fee a refund gives back: a linked refund is charged on the record of that fee, and is not linked here. */
+  refund_of_id?: number | null;
 };
 
 /**
@@ -43,7 +45,8 @@ export type FeeForProps = {
 };
 
 /**
- * The record of a commission or a tax in its details panel (user-interface.md 4.1, Fees): the section For, the
+ * The record of a commission or a tax in its details panel (user-interface.md 4.1, Fees): the section Tax For or
+ * Commission For, the
  * chooser of records its Link opens, and the confirmation of unlinking. Linking and unlinking write at once.
  */
 export function FeeFor({ kind, fee, onWritten }: FeeForProps) {
@@ -66,6 +69,9 @@ export function FeeFor({ kind, fee, onWritten }: FeeForProps) {
   return (
     <>
       <ForSection
+        title={`${feeKinds[kind].title} For`}
+        // A linked refund follows its original: its record is not changed here.
+        fixed={fee.refund_of_id != null}
         record={record && { ...record, caption: nounOf(record.table) }}
         onLink={() => setLinking(true)}
         onRemove={() => setRemoving(true)}

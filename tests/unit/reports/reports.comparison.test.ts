@@ -211,4 +211,20 @@ describe('ExpenseReportService.comparison', () => {
       ],
     });
   });
+
+  it('a refund lowers the period of its own date: the comparison, the months, and the years use the signed sums', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2024-12-20', 200);
+    spend(services, food, '2025-01-12', -200);
+    spend(services, food, '2025-02-01', 50);
+
+    expect(compare(services).rows).toEqual([
+      expect.objectContaining({ category: 'Food', first: 200, second: -150, diff: -350 }),
+    ]);
+    const monthly = unwrap(services.reports.monthlyTimeline({ currency: 'UAH', ...Y2025 }));
+    expect(monthly.points.slice(0, 2).map((point) => point.total)).toEqual([-200, 50]);
+    const history = unwrap(services.reports.history({ currency: 'UAH', from: 2024, to: 2025 }));
+    expect(history.map((year) => year.total)).toEqual([200, -150]);
+  });
 });

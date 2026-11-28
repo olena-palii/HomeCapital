@@ -297,13 +297,6 @@ export function ImportWizardPage() {
             <Screen title="Imported, with rows filtered out">
               <ResultStep result={imported} filteredOut={4} notSaved={null} />
             </Screen>
-            <Screen title="Imported, with lines of the page">
-              <ResultStep
-                result={withDuplicates}
-                details={['2 moved to Taxes, 1 moved to Commissions']}
-                notSaved={null}
-              />
-            </Screen>
             <Screen title="With errors, and the rows with errors could not be saved">
               <ResultStep result={withErrors} notSaved={{ kind: 'errors', reason: 'EACCES: permission denied' }} />
             </Screen>
