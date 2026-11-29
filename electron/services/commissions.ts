@@ -1,33 +1,18 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { commissionTypes } from '@db';
-import type {
-  CommissionType,
-  FilterOptions,
-  InstitutionKind,
-  commissions,
-  ReadRepository,
-  Repository,
-  SortSpec,
-} from '@db';
+import type { CommissionType, InstitutionKind, commissions, ReadRepository, Repository, SortSpec } from '@db';
 import { BooleanField, refundFields, descriptionField, EnumField } from './core';
-import type {
-  ConvertedColumns,
-  ConvertedInsert,
-  ConvertedRow,
-  FieldsOf,
-  FilterDtoOf,
-  Issue,
-  RefundFilter,
-} from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, Issue, RefundFilter } from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import { accountCurrencyIssue, AccountRecordService, externalAccountField } from './record-accounts';
 import type { AccountTypeFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
-import { FEE_COLUMNS, FeeLinks, feeRecordFields, linkValues } from './fee-links';
-import type { FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
+import { FEE_COLUMNS, FeeLinks, feeRecordFields } from './fee-links';
+import type { FeeRecord, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
+import { WithheldFeeService } from './withheld-fees';
 
 const fields = (
   currencyCodes: readonly string[],
@@ -41,6 +26,8 @@ const fields = (
     type: new EnumField('type', commissionTypes).default('unknown'),
     // Whether the commission was paid for investing; a `broker` commission always is. A blank value is false.
     investment: new BooleanField('investment').optional(),
+    // A commission that does not say so was charged on a record: a fee for holding the account says it was not.
+    withheld: new BooleanField('withheld').default(true),
     institution_id: institutionIdField('institution_id', institutions).nullable(),
     account_id: externalAccountField(accounts),
     // A commission that does not say so is not External.
@@ -67,6 +54,7 @@ const EXPORT_COLUMNS = [
   'currency',
   'type',
   'investment',
+  'withheld',
   'institution',
   'account_type',
   'account',
@@ -108,7 +96,7 @@ type CommissionListResult = Omit<BaseList, 'items'> & {
   items: (BaseList['items'][number] & CommissionInstitution & { record: FeeRecord | null })[];
 };
 
-export class CommissionService extends AccountRecordService<CommissionDto, CommissionInsert, Fields> {
+export class CommissionService extends WithheldFeeService<CommissionDto, CommissionInsert, Fields> {
   protected readonly recordsName = 'Commissions';
   /** A file names the account next to the institution of the record, by the name or the last four digits of the account. */
   protected override accountColumns = ['account_type', 'account', 'last_four'] as const;
@@ -119,11 +107,13 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
   protected override refunds = {
     noun: 'commission',
     name: 'refund',
-    mirrored: ['type', 'investment', 'institution_id', ...FEE_COLUMNS],
+    mirrored: ['type', 'investment', 'withheld', 'institution_id', ...FEE_COLUMNS],
   };
   // A fee that is not a refund has a link of its own: the record it was charged on.
   protected override linkedByOriginal = false;
-  private readonly links = new FeeLinks('commission');
+  protected readonly links = new FeeLinks('commission');
+  // A commission that does not say so was charged on a record.
+  protected readonly withheldByDefault = true;
   /** Fields that make two commissions the same charge when importing. */
   protected duplicateKey = [
     'date',
@@ -142,6 +132,7 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
       'original_currency',
       'type',
       'investment',
+      'withheld',
       'institution_id',
       'description',
     ];
@@ -171,25 +162,6 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
       institutions,
       this.now,
     ) as Fields;
-  }
-
-  /** Registers what knows the records a commission is charged on. */
-  setRecordsSource(source: FeeRecordsSource): void {
-    this.links.setSource(source);
-  }
-
-  /**
-   * Points commissions at one record, or at none, and changes nothing else of them.
-   * @param ids - ids of the commissions.
-   * @param link - the table and the id of the record; null for no record.
-   * @returns how many commissions were written.
-   */
-  setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
-    if (ids.length === 0) return 0;
-    const { updated } = this.repository.update(ids, linkValues(link));
-    // The refunds of these commissions are charged on the record of their original.
-    this.followRefunds(updated);
-    return updated.length;
   }
 
   /** Lists commissions; a row with an institution also has its name and kind, and every row its record. */
@@ -223,16 +195,9 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
     return this.institutions.rankSort(super.toRepoSort(sortBy, sortOrder), 'institution_id', 'name');
   }
 
-  /** The institution of a commission is of the kind its type needs, and its record is one stored record. */
+  /** The institution of a commission is of the kind its type needs. */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    return [...super.rowIssues(row), ...this.institutionIssues(row), ...this.links.issues(row)];
-  }
-
-  /** With `linked`, the commissions with the link they are expected to have, or without it. */
-  protected override toRepoFilter(filter: FilterDtoOf<Fields>): FilterOptions<CommissionDto> {
-    const repo = super.toRepoFilter({ ...filter, linked: undefined });
-    const { anyOf } = this.links.conditions(filter.linked) as Pick<FilterOptions<CommissionDto>, 'anyOf'>;
-    return { ...repo, anyOf: anyOf ? [...(repo.anyOf ?? []), ...anyOf] : repo.anyOf };
+    return [...super.rowIssues(row), ...this.institutionIssues(row)];
   }
 
   /**
@@ -295,11 +260,14 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
    */
   protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
     const account = this.accountOf(row);
-    const complete = account ? { ...row, institution_id: account.institution_id } : row;
+    const withheld = super.completeRow(row);
+    const complete = account ? { ...withheld, institution_id: account.institution_id } : withheld;
     return complete.type === 'broker' ? { ...complete, investment: true } : complete;
   }
 
-  /** The institution of a refund with an account is the one of its account, not the one of its original. */
+  /**
+   * The institution of a refund with an account is the one of its account, not the one of its original.
+   */
   protected override mirroredFor(refund: Record<string, unknown>): readonly string[] {
     const mirrored = super.mirroredFor(refund);
     return refund.account_id == null || refund.account_id === ''

@@ -3,26 +3,16 @@ import { z } from 'zod';
 import { taxTypes } from '@db';
 import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
 import { BooleanField, CatalogCodeField, refundFields, descriptionField, EnumField, Field } from './core';
-import type {
-  ConvertedColumns,
-  ConvertedInsert,
-  ConvertedRow,
-  FieldsOf,
-  FilterDtoOf,
-  Issue,
-  RefundFilter,
-} from './core';
+import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, RefundFilter } from './core';
 import type { CatalogService } from './catalogs';
-import { AccountRecordService, externalAccountField } from './record-accounts';
+import { externalAccountField } from './record-accounts';
 import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
-import { FEE_COLUMNS, FEE_RECORD_COLUMNS, FeeLinks, feeRecordFields, linkOf, linkValues } from './fee-links';
-import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable, LinkedFilter } from './fee-links';
+import { FEE_COLUMNS, FeeLinks, feeRecordFields } from './fee-links';
+import type { LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
-
-/** Why a tax that is not a withholding tax takes no record. */
-export const ERROR_NOT_WITHHELD = 'Only a withholding tax is linked to a record';
+import { WithheldFeeService } from './withheld-fees';
 
 /** The earliest year of a tax: the first year of the exchange rate history. */
 const EARLIEST_YEAR = 1999;
@@ -123,12 +113,7 @@ export type TaxInsert = InferInsertModel<typeof taxes>;
 export type TaxField = keyof TaxDto;
 export type TaxListRow = TaxDto & ConvertedColumns;
 
-type TaxListOptions = Parameters<AccountRecordService<TaxDto, TaxInsert, TaxFields>['list']>[0];
-type BaseList = ReturnType<AccountRecordService<TaxDto, TaxInsert, TaxFields>['list']>;
-/** The answer of `list`: every row has the record it is charged on. */
-type TaxListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & { record: FeeRecord | null })[] };
-
-export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxFields> {
+export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields> {
   protected readonly recordsName = 'Taxes';
   // `yearBy`, `linked`, and `refund` are only filters, so the object does not hold them.
   protected fields: TaxFields;
@@ -140,7 +125,9 @@ export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxField
   };
   // A fee that is not a refund has a link of its own: the record it was charged on.
   protected override linkedByOriginal = false;
-  private readonly links = new FeeLinks('tax');
+  protected readonly links = new FeeLinks('tax');
+  // A tax that does not say so is not a withholding tax.
+  protected readonly withheldByDefault = false;
   /** Fields that make two taxes the same payment when importing. */
   protected duplicateKey = [
     'date',
@@ -193,84 +180,6 @@ export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxField
     ) as TaxFields;
   }
 
-  /** Registers what knows the records a tax is charged on. */
-  setRecordsSource(source: FeeRecordsSource): void {
-    this.links.setSource(source);
-  }
-
-  /**
-   * Points taxes at one record, or at none, and changes nothing else of them.
-   * @param ids - ids of the taxes.
-   * @param link - the table and the id of the record; null for no record.
-   * @returns how many taxes were written.
-   */
-  setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
-    if (ids.length === 0) return 0;
-    const { updated } = this.repository.update(ids, linkValues(link));
-    // The returns of these taxes are withheld from the record of their original.
-    this.followRefunds(updated);
-    return updated.length;
-  }
-
-  /** Lists taxes; every row also has the record it is charged on. */
-  override list(options: TaxListOptions = {}): TaxListResult {
-    const result = super.list(options);
-    return { ...result, items: this.links.withRecords(result.items) };
-  }
-
-  /**
-   * A tax that stops being a withholding tax loses its record, and an External tax never stops being one. A patch
-   * that also names a record says two things at once, and is left to be rejected.
-   * @param id - tax id.
-   * @param patch - partial tax values.
-   * @returns the updated tax, or the issues.
-   */
-  override update(id: number, patch: Parameters<AccountRecordService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
-    // An External tax is always a withholding tax, whatever the patch says.
-    if (patch.external ?? this.get(id)?.external) return super.update(id, { ...patch, withheld: true });
-    const unlinks = patch.withheld === false && linkOf(patch as Partial<FeeLink>) === null;
-    return super.update(id, unlinks ? { ...patch, ...linkValues(null) } : patch);
-  }
-
-  /** An External return is a withholding tax of its own: it does not take that from the tax it gives back. */
-  protected override mirroredFor(refund: Record<string, unknown>): readonly string[] {
-    const mirrored = super.mirroredFor(refund);
-    return refund.external === true ? mirrored.filter((key) => key !== 'withheld') : mirrored;
-  }
-
-  /**
-   * An External tax is always a withholding tax.
-   * @param row - parsed tax values.
-   * @returns the row, with `withheld` true for an External tax.
-   */
-  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    return row.external === true ? { ...row, withheld: true } : row;
-  }
-
-  /**
-   * Makes the External taxes a bulk update left otherwise withholding taxes again, and unlinks the taxes it left
-   * with a record and without being withholding taxes.
-   * @param rows - the written rows.
-   */
-  protected override afterWrite(rows: TaxDto[]): void {
-    // A bulk update does not make an External tax anything but a withholding tax.
-    const external = rows.filter((row) => row.external && !row.withheld).map((row) => row.id);
-    if (external.length > 0) this.repository.update(external, { withheld: true });
-    this.setRecord(
-      rows.filter((row) => !row.withheld && !row.external && linkOf(row) !== null).map((row) => row.id),
-      null,
-    );
-    super.afterWrite(rows);
-  }
-
-  /** The record of a tax is one stored record, and only a withholding tax has one. */
-  protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const link = linkOf(row);
-    const withheld =
-      link && row.withheld !== true ? [{ field: FEE_RECORD_COLUMNS[link.table], message: ERROR_NOT_WITHHELD }] : [];
-    return [...super.rowIssues(row), ...this.links.issues(row), ...withheld];
-  }
-
   /**
    * The service filter as repository options. With `yearBy: 'tax_year'`, a date range of whole years selects taxes by
    * the year they were paid for; any other range, such as a month, still selects by date.
@@ -278,10 +187,7 @@ export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxField
    * @returns the repository filter.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TaxFields>): FilterOptions<TaxDto> {
-    const base = super.toRepoFilter({ ...filter, linked: undefined });
-    // Only a withholding tax takes a record.
-    const { anyOf } = this.links.conditions(filter.linked, { withheld: true }) as Pick<FilterOptions<TaxDto>, 'anyOf'>;
-    const repo = { ...base, anyOf: anyOf ? [...(base.anyOf ?? []), ...anyOf] : base.anyOf };
+    const repo = super.toRepoFilter(filter);
     const years = filter.yearBy === 'tax_year' ? wholeYears(filter) : undefined;
     if (!years) return repo;
     const ranges = [

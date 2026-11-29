@@ -9,7 +9,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 
 - [Single-commission CRUD](#single-commission-crud) — add, update, delete one commission at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, currency, type, investment, institution, or description on many commissions
+- [Batch update](#batch-update) — change date, currency, type, investment, withholding, institution, or description on many commissions
 - [Batch delete](#batch-delete) — delete many commissions in one call
 - [Export](#export) — export selected commissions as a table with chosen columns
 - [Import](#import) — load commissions from a table file, row by row
@@ -22,10 +22,15 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] A commission is marked as an investment when it was paid for investing. A Broker commission is always an
       investment, whatever was sent when adding, changing, batch updating, or importing it; a commission of any other
       type is an investment only when marked, and is not one when left unmarked.
+- [ ] A commission is a withholding commission when it was charged on a payment or a trade as it was made, such as
+      the fee of a wire or of a trade. A commission that does not say so is one; one that says it is not is a fee for
+      holding the account, such as a custody or a monthly card fee. The type sets nothing of it. The list filters the
+      withholding commissions, or the others.
 - [ ] A commission may have an account, by the rules of the
       [account of a record](expenses.md#shared-concept-account-of-a-record).
 - [ ] A commission may be [External](fees.md#external-fees): taken before the money reached any account, such as
-      the fee of an intermediary bank. It has no account, and takes the institution its type takes.
+      the fee of an intermediary bank. It has no account, takes the institution its type takes, and is always a
+      withholding commission.
 - [ ] The institution of a commission with an account is the institution of that account; a different institution
       sent with it is rejected with `Institution must be the institution of the account`. ATM, Banking, and Unknown
       commissions take an account of any institution. A Broker commission takes only an account of a broker:
@@ -46,9 +51,13 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       [Shared concept: converted amount](expenses.md#shared-concept-converted-amount)). A commission with an amount
       below zero is a refund: a commission that came back. Linked to a record, it lowers the fees of that record (see
       [Fees](fees.md#percent)).
-- [ ] A commission may be linked to the income, transfer, investment, or dividend it was charged on, one at most; see
-      [Fees](fees.md#linking). The list filters the commissions with a record, or without one, and each listed commission
-      carries its record. A file, an import, and a batch update neither read nor write the link.
+- [ ] A withholding commission may be linked to the income, transfer, investment, or dividend it was charged on, one
+      at most; see [Fees](fees.md#linking). Any other commission is linked to nothing: linking one is rejected with
+      `Only a withholding commission is linked to a record`, and a commission that stops being a withholding
+      commission loses its record. The list filters the commissions with a record, or without one; both leave out the
+      commissions that are not withholding commissions, so those without a record are the ones waiting for their
+      record. Each listed commission carries its record. A file, an import, and a batch update neither read nor write
+      the link.
 - [ ] Batch update, batch delete, and export pick commissions by the
       [shared selection model](expenses.md#shared-concept-selection-model).
 
@@ -119,7 +128,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected commissions share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, account, External, original currency, type, investment, institution, and description can be changed; changing the original
+- [ ] Date, account, External, original currency, type, investment, withholding, institution, and description can be changed; changing the original
       amount on many commissions at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] A Broker commission stays an investment whatever investment value the update sets.
 - [ ] An institution set in a batch update must be of the kind the type of every selected commission needs: the type
@@ -163,13 +172,13 @@ chosen currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
-      `institution`, `account_type`, `account`, `last_four`, `external`, and `description`. `account_type`,
-      `account`, and `last_four` name the account of the institution; `external` is `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+      `withheld`, `institution`, `account_type`, `account`, `last_four`, `external`, and `description`. `account_type`,
+      `account`, and `last_four` name the account of the institution; `withheld` and `external` are `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `type` is written as stored (`atm`, `banking`, `broker`, `unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
-- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, `investment`, `institution`, and `description` can be
-      imported back as is.
+- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, `investment`, `withheld`,
+      `institution`, and `description` can be imported back as is.
 
 ---
 
@@ -181,7 +190,7 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `type`, `investment`, `institution`, `external`, and `description`, or says which file column holds each of them (see
+   optionally `type`, `investment`, `withheld`, `institution`, `external`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -195,6 +204,9 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 - [ ] A type is read ignoring case and singular or plural: `atm` and `ATMs` are both ATM. A blank or missing type
       cell gives `unknown`; a type that matches none of the four is a failed row.
 - [ ] Investment is read as yes or no; a blank or missing cell is no, and yes for a Broker commission.
+- [ ] Withheld is read as yes or no; a blank or missing cell is yes, unlike for taxes, where it is no. An External
+      row is a withholding commission whatever `withheld` says. `withheld` is not part of what makes two commissions
+      the same.
 - [ ] Institution is found by code or name ignoring case, without adding one: an unknown institution is a failed row,
       as is one of the wrong kind for the type.
 - [ ] The account of a row is looked up only when the row gives `account` or `last_four`, together with its

@@ -9,6 +9,8 @@ import { feeRecordColumns } from './feeRecords';
 export const commissions = convertibleTable('commissions', {
   type: text('type', { enum: commissionTypes }).notNull().default('unknown'),
   investment: integer('investment', { mode: 'boolean' }).notNull().default(false),
+  /** True for a commission charged on a payment or a trade: only such a commission is linked to a record. */
+  withheld: integer('withheld', { mode: 'boolean' }).notNull().default(true),
   institution_id: integer('institution_id').references(() => institutions.id),
   /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
   account_id: integer('account_id').references(() => accounts.id),

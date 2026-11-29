@@ -21,8 +21,12 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [ ] A fee is a [commission](commissions.md) or a [tax](taxes.md). A record is an [income](incomes.md), a
       [transfer](transfers.md), an [investment](investments.md), or a [dividend](dividends.md).
 - [ ] A fee is linked to one record at most. A record has any number of commissions and of taxes.
-- [ ] Of the taxes only a [withholding tax](taxes.md#global-rules) is linked: a tax withheld from a payment belongs
-      to that payment, while an advance or a tax paid for a year belongs to no one record.
+- [ ] Only a withholding fee is linked: a [withholding tax](taxes.md#global-rules) or a
+      [withholding commission](commissions.md#global-rules). A fee withheld from a payment belongs to that payment,
+      while an advance, a tax paid for a year, or a fee for holding an account belongs to no one record. Linking
+      another fee is rejected with `Only a withholding tax is linked to a record`
+      (`Only a withholding commission is linked to a record`), from the fee, from the record, and when adding or
+      changing it; unlinking takes any fee.
 - [ ] A fee is never added or deleted from a record: a record only links fees that are stored, and unlinks them.
 - [ ] A fee with a record is linked, and one without is unlinked, as a transfer with both sides and with one is.
 - [ ] A [refund](refunds.md) of a commission or of a tax that is linked to the fee it gives back is charged on the
@@ -44,7 +48,8 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 
 **Rules.**
 
-- [ ] Any commission and any tax goes with any record, whatever their dates, currencies, and types.
+- [ ] Any withholding commission and any withholding tax goes with any record, whatever their dates, currencies, and
+      types.
 - [ ] Linking changes no other value of the fee: its institution, type, and whether it is an investment stay.
 - [ ] Linking a fee that has a record replaces that record. Several fees are linked in one step.
 - [ ] A fee names at most one record: a second one is rejected with `A commission is linked to one record`
@@ -73,8 +78,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       `External record cannot have an account`, also when an account is set on a stored External fee, alone or in
       a batch update, unless the same update ends its being External.
 - [ ] External is not the account Unknown. A fee of Unknown waits for its account; an External fee needs none.
-- [ ] An External tax is always a [withholding tax](taxes.md#global-rules), whatever was sent when adding,
-      changing, batch updating, or importing it. A tax that stops being External stays a withholding tax.
+- [ ] An External fee is always a withholding fee, whatever was sent when adding, changing, batch updating, or
+      importing it. A fee that stops being External stays a withholding fee.
 - [ ] An External commission takes the institution its type takes, as any commission without an account.
 - [ ] The account filter of Taxes and of Commissions accepts External next to Unknown and the accounts: External
       shows the External fees, and Unknown the fees without an account that are not External. The account type and
@@ -89,8 +94,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       accounts: the amount of the record plus the External fees linked to it that are charges, those with an amount
       above zero. The [percent](#percent) and the [candidates](#candidates) measure fees against it.
 - [ ] A [refund](refunds.md) of an External fee is not External by its link: it has its own account, or none.
-- [ ] A tax return that is External itself is a withholding tax of its own, whatever the tax it gives back is; one
-      that stops being External follows that tax again.
+- [ ] A tax return or a refund of a commission that is External itself is a withholding fee of its own, whatever
+      the fee it gives back is; one that stops being External follows that fee again.
 - [ ] A record a refund is offered, or is linked to, says whether it is External.
 
 ---
@@ -175,8 +180,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 
 **Rules.**
 
-- [ ] The candidates of a record are the fees of one kind that are linked to nothing; of the taxes, the withholding
-      taxes. Without a search text they
+- [ ] The candidates of a record are the withholding fees of one kind that are linked to nothing. Without a search
+      text they
       match the record by date and currency; a search text looks further, by the rules below, among the first 1,000
       rows the search of the page finds, and gives 100 at most.
 - [ ] **Commissions without a search text** match on the date and in the currency of the record; for a transfer, of
@@ -201,7 +206,7 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
     an External tax of 500 EUR is found for an income of 400 EUR.
   - Those below 10% (a commission) or 50% (a tax) of the amount in their currency come first, then the newest.
 - [ ] From a fee, the candidates are the records of one table by the same rules: a record is offered to a fee when
-      the fee would be offered to it.
+      the fee would be offered to it. A fee that is not a withholding fee has none.
 - [ ] A record a fee is offered, or is linked to, comes with its description when it has one; a transfer with the
       descriptions of both sides.
 

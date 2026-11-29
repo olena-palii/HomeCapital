@@ -4,6 +4,12 @@ import type { LinkedFilter } from './core';
 export type { LinkedFilter };
 import type { Issue } from './core';
 
+/**
+ * Why a fee that was not withheld from a payment takes no record.
+ * @param noun - `commission` or `tax`.
+ */
+export const errorNotWithheld = (noun: string) => `Only a withholding ${noun} is linked to a record`;
+
 /** The column of a commission or a tax that points at a record of each table a fee goes with. */
 export const FEE_RECORD_COLUMNS = {
   incomes: 'income_id',
@@ -82,7 +88,7 @@ export class FeeLinks {
   private source: FeeRecordsSource | undefined;
 
   /** @param noun - how messages name a fee of the service: `commission` or `tax`. */
-  constructor(private readonly noun: string) {}
+  constructor(readonly noun: string) {}
 
   /** Registers what knows the records; until then no id is checked and no listed row has a record. */
   setSource(source: FeeRecordsSource): void {

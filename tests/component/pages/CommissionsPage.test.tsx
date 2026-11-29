@@ -24,6 +24,7 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   dividend_id: null,
   record: null,
   investment: false,
+  withheld: true,
   institution_id: null,
   institution: null,
   description: 'Withdrawal',
@@ -148,7 +149,7 @@ const today = () => {
 };
 
 describe('Commissions page', () => {
-  it('shows "Total Commissions" and the columns Date, Account, Amount, Ccy, Type, Investment, Institution, Description', async () => {
+  it('shows "Total Commissions" and the columns Date, Account, Amount, Ccy, Type, Investment, Withheld, Institution, Description', async () => {
     installApi({ commissions: { list: listStub([commission(1, { type: 'broker', investment: true })]) } });
 
     const screen = await render(page());
@@ -161,14 +162,26 @@ describe('Commissions page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Account', 'Amount', 'Ccy', 'Type', 'Investment', 'Institution', 'Description']);
+    expect(headers).toEqual([
+      'Date',
+      'Account',
+      'Amount',
+      'Ccy',
+      'Type',
+      'Investment',
+      'Withheld',
+      'Institution',
+      'Description',
+    ]);
   });
 
   it('Type shows a badge with the icon of the type, "Unknown" without an icon; Investment shows as a flag column', async () => {
     const types = ['atm', 'banking', 'broker', 'unknown'] as const;
     installApi({
       commissions: {
-        list: listStub(types.map((type, index) => commission(index + 1, { type, investment: type === 'broker' }))),
+        list: listStub(
+          types.map((type, index) => commission(index + 1, { type, investment: type === 'broker', withheld: false })),
+        ),
       },
     });
 
@@ -188,6 +201,29 @@ describe('Commissions page', () => {
     expect(new Set(icons).size).toBe(3);
     expect(iconOf('Unknown')).toBeNull();
     await expect.element(table.getByRole('cell').getByRole('img', { name: 'Yes' })).toBeVisible();
+  });
+
+  it('Withheld is a flag column, the details name it Withholding Commission, and its filter sends withheld', async () => {
+    const list = listStub([commission(1, { investment: true, withheld: false, description: 'Custody' })]);
+    installApi({ commissions: { list } });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Commissions' });
+
+    await expect.element(table.getByRole('columnheader', { name: 'Withheld' })).toBeVisible();
+    await expect.element(table.getByRole('cell').getByRole('img', { name: 'No' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const group = screen.getByRole('group', { name: 'Withheld' });
+    await group.getByRole('radio', { name: 'No' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ withheld: 'no' });
+    await group.getByRole('radio', { name: 'All' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ withheld: 'all' });
+    await userEvent.keyboard('{Escape}');
+
+    await browser.viewport(1280, 800);
+    await table.getByText('Custody', { exact: true }).click();
+    const panel = screen.getByRole('complementary', { name: 'Commission Details' });
+    await expect.element(panel.getByText('Withholding Commission', { exact: true })).toBeVisible();
+    await browser.viewport(414, 896);
   });
 
   it('Institution shows the kind icon and the name of the institution, and nothing without one', async () => {
@@ -350,6 +386,54 @@ describe('Commissions page Add / Bulk Update', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
   });
 
+  it('Add has Withholding Commission after Investment, checked, and Save sends it', async () => {
+    const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ commissions: { create } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
+    const box = dialog.getByRole('checkbox', { name: 'Withholding Commission' });
+
+    await expect.element(box).toBeChecked();
+    const boxes = dialog.getByRole('checkbox').elements();
+    const investment = dialog.getByRole('checkbox', { name: 'Investment' }).element();
+    expect(boxes.indexOf(box.element())).toBe(boxes.indexOf(investment) + 1);
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown' }).click();
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('3');
+    await box.click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ withheld: false });
+  });
+
+  it('picking External checks Withholding Commission and disables it; picking an account enables it and leaves it checked', async () => {
+    const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ accounts: { choices: accountChoices }, commissions: { create } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
+    const box = dialog.getByRole('checkbox', { name: 'Withholding Commission' });
+    const pick = async (name: string) => {
+      await dialog.getByRole('combobox', { name: 'Account *' }).click();
+      await screen.getByRole('option', { name }).click();
+    };
+
+    await box.click();
+    await expect.element(box).not.toBeChecked();
+    await pick('External');
+    await expect.element(box).toBeChecked();
+    await expect.element(box).toBeDisabled();
+    await pick('Monobank - Black •• 1234');
+    await expect.element(box).toBeChecked();
+    await expect.element(box).toBeEnabled();
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('3');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => create.mock.lastCall?.[0])
+      .toMatchObject({ account_id: 11, external: false, withheld: true });
+  });
+
   it('Add with type Broker checks Investment and disables it', async () => {
     installApi();
     const screen = await render(page());
@@ -412,7 +496,7 @@ describe('Commissions page Add / Bulk Update', () => {
     expect(create.mock.lastCall?.[0]).not.toHaveProperty('institution_id');
   });
 
-  it('Bulk Update offers Date, Account, Original Currency, Type, Investment, and Description, and no Institution; Type starts with the type the commissions share, else empty', async () => {
+  it('Bulk Update offers Date, Account, Original Currency, Type, Investment, Withholding Commission, and Description, and no Institution; Type starts with the type the commissions share, else empty', async () => {
     const batchValues = vi
       .fn<Api['commissions']['batchValues']>()
       .mockResolvedValueOnce({ ok: true, data: { type: 'unknown', date: null } })
@@ -429,7 +513,15 @@ describe('Commissions page Add / Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Account', 'Original Currency', 'Type', 'Investment', 'Description']);
+    expect(offered).toEqual([
+      'Date',
+      'Account',
+      'Original Currency',
+      'Type',
+      'Investment',
+      'Withholding Commission',
+      'Description',
+    ]);
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -503,7 +595,7 @@ describe('Commissions page Add / Bulk Update', () => {
 });
 
 describe('Commissions page details', () => {
-  it('a click on a row opens Commission Details with Type, Investment, and Institution; no institution is a dash', async () => {
+  it('a click on a row opens Commission Details with Type, Investment, Withholding Commission, and Institution; no institution is a dash', async () => {
     const rows = [
       commission(1, {
         type: 'broker',
@@ -532,13 +624,14 @@ describe('Commissions page details', () => {
       ['Original Amount', '2.50 EUR'],
       ['Type', 'Broker'],
       ['Investment', 'Yes'],
+      ['Withholding Commission', 'Yes'],
       ['Institution', 'Interactive Brokers'],
       ['Description', 'Trade'],
     ]);
     await expect.element(panel.getByRole('img', { name: 'Broker' })).toBeVisible();
     // The description is under the panel: the date of the row is in reach.
     await screen.getByRole('row').filter({ hasText: 'No one' }).getByText('2025-03-10').click();
-    await expect.poll(() => terms()[5]).toEqual(['Institution', '\u2014']);
+    await expect.poll(() => terms()[6]).toEqual(['Institution', '\u2014']);
     await browser.viewport(414, 896);
   });
 
@@ -591,6 +684,16 @@ describe('Commissions page record of a commission', () => {
     await screen.getByRole('table', { name: 'Commissions' }).getByText(description, { exact: true }).click();
     return { screen, panel: screen.getByRole('complementary', { name: 'Commission Details' }) };
   };
+
+  it('a commission that is not a withholding commission has no Linked or Unlinked and no For section', async () => {
+    installApi({ commissions: { list: listStub([commission(3, { withheld: false, description: 'Custody' })]) } });
+    const { panel } = await openDetails('Custody');
+
+    await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+    expect(panel.getByText(/^(Linked|Unlinked)$/).elements()).toHaveLength(0);
+    expect(panel.getByRole('region', { name: 'Commission For' }).elements()).toHaveLength(0);
+    await browser.viewport(414, 896);
+  });
 
   it('the For column is hidden until ticked; the details show Linked and the record as a card in Commission For', async () => {
     installApi({ commissions: { list: listStub([linked()]) } });

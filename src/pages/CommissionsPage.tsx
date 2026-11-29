@@ -24,6 +24,7 @@ import {
   accountQuery,
   accountRequired,
   accountValuesOf,
+  EXTERNAL_ACCOUNT,
   externalAccountOption,
   UNKNOWN_ACCOUNT,
   unknownAccountOption,
@@ -37,6 +38,7 @@ import { moneyTypeOptions } from './accounts/accounts';
 type CommissionFilter = RecordAccountFilter & {
   type: CommissionType[];
   investment: 'all' | 'yes' | 'no';
+  withheld: 'all' | 'yes' | 'no';
   linked: LinkStatus;
 };
 
@@ -44,7 +46,12 @@ type CommissionFilter = RecordAccountFilter & {
  * The own Add / Edit values. The institution of a commission is the one of its account; the form has no field of
  * it, and only the import wizard sets it by hand.
  */
-type CommissionValues = RecordAccountValues & { type: CommissionType; investment: boolean; institution_id?: string };
+type CommissionValues = RecordAccountValues & {
+  type: CommissionType;
+  investment: boolean;
+  withheld: boolean;
+  institution_id?: string;
+};
 
 /** The own lists of Commissions. */
 type CommissionChoices = RecordAccountChoices & {
@@ -119,14 +126,26 @@ const commissionsConfig = () =>
       plural: 'Refunds',
       past: 'Refunded',
       table: 'commissions',
-      mirrored: ['type', 'investment'],
+      mirrored: ['type', 'investment', 'withheld'],
     },
     recordName: 'commission',
     validate: accountRequired,
     fileName: 'commissions',
-    ...feeFor('commissions'),
+    // Only a withholding commission is linked to a record.
+    ...feeFor('commissions', (row) => row.withheld),
     // The institution is no field of the dialog: the details keep it after Investment, before the description.
-    detailsOrder: ['account', 'date', 'amount', 'currency', 'type', 'investment', 'institution', 'for', 'description'],
+    detailsOrder: [
+      'account',
+      'date',
+      'amount',
+      'currency',
+      'type',
+      'investment',
+      'withheld',
+      'institution',
+      'for',
+      'description',
+    ],
     columns: ({ date, amount, currency, description }) => [
       date,
       // A file names the institution of a commission by a column of its own.
@@ -144,6 +163,8 @@ const commissionsConfig = () =>
         minWidth: 'min-w-24',
       },
       { id: 'investment', header: 'Investment', kind: 'flag', sortable: true },
+      // Whether the commission was charged on a record; the details have room for its full name.
+      { id: 'withheld', header: 'Withheld', detailLabel: 'Withholding Commission', kind: 'flag', sortable: true },
       {
         id: 'institution',
         header: 'Institution',
@@ -165,7 +186,15 @@ const commissionsConfig = () =>
       ...accountChoices((column) => window.api.commissions.options(column)),
     },
     filters: {
-      defaults: { institution_id: [], account_type: [], account_id: [], type: [], investment: 'all', linked: 'all' },
+      defaults: {
+        institution_id: [],
+        account_type: [],
+        account_id: [],
+        type: [],
+        investment: 'all',
+        withheld: 'all',
+        linked: 'all',
+      },
       // The institution of a commission is its own filter: with an account it is the institution of the account.
       query: ({ institution_id, account_type, account_id, linked, ...rest }) => ({
         ...rest,
@@ -225,6 +254,14 @@ const commissionsConfig = () =>
               options={yesNoAll}
             />
           </FilterGroup>
+          <FilterGroup title="Withheld" changed={value.withheld !== 'all'}>
+            <ToggleGroup
+              type="single"
+              value={value.withheld}
+              onChange={(withheld) => onChange({ ...value, withheld })}
+              options={yesNoAll}
+            />
+          </FilterGroup>
           {linkStatusFilter(value.linked, (linked) => onChange({ ...value, linked }))}
         </>
       ),
@@ -233,6 +270,7 @@ const commissionsConfig = () =>
       valuesOf: (row) => ({
         type: row.type,
         investment: row.investment,
+        withheld: row.withheld,
         ...accountValuesOf(row),
       }),
       // No institution is `null`.
@@ -246,10 +284,12 @@ const commissionsConfig = () =>
     },
     fields: ({ date, amount, description }) => [
       // A Broker commission takes an account of a broker only: on any other account it becomes Unknown. A linked
-      // refund keeps the type of its commission, and the save says that it takes no such account.
+      // refund keeps the type of its commission, and the save says that it takes no such account. An External
+      // commission is always a withholding commission.
       accountField({
         external: true,
-        onPick: (account, { values, mode }) => {
+        onPick: (account, { values, mode }, picked) => {
+          if (picked === EXTERNAL_ACCOUNT) return { withheld: true };
           const { refund, refund_of_id: original } = values as { refund?: boolean; refund_of_id?: number | null };
           const follows = mode === 'edit' && original != null && Boolean(refund);
           return values.type === 'broker' && account && account.institution_kind !== 'broker' && !follows
@@ -301,6 +341,24 @@ const commissionsConfig = () =>
           />
         ),
       },
+      {
+        id: 'withheld',
+        label: 'Withholding Commission',
+        // Most commissions are charged on a record; a fee for holding the account is not. Checked and disabled while
+        // the account is External: such a commission was withheld.
+        defaultValue: true,
+        render: ({ value, onChange, disabled, values }) => {
+          const external = values.account_id === EXTERNAL_ACCOUNT;
+          return (
+            <Checkbox
+              label="Withholding Commission"
+              checked={value || external}
+              onChange={onChange}
+              disabled={disabled || external}
+            />
+          );
+        },
+      },
       description,
     ],
     bulk: [
@@ -309,11 +367,12 @@ const commissionsConfig = () =>
       { field: 'original_currency', value: '' },
       { field: 'type', value: '' },
       { field: 'investment' },
+      { field: 'withheld' },
       { field: 'description' },
     ],
     import: {
       required: [],
-      optional: ['type', 'investment', 'institution_id', ...fileAccount.optional, 'description'],
+      optional: ['type', 'investment', 'withheld', 'institution_id', ...fileAccount.optional, 'description'],
       // The institution is not a field of the dialog: a file names it next to the account.
       labels: { institution_id: 'Institution', ...fileAccount.labels },
       aliases: fileAccount.aliases,
@@ -321,6 +380,9 @@ const commissionsConfig = () =>
       cells: {
         type: labelCell(typeOptions),
         investment: (investment: boolean, _choices, values) => (investment || values.type === 'broker' ? 'Yes' : 'No'),
+        // An External commission is a withholding commission, as its checkbox shows.
+        withheld: (withheld: boolean, _choices, values) =>
+          withheld || values.account_id === EXTERNAL_ACCOUNT ? 'Yes' : 'No',
         institution_id: (id: string, choices) =>
           (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
       },

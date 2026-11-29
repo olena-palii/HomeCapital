@@ -19,7 +19,7 @@ describe('A linked refund mirrors its original', () => {
     });
   });
 
-  it('each table mirrors its own values: category and passive, broker and stock, type with investment and institution, type with country, year, and withholding', () => {
+  it('each table mirrors its own values: category and passive, broker and stock, type with investment, withholding, and institution, type with country, year, and withholding', () => {
     const { services, add, broker } = refundsSetup();
     const bonus = unwrap(services.incomeCategories.create({ name: 'Bonus' }));
     const income = add.incomes({ category_id: bonus.id, passive: true });
@@ -34,12 +34,13 @@ describe('A linked refund mirrors its original', () => {
       stock_id: dividend.stock_id,
     });
 
-    const commission = add.commissions({ type: 'broker', institution_id: broker.id });
+    const commission = add.commissions({ type: 'broker', institution_id: broker.id, withheld: false });
     const refund = add.commissions({ original_amount: -1 });
     unwrap(services.refunds.link('commissions', refund.id, commission.id));
     expect(services.commissions.get(refund.id)).toMatchObject({
       type: 'broker',
       investment: true,
+      withheld: false,
       institution_id: broker.id,
     });
 
@@ -202,44 +203,52 @@ describe('A linked refund mirrors its original', () => {
       const back = add[table]({ original_amount: -50 });
       unwrap(services.refunds.link(table, back.id, original.id));
       expect(service.get(back.id)?.external, table).toBe(false);
-      unwrap(service.update(original.id, { external: false }));
-      unwrap(service.update(original.id, { external: true }));
+      unwrap<Record<string, unknown>>(service.update(original.id, { external: false }));
+      unwrap<Record<string, unknown>>(service.update(original.id, { external: true }));
       expect(service.get(back.id)?.external, table).toBe(false);
-      expect(unwrap(service.update(back.id, { external: true })).external, table).toBe(true);
+      expect(unwrap<Record<string, unknown>>(service.update(back.id, { external: true })).external, table).toBe(true);
     }
   });
 
-  it('an External return stays a withholding tax whatever its tax is, and follows it again when it stops being External', () => {
+  it('an External return or refund stays withholding whatever its fee is, and follows it again when it stops being External', () => {
     const { services, add } = refundsSetup();
-    const { taxes } = services;
-    const back = (input: Record<string, unknown> = {}) => add.taxes({ original_amount: -50, ...input });
-    const held = (id: number) => taxes.get(id)?.withheld;
+    for (const table of ['taxes', 'commissions'] as const) {
+      const service = services[table];
+      const back = (input: Record<string, unknown> = {}) => add[table]({ original_amount: -50, ...input });
+      const held = (id: number) => service.get(id)?.withheld;
 
-    // Linked to a tax that is not a withholding tax, and after a write of that tax.
-    const plain = add.taxes({ withheld: false });
-    const outside = back({ external: true });
-    unwrap(services.refunds.link('taxes', outside.id, plain.id));
-    expect(held(outside.id)).toBe(true);
-    unwrap(taxes.update(plain.id, { description: 'Changed' }));
-    expect(held(outside.id)).toBe(true);
+      // Linked to a fee that is not withholding, and after a write of that fee.
+      const plain = add[table]({ withheld: false });
+      const outside = back({ external: true });
+      unwrap(services.refunds.link(table, outside.id, plain.id));
+      expect(held(outside.id), table).toBe(true);
+      unwrap<Record<string, unknown>>(service.update(plain.id, { description: 'Changed' }));
+      expect(held(outside.id), table).toBe(true);
 
-    // The tax stops being a withholding tax.
-    const withheld = add.taxes();
-    const another = back({ external: true });
-    unwrap(services.refunds.link('taxes', another.id, withheld.id));
-    unwrap(taxes.update(withheld.id, { withheld: false }));
-    expect(taxes.get(another.id)).toMatchObject({ external: true, withheld: true });
+      // The fee stops being withholding.
+      const withheld = add[table]({ withheld: true });
+      const another = back({ external: true });
+      unwrap(services.refunds.link(table, another.id, withheld.id));
+      unwrap<Record<string, unknown>>(service.update(withheld.id, { withheld: false }));
+      expect(service.get(another.id), table).toMatchObject({ external: true, withheld: true });
 
-    // A linked return becomes External, by an update and by a bulk update, and stops being External.
-    const [one, two] = [back(), back()];
-    unwrap(services.refunds.link('taxes', one.id, plain.id));
-    unwrap(services.refunds.link('taxes', two.id, plain.id));
-    expect([held(one.id), held(two.id)]).toEqual([false, false]);
-    expect(unwrap(taxes.update(one.id, { external: true }))).toMatchObject({ external: true, withheld: true });
-    unwrap(taxes.batchUpdate([two.id], { external: true }));
-    expect(taxes.get(two.id)).toMatchObject({ external: true, withheld: true });
-    expect(unwrap(taxes.update(one.id, { external: false }))).toMatchObject({ external: false, withheld: false });
-    unwrap(taxes.batchUpdate([two.id], { external: false }));
-    expect(taxes.get(two.id)).toMatchObject({ external: false, withheld: false });
+      // A linked refund becomes External, by an update and by a bulk update, and stops being External.
+      const [one, two] = [back(), back()];
+      unwrap(services.refunds.link(table, one.id, plain.id));
+      unwrap(services.refunds.link(table, two.id, plain.id));
+      expect([held(one.id), held(two.id)], table).toEqual([false, false]);
+      expect(unwrap<Record<string, unknown>>(service.update(one.id, { external: true })), table).toMatchObject({
+        external: true,
+        withheld: true,
+      });
+      unwrap(service.batchUpdate([two.id], { external: true }));
+      expect(service.get(two.id), table).toMatchObject({ external: true, withheld: true });
+      expect(unwrap<Record<string, unknown>>(service.update(one.id, { external: false })), table).toMatchObject({
+        external: false,
+        withheld: false,
+      });
+      unwrap(service.batchUpdate([two.id], { external: false }));
+      expect(service.get(two.id), table).toMatchObject({ external: false, withheld: false });
+    }
   });
 });

@@ -3,7 +3,7 @@ import type { Issue, Result } from './core';
 import type { AccountService } from './accounts';
 import type { CommissionService } from './commissions';
 import type { DividendService } from './dividends';
-import { FEE_RECORD_COLUMNS, FEE_RECORD_TABLES, linkOf } from './fee-links';
+import { errorNotWithheld, FEE_RECORD_COLUMNS, FEE_RECORD_TABLES, linkOf } from './fee-links';
 import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable } from './fee-links';
 import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
@@ -11,7 +11,6 @@ import type { InvestmentService } from './investments';
 import type { RateService } from './rates';
 import { EXTERNAL } from './record-accounts';
 import type { StockService } from './stocks';
-import { ERROR_NOT_WITHHELD } from './taxes';
 import type { TaxService } from './taxes';
 import type { TransferDto, TransferFeesSource, TransferService } from './transfers';
 
@@ -176,9 +175,9 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const { record } = described;
     const parts = partsFor(kind, described);
     const fees = this.services[kind] as Lister<FeeRow>;
-    // Only a tax that was withheld is linked to a record. A refund is not offered: it is charged on the record of
+    // Only a fee that was withheld is linked to a record. A refund is not offered: it is charged on the record of
     // the fee it gives back, and takes that record with its link to the fee.
-    const unlinked = { linked: false, refund: false, ...(kind === 'taxes' && { withheld: 'yes' }) };
+    const unlinked = { linked: false, refund: false, withheld: 'yes' };
     const term = search?.trim();
     const rows = term
       ? fees
@@ -227,6 +226,8 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const fee = this.services[kind].get(feeId);
     if (!fee) return { ok: false, issues: [{ message: errorNotFound(feeId) }] };
     if (!FEE_RECORD_TABLES.includes(table)) return { ok: false, issues: [{ message: INVALID_RECORD(table) }] };
+    // A fee that was not withheld takes no record.
+    if (!this.takesRecord(kind, feeId)) return { ok: true, data: [] };
     const own = { date: fee.date, amount: fee.original_amount, currency: fee.original_currency };
     const term = search?.trim();
     const dated = { date_from: own.date, date_to: own.date };
@@ -414,7 +415,9 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     if (missing.length > 0) return missing;
     const following = this.followingIssues(kind, feeIds);
     if (following.length > 0) return following;
-    return feeIds.every((feeId) => this.takesRecord(kind, feeId)) ? [] : [{ message: ERROR_NOT_WITHHELD }];
+    return feeIds.every((feeId) => this.takesRecord(kind, feeId))
+      ? []
+      : [{ message: errorNotWithheld(kind === 'commissions' ? 'commission' : 'tax') }];
   }
 
   /** A refund linked to its original is charged on the record of that original, and takes no other. */
@@ -429,9 +432,9 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     return missing === undefined ? [] : [{ message: errorNotFound(missing) }];
   }
 
-  /** Whether a fee is linked to records at all: every commission, and a tax that was withheld. */
+  /** Whether a fee is linked to records at all: a commission or a tax that was withheld. */
   private takesRecord(kind: FeeKind, feeId: number): boolean {
-    return kind === 'commissions' || this.services.taxes.get(feeId)?.withheld === true;
+    return this.services[kind].get(feeId)?.withheld === true;
   }
 
   /** A record as a listed fee carries it; null for an id of no record. */

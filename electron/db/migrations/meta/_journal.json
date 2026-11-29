@@ -183,6 +183,13 @@
       "when": 1795973475590,
       "tag": "0025_passive_incomes",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795984239412,
+      "tag": "0026_withholding_commissions",
+      "breakpoints": true
     }
   ]
 }

@@ -155,10 +155,10 @@ export const DATA: Record<string, string[][]> = {
   ],
   'commissions.csv': [
     [
-      ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution'],
+      ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'withheld', 'institution'],
       ...['account_type', 'account', 'last_four', 'external', 'description'],
     ],
-    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
+    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
   ],
   'balances.csv': [
     [

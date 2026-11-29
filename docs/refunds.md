@@ -87,13 +87,13 @@ really spent or received.
 
 - [ ] A linked refund has the mirrored values of its original, whatever it had before:
 
-  | Table       | Mirrored values                                                    |
-  | ----------- | ------------------------------------------------------------------ |
-  | Expenses    | category, mandatory, regular, subscription                         |
-  | Incomes     | category, passive                                                  |
-  | Dividends   | broker, stock                                                      |
-  | Commissions | type, investment, institution, and the record it is charged on     |
-  | Taxes       | type, country, year, withholding, and the record it is withheld of |
+  | Table       | Mirrored values                                                             |
+  | ----------- | --------------------------------------------------------------------------- |
+  | Expenses    | category, mandatory, regular, subscription                                  |
+  | Incomes     | category, passive                                                           |
+  | Dividends   | broker, stock                                                               |
+  | Commissions | type, investment, withholding, institution, and the record it is charged on |
+  | Taxes       | type, country, year, withholding, and the record it is withheld of          |
 
 - [ ] A refund of a commission with an account has the institution of its account, and a reversal of a dividend with
       an account the broker of its account: these two follow the original only for a refund without an account.
