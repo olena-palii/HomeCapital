@@ -1,0 +1,483 @@
+// Architecture map of Grand Capital (C4: containers and components), in LikeC4.
+// View it with `npm run architecture`.
+//
+// Every relationship here is an import that exists in the code (checked on 2026-11-29, at version 0.34.1),
+// or a runtime call named in electron/README.md. Tag a relationship #drift when it exists in the code
+// but goes against a rule in electron/README.md or src/README.md; there is none now.
+// The import rules themselves are enforced by `npm run lint` (boundaries in eslint.config.js).
+// Left out: src/gallery (a development tool, not part of the app), src/styles (used by every component),
+// electron/config.ts, and what main.ts does with Electron itself (the window, the save dialog, the logs folder).
+// An arrow says that at least one file of a folder imports the other folder; it does not say how many.
+
+specification {
+  element actor {
+    style {
+      shape person
+      color slate
+    }
+  }
+  element system
+  element external {
+    style {
+      color muted
+    }
+  }
+  element container
+  element store {
+    style {
+      shape storage
+      color blue
+    }
+  }
+
+  // Layers. Renderer: screen, control. Main process: wiring, transport, logic, persistence. Both: helper.
+  // A screen knows the app: the menu, the open page, window.api.
+  element screen {
+    style {
+      color indigo
+    }
+  }
+  // A control knows nothing about the app: only props.
+  element control {
+    style {
+      color sky
+    }
+  }
+  // A helper depends on nothing else in the app.
+  element helper {
+    style {
+      color gray
+    }
+  }
+  element wiring {
+    style {
+      color slate
+    }
+  }
+  // Transport carries calls between the two processes.
+  element transport {
+    style {
+      color apricot
+    }
+  }
+  element logic {
+    style {
+      color teal
+    }
+  }
+  element persistence {
+    style {
+      color blue
+    }
+  }
+
+  // The color of the arrows of imports and of runtime calls: a dark gray, darker than the gray of type-only imports.
+  color ink #666666
+  // The arrows of runtime calls: lighter, because a solid line already reads heavier than a dashed one.
+  color ash #858585
+  // Softer than the green and the amber of the theme.
+  color teal #2A9D8F
+  color apricot #E07A3F
+
+  // An ordinary import: code of one folder imported by another.
+  relationship imports {
+    color ink
+    line dashed
+  }
+  // A call or an event while the app runs.
+  relationship runtime {
+    color ash
+    line solid
+  }
+  // An import of types only: no code crosses.
+  relationship types {
+    color gray
+    line dotted
+  }
+
+  tag drift
+}
+
+model {
+  user = actor 'User' {
+    description 'Tracks and analyzes personal finances'
+  }
+
+  frankfurter = external 'Frankfurter API' {
+    description 'Currency exchange rates'
+  }
+
+  yahoo = external 'Yahoo Finance API' {
+    description 'Stock prices'
+  }
+
+  app = system 'Grand Capital' {
+    description 'Desktop app for personal finances'
+
+    renderer = container 'Renderer' {
+      technology 'React, Tailwind CSS'
+      icon tech:react
+      style {
+        shape browser
+        color indigo
+      }
+      description 'src/: the interface of the app'
+
+      root = screen 'App' {
+        description 'src/App.tsx, main.tsx: the open page, the menu tab, the sidebar'
+      }
+      layout = screen 'Layout' {
+        description 'src/layout: header, sidebar, working area, menu, year and currency selection, sync indicator'
+      }
+      pages = screen 'Pages' {
+        description 'src/pages/*Page.tsx: one component per menu item, with the dialog and the helpers only they use'
+      }
+      domainParts = screen 'Domain parts' {
+        description 'src/pages/accounts, fees, refunds, transfers: what several pages show of one domain'
+      }
+      dataPage = screen 'Shared data page' {
+        description 'src/pages/data: useDataPage, DataPage, records, relations'
+      }
+      reportPage = screen 'Shared report page' {
+        description 'src/pages/reports: useReport, useReportExport, report columns'
+      }
+      pageParts = screen 'Page parts' {
+        description 'src/pages/shared: PageTitle, useDataChanged, currency-choices, sync buttons, option helpers'
+      }
+      dataParts = control 'Data components' {
+        technology 'TanStack Table'
+        description 'src/components/data: table, toolbar, record dialogs, CSV import wizard'
+      }
+      reportParts = control 'Report components' {
+        technology 'Recharts'
+        description 'src/components/reports: charts, cards, report table'
+      }
+      base = control 'Base components' {
+        technology 'Radix UI'
+        description 'src/components/base: general controls'
+      }
+      csv = helper 'CSV reading' {
+        description 'src/csv: decoding, separator and encoding detection, column mapping'
+      }
+      format = helper 'Formatters' {
+        description 'src/format: how dates, amounts, and percentages are shown'
+      }
+
+      root -[imports]-> layout
+      root -[imports]-> pages
+      root -[imports]-> base
+      root -[imports]-> dataPage 'page links'
+      root -[types]-> reportPage 'ReportScope type'
+      root -[types]-> pageParts 'PageBack type'
+
+      layout -[imports]-> base
+
+      pages -[imports]-> dataPage 'describes a page to'
+      pages -[imports]-> reportPage
+      pages -[imports]-> domainParts
+      pages -[imports]-> pageParts
+      pages -[imports]-> dataParts
+      pages -[imports]-> reportParts
+      pages -[imports]-> base
+      pages -[imports]-> format
+
+      dataPage -[imports]-> domainParts 'RefundLinks, recordAccount'
+      dataPage -[imports]-> pageParts
+      dataPage -[types]-> layout 'PageId type of the menu'
+      dataPage -[imports]-> dataParts
+      dataPage -[imports]-> base
+      dataPage -[imports]-> format
+
+      reportPage -[imports]-> pageParts 'useDataChanged'
+      reportPage -[types]-> reportParts 'types only'
+      reportPage -[imports]-> base
+
+      domainParts -[imports]-> pageParts 'option helpers'
+      domainParts -[imports]-> dataParts
+      domainParts -[imports]-> base
+      domainParts -[imports]-> format
+
+      pageParts -[imports]-> base
+
+      dataParts -[imports]-> base
+      dataParts -[imports]-> csv
+      dataParts -[imports]-> format
+      reportParts -[imports]-> base
+      reportParts -[imports]-> format
+      base -[imports]-> format
+    }
+
+    preload = transport 'Preload' {
+      technology 'Electron contextBridge'
+      description 'electron/preload.ts: builds window.api from the method allowlist'
+    }
+
+    main = container 'Main process' {
+      technology 'Electron, Node.js'
+      icon tech:electron
+      style {
+        color teal
+      }
+      description 'electron/: persistence, business logic, transport'
+
+      entry = wiring 'Entry' {
+        description 'main.ts, menu.ts: wires logging, DB, services, IPC, the window; the File menu exports and imports all data'
+      }
+      ipc = transport 'IPC' {
+        description 'electron/ipc: contract (method allowlist, Api type), handlers, events'
+      }
+      services = logic 'Domain services' {
+        description 'electron/services: one service per domain, expense reports, years, files; built only by createServices'
+
+        build = logic 'createServices' {
+          description 'services.ts: the only place services are built, every service on one database'
+        }
+        reference = logic 'Reference data' {
+          description 'catalogs, categories, institutions, stocks, currencies, crypto-currencies'
+        }
+        market = logic 'Rates and prices' {
+          description 'rates, rate-coverage, stock-prices: stored rates and daily closes, and their sync from the online sources'
+        }
+        accounts = logic 'Accounts' {
+          description 'accounts, record-accounts: accounts, and the optional account of a record'
+        }
+        records = logic 'Records' {
+          description 'expenses, incomes with income-categories, dividends, investments, taxes and commissions with fee-links, balances, transfers with transfer-sides'
+        }
+        links = logic 'Links across records' {
+          description 'fees, refunds: the fees of a record and the original of a refund, across the tables of records'
+        }
+        reports = logic 'Reports and years' {
+          description 'expense-reports, years: read only'
+        }
+        files = logic 'Files' {
+          description 'files, data-transfer: saving a file, and all data to a folder of CSV files and back'
+        }
+
+        build -[imports]-> reference 'builds'
+        build -[imports]-> market 'builds'
+        build -[imports]-> accounts 'builds'
+        build -[imports]-> records 'builds'
+        build -[imports]-> links 'builds'
+        build -[imports]-> reports 'builds'
+        build -[imports]-> files 'builds'
+
+        market -[imports]-> reference 'stocks'
+        accounts -[imports]-> reference 'institutions'
+        records -[imports]-> reference 'institutions, stocks, categories'
+        records -[imports]-> accounts 'the account of a record'
+        records -[types]-> market 'RateService type; passed in'
+        links -[imports]-> records 'taxes, fee-links; the other records as types'
+        links -[imports]-> accounts 'record-accounts'
+        links -[imports]-> reference 'stocks'
+        links -[types]-> market 'RateService type; passed in'
+        reports -[types]-> records 'types only'
+        reports -[types]-> reference 'types only'
+        files -[types]-> links 'FeeService type; passed in'
+      }
+      core = logic 'Service core' {
+        description 'electron/services/core: generic read, CRUD, import, converted services; fields, periods, formats'
+      }
+      clients = logic 'API clients' {
+        description 'electron/services/clients: http, one request queue per origin, rates and stock price clients'
+      }
+      db = persistence 'Persistence' {
+        technology 'Drizzle ORM, better-sqlite3'
+        description 'electron/db: connection, migrator, repositories, query'
+      }
+      schema = persistence 'Schema' {
+        description 'electron/db/schema: table and view definitions, enums'
+      }
+      seed = persistence 'Seed' {
+        description 'electron/db/seed: first-launch default data, loaded through the services'
+      }
+      logger = helper 'Logger' {
+        description 'electron/logger.ts: one log file per launch; depends on nothing in the app'
+      }
+
+      entry -[imports]-> db 'opens and migrates'
+      entry -[imports]-> seed 'on a new database'
+      entry -[imports]-> services.build 'createServices'
+      entry -[imports]-> clients 'creates the rate and stock price clients'
+      entry -[imports]-> ipc 'registerHandlers, forwardEvents'
+      entry -[imports]-> logger
+
+      ipc -[types]-> services 'calls allowlisted methods (type only)'
+      ipc -[imports]-> logger 'logs user actions'
+
+      services -[imports]-> core 'extends'
+      services -[imports]-> db 'repositories'
+      services.market -[imports]-> clients 'client interfaces'
+      services.build -[imports]-> clients 'ClientError, client types'
+      services -[imports]-> logger
+
+      core -[types]-> db 'Repository interfaces'
+      core -[imports]-> logger
+
+      clients -[imports]-> logger
+      db -[imports]-> schema
+      seed -[types]-> services 'seeds through (type only)'
+      seed -[imports]-> logger
+    }
+
+    data = store 'data.db' {
+      technology 'SQLite'
+      icon tech:sqlite
+      description 'In the userData folder'
+    }
+  }
+
+  // Runtime
+  user -[runtime]-> app.renderer.root 'Works with'
+  app.renderer.pages -[runtime]-> app.preload 'window.api'
+  app.renderer.layout -[runtime]-> app.preload 'window.api'
+  app.renderer.dataPage -[runtime]-> app.preload 'window.api'
+  app.renderer.reportPage -[runtime]-> app.preload 'window.api'
+  app.renderer.domainParts -[runtime]-> app.preload 'window.api'
+  app.renderer.pageParts -[runtime]-> app.preload 'window.api'
+  app.preload -[runtime]-> app.main.ipc 'ipcRenderer.invoke service:method'
+  app.main.ipc -[runtime]-> app.preload 'data-changed, sync-changed, prices-changed, price-sync-changed events'
+  app.preload -[runtime]-> app.renderer.pages 'data-changed, prices-changed, price-sync-changed'
+  app.preload -[runtime]-> app.renderer.pageParts 'data-changed, price-sync-changed'
+  app.preload -[runtime]-> app.renderer.layout 'sync-changed'
+  app.main.db -[runtime]-> app.data 'reads and writes'
+  app.main.clients -[runtime]-> frankfurter 'HTTPS'
+  app.main.clients -[runtime]-> yahoo 'HTTPS'
+
+  // Type-only imports across the process boundary (allowed: import type from @ipc and @services)
+  app.renderer.pages -[types]-> app.main.services 'types only'
+  app.renderer.layout -[types]-> app.main.services 'types only'
+  app.renderer.dataPage -[types]-> app.main.services 'types only'
+  app.renderer.reportPage -[types]-> app.main.services 'types only'
+  app.renderer.domainParts -[types]-> app.main.services 'types only'
+  app.renderer.pages -[types]-> app.main.ipc 'types only'
+  app.preload -[imports]-> app.main.ipc 'imports contract.ts only: methods, Api type'
+}
+
+views {
+  view index {
+    title 'Containers'
+    description 'The three pieces of code of the app, its data file, and the online sources it calls.'
+    include user, frankfurter, yahoo, app.*,
+      app.preload -> app.renderer with {
+        title 'the events'
+      },
+      app.preload -> app.main with {
+        title 'ipcRenderer.invoke service:method'
+        color ash
+        line solid
+      }
+    autoLayout LeftRight
+  }
+
+  view main of app.main {
+    title 'Main process: layers'
+    description 'Imports between the layers. Not drawn: Entry, which builds and connects every layer, and the Logger, which every layer uses.'
+    include *,
+      app.main.services -> app.main.clients with {
+        title 'client interfaces'
+      }
+    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, frankfurter, yahoo
+    autoLayout TopBottom
+  }
+
+  view outside {
+    title 'Main process: outside'
+    description 'What crosses the edge of the main process: the data file, the preload, and the online sources.'
+    include app.main.ipc, app.main.clients, app.main.db, app.preload, app.data, frankfurter, yahoo,
+      app.preload -> app.main.ipc with {
+        title 'ipcRenderer.invoke service:method'
+        color ash
+        line solid
+      }
+    autoLayout LeftRight 140 100
+  }
+
+  view services of app.main.services {
+    title 'Domain services'
+    description 'Which groups of services import which. Not drawn: createServices, which builds every group, and Reference data, which every group but Files imports.'
+    include *
+    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry
+    // On this view a color is a level of imports, from the accounts and the rates at the bottom to the links at the top.
+    style app.main.services.market {
+      color apricot
+    }
+    style app.main.services.accounts {
+      color blue
+    }
+    style app.main.services.records {
+      color teal
+    }
+    style app.main.services.links {
+      color indigo
+    }
+    style app.main.services.reports, app.main.services.files {
+      color sky
+    }
+    style app.main.clients {
+      color gray
+    }
+    autoLayout TopBottom
+  }
+
+  view renderer of app.renderer {
+    title 'Renderer: screens'
+    description 'Imports between the screens. Not drawn: Page parts (src/pages/shared), which every screen but Layout imports. What the screens take from src/components is on the components view, window.api on the boundary view.'
+    include *
+    exclude app.renderer.pageParts, app.renderer.dataParts, app.renderer.reportParts, app.renderer.base, app.renderer.csv, app.renderer.format, app.main, app.preload
+    // On this view a color is a level of imports inside the screens, from the domain parts at the bottom to App.
+    style app.renderer.root {
+      color slate
+    }
+    style app.renderer.pages {
+      color indigo
+    }
+    style app.renderer.dataPage, app.renderer.reportPage {
+      color blue
+    }
+    style app.renderer.domainParts {
+      color sky
+    }
+    autoLayout TopBottom
+  }
+
+  view components {
+    title 'Renderer: components'
+    description 'The controls of src/components and the helpers under them. They know nothing about the app.'
+    include app.renderer.dataParts, app.renderer.reportParts, app.renderer.base, app.renderer.csv, app.renderer.format
+    autoLayout TopBottom
+  }
+
+  view foundations {
+    title 'Shared foundations'
+    description 'What everything else uses, left out of the other views: each is under the boxes of its own process.'
+    include app.main, app.main.entry, app.main.logger, app.main.services.build, app.main.services.reference,
+      app.renderer, app.renderer.pageParts, app.renderer.base, app.renderer.format
+    exclude * -> *
+    autoLayout LeftRight
+  }
+
+  view boundary {
+    title 'Across the process boundary'
+    description 'How the renderer reaches the main process: calls through window.api, events back, and types only as imports.'
+    include app.renderer, app.preload, app.main.ipc, app.main.services,
+      app.renderer -> app.preload with {
+        title 'window.api: calls, and the events back'
+      },
+      app.preload -> app.main.ipc with {
+        title 'ipcRenderer.invoke service:method; imports contract.ts'
+        color ash
+        line solid
+      }
+    // Drawn as one arrow: two opposite arrows between these two put their labels on top of each other.
+    exclude app.preload -> app.renderer
+    autoLayout LeftRight 140 140
+  }
+
+  view everything {
+    title 'Everything'
+    description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
+    include user, frankfurter, yahoo, app.preload, app.data, app.renderer.*, app.main.*, app.main.services.*
+    autoLayout TopBottom 160 80
+  }
+}

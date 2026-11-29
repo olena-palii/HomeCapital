@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import type { ImportResult, Result, SaveFileResult } from '@services';
 import { autoMap, filterRows, importInput, missingGroups, missingRequired, readCsv } from '../../../csv';
 import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, Filtered, FixedValues, Mapping } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
@@ -11,7 +10,7 @@ import type { WizardField } from './MapStep';
 import { FilterStep } from './FilterStep';
 import { ConfirmStep } from './ConfirmStep';
 import { FailedStep, ResultStep } from './ResultStep';
-import type { DownloadKind, NotSaved } from './ResultStep';
+import type { DownloadKind, DownloadOutcome, ImportOutcome, NotSaved } from './ResultStep';
 import { RunningStep } from './RunningStep';
 import type { StepState } from './StepIndicator';
 
@@ -37,9 +36,9 @@ export type ImportWizardProps = {
    * Imports the rows with the backend mapping header -> field key. A field with a value set by hand comes as a column
    * of its own after the columns of the file, with that value in every row.
    */
-  onImport: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
+  onImport: (rows: string[][], columns: Record<string, string>) => Promise<ImportOutcome>;
   /** Saves the duplicates or the errors table; the page picks the file name. */
-  onDownload: (kind: DownloadKind, rows: string[][]) => Promise<Result<SaveFileResult>>;
+  onDownload: (kind: DownloadKind, rows: string[][]) => Promise<DownloadOutcome>;
   onClose: () => void;
   /** How the last import was set: a file with the same columns opens set the same way. */
   remembered?: ImportSetup;
@@ -73,7 +72,7 @@ type Step =
       noRows: boolean;
     }
   | { kind: 'running'; fileName: string; rowCount: number }
-  | { kind: 'result'; result: ImportResult; /** The rows of the file the Filter step left out. */ filteredOut: number }
+  | { kind: 'result'; result: ImportOutcome; /** The rows of the file the Filter step left out. */ filteredOut: number }
   | { kind: 'failed'; message: string };
 
 const stepNames = ['Upload', 'Map', 'Filter', 'Confirm', 'Result'];
@@ -192,7 +191,7 @@ export function ImportWizard({
   };
 
   /** Saves a table of the result; a failure names the file that was not saved and why, a cancel shows nothing. */
-  const download = async (kind: DownloadKind, result: ImportResult) => {
+  const download = async (kind: DownloadKind, result: ImportOutcome) => {
     try {
       const saved = await onDownload(kind, kind === 'duplicates' ? result.duplicateRows : result.failedRows);
       setNotSaved(saved.ok ? null : { kind, reason: saved.issues.map((issue) => issue.message).join('\n') });

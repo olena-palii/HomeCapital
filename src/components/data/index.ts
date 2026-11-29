@@ -30,7 +30,14 @@ export type { ConfirmStepProps } from './import/ConfirmStep';
 export { RunningStep } from './import/RunningStep';
 export type { RunningStepProps } from './import/RunningStep';
 export { FailedStep, ResultStep } from './import/ResultStep';
-export type { DownloadKind, FailedStepProps, NotSaved, ResultStepProps } from './import/ResultStep';
+export type {
+  DownloadKind,
+  DownloadOutcome,
+  FailedStepProps,
+  ImportOutcome,
+  NotSaved,
+  ResultStepProps,
+} from './import/ResultStep';
 export { DetailsPanel } from './DetailsPanel';
 export type {
   Detail,

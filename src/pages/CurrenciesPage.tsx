@@ -10,13 +10,13 @@ import {
   DialogFooter,
   RowIconButton,
   Switch,
+  SyncBadge,
   useLoadingIndicator,
 } from '../components/base';
 import { DataTable, DataToolbar, Pagination } from '../components/data';
-import { SyncBadge } from '../components/data/SyncBadge';
 import type { Column } from '../components/data';
-import { PageTitle } from './PageTitle';
-import { SyncRatesButton } from './SyncButtons';
+import { PageTitle } from './shared/PageTitle';
+import { SyncRatesButton } from './shared/SyncButtons';
 import { useDataPage } from './data/useDataPage';
 import type { ListConfig } from './data/useDataPage';
 

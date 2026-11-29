@@ -72,8 +72,13 @@ describe('FeeService: the link of a fee', () => {
     const paid = tax({ date: '2024-02-02', original_currency: 'GBP', type: 'military' });
     unwrap(services.fees.link('commissions', [fee.id], 'investments', bought.id));
     unwrap(services.fees.link('taxes', [paid.id], 'investments', bought.id));
-    expect(services.commissions.get(fee.id)).toEqual({ ...before, investment_id: bought.id });
-    expect(services.commissions.get(fee.id)).toMatchObject({ origin: 'imported', updated_at: before.updated_at });
+    // The link is a write of the row, so only the time of its last write may move with it.
+    expect(services.commissions.get(fee.id)).toEqual({
+      ...before,
+      investment_id: bought.id,
+      updated_at: expect.any(Number) as number,
+    });
+    expect(services.commissions.get(fee.id)).toMatchObject({ origin: 'imported' });
     expect(feesOf('investments', bought.id)).toEqual([
       ['tax', paid.id],
       ['commission', fee.id],

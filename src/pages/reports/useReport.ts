@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReportData } from '../../components/reports';
-import { useDataChanged } from '../useDataChanged';
+import { useDataChanged } from '../shared/useDataChanged';
 import type { Result } from '@services';
 
 /** The header's year and currency, as a report page gets them from `App`. */

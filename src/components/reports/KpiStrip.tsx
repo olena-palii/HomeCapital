@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { chartSeriesColors } from '../../styles/chart-colors';
-import { TotalCard } from './TotalCard';
+import { TotalCard } from '../base';
 
 export type KpiStripProps = {
   total: number;

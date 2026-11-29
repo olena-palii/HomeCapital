@@ -1,7 +1,20 @@
-import type { ImportResult } from '@services';
 import { countOf } from '../../../format/formatters';
 import { MessageBox } from '../../base';
 import { ResultPanel } from './ResultPanel';
+
+/** What an import did, as the wizard shows it: the counts, and the tables the user can save. */
+export type ImportOutcome = {
+  imported: number;
+  duplicates: number;
+  /** The header of the file, then each row skipped as a duplicate; empty when none. */
+  duplicateRows: string[][];
+  failed: number;
+  /** The header of the file plus an `Error` column, then each failed row with its reason; empty when none. */
+  failedRows: string[][];
+};
+
+/** Whether a table was saved; the issues say why it was not. A save the user cancelled is ok. */
+export type DownloadOutcome = { ok: true } | { ok: false; issues: { message: string }[] };
 
 /** The tables of a result the user can save. */
 export type DownloadKind = 'duplicates' | 'errors';
@@ -16,7 +29,7 @@ const notSavedTitles: Record<DownloadKind, string> = {
 export type NotSaved = { kind: DownloadKind; reason: string };
 
 export type ResultStepProps = {
-  result: ImportResult;
+  result: ImportOutcome;
   /** The rows of the file the Filter step left out; its line shows when there are any. */
   filteredOut?: number;
   /** The download that could not be saved last, with the reason; its error shows under the result. */

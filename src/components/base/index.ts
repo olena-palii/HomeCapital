@@ -1,3 +1,7 @@
+export { SyncBadge } from './SyncBadge';
+export type { SyncBadgeProps, SyncBadgeState, SyncBadgeVariant } from './SyncBadge';
+export { TotalCard } from './TotalCard';
+export type { TotalCardProps } from './TotalCard';
 export { Button, RowIconButton } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, RowIconButtonProps } from './Button';
 export { Select } from './Select';

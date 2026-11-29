@@ -3,8 +3,8 @@ import { SearchMultiSelect, SearchSelect, TextInput, ToggleGroup } from '../comp
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { AccountTypeIcon } from './AccountLabel';
-import { KindIcon } from './KindIcon';
+import { AccountTypeIcon } from './accounts/AccountLabel';
+import { KindIcon } from './accounts/KindIcon';
 import {
   accountNumber,
   accountStatusOptions,
@@ -14,11 +14,11 @@ import {
   MULTI_CURRENCY,
   MULTI_CURRENCY_LABEL,
   multiCurrencyOption,
-} from './accounts';
-import type { AccountStatus, AccountType } from './accounts';
-import { labelCell } from './data/options';
-import { institutionOption } from './institutions';
-import { currencyChoices } from './currency-choices';
+} from './accounts/accounts';
+import type { AccountStatus, AccountType } from './accounts/accounts';
+import { labelCell } from './shared/options';
+import { institutionOption } from './accounts/institutions';
+import { currencyChoices } from './shared/currency-choices';
 
 /** A listed account: the stored row with the name and kind of its institution. */
 type AccountRow = AccountListResult['items'][number];

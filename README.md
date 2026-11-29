@@ -9,6 +9,7 @@ Tech Stack: Electron, React, TypeScript, Vite, Tailwind CSS.
 ```bash
 npm run dev          # dev server with hot reload
 npm run gallery      # every base component in every state, in the browser
+npm run architecture # architecture diagrams in the browser (LikeC4)
 npm run build        # production build (tsc + vite + electron-builder)
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
@@ -28,6 +29,7 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 
 ## Documentation
 
+- [Architecture](docs/architecture.md): processes, layers, and what may depend on what, with diagrams.
 - [Expenses](docs/expenses.md) — record expenses and see them in one chosen currency.
 - [Reports](docs/reports.md) — expense summaries, monthly averages, history, and comparisons in one currency.
 - [Years](docs/years.md) — the years every page picks from, and the dates that hold data.

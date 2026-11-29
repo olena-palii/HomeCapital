@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { useDataChanged } from '../../../src/pages/useDataChanged';
+import { useDataChanged } from '../../../src/pages/shared/useDataChanged';
 import { installFakeApi } from '../fake-api';
 
 /** Shows "stale" or "current" as the hook says, with the deps it is given. */

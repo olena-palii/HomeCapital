@@ -6,7 +6,7 @@ import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
-import { recordFees } from './fees';
+import { recordFees } from './fees/fees';
 import {
   accountChoices,
   accountColumn,
@@ -17,11 +17,11 @@ import {
   accountRequired,
   accountValuesOf,
   unknownAccountOption,
-} from './recordAccount';
-import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
-import { AccountFilterGroups } from './accountFilters';
-import { keptAccounts } from './offeredAccounts';
-import { moneyTypeOptions } from './accounts';
+} from './accounts/recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import { keptAccounts } from './accounts/offeredAccounts';
+import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Dividends. */
 type DividendFilter = Omit<RecordAccountFilter, 'institution_id'> & { broker_id: string[]; stock: string[] };

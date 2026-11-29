@@ -11,19 +11,26 @@ src/
   App.tsx                # root component: the open page, the menu tab, whether the sidebar is shown
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
-    base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog
-    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/), sync badge
+    base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog, sync badge, total card
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/)
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
-  pages/                 # what the working area shows, one component per menu item
-    PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
-    useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
-    currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
-    RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
-    RefundLinks.tsx      # the links of a refund in the details panel (user-interface.md 4.1, Refunds): the record it gives back with its chooser, and the refunds of a record; records.tsx wires it into every page with refunds
-    recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in a file; a page places them
-    feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
-    data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description; records.tsx builds a record page (Expenses, Incomes, ...) from what it adds to the shared columns, filters, and fields; options.ts holds option helpers
+  pages/                 # what the working area shows: one <Name>Page.tsx per menu item with what only pages use (IncomeCategoryTaxesDialog.tsx, stocks.ts), and folders of what pages share
+    shared/              # what every folder of pages/ may use; imports nothing else of pages/
+      PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
+      useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
+      currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
+      SyncButtons.tsx      # Sync rates and Sync prices (user-interface.md 5.3, 5.4)
+      options.ts           # option helpers of filters and fields
+    accounts/            # accounts and institutions as other pages show and pick them: labels, options, filters, parts in a file
+      recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in a file; a page places them
+    fees/                # the links of fees and records
+      RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
+      feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
+    refunds/
+      RefundLinks.tsx      # the links of a refund in the details panel (user-interface.md 4.1, Refunds): the record it gives back with its chooser, and the refunds of a record; records.tsx wires it into every page with refunds
+    transfers/           # the dialog of a transfer, the dialog and the cards of its other side, and the values they hold
+    data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description; records.tsx builds a record page (Expenses, Incomes, ...) from what it adds to the shared columns, filters, and fields
     reports/             # the shared report page state (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; reportYears gives the ranges a report asks for; useReportExport saves a section as PNG or CSV; the columns of report tables
   csv/                   # reading CSV files for the import wizard: decoding, separator, encoding, and header row detection, unique headers, column mapping, row filters and the sign of the amount
   format/
@@ -42,9 +49,13 @@ A folder of the tree that does not exist yet is created with its first file.
 ## Rules
 
 - The main process is reached only through `window.api` (see [electron/README.md](../electron/README.md)); only types are imported from `@ipc` and `@services`.
-- `components/` knows nothing about the app: no `window.api`, no app state, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`, Recharts only in `components/reports`, html-to-image only in `pages/reports`.
+- `components/` knows nothing about the app: no `window.api`, no app state, no types of the main process, only props. `components/data` and `components/reports` are built from `components/base`. Radix UI is imported only in `components/base`. TanStack Table is imported only in `components/data`, Recharts only in `components/reports`, html-to-image only in `pages/reports`.
 - `csv/` holds pure functions: no React, no `window.api`, no app state; `components/data/import` reads files with it.
-- `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`.
+- `csv/`, `format/`, and `styles/` import nothing else of the renderer and nothing of the main process.
+- `components/data` and `components/reports` never import each other; what both need is in `components/base`.
+- `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`. `layout/` never imports `pages/`, and neither imports `gallery/` or `App`.
+- `npm run lint` checks the import rules of this section (the boundary zones in `eslint.config.js`). For the gallery it checks which folder of `pages/` is imported, not whether a component is drawn from its props alone.
+- Imports inside `pages/` go one way: a page imports the folders, never the other way. `shared/` imports no other folder; `accounts/`, `fees/`, and `reports/` import only `shared/`; `refunds/` also `fees/`; `transfers/` also `accounts/`; `data/` imports `shared/`, `accounts/`, and `refunds/`.
 - Colors only through role classes from `styles/index.css` (`bg-surface`, `text-text-muted`, `border-border-strong`). No Tailwind palette classes (`bg-gray-50`) and no hex values in components; chart colors only from `styles/chart-colors.ts`, category colors as the backend returns them.
 - Text styles only through the `font-*` utilities (`font-title`, `font-body`, `font-numeric`, ...). A text style has no color; set it next to the style. No theme font family is named after a text style.
 - Values shown to the user only through `format/formatters.ts`; components never format numbers or dates themselves.
@@ -52,7 +63,7 @@ A folder of the tree that does not exist yet is created with its first file.
 - A `className` prop of a component in `components/` is for layout only (margins, width), never colors or text styles.
 - Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
 - A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
-- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer; it imports nothing else of `pages/`.
+- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer; it imports nothing else of `pages/`. Lint lets it import `pages/transfers` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
 
 ## Tests
 

@@ -26,9 +26,9 @@ import type {
   ValueControl,
 } from '../../components/data';
 import { countOf, formatAmount, formatDate } from '../../format/formatters';
-import { RefundLinks } from '../RefundLinks';
-import { currencyChoices } from '../currency-choices';
-import { sharedAccount } from '../recordAccount';
+import { RefundLinks } from '../refunds/RefundLinks';
+import { currencyChoices } from '../shared/currency-choices';
+import { sharedAccount } from '../accounts/recordAccount';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 
 /** A month of the year, 1 to 12, as the Months dropdown takes it. */

@@ -14,7 +14,7 @@ import type {
   ValueControl,
 } from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
-import { useDataChanged } from '../useDataChanged';
+import { useDataChanged } from '../shared/useDataChanged';
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
 export type ListPage<TRow> = { items: TRow[]; total: number };

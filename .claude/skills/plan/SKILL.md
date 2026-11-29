@@ -29,7 +29,8 @@ Sections:
 - **Problem.** 1–2 sentences: what and why.
 - **Public interface.** The shape service callers will see: method signatures, DTOs, error modes. This is what tests will pin.
 - **Data model.** New/changed tables/columns. If changed, note the migration.
-- **Module shape.** Where code lives (`electron/services/<domain>/`, `electron/db/<domain>/`). Flag if new domain added.
+- **Module shape.** Where code lives (`electron/services/<domain>.ts`, `electron/db/schema/<domain>.ts`, a folder of `src/pages/` or `src/components/`). Flag if new domain added.
+- **Architecture map.** Whether the change adds a module or a dependency between modules. If it does, name the change to `docs/architecture/grand-capital.c4`; the model and its pictures are updated in the same commit ([docs/architecture.md](../../../docs/architecture.md)).
 - **Boundaries.** Which rules from related folder `README.md` apply; any new rule introduces.
 
 Apply these lenses while drafting:

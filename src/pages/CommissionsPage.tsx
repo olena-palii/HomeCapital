@@ -1,20 +1,20 @@
 import { useMemo } from 'react';
 import { BanknoteArrowDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { CommissionType } from '@db';
 import type { InstitutionDto } from '@services';
 import { Checkbox, MultiSelect, SearchMultiSelect, SearchSelect, Select, ToggleGroup } from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { enumOptions, labelCell, yesNoAll } from './data/options';
+import { enumOptions, labelCell, yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
-import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './feeRecord';
-import type { LinkStatus } from './feeRecord';
-import { commissionTypeLabels as typeLabels } from './feeTypes';
-import { KindIcon } from './KindIcon';
-import { institutionOption, kindIcons } from './institutions';
+import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
+import type { LinkStatus } from './fees/feeRecord';
+import { commissionTypeLabels as typeLabels } from './fees/feeTypes';
+import type { CommissionType } from './fees/feeTypes';
+import { KindIcon } from './accounts/KindIcon';
+import { institutionOption, kindIcons } from './accounts/institutions';
 import {
   accountChoices,
   accountColumn,
@@ -27,11 +27,11 @@ import {
   externalAccountOption,
   UNKNOWN_ACCOUNT,
   unknownAccountOption,
-} from './recordAccount';
-import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
-import { AccountFilterGroups } from './accountFilters';
-import { keptAccounts } from './offeredAccounts';
-import { moneyTypeOptions } from './accounts';
+} from './accounts/recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import { keptAccounts } from './accounts/offeredAccounts';
+import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Commissions. */
 type CommissionFilter = RecordAccountFilter & {

@@ -4,8 +4,8 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { labelCell } from './data/options';
-import { kindIcons, kindNames } from './institutions';
+import { labelCell } from './shared/options';
+import { kindIcons, kindNames } from './accounts/institutions';
 
 /** The kinds the user picks; Cash is built in. */
 type Kind = Exclude<InstitutionDto['kind'], 'cash'>;

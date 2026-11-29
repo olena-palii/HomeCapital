@@ -26,8 +26,8 @@ import {
   RecordDialog,
 } from '../../components/data';
 import type { FormFields, SaveErrors } from '../../components/data';
-import { TransferDialog } from '../../pages/TransferDialog';
-import type { TransferValues } from '../../pages/transfers';
+import { TransferDialog } from '../../pages/transfers/TransferDialog';
+import type { TransferValues } from '../../pages/transfers/transfers';
 import type { AccountChoice } from '@services';
 import { Section } from '../chrome';
 

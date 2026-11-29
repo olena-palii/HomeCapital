@@ -2,7 +2,7 @@ import type { Api } from '@ipc/contract';
 import { AmountInput, ComboInput, DateField, MultiSelect, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { formatDate, formatRate } from '../format/formatters';
-import { SyncPricesButton } from './SyncButtons';
+import { SyncPricesButton } from './shared/SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 

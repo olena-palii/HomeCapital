@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { SaveErrors } from '../../../src/components/data';
-import { TransferDialog } from '../../../src/pages/TransferDialog';
-import type { TransferValues } from '../../../src/pages/transfers';
+import { TransferDialog } from '../../../src/pages/transfers/TransferDialog';
+import type { TransferValues } from '../../../src/pages/transfers/transfers';
 import { ACCOUNTS, CRYPTO_ACCOUNTS, CURRENCIES } from './transfer-fixtures';
 import type { AccountChoice } from './transfer-fixtures';
 

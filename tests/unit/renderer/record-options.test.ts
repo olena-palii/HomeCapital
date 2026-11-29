@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogOptions, enumOptions } from '../../../src/pages/data/options';
+import { catalogOptions, enumOptions } from '../../../src/pages/shared/options';
 
 const countries = [
   { code: 'UA', name: 'Ukraine' },

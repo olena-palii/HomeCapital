@@ -4,8 +4,8 @@ import { AmountInput, DateField, SearchMultiSelect, SearchSelect, ToggleGroup } 
 import type { FormFields } from '../components/data';
 import { FilterGroup } from '../components/data';
 import { formatDate, formatRate } from '../format/formatters';
-import { currencyChoices } from './currency-choices';
-import { SyncRatesButton } from './SyncButtons';
+import { currencyChoices } from './shared/currency-choices';
+import { SyncRatesButton } from './shared/SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 

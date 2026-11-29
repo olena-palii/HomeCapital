@@ -16,12 +16,12 @@ import {
   accountRequired,
   accountValuesOf,
   unknownAccountOption,
-} from './recordAccount';
-import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
-import { AccountFilterGroups } from './accountFilters';
-import { moneyTypeOptions } from './accounts';
+} from './accounts/recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import { moneyTypeOptions } from './accounts/accounts';
 import { formatAmount, formatNumber } from '../format/formatters';
-import { recordFees } from './fees';
+import { recordFees } from './fees/fees';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = RecordAccountFilter & {

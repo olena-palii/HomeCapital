@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Banknote, CreditCard, Link2, RefreshCw, SquarePen, Trash2, Unlink2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Button, RowIconButton, StatusBadge, Switch, ToggleGroup } from '../../components/base';
+import { Button, RowIconButton, StatusBadge, Switch, SyncBadge, ToggleGroup, TotalCard } from '../../components/base';
 import {
   DataTable,
   DataToolbar,
@@ -12,11 +12,9 @@ import {
   Pagination,
 } from '../../components/data';
 import type { Column, Selection, Sort } from '../../components/data';
-import { TotalCard } from '../../components/reports';
-import { SyncBadge } from '../../components/data/SyncBadge';
-import type { SyncBadgeState } from '../../components/data/SyncBadge';
 import { formatAmount } from '../../format/formatters';
 import { Example, Section } from '../chrome';
+import type { SyncBadgeState } from '../../components/base';
 
 type Expense = {
   id: number;

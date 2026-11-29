@@ -6,10 +6,10 @@ import type { SearchOption, SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { labelCell } from './data/options';
+import { labelCell } from './shared/options';
 import { amountWithCurrency, recordPage } from './data/records';
 import { assetClassOption } from './stocks';
-import { recordFees } from './fees';
+import { recordFees } from './fees/fees';
 
 type Operation = 'buy' | 'sell';
 

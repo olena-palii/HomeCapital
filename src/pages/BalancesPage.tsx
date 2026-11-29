@@ -3,12 +3,12 @@ import { SearchSelect } from '../components/base';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
-import { AccountLabel } from './AccountLabel';
-import { AccountFilterGroups } from './accountFilters';
-import type { AccountChoices, AccountFilter } from './accountFilters';
-import { accountImportControls, accountParts } from './accountImport';
-import { accountOption } from './accountOption';
-import { holdsMoney, moneyTypeOptions } from './accounts';
+import { AccountLabel } from './accounts/AccountLabel';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
+import { accountImportControls, accountParts } from './accounts/accountImport';
+import { accountOption } from './accounts/accountOption';
+import { holdsMoney, moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Balances. */
 type BalanceFilter = AccountFilter;

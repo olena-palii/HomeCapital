@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feeTypeLabel } from '../../../src/pages/feeTypes';
+import { feeTypeLabel } from '../../../src/pages/fees/feeTypes';
 
 describe('feeTypeLabel', () => {
   it('names the type of a fee as its page does, and none for a fee without one', () => {

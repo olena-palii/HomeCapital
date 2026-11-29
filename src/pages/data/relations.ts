@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Relation } from '@services';
 import type { PageId } from '../../layout/menu';
-import type { PageBack } from '../PageTitle';
+import type { PageBack } from '../shared/PageTitle';
 import { countOf } from '../../format/formatters';
 
 /** Where a relation leads: the page of the records and its filter for the row they point at. */

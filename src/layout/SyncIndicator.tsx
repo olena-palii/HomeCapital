@@ -1,9 +1,8 @@
 import type { SyncStatus } from '@services';
-import { useLoadingIndicator } from '../components/base';
-import { SyncBadge } from '../components/data/SyncBadge';
-import type { SyncBadgeProps } from '../components/data/SyncBadge';
+import { SyncBadge, useLoadingIndicator } from '../components/base';
 import { syncState } from './sync-state';
 import type { SyncState } from './sync-state';
+import type { SyncBadgeProps } from '../components/base';
 
 /** The first tooltip line of each state (user-interface.md 3.2, Sync Indicator). */
 const lines: Record<SyncState, string> = {

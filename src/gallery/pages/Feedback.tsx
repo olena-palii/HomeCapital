@@ -1,7 +1,15 @@
 import { CircleAlert, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
-import { CutText, EmptyState, MessageBox, RefreshPill, Spinner, StatusBadge, Tooltip } from '../../components/base';
+import {
+  CutText,
+  EmptyState,
+  MessageBox,
+  RefreshPill,
+  Spinner,
+  StatusBadge,
+  SyncBadge,
+  Tooltip,
+} from '../../components/base';
 import type { StatusKind, StatusVariant } from '../../components/base';
-import { SyncBadge } from '../../components/data/SyncBadge';
 import { Example, Section } from '../chrome';
 
 /** Every kind of status badge with an icon of its own. */

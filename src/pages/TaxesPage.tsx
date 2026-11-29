@@ -6,11 +6,11 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { catalogOptions, enumOptions, labelCell } from './data/options';
+import { catalogOptions, enumOptions, labelCell } from './shared/options';
 import { recordPage } from './data/records';
-import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './feeRecord';
-import type { LinkStatus } from './feeRecord';
-import { taxTypeLabels } from './feeTypes';
+import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
+import type { LinkStatus } from './fees/feeRecord';
+import { taxTypeLabels } from './fees/feeTypes';
 import {
   accountChoices,
   accountColumn,
@@ -24,10 +24,10 @@ import {
   EXTERNAL_ACCOUNT,
   externalAccountOption,
   unknownAccountOption,
-} from './recordAccount';
-import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
-import { AccountFilterGroups } from './accountFilters';
-import { moneyTypeOptions } from './accounts';
+} from './accounts/recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
 type TaxFilter = RecordAccountFilter & {

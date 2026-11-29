@@ -86,6 +86,10 @@ electron/
 
 - Renderer never imports services or db directly. It calls the main process only through `window.api`, and imports only types, from `@ipc` and `@services` (`import type`).
 - `ipc/contract.ts` imports services only with `import type`, and the preload imports only `@ipc/contract`, so neither the preload nor the renderer bundle gets main-process code.
+- `ipc/` imports only types of the services and never `@db`; main passes the services in.
+- `db/` imports no service, `@ipc`, or `electron`; `db/schema` imports nothing else of `db/`, and `db/seed` only types of the services.
+- `services/` never imports `@ipc` or `electron`. `services/core` imports no domain service and only types from `@db`; `services/clients` imports neither `@db` nor a service.
+- `npm run lint` checks the rules of this section (the boundary zones in `eslint.config.js`).
 - `index.ts` files are barrels only — `export * from './...'` and nothing else. Export only what code outside the folder uses; tests import other modules directly (e.g. `@services/clients/http`).
 - Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`, `@logger`). Aliases are defined only in `tsconfig.json` `paths`; Vite and Vitest read them via `resolve.tsconfigPaths`.
 

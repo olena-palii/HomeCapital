@@ -1,6 +1,6 @@
 import type { AccountChoice } from '@services';
 import { Button } from '../../components/base';
-import { TransferCard } from '../../pages/TransferOtherSideDialog';
+import { TransferCard } from '../../pages/transfers/TransferOtherSideDialog';
 import { Section } from '../chrome';
 
 /** An account of the examples. */

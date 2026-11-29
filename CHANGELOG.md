@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.1] - 2026-11-29 - Architecture Map
+
+### Added
+
+- Lint rules that enforce the import boundaries between modules.
+- Architecture map with LikeC4 diagrams, opened with `npm run architecture`.
+
+### Changed
+
+- Page code is grouped into folders by domain, with imports going one way.
+- Electron 45, and the other dependencies are updated; LikeC4 is a pinned dev dependency.
+
+### Fixed
+
+- The fees and refunds in the details panel no longer blink, and their buttons no longer jump, when another record is opened.
+
 ## [0.34.0] - 2026-11-29 - External Fees
 
 ### Added

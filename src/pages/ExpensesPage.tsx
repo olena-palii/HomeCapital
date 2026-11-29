@@ -6,9 +6,9 @@ import { chartSeriesColors } from '../styles/chart-colors';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
-import type { PageBack } from './PageTitle';
+import type { PageBack } from './shared/PageTitle';
 import type { DataScope } from './data/useDataPage';
-import { yesNoAll } from './data/options';
+import { yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
 import type { CommonFilter } from './data/records';
 import {
@@ -22,10 +22,10 @@ import {
   accountRequired,
   accountValuesOf,
   unknownAccountOption,
-} from './recordAccount';
-import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
-import { AccountFilterGroups } from './accountFilters';
-import { moneyTypeOptions } from './accounts';
+} from './accounts/recordAccount';
+import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
+import { AccountFilterGroups } from './accounts/accountFilters';
+import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Expenses; Select and MultiSelect take strings. */
 type ExpenseFilter = RecordAccountFilter & {

@@ -21,7 +21,7 @@ import { BalancesPage } from './pages/BalancesPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import type { ExpensesReportView } from './pages/ExpensesReportPage';
-import type { PageBack } from './pages/PageTitle';
+import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
 import { RatesPage } from './pages/RatesPage';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { PageTitle } from '../../../src/pages/PageTitle';
+import { PageTitle } from '../../../src/pages/shared/PageTitle';
 
 /** The title row in a working area of this width, with two action buttons. */
 const row = (width: number) => (

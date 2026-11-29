@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, Download, Plus, SquarePen, Trash2, TriangleAlert, Upload } from 'lucide-react';
-import { AlertDialog, Button, RefreshPill, Spinner, useLoadingIndicator } from '../../components/base';
+import { AlertDialog, Button, RefreshPill, Spinner, TotalCard, useLoadingIndicator } from '../../components/base';
 import { classes } from '../../styles/classes';
 import {
   BulkUpdateDialog,
@@ -16,7 +16,6 @@ import {
   noSelection,
   selectedCount,
 } from '../../components/data';
-import { TotalCard } from '../../components/reports';
 import type {
   CellValue,
   Column,
@@ -34,8 +33,8 @@ import type { BatchDeleteResult, ListSummary, Relation, Result } from '@services
 import { countOf } from '../../format/formatters';
 import { CellContent } from '../../components/data/table-cells';
 import { relationLabel, relationPage, usePageLinks } from './relations';
-import { PageTitle } from '../PageTitle';
-import type { PageBack } from '../PageTitle';
+import { PageTitle } from '../shared/PageTitle';
+import type { PageBack } from '../shared/PageTitle';
 import { useDataPage } from './useDataPage';
 import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
 

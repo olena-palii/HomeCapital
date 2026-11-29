@@ -35,5 +35,3 @@ export { SubscriptionsSpotlightCard } from './SubscriptionsSpotlightCard';
 export type { SubscriptionsSpotlightCardProps } from './SubscriptionsSpotlightCard';
 export { TopExpensesCard } from './TopExpensesCard';
 export type { TopExpenseItem, TopExpensesCardProps } from './TopExpensesCard';
-export { TotalCard } from './TotalCard';
-export type { TotalCardProps } from './TotalCard';
