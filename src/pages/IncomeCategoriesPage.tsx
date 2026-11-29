@@ -1,7 +1,10 @@
+import type { Api } from '@ipc/contract';
 import type { BatchDeleteResult, IncomeCategoryDto, Result } from '@services';
-import { ColorField, TextInput } from '../components/base';
+import { Checkbox, ColorField, TextInput, ToggleGroup } from '../components/base';
+import { FilterGroup } from '../components/data';
 import { formatNumber } from '../format/formatters';
 import { DataPage } from './data/DataPage';
+import { yesNoAll } from './shared/options';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
 
@@ -9,7 +12,10 @@ import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
 type IncomeCategoryRow = Awaited<ReturnType<typeof window.api.incomeCategories.list>>['items'][number];
 
 /** The values of the Add / Edit form. The taxes of a category have a dialog of their own. */
-type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'name'>;
+type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'name' | 'passive'>;
+
+/** The filters of the page, as the backend's `list` takes them. */
+type IncomeCategoryFilter = Required<Pick<NonNullable<Parameters<Api['incomeCategories']['list']>[0]>, 'passive'>>;
 
 /** The fields of the import wizard: a file row may also bring the tax rate of a year. */
 type IncomeCategoryImport = IncomeCategoryValues & { year: string; tax_rate: string };
@@ -17,15 +23,15 @@ type IncomeCategoryImport = IncomeCategoryValues & { year: string; tax_rate: str
 /** A tax rate as entered, up to 3 decimals, like the Expected Taxes of an income. */
 const percent = (rate: number) => `${formatNumber(rate, 3, 0)}%`;
 
-/** What the list is asked for: the year whose tax rates the rows carry; none for All years. */
-type IncomeCategoryQuery = { year?: number };
+/** What the list is asked for: the filters, and the year whose tax rates the rows carry; none for All years. */
+type IncomeCategoryQuery = IncomeCategoryFilter & { year?: number };
 
 /** The lists of the page: a color for the next new category, far from the colors of the others. */
 type ColorChoices = { newColor: string };
 
 const config: DataPageConfig<
   IncomeCategoryRow,
-  Record<string, never>,
+  IncomeCategoryFilter,
   IncomeCategoryImport,
   ListPage<IncomeCategoryRow>,
   IncomeCategoryQuery,
@@ -36,11 +42,12 @@ const config: DataPageConfig<
   // The table sorts by the name only, which the backend takes.
   list: (request) => window.api.incomeCategories.list(request as never),
   // The rate of the header's year; with All years, the latest rate.
-  query: (_, scope) => (scope && scope.year !== 'all' ? { year: scope.year } : {}),
+  query: (filters, scope) => (scope && scope.year !== 'all' ? { ...filters, year: scope.year } : filters),
   columns: [
     { id: 'color', header: 'Color', kind: 'color' },
     // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
+    { id: 'passive', header: 'Passive', kind: 'flag', sortable: true },
     {
       id: 'tax_rate',
       header: 'Tax %',
@@ -55,6 +62,19 @@ const config: DataPageConfig<
     },
   ],
   defaultSort: { column: 'name', order: 'asc' },
+  filters: {
+    defaults: { passive: 'all' },
+    render: (value, onChange) => (
+      <FilterGroup title="Passive" changed={value.passive !== 'all'}>
+        <ToggleGroup
+          type="single"
+          value={value.passive}
+          onChange={(passive) => onChange({ ...value, passive })}
+          options={yesNoAll}
+        />
+      </FilterGroup>
+    ),
+  },
   // Loaded again after every write, so the next new category gets a color unlike the one just added.
   choices: { newColor: () => window.api.incomeCategories.randomColor() },
   details: {
@@ -96,21 +116,29 @@ const config: DataPageConfig<
       defaultValue: '',
       render: (control) => <TextInput label="Name" required placeholder="Enter category name" {...control} />,
     },
+    {
+      id: 'passive',
+      label: 'Passive',
+      defaultValue: false,
+      render: ({ value, onChange, disabled }) => (
+        <Checkbox label="Passive" checked={value} onChange={onChange} disabled={disabled} />
+      ),
+    },
   ] as DataPageConfig<
     IncomeCategoryRow,
-    Record<string, never>,
+    IncomeCategoryFilter,
     IncomeCategoryImport,
     ListPage<IncomeCategoryRow>,
     IncomeCategoryQuery,
     ColorChoices
   >['fields'],
-  valuesOf: (row) => ({ color: row.color, name: row.name }) as IncomeCategoryImport,
+  valuesOf: (row) => ({ color: row.color, name: row.name, passive: row.passive }) as IncomeCategoryImport,
   // A write answers with the stored category; the page reads only whether it worked.
-  create: ({ color, name }) =>
-    window.api.incomeCategories.create({ color, name }) as Promise<Result<IncomeCategoryRow>>,
-  update: (id, { color, name }) =>
-    window.api.incomeCategories.update(id, { color, name }) as Promise<Result<IncomeCategoryRow>>,
-  bulk: [{ field: 'color' }],
+  create: ({ color, name, passive }) =>
+    window.api.incomeCategories.create({ color, name, passive }) as Promise<Result<IncomeCategoryRow>>,
+  update: (id, { color, name, passive }) =>
+    window.api.incomeCategories.update(id, { color, name, passive }) as Promise<Result<IncomeCategoryRow>>,
+  bulk: [{ field: 'color' }, { field: 'passive' }],
   batchUpdate: (selection, patch) => window.api.incomeCategories.batchUpdate(selection as never, patch),
   batchValues: (selection) => window.api.incomeCategories.batchValues(selection as never),
   batchDelete: (selection) =>
@@ -123,7 +151,7 @@ const config: DataPageConfig<
   import: {
     required: ['name'],
     // A file names a category once per year that has a rate.
-    optional: ['color', 'year', 'tax_rate'],
+    optional: ['color', 'passive', 'year', 'tax_rate'],
     labels: { year: 'Year', tax_rate: 'Tax %' },
     run: (rows, columns) => window.api.incomeCategories.import(rows, { columns: columns }),
   },

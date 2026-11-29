@@ -90,7 +90,7 @@ really spent or received.
   | Table       | Mirrored values                                                    |
   | ----------- | ------------------------------------------------------------------ |
   | Expenses    | category, mandatory, regular, subscription                         |
-  | Incomes     | category                                                           |
+  | Incomes     | category, passive                                                  |
   | Dividends   | broker, stock                                                      |
   | Commissions | type, investment, institution, and the record it is charged on     |
   | Taxes       | type, country, year, withholding, and the record it is withheld of |

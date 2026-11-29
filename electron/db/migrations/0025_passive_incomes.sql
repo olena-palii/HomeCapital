@@ -1,0 +1,4 @@
+ALTER TABLE `income_categories` ADD `passive` integer DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE `incomes` ADD `passive` integer DEFAULT false NOT NULL;--> statement-breakpoint
+DROP VIEW `incomes_list`;--> statement-breakpoint
+CREATE VIEW `incomes_list` AS select "incomes"."id", "incomes"."created_at", "incomes"."updated_at", "incomes"."origin", "incomes"."date", "incomes"."original_amount", "incomes"."original_currency", "incomes"."category_id", "incomes"."account_id", "incomes"."description", "incomes"."passive", "incomes"."refund_of_id", "incomes_converted"."currency", "incomes_converted"."amount", "incomes_converted"."rate_match" from "incomes" inner join "incomes_converted" on "incomes_converted"."source_id" = "incomes"."id";

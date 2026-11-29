@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { IncomeCategoryDto } from '@services';
-import { MultiSelect, Select } from '../components/base';
+import { Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
@@ -22,15 +22,18 @@ import { AccountFilterGroups } from './accounts/accountFilters';
 import { moneyTypeOptions } from './accounts/accounts';
 import { formatAmount, formatNumber } from '../format/formatters';
 import { recordFees } from './fees/fees';
+import { yesNoAll } from './shared/options';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = RecordAccountFilter & {
   category_id: string[];
+  passive: 'all' | 'yes' | 'no';
 };
 
 /** The own Add / Edit values: the category as a Select value. */
 type IncomeValues = RecordAccountValues & {
   category_id: string;
+  passive: boolean;
 };
 
 /** The own lists of Incomes. */
@@ -47,7 +50,13 @@ const incomesConfig = () =>
     title: 'Incomes',
     total: { label: 'Total Incomes' },
     // Income that was taken back is a reversal.
-    refund: { name: 'Reversal', plural: 'Reversals', past: 'Reversed', table: 'incomes', mirrored: ['category_id'] },
+    refund: {
+      name: 'Reversal',
+      plural: 'Reversals',
+      past: 'Reversed',
+      table: 'incomes',
+      mirrored: ['category_id', 'passive'],
+    },
     recordName: 'income',
     validate: accountRequired,
     fileName: 'incomes',
@@ -80,6 +89,7 @@ const incomesConfig = () =>
           },
         ],
       },
+      { id: 'passive', header: 'Passive', kind: 'flag', sortable: true },
       description,
     ],
     choices: {
@@ -88,8 +98,12 @@ const incomesConfig = () =>
       ...accountChoices((column) => window.api.incomes.options(column)),
     },
     filters: {
-      defaults: { ...accountFilterDefaults, category_id: [] },
-      query: ({ category_id, ...account }) => ({ category_id: category_id.map(Number), ...accountQuery(account) }),
+      defaults: { ...accountFilterDefaults, category_id: [], passive: 'all' },
+      query: ({ category_id, passive, ...account }) => ({
+        category_id: category_id.map(Number),
+        passive,
+        ...accountQuery(account),
+      }),
       render: (value, onChange, { choices }) => (
         <>
           <AccountFilterGroups
@@ -108,11 +122,19 @@ const incomesConfig = () =>
               allLabel="All categories"
             />
           </FilterGroup>
+          <FilterGroup title="Passive" changed={value.passive !== 'all'}>
+            <ToggleGroup
+              type="single"
+              value={value.passive}
+              onChange={(passive) => onChange({ ...value, passive })}
+              options={yesNoAll}
+            />
+          </FilterGroup>
         </>
       ),
     },
     own: {
-      valuesOf: (row) => ({ category_id: String(row.category_id), ...accountValuesOf(row) }),
+      valuesOf: (row) => ({ category_id: String(row.category_id), passive: row.passive, ...accountValuesOf(row) }),
       // An empty category is `null`, so the backend answers that it is required.
       toInput: (values) => ({
         ...('category_id' in values && { category_id: values.category_id ? Number(values.category_id) : null }),
@@ -127,7 +149,8 @@ const incomesConfig = () =>
         id: 'category_id',
         label: 'Category',
         defaultValue: '',
-        render: ({ value, onChange, error, disabled }, { choices }) => (
+        // A chosen category copies its Passive; in Bulk Update only the category is set.
+        render: ({ value, setValues, error, disabled }, { choices }) => (
           <Select
             label="Category"
             required
@@ -135,10 +158,21 @@ const incomesConfig = () =>
             emptyText="No categories"
             options={(choices.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
             value={value || undefined}
-            onChange={onChange}
+            onChange={(id) => {
+              const chosen = choices.categories?.find((c) => String(c.id) === id);
+              setValues({ category_id: id, ...(chosen && { passive: chosen.passive }) });
+            }}
             error={error}
             disabled={disabled}
           />
+        ),
+      },
+      {
+        id: 'passive',
+        label: 'Passive',
+        defaultValue: false,
+        render: ({ value, onChange, disabled }) => (
+          <Checkbox label="Passive" checked={value} onChange={onChange} disabled={disabled} />
         ),
       },
       description,
@@ -148,12 +182,13 @@ const incomesConfig = () =>
       { field: 'account_id' },
       { field: 'original_currency', value: '' },
       { field: 'category_id' },
+      { field: 'passive' },
       { field: 'description' },
     ],
     import: {
       required: [],
-      // A blank or missing Category gives Unknown.
-      optional: [...accountImport().optional, 'category_id', 'description'],
+      // A blank or missing Category gives Unknown; a blank or missing Passive takes the one of the category.
+      optional: [...accountImport().optional, 'category_id', 'passive', 'description'],
       labels: accountImport().labels,
       aliases: accountImport().aliases,
       controls: accountImport().controls,

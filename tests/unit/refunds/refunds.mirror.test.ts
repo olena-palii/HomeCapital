@@ -19,12 +19,12 @@ describe('A linked refund mirrors its original', () => {
     });
   });
 
-  it('each table mirrors its own values: category, broker and stock, type with investment and institution, type with country, year, and withholding', () => {
+  it('each table mirrors its own values: category and passive, broker and stock, type with investment and institution, type with country, year, and withholding', () => {
     const { services, add, broker } = refundsSetup();
     const bonus = unwrap(services.incomeCategories.create({ name: 'Bonus' }));
-    const income = add.incomes({ category_id: bonus.id });
-    const reversal = add.incomes({ original_amount: -1, refund_of_id: income.id });
-    expect(reversal.category_id).toBe(bonus.id);
+    const income = add.incomes({ category_id: bonus.id, passive: true });
+    const reversal = add.incomes({ original_amount: -1, refund_of_id: income.id, passive: false });
+    expect(reversal).toMatchObject({ category_id: bonus.id, passive: true });
 
     const dividend = add.dividends({ stock: 'MSFT' });
     const taken = add.dividends({ original_amount: -1, stock: 'AAPL' });

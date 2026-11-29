@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page as browser } from 'vitest/browser';
+import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { IncomesPage } from '../../../src/pages/IncomesPage';
 import type { IncomesPageProps } from '../../../src/pages/IncomesPage';
@@ -24,6 +24,7 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   tax_rate: null,
   expected_taxes: null,
   description: 'March pay',
+  passive: false,
   refund_of_id: null,
   account_id: null,
   account: null,
@@ -53,6 +54,7 @@ const category = (id: number, name: string, fields: Partial<IncomeCategoryDto> =
   id,
   name,
   color: '#2563eb',
+  passive: false,
   tax_rate: null,
   created_at: 0,
   updated_at: 0,
@@ -126,7 +128,7 @@ const currencyApi = {
 };
 
 describe('Incomes page', () => {
-  it('shows the title, the total "Total Incomes", and the columns Date, Amount, Currency, Category, Description', async () => {
+  it('shows the title, the total "Total Incomes", and the columns Date, Amount, Currency, Category, Passive, Description', async () => {
     installApi();
 
     const screen = await render(page());
@@ -139,7 +141,7 @@ describe('Incomes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Account', 'Amount', 'Ccy', 'Category', 'Description']);
+    expect(headers).toEqual(['Date', 'Account', 'Amount', 'Ccy', 'Category', 'Passive', 'Description']);
   });
 });
 
@@ -160,6 +162,18 @@ describe('Incomes page filters', () => {
 
     expect(names.filter((name) => name !== 'Select all')).toEqual(['Bonus', 'Gifts', 'Salary', 'Unknown']);
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ category_id: [1] });
+  });
+
+  it('the Passive filter goes into the request', async () => {
+    const list = listStub();
+    installApi({ incomes: { list } });
+    const screen = await render(page());
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ passive: 'all' });
+    await openFilters(screen);
+
+    await screen.getByRole('group', { name: 'Passive' }).getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ passive: 'yes', page: 1 });
   });
 });
 
@@ -205,14 +219,40 @@ describe('Incomes page Add / Edit', () => {
       original_amount: 99.5,
       original_currency: 'EUR',
       category_id: 2,
+      passive: false,
       description: null,
       account_id: null,
     });
   });
+
+  it('choosing a category fills Passive from it, and Save sends it', async () => {
+    const create = vi.fn<Api['incomes']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    const categories = categoriesStub([category(1, 'Salary'), category(3, 'Interest', { passive: true })]);
+    installApi({ currencies: currencyApi, incomes: { create }, incomeCategories: { choices: categories } });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+    const passive = dialog.getByRole('checkbox', { name: 'Passive' });
+    await expect.element(passive).not.toBeChecked();
+
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Interest' }).click();
+    await expect.element(passive).toBeChecked();
+    await dialog.getByRole('combobox', { name: 'Category *' }).click();
+    await screen.getByRole('option', { name: 'Salary' }).click();
+    await expect.element(passive).not.toBeChecked();
+    await passive.click();
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 1, passive: true }));
+  });
 });
 
 describe('Incomes page Bulk Update', () => {
-  it('offers Date, Original Currency, Category, and Description; Category starts with the category the incomes share, else empty', async () => {
+  it('offers Date, Original Currency, Category, Passive, and Description; Category starts with the category the incomes share, else empty', async () => {
     const batchValues = vi
       .fn<Api['incomes']['batchValues']>()
       .mockResolvedValueOnce({ ok: true, data: { category_id: 1, date: null } })
@@ -228,7 +268,7 @@ describe('Incomes page Bulk Update', () => {
       .getByRole('checkbox')
       .elements()
       .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Date', 'Account', 'Original Currency', 'Category', 'Description']);
+    expect(offered).toEqual(['Date', 'Account', 'Original Currency', 'Category', 'Passive', 'Description']);
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Salary');
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
@@ -271,12 +311,13 @@ describe('Incomes page details', () => {
       ['Original Amount', '1,600.00 UAH'],
       ['Category', 'Salary'],
       ['Expected Taxes (6%)', '96.00 UAH'],
+      ['Passive', 'No'],
       ['Description', 'Taxed'],
     ]);
     await open('Free');
     await expect
       .poll(() => terms().map(([label]) => label))
-      .toEqual(['Account', 'Date', 'Original Amount', 'Category', 'Description']);
+      .toEqual(['Account', 'Date', 'Original Amount', 'Category', 'Passive', 'Description']);
     await open('Zero');
     await expect.poll(() => terms()[4]).toEqual(['Expected Taxes (0%)', '0.00 EUR']);
     await browser.viewport(414, 896);
@@ -356,5 +397,22 @@ describe('Incomes page reversal', () => {
     await expect.element(fees.getByRole('button', { name: 'Remove Tax 12.00 EUR' })).toBeVisible();
     expect(fees.getByRole('listitem').elements()).toHaveLength(2);
     expect(fees.getByRole('button', { name: /^Remove/ }).elements()).toHaveLength(1);
+  });
+});
+
+describe('Incomes page import', () => {
+  it('the import wizard offers Passive among the optional columns', async () => {
+    installApi();
+    const screen = await render(page());
+    await expect.element(screen.getByText('March pay')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(['Date,Amount,Currency,Category,Passive\n2025-03-10,5,EUR,Interest,yes\n'], 'i.csv', {
+      type: 'text/csv',
+    });
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+
+    await expect.element(wizard.getByRole('combobox', { name: 'Column for Passive' })).toHaveTextContent('Passive');
   });
 });

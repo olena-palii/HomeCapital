@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Let the user classify incomes with a name and a colour. Income categories work like [expense categories](categories.md)
-and have no Mandatory or Regular flags.
+Let the user classify incomes with a name and a colour, and say whether their incomes are passive. Income categories
+work like [expense categories](categories.md) with a Passive flag in place of the Mandatory and Regular flags.
 
 ## Capabilities
 
 - [Single-category CRUD](#single-category-crud) — add, update, delete one at a time
 - [List and browse](#list-and-browse) — sort, search, paginate
-- [Batch update](#batch-update) — change the colour of many categories in one call
+- [Batch update](#batch-update) — change the colour and passive of many categories in one call
 - [Batch delete](#batch-delete) — delete many categories in one call
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
@@ -27,6 +27,8 @@ and have no Mandatory or Regular flags.
 - [ ] A category may have a tax rate for each year: the share of income expected to go to taxes
       (see [Taxes by year](#taxes-by-year)). It is not a field of the category: adding, updating, and batch updating
       a category do not take it.
+- [ ] A category defaults to passive=false. Passive is the value a new income of the category takes when the income
+      does not give its own (see [Incomes](incomes.md#global-rules)).
 - [ ] Income categories and expense categories are separate: the same name may exist in both.
 
 ## Shared concept: selection model
@@ -53,24 +55,24 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Listing is sorted by name ascending by default; sort supports name, in either order.
+- [ ] Listing is sorted by name ascending by default; sort supports name or passive, in either order.
 - [ ] Every listed category has its tax rate of the year the list is asked for, by the rule of
       [Taxes by year](#taxes-by-year); without a year, the rate of its latest year; none for a category without
       taxes.
-- [ ] There are no filters. Search is a partial, case-insensitive match on the name only.
+- [ ] Filter supports passive (all/yes/no). Search is a partial, case-insensitive match on the name only.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
 ---
 
 ### Batch update
 
-**Purpose.** Change the colour of many income categories in a single call.
+**Purpose.** Change the colour and passive of many income categories in a single call.
 
 **Rules.**
 
 - [ ] Before a batch update, the app can ask what the selected categories share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] The user can update the colour only; names are unique, so they cannot be changed this way.
+- [ ] The user can update the colour and passive; names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 
 ---
@@ -93,7 +95,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color, Name, Year, and Tax %.
+- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color, Name, Passive, Year, and Tax %.
 - [ ] With Year or Tax % among the columns, a category has one row per year that has a rate, by year ascending, and
       a category without taxes has one row with both blank. Without them a category is one row.
 - [ ] The file is saved as `income-categories-{today}.csv`.
@@ -106,7 +108,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] `Name` is required, and `Color`, `Year`, and `Tax %` are optional; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
+- [ ] `Name` is required, and `Color`, `Passive`, `Year`, and `Tax %` are optional; a blank `Passive` is not passive; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
 - [ ] A row with a Year and a Tax % also sets the rate of that year for its category, so a file names a category
       once per year. A row has both or neither: a year without a tax rate fails with `Tax % is required with a year`,
       a tax rate without a year with `Year is required with a tax rate`. The tax rate is read in the number format of
@@ -124,7 +126,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Every installation has the built-in income category Unknown, colour `#d1d5db`, and it follows the rules of the
+- [ ] Every installation has the built-in income category Unknown, colour `#d1d5db`, not passive, and it follows the rules of the
       [expense Unknown](categories.md#unknown-category): it is not shown or counted, cannot be changed or deleted, and
       its name is taken.
 

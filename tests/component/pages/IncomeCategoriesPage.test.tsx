@@ -15,6 +15,7 @@ const incomeCategory = (id: number, name: string, fields: Partial<IncomeCategory
   id,
   name,
   color: '#2563eb',
+  passive: false,
   tax_rate: null,
   created_at: 0,
   updated_at: 0,
@@ -30,7 +31,7 @@ const listStub = (items: IncomeCategoryRow[]) =>
   vi.fn<Api['incomeCategories']['list']>(() => Promise.resolve(listOf(items)));
 
 describe('Income Categories page', () => {
-  it('Tax % shows the rate of the header year as a column; Add has Color and Name only', async () => {
+  it('Tax % shows the rate of the header year as a column; Add has Color, Name, and Passive, and no Tax %', async () => {
     const list = listStub([
       incomeCategory(1, 'Bonus', { tax_rate: 12.5 }),
       incomeCategory(2, 'Gift'),
@@ -52,6 +53,7 @@ describe('Income Categories page', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Income Category' });
     await expect.element(dialog.getByRole('textbox', { name: 'Name *' })).toBeVisible();
+    await expect.element(dialog.getByRole('checkbox', { name: 'Passive' })).not.toBeChecked();
     await expect.element(dialog.getByRole('textbox', { name: 'Tax %' })).not.toBeInTheDocument();
     await screen.unmount();
 
@@ -60,7 +62,7 @@ describe('Income Categories page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('year');
   });
 
-  it('shows the title and the columns Color, Name, and Tax %, sorted by Name A to Z, with no filters and no total', async () => {
+  it('shows the title and the columns Color, Name, Passive, and Tax %, sorted by Name A to Z, with no total', async () => {
     const list = listStub([incomeCategory(1, 'Bonus'), incomeCategory(2, 'Salary')]);
     installFakeApi({ incomeCategories: { randomColor: () => Promise.resolve('#c2410c'), list } });
 
@@ -74,13 +76,12 @@ describe('Income Categories page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Color', 'Name', 'Tax %']);
-    expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc' });
-    await expect.element(screen.getByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+    expect(headers).toEqual(['Color', 'Name', 'Passive', 'Tax %']);
+    expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc', passive: 'all' });
     await expect.element(screen.getByText(/^Total/)).not.toBeInTheDocument();
   });
 
-  it('Add opens with a color from randomColor and an empty name; Save sends both', async () => {
+  it('Add opens with a color from randomColor, an empty name, and Passive unticked; Save sends them', async () => {
     const create = vi.fn<Api['incomeCategories']['create']>(() =>
       Promise.resolve({ ok: true as const, data: incomeCategory(2, 'Salary') }),
     );
@@ -100,13 +101,14 @@ describe('Income Categories page', () => {
     const name = dialog.getByRole('textbox', { name: 'Name *' });
     await expect.element(name).toHaveValue('');
     await name.fill('Salary');
+    await dialog.getByRole('checkbox', { name: 'Passive' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({ color: '#c2410c', name: 'Salary' });
+    expect(create).toHaveBeenCalledWith({ color: '#c2410c', name: 'Salary', passive: true });
   });
 
-  it('Bulk Update offers Color only', async () => {
+  it('Bulk Update offers Color and Passive', async () => {
     installFakeApi({
       incomeCategories: { randomColor: () => Promise.resolve('#c2410c'), list: listStub([incomeCategory(1, 'Bonus')]) },
     });
@@ -120,7 +122,19 @@ describe('Income Categories page', () => {
 
     const bulk = screen.getByRole('dialog', { name: 'Bulk Update' });
     await expect.element(bulk.getByRole('checkbox', { name: 'Update Color' })).toBeVisible();
-    expect(bulk.getByRole('checkbox').elements()).toHaveLength(1);
+    await expect.element(bulk.getByRole('checkbox', { name: 'Update Passive' })).toBeVisible();
+    expect(bulk.getByRole('checkbox', { name: /^Update / }).elements()).toHaveLength(2);
+  });
+
+  it('the Passive filter goes into the request', async () => {
+    const list = listStub([incomeCategory(1, 'Interest', { passive: true })]);
+    installFakeApi({ incomeCategories: { randomColor: () => Promise.resolve('#c2410c'), list } });
+    const screen = await render(<IncomeCategoriesPage />);
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Passive' }).getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ passive: 'yes', page: 1 });
   });
 
   it('Cannot Delete names the kept income category and the reason', async () => {
@@ -336,7 +350,7 @@ describe('Income Categories page', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the import wizard reads Name, Color, Year, and Tax %, and a file has a row per year of a category', async () => {
+  it('the import wizard reads Name, Color, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
     const exported = vi.fn<Api['incomeCategories']['export']>(() => Promise.resolve({ ok: true, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
@@ -354,16 +368,18 @@ describe('Income Categories page', () => {
     await expect.element(screen.getByText('Bonus')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => exported.mock.lastCall?.[1]).toEqual(['color', 'name', 'year', 'tax_rate']);
-    await expect.poll(() => saveCsv.mock.lastCall?.[1]?.[0]).toEqual(['Color', 'Name', 'Year', 'Tax %']);
+    await expect.poll(() => exported.mock.lastCall?.[1]).toEqual(['color', 'name', 'passive', 'year', 'tax_rate']);
+    await expect.poll(() => saveCsv.mock.lastCall?.[1]?.[0]).toEqual(['Color', 'Name', 'Passive', 'Year', 'Tax %']);
     // The file holds the rates of every year: its name has no year.
     expect(saveCsv.mock.lastCall?.[0]).toMatch(/^income-categories-\d{4}-\d{2}-\d{2}\.csv$/);
 
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Color,Name,Year,Tax %\n#2563eb,Salary,2025,19.5\n'], 'c.csv', { type: 'text/csv' });
+    const file = new File(['Color,Name,Passive,Year,Tax %\n#2563eb,Salary,no,2025,19.5\n'], 'c.csv', {
+      type: 'text/csv',
+    });
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    for (const field of ['Name', 'Color', 'Year', 'Tax %'])
+    for (const field of ['Name', 'Color', 'Passive', 'Year', 'Tax %'])
       await expect.element(wizard.getByRole('combobox', { name: `Column for ${field}` })).toHaveTextContent(field);
   });
 });

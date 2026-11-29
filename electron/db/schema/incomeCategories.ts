@@ -4,6 +4,8 @@ import { baseTable } from './base';
 export const incomeCategories = baseTable('income_categories', {
   name: text('name').notNull().unique(),
   color: text('color').notNull().default('#2563eb'),
+  /** Whether the incomes of the category are passive unless an income says otherwise. */
+  passive: integer('passive', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** The share of the incomes of a category expected to go to taxes in a year. */

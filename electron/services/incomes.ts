@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
-import { refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
+import { BooleanField, refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, LinkedFilter, RefundFilter } from './core';
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
@@ -25,6 +25,7 @@ const fields = (
       .withColor('color'),
     account_id: recordAccountField(accounts),
     description: descriptionField(),
+    passive: new BooleanField('passive').optional(),
   }) as const satisfies FieldsOf<IncomeDto>;
 
 /**
@@ -48,6 +49,7 @@ const EXPORT_COLUMNS = [
   'amount',
   'currency',
   'category',
+  'passive',
   'description',
 ] as const;
 
@@ -70,12 +72,12 @@ export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert,
   protected readonly recordsName = 'Incomes';
   protected fields: Fields;
   /** A reversal is linked to the income it gives back, and keeps these values equal to it. */
-  protected override refunds = { noun: 'income', name: 'reversal', mirrored: ['category_id'] };
+  protected override refunds = { noun: 'income', name: 'reversal', mirrored: ['category_id', 'passive'] };
   /** Fields that make two incomes the same receipt when importing. */
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: IncomeField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'account_id', 'original_currency', 'category_id', 'description'];
+    return ['date', 'account_id', 'original_currency', 'category_id', 'passive', 'description'];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -111,5 +113,29 @@ export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert,
   override list(options: IncomeListOptions = {}): IncomeListResult {
     const result = super.list(options);
     return { ...result, items: withExpectedTaxes(result.items, this.incomeCategories.taxRates()) };
+  }
+
+  /**
+   * Takes `passive` from the income's category when rows leave it out.
+   * Loads categories in one query to avoid an N+1 query loop when importing.
+   * @param rows - parsed income values.
+   * @returns rows with `passive` set.
+   */
+  protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    if (rows.every((row) => row.passive !== undefined)) return rows;
+    const passive = new Map(this.incomeCategories.choices().map((c) => [c.id, c.passive]));
+    return rows.map((row) =>
+      row.passive !== undefined ? row : { ...row, passive: passive.get(row.category_id as number) ?? false },
+    );
+  }
+
+  /**
+   * Takes `passive` from the income's category when the row leaves it out.
+   * @param row - parsed income values.
+   * @returns the row with `passive` set.
+   */
+  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
+    if (row.passive !== undefined) return row;
+    return { ...row, passive: this.incomeCategories.get(row.category_id as number)?.passive ?? false };
   }
 }

@@ -11,6 +11,8 @@ export const incomes = convertibleTable('incomes', {
   /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
   account_id: integer('account_id').references(() => accounts.id),
   description: text('description'),
+  /** Whether the income is passive; taken from its category when not given. */
+  passive: integer('passive', { mode: 'boolean' }).notNull().default(false),
   /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
   refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => incomes.id, { onDelete: 'set null' }),
 });

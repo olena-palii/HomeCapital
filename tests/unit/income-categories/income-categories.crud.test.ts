@@ -100,3 +100,54 @@ describe('IncomeCategoryService — import and batch update', () => {
     expect(incomeCategories.batchUpdate([a.id], { name: 'C' })).toMatchObject({ ok: false });
   });
 });
+
+describe('IncomeCategoryService — passive', () => {
+  it('a new income category is not passive, and create and update set passive', () => {
+    const { incomeCategories } = newServices();
+    const salary = unwrap(incomeCategories.create({ name: 'Salary' }));
+    const interest = unwrap(incomeCategories.create({ name: 'Interest', passive: true }));
+
+    unwrap(incomeCategories.update(salary.id, { passive: true }));
+    unwrap(incomeCategories.update(interest.id, { passive: false }));
+
+    expect(salary.passive).toBe(false);
+    expect(incomeCategories.get(salary.id)?.passive).toBe(true);
+    expect(incomeCategories.get(interest.id)?.passive).toBe(false);
+  });
+
+  it('Unknown is not passive and its passive cannot be changed', () => {
+    const { incomeCategories } = newServices();
+
+    expect(incomeCategories.update(0, { passive: true })).toMatchObject({ ok: false });
+    expect(unwrap(incomeCategories.batchUpdate([0], { passive: true }))).toEqual({ updated: 0 });
+    expect(incomeCategories.get(0)?.passive).toBe(false);
+  });
+
+  it('batch update changes the passive and the color of the selected income categories', () => {
+    const { incomeCategories } = newServices();
+    const a = unwrap(incomeCategories.create({ name: 'A' }));
+    unwrap(incomeCategories.create({ name: 'B' }));
+
+    expect(unwrap(incomeCategories.batchUpdate([a.id], { passive: true, color: '#123456' }))).toEqual({ updated: 1 });
+    expect(incomeCategories.list().items.map(({ passive, color }) => ({ passive, color }))).toEqual([
+      { passive: true, color: '#123456' },
+      { passive: false, color: '#2563eb' },
+    ]);
+  });
+
+  it('import reads Passive of income categories; a blank cell is not passive', () => {
+    const { incomeCategories } = newServices();
+
+    const result = incomeCategories.import([
+      ['name', 'passive'],
+      ['Interest', 'yes'],
+      ['Salary', ''],
+    ]);
+
+    expect(result).toMatchObject({ imported: 2, failed: 0 });
+    expect(incomeCategories.list().items.map(({ name, passive }) => ({ name, passive }))).toEqual([
+      { name: 'Interest', passive: true },
+      { name: 'Salary', passive: false },
+    ]);
+  });
+});

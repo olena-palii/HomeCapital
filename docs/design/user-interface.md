@@ -1409,21 +1409,21 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 | Total       | Yes. Label: "Total incomes"                          |
 | Export file | `incomes-{year}-{today}.csv` / `incomes-{today}.csv` |
 
-**Columns**: Date, Amount, Currency, Category (badge with a dot of the category color; none for Unknown), Description. Sorting by Category orders incomes by category id.
+**Columns**: Date, Amount, Currency, Category (badge with a dot of the category color; none for Unknown), Passive (Yes/No flag, sortable), Description. Sorting by Category orders incomes by category id.
 
-**Filters**: Months, Categories (multi-select of every income category A→Z, none selected shows all), Reversal ([Refunds](#refunds)), Original Currency.
+**Filters**: Months, Categories (multi-select of every income category A→Z, none selected shows all), Passive (All/Yes/No), Reversal ([Refunds](#refunds)), Original Currency.
 
-**Add / Edit dialog**: Date, Original Amount and Original Currency, Reversal ([Refunds](#refunds)), Category (required; "Select category..."; every income category by name, then the built-in Unknown), Description. Validation adds "Category is required".
+**Add / Edit dialog**: Date, Original Amount and Original Currency, Reversal ([Refunds](#refunds)), Category (required; "Select category..."; every income category by name, then the built-in Unknown), Passive (checkbox, unticked; choosing a category ticks it as the category is), Description. Validation adds "Category is required". A linked reversal follows its income in Category and Passive.
 
 **Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it. The panel ends with [Fees](#fees).
 
-**Bulk update**: Date, Original Currency, Category, Description.
+**Bulk update**: Date, Original Currency, Category, Passive, Description. A category set here leaves the Passive of the incomes as it is.
 
-**CSV import**: optional Category and Description. An unknown category name creates a new income category, with a color of its own as for Categories; a blank Category, or no Category column, gives Unknown.
+**CSV import**: optional Category, Passive, and Description; a blank Passive, or no Passive column, takes the one of the category. An unknown category name creates a new income category, with a color of its own as for Categories; a blank Category, or no Category column, gives Unknown.
 
 ### 5.6 Income Categories
 
-Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-in income category Unknown (`#d1d5db`) is not shown, and the page never changes or deletes it; its name is taken.
+Like Categories ([5.2](#52-categories)) with Color, Name, Passive, and Tax %. The built-in income category Unknown (`#d1d5db`) is not shown, and the page never changes or deletes it; its name is taken.
 
 | Property     | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -1431,14 +1431,14 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 | Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
 | Default sort | Name, A→Z                                                                    |
 | Total        | None                                                                         |
-| Filters      | None                                                                         |
+| Filters      | Passive (All/Yes/No)                                                         |
 | Export file  | `income-categories-{today}.csv`                                              |
 
-**Columns**: Color, Name, Tax % (the expected share of taxes in the year of the header, shown as a percentage as entered, with up to 3 decimals: `6%`, `19.125%`; for a year without a rate, the rate of the last year before it that has one, and before the first year with a rate, the rate of that first year; with All years, the rate of the latest year; empty for a category without taxes; not sortable). Search looks at Name only.
+**Columns**: Color, Name, Passive (Yes/No flag, sortable), Tax % (the expected share of taxes in the year of the header, shown as a percentage as entered, with up to 3 decimals: `6%`, `19.125%`; for a year without a rate, the rate of the last year before it that has one, and before the first year with a rate, the rate of that first year; with All years, the rate of the latest year; empty for a category without taxes; not sortable). Search looks at Name only.
 
-**Add / Edit dialog**: Color (a color of its own, with the dice, as for Categories), Name (required, up to 100 characters, "Enter category name"). A name that already exists, ignoring case and singular or plural, shows "Duplicate entry". The tax rates are edited in Category Taxes, from the details panel.
+**Add / Edit dialog**: Color (a color of its own, with the dice, as for Categories), Name (required, up to 100 characters, "Enter category name"), Passive (checkbox, unticked: whether new incomes of the category are passive). A name that already exists, ignoring case and singular or plural, shows "Duplicate entry". The tax rates are edited in Category Taxes, from the details panel.
 
-**Bulk update**: Color (`#2563eb`).
+**Bulk update**: Color (`#2563eb`), Passive.
 
 **Delete constraints**: "**Cannot delete N income category/categories:** Name1, Name2. Categories with related incomes cannot be deleted. Please delete or reassign the incomes first."
 
@@ -1446,7 +1446,7 @@ Like Categories ([5.2](#52-categories)) with Color, Name, and Tax %. The built-i
 
 **Category Taxes dialog**: a line of text that names the category, then a line per year: Year (required; 4 digits, placeholder `YYYY`; from 1999 to the current year), Tax % (required; from 0 to 100, up to 3 decimals, placeholder `0`), and an icon button (`Trash2`, "Remove line N") that removes the line; "No taxes" in `text-faint` while there is no line. A Secondary **Add Year** button (`Plus`) adds a blank line; a line left blank is not saved. **Cancel** and **Save**: Save replaces the taxes of the category, closes the dialog, and loads the table and the panel again. Validation shows under the field of its line: "Year is required", "Year must be from 1999 to 2026", "Duplicate year: 2025", "Tax % is required", "Tax % must be from 0 to 100".
 
-**CSV import**: Name required; Color, Year, and Tax % optional. A row with a Year and a Tax % sets the rate of that year for its category, so a file names a category once per year; a row needs both or neither. An exported file has the columns Color, Name, Year, and Tax %, one row per year of a category, and its name has no year.
+**CSV import**: Name required; Color, Passive, Year, and Tax % optional; a blank Passive is not passive. A row with a Year and a Tax % sets the rate of that year for its category, so a file names a category once per year; a row needs both or neither. An exported file has the columns Color, Name, Passive, Year, and Tax %, one row per year of a category, and its name has no year.
 
 ### 5.7 Balances
 

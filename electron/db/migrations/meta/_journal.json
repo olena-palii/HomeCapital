@@ -176,6 +176,13 @@
       "when": 1795911720291,
       "tag": "0024_external_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795973475590,
+      "tag": "0025_passive_incomes",
+      "breakpoints": true
     }
   ]
 }

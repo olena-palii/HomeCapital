@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomeCategories, incomeCategoryTaxes, ListResult, Origin, Repository, SortSpec } from '@db';
 import { z } from 'zod';
 import {
+  BooleanField,
   CategoryServiceBase,
   ColorField,
   errorNotFound,
@@ -41,6 +42,7 @@ class TaxRateField extends NumberField {
 const fields = {
   name: new StringField('name', 100).unique(),
   color: new ColorField('color').optional(),
+  passive: new BooleanField('passive').optional(),
 } as const satisfies FieldsOf<IncomeCategoryDto>;
 
 type Fields = typeof fields;

@@ -3,8 +3,9 @@
 ## Purpose
 
 Record what was earned, when, in which currency, and in which income category, and see every amount in one chosen
-currency, so income in several currencies can be compared and totalled. An income works like an
-[expense](expenses.md) without the mandatory and regular flags; the rules below are the ones that differ.
+currency, so income in several currencies can be compared and totalled. Marking incomes as passive, such as interest,
+cashback, or rent, keeps them apart from the income earned by work. An income works like an [expense](expenses.md)
+with a passive flag in place of the mandatory and regular flags; the rules below are the ones that differ.
 
 ## Capabilities
 
@@ -18,8 +19,10 @@ currency, so income in several currencies can be compared and totalled. An incom
 ## Global rules
 
 - [ ] An income may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
-- [ ] An income has a date, an original amount, an original currency, and an income category; description is
-      optional.
+- [ ] An income has a date, an original amount, an original currency, an income category, and passive; description
+      is optional.
+- [ ] When passive is not given, the income takes the value of its category. Changing a category later does not
+      change its existing incomes.
 - [ ] Dates, the original amount, the original currency, and the source of an income follow the
       [expense rules](expenses.md#global-rules). An income with an amount below zero is a reversal: income that was
       taken back, as a refund is among expenses.
@@ -60,7 +63,7 @@ The selection model and the converted amount are the same as for expenses: see
 **Workflow.**
 
 1. User picks a default currency, for example UAH, and browses incomes, newest first.
-2. User filters by a date range, by original currency, and by income category.
+2. User filters by a date range, by original currency, by income category, and by passive.
 3. User searches for "bonus".
 
 **Rules.**
@@ -77,6 +80,7 @@ The selection model and the converted amount are the same as for expenses: see
 - [ ] Sorting by category orders incomes by category id, not by the category name.
 - [ ] The category filter accepts any number of ids and shows incomes of any selected category; selecting none shows
       all incomes.
+- [ ] The passive filter accepts all, yes, or no.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, and the description; the
       category is not searched.
 
@@ -97,10 +101,11 @@ The selection model and the converted amount are the same as for expenses: see
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected incomes share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, account, original currency, category, and description can be changed; changing the original amount on many
-      incomes at once is rejected with `Batch update is not supported for original_amount field`.
+- [ ] Date, account, original currency, category, passive, and description can be changed; changing the original
+      amount on many incomes at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] Sending an empty description clears it on every selected income; leaving description out keeps each one.
 - [ ] Changing the date or currency updates the converted amounts.
+- [ ] Changing the category keeps the passive of each income.
 
 ---
 
@@ -133,12 +138,12 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, and
+- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `passive`, and
       `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `category` shows the income category name; `amount` and `currency` show the converted amount and its currency,
       and `amount` is empty when there is no rate or no default currency was chosen.
-- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, and `description` can
-      be imported back as is.
+- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `passive`, and
+      `description` can be imported back as is.
 
 ---
 
@@ -150,7 +155,7 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `category` and `description`, or says which file column holds each of them (see
+   optionally `category`, `passive`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row. Income categories are found by name, and one that does not exist yet is created; a
    row without a category gets Unknown.
@@ -166,6 +171,7 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
       plural.
 - [ ] A category name that matches no income category creates one with default values, once per name; it is marked as
       imported.
+- [ ] Blank or missing passive cells take the value of the row's category.
 - [ ] A blank or missing category cell gives the row the Unknown category. A category name that matches Unknown
       (`unknown`) gives Unknown too and creates no category.
 - [ ] Two incomes are the same when date, original amount (to 2 decimals), original currency, category, and

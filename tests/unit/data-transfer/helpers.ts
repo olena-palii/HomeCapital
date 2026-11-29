@@ -86,10 +86,10 @@ export const DATA: Record<string, string[][]> = {
     ['Taxes', 'Yes', 'Yes', '#a6a6a4'],
   ],
   'income-categories.csv': [
-    ['name', 'color', 'year', 'tax_rate'],
-    ['Salary', '#84d35e', '2024', '5'],
-    ['Salary', '#84d35e', '2025', '6'],
-    ['Gift', '#f97316', '', ''],
+    ['name', 'color', 'passive', 'year', 'tax_rate'],
+    ['Salary', '#84d35e', 'No', '2024', '5'],
+    ['Salary', '#84d35e', 'No', '2025', '6'],
+    ['Gift', '#f97316', 'Yes', '', ''],
   ],
   'crypto-currencies.csv': [
     ['code', 'name'],
@@ -130,9 +130,9 @@ export const DATA: Record<string, string[][]> = {
   'incomes.csv': [
     [
       ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
-      ...['category', 'description'],
+      ...['category', 'passive', 'description'],
     ],
-    ['2026-03-01', 'Binance', 'Account', 'Euro', '', '1600', 'EUR', 'Salary', 'March'],
+    ['2026-03-01', 'Binance', 'Account', 'Euro', '', '1600', 'EUR', 'Salary', 'No', 'March'],
   ],
   'dividends.csv': [
     [

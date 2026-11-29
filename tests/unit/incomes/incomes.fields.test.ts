@@ -195,3 +195,89 @@ describe('IncomeService expected taxes', () => {
     expect(ids.map((id) => rows.get(id)?.expected_taxes)).toEqual([5, 5, 5, 6, 6]);
   });
 });
+
+describe('IncomeService passive', () => {
+  it('an income created without passive takes the passive of its category', () => {
+    const services = newIncomeServices();
+    const interest = unwrap(services.incomeCategories.create({ name: 'Interest', passive: true })).id;
+    const salary = incomeCategoryId(services, 'Salary');
+
+    const passive = unwrap(services.incomes.create({ ...input, category_id: interest }));
+    const active = unwrap(services.incomes.create({ ...input, category_id: salary }));
+
+    expect(passive.passive).toBe(true);
+    expect(active.passive).toBe(false);
+  });
+
+  it('an income created with passive keeps its own value, whatever its category has', () => {
+    const services = newIncomeServices();
+    const interest = unwrap(services.incomeCategories.create({ name: 'Interest', passive: true })).id;
+    const salary = incomeCategoryId(services, 'Salary');
+
+    const active = unwrap(services.incomes.create({ ...input, category_id: interest, passive: false }));
+    const passive = unwrap(services.incomes.create({ ...input, category_id: salary, passive: true }));
+
+    expect(active.passive).toBe(false);
+    expect(passive.passive).toBe(true);
+  });
+
+  it('changing the passive of a category, or the category of an income, leaves stored incomes as they are', () => {
+    const services = newIncomeServices();
+    const interest = unwrap(services.incomeCategories.create({ name: 'Interest', passive: true })).id;
+    const salary = incomeCategoryId(services, 'Salary');
+    const kept = unwrap(services.incomes.create({ ...input, category_id: interest }));
+    const moved = unwrap(services.incomes.create({ ...input, category_id: interest }));
+
+    unwrap(services.incomeCategories.update(interest, { passive: false }));
+    unwrap(services.incomes.update(moved.id, { category_id: salary }));
+
+    expect(services.incomes.get(kept.id)?.passive).toBe(true);
+    expect(services.incomes.get(moved.id)?.passive).toBe(true);
+  });
+
+  it('the passive filter limits incomes to passive ones, or to the others', () => {
+    const services = newIncomeServices();
+    const passive = add(services, { passive: true });
+    const active = add(services, { passive: false });
+    const ids = (filter: 'all' | 'yes' | 'no') => services.incomes.list({ passive: filter }).items.map((i) => i.id);
+
+    expect(ids('yes')).toEqual([passive.id]);
+    expect(ids('no')).toEqual([active.id]);
+    expect(ids('all')).toEqual([active.id, passive.id]);
+  });
+
+  it("batch update sets passive on the selected incomes; setting only the category keeps each one's passive", () => {
+    const services = newIncomeServices();
+    const interest = unwrap(services.incomeCategories.create({ name: 'Interest', passive: true })).id;
+    const passive = add(services, { passive: true });
+    const active = add(services, { passive: false });
+    const marked = add(services, { passive: false });
+
+    unwrap(services.incomes.batchUpdate([passive.id, active.id], { category_id: interest }));
+    unwrap(services.incomes.batchUpdate([marked.id], { passive: true }));
+
+    expect(services.incomes.get(passive.id)?.passive).toBe(true);
+    expect(services.incomes.get(active.id)?.passive).toBe(false);
+    expect(services.incomes.get(marked.id)?.passive).toBe(true);
+  });
+
+  it('an import row with a blank or missing passive takes the passive of its category, and a filled one keeps its own', () => {
+    const services = newIncomeServices();
+    unwrap(services.incomeCategories.create({ name: 'Interest', passive: true }));
+    incomeCategoryId(services, 'Salary');
+
+    services.incomes.import([
+      ['date', 'original_amount', 'original_currency', 'category', 'passive'],
+      ['2026-03-01', '1', 'EUR', 'Interest', ''],
+      ['2026-03-02', '2', 'EUR', 'Interest', 'no'],
+      ['2026-03-03', '3', 'EUR', 'Salary', 'yes'],
+    ]);
+    services.incomes.import([
+      ['date', 'original_amount', 'original_currency', 'category'],
+      ['2026-03-04', '4', 'EUR', 'Interest'],
+    ]);
+
+    const byAmount = services.incomes.list({ sortBy: 'original_amount', sortOrder: 'asc' });
+    expect(byAmount.items.map((i) => i.passive)).toEqual([true, false, true, true]);
+  });
+});
