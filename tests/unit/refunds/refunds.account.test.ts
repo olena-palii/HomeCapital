@@ -180,4 +180,22 @@ describe('RefundService.link and the accounts of both records', () => {
     expect(services.commissions.get(charged.id)).toMatchObject({ type: 'unknown', account_id: null });
     expect(services.commissions.get(refunded.id)).toMatchObject({ type: 'unknown', account_id: black.id });
   });
+
+  it('an External original takes no account from its refund, and a refund of Unknown linked to it stays Unknown', () => {
+    const { services, add, black } = refundsSetup();
+    for (const table of ['taxes', 'commissions'] as const) {
+      const external = add[table]({ external: true });
+      const onBlack = add[table]({ original_amount: -50, account_id: black.id });
+      const unknown = add[table]({ original_amount: -20 });
+      unwrap(services.refunds.link(table, onBlack.id, external.id));
+      unwrap(services.refunds.link(table, unknown.id, external.id));
+      expect(services[table].get(external.id), table).toMatchObject({ external: true, account_id: null });
+      expect(services[table].get(onBlack.id), table).toMatchObject({ refund_of_id: external.id, account_id: black.id });
+      expect(services[table].get(unknown.id), table).toMatchObject({
+        refund_of_id: external.id,
+        account_id: null,
+        external: false,
+      });
+    }
+  });
 });

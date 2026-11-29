@@ -31,6 +31,7 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   tax_year: 2025,
   refund_of_id: null,
   account_id: null,
+  external: false,
   account: null,
   created_at: 0,
   updated_at: 0,
@@ -748,5 +749,189 @@ describe('Taxes page return', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ refund: false });
     await group.getByRole('radio', { name: 'All' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]?.refund).toBeUndefined();
+  });
+});
+
+type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
+
+/** The card Black of Monobank, ending in 1234, as `accounts.choices` answers it. */
+const black: AccountChoice = {
+  id: 11,
+  institution_id: 1,
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  name: 'Black',
+  label: 'Monobank - Black •• 1234',
+  currency: null,
+  type: 'card',
+  last_four: '1234',
+  status: 'active',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+};
+
+const accountsApi = { choices: () => Promise.resolve([black]) };
+
+describe('Taxes page External', () => {
+  it('the Account list has Unknown, External, then the accounts; Add with External sends it without an account; Edit of an External tax shows External', async () => {
+    const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
+    const list = listStub([tax(1, { external: true, withheld: true })]);
+    installApi({ taxes: { create, list }, accounts: accountsApi });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
+
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    const offered = screen
+      .getByRole('option')
+      .elements()
+      .map((option) => option.getAttribute('aria-label') ?? option.textContent);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
+    await screen.getByRole('option', { name: 'External' }).click();
+    await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ account_id: null, external: true });
+
+    await screen.getByRole('table', { name: 'Taxes' }).getByText('Contribution').click();
+    await screen.getByRole('complementary', { name: 'Tax Details' }).getByRole('button', { name: 'Edit' }).click();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Edit Tax' }).getByRole('combobox', { name: 'Account *' }))
+      .toHaveTextContent('External');
+  });
+
+  it('picking External checks Withholding Tax and disables it; picking an account enables it and leaves it checked', async () => {
+    const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
+    installApi({ taxes: { create }, accounts: accountsApi });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+    const box = dialog.getByRole('checkbox', { name: 'Withholding Tax' });
+    const pick = async (name: string) => {
+      await dialog.getByRole('combobox', { name: 'Account *' }).click();
+      await screen.getByRole('option', { name }).click();
+    };
+
+    await expect.element(box).not.toBeChecked();
+    await pick('External');
+    await expect.element(box).toBeChecked();
+    await expect.element(box).toBeDisabled();
+    await pick('Monobank - Black •• 1234');
+    await expect.element(box).toBeChecked();
+    await expect.element(box).toBeEnabled();
+    await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => create.mock.lastCall?.[0])
+      .toMatchObject({ account_id: 11, external: false, withheld: true });
+  });
+
+  it('the Account column and the details show External for an External tax and Unknown for one without an account', async () => {
+    const list = listStub([
+      tax(1, { external: true, withheld: true, description: 'Payroll' }),
+      tax(2, { description: 'Loose' }),
+    ]);
+    installApi({ taxes: { list } });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    const table = screen.getByRole('table', { name: 'Taxes' });
+    const row = (description: string) => table.getByRole('row').filter({ hasText: description });
+
+    await expect.element(row('Payroll').getByText('External')).toBeVisible();
+    await expect.element(row('Loose').getByText('Unknown', { exact: true }).first()).toBeVisible();
+    expect(row('Loose').getByText('External').elements()).toHaveLength(0);
+    await table.getByText('Payroll').click();
+    const panel = screen.getByRole('complementary', { name: 'Tax Details' });
+    const first = panel.element().querySelector('dt')!;
+    expect([first.textContent, first.nextElementSibling?.textContent]).toEqual(['Account', 'External']);
+    await browser.viewport(414, 896);
+  });
+
+  it('the Account filter offers Unknown and External before the accounts and sends External; a change of Account Type keeps both', async () => {
+    const list = listStub();
+    installApi({
+      taxes: { list, options: (column: string) => Promise.resolve(column === 'account_id' ? ['11'] : []) },
+      accounts: accountsApi,
+    });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+
+    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await expect.element(screen.getByRole('option', { name: 'External' })).toBeVisible();
+    const offered = screen
+      .getByRole('option')
+      .elements()
+      .map((item) => item.getAttribute('aria-label') ?? item.textContent)
+      .slice(1);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
+    await screen.getByRole('option', { name: 'Unknown' }).click();
+    await screen.getByRole('option', { name: 'External' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 'external'] });
+    await userEvent.keyboard('{Escape}');
+
+    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ account_type: ['card'], account_id: [null, 'external'] });
+  });
+
+  it('Bulk Update opens with External when every selected tax is External, and with no account for Unknown and External; it sets External, and Withholding Tax is checked and disabled while the account is External', async () => {
+    const batchValues = vi
+      .fn<Api['taxes']['batchValues']>()
+      .mockResolvedValueOnce({ ok: true as const, data: { account_id: null, external: true, withheld: true } })
+      .mockResolvedValue({ ok: true as const, data: { account_id: null, external: null, withheld: null } });
+    const batchUpdate = vi.fn<Api['taxes']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
+    );
+    installApi({ taxes: { batchValues, batchUpdate }, accounts: accountsApi });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Contribution')).toBeVisible();
+    const open = async () => {
+      await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+      await screen.getByRole('button', { name: 'Update' }).click();
+      return screen.getByRole('dialog', { name: 'Bulk Update' });
+    };
+
+    const shared = await open();
+    await shared.getByRole('checkbox', { name: 'Update Withholding Tax' }).click();
+    const box = shared.getByRole('checkbox', { name: 'Withholding Tax', exact: true });
+    await expect.element(box).toBeChecked();
+    await expect.element(box).toBeDisabled();
+    await shared.getByRole('checkbox', { name: 'Update Account' }).click();
+    await expect.element(shared.getByRole('combobox', { name: 'Account *' })).toHaveTextContent('External');
+    await shared.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+
+    const mixed = await open();
+    await mixed.getByRole('checkbox', { name: 'Update Account' }).click();
+    const field = mixed.getByRole('combobox', { name: 'Account *' });
+    await expect.element(field).toHaveTextContent('Select account...');
+    await field.click();
+    await screen.getByRole('option', { name: 'External' }).click();
+    await mixed.getByRole('button', { name: 'Update' }).click();
+    await expect.poll(() => batchUpdate.mock.lastCall?.[1]).toEqual({ account_id: null, external: true });
+  });
+
+  it('Return For names an External tax of an unknown type External, not Unknown', async () => {
+    const back = tax(4, { original_amount: -5, amount: -5, refund_of_id: 1, description: 'Return one' });
+    const paid = { id: 1, date: '2025-03-10', original_amount: 12.5, original_currency: 'EUR', description: null };
+    installApi({
+      taxes: { list: listStub([back]) },
+      refunds: {
+        of: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: { original: { ...paid, label: 'unknown', external: true as const }, items: [], percent: null },
+          }),
+      },
+    });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    await screen.getByRole('table', { name: 'Taxes' }).getByText('Return one', { exact: true }).click();
+    const panel = screen.getByRole('complementary', { name: 'Tax Details' });
+
+    const given = panel.getByRole('region', { name: 'Return For' });
+    await expect.element(given.getByRole('listitem')).toHaveTextContent('External12.50 EUR2025-03-10');
+    await browser.viewport(414, 896);
   });
 });

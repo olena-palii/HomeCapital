@@ -714,6 +714,7 @@ describe('Transfers page fees', () => {
     type: 'banking',
     description: 'SWIFT fee',
     follows: false,
+    external: false,
   };
   const hidden = {
     kind: 'hidden' as const,
@@ -724,6 +725,7 @@ describe('Transfers page fees', () => {
     type: null,
     description: null,
     follows: false,
+    external: false,
   };
   const feesOf = (items: (typeof commission | typeof hidden)[], percent: number | null) =>
     vi.fn<Api['fees']['of']>(() => Promise.resolve({ ok: true, data: { items, percent } }));

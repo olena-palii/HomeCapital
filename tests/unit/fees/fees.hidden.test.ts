@@ -25,6 +25,7 @@ describe('FeeService: the hidden fee of a transfer', () => {
         type: null,
         description: null,
         follows: false,
+        external: false,
       },
     ]);
     expect(feesOf('transfers', moved.id)).toEqual([['hidden', null]]);
@@ -63,5 +64,39 @@ describe('FeeService: the hidden fee of a transfer', () => {
     });
     expect(unwrap(crypto.services.fees.of('transfers', bought.id)).items).toEqual([]);
     expect(unwrap(crypto.services.fees.of('transfers', moved.id)).items).toEqual([]);
+  });
+
+  it('is lowered by the External fees linked to the transfer: what they took did not vanish', () => {
+    const { services, transfer, commission, tax, feesOf } = feesSetup();
+    const moved = transfer({ sent_amount: 1000, received_amount: 980 });
+    const outside = commission({ external: true, original_amount: 20 });
+    unwrap(services.fees.link('commissions', [outside.id], 'transfers', moved.id));
+    expect(feesOf('transfers', moved.id)).toEqual([['commission', outside.id]]);
+    expect(unwrap(services.fees.of('transfers', moved.id, 'EUR')).percent).toBeCloseTo(2, 10);
+
+    const both = transfer({ sent_amount: 1000, received_amount: 950 });
+    unwrap(
+      services.fees.link('commissions', [commission({ external: true, original_amount: 20 }).id], 'transfers', both.id),
+    );
+    unwrap(services.fees.link('taxes', [tax({ external: true, original_amount: 10 }).id], 'transfers', both.id));
+    const hidden = unwrap(services.fees.of('transfers', both.id)).items.find((item) => item.kind === 'hidden');
+    expect(hidden?.original_amount).toBe(20);
+  });
+
+  it('is not changed by a fee on an account or an External fee below zero; an External fee in another currency is taken out at the rate of its own date, and without that rate there is no hidden fee', () => {
+    const { services, transfer, commission } = feesSetup();
+    unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
+    const hidden = (fee: Record<string, unknown>) => {
+      const moved = transfer({ sent_amount: 1000, received_amount: 980 });
+      unwrap(services.fees.link('commissions', [commission(fee).id], 'transfers', moved.id));
+      return unwrap(services.fees.of('transfers', moved.id))
+        .items.filter((item) => item.kind === 'hidden')
+        .map((item) => item.original_amount);
+    };
+    expect(hidden({ original_amount: 5 })).toEqual([20]);
+    expect(hidden({ external: true, original_amount: -5 })).toEqual([20]);
+    // 30 USD on the 10th is 15 EUR.
+    expect(hidden({ external: true, original_amount: 30, original_currency: 'USD' })).toEqual([5]);
+    expect(hidden({ external: true, original_amount: 10, original_currency: 'GBP' })).toEqual([]);
   });
 });

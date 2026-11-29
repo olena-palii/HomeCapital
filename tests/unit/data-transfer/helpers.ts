@@ -148,17 +148,17 @@ export const DATA: Record<string, string[][]> = {
   ],
   'taxes.csv': [
     [
-      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
-      ...['country', 'type', 'withheld', 'year', 'description'],
+      ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
+      ...['original_currency', 'country', 'type', 'withheld', 'year', 'description'],
     ],
-    ['2026-02-01', '', '', '', '', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
+    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
     [
       ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'institution'],
-      ...['account_type', 'account', 'last_four', 'description'],
+      ...['account_type', 'account', 'last_four', 'external', 'description'],
     ],
-    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Account', 'Main', '', 'Trade'],
+    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
   ],
   'balances.csv': [
     [

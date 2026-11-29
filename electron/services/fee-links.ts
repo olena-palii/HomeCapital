@@ -32,6 +32,8 @@ export type FeeRecord = {
   label: string;
   /** One for an income, an investment, and a dividend; one per side of a transfer, sent first. */
   parts: { date: string; amount: number; currency: string }[];
+  /** The description of the record, of both sides of a transfer; left out by a record without one. */
+  description?: string;
 };
 
 /** What a fee service asks about the records of the four tables; `FeeService` is the one. */

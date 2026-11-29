@@ -24,6 +24,7 @@ import {
   accountQuery,
   accountRequired,
   accountValuesOf,
+  externalAccountOption,
   UNKNOWN_ACCOUNT,
   unknownAccountOption,
 } from './recordAccount';
@@ -67,6 +68,9 @@ const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: 
 
 /** The first option of the Institution of the import wizard: no institution. */
 const NO_INSTITUTION: SearchOption = { value: '', label: 'No institution' };
+
+/** The parts of an import file that name the account of a commission, and whether it is External. */
+const fileAccount = accountImport(false, true);
 
 /**
  * Whether a commission on this account may be a Broker commission: the account is one of a broker, or the commission
@@ -126,7 +130,7 @@ const commissionsConfig = () =>
     columns: ({ date, amount, currency, description }) => [
       date,
       // A file names the institution of a commission by a column of its own.
-      accountColumn(false),
+      accountColumn(false, true),
       amount,
       currency,
       // A grey badge with the icon of the type before its name; Unknown has none.
@@ -185,6 +189,7 @@ const commissionsConfig = () =>
                     { institution_id, account_type: value.account_type },
                     value.account_id,
                     unknownAccountOption,
+                    externalAccountOption,
                   ),
                 })
               }
@@ -201,6 +206,7 @@ const commissionsConfig = () =>
             types={moneyTypeOptions}
             institutions={false}
             unknown={unknownAccountOption}
+            external={externalAccountOption}
           />
           <FilterGroup title="Types" changed={value.type.length > 0}>
             <MultiSelect
@@ -232,7 +238,7 @@ const commissionsConfig = () =>
       // No institution is `null`.
       toInput: (values) => ({
         ...('type' in values && { type: values.type }),
-        ...accountInput(values),
+        ...accountInput(values, true),
         ...('institution_id' in values && {
           institution_id: values.institution_id ? Number(values.institution_id) : null,
         }),
@@ -242,6 +248,7 @@ const commissionsConfig = () =>
       // A Broker commission takes an account of a broker only: on any other account it becomes Unknown. A linked
       // refund keeps the type of its commission, and the save says that it takes no such account.
       accountField({
+        external: true,
         onPick: (account, { values, mode }) => {
           const { refund, refund_of_id: original } = values as { refund?: boolean; refund_of_id?: number | null };
           const follows = mode === 'edit' && original != null && Boolean(refund);
@@ -306,10 +313,10 @@ const commissionsConfig = () =>
     ],
     import: {
       required: [],
-      optional: ['type', 'investment', 'institution_id', ...accountImport(false).optional, 'description'],
+      optional: ['type', 'investment', 'institution_id', ...fileAccount.optional, 'description'],
       // The institution is not a field of the dialog: a file names it next to the account.
-      labels: { institution_id: 'Institution', ...accountImport(false).labels },
-      aliases: accountImport(false).aliases,
+      labels: { institution_id: 'Institution', ...fileAccount.labels },
+      aliases: fileAccount.aliases,
       // A file names an institution by its name; a Broker commission is an investment, as its checkbox shows.
       cells: {
         type: labelCell(typeOptions),
@@ -318,7 +325,7 @@ const commissionsConfig = () =>
           (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
       },
       controls: {
-        ...accountImport(false).controls,
+        ...fileAccount.controls,
         institution_id: ({ choices }) => ({
           start: '',
           render: ({ value, onChange }) => (

@@ -21,7 +21,7 @@ import type {
 } from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
-import { accountCurrencyIssue, AccountRecordService, recordAccountField } from './record-accounts';
+import { accountCurrencyIssue, AccountRecordService, externalAccountField } from './record-accounts';
 import type { AccountTypeFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
@@ -42,7 +42,9 @@ const fields = (
     // Whether the commission was paid for investing; a `broker` commission always is. A blank value is false.
     investment: new BooleanField('investment').optional(),
     institution_id: institutionIdField('institution_id', institutions).nullable(),
-    account_id: recordAccountField(accounts),
+    account_id: externalAccountField(accounts),
+    // A commission that does not say so is not External.
+    external: new BooleanField('external').optional(),
     description: descriptionField(),
     ...feeRecordFields(),
   }) as const satisfies FieldsOf<CommissionDto>;
@@ -69,6 +71,7 @@ const EXPORT_COLUMNS = [
   'account_type',
   'account',
   'last_four',
+  'external',
   'description',
 ] as const;
 
@@ -132,7 +135,16 @@ export class CommissionService extends AccountRecordService<CommissionDto, Commi
   ] as const;
   protected searchColumns: CommissionField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'account_id', 'original_currency', 'type', 'investment', 'institution_id', 'description'];
+    return [
+      'date',
+      'account_id',
+      'external',
+      'original_currency',
+      'type',
+      'investment',
+      'institution_id',
+      'description',
+    ];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];

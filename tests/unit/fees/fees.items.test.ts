@@ -39,6 +39,24 @@ describe('FeeService: the fees of a record', () => {
       type: 'banking',
       description: 'SWIFT',
       follows: false,
+      external: false,
+    });
+  });
+
+  it('say which of them are External; the hidden fee of a transfer is not', () => {
+    const { services, transfer, commission, tax } = feesSetup();
+    const moved = transfer({ sent_amount: 1000, received_amount: 900 });
+    const outside = commission({ external: true });
+    const direct = commission();
+    const withheld = tax({ external: true });
+    unwrap(services.fees.link('commissions', [outside.id, direct.id], 'transfers', moved.id));
+    unwrap(services.fees.link('taxes', [withheld.id], 'transfers', moved.id));
+    const items = unwrap(services.fees.of('transfers', moved.id)).items;
+    expect(Object.fromEntries(items.map((item) => [item.id ?? item.kind, item.external]))).toEqual({
+      [outside.id]: true,
+      [direct.id]: false,
+      [withheld.id]: true,
+      hidden: false,
     });
   });
 });

@@ -30,16 +30,23 @@ export const feeKinds: Record<FeeKind, { noun: string; title: string; page: stri
   taxes: { noun: 'tax', title: 'Tax', page: 'Taxes' },
 };
 
+/** What an External fee, one taken before the money reached any account, is called next to its type. */
+const EXTERNAL_LABEL = 'External';
+
 /**
- * The type of a fee as its page names it.
+ * The type of a fee as its page names it. An External fee says so here: "External" in place of an unknown type,
+ * which would read as an unknown account, and after a known one.
  * @param kind - commissions or taxes.
  * @param type - the stored type; none for a fee without one.
+ * @param external - whether the fee is External.
  * @returns the label, the type itself when it has none, or `null`.
  */
-export function feeTypeLabel(kind: FeeKind, type: string | null): string | null {
+export function feeTypeLabel(kind: FeeKind, type: string | null, external = false): string | null {
   if (type === null) return null;
   const labels: Record<string, string> = kind === 'commissions' ? commissionTypeLabels : taxTypeLabels;
-  return labels[type] ?? type;
+  const label = labels[type] ?? type;
+  if (!external) return label;
+  return type === 'unknown' ? EXTERNAL_LABEL : `${label}, ${EXTERNAL_LABEL}`;
 }
 
 /** The tables of the records a fee goes with, in the order of their tabs, each with a record in the singular. */

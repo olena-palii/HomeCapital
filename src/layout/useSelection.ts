@@ -43,8 +43,8 @@ export function useSelection(page: PageId): Selection {
   const [stored, setYear] = useState<YearSelection>();
   const [currencies, setCurrencies] = useState<Selection['currencies']>([]);
   const [currency, setCurrency] = useState<string>();
-  // Kept while moving between pages, like the year and the currency.
-  const [converted, setConverted] = useState(true);
+  // Kept while moving between pages, like the year and the currency. The app opens with the amounts as entered.
+  const [converted, setConverted] = useState(false);
   const [sync, setSync] = useState<SyncStatus>();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);

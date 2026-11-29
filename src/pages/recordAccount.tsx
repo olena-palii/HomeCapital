@@ -2,7 +2,7 @@
 // its field, its column, its filters, and its parts in a file (user-interface.md 4.1, 5.1).
 
 import type { AccountChoice } from '@services';
-import { SearchSelect } from '../components/base';
+import { Checkbox, SearchSelect } from '../components/base';
 import type { SearchOption } from '../components/base';
 import type { Column, FieldControl, FormField, PageContext } from '../components/data';
 import { AccountLabel } from './AccountLabel';
@@ -20,10 +20,25 @@ export const UNKNOWN_ACCOUNT_LABEL = 'Unknown';
 /** The first option of the Account field and filter: no account. */
 export const unknownAccountOption: SearchOption = { value: UNKNOWN_ACCOUNT, label: UNKNOWN_ACCOUNT_LABEL };
 
-/** The filters by account of a record page; `account_id` may hold `UNKNOWN_ACCOUNT`. */
+/**
+ * The value of External in the field and the filter of a page of taxes or commissions: a record taken before the
+ * money reached any account.
+ */
+export const EXTERNAL_ACCOUNT = 'external';
+
+/** How an External record names its account. */
+export const EXTERNAL_ACCOUNT_LABEL = 'External';
+
+/** The option of the Account field and filter after Unknown, on a page whose records may be External. */
+export const externalAccountOption: SearchOption = { value: EXTERNAL_ACCOUNT, label: EXTERNAL_ACCOUNT_LABEL };
+
+/** The filters by account of a record page; `account_id` may hold `UNKNOWN_ACCOUNT` and `EXTERNAL_ACCOUNT`. */
 export type RecordAccountFilter = AccountFilter;
 
-/** The account of a record as its form holds it: empty in a new record, `UNKNOWN_ACCOUNT` for none. */
+/**
+ * The account of a record as its form holds it: empty in a new record, `UNKNOWN_ACCOUNT` for none, and
+ * `EXTERNAL_ACCOUNT` for an External record.
+ */
 export type RecordAccountValues = { account_id: string };
 
 /** The lists the field and the filters of the account take. */
@@ -34,6 +49,8 @@ export const accountFilterDefaults: RecordAccountFilter = { institution_id: [], 
 /** A listed record with the columns of its account. */
 type AccountRow = {
   account_id: number | null;
+  /** On a page of taxes or commissions: whether the record was taken before the money reached any account. */
+  external?: boolean;
   account?: string | null;
   institution_name?: string;
   institution_kind?: AccountChoice['institution_kind'];
@@ -44,7 +61,7 @@ type AccountRow = {
 };
 
 /**
- * The backend's filter of the account filters: ids as numbers, and `null` for Unknown.
+ * The backend's filter of the account filters: ids as numbers, `null` for Unknown, and External as it is.
  * @param filter - the chosen accounts, account types, and institutions.
  * @param institution - false on a page with an institution filter of its own, which sends it itself.
  */
@@ -55,7 +72,9 @@ export function accountQuery(
   return {
     ...(institution && { institution_id: institution_id.map(Number) }),
     account_type,
-    account_id: account_id.map((id) => (id === UNKNOWN_ACCOUNT ? null : Number(id))),
+    account_id: account_id.map((id) =>
+      id === UNKNOWN_ACCOUNT ? null : id === EXTERNAL_ACCOUNT ? EXTERNAL_ACCOUNT : Number(id),
+    ),
   };
 }
 
@@ -71,9 +90,16 @@ export function accountChoices(options: (column: string) => Promise<string[]>) {
   };
 }
 
-/** The account of a record as the table and the details show it; Unknown for a record without one. */
+/** How a record without an account names it: External, or Unknown. */
+const withoutAccount = (row: AccountRow) => (row.external ? EXTERNAL_ACCOUNT_LABEL : UNKNOWN_ACCOUNT_LABEL);
+
+/**
+ * The account of a record as the table and the details show it; for a record without one External, or Unknown
+ * muted.
+ */
 function accountOf(row: AccountRow) {
-  if (row.account_id === null) return <span className="text-text-muted">{UNKNOWN_ACCOUNT_LABEL}</span>;
+  if (row.account_id === null)
+    return <span className={row.external ? 'text-text-secondary' : 'text-text-muted'}>{withoutAccount(row)}</span>;
   return (
     <AccountLabel
       institutionName={row.institution_name ?? ''}
@@ -89,37 +115,60 @@ function accountOf(row: AccountRow) {
 /**
  * The Account column of a record page; the backend sorts by the institution and the name of the account.
  * @param institution - false on a page with an institution column of its own, which a file has next to the account.
+ * @param external - true on a page whose records may be External: a file says so in a column of its own.
  */
-export function accountColumn<TRow extends AccountRow>(institution = true): Column<TRow> {
+export function accountColumn<TRow extends AccountRow>(institution = true, external = false): Column<TRow> {
   return {
     id: 'account',
     header: 'Account',
     kind: 'text',
     sortable: true,
     sortBy: 'account_id',
-    value: (row) => row.account ?? UNKNOWN_ACCOUNT_LABEL,
+    value: (row) => row.account ?? withoutAccount(row),
     // Everything that names the account, so an exported file is imported back into the same accounts.
     exportColumns: [
       ...(institution ? [{ id: 'institution', header: 'Institution' }] : []),
       { id: 'account_type', header: 'Account Type' },
       { id: 'account', header: 'Account Name' },
       { id: 'last_four', header: 'Last Four Digits' },
+      ...(external ? [{ id: 'external', header: EXTERNAL_ACCOUNT_LABEL }] : []),
     ],
     render: (row) => accountOf(row),
     detail: (row) => accountOf(row),
   };
 }
 
-/** The account of a row as the form holds it. */
-export function accountValuesOf(row: { account_id?: number | null }): RecordAccountValues {
+/**
+ * The account of a row as the form holds it.
+ * @param row - a listed record, or what the selected records of a bulk update share: External is then the account.
+ */
+export function accountValuesOf(row: { account_id?: number | string | null; external?: boolean }): RecordAccountValues {
+  if (row.external) return { account_id: EXTERNAL_ACCOUNT };
   return { account_id: row.account_id == null ? UNKNOWN_ACCOUNT : String(row.account_id) };
 }
 
-/** The account as the backend takes it: Unknown is no account. */
-export function accountInput(values: Partial<RecordAccountValues>): Record<string, unknown> {
+/**
+ * The account as the backend takes it: Unknown is no account.
+ * @param values - the values of the form.
+ * @param external - true on a page whose records may be External: the account then says whether the record is.
+ */
+export function accountInput(values: Partial<RecordAccountValues>, external = false): Record<string, unknown> {
   if (!('account_id' in values)) return {};
   const id = values.account_id;
-  return { account_id: id && id !== UNKNOWN_ACCOUNT ? Number(id) : null };
+  const outside = id === EXTERNAL_ACCOUNT;
+  return {
+    account_id: id && id !== UNKNOWN_ACCOUNT && !outside ? Number(id) : null,
+    ...(external && { external: outside }),
+  };
+}
+
+/**
+ * What the selected records of a bulk update share, with External as their account when all of them are External:
+ * the backend answers no account for them, as for the records of Unknown.
+ * @param shared - the answer of `batchValues`.
+ */
+export function sharedAccount(shared: Record<string, unknown>): Record<string, unknown> {
+  return shared.external === true && shared.account_id === null ? { ...shared, account_id: EXTERNAL_ACCOUNT } : shared;
 }
 
 /**
@@ -138,12 +187,18 @@ function currencyOf(accounts: AccountChoice[], accountId: string): string | null
 type AccountFieldOptions<TValues, TChoices> = {
   /** The accounts the field offers, when not every account: the accounts of the broker of a dividend. */
   accounts?: (choices: Partial<TChoices>, values: TValues) => AccountChoice[];
-  /** Other values a picked account sets: the type of a commission. */
-  onPick?: (account: AccountChoice | undefined, control: FieldControl<string, TValues>) => Partial<TValues>;
+  /** Other values a picked account sets: the type of a commission. `picked` is the value of the chosen option. */
+  onPick?: (
+    account: AccountChoice | undefined,
+    control: FieldControl<string, TValues>,
+    picked: string,
+  ) => Partial<TValues>;
+  /** True on a page whose records may be External: the list offers External after Unknown. */
+  external?: boolean;
 };
 
 /**
- * The Account field: Unknown, then the accounts that hold money. Add opens it empty, and the account, or Unknown, is
+ * The Account field: Unknown, External where records may be, then the accounts that hold money. Add opens it empty, and the account, or Unknown, is
  * chosen by hand (`accountRequired`). In Add an account with a currency sets the Original Currency.
  * @param options - what a page changes of it.
  */
@@ -169,12 +224,16 @@ export function accountField<
             setValues({
               account_id,
               ...(currency && { original_currency: currency }),
-              ...options.onPick?.(account, control),
+              ...options.onPick?.(account, control, account_id),
             } as Partial<TValues>);
           }}
           error={error}
           disabled={disabled}
-          options={[unknownAccountOption, ...accounts.map((account) => accountOption(account))]}
+          options={[
+            unknownAccountOption,
+            ...(options.external ? [externalAccountOption] : []),
+            ...accounts.map((account) => accountOption(account)),
+          ]}
           placeholder="Select account..."
           searchPlaceholder="Search account..."
         />
@@ -186,12 +245,22 @@ export function accountField<
 /**
  * The parts that name the account in an import file, none of them required.
  * @param institution - false on a page whose file names the institution by a field of its own.
+ * @param external - true on a page whose records may be External: a file says so in a yes / no column.
  */
-export function accountImport(institution = true) {
-  const parts = ['account_type', 'account', 'last_four'];
+export function accountImport(institution = true, external = false) {
+  const parts = ['account_type', 'account', 'last_four', ...(external ? ['external'] : [])];
   const controls = accountImportControls(undefined, moneyTypeOptions);
   if (!institution) delete controls.institution;
-  const { institution: institutionLabel, ...labels } = accountParts;
+  if (external)
+    controls.external = () => ({
+      start: false,
+      render: ({ value, onChange }) => (
+        <Checkbox label={EXTERNAL_ACCOUNT_LABEL} checked={Boolean(value)} onChange={onChange} />
+      ),
+      text: (value) => (value ? 'Yes' : 'No'),
+    });
+  const { institution: institutionLabel, ...named } = accountParts;
+  const labels = { ...named, ...(external && { external: EXTERNAL_ACCOUNT_LABEL }) };
   return {
     optional: institution ? ['institution', ...parts] : parts,
     labels: institution ? { institution: institutionLabel, ...labels } : labels,

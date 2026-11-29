@@ -299,6 +299,8 @@ describe('Incomes page fees', () => {
               type: 'social',
               description: null,
               follows: false,
+              // Withheld before the money reached any account.
+              external: true,
             },
           ],
           percent: 0.8,
@@ -312,7 +314,7 @@ describe('Incomes page fees', () => {
 
     const fees = screen.getByRole('complementary', { name: 'Income Details' }).getByRole('region', { name: 'Fees' });
     await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (0.8%)');
-    await expect.element(fees.getByRole('listitem')).toHaveTextContent('TaxSocial2025-03-1012.00 EUR');
+    await expect.element(fees.getByRole('listitem')).toHaveTextContent('TaxSocial, External2025-03-1012.00 EUR');
     await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
     expect(of.mock.calls[0].slice(0, 1)).toEqual(['incomes']);
     expect(of.mock.calls[0][2]).toBe('EUR');
@@ -338,8 +340,8 @@ describe('Incomes page reversal', () => {
         ok: true,
         data: {
           items: [
-            { ...item, kind: 'tax' as const, id: 3, original_amount: 12, follows: false },
-            { ...item, kind: 'tax' as const, id: 4, original_amount: -2, follows: true },
+            { ...item, kind: 'tax' as const, id: 3, original_amount: 12, follows: false, external: false },
+            { ...item, kind: 'tax' as const, id: 4, original_amount: -2, follows: true, external: false },
           ],
           percent: 0.7,
         },

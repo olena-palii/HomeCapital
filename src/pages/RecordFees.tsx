@@ -19,7 +19,7 @@ const lineOf = (item: FeeItem): FeeLine => ({
   key: item.kind === 'hidden' ? 'hidden' : `${item.kind}-${item.id}`,
   date: item.date,
   kind: item.kind === 'hidden' ? 'Hidden fee' : feeKinds[kindOf[item.kind]].title,
-  type: item.kind === 'hidden' ? null : feeTypeLabel(kindOf[item.kind], item.type),
+  type: item.kind === 'hidden' ? null : feeTypeLabel(kindOf[item.kind], item.type, item.external),
   amount: item.original_amount,
   currency: item.original_currency,
   // The hidden fee is worked out, and a linked refund follows its original: neither is removed here.
@@ -145,7 +145,7 @@ function RecordFeeChooser({ kind, table, id, noun, onClose }: RecordFeeChooserPr
             date: item.date,
             amount: item.original_amount,
             currency: item.original_currency,
-            type: feeTypeLabel(kind, item.type),
+            type: feeTypeLabel(kind, item.type, item.external),
             description: item.description,
           })),
         );

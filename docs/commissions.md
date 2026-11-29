@@ -24,6 +24,8 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       type is an investment only when marked, and is not one when left unmarked.
 - [ ] A commission may have an account, by the rules of the
       [account of a record](expenses.md#shared-concept-account-of-a-record).
+- [ ] A commission may be [External](fees.md#external-fees): taken before the money reached any account, such as
+      the fee of an intermediary bank. It has no account, and takes the institution its type takes.
 - [ ] The institution of a commission with an account is the institution of that account; a different institution
       sent with it is rejected with `Institution must be the institution of the account`. ATM, Banking, and Unknown
       commissions take an account of any institution. A Broker commission takes only an account of a broker:
@@ -117,7 +119,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected commissions share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, account, original currency, type, investment, institution, and description can be changed; changing the original
+- [ ] Date, account, External, original currency, type, investment, institution, and description can be changed; changing the original
       amount on many commissions at once is rejected with `Batch update is not supported for original_amount field`.
 - [ ] A Broker commission stays an investment whatever investment value the update sets.
 - [ ] An institution set in a batch update must be of the kind the type of every selected commission needs: the type
@@ -161,8 +163,8 @@ chosen currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
-      `institution`, `account_type`, `account`, `last_four`, and `description`. The last three name the account of the
-      institution. An empty column list, a repeated column, or any other column is rejected with a clear error.
+      `institution`, `account_type`, `account`, `last_four`, `external`, and `description`. `account_type`,
+      `account`, and `last_four` name the account of the institution; `external` is `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `type` is written as stored (`atm`, `banking`, `broker`, `unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
@@ -179,7 +181,7 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `type`, `investment`, `institution`, and `description`, or says which file column holds each of them (see
+   optionally `type`, `investment`, `institution`, `external`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.

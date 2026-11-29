@@ -504,19 +504,19 @@ const syncBadge = (screen: Awaited<ReturnType<typeof render>>) =>
     .getByRole('button', { name: /^(Checking\.\.\.|Syncing\.\.\.|Synced rates|Outdated rates|Missing rates)$/ });
 
 describe('amounts toggle', () => {
-  it('sits right after Currency, as high as it, is pressed when the app opens, and is named by the header currency', async () => {
+  it('sits right after Currency, as high as it, is not pressed when the app opens, and is named by the header currency', async () => {
     installShellApi();
     const screen = await render(<App />);
     const header = screen.getByRole('banner');
     const toggle = header.getByRole('button', { name: 'Convert to EUR' });
-    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
 
     const currency = header.getByRole('combobox', { name: 'Currency' }).element().getBoundingClientRect();
     const box = toggle.element().getBoundingClientRect();
     expect(box.left - currency.right).toBe(12);
     expect([box.height, box.top]).toEqual([currency.height, currency.top]);
     await toggle.click();
-    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
 
     await header.getByRole('combobox', { name: 'Currency' }).click();
     await screen.getByRole('option', { name: 'UAH' }).click();
@@ -531,13 +531,13 @@ describe('amounts toggle', () => {
     await menuItem(screen, 'Expenses', 'Categories').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
     await toggle.click();
-    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
 
     await screen.getByRole('tab', { name: 'Reports' }).click();
     await menuItem(screen, 'Reports', 'Expenses').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
     await toggle.click();
-    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('a state switched on another page is the one Expenses opens with', async () => {
@@ -581,8 +581,8 @@ describe('amounts toggle', () => {
     await menuItem(screen, 'Expenses', 'Expenses').click();
 
     const table = screen.getByRole('table', { name: 'Expenses' });
-    await expect.element(table.getByText('300.00')).toBeVisible();
-    await expect.element(table.getByText('6.50')).not.toBeInTheDocument();
+    await expect.element(table.getByText('6.50')).toBeVisible();
+    await expect.element(table.getByText('300.00')).not.toBeInTheDocument();
   });
 });
 
@@ -1144,7 +1144,7 @@ describe('Data → Expenses', () => {
     await expect.element(screen.getByText('1,250.00 ₴')).toBeVisible();
   });
 
-  it('clicking "Convert to EUR" in the header shows the original amounts and currencies in Amount and Ccy', async () => {
+  it('the table opens with the original amounts and currencies in Amount and Ccy, and "Convert to EUR" in the header shows the converted ones', async () => {
     const row = {
       id: 1,
       date: '2025-03-10',
@@ -1173,13 +1173,14 @@ describe('Data → Expenses', () => {
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
     const table = screen.getByRole('table', { name: 'Expenses' });
-    await expect.element(table.getByText('6.50')).toBeVisible();
-
-    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
-
     await expect.element(table.getByText('300.00')).toBeVisible();
     await expect.element(table.getByText('UAH')).toBeVisible();
     await expect.element(table.getByText('6.50')).not.toBeInTheDocument();
+
+    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
+
+    await expect.element(table.getByText('6.50')).toBeVisible();
+    await expect.element(table.getByText('300.00')).not.toBeInTheDocument();
   });
 });
 
@@ -1447,18 +1448,21 @@ describe('Reports → Expenses deep-linking', () => {
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
     await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
     await expect.element(screen.getByRole('button', { name: 'Reset' })).toBeVisible();
-    await expect
-      .element(screen.getByRole('columnheader', { name: 'Amount' }))
-      .toHaveAttribute('aria-sort', 'descending');
-    await expect
-      .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({
-        date_from: '2024-01-01',
-        date_to: '2024-12-31',
-        category_id: [1],
-        sortBy: 'amount',
-        sortOrder: 'desc',
-      });
+    // The rows are in the order of the report, by the converted amount, which the table does not show while the
+    // amounts are as entered: Amount has no arrow until they are converted.
+    const sorted = {
+      date_from: '2024-01-01',
+      date_to: '2024-12-31',
+      category_id: [1],
+      sortBy: 'amount',
+      sortOrder: 'desc',
+    };
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject(sorted);
+    const amount = screen.getByRole('columnheader', { name: 'Amount' });
+    await expect.element(amount).not.toHaveAttribute('aria-sort');
+    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
+    await expect.element(amount).toHaveAttribute('aria-sort', 'descending');
+    expect(list.mock.lastCall?.[0]).toMatchObject(sorted);
 
     // Leaving and returning via the sidebar clears the deep-linked filter and sort
     await menuItem(screen, 'Expenses', 'Categories').click();

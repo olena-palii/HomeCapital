@@ -9,6 +9,7 @@ import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
 import type { InvestmentService } from './investments';
 import type { RateService } from './rates';
+import { EXTERNAL } from './record-accounts';
 import type { StockService } from './stocks';
 import { ERROR_NOT_WITHHELD } from './taxes';
 import type { TaxService } from './taxes';
@@ -34,6 +35,8 @@ export type FeeItem = {
   description: string | null;
   /** True for a refund linked to its original: it is charged on the record of that original, and is not unlinked here. */
   follows: boolean;
+  /** True for a commission or a tax taken before the money reached any account; never for `hidden`. */
+  external: boolean;
 };
 
 /** The fees of a record. */
@@ -73,6 +76,9 @@ const SMALL_SHARE = 0.1;
 
 /** A tax is taken from what was received and is below this share of it: only such pairs are candidates. */
 const TAX_SHARE = 0.5;
+
+/** The tables whose records have a whole amount: what was paid before anything was taken outside the accounts. */
+const WHOLE_TABLES: readonly FeeRecordTable[] = ['incomes', 'dividends'];
 
 /** The share a fee of each kind is measured against. */
 const SHARES: Record<FeeKind, number> = { commissions: SMALL_SHARE, taxes: TAX_SHARE };
@@ -121,12 +127,12 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const transfer = table === 'transfers' ? this.services.transfers.get(id) : null;
     const filter = { [FEE_RECORD_COLUMNS[table]]: [id], size: ALL };
     const linked = (kind: 'commission' | 'tax', rows: FeeRow[]): FeeItem[] => rows.map((row) => feeItem(kind, row));
-    const hidden = transfer ? this.hiddenFee(transfer) : null;
-    const items = [
+    const charged = [
       ...linked('commission', this.services.commissions.list(filter).items),
       ...linked('tax', this.services.taxes.list(filter).items),
-      ...(hidden ? [hidden] : []),
     ];
+    const hidden = transfer ? this.hiddenFee(transfer, charged) : null;
+    const items = [...charged, ...(hidden ? [hidden] : [])];
     const [sent, received] = transfer ? [transfer.sent_currency, transfer.received_currency] : [null, null];
     /** On one date: the currency of the sent side, the hidden fee, the currency of the received side, any other. */
     const rank = (item: FeeItem) => {
@@ -142,7 +148,10 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
         kinds.indexOf(a.kind) - kinds.indexOf(b.kind) ||
         (a.id ?? 0) - (b.id ?? 0),
     );
-    return { ok: true, data: { items, percent: this.percent(items, record.parts[0], currency) } };
+    return {
+      ok: true,
+      data: { items, percent: this.percent(items, record.parts[0], currency, WHOLE_TABLES.includes(table)) },
+    };
   }
 
   /**
@@ -163,7 +172,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
   candidates(kind: FeeKind, table: FeeRecordTable, id: number, search?: string): Result<FeeItem[]> {
     const issues = this.recordIssues(table, id);
     if (issues.length > 0) return { ok: false, issues };
-    const [described] = this.describedOf(table, [id]);
+    const [described] = this.describedOf(table, [id], true);
     const { record } = described;
     const parts = partsFor(kind, described);
     const fees = this.services[kind] as Lister<FeeRow>;
@@ -174,7 +183,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const rows = term
       ? fees
           .list({ ...unlinked, search: term, date_from: record.parts[0].date, size: SEARCH_READ })
-          .items.filter((row) => searched(kind, partOf(row), described))
+          .items.filter((row) => searched(kind, partOf(row), described, wholeParts(parts, described, kind, row)))
       : parts
           .flatMap(
             (part) =>
@@ -189,7 +198,11 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
           // Without a search, a fee with an account is offered only to a record on it, or to one without an account.
           .filter((row) => sameAccount(row.account_id, described));
     const small = (row: FeeRow) =>
-      isSmall({ amount: row.original_amount, currency: row.original_currency }, parts, SHARES[kind]);
+      isSmall(
+        { amount: row.original_amount, currency: row.original_currency },
+        wholeParts(parts, described, kind, row),
+        SHARES[kind],
+      );
     // A tax is a candidate only below its share; a search finds the others too.
     const unique = [...new Map(rows.map((row) => [row.id, row])).values()].filter(
       (row) => kind !== 'taxes' || Boolean(term) || small(row),
@@ -229,14 +242,16 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const found = this.describedOf(
       table,
       listed.map((row) => row.id),
+      true,
     )
       .map((described) => {
         const parts = partsFor(kind, described);
-        return { described, parts, small: isSmall(own, parts, SHARES[kind]) };
+        const whole = wholeParts(parts, described, kind, fee);
+        return { described, parts, whole, small: isSmall(own, whole, SHARES[kind]) };
       })
-      .filter(({ described, parts, small }) =>
+      .filter(({ described, parts, whole, small }) =>
         term
-          ? searched(kind, own, described)
+          ? searched(kind, own, described, whole)
           : parts.some(matches) && (kind !== 'taxes' || small) && sameAccount(fee.account_id, described),
       )
       .sort(
@@ -428,11 +443,40 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    * The records of these ids with what a tax is matched with, in the order of the ids; an id of no record is left
    * out. The labels of the accounts are read once for all of them, and only when a transfer needs them.
    */
-  private describedOf(table: FeeRecordTable, ids: number[]): Described[] {
+  private describedOf(table: FeeRecordTable, ids: number[], whole = false): Described[] {
     let labels: Map<number, string> | undefined;
     const accountLabels = () =>
       (labels ??= new Map(this.services.accounts.choices().map((account) => [account.id, account.label])));
-    return [...new Set(ids)].flatMap((id) => this.describe(table, id, accountLabels) ?? []);
+    const described = [...new Set(ids)].flatMap((id) => this.describe(table, id, accountLabels) ?? []);
+    if (!whole || !WHOLE_TABLES.includes(table) || described.length === 0) return described;
+    const outside = this.outsideOf(
+      table,
+      described.map(({ record }) => record.id),
+    );
+    return described.map((one) => ({ ...one, outside: outside.get(one.record.id) ?? [] }));
+  }
+
+  /**
+   * The External charges linked to records of one table, by the id of the record: what was taken from each before
+   * the money reached any account. Read once for all the records.
+   */
+  private outsideOf(table: FeeRecordTable, ids: number[]): Map<number, Outside[]> {
+    const column = FEE_RECORD_COLUMNS[table];
+    const found = new Map<number, Outside[]>();
+    for (const kind of FEE_KINDS) {
+      const rows = (this.services[kind] as Lister<FeeRow & Partial<Record<string, number | null>>>).list({
+        [column]: ids,
+        account_id: [EXTERNAL],
+        size: ALL,
+      }).items;
+      for (const row of rows) {
+        const id = row[column];
+        if (typeof id !== 'number' || !takenOutside(row)) continue;
+        const charge = { kind, id: row.id, amount: row.original_amount, currency: row.original_currency };
+        found.set(id, [...(found.get(id) ?? []), charge]);
+      }
+    }
+    return found;
   }
 
   /** A record and the amounts a tax is matched with; null for an id of no record. */
@@ -442,24 +486,28 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       { date: row.date, amount: row.original_amount, currency: row.original_currency },
     ];
     /** A record with one amount: a tax is matched with that amount. */
-    const single = (label: string, parts: Part[], account: number | null = null): Described => ({
-      record: { table, id, label, parts },
-      taxed: parts,
+    const single = (
+      label: string,
+      row: { date: string; original_amount: number; original_currency: string; description: string | null },
+      account: number | null = null,
+    ): Described => ({
+      record: { table, id, label, parts: one(row), ...described([row.description]) },
+      taxed: one(row),
       accounts: account === null ? [] : [account],
     });
     if (table === 'incomes') {
       const row = incomes.get(id);
-      return row && single(incomeCategories.get(row.category_id)?.name ?? '', one(row), row.account_id);
+      return row && single(incomeCategories.get(row.category_id)?.name ?? '', row, row.account_id);
     }
     if (table === 'dividends') {
       const row = dividends.get(id);
-      return row && single(stocks.get(row.stock_id)?.ticker ?? '', one(row), row.account_id);
+      return row && single(stocks.get(row.stock_id)?.ticker ?? '', row, row.account_id);
     }
     if (table === 'investments') {
       const row = investments.get(id);
       if (!row) return null;
       const operation = row.operation === 'buy' ? 'Buy' : 'Sell';
-      return single(`${stocks.get(row.stock_id)?.ticker ?? ''} ${operation}`.trim(), one(row));
+      return single(`${stocks.get(row.stock_id)?.ticker ?? ''} ${operation}`.trim(), row);
     }
     const row = transfers.get(id);
     if (!row) return null;
@@ -469,7 +517,13 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     // A tax is taken from money that arrived: from what the transfer received.
     const received = sideOf(row, 'received');
     return {
-      record: { table, id, label: names.join(' -> '), parts: sidesOf(row) },
+      record: {
+        table,
+        id,
+        label: names.join(' -> '),
+        parts: sidesOf(row),
+        ...described([row.sent_description, row.received_description]),
+      },
       taxed: received ? [received] : [],
       accounts: [row.from_account_id, row.to_account_id].filter((account): account is number => account !== null),
     };
@@ -477,17 +531,27 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
 
   /**
    * The hidden fee of a transfer: what the stored rate of the sent date gives for the sent amount, less what
-   * arrived, in the received currency, dated the received date.
+   * arrived and less the External charges linked to the transfer, each at the stored rate of its own date, in the
+   * received currency, dated the received date.
    * @param transfer - the transfer.
-   * @returns the item; null for a transfer with one side, a crypto transfer, a pair without a stored rate, and a
-   * difference of nothing.
+   * @param charged - the commissions and the taxes linked to the transfer.
+   * @returns the item; null for a transfer with one side, a crypto transfer, a pair or an External charge without a
+   * stored rate, and a difference of nothing.
    */
-  private hiddenFee(transfer: TransferDto): FeeItem | null {
+  private hiddenFee(transfer: TransferDto, charged: FeeItem[]): FeeItem | null {
     const [sent, received] = [sideOf(transfer, 'sent'), sideOf(transfer, 'received')];
     if (!sent || !received || transfer.type === 'crypto') return null;
     const stored = this.services.rates.storedRate(sent.currency, received.currency, sent.date);
     if (!stored) return null;
-    const amount = round2(sent.amount * stored.rate - received.amount);
+    // What an External charge took has a line of its own: it did not vanish.
+    let outside = 0;
+    for (const item of charged) {
+      if (!takenOutside(item)) continue;
+      const rate = this.services.rates.storedRate(item.original_currency, received.currency, item.date);
+      if (!rate) return null;
+      outside += item.original_amount * rate.rate;
+    }
+    const amount = round2(sent.amount * stored.rate - received.amount - outside);
     if (amount === 0) return null;
     return {
       kind: 'hidden',
@@ -498,33 +562,41 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       type: null,
       description: null,
       follows: false,
+      external: false,
     };
   }
 
   /**
-   * The fees against the amount of a record, each converted by the stored rate of its own date.
+   * The fees against the amount of a record, each converted by the stored rate of its own date; when every fee is
+   * in the currency of the record, nothing is converted.
    * @param items - the fees of the record.
    * @param base - the amount of the record: of an income, an investment, or a dividend, the sent side of a
    * transfer, or its only side.
    * @param currency - the currency to convert into.
+   * @param whole - whether the record has a whole amount: its amount plus its External charges.
    * @returns the percentage; null without a currency or a fee, without a rate for a fee or for the record, and for
    * a record of nothing.
    */
-  private percent(items: FeeItem[], base: Part, currency: string | undefined): number | null {
+  private percent(items: FeeItem[], base: Part, currency: string | undefined, whole: boolean): number | null {
     if (currency === undefined || items.length === 0) return null;
+    // Amounts of one currency are compared as they are: rates of different dates would only shift the percent.
+    const same = items.every((item) => item.original_currency === base.currency);
     const converted = (part: Part) => {
+      if (same) return part.amount;
       const stored = this.services.rates.storedRate(part.currency, currency, part.date);
       return stored ? part.amount * stored.rate : null;
     };
-    const whole = converted(base);
-    if (whole === null || whole === 0) return null;
+    let amount = converted(base);
+    if (amount === null) return null;
     let fees = 0;
     for (const item of items) {
-      const amount = converted({ date: item.date, amount: item.original_amount, currency: item.original_currency });
-      if (amount === null) return null;
-      fees += amount;
+      const fee = converted({ date: item.date, amount: item.original_amount, currency: item.original_currency });
+      if (fee === null) return null;
+      fees += fee;
+      // What was taken before the money reached any account was paid too.
+      if (whole && takenOutside(item)) amount += fee;
     }
-    return percentage(fees, whole);
+    return amount === 0 ? null : percentage(fees, amount);
   }
 }
 
@@ -539,6 +611,8 @@ type FeeRow = {
   refund_of_id?: number | null;
   /** The account of the fee; none for the account Unknown. */
   account_id?: number | null;
+  /** Whether the fee was taken before the money reached any account. */
+  external?: boolean;
 };
 
 /** A listed commission or tax as an item. */
@@ -552,6 +626,7 @@ function feeItem(kind: 'commission' | 'tax', row: FeeRow): FeeItem {
     type: row.type,
     description: row.description,
     follows: row.refund_of_id != null,
+    external: row.external === true,
   };
 }
 
@@ -565,13 +640,53 @@ function isSmall(fee: { amount: number; currency: string }, parts: Part[], share
   return parts.some((part) => part.currency === fee.currency && fee.amount < part.amount * share);
 }
 
+/**
+ * The description of a record from the descriptions it has: each once, those of the two sides of a transfer
+ * joined; nothing for a record without one.
+ */
+function described(texts: (string | null)[]): { description?: string } {
+  const given = [...new Set(texts.filter((text): text is string => Boolean(text)))];
+  return given.length > 0 ? { description: given.join(' / ') } : {};
+}
+
+/** Whether a fee is an External charge: an amount taken before the money reached any account, not one given back. */
+function takenOutside(fee: { external?: boolean; original_amount: number }): boolean {
+  return fee.external === true && fee.original_amount > 0;
+}
+
+/** An External charge linked to a record: what was taken from it before the money reached any account. */
+type Outside = { kind: FeeKind; id: number; amount: number; currency: string };
+
 /** A record with the amounts a tax is matched with: what a transfer received, the amount of any other record. */
 type Described = {
   record: FeeRecord;
   taxed: Part[];
   /** The accounts of the record: of either side of a transfer; none for a record without an account. */
   accounts: number[];
+  /** The External charges linked to an income or a dividend, when they were asked for. */
+  outside?: Outside[];
 };
+
+/**
+ * The amounts of an income or a dividend as they were before anything was taken outside the accounts: each with the
+ * External charges linked to the record in its currency, and with the fee itself when it is one of them and is not
+ * linked to the record yet. The amounts of any other record as they are.
+ * @param parts - the amounts of the record the fee is matched with.
+ * @param described - the record.
+ * @param kind - the kind of the fee.
+ * @param fee - the fee measured against the record.
+ */
+function wholeParts(parts: Part[], described: Described, kind: FeeKind, fee: FeeRow): Part[] {
+  if (!WHOLE_TABLES.includes(described.record.table)) return parts;
+  const linked = (described.outside ?? []).filter((one) => !(one.kind === kind && one.id === fee.id));
+  const own = takenOutside(fee) ? [{ amount: fee.original_amount, currency: fee.original_currency }] : [];
+  return parts.map((part) => ({
+    ...part,
+    amount: [...linked, ...own]
+      .filter((one) => one.currency === part.currency)
+      .reduce((sum, one) => sum + one.amount, part.amount),
+  }));
+}
 
 /**
  * Whether the accounts let a fee and a record be offered to each other without a search: a fee with an account goes
@@ -592,11 +707,12 @@ function partsFor(kind: FeeKind, described: Described): Part[] {
  * - The fee is in the currency of an amount it is matched with: of either side of a transfer for a commission, of
  *   what was received for a tax.
  * - The amount of a commission is not compared, as a fixed fee can be more than what was moved; a tax is not above
- *   the amount it is taken from.
+ *   the amount it is taken from, the whole amount of an income or a dividend.
+ * @param parts - the amounts of the record the fee is matched with, as `wholeParts` gives them.
  */
-function searched(kind: FeeKind, fee: Part, described: Described): boolean {
+function searched(kind: FeeKind, fee: Part, described: Described, parts: Part[]): boolean {
   if (fee.date < described.record.parts[0].date) return false;
-  const same = partsFor(kind, described).filter((part) => part.currency === fee.currency);
+  const same = parts.filter((part) => part.currency === fee.currency);
   return kind === 'commissions' ? same.length > 0 : same.some((part) => fee.amount <= part.amount);
 }
 

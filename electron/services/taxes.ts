@@ -13,7 +13,7 @@ import type {
   RefundFilter,
 } from './core';
 import type { CatalogService } from './catalogs';
-import { AccountRecordService, recordAccountField } from './record-accounts';
+import { AccountRecordService, externalAccountField } from './record-accounts';
 import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
@@ -82,7 +82,9 @@ const fields = (
     withheld: new BooleanField('withheld').optional(),
     // No year is `null`: the year of the date.
     year: new YearField('year', now).nullable(),
-    account_id: recordAccountField(accounts),
+    account_id: externalAccountField(accounts),
+    // A tax that does not say so is not External.
+    external: new BooleanField('external').optional(),
     description: descriptionField(),
     ...feeRecordFields(),
   }) as const satisfies FieldsOf<Omit<TaxDto, 'tax_year'>>;
@@ -101,6 +103,7 @@ const EXPORT_COLUMNS = [
   'account_type',
   'account',
   'last_four',
+  'external',
   'original_amount',
   'original_currency',
   'amount',
@@ -151,7 +154,17 @@ export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxField
   protected optionColumns = ['country'] as const;
   protected searchColumns: TaxField[] = ['date', 'original_amount', 'country', 'description'];
   protected get batchFields(): string[] {
-    return ['date', 'account_id', 'year', 'original_currency', 'country', 'type', 'withheld', 'description'];
+    return [
+      'date',
+      'account_id',
+      'external',
+      'year',
+      'original_currency',
+      'country',
+      'type',
+      'withheld',
+      'description',
+    ];
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
@@ -206,24 +219,45 @@ export class TaxService extends AccountRecordService<TaxDto, TaxInsert, TaxField
   }
 
   /**
-   * A tax that stops being a withholding tax loses its record. A patch that also names a record says two things at
-   * once, and is left to be rejected.
+   * A tax that stops being a withholding tax loses its record, and an External tax never stops being one. A patch
+   * that also names a record says two things at once, and is left to be rejected.
    * @param id - tax id.
    * @param patch - partial tax values.
    * @returns the updated tax, or the issues.
    */
   override update(id: number, patch: Parameters<AccountRecordService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
+    // An External tax is always a withholding tax, whatever the patch says.
+    if (patch.external ?? this.get(id)?.external) return super.update(id, { ...patch, withheld: true });
     const unlinks = patch.withheld === false && linkOf(patch as Partial<FeeLink>) === null;
     return super.update(id, unlinks ? { ...patch, ...linkValues(null) } : patch);
   }
 
+  /** An External return is a withholding tax of its own: it does not take that from the tax it gives back. */
+  protected override mirroredFor(refund: Record<string, unknown>): readonly string[] {
+    const mirrored = super.mirroredFor(refund);
+    return refund.external === true ? mirrored.filter((key) => key !== 'withheld') : mirrored;
+  }
+
   /**
-   * Unlinks the taxes a bulk update left with a record and without being withholding taxes.
+   * An External tax is always a withholding tax.
+   * @param row - parsed tax values.
+   * @returns the row, with `withheld` true for an External tax.
+   */
+  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
+    return row.external === true ? { ...row, withheld: true } : row;
+  }
+
+  /**
+   * Makes the External taxes a bulk update left otherwise withholding taxes again, and unlinks the taxes it left
+   * with a record and without being withholding taxes.
    * @param rows - the written rows.
    */
   protected override afterWrite(rows: TaxDto[]): void {
+    // A bulk update does not make an External tax anything but a withholding tax.
+    const external = rows.filter((row) => row.external && !row.withheld).map((row) => row.id);
+    if (external.length > 0) this.repository.update(external, { withheld: true });
     this.setRecord(
-      rows.filter((row) => !row.withheld && linkOf(row) !== null).map((row) => row.id),
+      rows.filter((row) => !row.withheld && !row.external && linkOf(row) !== null).map((row) => row.id),
       null,
     );
     super.afterWrite(rows);

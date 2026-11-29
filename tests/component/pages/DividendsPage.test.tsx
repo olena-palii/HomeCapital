@@ -430,6 +430,7 @@ describe('Dividends page fees', () => {
               type: 'social',
               description: null,
               follows: false,
+              external: false,
             },
           ],
           percent: 0.8,

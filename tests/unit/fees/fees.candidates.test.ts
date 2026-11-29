@@ -262,4 +262,90 @@ describe('FeeService: candidates', () => {
       paid.id,
     ]);
   });
+
+  it('an External fee goes with a record on any account, from both ends', () => {
+    const { services, income, commission, black } = feesSetup();
+    const paid = income({ account_id: black.id });
+    const outside = commission({ external: true });
+    expect(unwrap(services.fees.candidates('commissions', 'incomes', paid.id)).map((fee) => fee.id)).toEqual([
+      outside.id,
+    ]);
+    expect(unwrap(services.fees.records('commissions', outside.id, 'incomes')).map((record) => record.id)).toEqual([
+      paid.id,
+    ]);
+  });
+
+  it('an External tax is measured against what was received plus the tax: it is a candidate below the received amount', () => {
+    const { services, income, tax } = feesSetup();
+    const paid = income({ original_amount: 600 });
+    const outside = tax({ original_amount: 400, external: true });
+    tax({ original_amount: 400, description: 'On an account' });
+    const above = tax({ original_amount: 700, external: true });
+    expect(unwrap(services.fees.candidates('taxes', 'incomes', paid.id)).map((fee) => fee.id)).toEqual([outside.id]);
+    const records = (id: number) => unwrap(services.fees.records('taxes', id, 'incomes')).map((record) => record.id);
+    expect(records(outside.id)).toEqual([paid.id]);
+    expect(records(above.id)).toEqual([]);
+  });
+
+  it('the External fees linked to an income count in what a candidate is measured against, in its currency only', () => {
+    const { services, income, tax } = feesSetup();
+    const [inEur, inUsd] = [income({ original_amount: 600 }), income({ original_amount: 600 })];
+    unwrap(services.fees.link('taxes', [tax({ original_amount: 400, external: true }).id], 'incomes', inEur.id));
+    const foreign = tax({ original_amount: 400, original_currency: 'USD', external: true });
+    unwrap(services.fees.link('taxes', [foreign.id], 'incomes', inUsd.id));
+    // 450 is below half of 600 + 400, and not below half of 600.
+    const next = tax({ original_amount: 450 });
+    expect(unwrap(services.fees.candidates('taxes', 'incomes', inEur.id)).map((fee) => fee.id)).toEqual([next.id]);
+    expect(unwrap(services.fees.candidates('taxes', 'incomes', inUsd.id))).toEqual([]);
+    expect(unwrap(services.fees.records('taxes', next.id, 'incomes')).map((record) => record.id)).toEqual([inEur.id]);
+  });
+
+  it('a small External commission comes first by the whole amount of the record', () => {
+    const { services, income, commission } = feesSetup();
+    const paid = income({ original_amount: 100 });
+    // 10.5 is below a tenth of 100 + 10.5, and not below a tenth of 100.
+    const outside = commission({ original_amount: 10.5, external: true });
+    const direct = commission({ original_amount: 10.5 });
+    expect(unwrap(services.fees.candidates('commissions', 'incomes', paid.id)).map((fee) => fee.id)).toEqual([
+      outside.id,
+      direct.id,
+    ]);
+  });
+
+  it('a record comes with its description, when it has one', () => {
+    const { services, income, dividend, investment, transfer, commission } = feesSetup();
+    const fee = commission();
+    const described = (table: 'incomes' | 'dividends' | 'investments' | 'transfers') =>
+      unwrap(services.fees.records('commissions', fee.id, table)).map((record) => [record.id, record.description]);
+    const [bonus, plain] = [income({ description: 'Bonus' }), income()];
+    expect(described('incomes')).toEqual([
+      [plain.id, undefined],
+      [bonus.id, 'Bonus'],
+    ]);
+    const paid = dividend({ description: 'Q1' });
+    const bought = investment({ description: 'Plan' });
+    const moved = transfer({ sent_description: 'Rent', received_description: 'From Black' });
+    expect(described('dividends')).toEqual([[paid.id, 'Q1']]);
+    expect(described('investments')).toEqual([[bought.id, 'Plan']]);
+    expect(described('transfers')).toEqual([[moved.id, 'Rent / From Black']]);
+  });
+
+  it('with a search, a tax is not above the whole amount of an income: what was received plus its External fees', () => {
+    const { services, income, tax } = feesSetup();
+    const found = (id: number) => unwrap(services.fees.candidates('taxes', 'incomes', id, 'levy')).map((fee) => fee.id);
+    // 500 was withheld of 900, and 400 arrived.
+    const net = income({ original_amount: 400, description: 'Bonus' });
+    const outside = tax({ original_amount: 500, external: true, description: 'Levy' });
+    const direct = tax({ original_amount: 500, description: 'Levy' });
+    expect(found(net.id)).toEqual([outside.id]);
+    const records = (id: number) =>
+      unwrap(services.fees.records('taxes', id, 'incomes', 'bonus')).map((record) => record.id);
+    expect(records(outside.id)).toEqual([net.id]);
+    expect(records(direct.id)).toEqual([]);
+    // With 300 already linked as External, a tax of 350 is within 300 + 300.
+    const half = income({ original_amount: 300 });
+    unwrap(services.fees.link('taxes', [tax({ original_amount: 300, external: true }).id], 'incomes', half.id));
+    const next = tax({ original_amount: 350, description: 'Levy' });
+    expect(found(half.id)).toContain(next.id);
+  });
 });

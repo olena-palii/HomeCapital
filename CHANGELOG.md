@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.0] - 2026-11-29 - External Fees
+
+### Added
+
+- External taxes and commissions: fees taken before the money reached any account.
+- External in the Account field, column, filters, and Bulk Update of Taxes and Commissions.
+- Export, import, and all data keep External fees.
+- An External fee is named External in the Fees of a record and in the choosers.
+
+### Changed
+
+- Fees of an income or a dividend are measured against the amount plus its External fees.
+- The hidden fee of a transfer no longer counts what its External fees took.
+- A tax return or a refund of a commission is also offered External records.
+- Fees in the currency of their record are measured without exchange rates.
+- The record of a fee shows its description in Link Transaction and in the details.
+- Tables open with original amounts: Convert in the header is off by default.
+
 ## [0.33.0] - 2026-11-28 - Record Accounts
 
 ### Added

@@ -8,11 +8,15 @@ import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
 import { STOCK_LABEL } from './stocks';
 import type { StockService } from './stocks';
+import { EXTERNAL } from './record-accounts';
 import type { TaxService } from './taxes';
 
 /** The tables whose records may be refunds: money that came back, linked to the record it gives back. */
 export const REFUND_TABLES = ['expenses', 'incomes', 'dividends', 'commissions', 'taxes'] as const;
 export type RefundTable = (typeof REFUND_TABLES)[number];
+
+/** The tables whose records may be External: taken before the money reached any account. */
+const EXTERNAL_TABLES: readonly RefundTable[] = ['commissions', 'taxes'];
 
 /** Why a record takes no original: it gives nothing back. */
 const NOT_A_REFUND: Issue = { message: 'Only a record with an amount below zero is linked to an original' };
@@ -60,6 +64,8 @@ export type RefundItem = Pick<RefundRow, 'id' | 'date' | 'original_amount' | 'or
 export type RefundOriginal = RefundItem & {
   /** What names the record on its page: the category of an expense or an income, the stock of a dividend, the type of a commission or a tax. */
   label: string;
+  /** True for a tax or a commission taken before the money reached any account; left out by any other record. */
+  external?: true;
 };
 
 /** A record a refund may be linked to, with what is left of it after the refunds it already has. */
@@ -182,7 +188,7 @@ export class RefundService {
   /**
    * The records a refund may be linked to: of its table, not refunds, in its currency, dated no later than it.
    * Without a search, only those whose remainder, the amount less the refunds already linked, is not below the
-   * refund, and for a refund with an account only those on that account or without one. With a search, the matching
+   * refund, and for a refund with an account only those on that account, without one, or External. With a search, the matching
    * records of any amount and any account. The exact remainder first, then newest first.
    * @param table - the table of the refund.
    * @param refundId - the id of the refund.
@@ -195,12 +201,14 @@ export class RefundService {
     if (!refund) return { ok: false, issues: [{ message: errorNotFound(refundId) }] };
     if (!(refund.original_amount < 0)) return { ok: false, issues: [NOT_A_REFUND] };
     const term = search?.trim();
+    // A refund that reached an account may give back what was taken before the money reached any.
+    const outside = EXTERNAL_TABLES.includes(table) ? [EXTERNAL] : [];
     const found = rows.list({
       refund: false,
       original_currency: [refund.original_currency],
       date_to: refund.date,
       search: term || undefined,
-      ...(!term && refund.account_id !== null && { account_id: [refund.account_id, null] }),
+      ...(!term && refund.account_id !== null && { account_id: [refund.account_id, null, ...outside] }),
       size: CANDIDATES_READ,
     }).items;
     const taken = new Map<number, number>();
@@ -290,7 +298,7 @@ export class RefundService {
         table === 'commissions' || table === 'taxes'
           ? String(values.type)
           : (byId?.get(values[key[table]] as number) ?? '');
-      return { ...itemOf(row), label };
+      return { ...itemOf(row), label, ...(values.external === true && { external: true as const }) };
     });
   }
 }

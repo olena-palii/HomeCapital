@@ -8,6 +8,7 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 ## Capabilities
 
 - [Linking](#linking) — say which record a commission or a tax was charged on
+- [External fees](#external-fees) — a fee taken before the money reached any account
 - [Fees of a record](#fees-of-a-record) — the commissions, the taxes, and the hidden fee of one record
 - [Hidden fee](#hidden-fee) — what a transfer lost against the exchange rate
 - [Percent](#percent) — the fees against the amount of the record
@@ -54,6 +55,46 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 
 ---
 
+### External fees
+
+**Purpose.** Record what was taken from a payment before it reached any account of the user, such as the fee of an
+intermediary bank or the tax an employer withheld, without leaving the fee waiting for an account.
+
+**Workflow.**
+
+1. User receives 980 EUR of a wire of 1,000 EUR and adds a commission of 20 EUR with the account External.
+2. User links the commission to the income of 980 EUR: its fees are 2%, of the 1,000 EUR that were paid.
+
+**Rules.**
+
+- [ ] A commission or a tax may be External: taken before the money reached any account. A fee that does not say so
+      is not External.
+- [ ] An External fee has no account: one with an account is rejected with
+      `External record cannot have an account`, also when an account is set on a stored External fee, alone or in
+      a batch update, unless the same update ends its being External.
+- [ ] External is not the account Unknown. A fee of Unknown waits for its account; an External fee needs none.
+- [ ] An External tax is always a [withholding tax](taxes.md#global-rules), whatever was sent when adding,
+      changing, batch updating, or importing it. A tax that stops being External stays a withholding tax.
+- [ ] An External commission takes the institution its type takes, as any commission without an account.
+- [ ] The account filter of Taxes and of Commissions accepts External next to Unknown and the accounts: External
+      shows the External fees, and Unknown the fees without an account that are not External. The account type and
+      institution filters leave both out.
+- [ ] Sorted by account, the fees of Unknown come first, then the External fees, then the accounts in their order.
+- [ ] Before a batch update, fees that are all External share External; External and Unknown fees together share
+      no account.
+- [ ] A file has the column `external`, written `Yes` or `No`; the account columns of an External fee are empty. In
+      an import a blank cell, or no such column, is no, and a row that is External and names an account fails with
+      the reason above. `external` is not part of what makes two rows the same.
+- [ ] The **whole amount** of an income or a dividend is what was paid before anything was taken outside the
+      accounts: the amount of the record plus the External fees linked to it that are charges, those with an amount
+      above zero. The [percent](#percent) and the [candidates](#candidates) measure fees against it.
+- [ ] A [refund](refunds.md) of an External fee is not External by its link: it has its own account, or none.
+- [ ] A tax return that is External itself is a withholding tax of its own, whatever the tax it gives back is; one
+      that stops being External follows that tax again.
+- [ ] A record a refund is offered, or is linked to, says whether it is External.
+
+---
+
 ### Fees of a record
 
 **Purpose.** List what one record was charged, each amount as it was taken.
@@ -63,6 +104,7 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [ ] The fees of a record are the commissions and the taxes linked to it, and for a transfer its
       [hidden fee](#hidden-fee).
 - [ ] Every fee is in its own currency and with its own date; nothing is converted in the list.
+- [ ] Every fee says whether it is [External](#external-fees); the hidden fee never is.
 - [ ] The fees are ordered by date. On one date: the fees in the currency of what was sent, then the hidden fee,
       then the fees in the currency of what was received, then any other; a commission before a tax.
 
@@ -81,10 +123,15 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 
 - [ ] The hidden fee is the sent amount at the rate of the sent date, less the received amount. It is in the
       received currency, to 2 decimals, and dated the received date.
+- [ ] The [External](#external-fees) fees linked to the transfer that are charges are taken out of it, each brought
+      into the received currency at the stored rate of its own date: what they took has a line of its own. A
+      transfer of 1,000 EUR that arrived as 980 EUR with a linked External commission of 20 EUR has no hidden fee
+      and fees of 2%. A fee on an account, and an External fee below zero, do not change the hidden fee.
 - [ ] The rate is a stored rate from the sent currency into the received one. In one currency it is `1`: the hidden
       fee is the sent amount less the received amount.
 - [ ] A transfer has a hidden fee when it has both sides and is not a [crypto transfer](transfers.md#crypto-transfers).
-- [ ] There is no hidden fee without a stored rate, and none when the difference is `0`.
+- [ ] There is no hidden fee without a stored rate, of the transfer or of a linked External fee, and none when the
+      difference is `0`.
 - [ ] It is below zero when more arrived than the rate gives.
 - [ ] It is worked out when the fees are read and is never stored. It is not a commission: it is not removed, and
       it is not on the Commissions page.
@@ -101,15 +148,24 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 
 - [ ] The percent is the sum of the fees of the record against the amount of the record, both brought into the
       chosen currency.
-- [ ] The amount of the record is the amount of an income or a dividend, the proceeds of an investment, and the
-      sent amount of a transfer, or its only side.
+- [ ] The amount of the record is the [whole amount](#external-fees) of an income or a dividend, the proceeds of an
+      investment, and the sent amount of a transfer, or its only side.
+- [ ] An income of 800 EUR with an External tax of 200 EUR has fees of 20%, of 1,000 EUR; an income of 780 EUR with
+      an External tax of 200 EUR, an External commission of 20 EUR, and a commission of 5 EUR on an account has
+      fees of 22.5%. A dividend of 10 USD with a tax of 1.50 USD on an account, or of Unknown, has fees of 15%.
+- [ ] An External fee below zero lowers the sum and is not in the whole amount.
 - [ ] Each fee is brought into the chosen currency at the stored rate of its own date, and the record at the rate
       of its own date. The conversion is only for the percent.
+- [ ] When every fee of the record is in the currency of the record, nothing is converted and no rate is needed:
+      the dates and the chosen currency change nothing. An income of 80 USD with an External commission of 20 USD
+      dated two days later has fees of 20%. One fee in another currency brings every amount into the chosen
+      currency again.
 - [ ] A linked tax return or refund of a commission, a fee with an amount below zero, lowers the sum: a dividend of
       100 USD with a tax of 15 USD and a return of -5 USD has fees of 10%. The percent is below zero when more came
       back than was charged.
-- [ ] There is no percent without a chosen currency, for a record without fees, when a fee or the record has no
-      stored rate, and when the amount of the record is `0`.
+- [ ] There is no percent without a chosen currency, for a record without fees, when a fee or the record has to be
+      converted and has no stored rate, and when the amount of the record is `0`: a reversed income of -200 EUR with an External tax of
+      200 EUR has none.
 
 ---
 
@@ -125,22 +181,29 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
       rows the search of the page finds, and gives 100 at most.
 - [ ] **Commissions without a search text** match on the date and in the currency of the record; for a transfer, of
       either side. Those below 10% of the amount they matched come first, then the others; then the newest first.
+      For an income and a dividend that amount is the [whole amount](#external-fees).
 - [ ] **Taxes without a search text** are taken from money that arrived: they match on the date and in the currency
       of what a transfer received, or of an income, a dividend, or an investment, and only when below 50% of that
       amount; the newest first. A transfer that only sent money has no candidates.
+- [ ] **For an income and a dividend** that amount is the [whole amount](#external-fees), counting the External
+      fees in the currency of the record only, and an External fee that is not linked yet counts in it too: an
+      External tax of 400 EUR is a candidate of an income of 600 EUR, and a tax of 400 EUR on an account is not.
 - [ ] **Without a search text** a fee with an account is a candidate of an income or a dividend on that account or
       without one, of a transfer with that account on either side, and of every investment. A fee without an
-      account, and a record without one, are not limited. With a search text the account limits nothing, and
+      account, an External one among them, and a record without one, are not limited. With a search text the account limits nothing, and
       linking takes a fee and a record of any accounts and changes neither.
 - [ ] **With a search text** a fee is a candidate when the search of its page finds it and it is dated no earlier
       than the record: than what a transfer sent, or its only side.
   - A commission is in the currency of the record, for a transfer of either side. Its amount is not compared: a
     fixed fee can be more than what was moved.
   - A tax is in the currency of the amount it is taken from, what a transfer received or the amount of any other
-    record, and is not above it.
+    record, and is not above it. For an income and a dividend that amount is the [whole amount](#external-fees):
+    an External tax of 500 EUR is found for an income of 400 EUR.
   - Those below 10% (a commission) or 50% (a tax) of the amount in their currency come first, then the newest.
 - [ ] From a fee, the candidates are the records of one table by the same rules: a record is offered to a fee when
       the fee would be offered to it.
+- [ ] A record a fee is offered, or is linked to, comes with its description when it has one; a transfer with the
+      descriptions of both sides.
 
 ---
 

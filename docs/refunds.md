@@ -59,6 +59,8 @@ classified as that record is, so reports stay clean without sorting every refund
 - [ ] A refund and its original may be on any accounts. On linking, the one without an account takes the account of
       the other; two without an account and two with accounts stay as they are. One that cannot take the account,
       for its currency or its broker, is linked and stays without one. After linking, either takes any account.
+- [ ] An [External](fees.md#external-fees) tax or commission takes no account from its refund and stays External;
+      a refund without an account linked to it stays without one, and is not External by the link.
 - [ ] A refund that stops being negative loses its original. A record that becomes a refund loses its refunds. A
       deleted original leaves its refunds, linked to nothing.
 - [ ] Nothing else is checked after linking: either record may get any currency, date, or amount, and the link
@@ -138,7 +140,9 @@ really spent or received.
       refunds in its currency already linked to it; a refund in another currency takes nothing from it: a purchase of 200 EUR with a refund of -50 EUR has 150 EUR left, so it is a
       candidate for a refund of -150 EUR and not for one of -180 EUR.
 - [ ] Without a search, a refund with an account is offered the records on that account and the records without
-      one; a refund without an account, the records of every account.
+      one; a refund without an account, the records of every account. A tax return or a refund of a commission
+      with an account is also offered the [External](fees.md#external-fees) ones: a return that reached a bank
+      account may give back the tax an employer withheld.
 - [ ] The records whose remainder is the amount of the refund come first, then the newest first.
 - [ ] With a search, the matching records of any amount and any account are candidates, by the same table, sign,
       currency, and date.

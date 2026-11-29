@@ -28,6 +28,7 @@ import type {
 import { countOf, formatAmount, formatDate } from '../../format/formatters';
 import { RefundLinks } from '../RefundLinks';
 import { currencyChoices } from '../currency-choices';
+import { sharedAccount } from '../recordAccount';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 
 /** A month of the year, 1 to 12, as the Months dropdown takes it. */
@@ -627,7 +628,11 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
         : result;
     },
     bulkRejected: 'the currency is not the currency of the account.',
-    batchValues: (selection) => api().batchValues(selection as never),
+    // Records that are all External share External as their account.
+    batchValues: async (selection) => {
+      const result = await api().batchValues(selection as never);
+      return result.ok ? { ok: true as const, data: sharedAccount(result.data) } : result;
+    },
     batchDelete: (selection) => api().batchDelete(selection as never),
     details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || refund) && {
       order: spec.detailsOrder,

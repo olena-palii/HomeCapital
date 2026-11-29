@@ -118,4 +118,17 @@ describe('CommissionService.export', () => {
       [null, mono.id],
     ]);
   });
+
+  it('an export writes External, and the file is imported back as is', () => {
+    const services = newCommissionServices();
+    addCommission(services, { external: true, original_amount: 7 });
+    addCommission(services, { original_amount: 9 });
+    const columns = ['date', 'original_amount', 'original_currency', 'account', 'external'];
+    const file = unwrap(services.commissions.export({ sortBy: 'id', sortOrder: 'asc' }, columns as never[]));
+    expect(file).toEqual([columns, ['2026-03-10', '7', 'EUR', '', 'Yes'], ['2026-03-10', '9', 'EUR', '', 'No']]);
+    unwrap(services.commissions.batchDelete({}));
+    expect(services.commissions.import(file)).toMatchObject({ imported: 2, failed: 0 });
+    const listed = services.commissions.list({ sortBy: 'original_amount', sortOrder: 'asc' }).items;
+    expect(listed.map((row) => row.external)).toEqual([true, false]);
+  });
 });

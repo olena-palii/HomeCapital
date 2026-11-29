@@ -115,4 +115,19 @@ describe('CommissionService account', () => {
       [3, null, mono.id, 'banking'],
     ]);
   });
+
+  it('an External commission takes the institution its type takes, and needs none', () => {
+    const { services, mono, ibkr } = setup();
+    const external = (input: Record<string, unknown>) => addCommission(services, { external: true, ...input });
+    expect(external({ type: 'banking' }).institution_id).toBeNull();
+    expect(external({ type: 'banking', institution_id: mono.id }).institution_id).toBe(mono.id);
+    expect(external({ type: 'broker', institution_id: ibkr.id })).toMatchObject({
+      institution_id: ibkr.id,
+      investment: true,
+    });
+    expect(services.commissions.create({ ...base, external: true, type: 'banking', institution_id: ibkr.id })).toEqual({
+      ok: false,
+      issues: [{ field: 'institution_id', message: 'Institution must be a bank' }],
+    });
+  });
 });

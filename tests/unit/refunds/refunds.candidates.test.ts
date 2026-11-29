@@ -111,4 +111,39 @@ describe('RefundService.candidates', () => {
         .sort((a, b) => a - b),
     ).toEqual([onBlack.id, onWhite.id, unknown.id]);
   });
+
+  it('a tax return or a refund of a commission with an account is also offered the External records', () => {
+    const { services, add, black, white } = refundsSetup();
+    for (const table of ['taxes', 'commissions'] as const) {
+      const onBlack = add[table]({ account_id: black.id, original_amount: 60 });
+      add[table]({ account_id: white.id, original_amount: 70 });
+      const unknown = add[table]({ original_amount: 80 });
+      const external = add[table]({ external: true, original_amount: 90 });
+      const back = add[table]({ original_amount: -50, account_id: black.id });
+      const ids = unwrap(services.refunds.candidates(table, back.id)).map((row) => row.id);
+      expect(ids.sort(), table).toEqual([onBlack.id, unknown.id, external.id]);
+    }
+  });
+
+  it('an External original says so, as a candidate and as the original of a linked refund', () => {
+    const { services, add, black } = refundsSetup();
+    for (const table of ['taxes', 'commissions'] as const) {
+      const onBlack = add[table]({ account_id: black.id, original_amount: 60 });
+      const external = add[table]({ external: true, original_amount: 90 });
+      const back = add[table]({ original_amount: -50, account_id: black.id });
+      const found = unwrap(services.refunds.candidates(table, back.id));
+      expect(
+        found.map((row) => [row.id, row.external]),
+        table,
+      ).toEqual([
+        [external.id, true],
+        [onBlack.id, undefined],
+      ]);
+      unwrap(services.refunds.link(table, back.id, external.id));
+      expect(unwrap(services.refunds.of(table, back.id)).original, table).toMatchObject({
+        id: external.id,
+        external: true,
+      });
+    }
+  });
 });

@@ -101,8 +101,8 @@ describe('DataTransferService.exportAll', () => {
 
     expect(readCsv(folder, 'taxes.csv')).toEqual([
       [
-        ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
-        ...['country', 'type', 'withheld', 'year', 'description'],
+        ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
+        ...['original_currency', 'country', 'type', 'withheld', 'year', 'description'],
       ],
     ]);
     expect(result).toMatchObject({ rows: { taxes: 0 } });
@@ -180,6 +180,24 @@ describe('DataTransferService.importAll', () => {
       expect(readCsv(second, file), file).toEqual(readCsv(first, file));
       expect(readCsv(second, file), file).toEqual(DATA[file]);
     }
+  });
+
+  it('gives External taxes and commissions back as External', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    const values = { date: '2026-03-10', original_amount: 20, original_currency: 'EUR' };
+    unwrap(source.taxes.create({ ...values, external: true }));
+    unwrap(source.taxes.create(values));
+    unwrap(source.commissions.create({ ...values, external: true }));
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ tables: { taxes: { imported: 2, failed: 0 }, commissions: { imported: 1 } } });
+    const external = (rows: { external: boolean }[]) => rows.map((row) => row.external).sort();
+    expect(external(services.taxes.list().items)).toEqual([false, true]);
+    expect(external(services.commissions.list().items)).toEqual([true]);
   });
 
   it('gives a tax return back with its negative amount', async () => {

@@ -19,6 +19,8 @@ export type FeeRow = {
   original_amount: number;
   original_currency: string;
   type: string;
+  /** Whether the fee was taken before the money reached any account. */
+  external?: boolean;
   description: string | null;
   /** The record the fee is linked to; `null` for none. */
   record: FeeRecord | null;
@@ -151,7 +153,7 @@ function FeeRecordChooser({ kind, fee, onClose }: FeeRecordChooserProps) {
         date: fee.date,
         amount: fee.original_amount,
         currency: fee.original_currency,
-        type: feeTypeLabel(kind, fee.type),
+        type: feeTypeLabel(kind, fee.type, fee.external),
         description: fee.description,
         caption: `This ${feeKinds[kind].noun}`,
       }}

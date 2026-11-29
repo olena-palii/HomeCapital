@@ -89,8 +89,8 @@ describe('FeeService: the percent of the fees of a record', () => {
     unwrap(services.fees.link('commissions', [commission().id], 'incomes', paid.id));
     expect(percent('incomes', paid.id)).toBeCloseTo(1, 10);
     expect(unwrap(services.fees.of('incomes', paid.id)).percent).toBeNull();
-    // No rate is stored into GBP.
-    expect(percent('incomes', paid.id, 'GBP')).toBeNull();
+    // No rate is stored into GBP, and none is needed while the fee is in the currency of the income.
+    expect(percent('incomes', paid.id, 'GBP')).toBeCloseTo(1, 10);
     const inPounds = income({ original_currency: 'GBP' });
     unwrap(services.fees.link('commissions', [commission().id], 'incomes', inPounds.id));
     expect(percent('incomes', inPounds.id)).toBeNull();
@@ -112,5 +112,85 @@ describe('FeeService: the percent of the fees of a record', () => {
     );
     unwrap(crypto.services.fees.link('commissions', [fee.id], 'transfers', bought.id));
     expect(unwrap(crypto.services.fees.of('transfers', bought.id, 'EUR')).percent).toBeNull();
+  });
+
+  it('of an income is against the amount plus its External fees', () => {
+    const { services, income, commission, tax, percent } = percentSetup();
+    const of = (amount: number, fees: [kind: 'commissions' | 'taxes', id: number][]) => {
+      const paid = income({ original_amount: amount });
+      for (const [kind, id] of fees) unwrap(services.fees.link(kind, [id], 'incomes', paid.id));
+      return percent('incomes', paid.id);
+    };
+    const external = { external: true };
+    expect(of(980, [['commissions', commission({ ...external, original_amount: 20 }).id]])).toBeCloseTo(2, 10);
+    expect(of(800, [['taxes', tax({ ...external, original_amount: 200 }).id]])).toBeCloseTo(20, 10);
+    expect(
+      of(780, [
+        ['taxes', tax({ ...external, original_amount: 200 }).id],
+        ['commissions', commission({ ...external, original_amount: 20 }).id],
+        ['commissions', commission({ original_amount: 5 }).id],
+      ]),
+    ).toBeCloseTo(22.5, 10);
+  });
+
+  it('of a dividend with a tax withheld on an account, or of Unknown, stays against the amount of the dividend', () => {
+    const { services, dividend, tax, percent, black } = percentSetup();
+    for (const account_id of [black.id, null]) {
+      const paid = dividend({ original_amount: 10 });
+      unwrap(services.fees.link('taxes', [tax({ original_amount: 1.5, account_id }).id], 'dividends', paid.id));
+      expect(percent('dividends', paid.id)).toBeCloseTo(15, 10);
+    }
+  });
+
+  it('an External fee below zero lowers the sum and is not in the whole amount; one in another currency is converted', () => {
+    const { services, income, commission, tax, percent } = percentSetup();
+    const back = income({ original_amount: 800 });
+    const taxes = [tax({ external: true, original_amount: 200 }), tax({ external: true, original_amount: -50 })];
+    unwrap(
+      services.fees.link(
+        'taxes',
+        taxes.map((one) => one.id),
+        'incomes',
+        back.id,
+      ),
+    );
+    // 150 of 800 + 200.
+    expect(percent('incomes', back.id)).toBeCloseTo(15, 10);
+    // 200 USD on the 10th is 100 EUR: 100 of 900 + 100.
+    const foreign = income({ original_amount: 900 });
+    const fee = commission({ external: true, original_amount: 200, original_currency: 'USD' });
+    unwrap(services.fees.link('commissions', [fee.id], 'incomes', foreign.id));
+    expect(percent('incomes', foreign.id)).toBeCloseTo(10, 10);
+  });
+
+  it('there is none when the whole amount is nothing: a reversed income with an External tax of its amount', () => {
+    const { services, income, tax, percent } = percentSetup();
+    const reversed = income({ original_amount: -200 });
+    unwrap(services.fees.link('taxes', [tax({ external: true, original_amount: 200 }).id], 'incomes', reversed.id));
+    expect(percent('incomes', reversed.id)).toBeNull();
+  });
+
+  it('of an investment with an External fee stays against the proceeds', () => {
+    const { services, investment, commission, percent } = percentSetup();
+    const bought = investment();
+    const fee = commission({ external: true, original_amount: 5 });
+    unwrap(services.fees.link('commissions', [fee.id], 'investments', bought.id));
+    expect(percent('investments', bought.id)).toBeCloseTo(5, 10);
+  });
+
+  it('of a record whose fees are all in its currency takes no rate: the dates and the chosen currency change nothing', () => {
+    const { services, income, commission, percent } = percentSetup();
+    // The rate of USD into EUR is 0.5 on the 10th and 0.25 on the 12th, and there is none into GBP.
+    const paid = income({ original_amount: 80, original_currency: 'USD' });
+    const fee = commission({ date: '2026-03-12', external: true, original_amount: 20, original_currency: 'USD' });
+    unwrap(services.fees.link('commissions', [fee.id], 'incomes', paid.id));
+    expect(percent('incomes', paid.id, 'EUR')).toBeCloseTo(20, 10);
+    expect(percent('incomes', paid.id, 'GBP')).toBeCloseTo(20, 10);
+    // One fee in another currency brings every amount into the chosen one again.
+    const other = commission({ original_amount: 10, original_currency: 'EUR' });
+    unwrap(services.fees.link('commissions', [other.id], 'incomes', paid.id));
+    // 5 EUR and 10 EUR of 40 EUR + 5 EUR.
+    expect(percent('incomes', paid.id, 'EUR')).toBeCloseTo((15 / 45) * 100, 10);
+    expect(percent('incomes', paid.id, 'GBP')).toBeNull();
   });
 });

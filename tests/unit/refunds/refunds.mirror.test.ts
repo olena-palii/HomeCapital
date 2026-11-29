@@ -192,4 +192,54 @@ describe('A linked refund mirrors its original', () => {
       ok: false,
     });
   });
+
+  it('a refund does not take External from its original, when linked and when the original changes', () => {
+    const { services, add } = refundsSetup();
+    for (const table of ['taxes', 'commissions'] as const) {
+      // Both services take these calls alike.
+      const service = services[table] as typeof services.taxes;
+      const original = add[table]({ external: true });
+      const back = add[table]({ original_amount: -50 });
+      unwrap(services.refunds.link(table, back.id, original.id));
+      expect(service.get(back.id)?.external, table).toBe(false);
+      unwrap(service.update(original.id, { external: false }));
+      unwrap(service.update(original.id, { external: true }));
+      expect(service.get(back.id)?.external, table).toBe(false);
+      expect(unwrap(service.update(back.id, { external: true })).external, table).toBe(true);
+    }
+  });
+
+  it('an External return stays a withholding tax whatever its tax is, and follows it again when it stops being External', () => {
+    const { services, add } = refundsSetup();
+    const { taxes } = services;
+    const back = (input: Record<string, unknown> = {}) => add.taxes({ original_amount: -50, ...input });
+    const held = (id: number) => taxes.get(id)?.withheld;
+
+    // Linked to a tax that is not a withholding tax, and after a write of that tax.
+    const plain = add.taxes({ withheld: false });
+    const outside = back({ external: true });
+    unwrap(services.refunds.link('taxes', outside.id, plain.id));
+    expect(held(outside.id)).toBe(true);
+    unwrap(taxes.update(plain.id, { description: 'Changed' }));
+    expect(held(outside.id)).toBe(true);
+
+    // The tax stops being a withholding tax.
+    const withheld = add.taxes();
+    const another = back({ external: true });
+    unwrap(services.refunds.link('taxes', another.id, withheld.id));
+    unwrap(taxes.update(withheld.id, { withheld: false }));
+    expect(taxes.get(another.id)).toMatchObject({ external: true, withheld: true });
+
+    // A linked return becomes External, by an update and by a bulk update, and stops being External.
+    const [one, two] = [back(), back()];
+    unwrap(services.refunds.link('taxes', one.id, plain.id));
+    unwrap(services.refunds.link('taxes', two.id, plain.id));
+    expect([held(one.id), held(two.id)]).toEqual([false, false]);
+    expect(unwrap(taxes.update(one.id, { external: true }))).toMatchObject({ external: true, withheld: true });
+    unwrap(taxes.batchUpdate([two.id], { external: true }));
+    expect(taxes.get(two.id)).toMatchObject({ external: true, withheld: true });
+    expect(unwrap(taxes.update(one.id, { external: false }))).toMatchObject({ external: false, withheld: false });
+    unwrap(taxes.batchUpdate([two.id], { external: false }));
+    expect(taxes.get(two.id)).toMatchObject({ external: false, withheld: false });
+  });
 });

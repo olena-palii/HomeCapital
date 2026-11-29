@@ -21,6 +21,8 @@ import {
   accountQuery,
   accountRequired,
   accountValuesOf,
+  EXTERNAL_ACCOUNT,
+  externalAccountOption,
   unknownAccountOption,
 } from './recordAccount';
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './recordAccount';
@@ -98,6 +100,9 @@ function CountryName({ code }: { code: string }) {
   return <>{name ? `${code} ${name}` : code}</>;
 }
 
+/** The parts of an import file that name the account of a tax, and whether it is External. */
+const fileAccount = accountImport(true, true);
+
 /** The first option of the Country field: no country. */
 const NO_COUNTRY = { value: '', label: 'No country' };
 
@@ -133,7 +138,7 @@ const taxesConfig = () =>
         // A year that is not set is the year of the date, shown muted.
         render: (row) => <span className={row.year === null ? 'text-text-faint' : undefined}>{row.tax_year}</span>,
       },
-      accountColumn(),
+      accountColumn(true, true),
       amount,
       currency,
       // The table has room for the code; the details write the name after it.
@@ -196,6 +201,7 @@ const taxesConfig = () =>
               choices={choices}
               types={moneyTypeOptions}
               unknown={unknownAccountOption}
+              external={externalAccountOption}
             />
             <FilterGroup title="Countries" changed={value.country.length > 0}>
               <MultiSelect
@@ -233,13 +239,17 @@ const taxesConfig = () =>
       }),
       // No country and no year are `null`.
       toInput: (values) => ({
-        ...accountInput(values),
+        ...accountInput(values, true),
         ...('country' in values ? { country: values.country || null } : {}),
         ...('year' in values ? { year: values.year ? Number(values.year) : null } : {}),
       }),
     },
     fields: ({ date, amount, description }) => [
-      accountField(),
+      // An External tax is always a withholding tax.
+      accountField({
+        external: true,
+        onPick: (_, __, picked) => (picked === EXTERNAL_ACCOUNT ? { withheld: true } : {}),
+      }),
       { ...date, row: 'date' },
       {
         id: 'year',
@@ -296,9 +306,18 @@ const taxesConfig = () =>
         id: 'withheld',
         label: 'Withholding Tax',
         defaultValue: false,
-        render: ({ value, onChange, disabled }) => (
-          <Checkbox label="Withholding Tax" checked={value} onChange={onChange} disabled={disabled} />
-        ),
+        // Checked and disabled while the account is External: such a tax was withheld.
+        render: ({ value, onChange, disabled, values }) => {
+          const external = values.account_id === EXTERNAL_ACCOUNT;
+          return (
+            <Checkbox
+              label="Withholding Tax"
+              checked={value || external}
+              onChange={onChange}
+              disabled={disabled || external}
+            />
+          );
+        },
       },
       description,
     ],
@@ -314,10 +333,10 @@ const taxesConfig = () =>
     ],
     import: {
       required: [],
-      optional: [...accountImport().optional, 'year', 'country', 'type', 'withheld', 'description'],
-      labels: accountImport().labels,
-      aliases: accountImport().aliases,
-      controls: accountImport().controls,
+      optional: [...fileAccount.optional, 'year', 'country', 'type', 'withheld', 'description'],
+      labels: fileAccount.labels,
+      aliases: fileAccount.aliases,
+      controls: fileAccount.controls,
       // A type set by hand reads as in the table.
       cells: { type: labelCell(typeOptions), withheld: (withheld: boolean) => (withheld ? 'Yes' : 'No') },
     },

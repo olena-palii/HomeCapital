@@ -89,4 +89,38 @@ describe('TaxService withholding tax', () => {
     expect(ids()).toEqual([held.id]);
     expect(ids('levy')).toEqual([held.id]);
   });
+
+  it('an External tax is a withholding tax whatever was sent, and keeps its record', () => {
+    const { services, income, feesOf } = feesSetup();
+    const { taxes } = services;
+    const values = { date: '2026-03-10', original_amount: 1, original_currency: 'EUR' };
+    const added = unwrap(taxes.create({ ...values, external: true, withheld: false }));
+    expect(added.withheld).toBe(true);
+    const paid = income();
+    unwrap(services.fees.link('taxes', [added.id], 'incomes', paid.id));
+
+    expect(unwrap(taxes.update(added.id, { withheld: false }))).toMatchObject({ withheld: true, income_id: paid.id });
+    unwrap(taxes.batchUpdate([added.id], { withheld: false }));
+    expect(taxes.get(added.id)).toMatchObject({ withheld: true, income_id: paid.id });
+    expect(feesOf('incomes', paid.id)).toEqual([['tax', added.id]]);
+
+    const plain = unwrap(taxes.create(values));
+    expect(unwrap(taxes.update(plain.id, { external: true })).withheld).toBe(true);
+    const another = unwrap(taxes.create(values));
+    unwrap(taxes.batchUpdate([another.id], { external: true }));
+    expect(taxes.get(another.id)?.withheld).toBe(true);
+
+    const header = ['date', 'original_amount', 'original_currency', 'external', 'withheld'];
+    expect(taxes.import([header, ['2026-03-12', '10', 'EUR', 'yes', 'no']]).imported).toBe(1);
+    expect(taxes.list({ date_from: '2026-03-12', date_to: '2026-03-12' }).items[0]).toMatchObject({
+      external: true,
+      withheld: true,
+    });
+  });
+
+  it('a tax that stops being External stays a withholding tax', () => {
+    const { taxes } = newTaxServices();
+    const external = addTax(taxes, { external: true });
+    expect(unwrap(taxes.update(external.id, { external: false }))).toMatchObject({ external: false, withheld: true });
+  });
 });

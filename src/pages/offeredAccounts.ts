@@ -37,16 +37,16 @@ export function offeredAccounts(
  * @param choices - the loaded lists.
  * @param filter - the institutions and account types after the change.
  * @param chosen - the chosen account ids.
- * @param unknown - the option of the records without an account, which every institution and type keeps.
+ * @param apart - the options that are not accounts, Unknown and External, which every institution and type keeps.
  * @returns the account ids to keep chosen.
  */
 export function keptAccounts(
   choices: Partial<AccountChoices>,
   filter: Pick<AccountFilter, 'institution_id' | 'account_type'>,
   chosen: string[],
-  unknown?: SearchOption,
+  ...apart: (SearchOption | undefined)[]
 ): string[] {
   const offered = new Set(offeredAccounts(choices, filter).map((account) => String(account.id)));
-  if (unknown) offered.add(unknown.value);
+  for (const option of apart) if (option) offered.add(option.value);
   return chosen.filter((id) => offered.has(id));
 }

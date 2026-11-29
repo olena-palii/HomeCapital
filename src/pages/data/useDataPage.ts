@@ -358,13 +358,17 @@ export function useDataPage<
    * The field the backend sorts a column by: with original amounts the original field it shows, else the field it
    * names, else its id.
    */
-  const fieldOf = (id: string) => {
+  const fieldOf = (id: string, shown = converted) => {
     const column = columns?.find((c) => c.id === id);
-    return (!converted && column?.original?.id) || column?.sortBy || id;
+    return (!shown && column?.original?.id) || column?.sortBy || id;
   };
   // The sort keeps the field it was set with, so switching the amounts toggle never sorts the rows again.
   const startSort = initialSort ?? config.defaultSort;
-  const [sorted, setSorted] = useState(() => startSort && { ...startSort, field: fieldOf(startSort.column) });
+  // A sort the page is opened with, as from a report, is by the converted amounts the report compares, whatever the
+  // table shows: with the amounts as entered the rows keep that order and the column has no arrow.
+  const [sorted, setSorted] = useState(
+    () => startSort && { ...startSort, field: fieldOf(startSort.column, initialSort ? true : converted) },
+  );
   const sort =
     sorted && fieldOf(sorted.column) === sorted.field ? { column: sorted.column, order: sorted.order } : undefined;
   const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });

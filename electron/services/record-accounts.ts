@@ -34,6 +34,9 @@ const ACCOUNT_CELL = '\u0000account';
 /** Starts the added cell of a row whose account was not found; the reason follows. */
 const NO_ACCOUNT = '\u0000no-account:';
 
+/** Why an External record, one taken before the money reached any account, has no account. */
+export const errorExternalAccount = 'External record cannot have an account';
+
 /** An id list no row matches. */
 const NO_IDS = [-1];
 
@@ -65,11 +68,28 @@ export abstract class AccountInstitutionFilter extends Field {
  * @param accounts - the accounts.
  */
 export function recordAccountField(accounts: AccountService) {
-  return new ForeignIdField<LabelledAccount, undefined, number | null>(
+  return accountField<number | null>(accounts);
+}
+
+/** The optional account of a record, whose filter takes values of `TFilter`. */
+function accountField<TFilter>(accounts: AccountService) {
+  return new ForeignIdField<LabelledAccount, undefined, TFilter>(
     'account_id',
     accounts as ForeignIdSource<LabelledAccount>,
     ACCOUNT_LABEL,
   ).nullable();
+}
+
+/** What the account filter reads as the External records: those taken before the money reached any account. */
+export const EXTERNAL = 'external';
+
+/**
+ * The optional account of a record that may be External: the filter also takes `'external'` for the External
+ * records, and `null` is then the records without an account that are not External.
+ * @param accounts - the accounts.
+ */
+export function externalAccountField(accounts: AccountService) {
+  return accountField<number | null | typeof EXTERNAL>(accounts);
 }
 
 /**
@@ -142,6 +162,11 @@ export abstract class AccountRecordService<
   /** Whether a file row names an account only when it gives the name or the last four digits of one. */
   protected accountNeedsName = false;
 
+  /** Whether the records of the table may be External: taken before the money reached any account. */
+  private get mayBeExternal(): boolean {
+    return 'external' in this.fields;
+  }
+
   /** The accounts the rows of the running import name, by the cell `importRows` added. */
   private importAccounts = new Map<string, AccountDto>();
 
@@ -167,6 +192,7 @@ export abstract class AccountRecordService<
       return [{ field: 'account_id', message: cell.slice(NO_ACCOUNT.length) }];
     const account = this.accountOf(row);
     if (!account) return [];
+    if (row.external === true) return [{ field: 'account_id', message: errorExternalAccount }];
     if (account.type === 'crypto') return [this.cryptoIssue()];
     const issue = accountCurrencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
@@ -212,7 +238,7 @@ export abstract class AccountRecordService<
     patch: Partial<CreateInputOf<TFields>>,
   ): Result<UpdateResult> {
     const values = patch as Record<string, unknown>;
-    if (values.account_id === undefined && values.original_currency === undefined)
+    if (values.account_id === undefined && values.original_currency === undefined && values.external === undefined)
       return super.batchUpdate(selection, patch);
     const target = typeof values.account_id === 'number' ? this.accounts.get(values.account_id) : null;
     if (target?.type === 'crypto') return { ok: false, issues: [this.cryptoIssue()] };
@@ -220,6 +246,11 @@ export abstract class AccountRecordService<
       typeof values.original_currency === 'string' ? values.original_currency.trim().toUpperCase() : undefined;
     const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
     const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+    // An External record has no account, whichever of the two the update sets.
+    const leftExternal = (row: TRow) => (values.external ?? (row as { external?: boolean }).external) === true;
+    const leftOnAccount = (row: TRow) => (values.account_id !== undefined ? target : row.account_id) != null;
+    if (rows.some((row) => leftExternal(row) && leftOnAccount(row)))
+      return { ok: false, issues: [{ field: 'account_id', message: errorExternalAccount }] };
     const kept = rows.filter((row) => {
       const account =
         values.account_id !== undefined ? target : row.account_id === null ? null : byId.get(row.account_id);
@@ -228,8 +259,9 @@ export abstract class AccountRecordService<
     const ids = kept.map((row) => row.id);
     const result = super.batchUpdate(kept.length === rows.length ? selection : ids, patch);
     if (!result.ok) return result;
-    // A linked refund that lost its account follows its original again in what its account decided.
-    if (values.account_id !== undefined) this.followOriginals(ids);
+    // A linked refund that lost its account, or stopped being External, follows its original again in what that
+    // decided.
+    if (values.account_id !== undefined || values.external !== undefined) this.followOriginals(ids);
     if (kept.length === rows.length) return result;
     return { ok: true, data: { ...result.data, otherCurrency: rows.length - kept.length } };
   }
@@ -256,7 +288,8 @@ export abstract class AccountRecordService<
   }
 
   /**
-   * The account filter takes the ids of accounts and `null` for the records without one. The account type and
+   * The account filter takes the ids of accounts and `null` for the records without one; where records may be
+   * External, also `'external'` for those, and `null` is then the records of Unknown only. The account type and
    * institution filters limit records to the accounts they match; search also finds a record by the name of its
    * institution, the name of its account, and its last four digits.
    * @param filter - service filter DTO.
@@ -267,7 +300,7 @@ export abstract class AccountRecordService<
       account_type: types,
       ...own
     } = (filter ?? {}) as Record<string, unknown> & {
-      account_id?: (number | null)[];
+      account_id?: (number | null | typeof EXTERNAL)[];
       account_type?: AccountType[];
     };
     // A table with an institution of its own filters by that one.
@@ -278,10 +311,17 @@ export abstract class AccountRecordService<
     const column = 'account_id' as keyof TRow;
     const oneOf = [...(options.oneOf ?? [])];
     const anyOf = [...(options.anyOf ?? [])];
-    const ids = (chosen ?? []).filter((id): id is number => id !== null);
-    if (chosen?.includes(null))
-      anyOf.push([{ filter: { account_id: null } as Partial<TRow> }, { oneOf: [{ column, values: ids }] }]);
-    else if (ids.length > 0) oneOf.push({ column, values: ids });
+    const ids = (chosen ?? []).filter((id): id is number => typeof id === 'number');
+    // Where records may be External, Unknown is only the records without an account that are not.
+    const unknown = { account_id: null, ...(this.mayBeExternal && { external: false }) } as Partial<TRow>;
+    // External of a table whose records are never External matches none of them.
+    const outside = chosen?.includes(EXTERNAL) ?? false;
+    const apart = [
+      ...(chosen?.includes(null) ? [{ filter: unknown }] : []),
+      ...(outside && this.mayBeExternal ? [{ filter: { external: true } as unknown as Partial<TRow> }] : []),
+    ];
+    if (apart.length > 0) anyOf.push([...apart, { oneOf: [{ column, values: ids }] }]);
+    else if (ids.length > 0 || outside) oneOf.push({ column, values: ids.length > 0 ? ids : NO_IDS });
     if (institutionIds?.length || types?.length) {
       const matching = this.accounts.idsMatching({ institutionIds, types });
       oneOf.push({ column, values: matching.length > 0 ? matching : NO_IDS });
@@ -305,16 +345,21 @@ export abstract class AccountRecordService<
 
   /**
    * Sorting by account orders records by institution name, then account name, then last four digits; the records
-   * without an account come first.
+   * without an account come first, those of Unknown before the External ones.
    */
   protected override toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
     const sort = super.toRepoSort(sortBy, sortOrder);
     if (!sort.some((spec) => spec.column === 'account_id')) return sort;
     const rank = this.accounts.rank();
-    return sort.map((spec) =>
+    // Where records may be External, those come right after the records of Unknown.
+    const external = this.mayBeExternal;
+    return sort.flatMap((spec) =>
       spec.column === 'account_id'
-        ? { ...spec, rank, nulls: spec.order === 'asc' ? ('first' as const) : ('last' as const) }
-        : spec,
+        ? [
+            { ...spec, rank, nulls: spec.order === 'asc' ? ('first' as const) : ('last' as const) },
+            ...(external ? [{ column: 'external', order: spec.order } as SortSpec<TRow>] : []),
+          ]
+        : [spec],
     );
   }
 

@@ -29,6 +29,7 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   description: 'Withdrawal',
   refund_of_id: null,
   account_id: null,
+  external: false,
   account: null,
   created_at: 0,
   updated_at: 0,
@@ -267,7 +268,7 @@ describe('Commissions page', () => {
 });
 
 describe('Commissions page account filters', () => {
-  it('keeps its Institutions filter and adds Account Type and Accounts, with Unknown among the accounts', async () => {
+  it('keeps its Institutions filter and adds Account Type and Accounts, with Unknown and External among the accounts', async () => {
     const list = listStub();
     installApi({
       accounts: { choices: accountChoices },
@@ -285,13 +286,13 @@ describe('Commissions page account filters', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_type: ['card'], account_id: [] });
     await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await expect.element(screen.getByRole('option', { name: 'Unknown' })).toBeVisible();
-    // The accounts of the chosen type, after Select all and Unknown.
+    // The accounts of the chosen type, after Select all, Unknown, and External.
     const offered = screen
       .getByRole('option')
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'Monobank - Black •• 1234']);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null], institution_id: [] });
   });
@@ -823,5 +824,42 @@ describe('Commissions page refund', () => {
     await expect
       .element(dialog.getByRole('combobox', { name: 'Account *' }))
       .toHaveAccessibleDescription('Institution must be a broker');
+  });
+});
+
+describe('Commissions page External', () => {
+  it('External is in the Account list, the column, and the filter; with External every type is offered, Broker among them', async () => {
+    const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    const list = listStub([commission(1, { external: true, description: 'Intermediary bank' })]);
+    installApi({ accounts: { choices: accountChoices }, commissions: { create, list } });
+    const screen = await render(page());
+    await browser.viewport(1280, 800);
+    const row = screen.getByRole('table', { name: 'Commissions' }).getByRole('row');
+    await expect.element(row.filter({ hasText: 'Intermediary bank' }).getByText('External')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'External' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: ['external'] });
+    await userEvent.keyboard('{Escape}');
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
+    await dialog.getByRole('combobox', { name: 'Account *' }).click();
+    await screen.getByRole('option', { name: 'External' }).click();
+    await dialog.getByRole('combobox', { name: 'Type' }).click();
+    const types = screen
+      .getByRole('option')
+      .elements()
+      .map((option) => option.textContent);
+    expect(types).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
+    await screen.getByRole('option', { name: 'Banking' }).click();
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('20');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => create.mock.lastCall?.[0])
+      .toMatchObject({ account_id: null, external: true, type: 'banking' });
+    await browser.viewport(414, 896);
   });
 });

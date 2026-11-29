@@ -169,6 +169,13 @@
       "when": 1795902650940,
       "tag": "0023_record_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795911720291,
+      "tag": "0024_external_fees",
+      "breakpoints": true
     }
   ]
 }

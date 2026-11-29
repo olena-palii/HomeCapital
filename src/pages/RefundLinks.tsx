@@ -34,6 +34,8 @@ export type RefundRow = {
 type Linked = {
   id: number;
   label: string;
+  /** Whether a tax or a commission was taken before the money reached any account. */
+  external?: boolean;
   date: string;
   original_amount: number;
   original_currency: string;
@@ -42,15 +44,15 @@ type Linked = {
 
 /**
  * What names a record on its page. The backend names a commission and a tax by their stored type: the page names
- * the type "Social", not "social".
+ * the type "Social", not "social", and an External one as the fees of a record do.
  */
-const labelOf = (table: RefundTable, label: string) =>
-  table === 'commissions' || table === 'taxes' ? (feeTypeLabel(table, label) ?? label) : label;
+const labelOf = (table: RefundTable, { label, external }: Pick<Linked, 'label' | 'external'>) =>
+  table === 'commissions' || table === 'taxes' ? (feeTypeLabel(table, label, external) ?? label) : label;
 
 /** A record another one is linked to, as a card. */
 const cardOf = (table: RefundTable, record: Linked) => ({
   id: record.id,
-  label: labelOf(table, record.label),
+  label: labelOf(table, record),
   parts: [{ date: record.date, amount: record.original_amount, currency: record.original_currency }],
   description: record.description,
 });
@@ -135,7 +137,7 @@ export function RefundLinks({ table, row, names, version, onWritten }: RefundLin
             setRemoving({
               refundId: id,
               text: `Unlink this ${name.toLowerCase()} from`,
-              from: `${titleCase(noun)} ${labelOf(table, shown.original.label)} ${amountOf(shown.original)}`,
+              from: `${titleCase(noun)} ${labelOf(table, shown.original)} ${amountOf(shown.original)}`,
             })
           }
         />

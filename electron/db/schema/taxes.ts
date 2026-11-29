@@ -21,6 +21,8 @@ export const taxes = convertibleTable('taxes', {
     .generatedAlwaysAs(sql`coalesce("year", cast(strftime('%Y', "date") as integer))`, { mode: 'virtual' }),
   /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
   account_id: integer('account_id').references(() => accounts.id),
+  /** True for a tax taken before the money reached any account: it has no account and is always withheld. */
+  external: integer('external', { mode: 'boolean' }).notNull().default(false),
   description: text('description'),
   /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
   refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => taxes.id, { onDelete: 'set null' }),

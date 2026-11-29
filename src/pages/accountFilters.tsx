@@ -32,6 +32,8 @@ export type AccountFilterGroupsProps<TFilter extends AccountFilter> = {
   institutions?: boolean;
   /** An option of Accounts before the accounts, for the records without one: Unknown. */
   unknown?: SearchOption;
+  /** An option of Accounts after Unknown, on a page whose records may be External. */
+  external?: SearchOption;
 };
 
 /**
@@ -45,9 +47,10 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
   types = accountTypeOptions,
   institutions = true,
   unknown,
+  external,
 }: AccountFilterGroupsProps<TFilter>) {
   const narrow = (next: Pick<AccountFilter, 'institution_id' | 'account_type'>) =>
-    onChange({ ...value, ...next, account_id: keptAccounts(choices, next, value.account_id, unknown) });
+    onChange({ ...value, ...next, account_id: keptAccounts(choices, next, value.account_id, unknown, external) });
   return (
     <>
       {institutions && (
@@ -78,6 +81,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           onChange={(account_id) => onChange({ ...value, account_id })}
           options={[
             ...(unknown ? [unknown] : []),
+            ...(external ? [external] : []),
             ...offeredAccounts(choices, value).map((account) => accountOption(account)),
           ]}
           placeholder="All accounts"
