@@ -17,11 +17,16 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
 
 ## Global rules
 
-- [ ] A stock has a ticker, an optional asset class, an optional currency, and an optional description.
+- [ ] A stock has a ticker, an optional sync symbol, an optional asset class, an optional currency, and an optional
+      description.
 - [ ] The ticker is required and has the format of the stock of a [dividend](dividends.md#global-rules): letters and
       digits, with `.` or `-` inside it (`AAPL`, `BRK.B`, `VOW3.DE`, `RDS-A`). It is stored in upper case, without
       surrounding spaces, and is unique ignoring case: a second `vt` is a "Duplicate entry". Any other value is
       rejected with `Invalid ticker: <value>. Expected format: AAPL`.
+- [ ] The sync symbol is the symbol the source of [stock prices](stock-prices.md#sync-prices) knows the stock by,
+      when it is not the ticker: a broker writes `WEBN`, the source knows `WEBN.DE`. It has the format of the ticker
+      and is stored the same way, but it is not unique; any other value is rejected with
+      `Invalid sync_symbol: <value>. Expected format: AAPL`.
 - [ ] The asset class is `bonds`, `reit`, `commodities`, or `equities`, or none. Any other value is rejected with
       `Invalid asset_class: <value>. Expected format: bonds | reit | commodities | equities`.
 - [ ] The currency is the trading currency of the stock: the currency its exchange quotes it in (`VT` is USD,
@@ -29,9 +34,9 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
       currency.
 - [ ] The description says what the stock is, in up to 500 characters; surrounding spaces are dropped.
 - [ ] A stock also has a status the app sets: verified, or unverified once the source of
-      [stock prices](stock-prices.md#sync-prices) answered that it does not know the ticker. The user cannot set it:
+      [stock prices](stock-prices.md#sync-prices) answered that it does not know its symbol. The user cannot set it:
       it is ignored in a create, an update, and an import, rejected in a batch update, and not exported. Changing
-      the ticker of an unverified stock makes it verified again.
+      the ticker or the sync symbol of an unverified stock makes it verified again.
 - [ ] The first prices fetched for a stock without a currency set its currency.
 - [ ] A stock that records point at cannot be deleted; the reason is
       `Stocks with related records cannot be deleted. Please delete or reassign the records first.`
@@ -59,7 +64,7 @@ Batch update, batch delete, and export pick their stocks as described in the
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] Sending an empty asset class, currency, or description in an update clears it.
+- [ ] Sending an empty sync symbol, asset class, currency, or description in an update clears it.
 - [ ] A stock that records point at is kept when deleted, with the reason of the [global rules](#global-rules).
 
 ---
@@ -110,7 +115,7 @@ Batch update, batch delete, and export pick their stocks as described in the
 
 **Rules.**
 
-- [ ] Columns can be `ticker`, `asset_class`, `currency`, and `description`, written as stored; a value that is not
+- [ ] Columns can be `ticker`, `sync_symbol`, `asset_class`, `currency`, and `description`, written as stored; a value that is not
       set is an empty cell.
 - [ ] The file is saved as `stocks-{today}.csv`.
 - [ ] An export can be imported back as is.
@@ -123,8 +128,8 @@ Batch update, batch delete, and export pick their stocks as described in the
 
 **Rules.**
 
-- [ ] `ticker` is required; `asset_class`, `currency`, and `description` are optional, and a blank cell means none.
-- [ ] The ticker and the asset class are read ignoring case: `vt` is `VT`, `REIT` is `reit`.
+- [ ] `ticker` is required; `sync_symbol`, `asset_class`, `currency`, and `description` are optional, and a blank cell means none.
+- [ ] The ticker, the sync symbol, and the asset class are read ignoring case: `vt` is `VT`, `REIT` is `reit`.
 - [ ] A row whose ticker is already stored, or appears earlier in the file, is a duplicate and skipped.
 - [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
 

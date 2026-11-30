@@ -83,6 +83,31 @@ describe('StockService description', () => {
   });
 });
 
+describe('StockService sync_symbol', () => {
+  it('is stored in capitals without surrounding spaces, and is none by default', () => {
+    const { stocks } = newServices();
+    expect(unwrap(stocks.create({ ticker: 'WEBN', sync_symbol: ' webn.de ' })).sync_symbol).toBe('WEBN.DE');
+    expect(unwrap(stocks.create({ ticker: 'VT' })).sync_symbol).toBeNull();
+  });
+
+  it('is rejected in the wrong format, and two stocks may share one', () => {
+    const { stocks } = newServices();
+    expect(stocks.create({ ticker: 'WEBN', sync_symbol: 'WEBN DE' })).toEqual({
+      ok: false,
+      issues: [{ field: 'sync_symbol', message: 'Invalid sync_symbol: WEBN DE. Expected format: AAPL' }],
+    });
+    unwrap(stocks.create({ ticker: 'WEBN', sync_symbol: 'WEBN.DE' }));
+    expect(unwrap(stocks.create({ ticker: 'WEBN.DE', sync_symbol: 'WEBN.DE' })).sync_symbol).toBe('WEBN.DE');
+  });
+
+  it('is set by an update and cleared by an empty value', () => {
+    const { stocks } = newServices();
+    const vwra = unwrap(stocks.create({ ticker: 'VWRA' }));
+    expect(unwrap(stocks.update(vwra.id, { sync_symbol: 'VWRA.L' })).sync_symbol).toBe('VWRA.L');
+    expect(unwrap(stocks.update(vwra.id, { sync_symbol: '' })).sync_symbol).toBeNull();
+  });
+});
+
 describe('StockService.batchUpdate', () => {
   it('changes the asset class, clears it with an empty value, and rejects any other field', () => {
     const { stocks } = newServices();
@@ -107,6 +132,10 @@ describe('StockService.batchUpdate', () => {
     expect(stocks.batchUpdate([vt.id], { ticker: 'VTI' })).toEqual({
       ok: false,
       issues: [{ field: 'ticker', message: 'Batch update is not supported for ticker field' }],
+    });
+    expect(stocks.batchUpdate([vt.id], { sync_symbol: 'VT' })).toEqual({
+      ok: false,
+      issues: [{ field: 'sync_symbol', message: 'Batch update is not supported for sync_symbol field' }],
     });
   });
 });

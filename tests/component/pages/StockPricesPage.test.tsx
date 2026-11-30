@@ -47,6 +47,7 @@ const installApi = (stubs: ApiStubs = {}) =>
             asset_class: null,
             currency: null,
             description: null,
+            sync_symbol: null,
             status: 'ok' as const,
             created_at: 0,
             updated_at: 0,

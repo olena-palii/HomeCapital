@@ -46,7 +46,7 @@ applies; a stock without investments has none:
 
 | Status         | When                                                                           |
 | -------------- | ------------------------------------------------------------------------------ |
-| Unverified     | The online source does not know its ticker                                     |
+| Unverified     | The online source does not know its symbol                                     |
 | Missing prices | It has no price                                                                |
 | Synced         | The source was asked for every day from its earliest investment to yesterday   |
 | Not up to date | Otherwise: it has prices, but some days up to yesterday were not asked for yet |
@@ -70,6 +70,8 @@ applies; a stock without investments has none:
 **Rules.**
 
 - [ ] A stock with dividends only, or with no records, is never fetched, also when it has prices.
+- [ ] The source is asked for the [sync symbol](stocks.md#global-rules) of a stock that has one, and for its ticker
+      otherwise.
 - [ ] A sync starts when the app opens, after the sync of the exchange rates; when the user starts it; and after a
       write of investments (add, edit, bulk update, import) when a stock with investments is neither synced nor
       unverified.
@@ -81,8 +83,10 @@ applies; a stock without investments has none:
 - [ ] A sync adds only missing days and never changes stored prices.
 - [ ] The first fetched prices set the trading currency of a stock that has none. A currency the app does not support
       is not set.
-- [ ] A ticker the source does not know marks the stock as unverified, and later syncs do not fetch it. Changing the
-      ticker of the stock clears the mark. The stock is listed among the failed ones of that sync.
+- [ ] A symbol the source does not know marks the stock as unverified, and later syncs do not fetch it. Changing the
+      ticker or the sync symbol of the stock clears the mark. The stock is listed by its ticker among the failed ones
+      of that sync.
+- [ ] Changing the sync symbol keeps the stored prices and the days already asked for.
 - [ ] Offline, throttled, unreachable, and server failures do not mark the stock; it is listed as failed and fetched
       again by the next sync.
 - [ ] When some stocks fail, the prices of the others are still stored.

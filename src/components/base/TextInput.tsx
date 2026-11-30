@@ -16,12 +16,13 @@ export function TextInput({
   error,
   disabled,
   'aria-label': name,
+  info,
   value,
   onChange,
   placeholder,
 }: TextInputProps) {
   return (
-    <FieldFrame label={label} required={required} error={error}>
+    <FieldFrame label={label} required={required} error={error} info={info}>
       {(control) => (
         <input
           {...control}

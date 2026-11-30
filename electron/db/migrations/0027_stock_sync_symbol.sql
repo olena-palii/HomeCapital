@@ -1,0 +1,1 @@
+ALTER TABLE `stocks` ADD `sync_symbol` text;

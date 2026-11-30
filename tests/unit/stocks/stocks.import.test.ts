@@ -44,20 +44,23 @@ describe('StockService.import', () => {
     ]);
   });
 
-  it('an exported file imports back as is, with the description', () => {
-    const columns = ['ticker', 'asset_class', 'currency', 'description'] as const;
+  it('an exported file imports back as is, with the description and the sync symbol', () => {
+    const columns = ['ticker', 'asset_class', 'currency', 'description', 'sync_symbol'] as const;
     const source = newServices().stocks;
     unwrap(source.create({ ticker: 'VT', asset_class: 'equities', currency: 'USD', description: 'World, all caps' }));
     unwrap(source.create({ ticker: 'O', asset_class: 'reit' }));
+    unwrap(source.create({ ticker: 'WEBN', sync_symbol: 'WEBN.DE' }));
     const file = unwrap(source.export({}, [...columns]));
     expect(file).toEqual([
-      ['ticker', 'asset_class', 'currency', 'description'],
-      ['O', 'reit', '', ''],
-      ['VT', 'equities', 'USD', 'World, all caps'],
+      ['ticker', 'asset_class', 'currency', 'description', 'sync_symbol'],
+      ['O', 'reit', '', '', ''],
+      ['VT', 'equities', 'USD', 'World, all caps', ''],
+      ['WEBN', '', '', '', 'WEBN.DE'],
     ]);
 
     const target = newServices().stocks;
-    expect(target.import(file).imported).toBe(2);
+    expect(target.import(file).imported).toBe(3);
+    expect(target.findByTicker('VT')?.sync_symbol).toBeNull();
     expect(unwrap(target.export({}, [...columns]))).toEqual(file);
   });
 });

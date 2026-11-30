@@ -109,9 +109,9 @@ export const DATA: Record<string, string[][]> = {
     ['IBKR', 'Main', 'USD', 'Account', '', 'Active'],
   ],
   'stocks.csv': [
-    ['ticker', 'asset_class', 'currency', 'description'],
-    ['AAPL', 'equities', 'USD', 'Apple'],
-    ['BNDX', '', '', ''],
+    ['ticker', 'asset_class', 'currency', 'description', 'sync_symbol'],
+    ['AAPL', 'equities', 'USD', 'Apple', ''],
+    ['BNDX', '', '', '', 'BNDX.MX'],
   ],
   'stock_prices.csv': [
     ['date', 'stock', 'close'],

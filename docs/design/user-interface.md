@@ -375,6 +375,7 @@ Only basic keyboard support is needed. Native browser behavior is used for every
 The fields of the Add / Edit and Bulk Update dialogs. Dropdowns in a form take a label, `*`, and an error in the same way.
 
 - **Label**: above the field, 4px from it, in Label style and `text`. A required field has `*` after its label (`Amount *`). A field without a visible label (the year and the currency in the header, the search field) still has an accessible name; a placeholder never stands in for a label.
+- **Info**: a field may say what it is for with an `Info` icon (14px, `text-secondary`) 4px after its label. Hovering the icon, or focusing it with Tab, shows the text in a tooltip; the text is also the description of the field. A field without a visible label has no icon.
 - **Look**: `surface` with a `border-strong` border (`text-faint` on hover, `focus` focus ring), Medium radius, 12px side padding. Single-line fields are as high as dropdowns. Placeholders are `text-faint`. Text is in Body style, in Numeric style in date and amount fields.
 - **Error**: the border turns `danger-light` and does not change on hover. The error text, in Caption style and `danger-light`, is shown 4px under the field.
 - **Disabled**: like every control, 50% opacity and no hover; the calendar button and the color swatch are disabled with their field.
@@ -1631,21 +1632,21 @@ Every stock of the dividends and investments, with its asset class, the currency
 
 **Page header buttons**: **Sync prices** before Add, Import CSV, and Export CSV ([Sync Prices](#sync-prices)).
 
-**Columns**: Ticker, Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, the import wizard, and an exported file), Status ([Price Status of a Stock](#price-status-of-a-stock); not sortable, not in the dialog, the import wizard, or an exported file), Description.
+**Columns**: Ticker, Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, the import wizard, and an exported file), Status ([Price Status of a Stock](#price-status-of-a-stock); not sortable, not in the dialog, the import wizard, or an exported file), Description, Sync Symbol (hidden until ticked in Columns; not sortable).
 
 **Filters**: Asset Class (toggle group `Bonds / REIT / Commodities / Equities`, multiple choice, none selected shows all).
 
 **Search** looks at Ticker.
 
-**Add / Edit dialog**: Ticker (required; "AAPL"; the ticker format of [Dividends](#58-dividends); stored in capitals), Asset Class (optional; dropdown None / Bonds / REIT / Commodities / Equities; None; each class with its icon before it and a description after it: Fixed income, Real estate, "Gold, oil, metals", Shares of companies), Trading Currency (optional; the currency dropdown with one more option before the currencies: None, chosen in a new stock), Description (optional; up to 500 characters). A ticker that already exists shows "Duplicate entry". Validation errors: "Ticker is required", "Invalid ticker: BRK B. Expected format: AAPL".
+**Add / Edit dialog**: Ticker (required; "AAPL"; the ticker format of [Dividends](#58-dividends); stored in capitals), Sync Symbol (optional; "VWCE.DE"; the ticker format; stored in capitals; info "The symbol Yahoo Finance knows the stock by, such as VWRA.L for VWRA on the London Stock Exchange. Leave empty to use the ticker."), Asset Class (optional; dropdown None / Bonds / REIT / Commodities / Equities; None; each class with its icon before it and a description after it: Fixed income, Real estate, "Gold, oil, metals", Shares of companies), Trading Currency (optional; the currency dropdown with one more option before the currencies: None, chosen in a new stock), Description (optional; up to 500 characters). A ticker that already exists shows "Duplicate entry". Validation errors: "Ticker is required", "Invalid ticker: BRK B. Expected format: AAPL".
 
 **Bulk update**: Asset Class (starts with the class the stocks share, else None).
 
 **Delete constraints**: "**Cannot delete N stock/stocks:** VT, BNDX. Stocks with related records cannot be deleted. Please delete or reassign the records first."
 
-**Details panel**: the values of the table, Status among them when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records.
+**Details panel**: the values of the table in the order of the dialog, Sync Symbol among them, and Status when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records.
 
-**CSV import**: Ticker required; Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
+**CSV import**: Ticker required; Sync Symbol, Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
 
 ### 5.14 Investments
 
@@ -1675,14 +1676,14 @@ Buys and sales of stocks at a broker. The proceeds of an investment, quantity ×
 
 A stock with investments needs the daily closes from its earliest investment to yesterday ([5.15](#515-stock-prices)). A stock without investments needs none: its Status cell is empty.
 
-| Status             | Color   | Tooltip                                                                                 | When                                                                                |
-| ------------------ | ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Unverified**     | danger  | "Yahoo Finance does not know this ticker." / "Change the ticker or add prices by hand." | The online source answered that it does not know the ticker. It is not asked again. |
-| **Missing prices** | danger  | "No prices are stored."                                                                 | The stock has no price.                                                             |
-| **Synced**         | success | "All prices are up to date."                                                            | The source was asked for every day from the earliest investment to yesterday.       |
-| **Not up to date** | warning | "Some prices are not up to date."                                                       | Otherwise: some days up to yesterday were not asked for yet.                        |
+| Status             | Color   | Tooltip                                                                                                       | When                                                                                                                           |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Unverified**     | danger  | "Yahoo Finance does not know this ticker." / "Set the sync symbol, change the ticker, or add prices by hand." | The online source answered that it does not know the sync symbol, or the ticker of a stock without one. It is not asked again. |
+| **Missing prices** | danger  | "No prices are stored."                                                                                       | The stock has no price.                                                                                                        |
+| **Synced**         | success | "All prices are up to date."                                                                                  | The source was asked for every day from the earliest investment to yesterday.                                                  |
+| **Not up to date** | warning | "Some prices are not up to date."                                                                             | Otherwise: some days up to yesterday were not asked for yet.                                                                   |
 
-The first status of the table that applies is shown. It is the `dot` [status badge](#2-components) of [Currencies](#sync-status-of-a-currency): `success` dot + "Synced", `warning-medium` dot + "Outdated", `danger` dot + "Missing", or `danger` dot + "Unverified". While prices of the stock are being downloaded, the dot is replaced by a turning 14px `RefreshCw` icon and "Syncing..." in `text-muted`, and the tooltip is "Syncing stock prices...". The lines of a tooltip ("/" above) are shown one under another. Changing the ticker of an unverified stock makes the next sync ask for it again.
+The first status of the table that applies is shown. It is the `dot` [status badge](#2-components) of [Currencies](#sync-status-of-a-currency): `success` dot + "Synced", `warning-medium` dot + "Outdated", `danger` dot + "Missing", or `danger` dot + "Unverified". While prices of the stock are being downloaded, the dot is replaced by a turning 14px `RefreshCw` icon and "Syncing..." in `text-muted`, and the tooltip is "Syncing stock prices...". The lines of a tooltip ("/" above) are shown one under another. Changing the ticker or the sync symbol of an unverified stock makes the next sync ask for it again.
 
 The statuses load with the rows, after every write of the page, and whenever a download starts or ends ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)). The [sync indicator](#sync-indicator) of the header does not show them: it is about exchange rates only.
 

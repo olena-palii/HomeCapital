@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { Select, TextArea, TextInput } from '../../../src/components/base';
 import type { FieldProps } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 /** TextInput with its own state, reporting every change to `onChange`. */
 function Harness({
@@ -82,6 +83,32 @@ describe('TextInput', () => {
     expect(getComputedStyle(field.element()).opacity).toBe('0.5');
     await field.hover({ force: true });
     expect(getComputedStyle(field.element()).borderTopColor).toBe('rgb(209, 213, 219)');
+  });
+
+  it('info shows an Info icon after the label whose tooltip is the text, and the text describes the field', async () => {
+    const screen = await render(<Harness label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
+
+    await expect
+      .element(screen.getByRole('textbox', { name: 'Sync Symbol' }))
+      .toHaveAccessibleDescription('The symbol Yahoo Finance knows.');
+    await screen.getByRole('button', { name: 'About Sync Symbol' }).hover();
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('The symbol Yahoo Finance knows.');
+  });
+
+  it('the tooltip of info also shows when its icon gets keyboard focus', async () => {
+    const screen = await render(<Harness label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
+
+    await userEvent.tab();
+
+    await expect.element(screen.getByRole('button', { name: 'About Sync Symbol' })).toHaveFocus();
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('The symbol Yahoo Finance knows.');
+  });
+
+  it('a field with info and no visible label shows no icon', async () => {
+    const screen = await render(<Harness aria-label="Search" info="The symbol Yahoo Finance knows." />);
+
+    await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
+    await expect.element(screen.getByRole('button')).not.toBeInTheDocument();
   });
 
   it('a field without a label takes its name from aria-label', async () => {

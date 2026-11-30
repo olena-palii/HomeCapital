@@ -96,7 +96,10 @@ export function BadgesPage() {
             <SyncBadge
               state="unverified"
               variant="dot"
-              tooltip={['Yahoo Finance does not know this ticker.', 'Change the ticker or add prices by hand.']}
+              tooltip={[
+                'Yahoo Finance does not know this ticker.',
+                'Set the sync symbol, change the ticker, or add prices by hand.',
+              ]}
             />
           </span>
         </Example>

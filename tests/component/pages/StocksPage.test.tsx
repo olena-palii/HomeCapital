@@ -17,6 +17,7 @@ const stock = (id: number, fields: Partial<StockRow> = {}): StockRow => ({
   asset_class: null,
   currency: null,
   description: null,
+  sync_symbol: null,
   status: 'ok',
   created_at: 0,
   updated_at: 0,
@@ -134,7 +135,7 @@ describe('Stocks page Add', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect
       .poll(() => create.mock.lastCall?.[0])
-      .toEqual({ ticker: 'vt', asset_class: null, currency: null, description: null });
+      .toEqual({ ticker: 'vt', sync_symbol: null, asset_class: null, currency: null, description: null });
 
     await screen.getByRole('button', { name: 'Add' }).click();
     await dialog.getByRole('textbox', { name: 'Ticker *' }).fill('BNDX');
@@ -164,7 +165,13 @@ describe('Stocks page Add', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect
       .poll(() => create.mock.lastCall?.[0])
-      .toEqual({ ticker: 'BNDX', asset_class: 'bonds', currency: 'USD', description: 'World bonds' });
+      .toEqual({
+        ticker: 'BNDX',
+        sync_symbol: null,
+        asset_class: 'bonds',
+        currency: 'USD',
+        description: 'World bonds',
+      });
   });
 });
 
@@ -216,6 +223,7 @@ describe('Stocks page details', () => {
     await expect.element(panel.getByRole('button', { name: '4 dividends (USD)' })).toBeVisible();
     expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       'Ticker',
+      'Sync Symbol',
       'Asset Class',
       'Trading Currency',
       'Description',
@@ -224,6 +232,53 @@ describe('Stocks page details', () => {
 
     expect(relations).toHaveBeenCalledWith(7);
     expect(open.mock.calls).toEqual([[{ page: 'data/dividends', filters: { stock: ['VT'] } }]]);
+  });
+});
+
+describe('Stocks page sync symbol', () => {
+  it('is a hidden column of the table, and shown in Stock Details after the ticker', async () => {
+    installApi({
+      list: listStub([stock(7, { ticker: 'WEBN', sync_symbol: 'WEBN.DE' })]),
+      relations: vi.fn(() => Promise.resolve([])),
+    });
+    const screen = await render(<StocksPage />);
+    const table = screen.getByRole('table', { name: 'Stocks' });
+    await expect.element(table.getByText('WEBN', { exact: true })).toBeVisible();
+
+    expect(
+      table
+        .getByRole('columnheader')
+        .elements()
+        .map((header) => header.textContent),
+    ).not.toContain('Sync Symbol');
+    await table.getByText('WEBN', { exact: true }).click();
+    const panel = screen.getByRole('complementary', { name: 'Stock Details' });
+    await expect.element(panel.getByText('WEBN.DE')).toBeVisible();
+    const terms = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(terms.slice(0, 2)).toEqual(['Ticker', 'Sync Symbol']);
+  });
+});
+
+describe('Stocks page Edit sync symbol', () => {
+  it('Sync Symbol stands after Ticker with its info, and Save sends it', async () => {
+    const update = vi.fn<Api['stocks']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ list: listStub([stock(7, { ticker: 'WEBN' })]), update });
+    const screen = await render(<StocksPage />);
+    await screen.getByRole('button', { name: 'Edit' }).first().click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Stock' });
+
+    const labels = [...dialog.element().querySelectorAll('label')].map((label) => label.textContent);
+    expect(labels.slice(0, 2)).toEqual(['Ticker *', 'Sync Symbol']);
+    const field = dialog.getByRole('textbox', { name: 'Sync Symbol' });
+    await expect
+      .element(field)
+      .toHaveAccessibleDescription(
+        'The symbol Yahoo Finance knows the stock by, such as VWRA.L for VWRA on the London Stock Exchange. Leave empty to use the ticker.',
+      );
+    await field.fill('WEBN.DE');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => update.mock.lastCall).toEqual([7, expect.objectContaining({ sync_symbol: 'WEBN.DE' })]);
   });
 });
 
@@ -304,7 +359,8 @@ describe('Stocks page price status', () => {
       Synced: 'All prices are up to date.',
       Outdated: 'Some prices are not up to date.',
       Missing: 'No prices are stored.',
-      Unverified: 'Yahoo Finance does not know this ticker.Change the ticker or add prices by hand.',
+      Unverified:
+        'Yahoo Finance does not know this ticker.Set the sync symbol, change the ticker, or add prices by hand.',
     };
     for (const [label, text] of Object.entries(tooltips)) {
       await userEvent.hover(table.getByText(label, { exact: true }));

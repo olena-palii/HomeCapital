@@ -30,7 +30,10 @@ const statusLines: Record<StockPriceStatus, string[]> = {
   synced: ['All prices are up to date.'],
   outdated: ['Some prices are not up to date.'],
   missing: ['No prices are stored.'],
-  unverified: ['Yahoo Finance does not know this ticker.', 'Change the ticker or add prices by hand.'],
+  unverified: [
+    'Yahoo Finance does not know this ticker.',
+    'Set the sync symbol, change the ticker, or add prices by hand.',
+  ],
 };
 
 /** The tooltip while prices of the stock are being downloaded. */
@@ -72,10 +75,15 @@ type StockFilter = { asset_class: AssetClass[] };
 /** The values of the Add / Edit form, as the form holds them: no asset class and no currency are `NONE`. */
 type StockValues = {
   ticker: string;
+  sync_symbol: string;
   asset_class: AssetClass | typeof NONE;
   currency: string;
   description: string;
 };
+
+/** What the Sync Symbol field is for, in its info tooltip. */
+const syncSymbolInfo =
+  'The symbol Yahoo Finance knows the stock by, such as VWRA.L for VWRA on the London Stock Exchange. Leave empty to use the ticker.';
 
 /** The lists of the page. */
 type StockChoices = { currencies: Awaited<ReturnType<typeof currencyChoices>> };
@@ -95,6 +103,7 @@ function toInput(values: Partial<StockValues>): Record<string, unknown> {
     ...('asset_class' in values && { asset_class: values.asset_class === NONE ? null : values.asset_class }),
     ...('currency' in values && { currency: values.currency === NONE ? null : values.currency }),
     ...('description' in values && { description: values.description || null }),
+    ...('sync_symbol' in values && { sync_symbol: values.sync_symbol || null }),
   };
 }
 
@@ -129,6 +138,8 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
       exportColumns: [],
     },
     { id: 'description', header: 'Description', kind: 'longText', sortable: true },
+    // The symbol Yahoo Finance knows the stock by; seldom needed, so shown only when ticked in Columns.
+    { id: 'sync_symbol', header: 'Sync Symbol', kind: 'text', hidden: true },
   ],
   defaultSort: { column: 'ticker', order: 'asc' },
   choices: { currencies: currencyChoices },
@@ -161,6 +172,12 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
       label: 'Ticker',
       defaultValue: '',
       render: (control) => <TextInput label="Ticker" required placeholder="AAPL" {...control} />,
+    },
+    {
+      id: 'sync_symbol',
+      label: 'Sync Symbol',
+      defaultValue: '',
+      render: (control) => <TextInput label="Sync Symbol" placeholder="VWCE.DE" info={syncSymbolInfo} {...control} />,
     },
     {
       id: 'asset_class',
@@ -206,6 +223,7 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   ],
   valuesOf: (row) => ({
     ticker: row.ticker,
+    sync_symbol: row.sync_symbol ?? '',
     asset_class: row.asset_class ?? NONE,
     currency: row.currency ?? NONE,
     description: row.description ?? '',
@@ -220,7 +238,7 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   export: (selection, columns) => window.api.stocks.export(selection, columns as (keyof StockDto)[]),
   import: {
     required: ['ticker'],
-    optional: ['asset_class', 'currency', 'description'],
+    optional: ['sync_symbol', 'asset_class', 'currency', 'description'],
     // A file of a broker names the ticker Symbol, and the currency by any of its names.
     aliases: {
       ticker: ['Symbol', 'Ticker Symbol', 'Stock'],

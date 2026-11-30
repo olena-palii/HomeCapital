@@ -239,10 +239,10 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
         const fresh = stocks.map((stock) => stock.id).filter((id) => !syncing.has(id));
         for (const id of fresh) syncing.add(id);
         this.tracker.start(fresh);
-        for (const { id, ticker, from } of stocks) {
+        for (const { id, ticker, symbol, from } of stocks) {
           try {
             for (const range of this.coverage.missing(id, from, yesterday)) {
-              const { currency, closes } = await this.client.fetchCloses(ticker, range.from, range.to);
+              const { currency, closes } = await this.client.fetchCloses(symbol, range.from, range.to);
               inserted += this.storeFetched(id, closes);
               this.coverage.add(id, range.from, range.to);
               this.stocks.setTradingCurrency(id, currency);
@@ -263,14 +263,19 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
   /**
    * Verified stocks with records that have days up to yesterday the source was not asked for.
    * @param yesterday - last day of the period.
-   * @returns the stocks A→Z by ticker, each with the first day it needs.
+   * @returns the stocks A→Z by ticker, each with the symbol the source knows it by and the first day it needs.
    */
-  private stocksToSync(yesterday: string): { id: number; ticker: string; from: string }[] {
+  private stocksToSync(yesterday: string): { id: number; ticker: string; symbol: string; from: string }[] {
     const earliest = this.records.earliestByStock();
     return this.stocks
       .choices()
       .filter((stock) => stock.status === 'ok' && earliest.has(stock.id))
-      .map((stock) => ({ id: stock.id, ticker: stock.ticker, from: earliest.get(stock.id) as string }))
+      .map((stock) => ({
+        id: stock.id,
+        ticker: stock.ticker,
+        symbol: stock.sync_symbol ?? stock.ticker,
+        from: earliest.get(stock.id) as string,
+      }))
       .filter(({ id, from }) => from <= yesterday && !this.asked(id, from, yesterday));
   }
 

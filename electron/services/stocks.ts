@@ -22,6 +22,7 @@ const fields = (currencyCodes: readonly string[]) =>
     asset_class: new EnumField('asset_class', assetClasses).nullable(),
     currency: new CurrencyCodeField('currency', currencyCodes).nullable(),
     description: descriptionField(),
+    sync_symbol: new TickerField('sync_symbol').nullable(),
   }) as const satisfies FieldsOf<Omit<StockDto, 'status'>>;
 
 type Fields = ReturnType<typeof fields>;
@@ -132,11 +133,15 @@ export class StockService extends ImportService<StockDto, StockInsert, Fields> {
       .map((stock) => stock.id);
   }
 
-  /** A stock whose ticker changes is verified again: the prices source is asked for the new ticker. */
+  /**
+   * A stock whose ticker or sync symbol changes is verified again: the prices source is asked for the new symbol.
+   */
   override update(id: number, patch: Parameters<ImportService<StockDto, StockInsert, Fields>['update']>[1]) {
     const before = this.get(id);
     const result = super.update(id, patch);
-    if (!result.ok || before?.status !== 'unverified' || result.data.ticker === before.ticker) return result;
+    if (!result.ok || before?.status !== 'unverified') return result;
+    const { ticker, sync_symbol } = result.data;
+    if (ticker === before.ticker && sync_symbol === before.sync_symbol) return result;
     const { updated } = this.repository.update([id], { status: 'ok' });
     return { ok: true as const, data: updated[0] ?? result.data };
   }

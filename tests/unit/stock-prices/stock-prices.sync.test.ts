@@ -35,6 +35,19 @@ describe('StockPriceService sync', () => {
     expect(new Set(prices.map((p) => `${p.stock} ${p.close} ${p.origin}`))).toEqual(new Set(['VT 100 fetched']));
   });
 
+  it('asks the source for the sync symbol of a stock that has one, and for the ticker of one that has none', async () => {
+    const client = new FakePricesClient();
+    const services = newPriceServices(client);
+    unwrap(services.stocks.create({ ticker: 'WEBN', sync_symbol: 'WEBN.DE' }));
+    addBuy(services, 'WEBN', '2026-03-12');
+    addBuy(services, 'VT', '2026-03-12');
+
+    expect(unwrap(await services.stockPrices.sync())).toEqual({ inserted: 6, failed: [] });
+    expect(client.calls.map((c) => c.ticker).sort()).toEqual(['VT', 'WEBN.DE']);
+    const prices = services.stockPrices.list({ size: 50 }).items;
+    expect(new Set(prices.map((p) => p.stock))).toEqual(new Set(['VT', 'WEBN']));
+  });
+
   it('does not fetch a stock with dividends only, or with no records', async () => {
     const client = new FakePricesClient();
     const services = newPriceServices(client);
@@ -87,6 +100,33 @@ describe('StockPriceService sync', () => {
     expect(renamed.status).toBe('ok');
     expect(unwrap(await services.stockPrices.sync()).inserted).toBe(3);
     expect(client.calls.map((c) => c.ticker)).toEqual(['IAU']);
+  });
+
+  it('setting or changing the sync symbol of an unverified stock makes it verified, and keeps its prices', async () => {
+    const client = new FakePricesClient();
+    client.unknown.add('WEBN');
+    client.unknown.add('WEBN.F');
+    const services = newPriceServices(client);
+    addBuy(services, 'WEBN', '2026-03-12');
+    addPrice(services, { stock: 'WEBN', date: '2026-03-12', close: 90 });
+    await services.stockPrices.sync();
+    const webn = stock(services, 'WEBN');
+    expect(webn.status).toBe('unverified');
+
+    expect(unwrap(services.stocks.update(webn.id, { sync_symbol: 'WEBN.F' })).status).toBe('ok');
+    await services.stockPrices.sync();
+    expect(stock(services, 'WEBN').status).toBe('unverified');
+
+    expect(unwrap(services.stocks.update(webn.id, { sync_symbol: 'WEBN.DE' })).status).toBe('ok');
+    client.calls = [];
+    expect(unwrap(await services.stockPrices.sync())).toEqual({ inserted: 2, failed: [] });
+    expect(client.calls.map((c) => c.ticker)).toEqual(['WEBN.DE']);
+    const closes = services.stockPrices.list({ size: 50, sortBy: 'date', sortOrder: 'asc' }).items;
+    expect(closes.map((p) => `${p.date} ${p.close} ${p.origin}`)).toEqual([
+      '2026-03-12 90 manual',
+      '2026-03-13 100 fetched',
+      '2026-03-14 100 fetched',
+    ]);
   });
 
   it('a failure lists the stock, leaves it verified, stores the others, and is tried again by the next sync', async () => {
