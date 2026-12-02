@@ -75,6 +75,29 @@ export type TransferHiddenFee = {
 /** The hidden fees of the transfers of a period. */
 export type TransferHiddenFees = { items: TransferHiddenFee[]; total: number; unconverted: UnconvertedSummary };
 
+/** A commission or a tax of investing in a report currency, with the record it is linked to. */
+export type InvestmentFee = {
+  kind: 'commission' | 'tax';
+  id: number;
+  date: string;
+  /** 0 without a rate. */
+  amount: number;
+  /** As recorded: below zero for a refund or a return. */
+  original_amount: number;
+  original_currency: string;
+  /** Whether it has a rate into the report currency. */
+  converted: boolean;
+  investment_id: number | null;
+  dividend_id: number | null;
+  /** The institution of a commission; none for a tax. */
+  institution_id: number | null;
+  account_id: number | null;
+  external: boolean;
+};
+
+/** The fees of investing of a period, and those of them without a rate. */
+export type InvestmentFees = { items: InvestmentFee[]; unconverted: UnconvertedSummary };
+
 /** The services of the fees and of the records they are charged on, and those that name a record. */
 export type FeeServices = {
   commissions: CommissionService;
@@ -312,6 +335,71 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       taxes,
       unconverted: { count, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
     };
+  }
+
+  /**
+   * The fees of investing of a period: the commissions with `investment` set, of every type, linked or not, and the
+   * taxes linked to a dividend or to an investment. Each is converted at its own date; refunds and returns keep
+   * their sign.
+   * @param period - the days of the fees.
+   * @param currency - a default currency the caller has checked.
+   * @returns the fees by date, commissions first, then by id, and those without a rate, counted as 0.
+   */
+  investmentFees(period: DateRange, currency: string): InvestmentFees {
+    const ranges = [{ column: 'date' as const, gte: period.from, lte: period.to }];
+    const sort = [{ column: 'id' as const, order: 'asc' as const }];
+    const commissions = this.views.commissions.export({
+      selection: { filter: { currency, investment: true }, ranges },
+      sort,
+    });
+    const items: InvestmentFee[] = commissions.map((row) => ({
+      kind: 'commission',
+      id: row.id,
+      date: row.date,
+      amount: row.amount ?? 0,
+      original_amount: row.original_amount,
+      original_currency: row.original_currency,
+      converted: row.amount != null,
+      investment_id: row.investment_id,
+      dividend_id: row.dividend_id,
+      institution_id: row.institution_id,
+      account_id: row.account_id,
+      external: row.external,
+    }));
+    // A tax of investing is linked to a dividend or to an investment; one linked to nothing is not one.
+    const taxes = this.views.taxes.export({
+      selection: {
+        filter: { currency },
+        ranges,
+        anyOf: [[{ notNull: ['dividend_id'] }, { notNull: ['investment_id'] }]],
+      },
+      sort,
+    });
+    for (const row of taxes)
+      items.push({
+        kind: 'tax',
+        id: row.id,
+        date: row.date,
+        amount: row.amount ?? 0,
+        original_amount: row.original_amount,
+        original_currency: row.original_currency,
+        converted: row.amount != null,
+        investment_id: row.investment_id,
+        dividend_id: row.dividend_id,
+        institution_id: null,
+        account_id: row.account_id,
+        external: row.external,
+      });
+    const missing = new Set<string>();
+    let count = 0;
+    for (const row of [...commissions, ...taxes])
+      if (row.amount == null) {
+        count += 1;
+        missing.add(row.original_currency);
+      }
+    const kinds = ['commission', 'tax'];
+    items.sort((a, b) => a.date.localeCompare(b.date) || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.id - b.id);
+    return { items, unconverted: { count, currencies: [...missing].sort((a, b) => a.localeCompare(b)) } };
   }
 
   /**

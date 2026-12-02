@@ -4,7 +4,8 @@
 
 Show where money goes and where it comes from, and how both change over time, with every amount in one chosen
 currency: totals and shares per category, monthly averages, year-by-year history, and a side-by-side comparison of two
-periods; and what a year cost besides spending: the taxes paid and still due, and the fees of banks and brokers.
+periods; what a year cost besides spending: the taxes paid and still due, and the fees of banks and brokers; and what
+the investments are worth and what they returned.
 
 ## Capabilities
 
@@ -30,6 +31,14 @@ periods; and what a year cost besides spending: the taxes paid and still due, an
 - [Bank commissions](#bank-commissions) — the commissions of banks and the hidden fees of transfers per institution
 - [Top taxes, commissions, and hidden fees](#top-taxes-commissions-and-hidden-fees) — the largest taxes, commissions, and hidden fees of a period
 - [Taxes and fees history](#taxes-and-fees-history) — taxes and fees per year, with the effective tax rate, YoY change, and partial-year run-rate
+- [Investments summary](#investments-summary) — the portfolio at the start and the end of a period, its trades, dividends, commissions, and taxes
+- [Holdings](#holdings) — the open positions on the last day of a period by asset class, stock, or broker
+- [Monthly investments timeline](#monthly-investments-timeline) — trades, cost, value, and dividends month by month across a year
+- [Portfolio currency mix](#portfolio-currency-mix) — the value of the portfolio by trading currency of its stocks
+- [Investment commissions](#investment-commissions) — trading and service commissions of a period per institution
+- [Dividends](#dividends) — gross, taxes, and net dividends of a period per stock
+- [Investments history](#investments-history) — the portfolio at the end of every year and what it did in each
+- [Investments all time](#investments-all-time) — every position ever held with its net return
 
 ## Global rules
 
@@ -149,6 +158,36 @@ each:
 Example: taxes of 300, a commission of 60, and a transfer of 100 EUR that received 60 EUR give fees of 100 and a burden
 of 400, of which the taxes are 75%. Against a gross income of 1,500 the effective tax rate is 20%.
 
+## Shared concept: investments
+
+The investment reports count the portfolio, its trades, its dividends, and what investing cost the same way, so the
+same period shows the same figures in each:
+
+- The **positions**, their cost, value, and gains come from the [portfolio value and gains](investments.md#portfolio-value-and-gains)
+  as they are, with their warnings (unconverted, oversold, missing prices); the reports add no rule to them.
+- The **return** of a position or a group is its unrealized gain against its cost; none when the cost is not above 0.
+- A report **groups** the positions by asset class, by stock, or by broker. By asset class and by stock every broker is
+  one pool, and a stock without an asset class is of `unknown`. By broker every broker is on its own, so the cost and
+  the gains of the brokers do not add up to the totals; the totals are always of every broker as one pool.
+- **Buys** and **sells** are of the trades dated in the period; **net invested** is the buys less the sells. The
+  **market gain** is the change of the market value less the net invested, so a buy alone gains nothing. The **basis
+  change** is the cost on the last day less the cost on the day before the period.
+- **Dividends** are the dividends dated in the period as [whole amounts](#shared-concept-gross-income-and-expected-tax),
+  as the income reports count them. **Net dividends** are the dividends less the taxes and the commissions of
+  investing linked to dividends, each by its own date.
+- The **commissions** and the **taxes** of investing are the [fees of investing](fees.md#fees-of-investing). A
+  commission linked to an investment is **trading**; every other one is **service**. The **average per trade** is the
+  trading commissions divided by the trades of the period; none without a trade.
+- A fee linked to an investment or a dividend is of the stock and of the broker of that record. A commission linked to
+  neither has no stock, and its institution is found as the [taxes and fees](#shared-concept-taxes-and-fees) find it,
+  so a group of stocks or of asset classes has only the linked fees, and a service commission is only in the totals
+  and in the row of its institution.
+- The hidden fees of transfers are not in these reports.
+- A record without a rate counts as 0 and is named once, as the [rate quality](#shared-concept-rate-quality) says.
+
+Example: a portfolio worth 1,200 at the start of a year, with buys of 500 and a value of 2,000 at its end, has a
+market gain of 300. Dividends of 100 with 15 withheld and a commission of 1 linked to them leave net dividends of 84.
+
 ## Shared concept: one owner of a shared figure
 
 A figure several reports show is worked out in one place, and the others take it from there, so they always agree.
@@ -156,7 +195,9 @@ The gross, active, passive, and expected tax of the incomes belong to the income
 tax of a taxed category are equal in the [income summary](#income-summary) of a calendar year and in the
 [taxes due](taxes.md#taxes-due) of that tax year. The taxes, direct and withheld, the commissions, the hidden fees,
 and the fees of a period belong to the taxes and fees reports, and their gross income is that of the income
-reports.
+reports. The buys, the sells, the net invested, the commissions, and the taxes of investing belong to the investment
+reports; their dividends are those of the income reports, and the value of the portfolio is that of the
+[portfolio value and gains](investments.md#portfolio-value-and-gains).
 
 ## Shared concept: rate quality
 
@@ -559,3 +600,145 @@ expected from it.
 - [ ] Every year shows its gross income and its effective tax rate.
 - [ ] `yoy_percent` is the change of the burden against the year before; it, `partial`, and `annualized` follow the
       [expense history](#expense-history).
+
+---
+
+### Investments summary
+
+**Purpose.** Show what the portfolio is worth and what it did in a period.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2025.
+2. The app shows the portfolio at the start and at the end of the year, its trades, its gains, its dividends, and
+   what investing cost.
+
+**Rules.**
+
+- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both
+      `period` and its `whole_months` range, plus `is_partial`.
+- [ ] Amounts follow the [investments](#shared-concept-investments).
+- [ ] `start` is the portfolio on the day before the period and `end` on its last day, each with its cost, value,
+      unrealized gain, and return; the change of the value against the start is none when the start value is not
+      above 0.
+- [ ] The report gives the basis change, the buys, the sells, the net invested, the market gain, the realized gain of
+      the sales of the period, and the number of trades.
+- [ ] The report counts the stocks and the brokers with an open position on the last day.
+- [ ] The dividends give their gross, taxes, commissions, net, and count; the gross and the net per
+      [whole month](#shared-concept-whole-months); the run-rate of the net of a partial year; and the
+      [change of the gross against the year before](#shared-concept-run-rate-and-year-over-year).
+- [ ] The commissions give their total, trading, service, and average per trade; the taxes their total.
+- [ ] The report gives the warnings of the portfolio, and `unconverted` names the trades, the dividends, and the fees
+      without a rate, each once.
+
+---
+
+### Holdings
+
+**Purpose.** Show what the portfolio holds on the last day of a period, and what each part of it did in the period.
+
+**Rules.**
+
+- [ ] `group_by` is `asset_class`, `stock`, or `broker`; any other is rejected with
+      `Invalid group_by: <value>. Expected format: asset_class, stock, or broker`.
+- [ ] One row per group with an open position on the last day, with its cost, value, unrealized gain, return, and
+      weight: its share of the value of every broker as one pool.
+- [ ] A stock row also gives its quantity, asset class, trading currency, and the close used with its day.
+- [ ] A row has parts, each with its quantity (of a stock), cost, value, share of the row, and return: the brokers that
+      hold a stock, or the stocks of an asset class or of a broker.
+- [ ] A row gives what its group did in the period: buys, sells, dividends with their taxes, commissions, and net,
+      the taxes, and the commissions of investing.
+- [ ] Rows and parts are sorted by value, largest first, then by name.
+- [ ] The totals are of every broker as one pool, with what every group did, the service commissions included.
+
+---
+
+### Monthly investments timeline
+
+**Purpose.** Show the trades, the portfolio, and the dividends month by month across the year.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12), each with its buys and sells, the cost and the value of its last day,
+      its dividends, their taxes, and the net dividends. `future` and `partial` follow the
+      [monthly income timeline](#monthly-income-timeline); a partial month is valued on the last day of the period,
+      and a month still to come has a cost and a value of 0.
+- [ ] `buys_average` and `dividends_average` are the buys and the dividends of the
+      [whole months](#shared-concept-whole-months) per month.
+
+---
+
+### Portfolio currency mix
+
+**Purpose.** Show in which currencies the stocks held on the last day of a period are traded.
+
+**Rules.**
+
+- [ ] One row per trading currency with the value of its stocks, its share of the whole value, and the number of
+      stocks; the stocks without a trading currency are one row with no currency.
+- [ ] Sorted by value, largest first, then by currency, the row without a currency last among equals.
+
+---
+
+### Investment commissions
+
+**Purpose.** Show what trading and keeping the investments cost, and at which institution.
+
+**Rules.**
+
+- [ ] The report gives the trading, the service, and all the commissions of investing of the period, the share of the
+      trading ones, the trades, and the average per trade.
+- [ ] One row per institution with its trading, service, and all commissions, its share among the institutions above
+      0, its trades, and its average per trade. A trading commission is of the broker of its trade; a service
+      commission as the [investments](#shared-concept-investments) say.
+- [ ] Sorted by total, largest first, then by name.
+- [ ] `unconverted` names the commissions without a rate.
+
+---
+
+### Dividends
+
+**Purpose.** Show what the stocks paid in a period, and what was left of it after taxes and commissions.
+
+**Rules.**
+
+- [ ] The report gives the gross, the taxes, the commissions, the net, and the count of the dividends of the period,
+      the share of the net of the gross (none when the gross is not above 0), the net per
+      [whole month](#shared-concept-whole-months), and the run-rate of the net of a partial year.
+- [ ] One row per stock with its gross, taxes, commissions, net, count, and share of the gross among the stocks above
+      0, largest gross first, then by ticker.
+- [ ] A tax dated after the period is of the period of its own date.
+- [ ] `unconverted` names the dividends, their External charges, and the fees linked to dividends without a rate,
+      each once.
+
+---
+
+### Investments history
+
+**Purpose.** Show how the portfolio grew from year to year.
+
+**Rules.**
+
+- [ ] Every year from the first to the last is shown, oldest first, with the cost, the value, the unrealized gain, and
+      the return of its last day; a year before the first investment shows amounts of 0.
+- [ ] Every year shows the change of its value against the end of the year before, none when that is not above 0.
+- [ ] Every year shows its buys, sells, dividends, taxes, and commissions.
+- [ ] The year of the current period is `partial` when that period ends before December 31; it is valued on the last
+      day of that period, and its buys, sells, dividends, taxes, and commissions stop on that day.
+
+---
+
+### Investments all time
+
+**Purpose.** Show what every position ever held returned up to a day.
+
+**Rules.**
+
+- [ ] `group_by` is checked as in the [holdings](#holdings); the day must be a real day.
+- [ ] One row per group of every position ever held, open and closed, with what was invested (every buy), the cost,
+      the unrealized and the realized gains, the dividends, the taxes, and the commissions up to the day.
+- [ ] The net return is the unrealized gain plus the realized gain plus the dividends, less the taxes and the
+      commissions; its percent is of what was invested, none when that is not above 0.
+- [ ] A group is closed only when every position of it is sold out.
+- [ ] Rows are sorted by net return, largest first, then by name.
+- [ ] The totals are of every broker as one pool and hold the service commissions no row has.

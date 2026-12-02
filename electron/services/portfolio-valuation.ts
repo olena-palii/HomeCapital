@@ -72,6 +72,8 @@ export type PortfolioPeriodSummary = PortfolioWarnings & {
   by_broker: { broker_id: number; buys: number; sells: number; trade_count: number }[];
   /** The end of each month, the last one `period.to`. */
   months: { date: string; cost_basis: number; market_value: number }[];
+  /** The stocks and the brokers with an open position on `period.to`, each broker on its own. */
+  held: { stocks: number; brokers: number };
 };
 
 /** Every position ever held, up to a day. */
@@ -201,6 +203,7 @@ export class PortfolioValuationService {
       trade_count: inPeriod.length,
       by_broker,
       months,
+      held: heldOf(trades),
       ...this.warnings(endState, end.missing),
     };
   }
@@ -212,8 +215,35 @@ export class PortfolioValuationService {
    * @param scope - one broker; every broker when left out.
    */
   allTime(asOf: string, currency: string, scope: PortfolioScope = {}): PortfolioAllTime {
-    const run = this.run(currency, scope);
-    const [state] = run.replay(asOf, [asOf]).states;
+    return this.allTimeOf(this.run(currency, scope), asOf);
+  }
+
+  /**
+   * Every position ever held up to a day of every broker with investments, each broker as a scope of its own, in one
+   * read of the investments.
+   * @param asOf - the day.
+   * @param currency - a default currency the caller has checked.
+   * @returns what `allTime` gives for each broker, by its id.
+   */
+  byBroker(asOf: string, currency: string): Map<number, PortfolioAllTime> {
+    const run = this.run(currency, {});
+    const trades = new Map<number, Trade[]>();
+    for (const trade of run.trades(asOf)) {
+      const list = trades.get(trade.broker_id) ?? [];
+      list.push(trade);
+      trades.set(trade.broker_id, list);
+    }
+    return new Map(
+      [...trades].map(([brokerId, list]) => [
+        brokerId,
+        this.allTimeOf(run.scoped({ broker_id: brokerId }), asOf, list),
+      ]),
+    );
+  }
+
+  /** Every position ever held up to a day of one run; its trades are read when not given. */
+  private allTimeOf(run: Run, asOf: string, trades?: Trade[]): PortfolioAllTime {
+    const [state] = run.replay(asOf, [asOf], trades).states;
     const valued = run.value(state, asOf);
     const sum = (key: 'invested' | 'proceeds') => valued.positions.reduce((total, p) => total + p[key], 0);
     return {
@@ -225,6 +255,21 @@ export class PortfolioValuationService {
       realized: addGains(valued.positions.map((position) => position.realized)),
       ...this.warnings(state, valued.missing),
     };
+  }
+
+  /**
+   * The cost, the value, and the unrealized gain of the open positions on several days, in one replay of the trades.
+   * @param days - the days, in any order.
+   * @param currency - a default currency the caller has checked.
+   * @param scope - one broker; every broker when left out.
+   * @returns the totals of each day, oldest first.
+   */
+  totalsOn(days: string[], currency: string, scope: PortfolioScope = {}): (PortfolioTotals & { date: string })[] {
+    if (days.length === 0) return [];
+    const sorted = [...new Set(days)].sort((a, b) => a.localeCompare(b));
+    const run = this.run(currency, scope);
+    const { states } = run.replay(sorted[sorted.length - 1], sorted);
+    return sorted.map((date, index) => ({ date, ...run.value(states[index], date).totals }));
   }
 
   /** The warnings of a day: of its trades, and of its valuation. */
@@ -256,6 +301,31 @@ function monthEnds(period: DateRange): string[] {
   return ends;
 }
 
+/**
+ * The stocks and the brokers with an open position after trades, each broker on its own: a sale takes no more than
+ * the broker holds of the stock, as in the replay of one broker.
+ * @param trades - the trades of every broker, in the order of the replay.
+ */
+function heldOf(trades: Trade[]): { stocks: number; brokers: number } {
+  const quantities = new Map<string, { broker_id: number; stock_id: number; quantity: number }>();
+  for (const trade of trades) {
+    const key = `${trade.broker_id}:${trade.stock_id}`;
+    const position = quantities.get(key) ?? { broker_id: trade.broker_id, stock_id: trade.stock_id, quantity: 0 };
+    if (trade.operation === 'buy') position.quantity += trade.quantity;
+    else {
+      const held = position.quantity > EPSILON ? position.quantity : 0;
+      position.quantity = held - Math.min(trade.quantity, held);
+    }
+    if (position.quantity <= EPSILON) position.quantity = 0;
+    quantities.set(key, position);
+  }
+  const open = [...quantities.values()].filter((position) => position.quantity > EPSILON);
+  return {
+    stocks: new Set(open.map((position) => position.stock_id)).size,
+    brokers: new Set(open.map((position) => position.broker_id)).size,
+  };
+}
+
 /** A trade as the ledger reads it. */
 type Trade = Pick<
   InvestmentListRow,
@@ -272,9 +342,6 @@ type Trade = Pick<
 
 /** One calculation of a portfolio in one currency and scope. */
 class Run {
-  /** The closes read, by stock and day. */
-  private readonly closes = new Map<string, { date: string; close: number } | null>();
-
   constructor(
     private readonly investments: ReadRepository<InvestmentListRow>,
     private readonly prices: ReadRepository<StockPriceDto>,
@@ -282,16 +349,21 @@ class Run {
     private readonly rates: RateLookup,
     private readonly currency: string,
     private readonly scope: PortfolioScope,
+    /** The closes read, by stock and day. */
+    private readonly closes = new Map<string, { date: string; close: number } | null>(),
   ) {}
 
+  /** The same calculation in another scope: the stocks, the rates, and the closes read are shared. */
+  scoped(scope: PortfolioScope): Run {
+    return new Run(this.investments, this.prices, this.stocks, this.rates, this.currency, scope, this.closes);
+  }
+
   /**
-   * Replays the trades of the scope up to a day once, by date, buys before sales on one day, then by id.
+   * The trades of the scope up to a day, by date, buys before sales on one day, then by id.
    * @param asOf - the last day.
-   * @param days - the days to keep the holdings of, ascending.
-   * @returns the holdings and the warnings after each of the days, every sale with its gain, and every trade.
    */
-  replay(asOf: string, days: string[]): { states: State[]; sales: Sale[]; trades: Trade[] } {
-    const trades: Trade[] = this.investments.export({
+  trades(asOf: string): Trade[] {
+    return this.investments.export({
       selection: {
         filter: {
           currency: this.currency,
@@ -305,6 +377,20 @@ class Run {
         { column: 'id', order: 'asc' },
       ],
     });
+  }
+
+  /**
+   * Replays the trades of the scope up to a day once.
+   * @param asOf - the last day.
+   * @param days - the days to keep the holdings of, ascending.
+   * @param trades - the trades of the scope up to the day, in the order of `trades`; read when not given.
+   * @returns the holdings and the warnings after each of the days, every sale with its gain, and every trade.
+   */
+  replay(
+    asOf: string,
+    days: string[],
+    trades = this.trades(asOf),
+  ): { states: State[]; sales: Sale[]; trades: Trade[] } {
     const holdings = new Map<number, Holding>();
     const missing = new Set<string>();
     let unconvertedCount = 0;

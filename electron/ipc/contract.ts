@@ -69,6 +69,16 @@ export const methods = {
     'topHiddenFees',
     'history',
   ],
+  investmentReports: [
+    'summary',
+    'holdings',
+    'monthlyTimeline',
+    'currencyMix',
+    'commissions',
+    'dividends',
+    'history',
+    'allTime',
+  ],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],

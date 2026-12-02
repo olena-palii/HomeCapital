@@ -16,6 +16,7 @@ export * from './investments';
 export * from './expense-reports';
 export * from './income-reports';
 export * from './tax-fee-reports';
+export * from './investment-reports';
 export * from './taxes-due';
 export * from './portfolio-valuation';
 export * from './incomes';

@@ -93,6 +93,16 @@ describe('registerHandlers', () => {
           'topHiddenFees',
           'history',
         ].map((m) => `taxFeeReports:${m}`),
+        ...[
+          'summary',
+          'holdings',
+          'monthlyTimeline',
+          'currencyMix',
+          'commissions',
+          'dividends',
+          'history',
+          'allTime',
+        ].map((m) => `investmentReports:${m}`),
         'files:saveCsv',
         'countries:list',
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(

@@ -14,6 +14,7 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [Hidden fees of a period](#hidden-fees-of-a-period) — the losses of the transfers received in a period, for reports
 - [External adjustments](#external-adjustments) — what External fees took from incomes and dividends, for reports
 - [Linked taxes](#linked-taxes) — the taxes linked to incomes and dividends, for reports
+- [Fees of investing](#fees-of-investing) — the commissions and the taxes of investing of a period, for reports
 - [Percent](#percent) — the fees against the amount of the record
 - [Candidates](#candidates) — the fees a record may have, and the records a fee may be of
 - [Transfers that are merged and split](#transfers-that-are-merged-and-split) — where the fees go
@@ -197,6 +198,24 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 - [ ] Read together with the [External adjustments](#external-adjustments), an External tax is part of both, and a
       fee without a rate is named once.
 - [ ] A linked tax without a rate counts as 0 and is named, as the
+      [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+
+---
+
+### Fees of investing
+
+**Purpose.** Let a report count what investing cost in a period, and of which trade or dividend each fee was.
+
+**Rules.**
+
+- [ ] The commissions of investing are those dated in the period with the investment mark, of every type, External
+      or on an account, linked to a record or not; a commission without the mark is not one of them.
+- [ ] The taxes of investing are those dated in the period that are linked to a dividend or to an investment; a tax
+      linked to an income, to a transfer, or to nothing is not one of them.
+- [ ] Each is converted at the stored rate of its own date, refunds and returns with their sign, and comes with the
+      investment or the dividend it is linked to, its institution (of a commission), its account, whether it is
+      External, its original amount and currency, and whether it has a rate.
+- [ ] A fee of investing without a rate counts as 0 and is named, as the
       [rate quality](reports.md#shared-concept-rate-quality) of reports says.
 
 ---

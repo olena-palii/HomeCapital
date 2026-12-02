@@ -1,12 +1,16 @@
 import { taxTypes } from '@db';
 import type { CommissionType, RateMatch, ReadRepository, TaxType } from '@db';
 import {
+  commissionInstitution,
   divide,
   historyIssues,
+  institutionKey,
   limitIssues,
+  mergeUnconverted,
   monthEnd,
   percentage,
   periodReportIssues,
+  positiveSum,
   previousCalendarYear,
   reportPeriodMeta,
   shareOf,
@@ -18,6 +22,7 @@ import {
 } from './core';
 import type {
   DateRange,
+  FeeInstitution,
   Issue,
   RateMatchCounts,
   ReportPeriodMeta,
@@ -57,12 +62,6 @@ export type TaxCountryAmount = { country: string | null; amount: number };
 
 /** A type of fee: the type of a commission, or `hidden_fee` for the hidden fees of transfers. */
 export type FeeTypeKey = CommissionType | 'hidden_fee';
-
-/**
- * Who took a fee: an institution, `External` for an External commission without one, or `Unknown`
- * (`institution_id: null` for both).
- */
-export type FeeInstitution = { institution_id: number | null; institution: string; external: boolean };
 
 /** The fees of one type in a period. */
 export type FeeTypeRow = {
@@ -122,12 +121,6 @@ type TaxPart = Month &
     amount: number;
     count: number;
   };
-
-/** Who took an External commission without an institution. */
-const EXTERNAL = 'External';
-
-/** Who took a commission without an institution, an account, or being External. */
-const UNKNOWN = 'Unknown';
 
 /** The taxes and the fees of one month of a timeline. */
 export type TaxFeeMonthlyPoint = {
@@ -690,22 +683,14 @@ export class TaxFeeReportService {
   }
 
   /**
-   * What tells who took a commission: its institution, else the institution of its account, else `External` for an
-   * External commission, else `Unknown`.
+   * What tells who took a commission, by `commissionInstitution`.
    * @param names - the name of every institution by id.
    */
   private commissionInstitution(
     names: Map<number, string>,
   ): (commission: Pick<CommissionListRow, 'institution_id' | 'account_id' | 'external'>) => FeeInstitution {
     const institutionOfAccount = this.institutionOfAccount();
-    return (commission) => {
-      const id =
-        commission.institution_id ??
-        (commission.account_id === null ? null : (institutionOfAccount.get(commission.account_id) ?? null));
-      if (id !== null) return { institution_id: id, institution: names.get(id) ?? '', external: false };
-      if (commission.external) return { institution_id: null, institution: EXTERNAL, external: true };
-      return { institution_id: null, institution: UNKNOWN, external: false };
-    };
+    return (commission) => commissionInstitution(commission, names, institutionOfAccount);
   }
 
   /** The name of every institution by id. */
@@ -722,11 +707,6 @@ export class TaxFeeReportService {
   private periodIssues(options: ReportPeriodOptions): Issue[] {
     return periodReportIssues(options, this.currencies.defaultCodes());
   }
-}
-
-/** The sum of the amounts above zero: what a share is counted among. */
-function positiveSum(amounts: number[]): number {
-  return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
 }
 
 /**
@@ -842,11 +822,6 @@ function byInstitution(
     .sort((a, b) => b.amount - a.amount || a.institution.localeCompare(b.institution));
 }
 
-/** What tells institutions apart: the id, or `External` and `Unknown`. */
-function institutionKey(institution: FeeInstitution): string {
-  return institution.institution_id === null ? institution.institution : String(institution.institution_id);
-}
-
 /**
  * The totals of the taxes and the fees.
  * @param figures - the taxes, the commissions, and the hidden fees of a period.
@@ -932,14 +907,6 @@ function rateQuality(figures: Figures): { unconverted: UnconvertedSummary; rate_
   return {
     unconverted: mergeUnconverted([quality.unconverted, figures.unconvertedHidden]),
     rate_matches: quality.rate_matches,
-  };
-}
-
-/** The records without a rate of several reads together: counts added, currencies A to Z once each. */
-function mergeUnconverted(parts: UnconvertedSummary[]): UnconvertedSummary {
-  return {
-    count: parts.reduce((sum, part) => sum + part.count, 0),
-    currencies: [...new Set(parts.flatMap((part) => part.currencies))].sort((a, b) => a.localeCompare(b)),
   };
 }
 

@@ -58,4 +58,19 @@ describe('PortfolioValuationService.periodSummary', () => {
       { date: '2026-01-20', cost_basis: 3000, market_value: 4400 },
     ]);
   });
+
+  it('counts the stocks and the brokers with an open position on its last day, each broker on its own', () => {
+    const { services, freedom, buy, sell } = portfolioSetup();
+    buy(10, 100, { date: '2026-01-10' });
+    buy(5, 100, { date: '2026-01-10', stock: 'AAA' });
+    buy(5, 100, { date: '2026-01-10', stock: 'BBB', broker_id: freedom.id });
+    buy(3, 100, { date: '2026-01-10', stock: 'AAA', broker_id: freedom.id });
+    sell(5, 100, { date: '2026-02-10', stock: 'BBB', broker_id: freedom.id });
+    sell(4, 100, { date: '2026-02-10', stock: 'AAA', broker_id: freedom.id });
+    expect(services.portfolio.periodSummary(FEBRUARY, 'EUR').held).toEqual({ stocks: 2, brokers: 1 });
+    expect(services.portfolio.periodSummary({ from: '2026-01-01', to: '2026-01-31' }, 'EUR').held).toEqual({
+      stocks: 3,
+      brokers: 2,
+    });
+  });
 });

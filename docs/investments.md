@@ -221,9 +221,14 @@ over all time, at every broker or at one.
       unknown parts when one of its gains has.
 - [ ] **Period.** A period gives the cost and the value of the day before it and of its last day, its buys, its sales,
       what was added (buys less sales, below 0 when more was sold), the realized gain of its sales, its trades in
-      total and by broker, and the cost and the value at the end of each month, the last one its last day.
+      total and by broker, the cost and the value at the end of each month, the last one its last day, and how many
+      stocks and brokers have an open position on its last day, each broker on its own.
 - [ ] **All time.** All time lists every stock ever held, open and closed, by ticker, with what was invested,
       received, and gained.
+- [ ] **Several days.** The cost, the value, and the unrealized gain can be given for several days at once, oldest
+      first, each equal to the value of that day.
+- [ ] **By broker.** All time can be given for every broker with investments at once, each broker on its own, equal
+      to all time of that broker.
 - [ ] An investment without a rate into the report currency counts as 0 and is named, as the
       [rate quality](reports.md#shared-concept-rate-quality) of reports says.
 - [ ] Closes are adjusted for splits and the quantities of the investments are not: a stock bought before a split is

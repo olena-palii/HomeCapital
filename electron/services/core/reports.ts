@@ -253,3 +253,62 @@ export function runwayFromMonthly(capital: number, monthlyExpenses: number): Run
   const total_months = capital > 0 ? Math.floor(capital / monthlyExpenses) : 0;
   return { total_months, years: Math.floor(total_months / 12), months: total_months % 12 };
 }
+
+/**
+ * Who took a fee: an institution, `External` for an External commission without one, or `Unknown`
+ * (`institution_id: null` for both).
+ */
+export type FeeInstitution = { institution_id: number | null; institution: string; external: boolean };
+
+/** Who took an External commission without an institution. */
+const EXTERNAL_INSTITUTION = 'External';
+
+/** Who took a commission without an institution, an account, or being External. */
+const UNKNOWN_INSTITUTION = 'Unknown';
+
+/**
+ * An institution by its id.
+ * @param id - the id of the institution.
+ * @param names - the name of every institution by id.
+ */
+export function institutionOf(id: number, names: Map<number, string>): FeeInstitution {
+  return { institution_id: id, institution: names.get(id) ?? '', external: false };
+}
+
+/**
+ * Who took a commission: its institution, else the institution of its account, else `External` for an External
+ * commission, else `Unknown`.
+ * @param commission - the institution, the account, and the External mark of the commission.
+ * @param names - the name of every institution by id.
+ * @param institutionOfAccount - the institution of every account by id.
+ */
+export function commissionInstitution(
+  commission: { institution_id: number | null; account_id: number | null; external: boolean },
+  names: Map<number, string>,
+  institutionOfAccount: Map<number, number>,
+): FeeInstitution {
+  const id =
+    commission.institution_id ??
+    (commission.account_id === null ? null : (institutionOfAccount.get(commission.account_id) ?? null));
+  if (id !== null) return institutionOf(id, names);
+  if (commission.external) return { institution_id: null, institution: EXTERNAL_INSTITUTION, external: true };
+  return { institution_id: null, institution: UNKNOWN_INSTITUTION, external: false };
+}
+
+/** What tells institutions apart: the id, or `External` and `Unknown`. */
+export function institutionKey(institution: FeeInstitution): string {
+  return institution.institution_id === null ? institution.institution : String(institution.institution_id);
+}
+
+/** The sum of the amounts above zero: what a share is counted among. */
+export function positiveSum(amounts: number[]): number {
+  return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
+}
+
+/** The records without a rate of several reads together: counts added, currencies A to Z once each. */
+export function mergeUnconverted(parts: UnconvertedSummary[]): UnconvertedSummary {
+  return {
+    count: parts.reduce((sum, part) => sum + part.count, 0),
+    currencies: [...new Set(parts.flatMap((part) => part.currencies))].sort((a, b) => a.localeCompare(b)),
+  };
+}

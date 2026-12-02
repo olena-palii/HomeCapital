@@ -73,6 +73,7 @@ import { FeeService } from './fees';
 import { RefundService } from './refunds';
 import { TaxesDueService } from './taxes-due';
 import { PortfolioValuationService } from './portfolio-valuation';
+import { InvestmentReportService } from './investment-reports';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -314,6 +315,12 @@ export function createServices(
     currencyService,
     feeService,
   );
+  const portfolioService = new PortfolioValuationService(
+    new DrizzleReadRepository(db, investmentsView),
+    new DrizzleReadRepository(db, stockPrices),
+    stockService,
+    rateService,
+  );
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -360,12 +367,7 @@ export function createServices(
     fees: feeService,
     refunds: refundService,
     taxesDue: taxesDueService,
-    portfolio: new PortfolioValuationService(
-      new DrizzleReadRepository(db, investmentsView),
-      new DrizzleReadRepository(db, stockPrices),
-      stockService,
-      rateService,
-    ),
+    portfolio: portfolioService,
     years: new YearService(
       [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
       now,
@@ -382,6 +384,16 @@ export function createServices(
       accountService,
       incomeReportService,
       taxesDueService,
+    ),
+    investmentReports: new InvestmentReportService(
+      new DrizzleReadRepository(db, investmentsView),
+      new DrizzleReadRepository(db, dividendsView),
+      portfolioService,
+      feeService,
+      stockService,
+      institutionService,
+      accountService,
+      currencyService,
     ),
     files: new FileService(chooseSavePath),
     dataTransfer: dataTransferService,
