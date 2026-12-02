@@ -61,6 +61,29 @@ export function compare(first: number, second: number): Difference {
   return { diff, diff_percent: percentage(diff, first) };
 }
 
+/** A change from a first value to a second one: its amount, and its percent of the first. */
+export type Change = { amount: number; percent: number | null };
+
+/**
+ * Change from a first value to a second one.
+ * @param first - the base value.
+ * @param second - the compared value.
+ * @returns `amount = second - first` and its percentage of `first`; the percent is `null` when `first` is not above 0.
+ */
+export function change(first: number, second: number): Change {
+  return { amount: second - first, percent: first > 0 ? percentage(second - first, first) : null };
+}
+
+/**
+ * The shift of a share from a first side to a second one.
+ * @param first - the share of the first side.
+ * @param second - the share of the second side.
+ * @returns `second - first` in percentage points; `null` when either share is `null`.
+ */
+export function shareShift(first: number | null, second: number | null): number | null {
+  return first === null || second === null ? null : second - first;
+}
+
 /**
  * Checks a report currency.
  * @param currency - currency code.

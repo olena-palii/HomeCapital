@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.0] - 2026-12-03 - Year Comparison Backend
+
+### Added
+
+- Year comparison of the cash flow and the capital, with changes, averages, and share shifts.
+- Expense comparison indicators for mandatory, regular, and subscription spending, with category share shifts.
+
 ## [0.44.0] - 2026-12-02 - Capital Report Backend
 
 ### Added

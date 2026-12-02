@@ -147,8 +147,27 @@ export class PortfolioValuationService {
    * @param scope - one broker; every broker when left out.
    */
   snapshot(asOf: string, currency: string, scope: PortfolioScope = {}): PortfolioSnapshot {
-    const run = this.run(currency, scope);
-    const [state] = run.replay(asOf, [asOf]).states;
+    return this.snapshotOf(this.run(currency, scope), asOf);
+  }
+
+  /**
+   * What `snapshot` of every broker together and `byBroker` give for a day, in one read of the investments, the
+   * stocks, the rates, and the closes.
+   * @param asOf - the day.
+   * @param currency - a default currency the caller has checked.
+   */
+  snapshotWithBrokers(
+    asOf: string,
+    currency: string,
+  ): { snapshot: PortfolioSnapshot; brokers: Map<number, PortfolioAllTime> } {
+    const run = this.run(currency, {});
+    const trades = run.trades(asOf);
+    return { snapshot: this.snapshotOf(run, asOf, trades), brokers: this.brokersOf(run, asOf, trades) };
+  }
+
+  /** The open positions on a day of one run; its trades are read when not given. */
+  private snapshotOf(run: Run, asOf: string, trades?: Trade[]): PortfolioSnapshot {
+    const [state] = run.replay(asOf, [asOf], trades).states;
     const valued = run.value(state, asOf);
     return {
       as_of: asOf,
@@ -227,14 +246,22 @@ export class PortfolioValuationService {
    */
   byBroker(asOf: string, currency: string): Map<number, PortfolioAllTime> {
     const run = this.run(currency, {});
-    const trades = new Map<number, Trade[]>();
-    for (const trade of run.trades(asOf)) {
-      const list = trades.get(trade.broker_id) ?? [];
+    return this.brokersOf(run, asOf, run.trades(asOf));
+  }
+
+  /**
+   * Every position ever held up to a day of every broker of one run, each broker as a scope of its own.
+   * @param trades - the trades of every broker up to the day, in the order of the replay.
+   */
+  private brokersOf(run: Run, asOf: string, trades: Trade[]): Map<number, PortfolioAllTime> {
+    const byBroker = new Map<number, Trade[]>();
+    for (const trade of trades) {
+      const list = byBroker.get(trade.broker_id) ?? [];
       list.push(trade);
-      trades.set(trade.broker_id, list);
+      byBroker.set(trade.broker_id, list);
     }
     return new Map(
-      [...trades].map(([brokerId, list]) => [
+      [...byBroker].map(([brokerId, list]) => [
         brokerId,
         this.allTimeOf(run.scoped({ broker_id: brokerId }), asOf, list),
       ]),

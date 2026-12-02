@@ -47,6 +47,10 @@ the investments are worth and what they returned; and where the income of a year
 - [Monthly capital timeline](#monthly-capital-timeline) — the capital at the end of every month across a year
 - [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
 - [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
+- [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, in total and per month,
+  with the shift of where the income went
+- [Capital comparison](#capital-comparison) — the capital of two periods side by side, with its runway and its shares
+  by type and by currency
 
 ## Global rules
 
@@ -209,7 +213,9 @@ reports; their dividends are those of the income reports, and the value of the p
 expense reports. The cash flow reports own none of these: they take each from its report and work out only what
 comes from them. The capital on a day belongs to the capital reports, which take the value of the portfolio, what
 every account held on that day (see [balance on a day](balances.md#balance-on-a-day)), the
-[taxes due](taxes.md#taxes-due), the spending, and the passive income from their owners.
+[taxes due](taxes.md#taxes-due), the spending, and the passive income from their owners. The comparison reports own
+none of these either: each side takes its cash flow from the cash flow reports and its capital from the capital
+reports, and works out only the changes, the averages, and the shares.
 
 ## Shared concept: cash flow
 
@@ -426,6 +432,16 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
       whether it is an increase or a decrease, then by name; a category without spending in one period shows 0
       there.
 - [ ] Problems with a period's dates name the period: `first.from`, `second.to`.
+- [ ] The mandatory, the regular, and the subscription expenses of each period are given with their difference, by
+      the same rule as the rows.
+- [ ] Every category row has the [share](#global-rules) of the category in the total of each period, and the
+      **shift**: the share of the second period less that of the first, in percentage points; no shift when either
+      share is none. The totals row is the whole of each period.
+- [ ] The **share shift list** gives the categories by the amounts of both periods together, largest first, then by
+      name, each with its shares and their shift. With more than 10 categories it gives the 9 largest and one row
+      `Other` that adds up the rest and says how many categories it holds; with 10 or fewer, no `Other`.
+
+Example: Food at 600 of 1,000 in 2024 and 600 of 2,000 in 2025 has a share of 60% and 30%: a shift of -30 points.
 
 ---
 
@@ -982,3 +998,65 @@ without the passive income and 32 months with it: 7 months gained.
       spending per month, and its runway.
 - [ ] The year of the current period is `partial` when that period ends before December 31; its capital is of the
       last day of that period.
+
+---
+
+### Cash flow comparison
+
+**Purpose.** Compare where the income of two periods went, in total and per month.
+
+**Workflow.**
+
+1. User picks a currency and two years, for example EUR, 2024, and 2025.
+2. The app shows for each figure of the cash flow the amount of each year, the change, the average per month of each
+   year, and the change of the averages, and the share of each part of the income in each year with its shift.
+
+**Rules.**
+
+- [ ] The figures are the gross income, the taxes, the fees, the expenses, the net invested, the net savings, and the
+      liquid cash, in this order, each of the [cash flow](#shared-concept-cash-flow) of its period.
+- [ ] The first period is the base and the second the compared one: the **change** is the second less the first, and
+      its percent is of the first; no percent when the first is not above 0. No change is marked good or bad.
+- [ ] The average per month of a period is of its own [whole months](#shared-concept-whole-months); each period gives
+      its range and its whole months.
+- [ ] The expenses, the taxes, the fees, the net invested, and the liquid cash of each period have their share of what
+      is above zero among them, which adds up to 100%, and the shift of the share in percentage points. A part that is
+      not above zero has no share and no shift.
+- [ ] Each period is equal to the [cash flow summary](#cash-flow-summary) of that period, and its expenses to the
+      totals of the [expense comparison](#expense-comparison).
+- [ ] A record without a rate counts as 0 and is named for its period, each once.
+- [ ] Problems with a period's dates name the period: `first.from`, `second.to`.
+
+Example: a gross income of 1,000 in 2024 and 1,500 in 2025 changes by 500, 50%; expenses of 500 of 1,000 in 2024
+and 800 of 2,000 in 2025 have shares of 50% and 40%: a shift of -10 points.
+
+---
+
+### Capital comparison
+
+**Purpose.** Compare what was owned at the end of two periods, what it was made of, and how long it would last.
+
+**Workflow.**
+
+1. User picks a currency and two years, for example EUR, 2024, and 2025.
+2. The app shows the capital of December 31 of each year with its change, the runway of each with its change, and the
+   capital by type and by currency with the shift of the shares.
+
+**Rules.**
+
+- [ ] The [capital](#shared-concept-capital) of a period is that of its last day, equal to the end of the
+      [capital summary](#capital-summary) of that period, with its composition and its runway.
+- [ ] The net worth, the liquid cash, the investments, and the taxes due have the change of the
+      [cash flow comparison](#cash-flow-comparison): the second less the first, its percent of the first, none when
+      the first is not above 0.
+- [ ] The runway of the net worth and of the liquid cash of each period has its change in months; none when either
+      period has no runway.
+- [ ] By type, the investments, the banks, and the cash before taxes have the amounts of each period, their change,
+      their shares of the capital before taxes, and the shift of the shares.
+- [ ] By currency, every currency either period holds is listed, largest first by both periods together, with the
+      same columns; a currency one period does not hold is 0 there.
+- [ ] Each period passes on the warnings of its portfolio and names what has no rate.
+- [ ] Problems with a period's dates name the period: `first.from`, `second.to`.
+
+Example: a net worth of 1,700 at the end of 2024 and 1,950 at the end of 2025 changes by 250, 14.7%; at spending of
+200 and 100 a month it lasts 8 and 19 months: 11 months more.

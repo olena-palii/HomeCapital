@@ -248,7 +248,7 @@ model {
           description 'fees, refunds: the fees of a record and the original of a refund, across the tables of records'
         }
         reports = logic 'Reports and years' {
-          description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, taxes-due, portfolio-valuation, account-balances, years: read only'
+          description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, taxes-due, portfolio-valuation, account-balances, years: read only'
         }
         files = logic 'Files' {
           description 'files, data-transfer: saving a file, and all data to a folder of CSV files and back'

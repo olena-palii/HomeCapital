@@ -1,5 +1,6 @@
 import {
   addDays,
+  change,
   divide,
   historyIssues,
   mergeUnconverted,
@@ -13,7 +14,16 @@ import {
   yearsInRange,
 } from './core';
 import type { UnconvertedSummary } from './core';
-import type { DateRange, Issue, MonthlyDateRange, ReportPeriodOptions, Result, Runway, YearRange } from './core';
+import type {
+  Change,
+  DateRange,
+  Issue,
+  MonthlyDateRange,
+  ReportPeriodOptions,
+  Result,
+  Runway,
+  YearRange,
+} from './core';
 import type { AccountBalance, AccountBalances, AccountBalanceService } from './account-balances';
 import type { CurrencyService } from './currencies';
 import type { ExpenseReportService, TrailingAverage } from './expense-reports';
@@ -47,8 +57,25 @@ export type CapitalSlice = { key: string; name: string; amount: number; percent:
 /** How long the net worth and the liquid cash last; each `null` without expenses. */
 export type RunwayPair = { net_worth: Runway | null; liquid_cash: Runway | null };
 
-/** A change against the start: its amount and its percent of the start, `null` when the start is not above 0. */
-export type Change = { amount: number; percent: number | null };
+/** The capital on a day with its composition and its runway, that other reports reuse. */
+export type CapitalSnapshot = PortfolioWarnings & {
+  totals: CapitalTotals;
+  /** The capital before taxes: the taxes due belong to no part. */
+  composition: CapitalComposition;
+  /** The average spending per month of the last 12 whole months before the day. */
+  monthly_expenses: number;
+  runway: RunwayPair;
+};
+
+/** The capital before taxes of a day by its parts. */
+export type CapitalComposition = {
+  /** The investments, the banks, and the cash. */
+  by_type: CapitalSlice[];
+  /** A broker with its portfolio and its money; Cash as one; largest first. */
+  by_institution: CapitalSlice[];
+  /** The trading currency of a stock, the original currency of a balance; largest first. */
+  by_currency: CapitalSlice[];
+};
 
 export type CapitalSummaryReport = PortfolioWarnings & {
   period: DateRange;
@@ -71,14 +98,7 @@ export type CapitalSummaryReport = PortfolioWarnings & {
   /** The change of the runway against the start, in months; `null` when either has none. */
   runway_change_months: { net_worth: number | null; liquid_cash: number | null };
   /** The capital before taxes on the last day: the taxes due belong to no part. */
-  composition: {
-    /** The investments, the banks, and the cash. */
-    by_type: CapitalSlice[];
-    /** A broker with its portfolio and its money; Cash as one; largest first. */
-    by_institution: CapitalSlice[];
-    /** The trading currency of a stock, the original currency of a balance; largest first. */
-    by_currency: CapitalSlice[];
-  };
+  composition: CapitalComposition;
   /** `start + cash_flow + market_gain = final`, of the net worth. */
   attribution: {
     start: number;
@@ -227,16 +247,17 @@ export class CapitalReportService {
     const taxYears = new Map<number, number>();
     const start = this.day(before, portfolio.start.market_value, startBalances, currency, taxYears);
     const end = this.day(period.to, portfolio.end.market_value, endBalances, currency, taxYears);
-    const brokers = this.portfolio.byBroker(period.to, currency);
     const [startSpending, monthly_expenses] = this.monthlySpending([before, period.to], currency);
+    // The end is the snapshot of the last day, from what the period already read.
+    const snapshot = this.snapshotOf(end, this.portfolio.byBroker(period.to, currency), monthly_expenses, portfolio);
     const startRunway = runwayOf(start.totals, startSpending);
-    const runway = runwayOf(end.totals, monthly_expenses);
+    const { runway } = snapshot;
     return {
       ok: true,
       data: {
         period,
         start: start.totals,
-        end: end.totals,
+        end: snapshot.totals,
         net_worth_change: change(start.totals.net_worth, end.totals.net_worth),
         liquid_cash_change: change(start.totals.liquid_cash, end.totals.liquid_cash),
         investments_change: change(start.totals.investments, end.totals.investments),
@@ -249,18 +270,7 @@ export class CapitalReportService {
           net_worth: monthsBetween(startRunway.net_worth, runway.net_worth),
           liquid_cash: monthsBetween(startRunway.liquid_cash, runway.liquid_cash),
         },
-        composition: {
-          by_type: slices(
-            [
-              { key: 'investments', name: 'Investments', amount: end.totals.investments },
-              { key: 'banks', name: 'Banks', amount: end.totals.banks },
-              { key: 'cash', name: 'Cash', amount: end.totals.cash },
-            ],
-            false,
-          ),
-          by_institution: this.byInstitution(brokers, endBalances),
-          by_currency: byCurrency(brokers, endBalances),
-        },
+        composition: snapshot.composition,
         attribution: {
           start: start.totals.net_worth,
           cash_flow: end.totals.liquid_cash - start.totals.liquid_cash + portfolio.net_added,
@@ -268,9 +278,9 @@ export class CapitalReportService {
           final: end.totals.net_worth,
           net_invested: portfolio.net_added,
         },
-        unconverted: mergeUnconverted([portfolio.unconverted, endBalances.unconverted]),
-        oversold: portfolio.oversold,
-        missing_prices: portfolio.missing_prices,
+        unconverted: snapshot.unconverted,
+        oversold: snapshot.oversold,
+        missing_prices: snapshot.missing_prices,
       },
     };
   }
@@ -429,6 +439,55 @@ export class CapitalReportService {
   totals(asOf: string, currency: string): CapitalTotals {
     const [held] = this.balances.onDays([asOf], currency);
     return this.day(asOf, this.portfolio.totalsOn([asOf], currency)[0].market_value, held, currency).totals;
+  }
+
+  /**
+   * The capital on a day with its composition and its runway, that other reports reuse. Checks nothing and answers
+   * plain values, so it is not listed for IPC.
+   * @param asOf - the day, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   */
+  on(asOf: string, currency: string): CapitalSnapshot {
+    const { snapshot, brokers } = this.portfolio.snapshotWithBrokers(asOf, currency);
+    const [held] = this.balances.onDays([asOf], currency);
+    const [monthly_expenses] = this.monthlySpending([asOf], currency);
+    return this.snapshotOf(this.day(asOf, snapshot.market_value, held, currency), brokers, monthly_expenses, snapshot);
+  }
+
+  /**
+   * The snapshot of a day from what was read for it.
+   * @param day - the capital of the day with its balances.
+   * @param brokers - the portfolio of each broker on the day.
+   * @param monthly_expenses - the average spending per month of the last 12 whole months before the day.
+   * @param warnings - the warnings of the portfolio on the day.
+   */
+  private snapshotOf(
+    day: Day,
+    brokers: Map<number, PortfolioAllTime>,
+    monthly_expenses: number,
+    warnings: PortfolioWarnings,
+  ): CapitalSnapshot {
+    const { totals, balances } = day;
+    return {
+      totals,
+      composition: {
+        by_type: slices(
+          [
+            { key: 'investments', name: 'Investments', amount: totals.investments },
+            { key: 'banks', name: 'Banks', amount: totals.banks },
+            { key: 'cash', name: 'Cash', amount: totals.cash },
+          ],
+          false,
+        ),
+        by_institution: this.byInstitution(brokers, balances),
+        by_currency: byCurrency(brokers, balances),
+      },
+      monthly_expenses,
+      runway: runwayOf(totals, monthly_expenses),
+      unconverted: mergeUnconverted([warnings.unconverted, balances.unconverted]),
+      oversold: warnings.oversold,
+      missing_prices: warnings.missing_prices,
+    };
   }
 
   /**
@@ -637,9 +696,4 @@ function runwayOf(capital: CapitalTotals, monthlySpend: number): RunwayPair {
 /** The months from one runway to another; `null` when either is `null`. */
 function monthsBetween(from: Runway | null, to: Runway | null): number | null {
   return from === null || to === null ? null : to.total_months - from.total_months;
-}
-
-/** The change from a start to an end. */
-function change(start: number, end: number): Change {
-  return { amount: end - start, percent: start > 0 ? percentage(end - start, start) : null };
 }

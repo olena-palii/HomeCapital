@@ -163,6 +163,9 @@ describe('ExpenseReportService.comparison', () => {
       second_monthly: 200,
       monthly_diff: 100,
       monthly_diff_percent: 100,
+      first_share: 100,
+      second_share: 100,
+      share_shift: 0,
     });
   });
 
@@ -226,5 +229,89 @@ describe('ExpenseReportService.comparison', () => {
     expect(monthly.points.slice(0, 2).map((point) => point.total)).toEqual([-200, 50]);
     const history = unwrap(services.reports.history({ currency: 'UAH', from: 2024, to: 2025 }));
     expect(history.map((year) => year.total)).toEqual([200, -150]);
+  });
+
+  it('gives the mandatory, the regular, and the subscription expenses of each side with their difference', () => {
+    const services = newReportServices();
+    const food = categoryId(services, 'Food');
+    spend(services, food, '2024-01-10', 1000, { mandatory: true });
+    spend(services, food, '2024-02-10', 300, { regular: true, subscription: true });
+    spend(services, food, '2024-03-10', 50);
+    spend(services, food, '2025-01-10', 1500, { mandatory: true, regular: true });
+    spend(services, food, '2025-02-10', 200, { regular: true, subscription: true });
+    expect(compare(services).indicators).toEqual({
+      mandatory: { first: 1000, second: 1500, diff: 500, diff_percent: 50 },
+      regular: { first: 300, second: 1700, diff: 1400, diff_percent: (1400 / 300) * 100 },
+      subscription: { first: 300, second: 200, diff: -100, diff_percent: (-100 / 300) * 100 },
+    });
+  });
+
+  it('every row has the share of its category in the total of each side and their shift', () => {
+    const services = newReportServices();
+    const [food, rent] = [categoryId(services, 'Food'), categoryId(services, 'Rent')];
+    spend(services, food, '2024-01-10', 600);
+    spend(services, rent, '2024-01-10', 400);
+    spend(services, food, '2025-01-10', 600);
+    spend(services, rent, '2025-01-10', 1400);
+    const report = compare(services);
+    const shares = (row: {
+      category: string;
+      first_share: number | null;
+      second_share: number | null;
+      share_shift: number | null;
+    }) => [row.category, row.first_share, row.second_share, row.share_shift];
+    expect(report.rows.map(shares)).toEqual([
+      ['Rent', 40, 70, 30],
+      ['Food', 60, 30, -30],
+    ]);
+    expect(shares(report.totals)).toEqual(['Total', 100, 100, 0]);
+  });
+
+  it('the share shift list has the 9 categories with the largest amounts of both sides together, largest first, and Other with the sum and the number of the rest', () => {
+    const services = newReportServices();
+    for (let index = 1; index <= 12; index++) {
+      const id = categoryId(services, `C${String(index).padStart(2, '0')}`);
+      spend(services, id, '2024-01-10', index * 10);
+      spend(services, id, '2025-01-10', index === 1 ? 500 : index * 20);
+    }
+    const list = compare(services).share_shift;
+    expect(list.map(({ category, first, second, categories }) => [category, first, second, categories])).toEqual([
+      ['C01', 10, 500, 1],
+      ['C12', 120, 240, 1],
+      ['C11', 110, 220, 1],
+      ['C10', 100, 200, 1],
+      ['C09', 90, 180, 1],
+      ['C08', 80, 160, 1],
+      ['C07', 70, 140, 1],
+      ['C06', 60, 120, 1],
+      ['C05', 50, 100, 1],
+      ['Other', 20 + 30 + 40, 40 + 60 + 80, 3],
+    ]);
+    const firstTotal = 780;
+    const secondTotal = 500 + 20 * (78 - 1);
+    const other = list[9];
+    expect(other).toMatchObject({ category_id: null, color: null });
+    expect(other.first_share).toBeCloseTo((90 / firstTotal) * 100, 6);
+    expect(other.second_share).toBeCloseTo((180 / secondTotal) * 100, 6);
+    expect(other.share_shift).toBeCloseTo((180 / secondTotal - 90 / firstTotal) * 100, 6);
+    expect(list[0].share_shift).toBeCloseTo((500 / secondTotal - 10 / firstTotal) * 100, 6);
+  });
+
+  it('with 10 categories or fewer the share shift list has every category and no Other', () => {
+    const services = newReportServices();
+    for (let index = 1; index <= 10; index++) {
+      const id = categoryId(services, `C${String(index).padStart(2, '0')}`);
+      spend(services, id, '2025-01-10', index * 10);
+    }
+    const list = compare(services).share_shift;
+    expect(list).toHaveLength(10);
+    expect(list.every((row) => row.categories === 1 && row.category_id !== null)).toBe(true);
+    expect(list[0]).toMatchObject({
+      category: 'C10',
+      first: 0,
+      second: 100,
+      first_share: 0,
+      share_shift: (100 / 550) * 100,
+    });
   });
 });

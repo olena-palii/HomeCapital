@@ -77,6 +77,7 @@ import { TaxesDueService } from './taxes-due';
 import { PortfolioValuationService } from './portfolio-valuation';
 import { InvestmentReportService } from './investment-reports';
 import { CashFlowReportService } from './cash-flow-reports';
+import { ComparisonReportService } from './comparison-reports';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -370,6 +371,22 @@ export function createServices(
     chooseFolder,
     transact,
   );
+  const cashFlowReportService = new CashFlowReportService(
+    incomeReportService,
+    taxFeeReportService,
+    expenseReportService,
+    investmentReportService,
+    currencyService,
+  );
+  const capitalReportService = new CapitalReportService(
+    accountBalanceService,
+    portfolioService,
+    taxesDueService,
+    expenseReportService,
+    incomeReportService,
+    institutionService,
+    currencyService,
+  );
   return {
     countries: countryService,
     categories: categoryService,
@@ -403,22 +420,9 @@ export function createServices(
     incomeReports: incomeReportService,
     taxFeeReports: taxFeeReportService,
     investmentReports: investmentReportService,
-    cashFlowReports: new CashFlowReportService(
-      incomeReportService,
-      taxFeeReportService,
-      expenseReportService,
-      investmentReportService,
-      currencyService,
-    ),
-    capitalReports: new CapitalReportService(
-      accountBalanceService,
-      portfolioService,
-      taxesDueService,
-      expenseReportService,
-      incomeReportService,
-      institutionService,
-      currencyService,
-    ),
+    cashFlowReports: cashFlowReportService,
+    capitalReports: capitalReportService,
+    comparisonReports: new ComparisonReportService(cashFlowReportService, capitalReportService, currencyService),
     files: new FileService(chooseSavePath),
     dataTransfer: dataTransferService,
   };
