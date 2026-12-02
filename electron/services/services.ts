@@ -74,6 +74,7 @@ import { RefundService } from './refunds';
 import { TaxesDueService } from './taxes-due';
 import { PortfolioValuationService } from './portfolio-valuation';
 import { InvestmentReportService } from './investment-reports';
+import { CashFlowReportService } from './cash-flow-reports';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -321,6 +322,27 @@ export function createServices(
     stockService,
     rateService,
   );
+  const expenseReportService = new ExpenseReportService(expenseViewRepo, categoryService, currencyService);
+  const taxFeeReportService = new TaxFeeReportService(
+    new DrizzleReadRepository(db, taxesView),
+    new DrizzleReadRepository(db, commissionsView),
+    currencyService,
+    feeService,
+    institutionService,
+    accountService,
+    incomeReportService,
+    taxesDueService,
+  );
+  const investmentReportService = new InvestmentReportService(
+    new DrizzleReadRepository(db, investmentsView),
+    new DrizzleReadRepository(db, dividendsView),
+    portfolioService,
+    feeService,
+    stockService,
+    institutionService,
+    accountService,
+    currencyService,
+  );
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -373,26 +395,15 @@ export function createServices(
       now,
       [taxRepo],
     ),
-    expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
+    expenseReports: expenseReportService,
     incomeReports: incomeReportService,
-    taxFeeReports: new TaxFeeReportService(
-      new DrizzleReadRepository(db, taxesView),
-      new DrizzleReadRepository(db, commissionsView),
-      currencyService,
-      feeService,
-      institutionService,
-      accountService,
+    taxFeeReports: taxFeeReportService,
+    investmentReports: investmentReportService,
+    cashFlowReports: new CashFlowReportService(
       incomeReportService,
-      taxesDueService,
-    ),
-    investmentReports: new InvestmentReportService(
-      new DrizzleReadRepository(db, investmentsView),
-      new DrizzleReadRepository(db, dividendsView),
-      portfolioService,
-      feeService,
-      stockService,
-      institutionService,
-      accountService,
+      taxFeeReportService,
+      expenseReportService,
+      investmentReportService,
       currencyService,
     ),
     files: new FileService(chooseSavePath),

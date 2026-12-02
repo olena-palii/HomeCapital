@@ -15,6 +15,8 @@ import {
   previousCalendarYear,
   reportPeriodMeta,
   shareOf,
+  totalsKey,
+  totalsKeyOf,
   yearBounds,
   yearsInRange,
   yoyWithRunRate,
@@ -26,6 +28,7 @@ import type {
   ReportPeriodMeta,
   ReportPeriodOptions,
   Result,
+  TotalsBy,
   UnconvertedSummary,
   YearRange,
   YoyMetrics,
@@ -329,6 +332,8 @@ export type InvestmentTotals = {
   taxes: number;
   /** The trades and the fees without a rate, counted as 0. */
   unconverted: UnconvertedSummary;
+  /** The trades without a rate, the fees of investing left out. */
+  unconverted_trades: UnconvertedSummary;
 };
 
 /** One trade of a period. */
@@ -842,26 +847,41 @@ export class InvestmentReportService {
       column: 'amount',
       groupBy: ['operation', 'original_currency'],
     });
-    const sum = (operation: TradeRecord['operation']) =>
-      groups.filter((group) => group.operation === operation).reduce((total, group) => total + (group.sum ?? 0), 0);
-    const fees = this.fees.investmentFees({ from: period.from, to: period.to }, currency);
-    const buys = sum('buy');
-    const sells = sum('sell');
-    const unconvertedTrades = groups.filter((group) => group.count > group.filled);
-    return {
-      buys,
-      sells,
-      net_invested: buys - sells,
-      commissions: commissionSplit(fees.items).total,
-      taxes: taxesOf(fees.items),
-      unconverted: mergeUnconverted([
-        {
-          count: unconvertedTrades.reduce((total, group) => total + group.count - group.filled, 0),
-          currencies: unconvertedTrades.map((group) => group.original_currency),
-        },
-        fees.unconverted,
-      ]),
+    return investmentTotals(groups, this.fees.investmentFees({ from: period.from, to: period.to }, currency).items);
+  }
+
+  /**
+   * The figures of `totals` of a period split by month or by year, in one read of the trades and one of the fees.
+   * Checks nothing and answers plain values, so it is not listed for IPC.
+   * @param period - the inclusive date range, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   * @param by - by month or by year.
+   * @returns by `YYYY-MM` or `YYYY`, only the months or the years with a trade or a fee of investing; they add up to
+   * `totals`.
+   */
+  totalsBy(period: DateRange, currency: string, by: TotalsBy): Map<string, InvestmentTotals> {
+    const groups = this.investmentsView.sum({
+      filter: { currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+      groupBy: ['operation', 'original_currency'],
+      yearOf: 'date',
+      monthOf: 'date',
+    });
+    const fees = this.fees.investmentFees({ from: period.from, to: period.to }, currency).items;
+    const byKey = new Map<string, { groups: typeof groups; fees: InvestmentFee[] }>();
+    const entry = (key: string) => {
+      const found = byKey.get(key) ?? { groups: [], fees: [] };
+      byKey.set(key, found);
+      return found;
     };
+    for (const group of groups) entry(totalsKeyOf(by, group.year ?? 0, group.month ?? 0)).groups.push(group);
+    for (const fee of fees) entry(totalsKey(by, fee.date)).fees.push(fee);
+    return new Map(
+      [...byKey]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, found]) => [key, investmentTotals(found.groups, found.fees)]),
+    );
   }
 
   /**
@@ -1133,6 +1153,47 @@ function commissionRows(fees: FeeRecord[], trades: Map<number, number>): Investm
   return rows
     .map((row) => ({ ...row, percent: shareOf(row.total, base) }))
     .sort((a, b) => b.total - a.total || a.institution.localeCompare(b.institution));
+}
+
+/**
+ * The figures of investing that other reports reuse; see `InvestmentReportService.totals`.
+ * @param groups - the trades summed by operation and original currency.
+ * @param fees - the fees of investing.
+ */
+function investmentTotals(
+  groups: {
+    operation: TradeRecord['operation'];
+    original_currency: string;
+    sum: number | null;
+    count: number;
+    filled: number;
+  }[],
+  fees: InvestmentFee[],
+): InvestmentTotals {
+  const sum = (operation: TradeRecord['operation']) =>
+    groups.filter((group) => group.operation === operation).reduce((total, group) => total + (group.sum ?? 0), 0);
+  const buys = sum('buy');
+  const sells = sum('sell');
+  const unconvertedGroups = groups.filter((group) => group.count > group.filled);
+  const unconverted_trades = mergeUnconverted([
+    {
+      count: unconvertedGroups.reduce((total, group) => total + group.count - group.filled, 0),
+      currencies: unconvertedGroups.map((group) => group.original_currency),
+    },
+  ]);
+  const missing = fees.filter((fee) => !fee.converted);
+  return {
+    buys,
+    sells,
+    net_invested: buys - sells,
+    commissions: commissionSplit(fees).total,
+    taxes: taxesOf(fees),
+    unconverted: mergeUnconverted([
+      unconverted_trades,
+      { count: missing.length, currencies: missing.map((fee) => fee.original_currency) },
+    ]),
+    unconverted_trades,
+  };
 }
 
 /** The taxes among fees of investing. */

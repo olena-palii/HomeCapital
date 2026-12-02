@@ -51,4 +51,23 @@ describe('FeeService.linkedTaxes and linkedCharges', () => {
     expect(services.fees.externalAdjustments('incomes', [paid.id], 'EUR').unconverted.count).toBe(1);
     expect(services.fees.linkedTaxes('incomes', [paid.id], 'EUR').unconverted.count).toBe(1);
   });
+
+  it('linkedCharges names, by record, the original currency of every fee linked to it without a rate, an External tax once', () => {
+    const { services, income, commission, tax } = feesSetup();
+    const paid = income({ original_amount: 1000 });
+    const other = income({ original_amount: 500 });
+    const plain = income({ original_amount: 300 });
+    commission({ original_amount: 4, original_currency: 'GBP', external: true, income_id: paid.id });
+    tax({ original_amount: 30, original_currency: 'GBP', external: true, income_id: paid.id });
+    tax({ original_amount: 6, original_currency: 'CHF', income_id: other.id });
+    tax({ original_amount: 2, income_id: plain.id });
+    const result = services.fees.linkedCharges('incomes', [paid.id, other.id, plain.id], 'EUR');
+    expect(result.unconverted_by).toEqual(
+      new Map([
+        [paid.id, ['GBP', 'GBP']],
+        [other.id, ['CHF']],
+      ]),
+    );
+    expect(result.unconverted.count).toBe(3);
+  });
 });

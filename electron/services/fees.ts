@@ -57,6 +57,8 @@ export type LinkedCharges = {
   adjustments: Map<number, number>;
   taxes: Map<number, number>;
   unconverted: UnconvertedSummary;
+  /** By record id, the original currency of every fee linked to it without a rate; a record with none left out. */
+  unconverted_by: Map<number, string[]>;
 };
 
 /** The hidden fee of one transfer in a report currency. */
@@ -160,6 +162,12 @@ function chunked(ids: number[]): number[][] {
 
 /** Above this many records one read of every linked fee is faster than reads by id: measured to cross near 5,600. */
 const ONE_PASS_IDS = 4000;
+
+/**
+ * Above this many transfers one read of every fee linked to a transfer is faster than reads by id: measured on 10
+ * years with 2,500 such fees, 7 ms per 500 transfers against 19 ms for one read.
+ */
+const ONE_PASS_TRANSFERS = 1500;
 
 /** A fee is small against an amount when it is below this share of it: such pairs come first among candidates. */
 const SMALL_SHARE = 0.1;
@@ -278,7 +286,8 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
 
   /**
    * The External adjustments and the linked taxes of records in one read, by the rules of `externalAdjustments`
-   * and `linkedTaxes`: an External tax is in both, and a fee without a rate is counted once in `unconverted`.
+   * and `linkedTaxes`: an External tax is in both, and a fee without a rate is counted once in `unconverted` and named
+   * by its record in `unconverted_by`.
    * @param table - incomes or dividends.
    * @param recordIds - the ids of the records.
    * @param currency - a default currency the caller has checked.
@@ -293,6 +302,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const adjustments = new Map<number, number>();
     const taxes = new Map<number, number>();
     const missing = new Set<string>();
+    const unconverted_by = new Map<number, string[]>();
     let count = 0;
     const column = FEE_RECORD_COLUMNS[table];
     const add = (sums: Map<number, number>, id: number, amount: number) => sums.set(id, (sums.get(id) ?? 0) + amount);
@@ -300,40 +310,43 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const kinds: FeeKind[] = only === 'taxes' ? ['taxes'] : FEE_KINDS;
     for (const kind of kinds) {
       const externalOnly = kind === 'commissions' || only === 'external';
-      // Read from the view, without what a listed fee shows of its record and its account.
+      // Summed by the database per record and per what tells an External charge, without what a listed fee shows of
+      // its record and its account.
       const view = this.views[kind] as unknown as ReadRepository<ViewFeeRow>;
       const filter = { currency, ...(externalOnly ? { external: true } : {}) };
-      const sort = [
-        { column: 'date' as const, order: 'desc' as const },
-        { column: 'id' as const, order: 'desc' as const },
-      ];
+      const groupBy = [column, 'external', 'original_currency', 'original_amount'] as const;
       const asked = new Set(recordIds);
-      const rows =
+      const groups =
         recordIds.length > ONE_PASS_IDS
           ? view
-              .export({ selection: { filter, notNull: [column] }, sort })
-              .filter((row) => asked.has(row[column] as number))
+              .sum({ filter, notNull: [column], column: 'amount', groupBy })
+              .filter((group) => asked.has(group[column] as number))
           : chunked(recordIds).flatMap((ids) =>
-              view.export({ selection: { filter, oneOf: [{ column, values: ids }] }, sort }),
+              view.sum({ filter, oneOf: [{ column, values: ids }], column: 'amount', groupBy }),
             );
-      for (const row of rows) {
-        const id = row[column];
+      for (const group of groups) {
+        const id = group[column];
         if (typeof id !== 'number') continue;
-        const outside = only !== 'taxes' && takenOutside(row);
+        const outside = only !== 'taxes' && takenOutside(group);
         const linkedTax = kind === 'taxes' && only !== 'external';
         if (!outside && !linkedTax) continue;
-        if (row.amount == null) {
+        // The fees of the group without a rate, each counted once.
+        for (let n = group.filled; n < group.count; n += 1) {
           count += 1;
-          missing.add(row.original_currency);
+          missing.add(group.original_currency);
+          const currencies = unconverted_by.get(id) ?? [];
+          currencies.push(group.original_currency);
+          unconverted_by.set(id, currencies);
         }
-        if (outside) add(adjustments, id, row.amount ?? 0);
-        if (linkedTax) add(taxes, id, row.amount ?? 0);
+        if (outside) add(adjustments, id, group.sum ?? 0);
+        if (linkedTax) add(taxes, id, group.sum ?? 0);
       }
     }
     return {
       adjustments,
       taxes,
       unconverted: { count, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
+      unconverted_by,
     };
   }
 
@@ -425,16 +438,29 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
         charged.set(row.transfer_id, [...(charged.get(row.transfer_id) ?? []), feeItem(kind, row)]);
       }
     };
-    // Read from the views, one row per fee in the report currency, without what a listed fee shows of its record.
-    const linked = (kind: FeeKind, part: number[]) =>
-      (this.views[kind] as unknown as ReadRepository<TransferFeeRow>).export({
-        selection: { filter: { currency }, oneOf: [{ column: 'transfer_id', values: part }] },
-        sort: [{ column: 'id', order: 'asc' }],
-      });
-    for (const part of chunked(ids)) {
-      add('commission', linked('commissions', part));
-      add('tax', linked('taxes', part));
-    }
+    // Read from the views, one row per fee in the report currency, without what a listed fee shows of its record:
+    // by id for few transfers, otherwise every fee linked to a transfer at once.
+    const sort = [{ column: 'id' as const, order: 'asc' as const }];
+    const asked = new Set(ids);
+    const linked = (kind: FeeKind, part?: number[]) => {
+      const view = this.views[kind] as unknown as ReadRepository<TransferFeeRow>;
+      if (part)
+        return view.export({
+          selection: { filter: { currency }, oneOf: [{ column: 'transfer_id', values: part }] },
+          sort,
+        });
+      return view
+        .export({ selection: { filter: { currency }, notNull: ['transfer_id'] }, sort })
+        .filter((row) => asked.has(row.transfer_id as number));
+    };
+    if (ids.length > ONE_PASS_TRANSFERS) {
+      add('commission', linked('commissions'));
+      add('tax', linked('taxes'));
+    } else
+      for (const part of chunked(ids)) {
+        add('commission', linked('commissions', part));
+        add('tax', linked('taxes', part));
+      }
     const institutionOf = new Map(accounts.choices().map((account) => [account.id, account.institution_id]));
     const lookup = rates.storedRates(true);
     const missing = new Set<string>();

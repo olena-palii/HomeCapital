@@ -13,6 +13,7 @@ import {
   shareOf,
   shares,
   summarizeRateQuality,
+  totalsKey,
   wholeMonths,
   yearBounds,
   yearsInRange,
@@ -26,6 +27,7 @@ import type {
   ReportPeriodMeta,
   ReportPeriodOptions,
   Result,
+  TotalsBy,
   UnconvertedSummary,
   YearRange,
   YoyMetrics,
@@ -178,7 +180,10 @@ export type IncomeTotals = {
   passive: number;
   expected_tax: number;
   passive_expected_tax: number;
+  /** The records and the fees linked to them without a rate into the report currency. */
   unconverted: UnconvertedSummary;
+  /** The incomes and the dividends without a rate, the fees linked to them left out. */
+  unconverted_records: UnconvertedSummary;
 };
 
 /** One slice of the incomes donut: a row, or `Other` (`source` and `category_id` `null`) for the rest. */
@@ -231,6 +236,15 @@ type IncomeRecord = IncomeRowKey & {
   count: number;
 };
 
+/** What the totals need of a record. */
+type TotalsRecord = Pick<
+  IncomeRecord,
+  'source' | 'date' | 'passive' | 'original_currency' | 'rate_match' | 'gross' | 'expected_tax' | 'count'
+> & {
+  /** The original currency of every fee linked to the record without a rate. */
+  unconverted_fees: string[];
+};
+
 /** The incomes or the dividends of one row, passive or active, in one month: what the histories add up. */
 type IncomePart = IncomeRowKey & {
   year: number;
@@ -249,7 +263,11 @@ type IncomePart = IncomeRowKey & {
 type Contribution = { passive: boolean; gross: number; expected_tax: number; count: number };
 
 /** The records of a period, with those without a rate and the rate quality. */
-type Records = { items: IncomeRecord[]; unconverted: UnconvertedSummary; rate_matches: RateMatchCounts };
+type Records = {
+  items: IncomeRecord[];
+  unconverted: UnconvertedSummary;
+  rate_matches: RateMatchCounts;
+};
 
 /** Reports over the incomes and the dividends in one default currency. Reads only. */
 export class IncomeReportService {
@@ -607,19 +625,26 @@ export class IncomeReportService {
    * @param currency - a default currency the caller has checked.
    */
   totals(period: DateRange, currency: string): IncomeTotals {
-    const { items, unconverted } = this.records(currency, { from: period.from, to: period.to });
-    const all = sumOf(items);
-    const dividends = sumOf(items.filter((record) => record.source === 'dividends')).total;
-    return {
-      gross: all.total,
-      incomes: all.total - dividends,
-      dividends,
-      active: all.active,
-      passive: all.passive,
-      expected_tax: all.expected_tax,
-      passive_expected_tax: sumOf(items.filter((record) => record.passive)).expected_tax,
-      unconverted,
-    };
+    return incomeTotals(this.summedRecords(currency, { from: period.from, to: period.to }));
+  }
+
+  /**
+   * The figures of `totals` of a period split by month or by year, in one read; a fee without a rate goes with the
+   * record it is linked to. Checks nothing and answers plain values, so it is not listed for IPC.
+   * @param period - the inclusive date range, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   * @param by - by month or by year.
+   * @returns by `YYYY-MM` or `YYYY`, only the months or the years with records; they add up to `totals`.
+   */
+  totalsBy(period: DateRange, currency: string, by: TotalsBy): Map<string, IncomeTotals> {
+    const byKey = new Map<string, TotalsRecord[]>();
+    for (const record of this.summedRecords(currency, { from: period.from, to: period.to })) {
+      const key = totalsKey(by, record.date);
+      const list = byKey.get(key) ?? [];
+      list.push(record);
+      byKey.set(key, list);
+    }
+    return new Map([...byKey].sort(([a], [b]) => a.localeCompare(b)).map(([key, items]) => [key, incomeTotals(items)]));
   }
 
   /**
@@ -696,6 +721,72 @@ export class IncomeReportService {
       unconverted: mergeUnconverted([quality.unconverted, incomes.unconverted, dividends.unconverted]),
       rate_matches: quality.rate_matches,
     };
+  }
+
+  /**
+   * The incomes and the dividends of a period with what `totals` needs of each: the amounts are summed by the
+   * database one group per record, and the charges of all of them are read once.
+   * @param currency - a default currency the caller has checked.
+   * @param period - the days of the records.
+   */
+  private summedRecords(currency: string, period: DateRange): TotalsRecord[] {
+    const sums = {
+      column: 'amount' as const,
+      filter: { currency },
+      ranges: [{ column: 'date' as const, gte: period.from, lte: period.to }],
+      yearOf: 'date' as const,
+      monthOf: 'date' as const,
+    };
+    const rateOf = this.incomeCategories.taxRates();
+    const add = (
+      source: IncomeRowKey['source'],
+      groups: {
+        id: number;
+        category_id: number | null;
+        passive: boolean;
+        original_currency: string;
+        rate_match: RateMatch;
+        year?: number;
+        month?: number;
+        sum: number | null;
+        filled: number;
+      }[],
+    ): TotalsRecord[] => {
+      const charges = this.fees.linkedCharges(
+        source,
+        groups.map((group) => group.id),
+        currency,
+      );
+      return groups.map((group) => {
+        const year = group.year ?? 0;
+        const gross = (group.sum ?? 0) + (charges.adjustments.get(group.id) ?? 0);
+        const rate = group.category_id === null ? 0 : (rateOf(group.category_id, year) ?? 0);
+        return {
+          source,
+          date: `${year}-${String(group.month ?? 0).padStart(2, '0')}-01`,
+          passive: group.passive,
+          original_currency: group.original_currency,
+          rate_match: group.rate_match,
+          gross,
+          // Without a rate the record is expected to pay what was withheld from it.
+          expected_tax: rate > 0 ? (gross * rate) / 100 : (charges.taxes.get(group.id) ?? 0),
+          count: group.filled,
+          unconverted_fees: charges.unconverted_by.get(group.id) ?? [],
+        };
+      });
+    };
+    return [
+      ...add(
+        'incomes',
+        this.incomes.sum({ ...sums, groupBy: ['id', 'category_id', 'passive', 'original_currency', 'rate_match'] }),
+      ),
+      ...add(
+        'dividends',
+        this.dividends
+          .sum({ ...sums, groupBy: ['id', 'original_currency', 'rate_match'] })
+          .map((group) => ({ ...group, ...DIVIDEND() })),
+      ),
+    ];
   }
 
   /** The records of one table with their gross, the charges of all of them read once. */
@@ -777,6 +868,27 @@ function donutSlices(rows: IncomeSummaryRow[]): { slices: IncomeSlice[]; other_c
     };
   });
   return { slices: folded.items, other_categories: folded.folded };
+}
+
+/** The figures of records that other reports reuse; see `IncomeReportService.totals`. */
+function incomeTotals(items: TotalsRecord[]): IncomeTotals {
+  const all = sumOf(items);
+  const dividends = sumOf(items.filter((record) => record.source === 'dividends')).total;
+  const unconverted_records = summarizeRateQuality(
+    items.map((record) => ({ original_currency: record.original_currency, rate_match: record.rate_match, count: 1 })),
+  ).unconverted;
+  const fees = items.flatMap((record) => record.unconverted_fees);
+  return {
+    gross: all.total,
+    incomes: all.total - dividends,
+    dividends,
+    active: all.active,
+    passive: all.passive,
+    expected_tax: all.expected_tax,
+    passive_expected_tax: sumOf(items.filter((record) => record.passive)).expected_tax,
+    unconverted: mergeUnconverted([unconverted_records, { count: fees.length, currencies: fees }]),
+    unconverted_records,
+  };
 }
 
 /** The records without a rate of several reads together: counts added, currencies A to Z once each. */

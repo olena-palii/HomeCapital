@@ -39,6 +39,30 @@ export function monthEnd(date: string): string {
   return `${date.slice(0, 7)}-${String(days).padStart(2, '0')}`;
 }
 
+/** Whether a range starts on the first day of a month and ends on the last day of one. */
+export function isMonthAligned(range: DateRange): boolean {
+  return range.from.endsWith('-01') && range.to === monthEnd(range.to);
+}
+
+/**
+ * Whether a month starts inside a range.
+ * @param month - the first day of the month, `YYYY-MM-01`.
+ * @param range - the range.
+ */
+export function monthStartsIn(month: string, range: DateRange): boolean {
+  return month >= range.from && month <= range.to;
+}
+
+/**
+ * Whether a month is one of the whole months of a period.
+ * @param month - the first day of the month, `YYYY-MM-01`.
+ * @param whole - the whole months of the period, as `wholeMonths` gives them.
+ * @returns every month when the period has no whole month, as its whole months are then the period itself.
+ */
+export function inWholeMonths(month: string, whole: DateRange): boolean {
+  return !isMonthAligned(whole) || monthStartsIn(month, whole);
+}
+
 /**
  * First day of the month after the month of a date, across years.
  * @param date - `YYYY-MM-DD`.

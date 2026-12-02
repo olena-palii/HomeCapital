@@ -96,6 +96,29 @@ export type RateMatchCounts = {
 /** The records without a rate into the report currency: how many, and their currencies A to Z. */
 export type UnconvertedSummary = { count: number; currencies: string[] };
 
+/** How `totalsBy` of a report splits a period: by month (`YYYY-MM` keys) or by year (`YYYY`). */
+export type TotalsBy = 'month' | 'year';
+
+/**
+ * The key of `totalsBy` of a day.
+ * @param by - by month or by year.
+ * @param date - a day `YYYY-MM-DD`.
+ * @returns `YYYY-MM` by month, `YYYY` by year.
+ */
+export function totalsKey(by: TotalsBy, date: string): string {
+  return by === 'month' ? date.slice(0, 7) : date.slice(0, 4);
+}
+
+/**
+ * The key of `totalsBy` of a month.
+ * @param by - by month or by year.
+ * @param year - the year.
+ * @param month - the month, 1..12.
+ */
+export function totalsKeyOf(by: TotalsBy, year: number, month: number): string {
+  return totalsKey(by, `${year}-${String(month).padStart(2, '0')}-01`);
+}
+
 /** One group of a sum by original currency and rate match. */
 export type RateGroup = { rate_match: RateMatch; original_currency: string; count: number };
 

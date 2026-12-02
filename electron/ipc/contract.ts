@@ -79,6 +79,7 @@ export const methods = {
     'history',
     'allTime',
   ],
+  cashFlowReports: ['summary', 'monthlyTimeline', 'history'],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],

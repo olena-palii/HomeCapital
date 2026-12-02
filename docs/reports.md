@@ -4,8 +4,8 @@
 
 Show where money goes and where it comes from, and how both change over time, with every amount in one chosen
 currency: totals and shares per category, monthly averages, year-by-year history, and a side-by-side comparison of two
-periods; what a year cost besides spending: the taxes paid and still due, and the fees of banks and brokers; and what
-the investments are worth and what they returned.
+periods; what a year cost besides spending: the taxes paid and still due, and the fees of banks and brokers; what
+the investments are worth and what they returned; and where the income of a year went.
 
 ## Capabilities
 
@@ -39,6 +39,9 @@ the investments are worth and what they returned.
 - [Dividends](#dividends) — gross, taxes, and net dividends of a period per stock
 - [Investments history](#investments-history) — the portfolio at the end of every year and what it did in each
 - [Investments all time](#investments-all-time) — every position ever held with its net return
+- [Cash flow summary](#cash-flow-summary) — the income of a period and where it went: taxes, fees, expenses, investments, and cash left
+- [Monthly cash flow timeline](#monthly-cash-flow-timeline) — the cash flow month by month across a year
+- [Cash flow history](#cash-flow-history) — the cash flow per year, with the change of the net savings and partial-year run-rate
 
 ## Global rules
 
@@ -197,7 +200,39 @@ tax of a taxed category are equal in the [income summary](#income-summary) of a 
 and the fees of a period belong to the taxes and fees reports, and their gross income is that of the income
 reports. The buys, the sells, the net invested, the commissions, and the taxes of investing belong to the investment
 reports; their dividends are those of the income reports, and the value of the portfolio is that of the
-[portfolio value and gains](investments.md#portfolio-value-and-gains).
+[portfolio value and gains](investments.md#portfolio-value-and-gains). The spending of a period belongs to the
+expense reports. The cash flow reports own none of these: they take each from its report and work out only what
+comes from them.
+
+## Shared concept: cash flow
+
+The cash flow reports show where the income went. Every figure they take is of the report that owns it, for the same
+period and currency, so it is equal to the same figure there:
+
+| Figure       | Taken from                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| Gross income | the [gross](#shared-concept-gross-income-and-expected-tax) of the incomes and the dividends |
+| Taxes        | the [taxes](#shared-concept-taxes-and-fees), by their date                                  |
+| Fees         | the commissions plus the hidden fees of transfers                                           |
+| Expenses     | the spending, refunds with their sign                                                       |
+| Net invested | the buys less the sells of stocks                                                           |
+
+From them:
+
+- **Net income** is the gross income less the taxes and the fees. An External fee is in the gross income and in its
+  tax or fee, so it is taken off once.
+- **Net savings** are the net income less the expenses.
+- **Liquid cash** is the net savings less the net invested: what the records of the period left as cash. It is an
+  estimate from the records, not a balance of the accounts.
+- The **savings rate** is the net savings as a percent of the net income, and the **invested rate** the net invested
+  as a percent of it; none when the net income is not above 0.
+- Every figure keeps its sign: more sold than bought gives a net invested below 0, and investing more than was saved
+  a liquid cash below 0.
+- A record without a rate counts as 0 in its figure and is named once, by the report that owns it: the incomes and the
+  dividends, every tax, commission, and hidden fee, the expenses, and the trades.
+
+Example: a gross income of 10,000 with taxes of 2,000, fees of 500, expenses of 4,000, and a net invested of 1,000
+gives a net income of 7,500, net savings of 3,500, a savings rate of 46.7%, and a liquid cash of 2,500.
 
 ## Shared concept: rate quality
 
@@ -742,3 +777,60 @@ expected from it.
 - [ ] A group is closed only when every position of it is sold out.
 - [ ] Rows are sorted by net return, largest first, then by name.
 - [ ] The totals are of every broker as one pool and hold the service commissions no row has.
+
+---
+
+### Cash flow summary
+
+**Purpose.** Show where the income of a period went: taxes, fees, expenses, investments, and the cash left.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2025.
+2. The app shows the income of the year, what was taken from it, and what was left, with the share of each.
+
+**Rules.**
+
+- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both
+      `period` and its `whole_months` range, plus `is_partial`.
+- [ ] Figures follow the [cash flow](#shared-concept-cash-flow): the gross income with its incomes and dividends, the
+      taxes, the fees with their commissions and hidden fees, the net income, the expenses, the net savings, the net
+      invested, the liquid cash, the savings rate, and the invested rate.
+- [ ] The net income and the net savings are given as a percent of the gross income, none when it is not above 0;
+      the liquid cash as a percent of the net savings, none when they are not above 0.
+- [ ] The breakdown gives the expenses, the net invested, the taxes, the fees, and the liquid cash, largest first,
+      which always add up to the gross income; each part above 0 has its percent of the gross income, and no part has
+      one when the gross income is not above 0.
+- [ ] `monthly_average` gives every figure of the [whole months](#shared-concept-whole-months) per month.
+- [ ] The net savings and the net invested are compared with the
+      [year before](#shared-concept-run-rate-and-year-over-year).
+- [ ] `unconverted` names the records without a rate, each once.
+
+---
+
+### Monthly cash flow timeline
+
+**Purpose.** Show the cash flow month by month across the year.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12), each with every figure of the
+      [cash flow](#shared-concept-cash-flow) and its savings rate; a month without records shows amounts of 0.
+      `future` and `partial` follow the [monthly income timeline](#monthly-income-timeline).
+- [ ] `gross_income_average` and `net_savings_average` are the gross income and the net savings of the
+      [whole months](#shared-concept-whole-months) per month.
+- [ ] `totals` gives every figure of the period.
+
+---
+
+### Cash flow history
+
+**Purpose.** Show how the income and where it went changed from year to year.
+
+**Rules.**
+
+- [ ] Every year from the first to the last is shown, oldest first, with every figure of the
+      [cash flow](#shared-concept-cash-flow) and its savings rate; a year without records shows amounts of 0.
+- [ ] Every year shows the change of its net savings against the year before, none when that is not above 0.
+- [ ] The year of the current period is `partial` when that period ends before December 31; its figures stop on the
+      last day of that period, and it shows the run-rate of its gross income.

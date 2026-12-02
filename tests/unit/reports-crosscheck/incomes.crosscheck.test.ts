@@ -60,6 +60,7 @@ describe('Incomes in several reports', () => {
       expected_tax: 1311.5,
       passive_expected_tax: 677.5,
       unconverted: { count: 2, currencies: ['GBP', 'PLN'] },
+      unconverted_records: { count: 1, currencies: ['PLN'] },
     });
   });
 

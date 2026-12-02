@@ -16,6 +16,7 @@ import {
   shareOf,
   shares,
   summarizeRateQuality,
+  totalsKeyOf,
   trailingWholeMonths,
   wholeMonths,
   yearsInRange,
@@ -27,9 +28,11 @@ import type {
   DateRange,
   Issue,
   MonthlyDateRange,
+  RateGroup,
   RateMatchCounts,
   ReportPeriodOptions,
   Result,
+  TotalsBy,
   UnconvertedSummary,
   YearRange,
 } from './core';
@@ -293,6 +296,14 @@ export type TrailingAverage = {
   period: MonthlyDateRange;
   total: number;
   monthly_average: number;
+  unconverted: UnconvertedSummary;
+};
+
+/** The figures of the expenses of a period that other reports reuse. */
+export type ExpenseTotals = {
+  /** Every expense, refunds with their sign. */
+  total: number;
+  /** The expenses without a rate into the report currency, counted as 0. */
   unconverted: UnconvertedSummary;
 };
 
@@ -735,6 +746,49 @@ export class ExpenseReportService {
   }
 
   /**
+   * The figures of the expenses of a period that other reports reuse: the one place they are worked out.
+   * Checks nothing and answers plain values, so it is not listed for IPC.
+   * @param period - the inclusive date range, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   */
+  totals(period: DateRange, currency: string): ExpenseTotals {
+    const groups = this.view.sum({
+      filter: { currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+      groupBy: ['original_currency', 'rate_match'],
+    });
+    return expenseTotals(groups);
+  }
+
+  /**
+   * The figures of `totals` of a period split by month or by year, in one read.
+   * Checks nothing and answers plain values, so it is not listed for IPC.
+   * @param period - the inclusive date range, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   * @param by - by month or by year.
+   * @returns by `YYYY-MM` or `YYYY`, only the months or the years with expenses; they add up to `totals`.
+   */
+  totalsBy(period: DateRange, currency: string, by: TotalsBy): Map<string, ExpenseTotals> {
+    const groups = this.view.sum({
+      filter: { currency },
+      ranges: [{ column: 'date', gte: period.from, lte: period.to }],
+      column: 'amount',
+      groupBy: ['original_currency', 'rate_match'],
+      yearOf: 'date',
+      monthOf: 'date',
+    });
+    const byKey = new Map<string, typeof groups>();
+    for (const group of groups) {
+      const key = totalsKeyOf(by, group.year ?? 0, group.month ?? 0);
+      const list = byKey.get(key) ?? [];
+      list.push(group);
+      byKey.set(key, list);
+    }
+    return new Map([...byKey].sort(([a], [b]) => a.localeCompare(b)).map(([key, list]) => [key, expenseTotals(list)]));
+  }
+
+  /**
    * Category rows and totals of a period, sorted by total descending, then by name.
    * @param currency - default currency.
    * @param period - range to sum, or `null` for an empty table.
@@ -906,6 +960,14 @@ export class ExpenseReportService {
   private currencyIssues(currency: string): Issue[] {
     return currencyIssues(currency, this.currencies.defaultCodes());
   }
+}
+
+/** The total and the expenses without a rate of groups summed by original currency and rate match. */
+function expenseTotals(groups: (RateGroup & { sum: number | null })[]): ExpenseTotals {
+  return {
+    total: groups.reduce((sum, group) => sum + (group.sum ?? 0), 0),
+    unconverted: summarizeRateQuality(groups).unconverted,
+  };
 }
 
 /** Empty `Amounts` accumulator. */

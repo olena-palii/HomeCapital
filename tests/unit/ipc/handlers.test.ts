@@ -103,6 +103,7 @@ describe('registerHandlers', () => {
           'history',
           'allTime',
         ].map((m) => `investmentReports:${m}`),
+        ...['summary', 'monthlyTimeline', 'history'].map((m) => `cashFlowReports:${m}`),
         'files:saveCsv',
         'countries:list',
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(

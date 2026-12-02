@@ -4,10 +4,13 @@ import {
   commissionInstitution,
   divide,
   historyIssues,
+  inWholeMonths,
   institutionKey,
+  isMonthAligned,
   limitIssues,
   mergeUnconverted,
   monthEnd,
+  monthStartsIn,
   percentage,
   periodReportIssues,
   positiveSum,
@@ -15,6 +18,7 @@ import {
   reportPeriodMeta,
   shareOf,
   summarizeRateQuality,
+  totalsKeyOf,
   wholeMonths,
   yearBounds,
   yearsInRange,
@@ -28,6 +32,7 @@ import type {
   ReportPeriodMeta,
   ReportPeriodOptions,
   Result,
+  TotalsBy,
   UnconvertedSummary,
   YearRange,
   YoyMetrics,
@@ -328,7 +333,7 @@ export class TaxFeeReportService {
     const meta = reportPeriodMeta(options);
     const figures = this.figures(options.currency, meta.period);
     const totals = totalsOf(figures);
-    const whole = totalsOf(figures, inWholeMonths(meta));
+    const whole = totalsOf(figures, (month) => inWholeMonths(monthStart(month), meta.whole_months));
     const months = meta.whole_months.months;
     const yoy = yoyWithRunRate({
       total: totals.burden,
@@ -389,7 +394,10 @@ export class TaxFeeReportService {
         future,
       };
     });
-    const average = divide(totalsOf(figures, inWholeMonths(meta)).burden, meta.whole_months.months);
+    const average = divide(
+      totalsOf(figures, (month) => inWholeMonths(monthStart(month), meta.whole_months)).burden,
+      meta.whole_months.months,
+    );
     return { ok: true, data: { ...meta, average, points } };
   }
 
@@ -565,7 +573,7 @@ export class TaxFeeReportService {
       // before the range, is read for its own days.
       const wholeBurden =
         isMonthAligned(whole) && whole.from >= yearBounds(options.from).from
-          ? totalsOf(figures, (part) => inMonths(part, whole)).burden
+          ? totalsOf(figures, (part) => monthStartsIn(monthStart(part), whole)).burden
           : totalsOf(this.figures(currency, whole)).burden;
       return { ...point, partial: true, annualized: divide(wholeBurden, whole.months) * 12 };
     });
@@ -579,10 +587,43 @@ export class TaxFeeReportService {
    * @param currency - a default currency the caller has checked.
    */
   totals(period: DateRange, currency: string): TaxFeeTotals {
+    return taxFeeTotals(this.figures(currency, { from: period.from, to: period.to }));
+  }
+
+  /**
+   * The figures of `totals` of a period split by month or by year, in one read; a hidden fee by its received date.
+   * Checks nothing and answers plain values, so it is not listed for IPC.
+   * @param period - the inclusive date range, checked by the caller.
+   * @param currency - a default currency the caller has checked.
+   * @param by - by month or by year.
+   * @returns by `YYYY-MM` or `YYYY`, only the months or the years with a tax, a commission, or a hidden fee; they add
+   * up to `totals`.
+   */
+  totalsBy(period: DateRange, currency: string, by: TotalsBy): Map<string, TaxFeeTotals> {
     const figures = this.figures(currency, { from: period.from, to: period.to });
-    const { taxes, direct_taxes, withheld_taxes, commissions, hidden_fees, fees } = totalsOf(figures);
-    const { unconverted } = rateQuality(figures);
-    return { taxes, direct_taxes, withheld_taxes, commissions, hidden_fees, fees, unconverted };
+    const keyOf = (part: Month) => totalsKeyOf(by, part.year, part.month);
+    const keys = new Set([...figures.taxes, ...figures.commissions, ...figures.hidden].map(keyOf));
+    return new Map(
+      [...keys]
+        .sort((a, b) => a.localeCompare(b))
+        .map((key) => {
+          const inKey = (part: Month) => keyOf(part) === key;
+          const hidden = figures.hidden.filter(inKey);
+          // A hidden fee of 0 is one without a rate: only a loss of 0.01 or more is a hidden fee.
+          const missing = hidden.filter((part) => part.amount === 0);
+          return [
+            key,
+            taxFeeTotals({
+              taxes: figures.taxes.filter(inKey),
+              commissions: figures.commissions.filter(inKey),
+              hidden,
+              unconvertedHidden: mergeUnconverted([
+                { count: missing.length, currencies: missing.map((part) => part.original_currency) },
+              ]),
+            }),
+          ];
+        }),
+    );
   }
 
   /**
@@ -846,26 +887,23 @@ function totalsOf(figures: Figures, keep: (month: Month) => boolean = () => true
   };
 }
 
-/**
- * Which months are whole months of a period.
- * @param meta - the period with its whole months.
- * @returns every month when the period has no whole month, as its whole months are then the period itself.
- */
-function inWholeMonths(meta: ReportPeriodMeta): (month: Month) => boolean {
-  const whole = meta.whole_months;
-  if (!isMonthAligned(whole)) return () => true;
-  return (month) => inMonths(month, whole);
+/** The figures of the taxes and the fees that other reports reuse; see `TaxFeeReportService.totals`. */
+function taxFeeTotals(figures: Figures): TaxFeeTotals {
+  const { taxes, direct_taxes, withheld_taxes, commissions, hidden_fees, fees } = totalsOf(figures);
+  return {
+    taxes,
+    direct_taxes,
+    withheld_taxes,
+    commissions,
+    hidden_fees,
+    fees,
+    unconverted: rateQuality(figures).unconverted,
+  };
 }
 
-/** Whether a range starts on the first day of a month and ends on the last day of one. */
-function isMonthAligned(range: DateRange): boolean {
-  return range.from.endsWith('-01') && range.to === monthEnd(range.to);
-}
-
-/** Whether a month starts inside a range. */
-function inMonths(month: Month, range: DateRange): boolean {
-  const start = `${month.year}-${String(month.month).padStart(2, '0')}-01`;
-  return start >= range.from && start <= range.to;
+/** The first day of a month, `YYYY-MM-01`. */
+function monthStart(month: Month): string {
+  return `${month.year}-${String(month.month).padStart(2, '0')}-01`;
 }
 
 /** The taxes by type, every type given. */
