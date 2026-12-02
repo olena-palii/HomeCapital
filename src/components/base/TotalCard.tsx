@@ -20,6 +20,8 @@ export type TotalCardProps = {
   unconverted?: number;
   /** Optional YoY percentage change shown below the amount. */
   yoyPercent?: number | null;
+  /** Which direction of change is favorable: `'down'` for expenses (default), `'up'` for incomes. */
+  favorable?: 'up' | 'down';
   /** Optional baseline year for the YoY comparison label. */
   previousYear?: number;
   /** Whether the period is still in progress (changes YoY label to "run-rate vs"). */
@@ -40,13 +42,24 @@ export function TotalCard({
   currency,
   unconverted = 0,
   yoyPercent = null,
+  favorable = 'down',
   previousYear,
   isPartial = false,
   footer,
   className,
 }: TotalCardProps) {
   const yoyTone =
-    yoyPercent === null ? '' : yoyPercent > 0 ? 'text-danger' : yoyPercent < 0 ? 'text-success' : 'text-text-secondary';
+    yoyPercent === null
+      ? ''
+      : yoyPercent > 0
+        ? favorable === 'up'
+          ? 'text-success'
+          : 'text-danger'
+        : yoyPercent < 0
+          ? favorable === 'up'
+            ? 'text-danger'
+            : 'text-success'
+          : 'text-text-secondary';
   const YoyIcon =
     yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
 

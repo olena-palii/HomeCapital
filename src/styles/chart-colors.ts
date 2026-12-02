@@ -38,4 +38,14 @@ export const chartSeriesColors = {
   quadrantIrregular: '#d97706',
   quadrantLifestyle: '#db2777',
   quadrantDiscretionary: '#16a34a',
+  /** Active and Passive series in Incomes Report. */
+  active: '#2563eb',
+  passive: '#0891b2',
+  /** Net Income and Expected Tax series in Incomes Report. */
+  netIncome: '#16a34a',
+  expectedTax: '#dc2626',
+  /** Dividends row and Dividends segment in Passive Income Spotlight. */
+  dividends: '#0891b2',
+  /** Passive incomes segment in Passive Income Spotlight. */
+  passiveIncomes: '#16a34a',
 } as const;

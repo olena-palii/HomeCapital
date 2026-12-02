@@ -164,7 +164,11 @@ export function StackedBarChart({
       </div>
 
       <ResponsiveContainer width="100%" height={280}>
-        <BarChart data={data} margin={{ top: hasTopLabels ? 20 : 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart
+          key={series.map((item) => item.key).join('|')}
+          data={data}
+          margin={{ top: hasTopLabels ? 20 : 8, right: 8, left: 0, bottom: 0 }}
+        >
           <CartesianGrid stroke="var(--color-border)" strokeOpacity={0.6} strokeDasharray="3 3" vertical={false} />
           {highlightedPoint && (
             <ReferenceArea

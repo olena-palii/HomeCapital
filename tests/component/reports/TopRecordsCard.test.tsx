@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import { TopExpensesCard } from '../../../src/components/reports/TopExpensesCard';
-import type { TopExpenseItem } from '../../../src/components/reports/TopExpensesCard';
+import { TopRecordsCard } from '../../../src/components/reports/TopRecordsCard';
+import type { TopRecordItem } from '../../../src/components/reports/TopRecordsCard';
 import { shown } from '../wait';
 
-const items: TopExpenseItem[] = [
+const items: TopRecordItem[] = [
   {
+    key: 'incomes:1',
     id: 1,
     date: '2025-03-14',
     description: 'Annual laptop replacement and extended warranty coverage',
@@ -17,20 +18,23 @@ const items: TopExpenseItem[] = [
     amount: 2050.5,
   },
   {
+    key: 'dividends:2',
     id: 2,
     date: '2025-02-01',
-    description: null,
-    category: 'Rent',
-    color: '#dc2626',
+    description: 'Quarterly dividend',
+    category: 'Dividends',
+    color: '#0891b2',
     originalAmount: 1400,
     originalCurrency: 'EUR',
     amount: 1400,
+    mark: <span>VOO</span>,
   },
   {
+    key: 'incomes:3',
     id: 3,
     date: '2025-01-19',
     description: '   ',
-    category: 'Groceries',
+    category: 'Salary',
     color: null,
     originalAmount: 185.4,
     originalCurrency: 'EUR',
@@ -38,19 +42,19 @@ const items: TopExpenseItem[] = [
   },
 ];
 
-describe('TopExpensesCard', () => {
+describe('TopRecordsCard', () => {
   it('renders EmptyState when items is empty, using custom emptyText when provided', async () => {
-    const defaultScreen = await render(<TopExpensesCard items={[]} currency="EUR" currencySymbol="€" />);
-    await expect.element(defaultScreen.getByText('No expenses in this period')).toBeVisible();
+    const defaultScreen = await render(<TopRecordsCard items={[]} currency="EUR" currencySymbol="€" />);
+    await expect.element(defaultScreen.getByText('No records in this period')).toBeVisible();
 
     const customScreen = await render(
-      <TopExpensesCard items={[]} currency="EUR" currencySymbol="€" emptyText="Nothing spent yet" />,
+      <TopRecordsCard items={[]} currency="EUR" currencySymbol="€" emptyText="No incomes in this period" />,
     );
-    await expect.element(customScreen.getByText('Nothing spent yet')).toBeVisible();
+    await expect.element(customScreen.getByText('No incomes in this period')).toBeVisible();
   });
 
-  it('renders numbered rows, truncates long descriptions with tooltip, falls back to category, and shows foreign currency note', async () => {
-    const screen = await render(<TopExpensesCard items={items} currency="EUR" currencySymbol="€" />);
+  it('renders numbered rows, optional mark, truncates long descriptions with tooltip, and shows foreign currency note', async () => {
+    const screen = await render(<TopRecordsCard items={items} currency="EUR" currencySymbol="€" />);
 
     await expect.element(screen.getByText('1.')).toBeVisible();
     await expect.element(screen.getByText('2.')).toBeVisible();
@@ -62,8 +66,8 @@ describe('TopExpensesCard', () => {
     await expect.element(screen.getByText('2,050.50 €')).toBeVisible();
     await expect.element(screen.getByText('2,200.00 USD')).toBeVisible();
     await expect.element(screen.getByText('2025-03-14')).toBeVisible();
+    await expect.element(screen.getByText('VOO')).toBeVisible();
 
-    // Hovering the truncated description reveals the full description in a tooltip.
     await truncatedNode.hover();
     await expect
       .element(
@@ -71,9 +75,7 @@ describe('TopExpensesCard', () => {
       )
       .toBeVisible();
 
-    // Null or blank descriptions fall back to category name; same-currency rows omit original amount note.
-    expect(screen.getByText('Rent').elements()).toHaveLength(2);
-    expect(screen.getByText('Groceries').elements()).toHaveLength(2);
+    expect(screen.getByText('Salary').elements()).toHaveLength(2);
     expect(screen.container.textContent).not.toContain('1,400.00 EUR');
     expect(screen.container.textContent).not.toContain('185.40 EUR');
   });

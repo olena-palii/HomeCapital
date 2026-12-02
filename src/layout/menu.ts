@@ -44,11 +44,11 @@ export type PageId =
   | 'data/accounts'
   | 'data/institutions'
   | 'reports/expenses'
-  | 'reports/earnings'
+  | 'reports/incomes'
   | 'reports/investments'
   | 'reports/capital'
   | 'comparison/expenses'
-  | 'comparison/earnings'
+  | 'comparison/incomes'
   | 'comparison/investments'
   | 'comparison/capital';
 
@@ -72,7 +72,7 @@ const dataItem = (id: PageId, label: string, icon: LucideIcon): MenuItem => ({ i
 /** The four report subjects, shown both as reports and as comparisons. */
 const subjects = [
   { key: 'expenses', label: 'Expenses', icon: Receipt },
-  { key: 'earnings', label: 'Earnings', icon: HandCoins },
+  { key: 'incomes', label: 'Incomes', icon: HandCoins },
   { key: 'investments', label: 'Investments', icon: TrendingUp },
   { key: 'capital', label: 'Capital', icon: Landmark },
 ] as const;

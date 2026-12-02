@@ -515,11 +515,11 @@ describe('ExpensesReportPage', () => {
     ]);
   });
 
-  it('clicking a category in Expenses by Category scrolls to and expands the Expense Breakdown drill-down, caches top expenses, and triggers onOpenExpenses', async () => {
-    const onOpenExpenses = vi.fn();
+  it('clicking a category in Expenses by Category scrolls to and expands the Expense Breakdown drill-down, caches top expenses, and triggers onOpenData', async () => {
+    const onOpenData = vi.fn();
     const { topExpenses } = backend();
     const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
-    const screen = await render(<ExpensesReportPage scope={scope} onOpenExpenses={onOpenExpenses} />);
+    const screen = await render(<ExpensesReportPage scope={scope} onOpenData={onOpenData} />);
     const categories = screen.getByRole('region', { name: 'Expenses by Category' });
     const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
 
@@ -544,10 +544,10 @@ describe('ExpensesReportPage', () => {
     });
     expect(topExpenses).toHaveBeenCalledTimes(3);
 
-    // Deep-link button calls onOpenExpenses with category_id and amount descending sort
+    // Deep-link button calls onOpenData with category_id and amount descending sort
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith(
-      { category_id: ['1'], sort: { column: 'amount', order: 'desc' } },
+    expect(onOpenData).toHaveBeenCalledWith(
+      { page: 'data/expenses', filters: { category_id: ['1'], sort: { column: 'amount', order: 'desc' } } },
       { scrollTop: 0 },
     );
 
@@ -561,12 +561,12 @@ describe('ExpensesReportPage', () => {
   });
 
   it('Insights tab renders Monthly Spending Timeline, Flexibility Matrix, Currency Mix, and Largest Expenses with deep-links', async () => {
-    const onOpenExpenses = vi.fn();
+    const onOpenData = vi.fn();
     const savePng = vi.fn<Api['files']['savePng']>(() =>
       Promise.resolve({ ok: true, data: { saved: true, path: '/x.png' } }),
     );
     backend({}, { files: { savePng } });
-    const screen = await render(<ExpensesReportPage scope={scope} onOpenExpenses={onOpenExpenses} />);
+    const screen = await render(<ExpensesReportPage scope={scope} onOpenData={onOpenData} />);
 
     await screen.getByRole('tab', { name: 'Insights' }).click();
 
@@ -585,13 +585,19 @@ describe('ExpensesReportPage', () => {
       await expect.element(matrix.getByText(title)).toBeVisible();
     }
     await matrix.getByRole('button', { name: 'View in Data → Expenses' }).first().click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ mandatory: 'yes', regular: 'yes' }, { scrollTop: 0 });
+    expect(onOpenData).toHaveBeenCalledWith(
+      { page: 'data/expenses', filters: { mandatory: 'yes', regular: 'yes' } },
+      { scrollTop: 0 },
+    );
 
     // Spending by Original Currency
     const mix = screen.getByRole('region', { name: 'Spending by Original Currency' });
     await expect.element(mix.getByText('EUR')).toBeVisible();
     await mix.getByRole('button', { name: /USD/ }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ original_currency: ['USD'] }, expect.anything());
+    expect(onOpenData).toHaveBeenCalledWith(
+      { page: 'data/expenses', filters: { original_currency: ['USD'] } },
+      expect.anything(),
+    );
 
     // Largest Expenses
     const top = screen.getByRole('region', { name: 'Largest Expenses' });
@@ -601,12 +607,12 @@ describe('ExpensesReportPage', () => {
   });
 
   it('History tab renders Expense History and Category History with mode toggles, deep-links, and PNG exports', async () => {
-    const onOpenExpenses = vi.fn();
+    const onOpenData = vi.fn();
     const savePng = vi.fn<Api['files']['savePng']>(() =>
       Promise.resolve({ ok: true, data: { saved: true, path: '/x.png' } }),
     );
     const { history, categoryHistory } = backend({}, { files: { savePng } });
-    const screen = await render(<ExpensesReportPage scope={scope} onOpenExpenses={onOpenExpenses} />);
+    const screen = await render(<ExpensesReportPage scope={scope} onOpenData={onOpenData} />);
 
     await screen.getByRole('tab', { name: 'History' }).click();
 
@@ -644,7 +650,10 @@ describe('ExpensesReportPage', () => {
     });
 
     await catHistory.getByRole('button', { name: /Bills/ }).click();
-    expect(onOpenExpenses).toHaveBeenCalledWith({ category_id: ['1'] }, { scrollTop: 0 });
+    expect(onOpenData).toHaveBeenCalledWith(
+      { page: 'data/expenses', filters: { category_id: ['1'] } },
+      { scrollTop: 0 },
+    );
 
     await catHistory.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-trends-2024-2025-EUR.png');

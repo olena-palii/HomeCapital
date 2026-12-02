@@ -1,10 +1,12 @@
-import { CircleDollarSign } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { cutText, formatAmount, formatDate, withSymbol } from '../../format/formatters';
 import { chartSeriesColors } from '../../styles/chart-colors';
 import { EmptyState, Tooltip } from '../base';
 import { ColorDot } from './ColorDot';
 
-export type TopExpenseItem = {
+export type TopRecordItem = {
+  /** Optional unique key when records come from multiple tables (defaults to `id`). */
+  key?: string | number;
   id: number;
   date: string;
   description: string | null;
@@ -13,20 +15,21 @@ export type TopExpenseItem = {
   originalAmount: number;
   originalCurrency: string;
   amount: number;
-  subscription?: boolean;
+  /** Optional mark shown beside the title (e.g. a subscription icon for an expense, or a ticker badge for a dividend). */
+  mark?: ReactNode;
 };
 
-export type TopExpensesCardProps = {
-  items: TopExpenseItem[];
+export type TopRecordsCardProps = {
+  items: TopRecordItem[];
   currency: string;
   currencySymbol: string;
   emptyText?: string;
 };
 
-/** Ranked list of largest individual expenses in the period. */
-export function TopExpensesCard({ items, currency, currencySymbol, emptyText }: TopExpensesCardProps) {
+/** Ranked list of largest individual records in the period. */
+export function TopRecordsCard({ items, currency, currencySymbol, emptyText }: TopRecordsCardProps) {
   if (items.length === 0) {
-    return <EmptyState text={emptyText ?? 'No expenses in this period'} />;
+    return <EmptyState text={emptyText ?? 'No records in this period'} />;
   }
 
   return (
@@ -39,7 +42,7 @@ export function TopExpensesCard({ items, currency, currencySymbol, emptyText }: 
 
         return (
           <li
-            key={item.id}
+            key={item.key ?? item.id}
             className="flex min-w-fit items-center justify-between gap-4 rounded-md border border-border bg-surface-muted px-3 py-2 whitespace-nowrap"
           >
             <div className="flex items-start gap-2.5">
@@ -49,16 +52,7 @@ export function TopExpensesCard({ items, currency, currencySymbol, emptyText }: 
                   <Tooltip content={rawLabel} disabled={!isCut}>
                     <span className="font-label whitespace-nowrap text-heading">{truncatedLabel}</span>
                   </Tooltip>
-                  {item.subscription && (
-                    <Tooltip content="Subscription">
-                      <CircleDollarSign
-                        role="img"
-                        aria-label="Subscription"
-                        className="inline-block size-3.5 shrink-0"
-                        style={{ color: chartSeriesColors.subscription }}
-                      />
-                    </Tooltip>
-                  )}
+                  {item.mark}
                 </div>
                 <div className="flex items-center gap-1.5 font-caption whitespace-nowrap text-text-muted">
                   <ColorDot color={item.color ?? chartSeriesColors.other} />

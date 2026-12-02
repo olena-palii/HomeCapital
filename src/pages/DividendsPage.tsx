@@ -3,9 +3,12 @@ import type { InstitutionDto } from '@services';
 import { ComboInput, MultiSelect, SearchMultiSelect, SearchSelect } from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import { recordFees } from './fees/fees';
 import {
   accountChoices,
@@ -25,6 +28,11 @@ import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Dividends. */
 type DividendFilter = Omit<RecordAccountFilter, 'institution_id'> & { broker_id: string[]; stock: string[] };
+
+/** Filters and optional sort that can be pre-applied when opening Dividends (for example from a report drill-down). */
+export type DividendInitialFilter = Partial<CommonFilter & DividendFilter> & {
+  sort?: Sort;
+};
 
 /** The own Add / Edit values: the broker as a dropdown value. */
 type DividendValues = RecordAccountValues & { broker_id: string; stock: string };
@@ -264,10 +272,24 @@ export type DividendsPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: DividendInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Dividends (user-interface.md 5.8). */
-export function DividendsPage({ scope, onWrite }: DividendsPageProps) {
+export function DividendsPage({ scope, onWrite, initialFilters, back }: DividendsPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => dividendsConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

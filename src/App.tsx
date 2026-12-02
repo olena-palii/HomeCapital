@@ -13,18 +13,18 @@ import { CurrenciesPage } from './pages/CurrenciesPage';
 import { DividendsPage } from './pages/DividendsPage';
 import { InvestmentsPage } from './pages/InvestmentsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
-import type { ExpenseInitialFilter } from './pages/ExpensesPage';
 import { IncomesPage } from './pages/IncomesPage';
 import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
-import type { ExpensesReportView } from './pages/ExpensesReportPage';
+import { IncomesReportPage } from './pages/IncomesReportPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
 import { RatesPage } from './pages/RatesPage';
+import type { ReportLink, ReportView } from './pages/reports/links';
 import type { ReportScope } from './pages/reports/useReport';
 import { Sidebar } from './layout/Sidebar';
 import { WorkingArea } from './layout/WorkingArea';
@@ -33,11 +33,23 @@ import { useSelection } from './layout/useSelection';
 import type { MenuTab, PageId } from './layout/menu';
 import type { Selection } from './layout/useSelection';
 
+/** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
+type KeptReportId = 'reports/expenses' | 'reports/incomes';
+
+function isKeptReport(id: PageId): id is KeptReportId {
+  return id === 'reports/expenses' || id === 'reports/incomes';
+}
+
 /**
- * The report a deep-link left, kept mounted in memory while the user is on Data → Expenses so Back returns to the exact
- * same DOM instance and scroll position (user-interface.md 6.1).
+ * The report a deep-link left, kept mounted in memory while the user is on the opened Data page so Back returns to the
+ * exact same DOM instance and scroll position (user-interface.md 4.7, 6.1, 6.2).
  */
-type ReturnPoint = { scope: ReportScope; view: ExpensesReportView };
+type ReturnPoint = {
+  report: KeptReportId;
+  target: ReportLink['page'];
+  scope: ReportScope;
+  view: ReportView;
+};
 
 /** The pages that list the records of the header's year. */
 const yearPages: PageId[] = [
@@ -70,16 +82,16 @@ function App() {
   const [page, setPage] = useState<PageId>(startPage);
   const [tab, setTab] = useState<MenuTab>('data');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  // The filters a page was opened with, by a link of the Expenses report or of a details panel; none from the menu.
+  // The filters a page was opened with, by a link of a report or of a details panel; none from the menu.
   const [pageFilters, setPageFilters] = useState<PageFilters | undefined>(undefined);
-  // Set while Data → Expenses shows a deep-link of the report; any other navigation or write forgets it.
+  // Set while a Data page shows a deep-link of a report; any other navigation or write forgets it.
   const [returnPoint, setReturnPoint] = useState<ReturnPoint | null>(null);
   // Set while a page opened by a relation link shows its Back button; any other navigation or a write forgets it,
   // which unmounts the kept page.
   const [kept, setKept] = useState<KeptPage | null>(null);
   // Restored scroll offset for WorkingArea when coming back to a kept-alive page.
   const [restoredScrollTop, setRestoredScrollTop] = useState(0);
-  // Incremented when the report is opened freshly from the menu, so a previously kept-alive instance is not reused.
+  // Incremented when a report is opened freshly from the menu, so a previously kept-alive instance is not reused.
   const [reportSession, setReportSession] = useState(0);
   const selection = useSelection(page);
   const loading = useLoadingIndicator(!selection.ready && !selection.error);
@@ -90,18 +102,20 @@ function App() {
     setReturnPoint(null);
     setKept(null);
     setRestoredScrollTop(0);
-    if (next === 'reports/expenses') {
+    if (isKeptReport(next)) {
       setReportSession((s) => s + 1);
     }
     setPage(next);
     setTab(tabOf(next));
   };
 
-  /** Opens Data → Expenses with pre-applied filters from the Expenses report, keeping the report alive in memory. */
-  const openExpenses = (filter: ExpenseInitialFilter, view: ExpensesReportView) => {
+  /** Opens a Data page with pre-applied filters from a report, keeping the report alive in memory. */
+  const openReportData = (report: KeptReportId, link: ReportLink, view: ReportView) => {
     setReturnPoint(
       selection.year?.type === 'report' && selection.currency
         ? {
+            report,
+            target: link.page,
             scope: {
               year: selection.year.year,
               currency: selection.currency,
@@ -113,9 +127,9 @@ function App() {
     );
     setKept(null);
     setRestoredScrollTop(0);
-    setPageFilters({ page: 'data/expenses', filters: filter });
-    setPage('data/expenses');
-    setTab(tabOf('data/expenses'));
+    setPageFilters({ page: link.page, filters: link.filters });
+    setPage(link.page);
+    setTab(tabOf(link.page));
   };
 
   /**
@@ -163,7 +177,7 @@ function App() {
   const keptLinks = useMemo<PageLinks>(() => ({ open: () => undefined, filters: kept?.filters }), [kept]);
   /* eslint-enable react-hooks/exhaustive-deps */
   // The kept page stays mounted beside the open one, each under its own key.
-  const mounted = page === 'reports/expenses' ? [] : kept && kept.page !== page ? [kept.page, page] : [page];
+  const mounted = isKeptReport(page) ? [] : kept && kept.page !== page ? [kept.page, page] : [page];
 
   /** Goes back to the kept-alive report at the exact scroll position where the deep-link was clicked. */
   const back = (point: ReturnPoint) => {
@@ -177,22 +191,27 @@ function App() {
     if (selection.currencies.some((c) => c.code === point.scope.currency && !c.disabled)) {
       selection.setCurrency(point.scope.currency);
     }
-    setPage('reports/expenses');
-    setTab(tabOf('reports/expenses'));
+    setPage(point.report);
+    setTab(tabOf(point.report));
   };
 
-  const liveReportScope: ReportScope | null =
-    page === 'reports/expenses' && selection.year?.type === 'report' && selection.currency
+  const liveReport: { id: KeptReportId; scope: ReportScope } | null =
+    isKeptReport(page) && selection.year?.type === 'report' && selection.currency
       ? {
-          year: selection.year.year,
-          currency: selection.currency,
-          currencySymbol: symbolOf(selection, selection.currency),
+          id: page,
+          scope: {
+            year: selection.year.year,
+            currency: selection.currency,
+            currencySymbol: symbolOf(selection, selection.currency),
+          },
         }
       : null;
 
-  // The report stays mounted either while it is the active page or while Data → Expenses holds a Back link to it.
-  const keptReportScope = liveReportScope ?? (page === 'data/expenses' && returnPoint ? returnPoint.scope : null);
-  const reportHidden = page !== 'reports/expenses';
+  // One report stays mounted either while it is the active page or while its opened Data page holds a Back link to it.
+  const keptReport =
+    liveReport ??
+    (returnPoint && page === returnPoint.target ? { id: returnPoint.report, scope: returnPoint.scope } : null);
+  const reportHidden = keptReport !== null && page !== keptReport.id;
 
   return (
     <div className="flex h-screen flex-col">
@@ -217,22 +236,34 @@ function App() {
           ) : (
             selection.ready && (
               <>
-                {keptReportScope && (
+                {keptReport && (
                   <div
-                    key={`reports/expenses-${reportSession}`}
+                    key={`${keptReport.id}-${reportSession}`}
                     inert={reportHidden}
                     aria-hidden={reportHidden || undefined}
                     className={reportHidden ? keptHidden : 'contents'}
                   >
-                    <ExpensesReportPage
-                      scope={keptReportScope}
-                      onOpenExpenses={openExpenses}
-                      onOpenCurrencies={() => open('data/currencies')}
-                    />
+                    {keptReport.id === 'reports/expenses' ? (
+                      <ExpensesReportPage
+                        scope={keptReport.scope}
+                        onOpenData={(link, view) => openReportData('reports/expenses', link, view)}
+                        onOpenCurrencies={() => open('data/currencies')}
+                      />
+                    ) : (
+                      <IncomesReportPage
+                        scope={keptReport.scope}
+                        onOpenData={(link, view) => openReportData('reports/incomes', link, view)}
+                        onOpenCurrencies={() => open('data/currencies')}
+                      />
+                    )}
                   </div>
                 )}
                 {mounted.map((id) => {
                   const hidden = id !== page;
+                  const reportBack =
+                    returnPoint && returnPoint.target === id && !hidden
+                      ? { label: `Back to ${findMenuItem(returnPoint.report).title}`, onBack: () => back(returnPoint) }
+                      : undefined;
                   return (
                     <div
                       key={id}
@@ -244,13 +275,9 @@ function App() {
                         <Page
                           page={id}
                           selection={selection}
-                          expensesFilter={id === 'data/expenses' && !hidden ? filtersOfPage : undefined}
-                          expensesBack={
-                            returnPoint && !hidden
-                              ? { label: 'Back to Expenses Report', onBack: () => back(returnPoint) }
-                              : undefined
-                          }
-                          onClearExpensesBack={() => setReturnPoint(null)}
+                          initialFilters={!hidden ? filtersOfPage : undefined}
+                          reportBack={reportBack}
+                          onClearReportBack={() => setReturnPoint(null)}
                         />
                       </PageLinksContext>
                     </div>
@@ -266,22 +293,23 @@ function App() {
 }
 
 /**
- * The page the working area shows (other than `reports/expenses`, which is rendered above so it can stay mounted across
- * a one-step deep-link to `data/expenses`). `key` is the page, so leaving a page unmounts it and every value it holds
- * (search, filters, sort, selection, page) starts from its default on return (user-interface.md 4.1, State Persistence).
+ * The page the working area shows (other than the kept-alive report pages, which are rendered above so they can stay
+ * mounted across a one-step deep-link to a Data page). `key` is the page, so leaving a page unmounts it and every
+ * value it holds (search, filters, sort, selection, page) starts from its default on return (user-interface.md 4.1,
+ * State Persistence).
  */
 function Page({
   page,
   selection,
-  expensesFilter,
-  expensesBack,
-  onClearExpensesBack,
+  initialFilters,
+  reportBack,
+  onClearReportBack,
 }: {
   page: PageId;
   selection: Selection;
-  expensesFilter?: ExpenseInitialFilter;
-  expensesBack?: PageBack;
-  onClearExpensesBack?: () => void;
+  initialFilters?: Record<string, unknown>;
+  reportBack?: PageBack;
+  onClearReportBack?: () => void;
 }) {
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
@@ -317,11 +345,11 @@ function Page({
     return (
       <ExpensesPage
         scope={scope}
-        initialFilters={expensesFilter}
-        back={expensesBack}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
-          // A write changes the expenses the report was built from, so the kept-alive report and Back button are dropped.
-          onClearExpensesBack?.();
+          // A write changes the records the report was built from, so the kept-alive report and Back button are dropped.
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
@@ -333,7 +361,10 @@ function Page({
     return (
       <IncomesPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
@@ -345,7 +376,10 @@ function Page({
     return (
       <DividendsPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();

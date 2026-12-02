@@ -1,11 +1,17 @@
 import { useState } from 'react';
+import { CircleDollarSign } from 'lucide-react';
+import { Tooltip } from '../../components/base';
 import {
   CategorySparklineGrid,
   ChartTooltip,
   CurrencyMixCard,
   DonutChart,
+  KpiAverageCard,
+  KpiSplitCard,
   KpiStrip,
+  KpiTotalCard,
   LineChart,
+  PassiveIncomeSpotlightCard,
   QuadrantMatrix,
   RankedBarsChart,
   ReportPage,
@@ -14,7 +20,7 @@ import {
   ReportTable,
   StackedBarChart,
   SubscriptionsSpotlightCard,
-  TopExpensesCard,
+  TopRecordsCard,
 } from '../../components/reports';
 import type {
   CategorySparklineItem,
@@ -28,7 +34,7 @@ import type {
   ReportData,
   StackedBarPoint,
   StackedBarSeries,
-  TopExpenseItem,
+  TopRecordItem,
 } from '../../components/reports';
 import { formatAmount, formatCompactAmount, withSymbol } from '../../format/formatters';
 import { chartFallbackPalette, chartSeriesColors } from '../../styles/chart-colors';
@@ -426,7 +432,7 @@ const sparklineSpecs: {
 ];
 
 const sparklineItems: CategorySparklineItem[] = sparklineSpecs.map((spec, index) => ({
-  categoryId: spec.id,
+  key: String(spec.id),
   name: spec.name,
   color: chartFallbackPalette[index % chartFallbackPalette.length],
   points: spec.amounts.map((amount, idx) => ({
@@ -446,12 +452,7 @@ function SparklineGridExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="12 categories with partial current year">
-        <CategorySparklineGrid
-          items={sparklineItems}
-          selectedYear={2025}
-          currencySymbol="€"
-          onSelectCategory={() => {}}
-        />
+        <CategorySparklineGrid items={sparklineItems} selectedYear={2025} currencySymbol="€" onSelect={() => {}} />
       </Example>
     </div>
   );
@@ -621,7 +622,7 @@ function PeriodBarExamples() {
       </Example>
       <Example title="Partial year with unconverted warning">
         <ReportPeriodBar
-          period="Jan – Jul 2026 (YTD)"
+          period="Jan 1, 2026 – Jul 15, 2026"
           monthlyNote="6 whole months (Jan – Jun)"
           unconverted={{ count: 3, currencies: ['UAH', 'PLN'], onOpenCurrencies: () => {} }}
         />
@@ -630,47 +631,103 @@ function PeriodBarExamples() {
   );
 }
 
-/** components/reports: KPI strip in full-year and partial-year (YTD) states. */
+/** components/reports: KPI strip in full-year, partial-year, and incomes configurations. */
 function KpiStripExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
-      <Example title="Full year">
-        <KpiStrip
-          total={147675.48}
-          count={412}
-          isPartial={false}
-          previousYear={2024}
-          yoyPercent={-4.2}
-          monthlyAverage={12306.29}
-          wholeMonths={12}
-          annualizedTotal={null}
-          mandatory={91558.8}
-          mandatoryPercent={62.0}
-          nonMandatory={56116.68}
-          regular={104849.59}
-          regularPercent={71.0}
-          nonRegular={42825.89}
-          currencySymbol="€"
-        />
+      <Example title="Full year (Expenses)">
+        <KpiStrip>
+          <KpiTotalCard
+            title="Total Expenses"
+            amount={147675.48}
+            currencySymbol="€"
+            count={412}
+            isPartial={false}
+            previousYear={2024}
+            yoyPercent={-4.2}
+            favorable="down"
+          />
+          <KpiAverageCard
+            amount={12306.29}
+            wholeMonths={12}
+            currencySymbol="€"
+            footer={`Avg per expense: ${withSymbol(formatAmount(147675.48 / 412), '€')}`}
+          />
+          <KpiSplitCard
+            title="Spending Structure"
+            span={2}
+            currencySymbol="€"
+            bars={[
+              {
+                ariaLabel: 'Mandatory Share',
+                leftLabel: 'Mandatory',
+                leftAmount: 91558.8,
+                leftPercent: 62.0,
+                leftColor: chartSeriesColors.mandatory,
+                rightLabel: 'Optional',
+                rightAmount: 56116.68,
+                rightColor: chartSeriesColors.nonMandatory,
+              },
+              {
+                ariaLabel: 'Regular Share',
+                leftLabel: 'Regular',
+                leftAmount: 104849.59,
+                leftPercent: 71.0,
+                leftColor: chartSeriesColors.regular,
+                rightLabel: 'One-off',
+                rightAmount: 42825.89,
+                rightColor: chartSeriesColors.nonRegular,
+              },
+            ]}
+          />
+        </KpiStrip>
       </Example>
-      <Example title="Partial year">
-        <KpiStrip
-          total={79420.5}
-          count={218}
-          isPartial
-          previousYear={2025}
-          yoyPercent={6.8}
-          monthlyAverage={12480.15}
-          wholeMonths={6}
-          annualizedTotal={149761.8}
-          mandatory={50600.0}
-          mandatoryPercent={63.7}
-          nonMandatory={28820.5}
-          regular={56462.76}
-          regularPercent={71.1}
-          nonRegular={22957.74}
-          currencySymbol="€"
-        />
+      <Example title="Partial year (Incomes)">
+        <KpiStrip>
+          <KpiTotalCard
+            title="Total Incomes"
+            amount={108200}
+            currencySymbol="€"
+            count={82}
+            isPartial
+            previousYear={2025}
+            yoyPercent={9.4}
+            favorable="up"
+          />
+          <KpiAverageCard
+            amount={10820}
+            wholeMonths={10}
+            currencySymbol="€"
+            footer={`Projected full year: ${withSymbol(formatCompactAmount(129840), '€')}`}
+          />
+          <KpiSplitCard
+            title="Income Structure"
+            span={2}
+            currencySymbol="€"
+            bars={[
+              {
+                ariaLabel: 'Active and Passive Share',
+                leftLabel: 'Active',
+                leftAmount: 98040,
+                leftPercent: 90.6,
+                leftColor: chartSeriesColors.active,
+                rightLabel: 'Passive',
+                rightAmount: 10160,
+                rightColor: chartSeriesColors.passive,
+              },
+              {
+                ariaLabel: 'Net Income and Expected Tax Share',
+                leftLabel: 'Net Income',
+                leftAmount: 89510,
+                leftPercent: 82.7,
+                leftColor: chartSeriesColors.netIncome,
+                rightLabel: 'Expected Tax',
+                rightAmount: 18690,
+                rightColor: chartSeriesColors.expectedTax,
+              },
+            ]}
+          />
+        </KpiStrip>
       </Example>
     </div>
   );
@@ -765,6 +822,16 @@ function QuadrantMatrixExamples() {
 }
 
 function SubscriptionsSpotlightExamples() {
+  const subscriptionMark = (
+    <Tooltip content="Subscription">
+      <CircleDollarSign
+        role="img"
+        aria-label="Subscription"
+        className="inline-block size-3.5 shrink-0"
+        style={{ color: chartSeriesColors.subscription }}
+      />
+    </Tooltip>
+  );
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="Subscriptions spotlight">
@@ -776,10 +843,78 @@ function SubscriptionsSpotlightExamples() {
           mandatory={4200.0}
           nonMandatory={8250.0}
           mandatoryPercent={33.7}
-          items={topExpenseItems.map((item, idx) => ({ ...item, subscription: idx === 1 || idx === 2 }))}
+          items={topRecordItems.map((item, idx) => ({
+            ...item,
+            mark: idx === 1 || idx === 2 ? subscriptionMark : undefined,
+          }))}
           currency="EUR"
           currencySymbol="€"
           onOpenSubscriptions={() => {}}
+        />
+      </Example>
+    </div>
+  );
+}
+
+const topPassiveItems: TopRecordItem[] = [
+  {
+    key: 'dividends:1',
+    id: 1,
+    date: '2026-11-18',
+    description: 'Quarterly Dividend (IBKR)',
+    category: 'Dividends',
+    color: chartSeriesColors.dividends,
+    originalAmount: 640,
+    originalCurrency: 'USD',
+    amount: 588.8,
+    mark: (
+      <span className="font-caption shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-text-secondary">VOO</span>
+    ),
+  },
+  {
+    key: 'incomes:2',
+    id: 2,
+    date: '2026-09-05',
+    description: 'Parking Spot Lease — Sep',
+    category: 'Rental Income',
+    color: chartFallbackPalette[6],
+    originalAmount: 300,
+    originalCurrency: 'EUR',
+    amount: 300,
+  },
+];
+
+function PassiveIncomeSpotlightExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Passive income spotlight">
+        <PassiveIncomeSpotlightCard
+          total={10160}
+          sharePercent={9.4}
+          monthlyAverage={1016}
+          annualizedTotal={12192}
+          isPartial
+          dividends={6680}
+          passiveIncomes={3480}
+          items={topPassiveItems}
+          currency="EUR"
+          currencySymbol="€"
+          onOpenPassive={() => {}}
+          onOpenDividends={() => {}}
+        />
+      </Example>
+      <Example title="Empty state">
+        <PassiveIncomeSpotlightCard
+          total={0}
+          sharePercent={0}
+          monthlyAverage={0}
+          annualizedTotal={null}
+          isPartial={false}
+          dividends={0}
+          passiveIncomes={0}
+          items={[]}
+          currency="EUR"
+          currencySymbol="€"
         />
       </Example>
     </div>
@@ -804,7 +939,7 @@ function CurrencyMixExamples() {
   );
 }
 
-const topExpenseItems: TopExpenseItem[] = [
+const topRecordItems: TopRecordItem[] = [
   {
     id: 101,
     date: '2025-08-14',
@@ -847,15 +982,15 @@ const topExpenseItems: TopExpenseItem[] = [
   },
 ];
 
-/** components/reports: ranked top expenses list and empty state. */
-function TopExpensesExamples() {
+/** components/reports: ranked top records list and empty state. */
+function TopRecordsExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="Ranked list">
-        <TopExpensesCard items={topExpenseItems} currency="EUR" currencySymbol="€" />
+        <TopRecordsCard items={topRecordItems} currency="EUR" currencySymbol="€" />
       </Example>
       <Example title="Empty state">
-        <TopExpensesCard items={[]} currency="EUR" currencySymbol="€" emptyText="No expenses in this period" />
+        <TopRecordsCard items={[]} currency="EUR" currencySymbol="€" emptyText="No records in this period" />
       </Example>
     </div>
   );
@@ -1008,11 +1143,14 @@ export function ReportBlocksPage() {
       <Section title="Subscriptions spotlight">
         <SubscriptionsSpotlightExamples />
       </Section>
+      <Section title="Passive income spotlight">
+        <PassiveIncomeSpotlightExamples />
+      </Section>
       <Section title="Currency mix card">
         <CurrencyMixExamples />
       </Section>
-      <Section title="Top expenses card">
-        <TopExpensesExamples />
+      <Section title="Top records card">
+        <TopRecordsExamples />
       </Section>
     </div>
   );

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.0] - 2026-12-02 - Incomes Report Page
+
+### Added
+
+- Incomes report: what you earned in the year by category, active against passive income, expected tax and net income.
+- Monthly timeline, income by original currency, largest incomes, and a passive income spotlight with dividends.
+- Income history across years with trends per category.
+- Links from the report to the matching records in Incomes and Dividends, with a way back.
+
+### Changed
+
+- The Earnings report is now called Incomes.
+
 ## [0.40.0] - 2026-12-02 - Taxes & Fees Report Backend
 
 ### Added

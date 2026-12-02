@@ -6,7 +6,7 @@ import type { CategorySparklineItem } from '../../../src/components/reports/Cate
 
 function makeItem(id: number, overrides: Partial<CategorySparklineItem> = {}): CategorySparklineItem {
   return {
-    categoryId: id,
+    key: String(id),
     name: `Category ${id}`,
     color: '#2563eb',
     points: [
@@ -107,18 +107,24 @@ describe('CategorySparklineGrid', () => {
     expect(limitedScreen.container.textContent).not.toContain('Category 10');
   });
 
-  it('calls onSelectCategory when a card is clicked and renders ChartTooltip on hover', async () => {
-    const onSelectCategory = vi.fn();
-    const items = [makeItem(7, { name: 'Groceries', color: '#dc2626' })];
+  it('calls onSelect with the key of the clicked card and renders ChartTooltip on hover', async () => {
+    const onSelect = vi.fn();
+    const items = [makeItem(7, { key: 'incomes:7', name: 'Salary', color: '#2563eb' })];
 
     const screen = await render(
       <div style={{ width: 400 }}>
-        <CategorySparklineGrid items={items} currencySymbol="€" onSelectCategory={onSelectCategory} />
+        <CategorySparklineGrid items={items} currencySymbol="€" favorable="up" onSelect={onSelect} />
+        <span className="text-success">success</span>
       </div>,
     );
 
     const dots = () => screen.container.querySelectorAll<SVGCircleElement>('.recharts-area-dots circle');
     await expect.poll(() => dots().length).toBe(3);
+
+    // With favorable="up", positive growth uses text-success.
+    const growthColor = getComputedStyle(screen.getByText('+20.0%', { exact: true }).element()).color;
+    const successColor = getComputedStyle(screen.getByText('success', { exact: true }).element()).color;
+    expect(growthColor).toBe(successColor);
 
     const surface = screen.container.querySelector<SVGSVGElement>('svg.recharts-surface')!;
     const bounds = surface.getBoundingClientRect();
@@ -129,9 +135,9 @@ describe('CategorySparklineGrid', () => {
         y: targetDot.top + targetDot.height / 2 - bounds.top,
       },
     });
-    await expect.element(page.getByText('Groceries: 1,200.00 €')).toBeVisible();
+    await expect.element(page.getByText('Salary: 1,200.00 €')).toBeVisible();
 
-    await screen.getByRole('button', { name: /Groceries/ }).click();
-    expect(onSelectCategory).toHaveBeenCalledWith(7);
+    await screen.getByRole('button', { name: /Salary/ }).click();
+    expect(onSelect).toHaveBeenCalledWith('incomes:7');
   });
 });

@@ -184,5 +184,89 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
         }),
       ...stubs.expenseReports,
     },
+    incomeReports: {
+      summary: () =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            period: { from: '2025-01-01', to: '2025-12-31' },
+            whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+            is_partial: false,
+            rows: [],
+            totals: {
+              total: 0,
+              active: 0,
+              passive: 0,
+              expected_tax: 0,
+              net_income: 0,
+              count: 0,
+              expected_tax_percent: null,
+            },
+            slices: [],
+            other_categories: [],
+            unconverted: { count: 0, currencies: [] },
+            rate_matches: noRateMatches,
+            monthly_average: 0,
+            structure: {
+              active: 0,
+              passive: 0,
+              passive_percent: null,
+              dividends: 0,
+              passive_incomes: 0,
+              passive_count: 0,
+              passive_monthly_average: 0,
+              passive_annualized: null,
+            },
+            annualized_total: null,
+            previous_year_total: null,
+            yoy_percent: null,
+          },
+        }),
+      monthlySummary: () =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            period: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+            rows: [],
+            totals: { total: 0, active: 0, passive: 0, expected_tax: 0, net_income: 0, count: 0 },
+          },
+        }),
+      monthlyTimeline: () =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            period: { from: '2025-01-01', to: '2025-12-31' },
+            whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+            is_partial: false,
+            average: 0,
+            peak_month: null,
+            points: Array.from({ length: 12 }, (_, i) => ({
+              month: i + 1,
+              total: 0,
+              active: 0,
+              passive: 0,
+              expected_tax: 0,
+              net_income: 0,
+              count: 0,
+              partial: false,
+              future: false,
+            })),
+            by_row: [],
+          },
+        }),
+      currencyMix: () =>
+        Promise.resolve({
+          ok: true,
+          data: { period: { from: '2025-01-01', to: '2025-12-31' }, rows: [], rate_matches: noRateMatches },
+        }),
+      topIncomes: () => Promise.resolve({ ok: true, data: [] }),
+      history: () => Promise.resolve({ ok: true, data: [] }),
+      categoryHistory: () =>
+        Promise.resolve({
+          ok: true,
+          data: { rows: [], points: [], passive: { total: 0, growth_percent: null, points: [] } },
+        }),
+      ...stubs.incomeReports,
+    },
   });
 }

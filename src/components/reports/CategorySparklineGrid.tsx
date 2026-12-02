@@ -14,8 +14,8 @@ export type CategorySparklinePoint = {
 };
 
 export type CategorySparklineItem = {
-  /** Category id, or `null` for the pinned "All Subscriptions" trend card. */
-  categoryId: number | null;
+  /** Stable identifier passed back to `onSelect` when the card is clicked. */
+  key: string;
   name: string;
   color: string;
   points: CategorySparklinePoint[];
@@ -31,8 +31,9 @@ export type CategorySparklineGridProps = {
   selectedYear?: number;
   currencySymbol: string;
   initialLimit?: number;
-  onSelectCategory?: (categoryId: number) => void;
-  onSelectSubscriptions?: () => void;
+  /** Which direction of growth is favorable: `'down'` for expenses (default), `'up'` for incomes. */
+  favorable?: 'up' | 'down';
+  onSelect?: (key: string) => void;
 };
 
 type SparklineDatum = CategorySparklinePoint & {
@@ -52,8 +53,8 @@ export function CategorySparklineGrid({
   selectedYear,
   currencySymbol,
   initialLimit,
-  onSelectCategory,
-  onSelectSubscriptions,
+  favorable = 'down',
+  onSelect,
 }: CategorySparklineGridProps) {
   const [expanded, setExpanded] = useState(false);
   const hasOverflow = initialLimit !== undefined && items.length > initialLimit;
@@ -64,17 +65,12 @@ export function CategorySparklineGrid({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((item) => (
           <SparklineCard
-            key={item.categoryId ?? 'subscriptions'}
+            key={item.key}
             item={item}
             selectedYear={selectedYear}
             currencySymbol={currencySymbol}
-            onSelect={
-              item.categoryId !== null
-                ? onSelectCategory
-                  ? () => onSelectCategory(item.categoryId!)
-                  : undefined
-                : onSelectSubscriptions
-            }
+            favorable={favorable}
+            onSelect={onSelect ? () => onSelect(item.key) : undefined}
           />
         ))}
       </div>
@@ -94,11 +90,13 @@ function SparklineCard({
   item,
   selectedYear,
   currencySymbol,
+  favorable,
   onSelect,
 }: {
   item: CategorySparklineItem;
   selectedYear?: number;
   currencySymbol: string;
+  favorable: 'up' | 'down';
   onSelect?: () => void;
 }) {
   const hasPartialEnd = item.points.length > 0 && Boolean(item.points[item.points.length - 1].partial);
@@ -108,9 +106,13 @@ function SparklineCard({
     item.growthPercent === null
       ? ''
       : item.growthPercent > 0
-        ? 'text-danger'
-        : item.growthPercent < 0
+        ? favorable === 'up'
           ? 'text-success'
+          : 'text-danger'
+        : item.growthPercent < 0
+          ? favorable === 'up'
+            ? 'text-danger'
+            : 'text-success'
           : 'text-text-muted';
 
   const body = (

@@ -152,4 +152,72 @@ describe('StackedBarChart', () => {
     await clickBar(screen.container, rects()[1]);
     expect(onBarClick).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps projected run-rate cap and Est. label on top of the stack after switching series', async () => {
+    const activePassiveSeries: StackedBarSeries[] = [
+      { key: 'active', name: 'Active', color: '#2563eb' },
+      { key: 'passive', name: 'Passive', color: '#0891b2' },
+    ];
+    const netTaxSeries: StackedBarSeries[] = [
+      { key: 'net', name: 'Net Income', color: '#16a34a' },
+      { key: 'tax', name: 'Expected Tax', color: '#dc2626' },
+    ];
+    const makePoints = (mode: 'ap' | 'nt'): StackedBarPoint[] => [
+      {
+        key: '2025',
+        label: '2025',
+        values: mode === 'ap' ? { active: 20000, passive: 1000 } : { net: 17000, tax: 4000 },
+        total: 21000,
+      },
+      {
+        key: '2026',
+        label: '2026',
+        values: mode === 'ap' ? { active: 15000, passive: 1000 } : { net: 13000, tax: 3000 },
+        total: 16000,
+        partial: true,
+        projectedTotal: 25700,
+        topLabel: 'Est. 25.7k €',
+        topLabelTone: 'muted',
+      },
+    ];
+
+    const screen = await render(
+      <div style={{ width: 640 }}>
+        <StackedBarChart series={activePassiveSeries} points={makePoints('ap')} currencySymbol="€" />
+      </div>,
+    );
+
+    const assertCapOnTop = async () => {
+      await expect.element(screen.getByText('Est. 25.7k €')).toBeVisible();
+      const cap = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')].find(
+        (path) => getComputedStyle(path).strokeDasharray === '4px, 3px',
+      )!;
+      expect(cap).toBeDefined();
+      const capRect = cap.getBoundingClientRect();
+      const labelRect = screen.getByText('Est. 25.7k €').element().getBoundingClientRect();
+      // Label sits above the dashed cap, and the cap sits in the upper half of the bar stack (not at the baseline).
+      expect(labelRect.bottom).toBeLessThanOrEqual(capRect.top + 4);
+      const allRects = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')].map((p) =>
+        p.getBoundingClientRect(),
+      );
+      const minTop = Math.min(...allRects.map((r) => r.top));
+      expect(capRect.top).toBeLessThanOrEqual(minTop + 2);
+    };
+
+    await assertCapOnTop();
+
+    await screen.rerender(
+      <div style={{ width: 640 }}>
+        <StackedBarChart series={netTaxSeries} points={makePoints('nt')} currencySymbol="€" />
+      </div>,
+    );
+    await assertCapOnTop();
+
+    await screen.rerender(
+      <div style={{ width: 640 }}>
+        <StackedBarChart series={activePassiveSeries} points={makePoints('ap')} currencySymbol="€" />
+      </div>,
+    );
+    await assertCapOnTop();
+  });
 });

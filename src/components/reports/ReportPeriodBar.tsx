@@ -1,10 +1,12 @@
 import { agree, countOf } from '../../format/formatters';
 import { MessageBox, TextButton } from '../base';
 
-/** Details of expenses in the report period whose currency lacks an exchange rate. */
+/** Details of records in the report period whose currency lacks an exchange rate. */
 export type UnconvertedNotice = {
   count: number;
   currencies: string[];
+  /** Singular noun for the unconverted records; defaults to `'expense'`. */
+  noun?: string;
   onOpenCurrencies?: () => void;
 };
 
@@ -33,7 +35,7 @@ export function ReportPeriodBar({ period, monthlyNote, unconverted }: ReportPeri
         <MessageBox kind="warning">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
-              {countOf(unconverted.count, 'expense')}
+              {countOf(unconverted.count, unconverted.noun ?? 'expense')}
               {unconverted.currencies.length > 0 ? ` in ${unconverted.currencies.join(', ')}` : ''}{' '}
               {unconverted.count === 1 ? 'lacks' : 'lack'} exchange rates and {agree('is', unconverted.count)} excluded
               from totals.

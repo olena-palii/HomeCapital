@@ -92,19 +92,23 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 **Fixed series colors.** These series are not categories, so they always use the same colors:
 
-| Name        | Hex       | Where it is used                                                              |
-| ----------- | --------- | ----------------------------------------------------------------------------- |
-| Gray        | `#8b929c` | Donut "Other" slice                                                           |
-| Dark orange | `#ff8c00` | Total line in line charts                                                     |
-| Red         | `#dc2626` | Mandatory bars/lines and Mandatory progress bar                               |
-| Coral       | `#fb923c` | Non-mandatory (Optional) stacked bars in Monthly Timeline and Expense History |
-| Blue        | `#2563eb` | Regular bars/lines, Regular progress bar, and Fixed Essentials quadrant       |
-| Sky blue    | `#38bdf8` | Non-regular (One-off) stacked bars in Monthly Timeline and Expense History    |
-| Amber       | `#d97706` | Irregular Essentials quadrant accent                                          |
-| Pink        | `#db2777` | Recurring Lifestyle quadrant accent                                           |
-| Green       | `#16a34a` | One-off Discretionary quadrant accent                                         |
-| Bright blue | `#3b82f6` | First compared year (Year A) bars                                             |
-| Emerald     | `#10b981` | Second compared year (Year B) bars                                            |
+| Name        | Hex       | Where it is used                                                                                                               |
+| ----------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Gray        | `#8b929c` | Donut "Other" slice                                                                                                            |
+| Dark orange | `#ff8c00` | Total line in line charts                                                                                                      |
+| Red         | `#dc2626` | Mandatory bars/lines and Mandatory progress bar                                                                                |
+| Coral       | `#fb923c` | Non-mandatory (Optional) stacked bars in Monthly Timeline and Expense History                                                  |
+| Blue        | `#2563eb` | Regular bars/lines, Regular progress bar, and Fixed Essentials quadrant                                                        |
+| Sky blue    | `#38bdf8` | Non-regular (One-off) stacked bars in Monthly Timeline and Expense History                                                     |
+| Amber       | `#d97706` | Irregular Essentials quadrant accent                                                                                           |
+| Pink        | `#db2777` | Recurring Lifestyle quadrant accent                                                                                            |
+| Green       | `#16a34a` | One-off Discretionary quadrant accent                                                                                          |
+| Bright blue | `#3b82f6` | First compared year (Year A) bars                                                                                              |
+| Emerald     | `#10b981` | Second compared year (Year B) bars                                                                                             |
+| Blue        | `#2563eb` | Active income bars and Active progress bar in Incomes Report                                                                   |
+| Cyan        | `#0891b2` | Passive income bars, Dividends row, Passive progress bar, and Dividends segment in Passive Income Spotlight                    |
+| Green       | `#16a34a` | Net Income stacked bars in Monthly Income Timeline and Income History, and Passive incomes segment in Passive Income Spotlight |
+| Red         | `#dc2626` | Expected Tax stacked bars in Monthly Income Timeline and Income History                                                        |
 
 #### Category Colors
 
@@ -240,7 +244,7 @@ All icons come from the Lucide icon set.
 | `Layers`                                                          | Multi-currency in the Currency field of an account                                                                                                                                                            |
 | `Bitcoin`                                                         | Crypto Currencies (sidebar); a crypto exchange in Kind badges and institution fields; a crypto account, before its name and in the Type badge of an account; the Crypto type of a transfer                    |
 | `Banknote`                                                        | Cash in institution fields                                                                                                                                                                                    |
-| `HandCoins`                                                       | Earnings (report, comparison)                                                                                                                                                                                 |
+| `HandCoins`                                                       | Incomes (report, comparison)                                                                                                                                                                                  |
 | `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                                                                  |
 | `Plus`                                                            | Add record                                                                                                                                                                                                    |
 | `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                                                                             |
@@ -420,7 +424,7 @@ When the app starts it opens on **Data → Expenses**. The window opens at 1280 
 
 **Placeholder for pages that are not built yet.** Until a page is implemented, opening it from the menu shows a placeholder instead of content. It is centered both horizontally and vertically in the working area and has two lines:
 
-- the page title (for example "Incomes" or "Earnings Report") in Title style, `text`;
+- the page title (for example "Incomes" or "Incomes Report") in Title style, `text`;
 - below it, "This view is not yet implemented" in `text-muted`.
 
 ### 3.2 Header
@@ -506,11 +510,11 @@ Menu items are grouped under section titles in Overline style. The item for the 
 | Section    | Item        | Icon         |
 | ---------- | ----------- | ------------ |
 | REPORTS    | Expenses    | `Receipt`    |
-|            | Earnings    | `HandCoins`  |
+|            | Incomes     | `HandCoins`  |
 |            | Investments | `TrendingUp` |
 |            | Capital     | `Landmark`   |
 | COMPARISON | Expenses    | `Receipt`    |
-|            | Earnings    | `HandCoins`  |
+|            | Incomes     | `HandCoins`  |
 |            | Investments | `TrendingUp` |
 |            | Capital     | `Landmark`   |
 
@@ -1006,7 +1010,7 @@ A report page starts with the page title, optional context strip (such as the Re
 
 **Export**: the export button opens the system save dialog with the file name of the section filled in; the user picks where to save it, or cancels. While the export runs, the button is disabled. A save or a cancel shows nothing. If the export or the save fails, the "Could not export" alert dialog of data pages opens ([4.6](#46-csv-export)).
 
-**All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, annualized run-rates, quadrants, and default row order. The interface only rounds, formats, and optionally re-sorts displayed table rows ([1.4 Value Formats](#14-value-formats)).
+**All values in reports are calculated by the backend**: totals, monthly averages, percentages, differences, annualized run-rates, quadrants, and default row order. The interface never sums records, converts currencies, or works out a figure the backend owns; it rounds, formats, optionally re-sorts displayed table rows ([1.4 Value Formats](#14-value-formats)), and may derive a display value from figures the backend already returned (such as an average per record, the other part of a two-part share, or a subtitle built from the returned rows).
 
 All amounts are in the currency selected in the header. Any change to the year or currency reloads every section.
 
@@ -1015,6 +1019,8 @@ All amounts are in the currency selected in the header. Any change to the year o
 **Empty and error**: a section with nothing to show has its empty state (the text is listed with each section). If a section cannot be loaded, it shows the empty state with a `danger` `CircleAlert` icon and the `danger` text "Could not load the report". The next change of the year or currency, or Refresh, tries again.
 
 When exchange rates change, the report keeps its numbers and shows the refresh pill ([4.9](#49-exchange-rates-updated)); Refresh reloads every section.
+
+**Links to Data**: a report opens a Data page through one `ReportLink` (`page` and `filters`), and `App` keeps one report at a time mounted and hidden while the opened Data page shows its "Back to {report title}" link, restoring the report's year, currency, and scroll position on Back.
 
 **Report tables**:
 
@@ -1840,7 +1846,7 @@ Below the context area, the report is organized into three tabs with icons: **Ov
 #### Tab 1: Overview
 
 1. **KPI Strip** (four `surface-muted` cards):
-   - **Total Expenses** (or **YTD Total Expenses** when the selected year is partial): Display amount, converted record count, and YoY % change against the previous year (`danger` up, `success` down; compares annualized run-rate when partial).
+   - **Total Expenses**: Display amount, converted record count, and YoY % change against the previous year (`danger` up, `success` down; compares annualized run-rate when partial).
    - **Monthly Average**: whole-month average, `÷ {N} mo.` badge, and either projected full-year run-rate (partial year) or average per expense (full year).
    - **Mandatory Share**: percentage, amount, two-segment progress bar (`Mandatory` vs `Optional`), and optional total.
    - **Regular Share**: percentage, amount, two-segment progress bar (`Regular` vs `One-off`), and one-off total.
@@ -1863,7 +1869,7 @@ Below the context area, the report is organized into three tabs with icons: **Ov
 
 1. **Monthly Spending Timeline**:
    - 12-month (Jan-Dec) stacked bar chart of actual spending with a view toggle: `Mandatory / Optional`, `Regular / One-off`, or `Total Only`.
-   - Draws a dashed horizontal reference line at the whole-month average, highlights the peak month in the legend summary, renders an in-progress month at reduced opacity with a `YTD` label, and leaves future months blank.
+   - Draws a dashed horizontal reference line at the whole-month average, highlights the peak month in the legend summary, renders an in-progress month at reduced opacity, and leaves future months blank.
    - Clicking a month bar opens **Data → Expenses** filtered to that month.
    - **Export PNG** downloads `expense-monthly-timeline-{year}-{currency}.png`.
 2. **Spending Flexibility Matrix (2x2)**:
@@ -1885,7 +1891,38 @@ Below the context area, the report is organized into three tabs with icons: **Ov
    - Each card shows the category color dot and name, the selected year vs. previous year change %, a sparkline solid through completed years and dashed to a partial current year (with the selected year dot highlighted), and previous vs. selected year amounts. Clicking a card opens **Data → Expenses** filtered to that category.
    - **Export PNG** downloads `expense-category-history-{first year}-{last year}-{currency}.png`.
 
-### 6.2 Comparison: Expenses
+### 6.2 Reports: Incomes
+
+Open it from **Reports tab → REPORTS → Incomes**. Follows the [report page](#47-report-page) pattern and the layout of [Reports: Expenses](#61-reports-expenses): title with refresh pill, Report Period bar with unconverted-incomes warning, and three tabs (**Overview**, **Insights**, **History**). A tab without data for the selected year shows one empty state, `"No data available for {year}"`. A row is a category of incomes (`incomes:{category_id}`) or all the dividends (`dividends`); a category without a color takes one from the fallback palette, and dividends use the fixed cyan color. A rise of incomes is the favorable change (`success`), a fall the unfavorable one (`danger`). Negative amounts (net reversals) are shown with their minus and have no share, as in [6.1](#61-reports-expenses).
+
+#### Tab 1: Overview
+
+1. **KPI Strip** (three `surface-muted` cards):
+   - **Total Incomes**: gross total, converted record count, and YoY % change against the previous year (`success` up, `danger` down; compares annualized run-rate when partial).
+   - **Monthly Average**: whole-month average, `÷ {N} mo.` badge, and projected full year (partial year) or average per record (full year).
+   - **Income Structure** (2 columns wide): two two-part bars — `Active` against `Passive` and `Net Income` against `Expected Tax` — each with amounts and shares.
+2. **Incomes by Category**:
+   - View toggle (`Donut` default, or `Ranked Bars`): largest 9 and `Other (N)`; clicking a row scrolls to and expands it in Income Breakdown.
+   - **Export PNG** downloads `incomes-by-category-{year}-{currency}.png`.
+3. **Income Breakdown**:
+   - One sortable table with `Yearly` / `Monthly Avg` toggle. Columns: Category (with color dot), Yearly or Monthly Avg, Share (with bar), Active, Passive, Expected Tax, Net Income, Count, and a bold Total row.
+   - Clicking a row expands its drill-down: 12 monthly bars, expected tax source (`Expected tax rate: {rate}%` or `Taxes withheld`), up to 5 largest records (a dividend with its ticker), and **View in Data → Incomes** (or **View in Data → Dividends** for dividends) sorted by the converted amount descending.
+   - **Export CSV** downloads `income-breakdown-{year}.csv`.
+
+#### Tab 2: Insights
+
+1. **Monthly Income Timeline** (full width): 12 stacked bars with `Active / Passive`, `Net / Tax`, and `Total Only` toggle; dashed whole-month average line, peak month in the legend, in-progress month at reduced opacity, future months blank. Clicking a month opens **Data → Incomes** for that month. **Export PNG** downloads `income-monthly-timeline-{year}-{currency}.png`.
+2. Below the timeline, a 2-column row places **Income by Original Currency** and **Largest Incomes** stacked on the left, with **Passive Income Spotlight** on the right:
+   - **Income by Original Currency**: gross per original currency with share and count (clicking opens **Data → Incomes** for that currency).
+   - **Largest Incomes**: the 5 largest records of the year.
+   - **Passive Income Spotlight**: total passive income with share of gross, monthly average (and projected full year when partial), two-part bar of `Dividends` against `Passive incomes`, up to 5 largest passive payouts, **View passive in Data → Incomes** opening **Data → Incomes** with Passive: Yes (largest first), and **View in Data → Dividends** opening **Data → Dividends** (largest first), each with one-step Back to the report.
+
+#### Tab 3: History
+
+1. **Income History**: stacked bar per year of the year list with `Active / Passive` and `Net / Tax` toggle; selected year highlighted, YoY % above completed years (`success` up, `danger` down), dashed run-rate cap above an in-progress year. **Export PNG** downloads `income-history-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of sparkline cards, one per row (largest first) plus **All Passive Income**, with favorable-up growth colors. Clicking opens **Data → Incomes** for the category, **Data → Dividends** for dividends, or **Data → Incomes** with Passive: Yes for the passive card. **Export PNG** downloads `income-trends-{first year}-{last year}-{currency}.png`.
+
+### 6.3 Comparison: Expenses
 
 Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
 
@@ -2046,7 +2083,11 @@ Each item brings the shared part of every data page and its Categories part, so 
 - [x] **Backend report extensions.** Extend `summary`, `history`, and `categoryHistory` (counts, 4-quadrant matrix, unconverted & rate-match stats, YoY & annualized run-rate, `other_categories`, category colors/growth) and add `monthlyTimeline`, `currencyMix`, and `topExpenses` ([reports.md](../reports.md)).
 - [x] **Tabbed Expenses report & deep-linking.** Top Report Period bar, unconverted warning notice, three tabs (`Overview`, `Insights`, `History`), unified sortable breakdown table with category drill-down, stacked timeline & history charts, 2x2 flexibility matrix, currency mix, top expenses, category history small multiples, gallery entries, and deep-links into filtered `Data → Expenses` ([4.7](#47-report-page), [6.1](#61-reports-expenses)).
 
+#### Incomes Report
+
+- [x] **Incomes report page.** Renamed report menu item to Incomes, three tabs (`Overview`, `Insights`, `History`), KPI strip with favorable-up YoY and Active/Passive + Net/Tax structure, category donut/ranked bars, unified breakdown table with drill-down (12 months, tax source, top 5 records), monthly timeline, Passive Income Spotlight, currency mix, largest incomes, multi-year history and Trends sparklines, unified `ReportLink` deep-linking with one-step Back to Data → Incomes and Data → Dividends ([4.7](#47-report-page), [6.2](#62-reports-incomes)).
+
 #### Expense Comparison
 
 - [ ] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows ([4.8](#48-comparison-page)).
-- [ ] **Expenses comparison.** Total cards, Top 10 Categories bar chart, All Categories table ([6.2](#62-comparison-expenses)).
+- [ ] **Expenses comparison.** Total cards, Top 10 Categories bar chart, All Categories table ([6.3](#63-comparison-expenses)).

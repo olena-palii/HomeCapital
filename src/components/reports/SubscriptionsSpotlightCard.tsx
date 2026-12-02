@@ -1,8 +1,8 @@
 import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
 import { chartSeriesColors } from '../../styles/chart-colors';
 import { EmptyState, TextButton } from '../base';
-import { TopExpensesCard } from './TopExpensesCard';
-import type { TopExpenseItem } from './TopExpensesCard';
+import { TopRecordsCard } from './TopRecordsCard';
+import type { TopRecordItem } from './TopRecordsCard';
 
 export type SubscriptionsSpotlightCardProps = {
   total: number;
@@ -13,7 +13,7 @@ export type SubscriptionsSpotlightCardProps = {
   nonMandatory: number;
   /** The share of the mandatory subscriptions; `null` when they are below zero and have none. */
   mandatoryPercent: number | null;
-  items: TopExpenseItem[];
+  items: TopRecordItem[];
   currency: string;
   currencySymbol: string;
   onOpenSubscriptions?: () => void;
@@ -100,7 +100,7 @@ export function SubscriptionsSpotlightCard({
       </div>
 
       {items.length > 0 && (
-        <TopExpensesCard
+        <TopRecordsCard
           items={items}
           currency={currency}
           currencySymbol={currencySymbol}

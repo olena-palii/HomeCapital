@@ -14,11 +14,13 @@ export type CurrencyMixItem = {
 export type CurrencyMixCardProps = {
   items: CurrencyMixItem[];
   currencySymbol: string;
+  /** Singular noun for the per-currency record count; defaults to `'expense'`. */
+  noun?: string;
   onSelectCurrency?: (code: string) => void;
 };
 
-/** Breakdown of expenses by original transaction currency. */
-export function CurrencyMixCard({ items, currencySymbol, onSelectCurrency }: CurrencyMixCardProps) {
+/** Breakdown of records by original transaction currency. */
+export function CurrencyMixCard({ items, currencySymbol, noun = 'expense', onSelectCurrency }: CurrencyMixCardProps) {
   return (
     <div className="flex min-w-fit flex-col gap-3 rounded-lg border border-border bg-surface-muted p-4">
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-subtle" aria-hidden="true">
@@ -43,7 +45,7 @@ export function CurrencyMixCard({ items, currencySymbol, onSelectCurrency }: Cur
               <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
                 <ColorDot color={color} />
                 <span className="font-numeric font-semibold text-text">{item.currency}</span>
-                <span className="font-caption text-text-muted">{countOf(item.count, 'expense')}</span>
+                <span className="font-caption text-text-muted">{countOf(item.count, noun)}</span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                 <span className="font-numeric text-heading">

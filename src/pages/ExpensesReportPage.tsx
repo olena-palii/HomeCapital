@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { History, LayoutDashboard, Lightbulb } from 'lucide-react';
+import { CircleDollarSign, History, LayoutDashboard, Lightbulb } from 'lucide-react';
 import { EmptyState, Spinner, Tabs, TextButton, ToggleGroup, Tooltip } from '../components/base';
 import type { Tab } from '../components/base';
 import {
@@ -7,7 +7,10 @@ import {
   ColorDot,
   CurrencyMixCard,
   DonutChart,
+  KpiAverageCard,
+  KpiSplitCard,
   KpiStrip,
+  KpiTotalCard,
   QuadrantMatrix,
   RankedBarsChart,
   ReportPage,
@@ -16,7 +19,7 @@ import {
   ReportTable,
   StackedBarChart,
   SubscriptionsSpotlightCard,
-  TopExpensesCard,
+  TopRecordsCard,
   reportCsv,
 } from '../components/reports';
 import type {
@@ -29,7 +32,7 @@ import type {
   ReportSort,
   StackedBarPoint,
   StackedBarSeries,
-  TopExpenseItem,
+  TopRecordItem,
 } from '../components/reports';
 import {
   countOf,
@@ -59,6 +62,7 @@ import type { ExpenseInitialFilter } from './ExpensesPage';
 import type { Month } from './data/records';
 import { buildBreakdownRows, expenseBreakdownColumns } from './reports/expense-columns';
 import type { BreakdownMode, BreakdownRow } from './reports/expense-columns';
+import type { ReportLink, ReportView } from './reports/links';
 import { useReport } from './reports/useReport';
 import type { ReportScope } from './reports/useReport';
 import { useReportExport } from './reports/useReportExport';
@@ -81,19 +85,10 @@ type PeriodMeta = {
   symbol: string;
 };
 
-/**
- * Where the user was on the report when a deep-link opened Data → Expenses: `App` keeps the report mounted and
- * restores `WorkingArea` to `scrollTop` on Back (user-interface.md 6.1).
- */
-export type ExpensesReportView = {
-  /** How far the working area was scrolled. */
-  scrollTop: number;
-};
-
 export type ExpensesReportPageProps = {
   scope: ReportScope;
-  /** Opens Data → Expenses with `filter`; `view` is where the user was, to come back to. */
-  onOpenExpenses?: (filter: ExpenseInitialFilter, view: ExpensesReportView) => void;
+  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
+  onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
 
@@ -184,7 +179,7 @@ function toDonutSlice(slice: ServiceDonutSlice): DonutSlice {
 }
 
 /** Converts a backend top expense row into the display card item shape. */
-function toTopExpenseItem(row: TopExpenseRow): TopExpenseItem {
+function toTopRecordItem(row: TopExpenseRow): TopRecordItem {
   return {
     id: row.id,
     date: row.date,
@@ -194,7 +189,16 @@ function toTopExpenseItem(row: TopExpenseRow): TopExpenseItem {
     originalAmount: row.original_amount,
     originalCurrency: row.original_currency,
     amount: row.amount,
-    subscription: row.subscription,
+    mark: row.subscription ? (
+      <Tooltip content="Subscription">
+        <CircleDollarSign
+          role="img"
+          aria-label="Subscription"
+          className="inline-block size-3.5 shrink-0"
+          style={{ color: chartSeriesColors.subscription }}
+        />
+      </Tooltip>
+    ) : undefined,
   };
 }
 
@@ -447,7 +451,7 @@ function sparklineItemsOf(
     const left = prevPt && currPt ? prevPt : firstFallback;
     const right = prevPt && currPt ? currPt : latestFallback;
     return {
-      categoryId: cat.category_id,
+      key: String(cat.category_id),
       name: cat.category,
       color: cat.color ?? chartSeriesColors.other,
       points,
@@ -472,7 +476,7 @@ function sparklineItemsOf(
     const left = prevPt && currPt ? prevPt : firstFallback;
     const right = prevPt && currPt ? currPt : latestFallback;
     const allSubsItem: CategorySparklineItem = {
-      categoryId: null,
+      key: 'subscriptions',
       name: 'All Subscriptions',
       color: chartSeriesColors.subscription,
       points: subPoints,
@@ -501,11 +505,7 @@ const findScrollContainer = (el: HTMLElement): HTMLElement | null => {
 };
 
 /** Reports → Expenses ([user-interface.md 6.1](../../docs/design/user-interface.md#61-reports-expenses)). */
-export function ExpensesReportPage({
-  scope,
-  onOpenExpenses: openExpensesWith,
-  onOpenCurrencies,
-}: ExpensesReportPageProps) {
+export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: ExpensesReportPageProps) {
   const { year, currency, currencySymbol } = scope;
   const scopeKey = `${year}-${currency}`;
 
@@ -610,12 +610,15 @@ export function ExpensesReportPage({
   });
 
   /** Opens Data → Expenses with `filter`, remembering where the user was scrolled on the report. */
-  const onOpenExpenses = openExpensesWith
+  const onOpenExpenses = onOpenData
     ? (filter: ExpenseInitialFilter) => {
         const container = rootRef.current ? findScrollContainer(rootRef.current) : null;
-        openExpensesWith(filter, {
-          scrollTop: container?.scrollTop ?? 0,
-        });
+        onOpenData(
+          { page: 'data/expenses', filters: filter },
+          {
+            scrollTop: container?.scrollTop ?? 0,
+          },
+        );
       }
     : undefined;
 
@@ -786,23 +789,57 @@ export function ExpensesReportPage({
               ) : (
                 <>
                   {summaryShown && summaryShown.rows.length > 0 && (
-                    <KpiStrip
-                      total={summaryShown.totals.total}
-                      count={summaryShown.totals.count}
-                      isPartial={summaryShown.is_partial}
-                      previousYear={year - 1}
-                      yoyPercent={summaryShown.yoy_percent}
-                      monthlyAverage={kpiMonthlyAverage}
-                      wholeMonths={summaryShown.whole_months.months}
-                      annualizedTotal={summaryShown.annualized_total}
-                      mandatory={summaryShown.totals.mandatory}
-                      mandatoryPercent={summaryShown.totals.mandatory_percent}
-                      nonMandatory={summaryShown.totals.non_mandatory}
-                      regular={summaryShown.totals.regular}
-                      regularPercent={summaryShown.totals.regular_percent}
-                      nonRegular={summaryShown.totals.non_regular}
-                      currencySymbol={summaryShown.symbol}
-                    />
+                    <KpiStrip>
+                      <KpiTotalCard
+                        title="Total Expenses"
+                        amount={summaryShown.totals.total}
+                        currencySymbol={summaryShown.symbol}
+                        count={summaryShown.totals.count}
+                        isPartial={summaryShown.is_partial}
+                        previousYear={year - 1}
+                        yoyPercent={summaryShown.yoy_percent}
+                        favorable="down"
+                      />
+                      <KpiAverageCard
+                        amount={kpiMonthlyAverage}
+                        wholeMonths={summaryShown.whole_months.months}
+                        currencySymbol={summaryShown.symbol}
+                        footer={
+                          summaryShown.is_partial && summaryShown.annualized_total !== null
+                            ? `Projected full year: ${withSymbol(formatCompactAmount(summaryShown.annualized_total), summaryShown.symbol)}`
+                            : summaryShown.totals.count > 0
+                              ? `Avg per expense: ${withSymbol(formatAmount(summaryShown.totals.total / summaryShown.totals.count), summaryShown.symbol)}`
+                              : null
+                        }
+                      />
+                      <KpiSplitCard
+                        title="Spending Structure"
+                        span={2}
+                        currencySymbol={summaryShown.symbol}
+                        bars={[
+                          {
+                            ariaLabel: 'Mandatory Share',
+                            leftLabel: 'Mandatory',
+                            leftAmount: summaryShown.totals.mandatory,
+                            leftPercent: summaryShown.totals.mandatory_percent,
+                            leftColor: chartSeriesColors.mandatory,
+                            rightLabel: 'Optional',
+                            rightAmount: summaryShown.totals.non_mandatory,
+                            rightColor: chartSeriesColors.nonMandatory,
+                          },
+                          {
+                            ariaLabel: 'Regular Share',
+                            leftLabel: 'Regular',
+                            leftAmount: summaryShown.totals.regular,
+                            leftPercent: summaryShown.totals.regular_percent,
+                            leftColor: chartSeriesColors.regular,
+                            rightLabel: 'One-off',
+                            rightAmount: summaryShown.totals.non_regular,
+                            rightColor: chartSeriesColors.nonRegular,
+                          },
+                        ]}
+                      />
+                    </KpiStrip>
                   )}
 
                   <ReportSection
@@ -1053,10 +1090,11 @@ export function ExpensesReportPage({
                           minHeight={180}
                         >
                           {(top) => (
-                            <TopExpensesCard
-                              items={top.items.map(toTopExpenseItem)}
+                            <TopRecordsCard
+                              items={top.items.map(toTopRecordItem)}
                               currency={top.currency}
                               currencySymbol={top.symbol}
+                              emptyText="No expenses in this period"
                             />
                           )}
                         </ReportSection>
@@ -1082,7 +1120,7 @@ export function ExpensesReportPage({
                             mandatory={spotlight.subscriptions.mandatory}
                             nonMandatory={spotlight.subscriptions.non_mandatory}
                             mandatoryPercent={spotlight.subscriptions.mandatory_percent}
-                            items={spotlight.items.map(toTopExpenseItem)}
+                            items={spotlight.items.map(toTopRecordItem)}
                             currency={spotlight.currency}
                             currencySymbol={spotlight.symbol}
                             onOpenSubscriptions={
@@ -1163,11 +1201,13 @@ export function ExpensesReportPage({
                         items={sparklineItemsOf(ch, partialYears, year)}
                         selectedYear={year}
                         currencySymbol={ch.symbol}
-                        onSelectCategory={
-                          onOpenExpenses ? (id) => onOpenExpenses({ category_id: [String(id)] }) : undefined
-                        }
-                        onSelectSubscriptions={
-                          onOpenExpenses ? () => onOpenExpenses({ subscription: 'yes' }) : undefined
+                        onSelect={
+                          onOpenExpenses
+                            ? (key) =>
+                                onOpenExpenses(
+                                  key === 'subscriptions' ? { subscription: 'yes' } : { category_id: [key] },
+                                )
+                            : undefined
                         }
                       />
                     )}
@@ -1263,8 +1303,8 @@ function CategoryDrillDown({
             ) : topEntry.status === 'error' ? (
               <p className="font-body text-danger">Could not load largest expenses</p>
             ) : (
-              <TopExpensesCard
-                items={topEntry.items.map(toTopExpenseItem)}
+              <TopRecordsCard
+                items={topEntry.items.map(toTopRecordItem)}
                 currency={currency}
                 currencySymbol={currencySymbol}
                 emptyText="No expenses in this category"

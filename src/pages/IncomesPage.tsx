@@ -2,9 +2,12 @@ import { useMemo } from 'react';
 import type { IncomeCategoryDto } from '@services';
 import { Checkbox, MultiSelect, Select, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import {
   accountChoices,
   accountColumn,
@@ -28,6 +31,11 @@ import { yesNoAll } from './shared/options';
 type IncomeFilter = RecordAccountFilter & {
   category_id: string[];
   passive: 'all' | 'yes' | 'no';
+};
+
+/** Filters and optional sort that can be pre-applied when opening Incomes (for example from a report drill-down). */
+export type IncomeInitialFilter = Partial<CommonFilter & IncomeFilter> & {
+  sort?: Sort;
 };
 
 /** The own Add / Edit values: the category as a Select value. */
@@ -204,10 +212,24 @@ export type IncomesPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: IncomeInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Incomes (user-interface.md 5.5). */
-export function IncomesPage({ scope, onWrite }: IncomesPageProps) {
+export function IncomesPage({ scope, onWrite, initialFilters, back }: IncomesPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => incomesConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

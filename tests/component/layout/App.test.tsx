@@ -1724,3 +1724,237 @@ describe('relation links of a details panel', () => {
     expect(keptTables()).toBe(0);
   });
 });
+
+describe('Incomes report navigation and way back', () => {
+  const salaryRow = {
+    source: 'incomes' as const,
+    category_id: 1,
+    category: 'Salary',
+    color: '#2563eb',
+    tax_rate: 18,
+    total: 80000,
+    total_percent: 88.9,
+    active: 80000,
+    passive: 0,
+    expected_tax: 14400,
+    net_income: 65600,
+    count: 10,
+  };
+  const dividendsRow = {
+    source: 'dividends' as const,
+    category_id: null,
+    category: 'Dividends',
+    color: null,
+    tax_rate: null,
+    total: 10000,
+    total_percent: 11.1,
+    active: 0,
+    passive: 10000,
+    expected_tax: 1500,
+    net_income: 8500,
+    count: 4,
+  };
+
+  function incomesReportStubs(overrides: Parameters<typeof installShellApi>[0] = {}) {
+    const incomesList = vi.fn<Api['incomes']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const dividendsList = vi.fn<Api['dividends']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({
+      incomeCategories: {
+        choices: () =>
+          Promise.resolve([
+            {
+              id: 1,
+              name: 'Salary',
+              color: '#2563eb',
+              passive: false,
+              tax_rate: 18,
+              created_at: 0,
+              updated_at: 0,
+              origin: 'manual' as const,
+            },
+          ]),
+      },
+      incomes: {
+        list: incomesList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.incomes,
+      },
+      dividends: {
+        list: dividendsList,
+        originalCurrencies: () => Promise.resolve(['USD']),
+        options: () => Promise.resolve([]),
+        ...overrides?.dividends,
+      },
+      institutions: { choices: () => Promise.resolve([]) },
+      stocks: { choices: () => Promise.resolve([]) },
+      incomeReports: {
+        summary: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              is_partial: false,
+              rows: [salaryRow, dividendsRow],
+              totals: {
+                total: 90000,
+                active: 80000,
+                passive: 10000,
+                expected_tax: 15900,
+                net_income: 74100,
+                count: 14,
+                expected_tax_percent: 17.7,
+              },
+              slices: [
+                {
+                  source: 'incomes',
+                  category_id: 1,
+                  category: 'Salary',
+                  color: '#2563eb',
+                  total: 80000,
+                  total_percent: 88.9,
+                },
+                {
+                  source: 'dividends',
+                  category_id: null,
+                  category: 'Dividends',
+                  color: null,
+                  total: 10000,
+                  total_percent: 11.1,
+                },
+              ],
+              other_categories: [],
+              unconverted: { count: 0, currencies: [] },
+              rate_matches: { exact: 14, nearest: 0, cross: 0, missing: 0, exact_percent: 100 },
+              monthly_average: 7500,
+              structure: {
+                active: 80000,
+                passive: 10000,
+                passive_percent: 11.1,
+                dividends: 10000,
+                passive_incomes: 0,
+                passive_count: 4,
+                passive_monthly_average: 833.33,
+                passive_annualized: null,
+              },
+              annualized_total: null,
+              previous_year_total: 80000,
+              yoy_percent: 12.5,
+            },
+          }),
+        ...overrides?.incomeReports,
+      },
+    });
+    return { incomesList, dividendsList };
+  }
+
+  it('Reports lists Incomes, and opening it shows the Incomes Report with Report Period bar and Overview, Insights, History tabs', async () => {
+    incomesReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Incomes Report');
+    await expect.element(screen.getByText('2025-01-01 – 2025-12-31')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'History' })).toBeVisible();
+  });
+
+  it('a link of the Incomes Report opens Data → Incomes of the same year with filter applied, filter panel open, and Back restores scroll, year, and currency', async () => {
+    const { incomesList } = incomesReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+    await expect.element(screen.getByRole('cell', { name: 'Salary' })).toBeVisible();
+
+    await screen.getByRole('cell', { name: 'Salary' }).click();
+    const viewBtn = screen.getByRole('button', { name: 'View in Data → Incomes' });
+    await expect.element(viewBtn).toBeVisible();
+    const main = screen.getByRole('main').element();
+    viewBtn.element().scrollIntoView({ block: 'center' });
+    const savedScrollTop = main.scrollTop;
+    expect(savedScrollTop).toBeGreaterThan(0);
+
+    await viewBtn.click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Incomes');
+    await expect.element(screen.getByRole('main').getByRole('region', { name: 'Filters' })).toBeVisible();
+    await expect
+      .poll(() => incomesList.mock.lastCall?.[0])
+      .toMatchObject({ date_from: '2025-01-01', date_to: '2025-12-31', category_id: [1] });
+    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Back to Incomes Report' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Incomes Report');
+    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+    await expect
+      .element(screen.getByRole('banner').getByRole('combobox', { name: 'Currency' }))
+      .toHaveTextContent('EUR');
+    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+  });
+
+  it('a link to dividends opens Data → Dividends with Back to Incomes Report, and a write or other navigation forgets the way back', async () => {
+    const income = {
+      id: 1,
+      date: '2025-05-01',
+      original_amount: 8000,
+      original_currency: 'EUR',
+      amount: 8000,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      category_id: 1,
+      category: 'Salary',
+      category_color: '#2563eb',
+      passive: false,
+      tax_rate: 18,
+      expected_taxes: 1440,
+      refund_of_id: null,
+      account_id: null,
+      account: null,
+      description: 'May Salary',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    const { dividendsList } = incomesReportStubs({
+      incomes: {
+        list: () => Promise.resolve({ items: [income], total: 1, totalPages: 1, page: 1, size: 10 }),
+        batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+      },
+    });
+    const screen = await render(<App />);
+
+    // Link to Dividends -> Data -> Dividends with Back to Incomes Report
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+    await screen.getByRole('cell', { name: 'Dividends' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Dividends' }).click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Dividends');
+    await expect.poll(() => dividendsList.mock.calls.length).toBeGreaterThanOrEqual(1);
+    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+
+    // Opening another page forgets the way back
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+
+    // A write on Data -> Incomes forgets the way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+    await screen.getByRole('cell', { name: 'Salary' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Incomes' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+
+    await screen.getByRole('table', { name: 'Incomes' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+  });
+});
