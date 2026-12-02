@@ -60,6 +60,8 @@ import { ExpenseService } from './expenses';
 import { DividendService } from './dividends';
 import { InvestmentService } from './investments';
 import { BalanceService } from './balances';
+import { AccountBalanceService } from './account-balances';
+import { CapitalReportService } from './capital-reports';
 import { CryptoCurrencyService, CryptoCurrencyStore } from './crypto-currencies';
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
@@ -316,6 +318,7 @@ export function createServices(
     currencyService,
     feeService,
   );
+  const accountBalanceService = new AccountBalanceService(new DrizzleReadRepository(db, balancesView), rateService);
   const portfolioService = new PortfolioValuationService(
     new DrizzleReadRepository(db, investmentsView),
     new DrizzleReadRepository(db, stockPrices),
@@ -389,6 +392,7 @@ export function createServices(
     fees: feeService,
     refunds: refundService,
     taxesDue: taxesDueService,
+    accountBalances: accountBalanceService,
     portfolio: portfolioService,
     years: new YearService(
       [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
@@ -404,6 +408,15 @@ export function createServices(
       taxFeeReportService,
       expenseReportService,
       investmentReportService,
+      currencyService,
+    ),
+    capitalReports: new CapitalReportService(
+      accountBalanceService,
+      portfolioService,
+      taxesDueService,
+      expenseReportService,
+      incomeReportService,
+      institutionService,
       currencyService,
     ),
     files: new FileService(chooseSavePath),

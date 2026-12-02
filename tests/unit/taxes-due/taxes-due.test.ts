@@ -255,3 +255,20 @@ describe('TaxesDueService.forTaxYear', () => {
     expect(services.taxesDue.forTaxYear(2025, 'EUR').unconverted).toEqual({ count: 1, currencies: ['GBP'] });
   });
 });
+
+describe('TaxesDueService.due', () => {
+  it('is the due of forTaxYear, and 0 for a settled year', () => {
+    const setup = (now: Date) => {
+      const { services, category, income, linkedTax } = newTaxesDueServices(() => now);
+      const salary = category('Salary', { 2024: 10, 2025: 26 });
+      linkedTax(income(salary.id, 1000).id, 250);
+      income(salary.id, 500, { date: '2024-06-10' });
+      return services.taxesDue;
+    };
+    const open = setup(new Date(2026, 3, 30, 12));
+    expect(open.due(2025, 'EUR')).toBe(10);
+    expect(open.due(2025, 'EUR')).toBe(open.forTaxYear(2025, 'EUR').due);
+    expect(open.due(2024, 'EUR')).toBe(0);
+    expect(setup(new Date(2026, 4, 1, 12)).due(2025, 'EUR')).toBe(0);
+  });
+});

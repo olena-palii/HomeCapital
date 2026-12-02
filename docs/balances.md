@@ -13,6 +13,7 @@ currency, for any year or month.
 - [Batch delete](#batch-delete) — delete many balances in one call
 - [Export](#export) — export selected balances as a table with chosen columns
 - [Import](#import) — load balances from a table file, row by row
+- [Balance on a day](#balance-on-a-day) — what every account held on a day, for reports
 
 ## Global rules
 
@@ -207,3 +208,32 @@ loaded again.
 - [ ] With some identical balances already stored and more in the file, only the extra ones are added: importing the
       same file twice adds nothing the second time.
 - [ ] An imported balance never replaces a stored one, so the updated count is always zero.
+
+---
+
+### Balance on a day
+
+**Purpose.** Let a report show what every account held on any day, by one rule that every report shares.
+
+**Workflow.**
+
+1. User recorded 1,000 EUR in Black on 2025-11-30 and 1,200 EUR on 2025-12-31, and nothing in 2026 yet.
+2. On 2025-12-15 Black holds 1,000 EUR, on 2025-12-31 1,200 EUR, and on 2026-03-10 still 1,200 EUR, what it held at
+   the end of 2025.
+
+**Rules.**
+
+- [ ] An account holds, in each original currency, the sum of its balances of the latest date that is in the year of
+      the day and not after the day.
+- [ ] A currency of the account without such a balance holds nothing, while another currency of the account has one.
+- [ ] An account without any such balance, in any currency, holds what it held on December 31 of the year before, by
+      the same rule; nothing when that year has no balance either. It does not look further back.
+- [ ] A closed account counts like an active one.
+- [ ] An account of Cash is cash; every other account is a bank: accounts and cards of banks, money accounts of
+      brokers, and money accounts of exchanges.
+- [ ] An amount is converted at the rate of the day asked, not of the date of the balance; without a rate it counts
+      as 0 and is named, as the [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+- [ ] Every account holds what this rule says in every report: no report reads the balances another way.
+
+Example: Black has 500 EUR and 100 USD on 2025-12-31 and 600 EUR on 2026-02-28. On 2026-03-10 it holds 600 EUR and no
+USD, as USD has no balance in 2026 while EUR has one; on 2026-01-15 it holds 500 EUR and 100 USD.

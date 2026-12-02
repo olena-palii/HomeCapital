@@ -100,7 +100,7 @@ export class TaxesDueService {
     const left = [...categories.values()].reduce((sum, category) => sum + leftOf(category), 0);
     // Each category takes the same part of what is left of it: all of it when the direct taxes cover everything.
     const part = left > 0 ? Math.min(1, Math.max(0, direct) / left) : 0;
-    const settled = localDate(this.now()) >= `${taxYear + 1}-05-01`;
+    const settled = this.settled(taxYear);
     const names = this.incomeCategories.labelsBy('name');
     const colors = this.incomeCategories.labelsBy('color');
     const by_category = [...categories]
@@ -137,6 +137,20 @@ export class TaxesDueService {
         charges.unconverted,
       ]),
     };
+  }
+
+  /**
+   * What is due of a tax year: the `due` of `forTaxYear`, without reading anything for a settled year.
+   * @param taxYear - the tax year.
+   * @param currency - a default currency the caller has checked.
+   */
+  due(taxYear: number, currency: string): number {
+    return this.settled(taxYear) ? 0 : this.forTaxYear(taxYear, currency).due;
+  }
+
+  /** Whether a tax year is settled: from May 1 of the year after it nothing is due. */
+  private settled(taxYear: number): boolean {
+    return localDate(this.now()) >= `${taxYear + 1}-05-01`;
   }
 }
 

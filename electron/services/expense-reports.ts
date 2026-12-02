@@ -296,6 +296,9 @@ export type TrailingAverage = {
   period: MonthlyDateRange;
   total: number;
   monthly_average: number;
+  /** The mandatory expenses of the same months. */
+  mandatory: number;
+  mandatory_monthly_average: number;
   unconverted: UnconvertedSummary;
 };
 
@@ -704,8 +707,19 @@ export class ExpenseReportService {
     if (issues.length > 0) return { ok: false, issues };
     const period = trailingWholeMonths(asOf, months);
     const total = this.periodTotal(currency, period);
+    const mandatory = this.periodTotal(currency, period, true);
     const { unconverted } = this.currencyBreakdown(currency, period);
-    return { ok: true, data: { period, total, monthly_average: divide(total, period.months), unconverted } };
+    return {
+      ok: true,
+      data: {
+        period,
+        total,
+        monthly_average: divide(total, period.months),
+        mandatory,
+        mandatory_monthly_average: divide(mandatory, period.months),
+        unconverted,
+      },
+    };
   }
 
   /**
@@ -856,10 +870,10 @@ export class ExpenseReportService {
     return foldAmounts(groups);
   }
 
-  /** Total converted spending in a date range. */
-  private periodTotal(currency: string, period: DateRange): number {
+  /** Total converted spending in a date range; of the mandatory expenses only when `mandatory`. */
+  private periodTotal(currency: string, period: DateRange, mandatory?: boolean): number {
     return this.view.totals({
-      filter: { currency },
+      filter: mandatory ? { currency, mandatory } : { currency },
       ranges: [{ column: 'date', gte: period.from, lte: period.to }],
       column: 'amount',
     }).sum;

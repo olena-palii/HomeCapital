@@ -104,6 +104,7 @@ describe('registerHandlers', () => {
           'allTime',
         ].map((m) => `investmentReports:${m}`),
         ...['summary', 'monthlyTimeline', 'history'].map((m) => `cashFlowReports:${m}`),
+        ...['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history'].map((m) => `capitalReports:${m}`),
         'files:saveCsv',
         'countries:list',
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.44.0] - 2026-12-02 - Capital Report Backend
+
+### Added
+
+- Capital reports: net worth, liquid cash after taxes due, composition, runway, and history.
+- Runway scenarios with mandatory, all, and stressed spending, with and without passive income.
+- Balance of every account on any day, shared by the reports.
+
 ## [0.43.0] - 2026-12-02 - Cash Flow Report Backend
 
 ### Added

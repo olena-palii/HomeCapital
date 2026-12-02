@@ -14,7 +14,25 @@ describe('ExpenseReportService.trailingMonthlyAverage', () => {
       period: { from: '2025-10-01', to: '2026-09-30', months: 12 },
       total: 2400,
       monthly_average: 200,
+      mandatory: 0,
+      mandatory_monthly_average: 0,
       unconverted: { count: 0, currencies: [] },
+    });
+  });
+
+  it('also gives the mandatory expenses of its months and their average per month', () => {
+    const services = newReportServices();
+    const food = categoryId(services);
+    spend(services, food, '2025-09-30', 9999, { mandatory: true });
+    spend(services, food, '2025-10-01', 1200, { mandatory: true });
+    spend(services, food, '2026-03-15', 600);
+    spend(services, food, '2026-04-15', -240, { mandatory: true });
+    spend(services, food, '2026-10-01', 9999, { mandatory: true });
+    expect(unwrap(services.reports.trailingMonthlyAverage('2026-10-14', 'UAH'))).toMatchObject({
+      total: 1560,
+      monthly_average: 130,
+      mandatory: 960,
+      mandatory_monthly_average: 80,
     });
   });
 

@@ -42,6 +42,11 @@ the investments are worth and what they returned; and where the income of a year
 - [Cash flow summary](#cash-flow-summary) — the income of a period and where it went: taxes, fees, expenses, investments, and cash left
 - [Monthly cash flow timeline](#monthly-cash-flow-timeline) — the cash flow month by month across a year
 - [Cash flow history](#cash-flow-history) — the cash flow per year, with the change of the net savings and partial-year run-rate
+- [Capital summary](#capital-summary) — what is owned on the last day of a period, its change, composition, runway, and what made the change
+- [Capital accounts](#capital-accounts) — the accounts with what they hold on the last day of a period, less the taxes due
+- [Monthly capital timeline](#monthly-capital-timeline) — the capital at the end of every month across a year
+- [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
+- [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
 
 ## Global rules
 
@@ -202,7 +207,9 @@ reports. The buys, the sells, the net invested, the commissions, and the taxes o
 reports; their dividends are those of the income reports, and the value of the portfolio is that of the
 [portfolio value and gains](investments.md#portfolio-value-and-gains). The spending of a period belongs to the
 expense reports. The cash flow reports own none of these: they take each from its report and work out only what
-comes from them.
+comes from them. The capital on a day belongs to the capital reports, which take the value of the portfolio, what
+every account held on that day (see [balance on a day](balances.md#balance-on-a-day)), the
+[taxes due](taxes.md#taxes-due), the spending, and the passive income from their owners.
 
 ## Shared concept: cash flow
 
@@ -233,6 +240,36 @@ From them:
 
 Example: a gross income of 10,000 with taxes of 2,000, fees of 500, expenses of 4,000, and a net invested of 1,000
 gives a net income of 7,500, net savings of 3,500, a savings rate of 46.7%, and a liquid cash of 2,500.
+
+## Shared concept: capital
+
+The capital reports show what is owned on a day. Crypto is not part of the capital.
+
+| Part        | What it is                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| Investments | the market value of the [portfolio](#shared-concept-investments) on the day                                 |
+| Banks       | what every account but those of Cash held on the day (see [balance on a day](balances.md#balance-on-a-day)) |
+| Cash        | what the accounts of Cash held on the day                                                                   |
+| Taxes due   | the [taxes due](taxes.md#taxes-due) of the tax year of the day and of the tax year before it                |
+
+From them:
+
+- The **liquid cash before taxes** is the banks plus the cash; the **liquid cash** is it less the taxes due; the
+  **net worth** is the investments plus the liquid cash. Both keep their sign when more is due than is held.
+- The taxes due of a tax year are asked of the [taxes due](taxes.md#taxes-due) through `TaxesDueService.due`: a
+  settled tax year is due nothing, so the tax year before counts only until May 1.
+- The capital of a period is that of its last day; its start is the day before the period.
+- Where the capital is split by type, institution, currency, or month, it is split before taxes: the taxes due belong
+  to none of them and are given next to them.
+- The **runway** is the net worth, and the liquid cash, at the average spending per month of the last 12 whole months
+  before the day, as the [runway](#shared-concept-runway) says. The spending is that of the expense reports by month,
+  equal to the [trailing monthly average](#trailing-monthly-average) of the day.
+- An account **with a balance** holds something other than 0 in an original currency; an account that holds 0 in
+  every currency has none.
+- What the portfolio and the balances could not convert counts as 0 and is named, each once.
+
+Example: stocks worth 10,000, 5,000 in banks, 500 in cash, and 2,000 of taxes due give a liquid cash of 3,500 and a
+net worth of 13,500.
 
 ## Shared concept: rate quality
 
@@ -399,14 +436,15 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 **Workflow.**
 
 1. User asks on 15 April 2026 for the average of the last 12 months in UAH.
-2. The app shows the spending of `2025-04-01..2026-03-31`, its average per month, and the expenses it could not
-   convert.
+2. The app shows the spending of `2025-04-01..2026-03-31`, its average per month, the mandatory spending of those
+   months and its average per month, and the expenses it could not convert.
 
 **Rules.**
 
 - [ ] The months end on the day given when it is the last day of its month, otherwise on the last day of the month
       before; there are 12 of them unless another number is asked for.
-- [ ] The average is the spending of those months divided by their number.
+- [ ] The average is the spending of those months divided by their number; the mandatory average is their mandatory
+      spending divided by it.
 - [ ] The expenses of those months without a rate count as 0 and are named, as the
       [rate quality](#shared-concept-rate-quality) says.
 - [ ] A day that is not a real date is rejected with `Invalid date: <value>. Expected format: YYYY-MM-DD`.
@@ -834,3 +872,113 @@ expected from it.
 - [ ] Every year shows the change of its net savings against the year before, none when that is not above 0.
 - [ ] The year of the current period is `partial` when that period ends before December 31; its figures stop on the
       last day of that period, and it shows the run-rate of its gross income.
+
+---
+
+### Capital summary
+
+**Purpose.** Show what is owned on the last day of a period, how it changed since the start, what it is made of, how
+long it would last, and what made the change.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2025.
+2. The app shows the capital on December 31, 2025 and on December 31, 2024, the change of each part, the composition,
+   the runway, and the change split into cash flow and market gain.
+
+**Rules.**
+
+- [ ] The report gives the [capital](#shared-concept-capital) of the start and of the end, and the change of the net
+      worth, the liquid cash, and the investments in amount and as a percent of the start; no percent when the start
+      is not above 0.
+- [ ] It gives the taxes due of each tax year with something due, oldest first.
+- [ ] It counts the accounts with a balance and the stocks held on the last day.
+- [ ] The composition splits the capital before taxes by type (investments, banks, cash), by institution (a broker
+      with its portfolio and its money, Cash as one), and by currency (a stock by its trading currency, a balance by
+      its original currency); each part has its [share](#global-rules). A part of 0 is not listed by institution or
+      currency, which come largest first.
+- [ ] It gives the average spending per month, the runway of the net worth and of the liquid cash, and the change of
+      each runway against the start in months; none when either has no runway.
+- [ ] The change is split so that the start plus the **cash flow** plus the **market gain** is the final net worth:
+      the market gain is the change of the market value of the portfolio less the net invested, and the cash flow is
+      the change of the liquid cash plus the net invested, the money the period brought, wherever it went. Money moved
+      from an account into stocks changes neither.
+- [ ] It passes on the warnings of the portfolio of the last day: stocks sold beyond what was held, and stocks without
+      a price, a currency, or a rate.
+
+Example: a net worth of 5,200 at the start, a liquid cash that grew by 1,000, buys less sells of 780, and a portfolio
+worth 1,000 more give a cash flow of 1,780, a market gain of 220, and a final net worth of 7,200.
+
+---
+
+### Capital accounts
+
+**Purpose.** Show what every account holds on the last day of a period and what is left after the taxes due.
+
+**Rules.**
+
+- [ ] Every account [with a balance](#shared-concept-capital) on the last day is listed, largest first, with its institution, whether it is a
+      bank or cash, what it holds, and its share of the accounts.
+- [ ] An account gives the currency it holds, or none when it holds several; each currency of it, also one of 0, has its original
+      amount, its converted amount, its share of the account, and the date of its balances, largest first.
+- [ ] The report gives the totals of the banks and of the cash, the taxes due, and the total after them, with its
+      sign.
+- [ ] The balances without a rate are named.
+
+---
+
+### Monthly capital timeline
+
+**Purpose.** Show how the capital moved month by month across the year.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12) of the year the period starts in, each with the investments, the
+      banks, the cash, and their total before taxes on the last day of the month, and the change of the total against
+      the month before; January has no change.
+- [ ] The month the period ends in before its last day is `partial` and of the last day of the period; a month that
+      starts after the period is `future`, with amounts of 0 and no change.
+- [ ] The taxes due of the last day of the period are given next to the months.
+
+---
+
+### Runway scenarios
+
+**Purpose.** Show how long the capital would last if spending dropped to the essentials, stayed as it is, or grew,
+and how much the passive income adds.
+
+**Workflow.**
+
+1. User picks a currency and a year.
+2. The app shows the net worth and the liquid cash of the last day, the net passive income per month, and three
+   scenarios, each with its runway without and with the passive income.
+
+**Rules.**
+
+- [ ] The spending is of the last 12 whole months before the last day: **minimum** is the mandatory expenses only,
+      **baseline** all expenses, **stress** all expenses plus 30%, each per month.
+- [ ] The net passive income per month is the passive income of those months less its expected tax (see
+      [gross income and expected tax](#shared-concept-gross-income-and-expected-tax)), divided by 12.
+- [ ] Each scenario gives the [runway](#shared-concept-runway) of the net worth and of the liquid cash at its
+      spending, and with the passive income at its spending less the net passive income, with the months gained.
+- [ ] A scenario whose spending the net passive income covers is `covered`: with the passive income the capital
+      lasts with no end, so it has no runway and no months gained.
+- [ ] The net passive income is given as a percent of the spending of each scenario; none when the spending is not
+      above 0.
+
+Example: a net worth of 25,100, spending of 1,000 a month, and a net passive income of 225 a month last 25 months
+without the passive income and 32 months with it: 7 months gained.
+
+---
+
+### Capital history
+
+**Purpose.** Show how the capital grew from year to year.
+
+**Rules.**
+
+- [ ] Every year from the first to the last is shown, oldest first, with the [capital](#shared-concept-capital) of
+      December 31, the change of its net worth against the year before (none when that is not above 0), its average
+      spending per month, and its runway.
+- [ ] The year of the current period is `partial` when that period ends before December 31; its capital is of the
+      last day of that period.
