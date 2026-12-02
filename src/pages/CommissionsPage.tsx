@@ -51,6 +51,8 @@ type CommissionValues = RecordAccountValues & {
   investment: boolean;
   withheld: boolean;
   institution_id?: string;
+  /** Whether the commission is linked to a dividend or to an investment; its link is set in the details, not here. */
+  linked?: boolean;
 };
 
 /** The own lists of Commissions. */
@@ -100,6 +102,15 @@ function usedInstitutions(choices: Partial<CommissionChoices>): InstitutionDto[]
   return (choices.institutions ?? [])
     .filter((institution) => used.has(String(institution.id)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+/**
+ * Whether a commission of the form stays linked to a dividend or to an investment when saved: one that stops being a
+ * withholding commission is unlinked, unless it is External.
+ * @param values - the values of the form.
+ */
+function staysLinked(values: Partial<CommissionValues>): boolean {
+  return values.linked === true && (values.withheld !== false || values.account_id === EXTERNAL_ACCOUNT);
 }
 
 /** The institution of a commission: the icon of its kind, then its name; empty when not set. */
@@ -271,6 +282,7 @@ const commissionsConfig = () =>
         type: row.type,
         investment: row.investment,
         withheld: row.withheld,
+        linked: row.dividend_id != null || row.investment_id != null,
         ...accountValuesOf(row),
       }),
       // No institution is `null`.
@@ -280,6 +292,8 @@ const commissionsConfig = () =>
         ...('institution_id' in values && {
           institution_id: values.institution_id ? Number(values.institution_id) : null,
         }),
+        // The link is set in the details panel: the dialog does not send it.
+        linked: undefined,
       }),
     },
     fields: ({ date, amount, description }) => [
@@ -293,7 +307,7 @@ const commissionsConfig = () =>
           const { refund, refund_of_id: original } = values as { refund?: boolean; refund_of_id?: number | null };
           const follows = mode === 'edit' && original != null && Boolean(refund);
           return values.type === 'broker' && account && account.institution_kind !== 'broker' && !follows
-            ? { type: 'unknown', investment: false }
+            ? { type: 'unknown', ...(!staysLinked(values) && { investment: false }) }
             : {};
         },
       }),
@@ -304,7 +318,7 @@ const commissionsConfig = () =>
         label: 'Type',
         defaultValue: 'unknown',
         // Broker is offered for an account of a broker and for no account. A Broker commission is always an
-        // investment; any other type starts as none.
+        // investment; any other type starts as none, unless the commission stays linked to a dividend or an investment.
         render: ({ value, setValues, error, disabled, values }, { choices }) => (
           <Select
             label="Type"
@@ -318,7 +332,7 @@ const commissionsConfig = () =>
               setValues({
                 type,
                 ...(type === 'broker' && { investment: true }),
-                ...(type !== 'broker' && value === 'broker' && { investment: false }),
+                ...(type !== 'broker' && value === 'broker' && !staysLinked(values) && { investment: false }),
               })
             }
             error={error}
@@ -330,16 +344,14 @@ const commissionsConfig = () =>
         id: 'investment',
         label: 'Investment',
         defaultValue: false,
-        // A Broker commission is always an investment: checked whatever the value, which Bulk Update leaves as it was
-        // when the type changes.
-        render: ({ value, onChange, disabled, values }) => (
-          <Checkbox
-            label="Investment"
-            checked={value || values.type === 'broker'}
-            onChange={onChange}
-            disabled={disabled || values.type === 'broker'}
-          />
-        ),
+        // A Broker commission, and one that stays linked to a dividend or to an investment, is always an investment:
+        // checked whatever the value, which Bulk Update leaves as it was when the type changes.
+        render: ({ value, onChange, disabled, values }) => {
+          const always = values.type === 'broker' || staysLinked(values);
+          return (
+            <Checkbox label="Investment" checked={value || always} onChange={onChange} disabled={disabled || always} />
+          );
+        },
       },
       {
         id: 'withheld',

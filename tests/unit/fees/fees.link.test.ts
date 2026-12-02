@@ -60,7 +60,7 @@ describe('FeeService: the link of a fee', () => {
     expect(feesOf('transfers', moved.id)).toEqual([['commission', fee.id]]);
   });
 
-  it('linking changes nothing else of a fee, and a fee goes with a record of any date, currency, and type', () => {
+  it('linking changes nothing else of a fee but makes a commission of an investment one, and a fee goes with a record of any date, currency, and type', () => {
     const { services, investment, tax, feesOf } = feesSetup();
     const bought = investment();
     services.commissions.import([
@@ -72,10 +72,12 @@ describe('FeeService: the link of a fee', () => {
     const paid = tax({ date: '2024-02-02', original_currency: 'GBP', type: 'military' });
     unwrap(services.fees.link('commissions', [fee.id], 'investments', bought.id));
     unwrap(services.fees.link('taxes', [paid.id], 'investments', bought.id));
-    // The link is a write of the row, so only the time of its last write may move with it.
+    // The link is a write of the row, so only the time of its last write may move with it. A commission linked to an
+    // investment is an investment.
     expect(services.commissions.get(fee.id)).toEqual({
       ...before,
       investment_id: bought.id,
+      investment: true,
       updated_at: expect.any(Number) as number,
     });
     expect(services.commissions.get(fee.id)).toMatchObject({ origin: 'imported' });

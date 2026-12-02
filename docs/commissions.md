@@ -19,9 +19,11 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [ ] A commission has a date, an original amount, and an original currency; type, investment, institution, and description are optional.
 - [ ] The type is one of `atm`, `banking`, `broker`, and `unknown`, shown as ATM, Banking, Broker, and Unknown.
       A commission without a type is stored as `unknown`.
-- [ ] A commission is marked as an investment when it was paid for investing. A Broker commission is always an
-      investment, whatever was sent when adding, changing, batch updating, or importing it; a commission of any other
-      type is an investment only when marked, and is not one when left unmarked.
+- [ ] A commission is marked as an investment when it was paid for investing. A Broker commission, and a commission
+      linked to a dividend or to an investment, is always an investment, whatever was sent when adding, changing,
+      batch updating, importing, or linking it; any other commission is an investment only when marked, and is not one
+      when left unmarked. A commission that loses its link to a dividend or to an investment stays an investment until
+      it is changed.
 - [ ] A commission is a withholding commission when it was charged on a payment or a trade as it was made, such as
       the fee of a wire or of a trade. A commission that does not say so is one; one that says it is not is a fee for
       holding the account, such as a custody or a monthly card fee. The type sets nothing of it. The list filters the
@@ -130,7 +132,8 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       bulk, the value all of them have, or none when they differ or the value is empty.
 - [ ] Date, account, External, original currency, type, investment, withholding, institution, and description can be changed; changing the original
       amount on many commissions at once is rejected with `Batch update is not supported for original_amount field`.
-- [ ] A Broker commission stays an investment whatever investment value the update sets.
+- [ ] A Broker commission, and a commission the update leaves linked to a dividend or to an investment, stays an
+      investment whatever investment value the update sets.
 - [ ] An institution set in a batch update must be of the kind the type of every selected commission needs: the type
       the update sets, or else its own. Otherwise the update is rejected with the reason of the
       [institution rule](#global-rules) and changes nothing. An empty institution clears it on every selected

@@ -47,10 +47,18 @@ export abstract class WithheldFeeService<
    */
   setRecord(ids: number[], link: { table: FeeRecordTable; id: number } | null): number {
     if (ids.length === 0) return 0;
-    const { updated } = this.repository.update(ids, linkValues(link) as unknown as Partial<TInsert>);
+    const { updated } = this.repository.update(ids, this.linkWrite(link) as unknown as Partial<TInsert>);
     // The refunds of these fees are charged on the record of their original.
     this.followRefunds(updated);
     return updated.length;
+  }
+
+  /**
+   * The values `setRecord` writes, in one write. Default: the link alone.
+   * @param link - the table and the id of the record; null for no record.
+   */
+  protected linkWrite(link: { table: FeeRecordTable; id: number } | null): Record<string, unknown> {
+    return linkValues(link);
   }
 
   /** The record of a fee is one stored record, and only a fee that was withheld has one. */

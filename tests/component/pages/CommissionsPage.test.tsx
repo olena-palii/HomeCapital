@@ -448,6 +448,90 @@ describe('Commissions page Add / Bulk Update', () => {
     await expect.element(investment).toBeDisabled();
   });
 
+  it('Edit of a commission linked to a dividend or an investment checks Investment and disables it; of another, leaves it enabled', async () => {
+    const rows = [
+      commission(1, { type: 'banking', dividend_id: 5, description: 'On dividend' }),
+      commission(2, { investment_id: 7, description: 'On investment' }),
+      commission(3, { income_id: 9, description: 'On income' }),
+    ];
+    installApi({ commissions: { list: listStub(rows) } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('On dividend')).toBeVisible();
+
+    for (const [index, linked] of [true, true, false].entries()) {
+      await screen.getByRole('button', { name: 'Edit' }).nth(index).click();
+      const dialog = screen.getByRole('dialog', { name: 'Edit Commission' });
+      const investment = dialog.getByRole('checkbox', { name: 'Investment' });
+      if (linked) {
+        await expect.element(investment).toBeChecked();
+        await expect.element(investment).toBeDisabled();
+      } else {
+        await expect.element(investment).not.toBeChecked();
+        await expect.element(investment).toBeEnabled();
+      }
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+    }
+  });
+
+  it('Edit of a linked commission: unchecking Withholding Commission, which unlinks it, enables Investment, and Save sends it unchecked', async () => {
+    const row = commission(1, { type: 'banking', investment: true, dividend_id: 5, description: 'On dividend' });
+    const update = vi.fn<Api['commissions']['update']>(() => Promise.resolve({ ok: true as const, data: row }));
+    installApi({ commissions: { list: listStub([row]), update } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('On dividend')).toBeVisible();
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Commission' });
+    const investment = dialog.getByRole('checkbox', { name: 'Investment' });
+
+    await dialog.getByRole('checkbox', { name: 'Withholding Commission' }).click();
+    await expect.element(investment).toBeEnabled();
+    await expect.element(investment).toBeChecked();
+    await investment.click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => update.mock.lastCall?.[1]).toMatchObject({ withheld: false, investment: false });
+  });
+
+  it('Edit of a linked Broker commission: another type, or an account of no broker, keeps Investment checked, and Save sends it', async () => {
+    const row = commission(1, {
+      type: 'broker',
+      investment: true,
+      investment_id: 7,
+      institution_id: 2,
+      account_id: 12,
+      description: 'On investment',
+    });
+    const update = vi.fn<Api['commissions']['update']>(() => Promise.resolve({ ok: true as const, data: row }));
+    installApi({ accounts: { choices: accountChoices }, commissions: { list: listStub([row]), update } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('On investment')).toBeVisible();
+
+    for (const change of ['type', 'account'] as const) {
+      await screen.getByRole('button', { name: 'Edit' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Edit Commission' });
+      const investment = dialog.getByRole('checkbox', { name: 'Investment' });
+      if (change === 'type') {
+        await dialog.getByRole('combobox', { name: 'Type' }).click();
+        await screen.getByRole('option', { name: 'Banking' }).click();
+      } else {
+        await dialog.getByRole('combobox', { name: 'Account *' }).click();
+        await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+        await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
+      }
+      await expect.element(investment).toBeChecked();
+      await expect.element(investment).toBeDisabled();
+      // Unlinking it in the same edit leaves the flag it shows, which may then be changed.
+      await dialog.getByRole('checkbox', { name: 'Withholding Commission' }).click();
+      await expect.element(investment).toBeChecked();
+      await dialog.getByRole('checkbox', { name: 'Withholding Commission' }).click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(() => update.mock.calls.length).toBe(change === 'type' ? 1 : 2);
+      expect(update.mock.lastCall?.[1]).toMatchObject({ investment: true });
+      await expect.element(dialog).not.toBeInTheDocument();
+    }
+  });
+
   it('the form has no Institution field; Broker is offered for an account of a broker and for no account, and another account on a Broker commission sets Unknown', async () => {
     const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ accounts: { choices: accountChoices }, commissions: { create } });

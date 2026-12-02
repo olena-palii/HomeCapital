@@ -9,8 +9,8 @@ import { accountCurrencyIssue, AccountRecordService, externalAccountField } from
 import type { AccountTypeFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
-import { FEE_COLUMNS, FeeLinks, feeRecordFields } from './fee-links';
-import type { FeeRecord, LinkedFilter } from './fee-links';
+import { FEE_COLUMNS, FeeLinks, feeRecordFields, linkOf } from './fee-links';
+import type { FeeRecord, FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 import { WithheldFeeService } from './withheld-fees';
 
@@ -78,6 +78,23 @@ export const errorRefundAccount = 'A refund of the commission is on an account t
 
 /** Why a commission of type `unknown` has no institution. */
 export const errorUnknownTypeInstitution = 'Institution is not allowed for an unknown type';
+
+/** The records a commission is linked to that make it an investment. */
+const INVESTMENT_LINKS = ['dividend_id', 'investment_id'] as const;
+
+/**
+ * Whether a commission is linked to a dividend or to an investment.
+ * @param row - commission values.
+ */
+const linksInvestment = (row: Record<string, unknown>) =>
+  INVESTMENT_LINKS.some((column) => typeof row[column] === 'number');
+
+/**
+ * Whether a commission is always an investment: a `broker` commission, and one linked to a dividend or to an
+ * investment.
+ * @param row - commission values.
+ */
+const isInvestment = (row: Record<string, unknown>) => row.type === 'broker' || linksInvestment(row);
 
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -254,15 +271,25 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
   }
 
   /**
-   * A `broker` commission is always an investment.
+   * A `broker` commission, and a commission linked to a dividend or to an investment, is always an investment.
    * @param row - parsed commission values.
-   * @returns the row, with `investment` true for a broker commission.
+   * @returns the row, with `investment` true for such a commission.
    */
   protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
     const account = this.accountOf(row);
     const withheld = super.completeRow(row);
     const complete = account ? { ...withheld, institution_id: account.institution_id } : withheld;
-    return complete.type === 'broker' ? { ...complete, investment: true } : complete;
+    return isInvestment(complete) ? { ...complete, investment: true } : complete;
+  }
+
+  /**
+   * A link to a dividend or to an investment makes a commission an investment, in the same write as the link, so the
+   * refunds that follow the link take the flag with it; unlinking leaves the flag as it is.
+   * @param link - the table and the id of the record; null for no record.
+   */
+  protected override linkWrite(link: { table: FeeRecordTable; id: number } | null): Record<string, unknown> {
+    const values = super.linkWrite(link);
+    return linksInvestment(values) ? { ...values, investment: true } : values;
   }
 
   /**
@@ -308,7 +335,8 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
   }
 
   /**
-   * Keeps `investment` true when the commission is, or becomes, a broker commission.
+   * Keeps `investment` true when the commission is, or becomes, a broker commission, or is left linked to a dividend
+   * or to an investment.
    * @param id - commission id.
    * @param patch - partial commission values.
    * @returns the updated commission, or the issues.
@@ -321,11 +349,17 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
     const stored = this.get(id);
     const broker = this.matchKey('type', patch.type ?? stored?.type) === this.matchKey('type', 'broker');
     const changes = this.withAccountInstitution(patch, stored);
+    // Decided by the values the update writes: a key sent as undefined changes nothing.
+    const parsed = this.parsePatch(patch);
+    const values: Record<string, unknown> = parsed.ok ? parsed.data : {};
+    // A patch that stops a commission being withheld and names no record unlinks it, unless it is External.
+    const unlinks = values.withheld === false && linkOf(values) === null && !(values.external ?? stored?.external);
+    const linked = stored !== null && linksInvestment({ ...stored, ...values }) && !unlinks;
     if (broker && stored && stored.type !== 'broker' && stored.refund_of_id === null) {
       const issues = this.refundAccountIssues([id], (refund) => refund.account_id);
       if (issues.length > 0) return { ok: false as const, issues };
     }
-    return super.update(id, broker ? { ...changes, investment: true } : changes);
+    return super.update(id, broker || linked ? { ...changes, investment: true } : changes);
   }
 
   /**
@@ -372,12 +406,16 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
   }
 
   /**
-   * Sets `investment` back to true on broker commissions a batch update left unchecked.
+   * Sets `investment` back to true on the commissions a batch update left unchecked that are always an investment:
+   * broker commissions, and those it leaves linked to a dividend or to an investment. One that stops being withheld
+   * loses its record after this, and keeps its flag.
    * @param rows - the written rows.
    */
   protected override afterWrite(rows: CommissionDto[]): void {
     this.clearWrongInstitutions(rows);
-    const unchecked = rows.filter((row) => row.type === 'broker' && !row.investment);
+    const unchecked = rows.filter(
+      (row) => !row.investment && (row.type === 'broker' || (linksInvestment(row) && (row.withheld || row.external))),
+    );
     if (unchecked.length > 0) {
       this.repository.update(
         unchecked.map((row) => row.id),
