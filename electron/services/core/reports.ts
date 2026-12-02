@@ -1,4 +1,4 @@
-import { errorNotDefaultCurrency, errorRequired } from './errors';
+import { errorFormat, errorNotDefaultCurrency, errorRequired } from './errors';
 import type { RateMatch } from '@db';
 import type { Issue } from './errors';
 import { isPartialYear, rangeIssues, wholeMonths, yearRangeIssues } from './periods';
@@ -182,6 +182,19 @@ export function historyIssues(
     ...yearRangeIssues(options),
     ...(options.current_period !== undefined ? prefixed('current_period', rangeIssues(options.current_period)) : []),
   ];
+}
+
+/** The most records a list of the largest records of a report gives. */
+const TOP_LIMIT = 50;
+
+/**
+ * Checks the number of records of a list of the largest records.
+ * @param limit - the requested number, possibly missing.
+ * @returns issues on `limit`; empty when it is missing or a whole number from 1 to `TOP_LIMIT`.
+ */
+export function limitIssues(limit: number | undefined): Issue[] {
+  if (limit === undefined || (Number.isInteger(limit) && limit >= 1 && limit <= TOP_LIMIT)) return [];
+  return [{ field: 'limit', message: errorFormat('limit', limit, `a whole number from 1 to ${TOP_LIMIT}`) }];
 }
 
 /**

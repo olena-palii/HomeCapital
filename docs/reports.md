@@ -4,7 +4,7 @@
 
 Show where money goes and where it comes from, and how both change over time, with every amount in one chosen
 currency: totals and shares per category, monthly averages, year-by-year history, and a side-by-side comparison of two
-periods.
+periods; and what a year cost besides spending: the taxes paid and still due, and the fees of banks and brokers.
 
 ## Capabilities
 
@@ -24,6 +24,12 @@ periods.
 - [Top incomes](#top-incomes) — the largest incomes and dividends of a period, of one row, or passive only
 - [Income history](#income-history) — income per year, with YoY change and partial-year run-rate
 - [Income history by category](#income-history-by-category) — income of every row per year with its growth, and of all passive income
+- [Taxes and fees summary](#taxes-and-fees-summary) — taxes by type and country, fees by type and institution, taxes due, and the effective tax rate of a period
+- [Monthly taxes and fees timeline](#monthly-taxes-and-fees-timeline) — taxes and fees month by month across a year
+- [Taxes by country](#taxes-by-country) — the taxes of a period per country
+- [Bank commissions](#bank-commissions) — the commissions of banks and the hidden fees of transfers per institution
+- [Top taxes, commissions, and hidden fees](#top-taxes-commissions-and-hidden-fees) — the largest taxes, commissions, and hidden fees of a period
+- [Taxes and fees history](#taxes-and-fees-history) — taxes and fees per year, with the effective tax rate, YoY change, and partial-year run-rate
 
 ## Global rules
 
@@ -116,12 +122,41 @@ way, so the same period shows the same income in each:
 Example: a salary of 900 EUR with an External fee of 100 EUR and a rate of 25% has a gross of 1,000 EUR, an expected
 tax of 250 EUR, and a net income of 750 EUR. A dividend of 100 EUR with 15 EUR withheld expects 15 EUR.
 
+## Shared concept: taxes and fees
+
+The taxes and fees reports count every tax and every fee the same way, so the same period shows the same figures in
+each:
+
+- **Taxes** are the [taxes](taxes.md) dated in the period, by their date and not by the year they were paid for, of
+  every type, External or on an account, returns with their sign. A tax is **withheld** when it says so, and an
+  External tax always is; every other tax is **direct**.
+- **Commissions** are the [commissions](commissions.md) dated in the period, of every type, External or on an account,
+  refunds with their sign. Whether a commission is of investing does not matter here.
+- **Hidden fees** are the [hidden fees of the transfers](fees.md#hidden-fees-of-a-period) received in the period: a
+  loss of 0.01 or more, by the received date, already lowered by the External fees linked to the transfer, so such a
+  fee is counted once.
+- **Fees** are the commissions plus the hidden fees; the **burden** is the taxes plus the fees.
+- A fee has a **type**: the type of the commission (`banking`, `atm`, `broker`, `unknown`), or `hidden_fee` for a
+  hidden fee. **Bank commissions** are the commissions of the types `banking` and `atm` plus the hidden fees.
+- The **institution** of a commission is its own; without one, that of its account; an External commission without
+  either is of `External`, and any other of `Unknown`. The institution of a hidden fee is that of the account that
+  received.
+- The **effective tax rate** is the taxes of a period against the gross income of that period, as the
+  [income reports](#shared-concept-gross-income-and-expected-tax) count it; none when the gross is not above 0.
+- A tax, a commission, or a hidden fee without a rate counts as 0 and is named once, as the
+  [rate quality](#shared-concept-rate-quality) says.
+
+Example: taxes of 300, a commission of 60, and a transfer of 100 EUR that received 60 EUR give fees of 100 and a burden
+of 400, of which the taxes are 75%. Against a gross income of 1,500 the effective tax rate is 20%.
+
 ## Shared concept: one owner of a shared figure
 
 A figure several reports show is worked out in one place, and the others take it from there, so they always agree.
 The gross, active, passive, and expected tax of the incomes belong to the income reports; the gross and the expected
 tax of a taxed category are equal in the [income summary](#income-summary) of a calendar year and in the
-[taxes due](taxes.md#taxes-due) of that tax year.
+[taxes due](taxes.md#taxes-due) of that tax year. The taxes, direct and withheld, the commissions, the hidden fees,
+and the fees of a period belong to the taxes and fees reports, and their gross income is that of the income
+reports.
 
 ## Shared concept: rate quality
 
@@ -418,3 +453,109 @@ expected from it.
       two such years.
 - [ ] Every year has one total per row, in the order of the rows; a row without income in a year shows 0.
 - [ ] `passive` gives the passive income of every year, its total, and its growth computed as for a row.
+
+---
+
+### Taxes and fees summary
+
+**Purpose.** Show what a period cost besides spending: the taxes paid and still due, and the fees.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2025.
+2. The app shows the taxes by type with their countries, the fees by type with their institutions, the totals, the
+   taxes due, the effective tax rate, and the change of the burden against the year before.
+
+**Rules.**
+
+- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both
+      `period` and its `whole_months` range, plus `is_partial`.
+- [ ] Amounts follow the [taxes and fees](#shared-concept-taxes-and-fees).
+- [ ] The totals give the taxes, direct and withheld, with the share of the withheld of the taxes; the commissions,
+      the hidden fees, and the fees; the burden with the share of the taxes of it; each share none when its base is
+      not above 0.
+- [ ] Each type of tax shows its total, direct and withheld parts, count, share among the types above 0, and its
+      countries, largest first, the taxes without a country as one of them.
+- [ ] Each type of fee shows its total, count (of commissions, or of transfers with a hidden fee), share among the
+      types above 0, and its institutions with amount and count, largest first.
+- [ ] Types are sorted by total, largest first, then by name; a type with nothing in the period is left out, and a
+      type of returns or refunds stays and may add up to less than 0.
+- [ ] The report gives the gross income and the effective tax rate of the period.
+- [ ] The taxes due are those of the [tax year](taxes.md#taxes-due) the period starts in, whatever its end.
+- [ ] The report gives the taxes and the fees per [whole month](#shared-concept-whole-months) and the
+      [change of the burden against the year before](#shared-concept-run-rate-and-year-over-year).
+- [ ] The report gives `unconverted` (the taxes, the commissions, and the hidden fees without a rate) and
+      `rate_matches` (of the taxes and the commissions).
+
+---
+
+### Monthly taxes and fees timeline
+
+**Purpose.** Show the taxes and the fees month by month across the year against the whole-month average.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12), each with its taxes, the taxes of every type, the direct and the
+      withheld taxes, the commissions, and the hidden fees; a hidden fee is in the month it was received. `future`
+      and `partial` follow the [monthly income timeline](#monthly-income-timeline).
+- [ ] `average` is the burden of the [whole months](#shared-concept-whole-months) per month.
+
+---
+
+### Taxes by country
+
+**Purpose.** Show to which countries the taxes of a period were paid.
+
+**Rules.**
+
+- [ ] One row per country with its amount, share among the countries above 0, and count; the taxes without a country
+      are one row with no country.
+- [ ] Sorted by amount, largest first, then by country code, the row without a country last among equals.
+
+---
+
+### Bank commissions
+
+**Purpose.** Show what each bank took: its commissions and the hidden fees of the transfers it received.
+
+**Rules.**
+
+- [ ] One row per institution with its commissions of the types `banking` and `atm`, whether of investing or not, its
+      hidden fees, their total, and their count; commissions of the types `broker` and `unknown` are not in them.
+- [ ] Sorted by total, largest first, then by name.
+- [ ] The report gives the totals of the commissions, the hidden fees, and both, and the number of transfers with a
+      hidden fee with a rate.
+
+---
+
+### Top taxes, commissions, and hidden fees
+
+**Purpose.** List the largest taxes, commissions, and hidden fees of a period to explain its peaks.
+
+**Rules.**
+
+- [ ] Includes only the records above 0 with a rate: returns and refunds are not in them, and the hidden fees are not
+      commissions.
+- [ ] Sorted by amount, largest first, then the latest date, then the last added.
+- [ ] Each tax shows its date, description, original amount and currency, amount, type, country, and whether it was
+      withheld.
+- [ ] Each commission shows its date, description, original amount and currency, amount, type, and
+      [institution](#shared-concept-taxes-and-fees).
+- [ ] Each hidden fee shows its transfer, received date, the account that received and its institution, and the
+      amount in the received currency and in the report currency.
+- [ ] `limit` is 5 by default; a limit that is not a whole number from 1 to 50 is rejected with
+      `Invalid limit: <value>. Expected format: a whole number from 1 to 50`.
+
+---
+
+### Taxes and fees history
+
+**Purpose.** Show how the taxes and the fees changed from year to year, and against the income.
+
+**Rules.**
+
+- [ ] Every year from the first to the last is shown, oldest first, with its taxes, the taxes of every type, the
+      commissions, the hidden fees, and the burden; a year with nothing shows amounts of 0.
+- [ ] Every year shows its gross income and its effective tax rate.
+- [ ] `yoy_percent` is the change of the burden against the year before; it, `partial`, and `annualized` follow the
+      [expense history](#expense-history).

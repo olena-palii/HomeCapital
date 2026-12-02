@@ -101,6 +101,12 @@ type ViewFeeRow = Pick<
   'id' | 'date' | 'original_amount' | 'original_currency' | 'external' | 'currency' | 'amount'
 > & { income_id: number | null; dividend_id: number | null };
 
+/** The columns of a fee view that the fees linked to a transfer are read from. */
+type TransferFeeRow = Pick<
+  TaxListRow,
+  'id' | 'date' | 'original_amount' | 'original_currency' | 'type' | 'description' | 'refund_of_id' | 'external'
+> & { currency: string; transfer_id: number | null };
+
 /** Page size that lists every row. */
 const ALL = Number.MAX_SAFE_INTEGER;
 
@@ -317,7 +323,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    * @returns the items by date, then by transfer, their total, and those without a rate, counted as 0.
    */
   transferHiddenFees(period: DateRange, currency: string): TransferHiddenFees {
-    const { transfers, commissions, taxes, accounts, rates } = this.services;
+    const { transfers, accounts, rates } = this.services;
     const listed = transfers
       .list({ date_from: period.from, date_to: period.to, sides: 'both', size: ALL })
       .items.filter(
@@ -331,9 +337,15 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
         charged.set(row.transfer_id, [...(charged.get(row.transfer_id) ?? []), feeItem(kind, row)]);
       }
     };
+    // Read from the views, one row per fee in the report currency, without what a listed fee shows of its record.
+    const linked = (kind: FeeKind, part: number[]) =>
+      (this.views[kind] as unknown as ReadRepository<TransferFeeRow>).export({
+        selection: { filter: { currency }, oneOf: [{ column: 'transfer_id', values: part }] },
+        sort: [{ column: 'id', order: 'asc' }],
+      });
     for (const part of chunked(ids)) {
-      add('commission', commissions.list({ transfer_id: part, size: ALL }).items);
-      add('tax', taxes.list({ transfer_id: part, size: ALL }).items);
+      add('commission', linked('commissions', part));
+      add('tax', linked('taxes', part));
     }
     const institutionOf = new Map(accounts.choices().map((account) => [account.id, account.institution_id]));
     const lookup = rates.storedRates(true);

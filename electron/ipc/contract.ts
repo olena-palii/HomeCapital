@@ -59,6 +59,16 @@ export const methods = {
     'history',
     'categoryHistory',
   ],
+  taxFeeReports: [
+    'summary',
+    'monthlyTimeline',
+    'taxesByCountry',
+    'bankCommissions',
+    'topTaxes',
+    'topCommissions',
+    'topHiddenFees',
+    'history',
+  ],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],

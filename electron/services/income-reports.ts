@@ -1,9 +1,9 @@
 import type { RateMatch, ReadRepository } from '@db';
 import {
   divide,
-  errorFormat,
   foldTopN,
   historyIssues,
+  limitIssues,
   monthEnd,
   UNKNOWN_CATEGORY_ID,
   percentage,
@@ -440,10 +440,11 @@ export class IncomeReportService {
       previous = amounts.total;
       if (partial?.year !== year) return { year, ...amounts, yoy_percent, partial: false, annualized: null };
       const whole = wholeMonths(partial.range);
-      // The parts are whole months: a period without a whole month is read for its own days.
+      // The parts are whole months of the range: a period without a whole month, or whose whole months start
+      // before the range, is read for its own days.
       const wholeTotal =
-        whole.from.endsWith('-01') && whole.to === monthEnd(whole.to)
-          ? sumOf(parts.filter((part) => inRange(monthStart(part), whole))).total
+        whole.from.endsWith('-01') && whole.to === monthEnd(whole.to) && whole.from >= yearBounds(options.from).from
+          ? sumOf([...byYear.values()].flat().filter((part) => inRange(monthStart(part), whole))).total
           : this.totals(whole, options.currency).gross;
       return { year, ...amounts, yoy_percent, partial: true, annualized: divide(wholeTotal, whole.months) * 12 };
     });
@@ -862,19 +863,6 @@ function growth(series: { year: number; amount: number }[], partialYear: number 
   if (firstIndex === -1 || firstIndex >= eligible.length - 1) return null;
   const first = eligible[firstIndex].amount;
   return percentage(eligible[eligible.length - 1].amount - first, first);
-}
-
-/** The most records `topIncomes` gives. */
-const TOP_LIMIT = 50;
-
-/**
- * Checks the number of the largest incomes.
- * @param limit - the requested number, possibly missing.
- * @returns issues on `limit`; empty when it is missing or a whole number from 1 to `TOP_LIMIT`.
- */
-function limitIssues(limit: number | undefined): Issue[] {
-  if (limit === undefined || (Number.isInteger(limit) && limit >= 1 && limit <= TOP_LIMIT)) return [];
-  return [{ field: 'limit', message: errorFormat('limit', limit, `a whole number from 1 to ${TOP_LIMIT}`) }];
 }
 
 /** A rate above 0, or `null`. */

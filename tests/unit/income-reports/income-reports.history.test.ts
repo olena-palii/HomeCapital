@@ -95,6 +95,23 @@ describe('IncomeReportService.history', () => {
     ]);
   });
 
+  it('a current period that starts in the year before has the run-rate of all its whole months', () => {
+    const { reports, category, income } = newIncomeReportServices();
+    const salary = category('Salary');
+    income(salary.id, 300, { date: '2024-10-10' });
+    income(salary.id, 100, { date: '2025-01-10' });
+    income(salary.id, 200, { date: '2025-02-10' });
+    const current_period = { from: '2024-10-01', to: '2025-03-05' };
+    for (const from of [2024, 2025])
+      expect(
+        unwrap(reports.history({ ...RANGE, from, current_period })).find((point) => point.year === 2025),
+      ).toMatchObject({
+        year: 2025,
+        partial: true,
+        annualized: 1440,
+      });
+  });
+
   it('a current period without a whole month has the run-rate of its own days', () => {
     const { reports, category, income } = newIncomeReportServices();
     const salary = category('Salary');

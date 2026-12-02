@@ -65,6 +65,7 @@ import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeReportService } from './income-reports';
+import { TaxFeeReportService } from './tax-fee-reports';
 import { IncomeService } from './incomes';
 import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
@@ -298,6 +299,21 @@ export function createServices(
     },
     { categories: categoryService, incomeCategories: incomeCategoryService, stocks: stockService },
   );
+  const taxesDueService = new TaxesDueService(
+    new DrizzleReadRepository(db, incomesView),
+    new DrizzleReadRepository(db, taxesView),
+    incomeCategoryService,
+    feeService,
+    now,
+  );
+  const incomeReportService = new IncomeReportService(
+    new DrizzleReadRepository(db, incomesView),
+    new DrizzleReadRepository(db, dividendsView),
+    incomeCategoryService,
+    stockService,
+    currencyService,
+    feeService,
+  );
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -343,13 +359,7 @@ export function createServices(
     transfers: transferService,
     fees: feeService,
     refunds: refundService,
-    taxesDue: new TaxesDueService(
-      new DrizzleReadRepository(db, incomesView),
-      new DrizzleReadRepository(db, taxesView),
-      incomeCategoryService,
-      feeService,
-      now,
-    ),
+    taxesDue: taxesDueService,
     portfolio: new PortfolioValuationService(
       new DrizzleReadRepository(db, investmentsView),
       new DrizzleReadRepository(db, stockPrices),
@@ -362,13 +372,16 @@ export function createServices(
       [taxRepo],
     ),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
-    incomeReports: new IncomeReportService(
-      new DrizzleReadRepository(db, incomesView),
-      new DrizzleReadRepository(db, dividendsView),
-      incomeCategoryService,
-      stockService,
+    incomeReports: incomeReportService,
+    taxFeeReports: new TaxFeeReportService(
+      new DrizzleReadRepository(db, taxesView),
+      new DrizzleReadRepository(db, commissionsView),
       currencyService,
       feeService,
+      institutionService,
+      accountService,
+      incomeReportService,
+      taxesDueService,
     ),
     files: new FileService(chooseSavePath),
     dataTransfer: dataTransferService,

@@ -83,6 +83,16 @@ describe('registerHandlers', () => {
           'history',
           'categoryHistory',
         ].map((m) => `incomeReports:${m}`),
+        ...[
+          'summary',
+          'monthlyTimeline',
+          'taxesByCountry',
+          'bankCommissions',
+          'topTaxes',
+          'topCommissions',
+          'topHiddenFees',
+          'history',
+        ].map((m) => `taxFeeReports:${m}`),
         'files:saveCsv',
         'countries:list',
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(
