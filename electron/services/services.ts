@@ -64,6 +64,7 @@ import { CryptoCurrencyService, CryptoCurrencyStore } from './crypto-currencies'
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
 import { ExpenseReportService } from './expense-reports';
+import { IncomeReportService } from './income-reports';
 import { IncomeService } from './incomes';
 import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
@@ -269,18 +270,24 @@ export function createServices(
   accountService.setTransfersSource((id) => transferService.countOf(id));
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
-  const feeService = new FeeService({
-    commissions: commissionService,
-    taxes: taxService,
-    incomes: incomeService,
-    transfers: transferService,
-    investments: investmentService,
-    dividends: dividendService,
-    incomeCategories: incomeCategoryService,
-    stocks: stockService,
-    accounts: accountService,
-    rates: rateService,
-  });
+  const feeService = new FeeService(
+    {
+      commissions: commissionService,
+      taxes: taxService,
+      incomes: incomeService,
+      transfers: transferService,
+      investments: investmentService,
+      dividends: dividendService,
+      incomeCategories: incomeCategoryService,
+      stocks: stockService,
+      accounts: accountService,
+      rates: rateService,
+    },
+    {
+      commissions: new DrizzleReadRepository(db, commissionsView),
+      taxes: new DrizzleReadRepository(db, taxesView),
+    },
+  );
   const refundService = new RefundService(
     {
       expenses: expenseService,
@@ -355,6 +362,14 @@ export function createServices(
       [taxRepo],
     ),
     expenseReports: new ExpenseReportService(expenseViewRepo, categoryService, currencyService),
+    incomeReports: new IncomeReportService(
+      new DrizzleReadRepository(db, incomesView),
+      new DrizzleReadRepository(db, dividendsView),
+      incomeCategoryService,
+      stockService,
+      currencyService,
+      feeService,
+    ),
     files: new FileService(chooseSavePath),
     dataTransfer: dataTransferService,
   };

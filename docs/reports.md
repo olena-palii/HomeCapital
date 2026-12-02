@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Show where money goes and how spending changes over time, with every amount in one chosen currency: totals and
-shares per category, monthly averages, year-by-year history, and a side-by-side comparison of two periods.
+Show where money goes and where it comes from, and how both change over time, with every amount in one chosen
+currency: totals and shares per category, monthly averages, year-by-year history, and a side-by-side comparison of two
+periods.
 
 ## Capabilities
 
@@ -16,18 +17,25 @@ shares per category, monthly averages, year-by-year history, and a side-by-side 
 - [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and multi-year growth
 - [Expense comparison](#expense-comparison) — two periods side by side, in total and per month
 - [Trailing monthly average](#trailing-monthly-average) — the spending of the last whole months and its average per month
+- [Income summary](#income-summary) — gross, expected tax, and net income per category and of the dividends, active and passive, for a period
+- [Monthly income summary](#monthly-income-summary) — average income per month per row for a period
+- [Monthly income timeline](#monthly-income-timeline) — actual month-by-month income across a year, per row
+- [Income currency mix](#income-currency-mix) — income grouped by original currency and exchange rate match quality
+- [Top incomes](#top-incomes) — the largest incomes and dividends of a period, of one row, or passive only
+- [Income history](#income-history) — income per year, with YoY change and partial-year run-rate
+- [Income history by category](#income-history-by-category) — income of every row per year with its growth, and of all passive income
 
 ## Global rules
 
 - [ ] Reports are in one currency, which must be a default currency; any other currency is rejected with
       `Currency <code> is not a default currency`.
-- [ ] Amounts are the expenses' converted amounts in that currency (see [Expenses](expenses.md)); expenses without a
-      converted amount are left out.
+- [ ] Amounts are the records' converted amounts in that currency (see [Expenses](expenses.md),
+      [Incomes](incomes.md), and [Dividends](dividends.md)); records without a converted amount are left out.
 - [ ] A period is given by a start and an end date, both required, both included, written `YYYY-MM-DD`. A start
       later than the end is rejected with `Date from cannot be later than date to`. An end in the future is
       accepted.
-- [ ] Every category row shows the category's id, name, and color; the totals row is named `Total` and has no
-      color.
+- [ ] Every category row shows the category's id, name, and color; the totals row of an expense report is named
+      `Total` and has no color.
 - [ ] The Unknown category (see [Categories](categories.md#unknown-category)) is shown only where its amount is not
       0: a report where Unknown adds up to 0 has no Unknown row, line, or slice. With any other amount it is a
       category like the others and counts in totals and shares.
@@ -87,6 +95,33 @@ Example: spending of 900 in the 9 whole months of `2026-01-01..2026-10-14` has a
 How long a capital lasts at a spending per month: the capital divided by the monthly spending, rounded down to whole
 months, and given as years and months. 100,000 at 3,000 a month lasts 33 months: 2 years and 9 months. Without
 spending there is no runway; without capital it is 0.
+
+## Shared concept: gross income and expected tax
+
+The income reports count the incomes and the dividends together, and every one of them works the figures out the same
+way, so the same period shows the same income in each:
+
+- The **gross** of a record is its whole amount: its converted amount plus the [External fees](fees.md#external-fees)
+  linked to it. A fee taken from an account adds nothing.
+- All the dividends are one row, `Dividends`, without a category and a color; the incomes have one row per category.
+- **Passive** income is every dividend and every income marked passive; every other income is **active**. The mark is
+  of the income, so one category can have both.
+- The **expected tax** of an income whose category has a [tax rate](income-categories.md) above 0 for the year of its
+  date is its gross times that rate, whatever was withheld from it. Otherwise, and for every dividend, it is the taxes
+  linked to the record, External or taken from an account, returns with their sign. A commission is never a tax.
+- **Net income** is the gross less the expected tax.
+- A record or a linked fee without a rate counts as 0 and is named once, as the
+  [rate quality](#shared-concept-rate-quality) says.
+
+Example: a salary of 900 EUR with an External fee of 100 EUR and a rate of 25% has a gross of 1,000 EUR, an expected
+tax of 250 EUR, and a net income of 750 EUR. A dividend of 100 EUR with 15 EUR withheld expects 15 EUR.
+
+## Shared concept: one owner of a shared figure
+
+A figure several reports show is worked out in one place, and the others take it from there, so they always agree.
+The gross, active, passive, and expected tax of the incomes belong to the income reports; the gross and the expected
+tax of a taxed category are equal in the [income summary](#income-summary) of a calendar year and in the
+[taxes due](taxes.md#taxes-due) of that tax year.
 
 ## Shared concept: rate quality
 
@@ -266,3 +301,120 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 - [ ] A day that is not a real date is rejected with `Invalid date: <value>. Expected format: YYYY-MM-DD`.
 - [ ] A number of months that is not a whole number of 1 or more is rejected with
       `Invalid months: <value>. Expected format: a whole number of 1 or more`.
+
+---
+
+### Income summary
+
+**Purpose.** Show what was earned in a period: per category and from dividends, active against passive, and the tax
+expected from it.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2025.
+2. The app shows one row per income category and one for the dividends with the gross, active, passive, expected tax,
+   net income, and count, plus the totals, the donut, the active and passive structure, and the change against the
+   year before.
+
+**Rules.**
+
+- [ ] The report covers the requested period, usually a [year period](#shared-concept-year-period), and returns both
+      `period` and its `whole_months` range, plus `is_partial`.
+- [ ] Amounts follow the [gross income and expected tax](#shared-concept-gross-income-and-expected-tax).
+- [ ] A row with nothing in the period is left out; a row of reversals stays and may add up to less than 0.
+- [ ] Each row shows its share among the rows above 0, and the tax rate of its category for the year the period
+      starts in, or none without a rate above 0; the dividends row has no rate.
+- [ ] Rows are sorted by gross, largest first, then by name.
+- [ ] The totals add every amount and count of the rows, with the expected tax as a percent of the gross, or none when
+      the gross is not above 0.
+- [ ] The donut has the rows above 0, largest first: with up to 10, one slice each; with more, the 9 largest and an
+      `Other` slice (no row, no color) with the sum of the rest and its share, plus `other_categories` listing the rows
+      in it.
+- [ ] The structure gives the active and passive income, the share of the passive one, the dividends, the passive
+      incomes without the dividends, the passive count, the passive income per whole month, and its run-rate for a
+      partial year.
+- [ ] The report gives the gross per [whole month](#shared-concept-whole-months) and the
+      [change against the year before](#shared-concept-run-rate-and-year-over-year).
+- [ ] The report gives `unconverted` (the records and the linked fees without a rate) and `rate_matches` (of the
+      records).
+
+---
+
+### Monthly income summary
+
+**Purpose.** Show the average income per month, without an incomplete month distorting it.
+
+**Rules.**
+
+- [ ] Every amount and count of the rows and the totals of the [income summary](#income-summary) of the
+      [whole months](#shared-concept-whole-months) is divided by their number; the report shows those months.
+
+---
+
+### Monthly income timeline
+
+**Purpose.** Show actual month-by-month income across the year against the whole-month average.
+
+**Rules.**
+
+- [ ] Always returns 12 points (`month` 1..12), each with its gross, active, passive, expected tax, net income, and
+      count. Months starting after `period.to` have `future: true`; the month containing `period.to` has
+      `partial: true` when `period.to` is before that month's last day.
+- [ ] `average` is the gross of the [whole months](#shared-concept-whole-months) per month.
+- [ ] `peak_month` is the month with the highest gross above 0, or `null` without one.
+- [ ] `by_row` gives the 12 monthly totals of every row, in the order of the [income summary](#income-summary).
+
+---
+
+### Income currency mix
+
+**Purpose.** Show how much income came in each original currency and how much relied on exact-day exchange rates.
+
+**Rules.**
+
+- [ ] Groups the gross of the records with a rate by their original currency, with its share and count, sorted by
+      amount, largest first, then by code A to Z.
+- [ ] Returns the rate matches of all the records of the period.
+
+---
+
+### Top incomes
+
+**Purpose.** List the largest incomes and dividends of a period to explain its peaks.
+
+**Rules.**
+
+- [ ] Includes only the records with a rate, optionally of one category, of the incomes or the dividends only, and of
+      the passive or the active records only.
+- [ ] Sorted by gross, largest first, then the latest date, then the last added.
+- [ ] Each record shows its date, description, row, color, the ticker of a dividend, whether it is passive, its
+      original amount and currency, and its gross.
+- [ ] `limit` is 5 by default; a limit that is not a whole number from 1 to 50 is rejected with
+      `Invalid limit: <value>. Expected format: a whole number from 1 to 50`.
+
+---
+
+### Income history
+
+**Purpose.** Show how the income changed from year to year.
+
+**Rules.**
+
+- [ ] Every year from the first to the last is shown, oldest first, with the amounts of the
+      [income summary](#income-summary) totals; a year without incomes shows amounts of 0.
+- [ ] The expected tax of a year uses the tax rates of that year.
+- [ ] `yoy_percent`, `partial`, and `annualized` follow the [expense history](#expense-history).
+
+---
+
+### Income history by category
+
+**Purpose.** Show how the income of every row changed from year to year, and of all passive income together.
+
+**Rules.**
+
+- [ ] Rows with a record in at least one year are shown, sorted by name, each with its color, the gross across the
+      range, and the growth from its first year above 0 to its latest year, a partial year left out; `null` without
+      two such years.
+- [ ] Every year has one total per row, in the order of the rows; a row without income in a year shows 0.
+- [ ] `passive` gives the passive income of every year, its total, and its growth computed as for a row.

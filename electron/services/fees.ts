@@ -1,7 +1,8 @@
+import type { ReadRepository } from '@db';
 import { errorFollows, errorNotFound, percentage } from './core';
 import type { DateRange, Issue, RateLookup, Result, UnconvertedSummary } from './core';
 import type { AccountService } from './accounts';
-import type { CommissionService } from './commissions';
+import type { CommissionListRow, CommissionService } from './commissions';
 import type { DividendService } from './dividends';
 import { errorNotWithheld, FEE_RECORD_COLUMNS, FEE_RECORD_TABLES, linkOf } from './fee-links';
 import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable } from './fee-links';
@@ -11,7 +12,7 @@ import type { InvestmentService } from './investments';
 import type { RateService } from './rates';
 import { EXTERNAL } from './record-accounts';
 import type { StockService } from './stocks';
-import type { TaxService } from './taxes';
+import type { TaxListRow, TaxService } from './taxes';
 import type { TransferDto, TransferFeesSource, TransferService } from './transfers';
 
 /** The two kinds of fees, by the name of their service. */
@@ -88,6 +89,18 @@ export type FeeServices = {
   rates: RateService;
 };
 
+/** The converted views of the fees: what the External charges and the linked taxes of many records are read from. */
+export type FeeViews = {
+  commissions: ReadRepository<CommissionListRow>;
+  taxes: ReadRepository<TaxListRow>;
+};
+
+/** The columns of a fee view that the External charges and the linked taxes are read from. */
+type ViewFeeRow = Pick<
+  TaxListRow,
+  'id' | 'date' | 'original_amount' | 'original_currency' | 'external' | 'currency' | 'amount'
+> & { income_id: number | null; dividend_id: number | null };
+
 /** Page size that lists every row. */
 const ALL = Number.MAX_SAFE_INTEGER;
 
@@ -116,6 +129,9 @@ function chunked(ids: number[]): number[][] {
   return parts;
 }
 
+/** Above this many records one read of every linked fee is faster than reads by id: measured to cross near 5,600. */
+const ONE_PASS_IDS = 4000;
+
 /** A fee is small against an amount when it is below this share of it: such pairs come first among candidates. */
 const SMALL_SHARE = 0.1;
 
@@ -142,7 +158,10 @@ type Lister<TRow> = { list(options: object): { items: TRow[] } };
  * only place that knows the pairs of a fee and a record.
  */
 export class FeeService implements FeeRecordsSource, TransferFeesSource {
-  constructor(private readonly services: FeeServices) {
+  constructor(
+    private readonly services: FeeServices,
+    private readonly views: FeeViews,
+  ) {
     services.commissions.setRecordsSource(this);
     services.taxes.setRecordsSource(this);
     services.transfers.setFeesSource(this);
@@ -252,15 +271,22 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     const kinds: FeeKind[] = only === 'taxes' ? ['taxes'] : FEE_KINDS;
     for (const kind of kinds) {
       const externalOnly = kind === 'commissions' || only === 'external';
-      const rows = chunked(recordIds).flatMap(
-        (ids) =>
-          (this.services[kind] as Lister<ConvertedFeeRow>).list({
-            [column]: ids,
-            ...(externalOnly ? { account_id: [EXTERNAL] } : {}),
-            currency,
-            size: ALL,
-          }).items,
-      );
+      // Read from the view, without what a listed fee shows of its record and its account.
+      const view = this.views[kind] as unknown as ReadRepository<ViewFeeRow>;
+      const filter = { currency, ...(externalOnly ? { external: true } : {}) };
+      const sort = [
+        { column: 'date' as const, order: 'desc' as const },
+        { column: 'id' as const, order: 'desc' as const },
+      ];
+      const asked = new Set(recordIds);
+      const rows =
+        recordIds.length > ONE_PASS_IDS
+          ? view
+              .export({ selection: { filter, notNull: [column] }, sort })
+              .filter((row) => asked.has(row[column] as number))
+          : chunked(recordIds).flatMap((ids) =>
+              view.export({ selection: { filter, oneOf: [{ column, values: ids }] }, sort }),
+            );
       for (const row of rows) {
         const id = row[column];
         if (typeof id !== 'number') continue;
@@ -809,9 +835,6 @@ type FeeRow = {
   /** Whether the fee was taken before the money reached any account. */
   external?: boolean;
 };
-
-/** A commission or a tax listed in a default currency, with the record it is linked to. */
-type ConvertedFeeRow = FeeRow & { amount?: number | null } & Partial<Record<string, number | null>>;
 
 /** A listed commission or tax as an item. */
 function feeItem(kind: 'commission' | 'tax', row: FeeRow): FeeItem {

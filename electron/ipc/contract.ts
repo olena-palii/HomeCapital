@@ -50,6 +50,15 @@ export const methods = {
     'categoryHistory',
     'comparison',
   ],
+  incomeReports: [
+    'summary',
+    'monthlySummary',
+    'monthlyTimeline',
+    'currencyMix',
+    'topIncomes',
+    'history',
+    'categoryHistory',
+  ],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],

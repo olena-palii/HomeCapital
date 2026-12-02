@@ -74,6 +74,15 @@ describe('registerHandlers', () => {
           'categoryHistory',
           'comparison',
         ].map((m) => `expenseReports:${m}`),
+        ...[
+          'summary',
+          'monthlySummary',
+          'monthlyTimeline',
+          'currencyMix',
+          'topIncomes',
+          'history',
+          'categoryHistory',
+        ].map((m) => `incomeReports:${m}`),
         'files:saveCsv',
         'countries:list',
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(

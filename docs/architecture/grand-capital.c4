@@ -227,7 +227,7 @@ model {
         description 'electron/ipc: contract (method allowlist, Api type), handlers, events'
       }
       services = logic 'Domain services' {
-        description 'electron/services: one service per domain, expense reports, years, files; built only by createServices'
+        description 'electron/services: one service per domain, expense and income reports, years, files; built only by createServices'
 
         build = logic 'createServices' {
           description 'services.ts: the only place services are built, every service on one database'
@@ -248,7 +248,7 @@ model {
           description 'fees, refunds: the fees of a record and the original of a refund, across the tables of records'
         }
         reports = logic 'Reports and years' {
-          description 'expense-reports, taxes-due, portfolio-valuation, years: read only'
+          description 'expense-reports, income-reports, taxes-due, portfolio-valuation, years: read only'
         }
         files = logic 'Files' {
           description 'files, data-transfer: saving a file, and all data to a folder of CSV files and back'
