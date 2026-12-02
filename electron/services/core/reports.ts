@@ -1,5 +1,8 @@
 import { errorNotDefaultCurrency, errorRequired } from './errors';
+import type { RateMatch } from '@db';
 import type { Issue } from './errors';
+import { isPartialYear, rangeIssues, wholeMonths, yearRangeIssues } from './periods';
+import type { DateRange, MonthlyDateRange, YearRange } from './periods';
 
 /** Difference between two values and its percentage. */
 export type Difference = { diff: number; diff_percent: number };
@@ -78,4 +81,162 @@ export function currencyIssues(currency: string, defaults: string[]): Issue[] {
  */
 export function prefixed(name: string, issues: Issue[]): Issue[] {
   return issues.map((i) => ({ ...i, field: i.field ? `${name}.${i.field}` : name }));
+}
+
+/** How the amounts of a report were converted: by the rate of their date, of the nearest date, a cross rate, or not. */
+export type RateMatchCounts = {
+  exact: number;
+  nearest: number;
+  cross: number;
+  missing: number;
+  /** Percentage of all the records that used an exact-day rate (0..100). */
+  exact_percent: number;
+};
+
+/** The records without a rate into the report currency: how many, and their currencies A to Z. */
+export type UnconvertedSummary = { count: number; currencies: string[] };
+
+/** One group of a sum by original currency and rate match. */
+export type RateGroup = { rate_match: RateMatch; original_currency: string; count: number };
+
+/**
+ * The rate quality of the records of a report.
+ * @param groups - the groups of one `ReadRepository.sum` by `original_currency` and `rate_match`.
+ * @returns the records without a rate with their currencies A to Z, and the counts of each match.
+ */
+export function summarizeRateQuality(groups: RateGroup[]): {
+  unconverted: UnconvertedSummary;
+  rate_matches: RateMatchCounts;
+} {
+  const matches = { exact: 0, nearest: 0, cross: 0, missing: 0 };
+  const missing = new Set<string>();
+  for (const group of groups) {
+    matches[group.rate_match] += group.count;
+    if (group.rate_match === 'missing' && group.count > 0) missing.add(group.original_currency);
+  }
+  const all = matches.exact + matches.nearest + matches.cross + matches.missing;
+  return {
+    unconverted: { count: matches.missing, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
+    rate_matches: { ...matches, exact_percent: percentage(matches.exact, all) },
+  };
+}
+
+/** The options every report of one period takes: the period and a default currency. */
+export type ReportPeriodOptions = DateRange & { currency: string };
+
+/** The options of a comparison of two periods in a default currency. */
+export type ComparisonOptions = { currency: string; first: DateRange; second: DateRange };
+
+/** A report period with its whole months and whether it ends before the end of its year. */
+export type ReportPeriodMeta = { period: DateRange; whole_months: MonthlyDateRange; is_partial: boolean };
+
+/** The year-over-year of a period, a partial year compared by its run-rate. */
+export type YoyMetrics = {
+  /** The run-rate `whole total / whole months * 12` of a partial year; `null` for a whole year. */
+  annualized_total: number | null;
+  /** The total of the previous year; `null` when it is not above 0. */
+  previous_year_total: number | null;
+  /** The change against the previous year; `null` when it is not above 0. */
+  yoy_percent: number | null;
+};
+
+/** How long a capital lasts: in whole months, and as years and the months left over. */
+export type Runway = { total_months: number; years: number; months: number };
+
+/**
+ * Checks the options of a report of one period.
+ * @param options - currency and date range.
+ * @param defaults - codes of the default currencies.
+ * @returns issues; empty when the options are valid.
+ */
+export function periodReportIssues(options: ReportPeriodOptions, defaults: string[]): Issue[] {
+  return [...currencyIssues(options.currency, defaults), ...rangeIssues(options)];
+}
+
+/**
+ * Checks the options of a comparison.
+ * @param options - currency and the two date ranges.
+ * @param defaults - codes of the default currencies.
+ * @returns issues, those of a range under `first.` or `second.`; empty when the options are valid.
+ */
+export function comparisonIssues(options: ComparisonOptions, defaults: string[]): Issue[] {
+  return [
+    ...currencyIssues(options.currency, defaults),
+    ...prefixed('first', rangeIssues(options.first ?? {})),
+    ...prefixed('second', rangeIssues(options.second ?? {})),
+  ];
+}
+
+/**
+ * Checks the options of a report over years.
+ * @param options - currency, range of years, and optional `current_period`.
+ * @param defaults - codes of the default currencies.
+ * @returns issues; empty when the options are valid.
+ */
+export function historyIssues(
+  options: YearRange & { currency: string; current_period?: DateRange },
+  defaults: string[],
+): Issue[] {
+  return [
+    ...currencyIssues(options.currency, defaults),
+    ...yearRangeIssues(options),
+    ...(options.current_period !== undefined ? prefixed('current_period', rangeIssues(options.current_period)) : []),
+  ];
+}
+
+/**
+ * A report period with its whole months and whether it is a partial year.
+ * @param period - non-empty range.
+ */
+export function reportPeriodMeta(period: DateRange): ReportPeriodMeta {
+  const range = { from: period.from, to: period.to };
+  return { period: range, whole_months: wholeMonths(range), is_partial: isPartialYear(range) };
+}
+
+/**
+ * The year-over-year of a period: a partial year is compared by its run-rate, a whole year by its total.
+ * @param values - the total of the period, the total and the number of its whole months, whether it is a partial
+ * year, and the total of the previous year.
+ */
+export function yoyWithRunRate(values: {
+  total: number;
+  wholeTotal: number;
+  wholeMonths: number;
+  isPartial: boolean;
+  previousYearTotal: number;
+}): YoyMetrics {
+  const annualized_total = values.isPartial ? divide(values.wholeTotal, values.wholeMonths) * 12 : null;
+  const previous_year_total = values.previousYearTotal > 0 ? values.previousYearTotal : null;
+  const current = annualized_total ?? values.total;
+  const yoy_percent =
+    previous_year_total === null ? null : percentage(current - previous_year_total, previous_year_total);
+  return { annualized_total, previous_year_total, yoy_percent };
+}
+
+/**
+ * Folds the tail of a sorted list into one last item.
+ * @param items - the items, sorted by the caller.
+ * @param limit - the most items to give.
+ * @param toOther - builds the item that stands for the folded ones.
+ * @returns the items as given when there are no more than `limit`; otherwise the first `limit - 1` and the item of
+ * the rest, with the rest in `folded`; with a `limit` below 1, no item and every one in `folded`.
+ */
+export function foldTopN<T>(items: T[], limit: number, toOther: (rest: T[]) => T): { items: T[]; folded: T[] } {
+  if (limit < 1) return { items: [], folded: items };
+  if (items.length <= limit) return { items, folded: [] };
+  const folded = items.slice(limit - 1);
+  return { items: [...items.slice(0, limit - 1), toOther(folded)], folded };
+}
+
+/**
+ * How long a capital lasts at a monthly spending.
+ * @param capital - the capital.
+ * @param monthlyExpenses - the spending per month.
+ * @returns `null` when the expenses are not above 0; all zeros when the capital is not above 0; otherwise the whole
+ * months, rounded down, as years and months.
+ */
+export function runwayFromMonthly(capital: number, monthlyExpenses: number): Runway | null {
+  if (monthlyExpenses <= 0) return null;
+  const total_months = capital > 0 ? Math.floor(capital / monthlyExpenses) : 0;
+  return { total_months, years: Math.floor(total_months / 12), months: total_months % 12 };
 }

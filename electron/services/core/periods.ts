@@ -98,13 +98,13 @@ export function wholeMonths(period: DateRange): MonthlyDateRange {
 }
 
 /**
- * Checks one date of a requested range: required, a real day.
- * @param fieldName - `from` or `to`.
+ * Checks one requested date: required, a real day.
+ * @param fieldName - the option, such as `from` or `to`.
  * @param fieldValue - the requested date, possibly missing.
+ * @param name - what messages call it; `date <fieldName>` by default.
  * @returns issues on that field.
  */
-function dateIssues(fieldName: string, fieldValue: string | undefined): Issue[] {
-  const name = `date ${fieldName}`;
+export function dateIssues(fieldName: string, fieldValue: string | undefined, name = `date ${fieldName}`): Issue[] {
   if (!fieldValue) return [{ field: fieldName, message: errorRequired(name) }];
   const parsed = new DateField(name).schema.safeParse(fieldValue);
   return parsed.success ? [] : parsed.error.issues.map((i) => ({ field: fieldName, message: i.message }));
@@ -159,4 +159,45 @@ export function yearRangeIssues(range: Partial<YearRange>): Issue[] {
     issues.push({ field: 'from', message: errorYearOrder });
   }
   return issues;
+}
+
+/**
+ * The whole calendar year.
+ * @param year - the year.
+ * @returns `YYYY-01-01..YYYY-12-31`.
+ */
+export function yearBounds(year: number): DateRange {
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
+/**
+ * Whether a period ends before the end of the year it starts in.
+ * @param period - non-empty range.
+ * @returns true when `period.to` is before December 31 of the year of `period.from`.
+ */
+export function isPartialYear(period: DateRange): boolean {
+  return period.to < `${period.from.slice(0, 4)}-12-31`;
+}
+
+/**
+ * The calendar year before the year a period starts in.
+ * @param period - non-empty range.
+ * @returns the whole previous year: `2025-03-01..2026-02-28` gives `2024-01-01..2024-12-31`.
+ */
+export function previousCalendarYear(period: DateRange): DateRange {
+  return yearBounds(Number(period.from.slice(0, 4)) - 1);
+}
+
+/**
+ * The last whole months up to a day.
+ * @param asOf - the day, `YYYY-MM-DD`.
+ * @param count - how many months, at least 1.
+ * @returns the months: ending on `asOf` when it is the last day of its month, otherwise on the last day of the month
+ * before; `2026-04-15`, 12 gives `2025-04-01..2026-03-31`.
+ */
+export function trailingWholeMonths(asOf: string, count: number): MonthlyDateRange {
+  const to = asOf === monthEnd(asOf) ? asOf : previousMonthEnd(asOf);
+  const index = Number(to.slice(0, 4)) * 12 + Number(to.slice(5, 7)) - 1 - (count - 1);
+  const from = `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+  return { from, to, months: count };
 }

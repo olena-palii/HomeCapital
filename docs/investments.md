@@ -14,6 +14,8 @@ one chosen currency, so the money put into stocks and taken out of them can be t
 - [Batch delete](#batch-delete) — delete many investments in one call
 - [Export](#export) — export selected investments as a table with chosen columns
 - [Import](#import) — load investments from a table file, row by row
+- [Portfolio value and gains](#portfolio-value-and-gains) — what the stocks cost, what they are worth, and what they
+  gained, for reports
 
 ## Global rules
 
@@ -182,3 +184,47 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 - [ ] With some identical investments already stored and more in the file, only the extra ones are added: importing
       the same file twice adds nothing the second time, while several identical investments in one file are all kept.
 - [ ] An imported investment never replaces a stored one, so the updated count is always zero.
+
+---
+
+### Portfolio value and gains
+
+**Purpose.** Let every report show the same cost, value, and gains of the stocks held: on a day, over a period, and
+over all time, at every broker or at one.
+
+**Workflow.**
+
+1. User bought 10 VT at 100 USD when a dollar was 40 UAH and 10 VT at 200 USD at 42, then sold 5 at 250 USD at 45.
+2. In UAH the sale has a cost of 31,000 and a gain of 25,250: 22,500 made by the price and 2,750 by the rate.
+
+**Rules.**
+
+- [ ] **Average cost.** The investments up to the day are taken by date, buys before sales on one day. A buy adds its
+      quantity and its converted proceeds to the cost of the stock. A sale takes its share of the cost; its realized
+      gain is its converted proceeds less that share, and the average cost of what is left does not change.
+- [ ] A stock sold out is closed, and a later buy starts a new average.
+- [ ] A sale of more than is held sells what is held; the rest is named as oversold, and its part of the proceeds is
+      in no gain.
+- [ ] With every broker the buys of all brokers are one average; with one broker only its investments count. The
+      cost and the gains of the brokers one by one do not add up to those of every broker; the quantities and the
+      values do.
+- [ ] Commissions are not part of the cost or of a gain: they are reported with the [fees](fees.md).
+- [ ] **Value on a day.** A stock is valued at its latest close on or before the day, in its trading currency,
+      converted at the stored rate of that day; the close says its day. Its unrealized gain is its value less its
+      cost.
+- [ ] A stock that cannot be valued is worth 0 and is named with the first reason that applies: unverified (no close,
+      and the source does not know the stock), no close, no trading currency, or no rate. A close entered by hand
+      values an unverified stock.
+- [ ] **Price and rate.** A gain is also worked out in the currency of the stock: the part made by the price is that
+      gain at the rate of the sale, or of the day of the value, and the rest is the part made by the rate. Both parts
+      are unknown when the buys and the sale of a stock are not in one currency or an amount has no rate; a total has
+      unknown parts when one of its gains has.
+- [ ] **Period.** A period gives the cost and the value of the day before it and of its last day, its buys, its sales,
+      what was added (buys less sales, below 0 when more was sold), the realized gain of its sales, its trades in
+      total and by broker, and the cost and the value at the end of each month, the last one its last day.
+- [ ] **All time.** All time lists every stock ever held, open and closed, by ticker, with what was invested,
+      received, and gained.
+- [ ] An investment without a rate into the report currency counts as 0 and is named, as the
+      [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+- [ ] Closes are adjusted for splits and the quantities of the investments are not: a stock bought before a split is
+      valued too low.

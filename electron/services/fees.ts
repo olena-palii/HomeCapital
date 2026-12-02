@@ -1,5 +1,5 @@
 import { errorFollows, errorNotFound, percentage } from './core';
-import type { Issue, Result } from './core';
+import type { DateRange, Issue, RateLookup, Result, UnconvertedSummary } from './core';
 import type { AccountService } from './accounts';
 import type { CommissionService } from './commissions';
 import type { DividendService } from './dividends';
@@ -45,6 +45,35 @@ export type RecordFees = {
   percent: number | null;
 };
 
+/** What the External charges took from each record, in one currency, and what of them has no rate. */
+export type ExternalAdjustments = { adjustments: Map<number, number>; unconverted: UnconvertedSummary };
+
+/** What the taxes linked to each record took, in one currency, and what of them has no rate. */
+export type LinkedTaxes = { taxes: Map<number, number>; unconverted: UnconvertedSummary };
+
+/** The External adjustments and the linked taxes of records, and the fees of either without a rate, each once. */
+export type LinkedCharges = {
+  adjustments: Map<number, number>;
+  taxes: Map<number, number>;
+  unconverted: UnconvertedSummary;
+};
+
+/** The hidden fee of one transfer in a report currency. */
+export type TransferHiddenFee = {
+  transfer_id: number;
+  /** The received date. */
+  date: string;
+  /** The institution of the account that received. */
+  institution_id: number;
+  account_id: number;
+  amount: number;
+  original_amount: number;
+  original_currency: string;
+};
+
+/** The hidden fees of the transfers of a period. */
+export type TransferHiddenFees = { items: TransferHiddenFee[]; total: number; unconverted: UnconvertedSummary };
+
 /** The services of the fees and of the records they are charged on, and those that name a record. */
 export type FeeServices = {
   commissions: CommissionService;
@@ -69,6 +98,23 @@ const INVALID_RECORD = (value: unknown) => `Invalid record: ${String(value)}`;
 type Part = { date: string; amount: number; currency: string };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** The smallest hidden fee that is a loss, in the received currency. */
+const MIN_LOSS = 0.01;
+
+/** How many ids one read takes at most: a list of ids is one SQL variable each, and SQLite limits them. */
+const IDS_PER_READ = 500;
+
+/**
+ * Ids in parts of `IDS_PER_READ` at most.
+ * @param ids - the ids.
+ * @returns the parts; none for no ids.
+ */
+function chunked(ids: number[]): number[][] {
+  const parts: number[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_READ) parts.push(ids.slice(i, i + IDS_PER_READ));
+  return parts;
+}
 
 /** A fee is small against an amount when it is below this share of it: such pairs come first among candidates. */
 const SMALL_SHARE = 0.1;
@@ -150,6 +196,147 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     return {
       ok: true,
       data: { items, percent: this.percent(items, record.parts[0], currency, WHOLE_TABLES.includes(table)) },
+    };
+  }
+
+  /**
+   * What the External charges took from records: per record, the sum of the commissions and the taxes linked to it
+   * that were taken before the money reached any account, with an amount above 0, each converted at its own date.
+   * The whole amount of a record is its converted amount plus its adjustment. The fees are read once for all.
+   * @param table - incomes or dividends.
+   * @param recordIds - the ids of the records.
+   * @param currency - a default currency the caller has checked.
+   * @returns the adjustment by record id, a record without External charges left out, and the charges without a
+   * rate, counted as 0.
+   */
+  externalAdjustments(table: 'incomes' | 'dividends', recordIds: number[], currency: string): ExternalAdjustments {
+    const { adjustments, unconverted } = this.linkedCharges(table, recordIds, currency, 'external');
+    return { adjustments, unconverted };
+  }
+
+  /**
+   * The taxes linked to records: per record, the sum of the taxes linked to it, External or on an account, returns
+   * with their sign, each converted at its own date. The taxes are read once for all the records.
+   * @param table - incomes or dividends.
+   * @param recordIds - the ids of the records.
+   * @param currency - a default currency the caller has checked.
+   * @returns the taxes by record id, a record without linked taxes left out, and the taxes without a rate, counted
+   * as 0.
+   */
+  linkedTaxes(table: 'incomes' | 'dividends', recordIds: number[], currency: string): LinkedTaxes {
+    const { taxes, unconverted } = this.linkedCharges(table, recordIds, currency, 'taxes');
+    return { taxes, unconverted };
+  }
+
+  /**
+   * The External adjustments and the linked taxes of records in one read, by the rules of `externalAdjustments`
+   * and `linkedTaxes`: an External tax is in both, and a fee without a rate is counted once in `unconverted`.
+   * @param table - incomes or dividends.
+   * @param recordIds - the ids of the records.
+   * @param currency - a default currency the caller has checked.
+   * @param only - the External charges or the linked taxes alone; both by default.
+   */
+  linkedCharges(
+    table: 'incomes' | 'dividends',
+    recordIds: number[],
+    currency: string,
+    only?: 'external' | 'taxes',
+  ): LinkedCharges {
+    const adjustments = new Map<number, number>();
+    const taxes = new Map<number, number>();
+    const missing = new Set<string>();
+    let count = 0;
+    const column = FEE_RECORD_COLUMNS[table];
+    const add = (sums: Map<number, number>, id: number, amount: number) => sums.set(id, (sums.get(id) ?? 0) + amount);
+    // Commissions only ever count as External charges; taxes as linked taxes, and as External charges when they are.
+    const kinds: FeeKind[] = only === 'taxes' ? ['taxes'] : FEE_KINDS;
+    for (const kind of kinds) {
+      const externalOnly = kind === 'commissions' || only === 'external';
+      const rows = chunked(recordIds).flatMap(
+        (ids) =>
+          (this.services[kind] as Lister<ConvertedFeeRow>).list({
+            [column]: ids,
+            ...(externalOnly ? { account_id: [EXTERNAL] } : {}),
+            currency,
+            size: ALL,
+          }).items,
+      );
+      for (const row of rows) {
+        const id = row[column];
+        if (typeof id !== 'number') continue;
+        const outside = only !== 'taxes' && takenOutside(row);
+        const linkedTax = kind === 'taxes' && only !== 'external';
+        if (!outside && !linkedTax) continue;
+        if (row.amount == null) {
+          count += 1;
+          missing.add(row.original_currency);
+        }
+        if (outside) add(adjustments, id, row.amount ?? 0);
+        if (linkedTax) add(taxes, id, row.amount ?? 0);
+      }
+    }
+    return {
+      adjustments,
+      taxes,
+      unconverted: { count, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
+    };
+  }
+
+  /**
+   * The hidden fees of the transfers received in a period, by the rule of `of`. Only a loss counts: a hidden fee of
+   * 0.01 or more in the received currency. Each is converted from the received currency at the received date and
+   * belongs to the institution of the account that received. The fees linked to the transfers are read once for all.
+   * @param period - the days of the received dates.
+   * @param currency - a default currency the caller has checked.
+   * @returns the items by date, then by transfer, their total, and those without a rate, counted as 0.
+   */
+  transferHiddenFees(period: DateRange, currency: string): TransferHiddenFees {
+    const { transfers, commissions, taxes, accounts, rates } = this.services;
+    const listed = transfers
+      .list({ date_from: period.from, date_to: period.to, sides: 'both', size: ALL })
+      .items.filter(
+        (row) => row.received_date !== null && row.received_date >= period.from && row.received_date <= period.to,
+      );
+    const ids = listed.map((row) => row.id);
+    const charged = new Map<number, FeeItem[]>();
+    const add = (kind: 'commission' | 'tax', rows: (FeeRow & { transfer_id?: number | null })[]) => {
+      for (const row of rows) {
+        if (typeof row.transfer_id !== 'number') continue;
+        charged.set(row.transfer_id, [...(charged.get(row.transfer_id) ?? []), feeItem(kind, row)]);
+      }
+    };
+    for (const part of chunked(ids)) {
+      add('commission', commissions.list({ transfer_id: part, size: ALL }).items);
+      add('tax', taxes.list({ transfer_id: part, size: ALL }).items);
+    }
+    const institutionOf = new Map(accounts.choices().map((account) => [account.id, account.institution_id]));
+    const lookup = rates.storedRates(true);
+    const missing = new Set<string>();
+    let count = 0;
+    const items: TransferHiddenFee[] = [];
+    for (const transfer of listed) {
+      const hidden = this.hiddenFee(transfer, charged.get(transfer.id) ?? [], lookup);
+      if (!hidden || hidden.original_amount < MIN_LOSS || transfer.to_account_id === null) continue;
+      const rate = lookup.rate(hidden.original_currency, currency, hidden.date);
+      if (!rate) {
+        count += 1;
+        missing.add(hidden.original_currency);
+      }
+      items.push({
+        transfer_id: transfer.id,
+        date: hidden.date,
+        institution_id: institutionOf.get(transfer.to_account_id) ?? 0,
+        account_id: transfer.to_account_id,
+        amount: rate ? hidden.original_amount * rate.rate : 0,
+        original_amount: hidden.original_amount,
+        original_currency: hidden.original_currency,
+      });
+    }
+    items.sort((a, b) => a.date.localeCompare(b.date) || a.transfer_id - b.transfer_id);
+    return {
+      items,
+      total: items.reduce((sum, item) => sum + item.amount, 0),
+      unconverted: { count, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
     };
   }
 
@@ -538,19 +725,24 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    * received currency, dated the received date.
    * @param transfer - the transfer.
    * @param charged - the commissions and the taxes linked to the transfer.
+   * @param rates - the stored rates; read one by one by default.
    * @returns the item; null for a transfer with one side, a crypto transfer, a pair or an External charge without a
    * stored rate, and a difference of nothing.
    */
-  private hiddenFee(transfer: TransferDto, charged: FeeItem[]): FeeItem | null {
+  private hiddenFee(
+    transfer: TransferDto,
+    charged: FeeItem[],
+    rates: RateLookup = this.services.rates.storedRates(false),
+  ): FeeItem | null {
     const [sent, received] = [sideOf(transfer, 'sent'), sideOf(transfer, 'received')];
     if (!sent || !received || transfer.type === 'crypto') return null;
-    const stored = this.services.rates.storedRate(sent.currency, received.currency, sent.date);
+    const stored = rates.rate(sent.currency, received.currency, sent.date);
     if (!stored) return null;
     // What an External charge took has a line of its own: it did not vanish.
     let outside = 0;
     for (const item of charged) {
       if (!takenOutside(item)) continue;
-      const rate = this.services.rates.storedRate(item.original_currency, received.currency, item.date);
+      const rate = rates.rate(item.original_currency, received.currency, item.date);
       if (!rate) return null;
       outside += item.original_amount * rate.rate;
     }
@@ -617,6 +809,9 @@ type FeeRow = {
   /** Whether the fee was taken before the money reached any account. */
   external?: boolean;
 };
+
+/** A commission or a tax listed in a default currency, with the record it is linked to. */
+type ConvertedFeeRow = FeeRow & { amount?: number | null } & Partial<Record<string, number | null>>;
 
 /** A listed commission or tax as an item. */
 function feeItem(kind: 'commission' | 'tax', row: FeeRow): FeeItem {

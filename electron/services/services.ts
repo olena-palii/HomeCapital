@@ -69,6 +69,8 @@ import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
 import { FeeService } from './fees';
 import { RefundService } from './refunds';
+import { TaxesDueService } from './taxes-due';
+import { PortfolioValuationService } from './portfolio-valuation';
 import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
@@ -334,6 +336,19 @@ export function createServices(
     transfers: transferService,
     fees: feeService,
     refunds: refundService,
+    taxesDue: new TaxesDueService(
+      new DrizzleReadRepository(db, incomesView),
+      new DrizzleReadRepository(db, taxesView),
+      incomeCategoryService,
+      feeService,
+      now,
+    ),
+    portfolio: new PortfolioValuationService(
+      new DrizzleReadRepository(db, investmentsView),
+      new DrizzleReadRepository(db, stockPrices),
+      stockService,
+      rateService,
+    ),
     years: new YearService(
       [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
       now,

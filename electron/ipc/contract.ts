@@ -53,6 +53,9 @@ export const methods = {
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],
+  // Shared calculations of the reports: each report service exposes what it needs.
+  taxesDue: [],
+  portfolio: [],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 
 type Methods = typeof methods;

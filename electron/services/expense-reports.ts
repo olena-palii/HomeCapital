@@ -1,27 +1,43 @@
 import type { RateMatch, ReadRepository } from '@db';
 import {
   compare,
+  comparisonIssues,
   currencyIssues,
+  dateIssues,
   divide,
+  errorFormat,
+  foldTopN,
+  historyIssues,
   monthEnd,
-  prefixed,
-  rangeIssues,
   percentage,
+  periodReportIssues,
+  previousCalendarYear,
+  reportPeriodMeta,
   shareOf,
   shares,
+  summarizeRateQuality,
+  trailingWholeMonths,
   wholeMonths,
-  yearRangeIssues,
   yearsInRange,
+  yoyWithRunRate,
   UNKNOWN_CATEGORY_ID,
 } from './core';
-import type { DateRange, Issue, MonthlyDateRange, Result, YearRange } from './core';
+import type {
+  ComparisonOptions,
+  DateRange,
+  Issue,
+  MonthlyDateRange,
+  RateMatchCounts,
+  ReportPeriodOptions,
+  Result,
+  UnconvertedSummary,
+  YearRange,
+} from './core';
 import type { CategoryService } from './categories';
 import type { CurrencyService } from './currencies';
 import type { ExpenseListRow } from './expenses';
 
-export type SummaryOptions = DateRange & { currency: string };
-
-export type ComparisonOptions = { currency: string; first: DateRange; second: DateRange };
+export type SummaryOptions = ReportPeriodOptions;
 
 export type HistoryOptions = YearRange & {
   currency: string;
@@ -36,15 +52,6 @@ export type TopExpensesOptions = SummaryOptions & {
   subscription?: boolean;
   /** Default 5, clamped to 1..50. */
   limit?: number;
-};
-
-export type RateMatchCounts = {
-  exact: number;
-  nearest: number;
-  cross: number;
-  missing: number;
-  /** Percentage of all expenses in the period that used an exact-day rate (0..100). */
-  exact_percent: number;
 };
 
 export type QuadrantKey =
@@ -137,7 +144,7 @@ export type SummaryReport = {
   slices: DonutSlice[];
   /** Categories folded into the "Other" donut slice, largest first; empty when <= 10 slices. */
   other_categories: DonutSlice[];
-  unconverted: { count: number; currencies: string[] };
+  unconverted: UnconvertedSummary;
   rate_matches: RateMatchCounts;
   quadrants: QuadrantSummary[];
   subscriptions: SubscriptionSummary;
@@ -281,6 +288,14 @@ export type ComparisonReport = {
   totals: ComparisonRow;
 };
 
+/** The spending of the last whole months and its average per month. */
+export type TrailingAverage = {
+  period: MonthlyDateRange;
+  total: number;
+  monthly_average: number;
+  unconverted: UnconvertedSummary;
+};
+
 /** Amounts and converted count of one category (or group) in a period. */
 type Amounts = {
   count: number;
@@ -352,9 +367,7 @@ export class ExpenseReportService {
   summary(options: SummaryOptions): Result<SummaryReport> {
     const issues = this.summaryIssues(options);
     if (issues.length > 0) return { ok: false, issues };
-    const period = { from: options.from, to: options.to };
-    const whole_months = wholeMonths(period);
-    const is_partial = period.to < `${period.from.slice(0, 4)}-12-31`;
+    const { period, whole_months, is_partial } = reportPeriodMeta(options);
 
     const names = this.categories.labelsBy('name');
     const colors = this.categories.labelsBy('color');
@@ -380,13 +393,13 @@ export class ExpenseReportService {
       colors,
     );
 
-    const annualized_total = is_partial ? divide(wholeTotals.total, whole_months.months) * 12 : null;
-    const prevYear = Number(period.from.slice(0, 4)) - 1;
-    const prevSum = this.periodTotal(options.currency, { from: `${prevYear}-01-01`, to: `${prevYear}-12-31` });
-    const previous_year_total = prevSum > 0 ? prevSum : null;
-    const currentForYoy = is_partial ? annualized_total! : totals.total;
-    const yoy_percent =
-      previous_year_total !== null ? percentage(currentForYoy - previous_year_total, previous_year_total) : null;
+    const { annualized_total, previous_year_total, yoy_percent } = yoyWithRunRate({
+      total: totals.total,
+      wholeTotal: wholeTotals.total,
+      wholeMonths: whole_months.months,
+      isPartial: is_partial,
+      previousYearTotal: this.periodTotal(options.currency, previousCalendarYear(period)),
+    });
 
     const subMonthlyAvg = divide(wholeTotals.subscription, whole_months.months);
     const subAnnualized = is_partial ? subMonthlyAvg * 12 : null;
@@ -663,17 +676,35 @@ export class ExpenseReportService {
   }
 
   /**
+   * The spending of the last whole months and its average per month.
+   * @param asOf - the day the months end by: on it when it is the last day of its month, otherwise on the month before.
+   * @param currency - default currency.
+   * @param months - how many months, a whole number of 1 or more; 12 by default.
+   * @returns the months, the spending in them, its average per month, and the expenses without a rate.
+   */
+  trailingMonthlyAverage(asOf: string, currency: string, months = 12): Result<TrailingAverage> {
+    const issues = [
+      ...this.currencyIssues(currency),
+      ...dateIssues('as_of', asOf, 'date'),
+      ...(Number.isInteger(months) && months >= 1
+        ? []
+        : [{ field: 'months', message: errorFormat('months', months, 'a whole number of 1 or more') }]),
+    ];
+    if (issues.length > 0) return { ok: false, issues };
+    const period = trailingWholeMonths(asOf, months);
+    const total = this.periodTotal(currency, period);
+    const { unconverted } = this.currencyBreakdown(currency, period);
+    return { ok: true, data: { period, total, monthly_average: divide(total, period.months), unconverted } };
+  }
+
+  /**
    * Spending per category in two periods side by side, in total and as monthly averages.
    * @param options - default currency and the two inclusive date ranges, in any order.
    * @returns each side's ranges, one row per category with spending in either side, sorted by the absolute
    * difference (largest first, then by name), and totals.
    */
   comparison(options: ComparisonOptions): Result<ComparisonReport> {
-    const issues = [
-      ...this.currencyIssues(options.currency),
-      ...prefixed('first', rangeIssues(options.first ?? {})),
-      ...prefixed('second', rangeIssues(options.second ?? {})),
-    ];
+    const issues = comparisonIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
     const first = this.side(options.currency, options.first);
     const second = this.side(options.currency, options.second);
@@ -787,7 +818,7 @@ export class ExpenseReportService {
   ): {
     rows: CurrencyMixRow[];
     rate_matches: RateMatchCounts;
-    unconverted: { count: number; currencies: string[] };
+    unconverted: UnconvertedSummary;
   } {
     const groups = this.view.sum({
       filter: { currency },
@@ -796,15 +827,8 @@ export class ExpenseReportService {
       groupBy: ['original_currency', 'rate_match'],
     });
 
-    const matches = { exact: 0, nearest: 0, cross: 0, missing: 0 };
-    const missingCurrencies = new Set<string>();
     const byCurrency = new Map<string, { amount: number; count: number }>();
-
     for (const g of groups) {
-      matches[g.rate_match] += g.count;
-      if (g.rate_match === 'missing' && g.count > 0) {
-        missingCurrencies.add(g.original_currency);
-      }
       if (g.filled > 0) {
         const entry = byCurrency.get(g.original_currency) ?? { amount: 0, count: 0 };
         entry.amount += g.sum ?? 0;
@@ -812,16 +836,6 @@ export class ExpenseReportService {
         byCurrency.set(g.original_currency, entry);
       }
     }
-
-    const totalExpenses = matches.exact + matches.nearest + matches.cross + matches.missing;
-    const rate_matches: RateMatchCounts = {
-      ...matches,
-      exact_percent: percentage(matches.exact, totalExpenses),
-    };
-    const unconverted = {
-      count: matches.missing,
-      currencies: [...missingCurrencies].sort((a, b) => a.localeCompare(b)),
-    };
 
     const mix = [...byCurrency];
     const percents = shares(mix.map(([, e]) => e.amount));
@@ -834,7 +848,7 @@ export class ExpenseReportService {
       }))
       .sort((a, b) => b.amount - a.amount || a.currency.localeCompare(b.currency));
 
-    return { rows, rate_matches, unconverted };
+    return { rows, ...summarizeRateQuality(groups) };
   }
 
   /**
@@ -872,11 +886,7 @@ export class ExpenseReportService {
    * @returns issues; empty when the options are valid.
    */
   private historyIssues(options: HistoryOptions): Issue[] {
-    return [
-      ...this.currencyIssues(options.currency),
-      ...yearRangeIssues(options),
-      ...(options.current_period !== undefined ? prefixed('current_period', rangeIssues(options.current_period)) : []),
-    ];
+    return historyIssues(options, this.currencies.defaultCodes());
   }
 
   /**
@@ -885,7 +895,7 @@ export class ExpenseReportService {
    * @returns issues; empty when the options are valid.
    */
   private summaryIssues(options: SummaryOptions): Issue[] {
-    return [...this.currencyIssues(options.currency), ...rangeIssues(options)];
+    return periodReportIssues(options, this.currencies.defaultCodes());
   }
 
   /**
@@ -1014,18 +1024,12 @@ function donutSlices(rows: SummaryRow[]): { slices: DonutSlice[]; other_categori
       total,
       total_percent,
     }));
-  if (slices.length <= DONUT_SLICES) return { slices, other_categories: [] };
-  const head = slices.slice(0, DONUT_SLICES - 1);
-  const tail = slices.slice(DONUT_SLICES - 1);
-  const rest = tail.reduce((sum, s) => sum + s.total, 0);
-  const other = {
-    category_id: null,
-    category: OTHER,
-    color: null,
-    total: rest,
-    total_percent: percentage(rest, positiveSum(slices.map((slice) => slice.total))),
-  };
-  return { slices: [...head, other], other_categories: tail };
+  const base = positiveSum(slices.map((slice) => slice.total));
+  const folded = foldTopN<DonutSlice>(slices, DONUT_SLICES, (tail) => {
+    const rest = tail.reduce((sum, s) => sum + s.total, 0);
+    return { category_id: null, category: OTHER, color: null, total: rest, total_percent: percentage(rest, base) };
+  });
+  return { slices: folded.items, other_categories: folded.folded };
 }
 
 /** Summarizes the four `mandatory x regular` spending quadrants with top 3 contributing categories each. */

@@ -11,6 +11,9 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [External fees](#external-fees) — a fee taken before the money reached any account
 - [Fees of a record](#fees-of-a-record) — the commissions, the taxes, and the hidden fee of one record
 - [Hidden fee](#hidden-fee) — what a transfer lost against the exchange rate
+- [Hidden fees of a period](#hidden-fees-of-a-period) — the losses of the transfers received in a period, for reports
+- [External adjustments](#external-adjustments) — what External fees took from incomes and dividends, for reports
+- [Linked taxes](#linked-taxes) — the taxes linked to incomes and dividends, for reports
 - [Percent](#percent) — the fees against the amount of the record
 - [Candidates](#candidates) — the fees a record may have, and the records a fee may be of
 - [Transfers that are merged and split](#transfers-that-are-merged-and-split) — where the fees go
@@ -142,6 +145,57 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       it is not on the Commissions page.
 - [ ] A fee the bank charged as a line of its own is a commission; the hidden fee is only what vanished without one.
       For a transfer that took several days the rate of the sent date leaves a small error.
+
+---
+
+### Hidden fees of a period
+
+**Purpose.** Let a report total what transfers lost in a period, and say at which institution.
+
+**Rules.**
+
+- [ ] The transfers are those received in the period, whenever they were sent.
+- [ ] Each hidden fee follows the rules of the [hidden fee](#hidden-fee), External fees linked to the transfer
+      included.
+- [ ] Only a loss counts: a hidden fee of 0.01 or more in the received currency. A transfer that received more than
+      the rate gives is left out.
+- [ ] Each is converted into the report currency at the stored rate of the received date, and belongs to the account
+      that received and its institution.
+- [ ] A hidden fee without a rate into the report currency counts as 0 and is named, as the
+      [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+- [ ] The hidden fees come by received date, then by transfer, with their total.
+
+---
+
+### External adjustments
+
+**Purpose.** Let a report count the [whole amount](#external-fees) of incomes and dividends, in one currency.
+
+**Rules.**
+
+- [ ] The adjustment of an income or a dividend is the sum of the External commissions and taxes linked to it that
+      are charges, those with an amount above zero, each converted at the stored rate of its own date.
+- [ ] The whole amount of a record in a report is its converted amount plus its adjustment.
+- [ ] A fee on an account, an External fee below zero, and a fee of another record are not part of it; a record
+      without External charges has no adjustment.
+- [ ] An External charge without a rate counts as 0 and is named, as the
+      [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+
+---
+
+### Linked taxes
+
+**Purpose.** Let a report count the taxes each income or dividend paid, in one currency.
+
+**Rules.**
+
+- [ ] The linked taxes of an income or a dividend are the sum of the taxes linked to it, External or on an account,
+      returns with their sign, each converted at the stored rate of its own date.
+- [ ] A commission and a tax of another record are not part of it; a record without linked taxes has none.
+- [ ] Read together with the [External adjustments](#external-adjustments), an External tax is part of both, and a
+      fee without a rate is named once.
+- [ ] A linked tax without a rate counts as 0 and is named, as the
+      [rate quality](reports.md#shared-concept-rate-quality) of reports says.
 
 ---
 

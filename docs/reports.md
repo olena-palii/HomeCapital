@@ -15,6 +15,7 @@ shares per category, monthly averages, year-by-year history, and a side-by-side 
 - [Expense history](#expense-history) — total, mandatory, and regular spending per year, with YoY change and partial-year run-rate
 - [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and multi-year growth
 - [Expense comparison](#expense-comparison) — two periods side by side, in total and per month
+- [Trailing monthly average](#trailing-monthly-average) — the spending of the last whole months and its average per month
 
 ## Global rules
 
@@ -67,6 +68,32 @@ Example:
 | `2024-06-15..2024-12-31` | `2024-07-01..2024-12-31` | 6      |
 | `2026-01-01..2026-10-14` | `2026-01-01..2026-09-30` | 9      |
 | `2026-10-01..2026-10-14` | `2026-10-01..2026-10-14` | 1      |
+
+## Shared concept: run-rate and year-over-year
+
+Every report that compares a period with the year before compares it the same way:
+
+- A period is a partial year when it ends before December 31 of the year it starts in.
+- A partial year is compared by its **run-rate**: the total of its [whole months](#shared-concept-whole-months),
+  divided by their number, times 12. A whole year is compared by its total.
+- The year before is the whole calendar year before the year the period starts in. When its total is not above 0,
+  there is no change and no previous total.
+
+Example: spending of 900 in the 9 whole months of `2026-01-01..2026-10-14` has a run-rate of 1,200: against 1,000 in
+2025 it is 20% more.
+
+## Shared concept: runway
+
+How long a capital lasts at a spending per month: the capital divided by the monthly spending, rounded down to whole
+months, and given as years and months. 100,000 at 3,000 a month lasts 33 months: 2 years and 9 months. Without
+spending there is no runway; without capital it is 0.
+
+## Shared concept: rate quality
+
+Every report names what it could not convert in the same way: an amount without a rate into the report currency
+counts as 0, and the report gives how many such records there are and their original currencies, A to Z. Where a
+report also shows how the amounts were converted, it counts the records converted by the rate of their date, of the
+nearest date, by a cross rate, and not at all, with the share of those by the rate of their date.
 
 ---
 
@@ -216,3 +243,26 @@ Example:
       whether it is an increase or a decrease, then by name; a category without spending in one period shows 0
       there.
 - [ ] Problems with a period's dates name the period: `first.from`, `second.to`.
+
+---
+
+### Trailing monthly average
+
+**Purpose.** Show what an ordinary month costs now, from the last whole months, whatever day of the month it is.
+
+**Workflow.**
+
+1. User asks on 15 April 2026 for the average of the last 12 months in UAH.
+2. The app shows the spending of `2025-04-01..2026-03-31`, its average per month, and the expenses it could not
+   convert.
+
+**Rules.**
+
+- [ ] The months end on the day given when it is the last day of its month, otherwise on the last day of the month
+      before; there are 12 of them unless another number is asked for.
+- [ ] The average is the spending of those months divided by their number.
+- [ ] The expenses of those months without a rate count as 0 and are named, as the
+      [rate quality](#shared-concept-rate-quality) says.
+- [ ] A day that is not a real date is rejected with `Invalid date: <value>. Expected format: YYYY-MM-DD`.
+- [ ] A number of months that is not a whole number of 1 or more is rejected with
+      `Invalid months: <value>. Expected format: a whole number of 1 or more`.

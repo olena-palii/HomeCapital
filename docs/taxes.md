@@ -17,6 +17,7 @@ here.
 - [Batch delete](#batch-delete) — delete many taxes in one call
 - [Export](#export) — export selected taxes as a table with chosen columns
 - [Import](#import) — load taxes from a table file, row by row
+- [Taxes due](#taxes-due) — what the incomes of a tax year are expected to pay, less the taxes paid for them, for reports
 
 ## Global rules
 
@@ -191,3 +192,52 @@ again. Each row is validated on its own so bad rows never block the rest.
       description match.
 - [ ] Importing the same file twice adds nothing the second time, while several identical taxes in one file are all
       kept.
+
+---
+
+### Taxes due
+
+**Purpose.** Let a report show how much tax a year still owes: what its incomes are expected to pay, less the taxes
+paid for them.
+
+**Workflow.**
+
+1. User has a salary of 1,000 EUR gross in 2025: 800 EUR reached the account, and an External tax of 200 EUR is
+   linked to the income. The tax rate of Salary for 2025 is 25%.
+2. The taxes due of 2025 are 250 EUR expected, 200 EUR paid, 50 EUR due; once a tax of 50 EUR for 2025 is recorded,
+   nothing is due.
+
+**Rules.**
+
+- [ ] An income category counts when its [tax rate](income-categories.md) for the tax year is above 0; a rate of an
+      earlier year holds until the next year that has one.
+- [ ] The gross of an income is its amount plus the [External charges](fees.md#external-adjustments) linked to it:
+      the gross income the reports show. The gross of a category is the gross of its incomes dated in the calendar
+      year, refunds with their sign.
+- [ ] The expected taxes are the gross times the rate, per income, per category, and in total.
+- [ ] What is paid is taxes only, never a commission, and never more than what is expected:
+  - [ ] The [taxes linked](fees.md#linked-taxes) to an income, External or on an account, returns with their sign,
+        count up to its expected taxes. What one income paid above them is lost: it does not pass to another income.
+        No tax above zero counts against a refund income, and a tax return lowers what was paid. What is paid for a
+        category is never below 0 and never above its expected taxes.
+  - [ ] The taxes for that tax year that are not withholding taxes, of every type, by the year they are for and not
+        by their date, returns with their sign, are shared among the categories by what is left to pay of each. A
+        category takes no more than what is left of it, and what is above everything left does not count.
+  - [ ] A tax linked to a dividend, an investment, or a transfer, and a withholding tax linked to nothing, are not
+        part of it.
+- [ ] What is due is the expected taxes less what was paid. The categories add up to the totals.
+- [ ] From May 1 of the year after the tax year, the year is settled and nothing is due: rates and amounts are
+      approximate, so a small difference does not stay due forever.
+- [ ] The categories come by expected taxes, largest first, then by name.
+- [ ] Only incomes by category are counted: dividends and the gains of sold stocks are not.
+- [ ] An income, an External charge, a linked tax, or a tax without a rate into the report currency counts as 0 and
+      is named, as the [rate quality](reports.md#shared-concept-rate-quality) of reports says.
+
+Example: Salary at 25% has two incomes of 1,000 gross, with taxes of 300 linked to the first and none to the second:
+the first counts 250. Rent at 30% has an income of 3,000 and nothing linked. The taxes paid for the year are 230.
+
+| Category | Expected | Linked, counted | Left  | Share of 230 | Paid | Due |
+| -------- | -------- | --------------- | ----- | ------------ | ---- | --- |
+| Salary   | 500      | 250             | 250   | 50           | 300  | 200 |
+| Rent     | 900      | 0               | 900   | 180          | 180  | 720 |
+| Total    | 1,400    | 250             | 1,150 | 230          | 480  | 920 |
