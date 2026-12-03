@@ -63,6 +63,25 @@ describe('useReport', () => {
       });
   });
 
+  it('is firstLoad until every call has answered once, and not again on a reload', async () => {
+    installFakeApi({});
+    const summary = deferred<Result<Summary>>();
+    const history = deferred<Result<number[]>>();
+    const { report, update } = await mount([2025, 'EUR'], {
+      summary: { load: () => summary.promise, isEmpty: hasNoRows },
+      history: { load: () => history.promise, isEmpty: (data: number[]) => data.length === 0 },
+    });
+
+    expect(report().firstLoad).toBe(true);
+    summary.resolve(ok({ rows: ['Bills'] }));
+    await expect.poll(() => report().data.summary.status).toBe('ready');
+    expect(report().firstLoad).toBe(true);
+    history.reject(new Error('failed'));
+    await expect.poll(() => report().firstLoad).toBe(false);
+    await update([2024, 'EUR']);
+    expect(report().firstLoad).toBe(false);
+  });
+
   it('a call whose data isEmpty is empty', async () => {
     installFakeApi({});
     const { result } = await renderHook(() =>

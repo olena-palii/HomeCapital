@@ -397,6 +397,27 @@ describe('year and currency selection', () => {
     expect(summary).toHaveBeenLastCalledWith({ from: '2025-01-01', to: '2025-12-31', currency: 'USD' });
   });
 
+  it('a report opened from a data page keeps the data page in sight until the report has loaded', async () => {
+    let answer!: () => void;
+    const summary = vi.fn<Api['expenseReports']['summary']>(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, issues: [] }))),
+    );
+    installShellApi({ expenseReports: { summary } });
+    const screen = await render(<App />);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    await expect.element(table).toBeVisible();
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+
+    await expect.poll(() => summary).toHaveBeenCalled();
+    await expect.element(table).toBeVisible();
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
   it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {
     const screen = await render(<App />);
     const year = screen.getByRole('combobox', { name: 'Year' });

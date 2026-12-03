@@ -22,6 +22,8 @@ export type Report<T> = {
   data: { [K in keyof T]: ReportData<T[K]> };
   /** True after rates were written in the background, until the next load. */
   stale: boolean;
+  /** True until every call has answered once, so the page can wait for its whole first layout. */
+  firstLoad: boolean;
   /** Loads every call again. */
   refresh: () => void;
 };
@@ -93,6 +95,7 @@ export function useReport<T extends Record<string, unknown>>(deps: unknown[], lo
   return {
     data,
     stale,
+    firstLoad: Object.keys(loaders).some((key) => answers[key] === undefined),
     refresh: () => {
       setLoad((current) => ({ ...current, number: current.number + 1 }));
       clear();

@@ -734,7 +734,7 @@ export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: Incom
   const historyEmpty = report.data.history.status === 'empty' && report.data.categoryHistory.status === 'empty';
 
   return (
-    <ReportPage title="Incomes Report" stale={report.stale} onRefresh={handleRefresh}>
+    <ReportPage title="Incomes Report" stale={report.stale} firstLoad={report.firstLoad} onRefresh={handleRefresh}>
       <div ref={rootRef} className="flex flex-col gap-4">
         {periodInfo && (
           <ReportPeriodBar

@@ -49,6 +49,7 @@ export type { QuadrantCardData, QuadrantMatrixProps } from './QuadrantMatrix';
 export { RankedBarsChart } from './RankedBarsChart';
 export type { RankedBarItem, RankedBarsChartProps } from './RankedBarsChart';
 export { ReportPage } from './ReportPage';
+export { ReportShownContext } from './report-shown';
 export type { ReportPageProps } from './ReportPage';
 export { ReportPeriodBar } from './ReportPeriodBar';
 export type { ReportPeriodBarProps, UnconvertedNotice } from './ReportPeriodBar';

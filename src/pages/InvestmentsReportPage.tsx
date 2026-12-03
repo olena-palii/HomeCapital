@@ -752,7 +752,12 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
 
   return (
     <div ref={rootRef}>
-      <ReportPage title="Investments Report" stale={report.stale || pricesStale} onRefresh={handleRefresh}>
+      <ReportPage
+        title="Investments Report"
+        stale={report.stale || pricesStale}
+        firstLoad={report.firstLoad}
+        onRefresh={handleRefresh}
+      >
         {exportApi.alert}
         {activePeriodMeta && (
           <ReportPeriodBar

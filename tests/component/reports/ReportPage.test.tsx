@@ -25,6 +25,34 @@ describe('ReportPage', () => {
     }).toEqual({ fontSize: '20px', fontWeight: '600', color: 'rgb(55, 65, 81)', toFirst: 32, toSecond: 32 });
   });
 
+  it('during firstLoad the title shows and the sections stay out of sight until the loading indicator would show', async () => {
+    const screen = await render(
+      <ReportPage title="Expenses Report" firstLoad>
+        <section>First</section>
+      </ReportPage>,
+    );
+
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Expenses Report' })).toBeVisible();
+    expect(getComputedStyle(screen.getByText('First').element()).visibility).toBe('hidden');
+    await expect.element(screen.getByText('First'), { timeout: 1000 }).toBeVisible();
+  });
+
+  it('after firstLoad the sections show at once', async () => {
+    const screen = await render(
+      <ReportPage title="Expenses Report" firstLoad>
+        <section>First</section>
+      </ReportPage>,
+    );
+
+    expect(getComputedStyle(screen.getByText('First').element()).visibility).toBe('hidden');
+    await screen.rerender(
+      <ReportPage title="Expenses Report">
+        <section>First</section>
+      </ReportPage>,
+    );
+    expect(getComputedStyle(screen.getByText('First').element()).visibility).toBe('visible');
+  });
+
   it('without stale there is no pill', async () => {
     const screen = await render(
       <ReportPage title="Expenses Report" onRefresh={() => {}}>

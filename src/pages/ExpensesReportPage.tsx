@@ -725,7 +725,7 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
   const historyEmpty = report.data.history.status === 'empty' && report.data.categoryHistory.status === 'empty';
 
   return (
-    <ReportPage title="Expenses Report" stale={report.stale} onRefresh={handleRefresh}>
+    <ReportPage title="Expenses Report" stale={report.stale} firstLoad={report.firstLoad} onRefresh={handleRefresh}>
       <div ref={rootRef} className="flex flex-col gap-4">
         {periodInfo && (
           <ReportPeriodBar

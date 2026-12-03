@@ -711,7 +711,12 @@ export function TaxesFeesReportPage({ scope, onOpenData, onOpenCurrencies }: Tax
   const commissionsByTypeData = breakdownDataOf(report.data.summary, 'fees');
 
   return (
-    <ReportPage title="Taxes & Fees Report" stale={report.stale} onRefresh={report.refresh}>
+    <ReportPage
+      title="Taxes & Fees Report"
+      stale={report.stale}
+      firstLoad={report.firstLoad}
+      onRefresh={report.refresh}
+    >
       <div ref={rootRef} className="flex flex-col gap-4">
         {periodInfo && (
           <ReportPeriodBar

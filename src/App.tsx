@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
+import { ReportShownContext } from './components/reports';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
@@ -82,6 +84,22 @@ type KeptPage = {
 /** How a page kept in memory is taken out of sight and reach without unmounting it. */
 const keptHidden = 'pointer-events-none invisible fixed top-0 left-0 h-0 w-full overflow-hidden';
 
+/** One page mounted in the working area, under its own key. */
+type Mounted = { key: string; element: ReactNode; hidden: boolean };
+
+/**
+ * The pages that were in sight when a report was opened, shown as they were until the report has shown its sections,
+ * so the working area does not go blank while the report loads.
+ */
+type Leaving = { page: PageId; mounted: Mounted[] };
+
+/** How long the page left stays at most, in case the report never says it has shown its sections. */
+const leavingAtMost = 1000;
+
+function isReport(id: PageId): boolean {
+  return isKeptReport(id) || id === 'reports/cash-flow';
+}
+
 /** The application window of user-interface.md 3.1. */
 function App() {
   const [page, setPage] = useState<PageId>(startPage);
@@ -100,6 +118,16 @@ function App() {
   const [reportSession, setReportSession] = useState(0);
   const selection = useSelection(page);
   const loading = useLoadingIndicator(!selection.ready && !selection.error);
+  // The pages in sight and every page mounted at the last commit, for the report opened next.
+  const committed = useRef<{ page: PageId; mounted: Mounted[] }>({ page, mounted: [] });
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const [leavingFrom, setLeavingFrom] = useState(page);
+  const reportShown = useCallback(() => setLeaving(null), []);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(null), leavingAtMost);
+    return () => clearTimeout(timer);
+  }, [leaving]);
 
   /** Opens a page and shows its tab, so its menu item is visible even when it was opened from outside the menu. */
   const open = (next: PageId) => {
@@ -218,6 +246,88 @@ function App() {
     (returnPoint && page === returnPoint.target ? { id: returnPoint.report, scope: returnPoint.scope } : null);
   const reportHidden = keptReport !== null && page !== keptReport.id;
 
+  const mountedNow: Mounted[] = [];
+  if (keptReport) {
+    mountedNow.push({
+      key: `report:${keptReport.id}-${reportSession}`,
+      hidden: reportHidden,
+      element:
+        keptReport.id === 'reports/expenses' ? (
+          <ExpensesReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/expenses', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        ) : keptReport.id === 'reports/incomes' ? (
+          <IncomesReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/incomes', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        ) : keptReport.id === 'reports/taxes-fees' ? (
+          <TaxesFeesReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/taxes-fees', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        ) : (
+          <InvestmentsReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/investments', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        ),
+    });
+  }
+  for (const id of mounted) {
+    const hidden = id !== page;
+    const reportBack =
+      returnPoint && returnPoint.target === id && !hidden
+        ? { label: `Back to ${findMenuItem(returnPoint.report).title}`, onBack: () => back(returnPoint) }
+        : undefined;
+    mountedNow.push({
+      key: `page:${id}`,
+      hidden,
+      element: (
+        <PageLinksContext value={hidden ? keptLinks : links}>
+          <Page
+            page={id}
+            selection={selection}
+            initialFilters={!hidden ? filtersOfPage : undefined}
+            reportBack={reportBack}
+            onClearReportBack={() => setReturnPoint(null)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        </PageLinksContext>
+      ),
+    });
+  }
+
+  // A report opened anew keeps the pages left in sight, as they were rendered, until it has shown its sections. A report
+  // already mounted, such as one Back returns to, is shown at once.
+  /* eslint-disable react-hooks/refs -- the last commit is read on a page change only */
+  if (leavingFrom !== page) {
+    setLeavingFrom(page);
+    // The elements of the last commit, read once in the render where the page changes: only they show the page left as
+    // it was, since the selection may already be of the report's type.
+    const before = committed.current;
+    const fresh = mountedNow.some(({ key, hidden }) => !hidden && !before.mounted.some((m) => m.key === key));
+    const inSight = before.mounted.filter(({ hidden }) => !hidden);
+    setLeaving(isReport(page) && fresh && inSight.length > 0 ? { page: before.page, mounted: inSight } : null);
+  }
+  /* eslint-enable react-hooks/refs */
+  const leavingKeys = new Set(leaving?.mounted.map(({ key }) => key));
+  // The same elements under the same keys, so the pages left are neither rendered again nor mounted anew.
+  const shown: Mounted[] = leaving
+    ? [
+        ...leaving.mounted,
+        ...mountedNow.filter(({ key }) => !leavingKeys.has(key)).map((m) => ({ ...m, hidden: true })),
+      ]
+    : mountedNow;
+  useLayoutEffect(() => {
+    committed.current = { page: leaving?.page ?? page, mounted: shown };
+  });
+
   return (
     <div className="flex h-screen flex-col">
       <Header
@@ -228,7 +338,7 @@ function App() {
       />
       <div className="flex min-h-0 flex-1">
         {sidebarOpen && <Sidebar tab={tab} onTabChange={setTab} page={page} onOpen={open} />}
-        <WorkingArea page={page} initialScrollTop={restoredScrollTop}>
+        <WorkingArea page={leaving?.page ?? page} initialScrollTop={restoredScrollTop}>
           {/* A spinner once shown stays its minimum time, even when the data is ready by then. */}
           {selection.error ? (
             <MessageBox kind="error" title="Could not load the app data">
@@ -240,68 +350,18 @@ function App() {
             </div>
           ) : (
             selection.ready && (
-              <>
-                {keptReport && (
+              <ReportShownContext value={reportShown}>
+                {shown.map(({ key, element, hidden }) => (
                   <div
-                    key={`${keptReport.id}-${reportSession}`}
-                    inert={reportHidden}
-                    aria-hidden={reportHidden || undefined}
-                    className={reportHidden ? keptHidden : 'contents'}
+                    key={key}
+                    inert={hidden}
+                    aria-hidden={hidden || undefined}
+                    className={hidden ? keptHidden : 'contents'}
                   >
-                    {keptReport.id === 'reports/expenses' ? (
-                      <ExpensesReportPage
-                        scope={keptReport.scope}
-                        onOpenData={(link, view) => openReportData('reports/expenses', link, view)}
-                        onOpenCurrencies={() => open('data/currencies')}
-                      />
-                    ) : keptReport.id === 'reports/incomes' ? (
-                      <IncomesReportPage
-                        scope={keptReport.scope}
-                        onOpenData={(link, view) => openReportData('reports/incomes', link, view)}
-                        onOpenCurrencies={() => open('data/currencies')}
-                      />
-                    ) : keptReport.id === 'reports/taxes-fees' ? (
-                      <TaxesFeesReportPage
-                        scope={keptReport.scope}
-                        onOpenData={(link, view) => openReportData('reports/taxes-fees', link, view)}
-                        onOpenCurrencies={() => open('data/currencies')}
-                      />
-                    ) : (
-                      <InvestmentsReportPage
-                        scope={keptReport.scope}
-                        onOpenData={(link, view) => openReportData('reports/investments', link, view)}
-                        onOpenCurrencies={() => open('data/currencies')}
-                      />
-                    )}
+                    {element}
                   </div>
-                )}
-                {mounted.map((id) => {
-                  const hidden = id !== page;
-                  const reportBack =
-                    returnPoint && returnPoint.target === id && !hidden
-                      ? { label: `Back to ${findMenuItem(returnPoint.report).title}`, onBack: () => back(returnPoint) }
-                      : undefined;
-                  return (
-                    <div
-                      key={id}
-                      inert={hidden}
-                      aria-hidden={hidden || undefined}
-                      className={hidden ? keptHidden : 'contents'}
-                    >
-                      <PageLinksContext value={hidden ? keptLinks : links}>
-                        <Page
-                          page={id}
-                          selection={selection}
-                          initialFilters={!hidden ? filtersOfPage : undefined}
-                          reportBack={reportBack}
-                          onClearReportBack={() => setReturnPoint(null)}
-                          onOpenCurrencies={() => open('data/currencies')}
-                        />
-                      </PageLinksContext>
-                    </div>
-                  );
-                })}
-              </>
+                ))}
+              </ReportShownContext>
             )
           )}
         </WorkingArea>

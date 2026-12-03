@@ -498,7 +498,7 @@ export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPa
           : 100;
 
   return (
-    <ReportPage title="Cash Flow Report" stale={report.stale} onRefresh={report.refresh}>
+    <ReportPage title="Cash Flow Report" stale={report.stale} firstLoad={report.firstLoad} onRefresh={report.refresh}>
       <div className="flex flex-col gap-4">
         {periodInfo && (
           <ReportPeriodBar
