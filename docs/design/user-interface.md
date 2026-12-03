@@ -722,7 +722,7 @@ The Edit and Delete buttons do not change the row selection, and editing one row
 
 #### Details Panel
 
-Every data page has a details panel: the values of one record and, where other records can point at it, those records. The title is the record name and "Details", such as "Expense Details"; a page card names another title. Currencies, whose rows are not edited or deleted, has none.
+Every data page has a details panel: the values of one record and, where other records can point at it, those records. The title is the record name and "Details", such as "Expense Details"; a page card names another title. On Currencies, whose rows are not edited or deleted, the panel has no Edit and no Delete ([Currency Details](#currency-details)).
 
 - A click on a row opens the panel for that row at once. A click on the checkbox or the buttons of the row, or one that ends a text selection, does not. A click on another row shows that row.
 - From the keyboard: Tab stops at every row, before its checkbox and buttons; the row shows a 2px `focus` ring inside its edges, the same over its pinned checkbox and edit cells. The ring of the last row of a full table follows the rounded corners of the table frame. **Enter** or **Space** on a row opens its panel. While no panel is open, **Up** and **Down** move the focus to the previous or the next row of the page. While a panel is open, **Up** and **Down** show the previous or the next row in it and move the focus to that row, wherever the focus is, unless a field, a dialog, or an open dropdown takes the keys. Up and Down stop at the first and the last row of the page. While a panel is open, **Left** and **Right** open the previous or the next page of rows and show its first record in the panel; they do nothing on the first and the last page. A panel closed while that page loads stays closed. An arrow pressed with Alt, Ctrl, or Cmd is left to the system.
@@ -741,7 +741,7 @@ Every data page has a details panel: the values of one record and, where other r
   - **Groups of values**: a page may list the values in groups with a `border` line between two groups, such as what was sent and what was received of a transfer.
   - **A value the table does not show**: a page may add a row after a column for a value computed from it, such as "Expected Taxes (6%)" under the Category of an income; its name may carry something of the record. The row is left out for a record without that value.
 - A page may show the status of the record after the title, as a status badge: "Linked" or "Unlinked" for a transfer.
-- A page may add a button of its own between Edit and Delete, with its own icon and a name that says what it does for this record: **Link** or **Split** for a transfer.
+- A page may add a button of its own between Edit and Delete, with its own icon and a name that says what it does for this record: **Link** or **Split** for a transfer, **Resync** for a stock and a currency.
 - A page may add sections at the end of the panel that load and write by themselves: [Fees](#fees) of an income, a transfer, an investment, and a dividend.
 - A related-records button shows the count with its noun and, for records with a currency, their original currencies A→Z in brackets: "13 balances (UAH, USD)", "2 accounts", "1 expense (EUR)". Records of every year are counted. A record nothing points at shows "No relations" in `text-faint`. A page whose records nothing can point at, such as Expenses, has no Related Records and no line above it.
 - Clicking a related-records button opens the page of those records with the filter of this record applied and the filter panel open. On a page that depends on the year the Year filter is set to All, so the page lists every counted record. The opened page shows a breadcrumb pill above its title row, as a page opened from a report does: "Back to Accounts", with the title of the page the link was on. While the pill is shown, that page stays mounted in memory (hidden), so Back shows the same page as it was left: its search, filters, sort, page of rows, details panel, and scroll position, and the Year filter as it was. A write on the opened page (add, edit, bulk update, delete, import) or opening a page from the menu removes the pill and lets the kept page go. Only the page of the last link is kept: a link on a page that has a pill keeps that page and lets the earlier one go.
@@ -873,6 +873,15 @@ A page card can define records that cannot be deleted (for example, a category t
 - Title: "Cannot Delete", an alert dialog ([2.3](#23-dialog-frame)), Warning, with a `TriangleAlert` icon: the records that were kept are not an error.
 - Message: defined in the page card. It names the records that were not deleted and explains why.
 - Button: **OK**. It also closes with X or Esc.
+
+#### Resync
+
+This dialog confirms deleting data the app downloaded and downloading it again: the prices of a stock ([Resync Prices](#resync-prices)) or the exchange rates of a currency ([Currency Details](#currency-details)). It opens from the **Resync** button of the details panel.
+
+- An alert dialog ([2.3](#23-dialog-frame)), Danger, with a `RefreshCw` icon. The page card gives the title and the text, which names what is deleted in bold and ends with "This action cannot be undone."
+- Buttons: **Cancel** and **Resync** (danger button).
+- Saving and save errors work as in [4.2](#42-add--edit-dialog). A refused resync, such as "No network connection", is shown in the dialog, and nothing is deleted.
+- **Success**: the dialog closes at once, and the download runs in the background. The statuses of the page show it as any sync.
 
 ### 4.5 CSV Import Wizard
 
@@ -1103,7 +1112,7 @@ Converted amounts change after every write of exchange rates: adding, editing, d
 Rates, Stock Prices, and Stocks show stored reference data, not converted amounts, so they show no refresh pill. Their table loads again by itself when the data changed in the background: Rates after rates were written, Stock Prices after a sync stored prices, Stocks whenever a price download starts or ends.
 
 - The load keeps the search, filters, sorting, column choice, rows per page, the current page, and the row selection, as Refresh does.
-- **The rows never move under an open details panel or dialog.** While the details panel or any dialog of the page is open, the load waits; it runs as soon as both are closed. Several changes meanwhile give one load.
+- **The rows never move under an open details panel or dialog.** While the details panel or any dialog of the page is open, the load waits; it runs as soon as both are closed. Several changes meanwhile give one load. Stocks is the exception for the details panel: a price download changes the statuses only and moves no row, so its load waits for dialogs only, and the open panel shows the status as it changes.
 
 ---
 
@@ -1262,7 +1271,7 @@ What users should know about imported categories:
 
 ### 5.3 Currencies
 
-Currencies are provided by the app. The user cannot create, edit, delete, or import them. The page offers three things instead: **sync status** of exchange rates, **default currencies** (toggled with a switch), and the **order** of default currencies.
+Currencies are provided by the app. The user cannot create, edit, delete, or import them. The page offers four things instead: **sync status** of exchange rates, **default currencies** (toggled with a switch), the **order** of default currencies, and a **resync** of the rates of one currency.
 
 In this section, **convertible records** are the records of every page that stores an Original Amount and Original Currency and shows converted values: Expenses, Incomes, Balances, Investments, Dividends, Taxes, and Commissions.
 
@@ -1330,6 +1339,30 @@ Clicking **Sync rates** downloads the missing rates for all currencies, includin
 - Status: see [Sync Status of a Currency](#sync-status-of-a-currency)
 
 **Order of rows**: default currencies first, in their chosen order; then all other currencies by code, A→Z. The order updates as soon as a currency is added, removed, or moved.
+
+#### Currency Details
+
+A click on a row opens the [details panel](#details-panel) "Currency Details", with the keys of every details panel. A click on the switch or the order buttons of the row does not open it. The panel has no Edit, no Delete, and no Related Records.
+
+| Name       | Value                                                                   |
+| ---------- | ----------------------------------------------------------------------- |
+| Code       | `EUR`                                                                   |
+| Name       | Euro                                                                    |
+| Symbol     | `€`                                                                     |
+| Default    | The flag icon with "Yes" or "No"                                        |
+| Status     | The status badge of the row; left out for a currency without a status   |
+| Rates      | The number of stored rates with the currency on either side of the pair |
+| First Rate | The date of the earliest of them; the empty value without rates         |
+| Last Rate  | The date of the latest of them; the empty value without rates           |
+
+Rates, First Rate, and Last Rate are empty until they load. They load when the panel opens and again whenever a download of rates starts or ends.
+
+The Secondary button **Resync** (`RefreshCw`), for every currency, opens [Resync](#resync):
+
+- Title: "Resync Rates"
+- Text: "All stored exchange rates of **{CODE}** for all years will be deleted, including entered and imported ones, and downloaded again. Until the download ends, some amounts may not be converted. This action cannot be undone."
+- After **Resync**, every stored rate with the currency on either side is deleted, whatever its source, and a sync starts in the background: it downloads the rates a default currency needs to the other default currencies, and the rates the convertible records of a non-default currency need. A currency that needs no rates gets none. The status of the row and the [sync indicator](#sync-indicator) turn until the download ends; the panel stays open.
+- When the download ends, data pages and reports show the newly converted amounts after Refresh ([4.9](#49-exchange-rates-updated)).
 
 #### Default Currencies
 
@@ -1668,7 +1701,7 @@ Every stock of the dividends and investments, with its asset class, the currency
 
 **Delete constraints**: "**Cannot delete N stock/stocks:** VT, BNDX. Stocks with related records cannot be deleted. Please delete or reassign the records first."
 
-**Details panel**: the values of the table in the order of the dialog, Sync Symbol among them, and Status when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records.
+**Details panel**: the values of the table in the order of the dialog, Sync Symbol among them, and Status when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records. The button **Resync** (`RefreshCw`) stands between Edit and Delete ([Resync Prices](#resync-prices)).
 
 **CSV import**: Ticker required; Sync Symbol, Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
 
@@ -1720,6 +1753,15 @@ Clicking **Sync prices** downloads the missing closes of every stock with invest
 - While a sync runs, the status icons of the stocks being downloaded turn.
 - When the sync ends, every row shows its new status. No dialog opens, also when some prices could not be downloaded: the statuses show what is still missing, and **Sync prices** can be used to try again. Prices downloaded before a failure are kept.
 - The first downloaded prices of a stock without a trading currency set it, so its Ccy cell is filled after the sync.
+
+#### Resync Prices
+
+The **Resync** button of the details panel of a stock, shown for every stock, opens [Resync](#resync):
+
+- Title: "Resync Prices"
+- Text: "All stored prices of **{TICKER}** for all years will be deleted, including entered and imported ones, and downloaded again from Yahoo Finance. This action cannot be undone."
+- For an unverified stock, a second paragraph: "Yahoo Finance does not know this stock, so no prices will be downloaded after the deletion."
+- After **Resync**, every stored price of the stock is deleted, whatever its source, and a sync starts in the background, which downloads the closes from the earliest investment of the stock to yesterday. A stock without investments and an unverified stock get none; the stock stays unverified. The table loads again, and the status of the row and of the panel turns until the download ends, then shows the new status; the panel stays open.
 
 ### 5.15 Stock Prices
 

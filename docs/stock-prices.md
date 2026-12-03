@@ -8,6 +8,7 @@ source and still usable offline, so holdings can later be valued on any day.
 ## Capabilities
 
 - [Sync prices](#sync-prices) — see which stocks are up to date, and fetch the closes that are missing
+- [Resync a stock](#resync-a-stock) — delete every price of one stock and fetch them again
 - [Single-price CRUD](#single-price-crud) — add, update, delete one price at a time
 - [List and browse](#list-and-browse) — sort, filter by stock and source, search, paginate
 - [Batch delete](#batch-delete) — delete many prices in one call
@@ -107,6 +108,33 @@ hand.
 - [ ] Starting a sync while one is running returns the running sync's result instead of syncing again.
 - [ ] Stocks that get investments while a sync runs are fetched by the same sync.
 - [ ] The app tells its pages when a download starts and ends, and when a sync stored prices.
+
+---
+
+### Resync a stock
+
+**Purpose.** Replace prices that are wrong at their source or were entered or imported by mistake, which a sync never
+changes.
+
+**Workflow.**
+
+1. User asks to resync one stock and confirms.
+2. The app deletes every stored price of the stock and forgets the days it asked the source for.
+3. A sync starts in the background and fetches the stock from its earliest investment to yesterday.
+4. User sees the stock as syncing until the download ends, then its new [sync status](#shared-concept-sync-status).
+
+**Rules.**
+
+- [ ] Every price of the stock is deleted, whatever its source: entered, imported, and fetched.
+- [ ] Without a network connection the resync is refused with `No network connection`, and nothing is deleted.
+- [ ] A resync of a stock that does not exist is refused.
+- [ ] The prices of the other stocks are kept, and the source is not asked for them.
+- [ ] The sync follows the rules of [Sync prices](#sync-prices): a stock without investments and an unverified stock
+      are not fetched, so their prices are only deleted. An unverified stock stays unverified.
+- [ ] A resync asked for while a sync runs fetches the stock after that sync ends.
+- [ ] The stock is syncing from the resync until its download ends, and the app tells its pages once, when it ends,
+      that prices changed.
+- [ ] When the download fails, the stock is left without prices, and the next sync fetches it.
 
 ---
 

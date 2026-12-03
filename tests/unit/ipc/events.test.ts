@@ -111,4 +111,40 @@ describe('forwardEvents', () => {
 
     expect(sent).not.toContain('prices-changed');
   });
+
+  it('a resync of a currency sends one data-changed, after its download ends', async () => {
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => SYNC_NOW);
+    await services.rates.syncAll();
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+
+    services.rates.resync('EUR');
+    expect(sent).toContain('sync-changed');
+    expect(sent).not.toContain('data-changed');
+    await vi.waitFor(() => expect(services.rates.isSyncing()).toBe(false));
+
+    expect(sent.filter((c) => c === 'data-changed')).toHaveLength(1);
+    expect(sent[sent.length - 1]).toBe('data-changed');
+  });
+
+  it('a resync of a stock sends one prices-changed, after its download ends, also when nothing was downloaded', async () => {
+    const services = newPriceServices(new FakePricesClient());
+    addBuy(services, 'VT', '2026-03-12');
+    addPrice(services, { stock: 'IAU' });
+    await vi.waitFor(() => expect(services.stockPrices.isSyncing()).toBe(false));
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+
+    services.stockPrices.resync(services.stocks.findByTicker('VT')!.id);
+    expect(sent).toContain('price-sync-changed');
+    expect(sent).not.toContain('prices-changed');
+    await vi.waitFor(() => expect(services.stockPrices.isSyncing()).toBe(false));
+    expect(sent.filter((c) => c === 'prices-changed')).toHaveLength(1);
+    expect(sent[sent.length - 1]).toBe('prices-changed');
+
+    sent.length = 0;
+    services.stockPrices.resync(services.stocks.findByTicker('IAU')!.id);
+    await vi.waitFor(() => expect(services.stockPrices.isSyncing()).toBe(false));
+    expect(sent).toEqual(['price-sync-changed', 'price-sync-changed', 'prices-changed']);
+  });
 });

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.0] - 2026-12-03 - Resync of a Stock and of a Currency
+
+### Added
+
+- Resync of a stock: deletes all its prices and downloads them again.
+- Resync of a currency: deletes all its exchange rates and downloads them again.
+- Currency details panel with the number and the dates of its stored rates.
+
 ## [0.47.0] - 2026-12-03 - Investments Report Page
 
 ### Added

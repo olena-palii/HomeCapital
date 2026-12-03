@@ -23,7 +23,7 @@ export const methods = {
   incomeCategories: [...crud, 'choices', 'randomColor', 'relations', 'taxes', 'setTaxes'],
   institutions: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'],
   stocks: [...crud, 'choices', 'relations'],
-  stockPrices: [...crud, 'options', 'syncStatus', 'sync'],
+  stockPrices: [...crud, 'options', 'syncStatus', 'sync', 'resync'],
   accounts: [...crud, 'choices', 'relations'],
   expenses: [...crud, 'originalCurrencies', 'options'],
   incomes: [...crud, 'originalCurrencies', 'options'],
@@ -38,7 +38,7 @@ export const methods = {
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   cryptoCurrencies: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'],
-  rates: [...crud, 'currencies', 'syncStatus', 'syncAll'],
+  rates: [...crud, 'currencies', 'syncStatus', 'syncAll', 'resync', 'summary'],
   years: ['list'],
   expenseReports: [
     'summary',

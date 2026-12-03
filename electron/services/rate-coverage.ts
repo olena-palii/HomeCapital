@@ -15,7 +15,7 @@ type Pair = { base: string; quote: string };
 export class RateCoverage {
   private readonly coverage: Coverage<Pair>;
 
-  constructor(repository: Repository<RateSyncDto, RateSyncInsert>) {
+  constructor(private readonly repository: Repository<RateSyncDto, RateSyncInsert>) {
     this.coverage = new Coverage<Pair>({
       ranges: ({ base, quote }) => repository.find({ from_currency: base, to_currency: quote }),
       insert: ({ base, quote }, from, to) =>
@@ -70,5 +70,14 @@ export class RateCoverage {
    */
   forget(base: string, quote: string, date: string): void {
     this.coverage.forget({ base, quote }, date);
+  }
+
+  /**
+   * Removes every range of every pair with the currency on either side, so a sync asks for all their days again.
+   * @param code - the currency.
+   */
+  clearCurrency(code: string): void {
+    const held = [...this.repository.find({ from_currency: code }), ...this.repository.find({ to_currency: code })];
+    if (held.length > 0) this.repository.delete(held.map((range) => range.id));
   }
 }

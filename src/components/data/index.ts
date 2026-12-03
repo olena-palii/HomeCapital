@@ -15,6 +15,8 @@ export type { BulkUpdateDialogProps } from './BulkUpdateDialog';
 export type { BulkField, FieldControl, FormField, FormFields, PageContext, SaveErrors } from './form';
 export { CannotDeleteDialog, ConfirmDeleteDialog } from './DeleteDialogs';
 export type { CannotDeleteDialogProps, ConfirmDeleteDialogProps } from './DeleteDialogs';
+export { ResyncDialog } from './ResyncDialog';
+export type { ResyncDialogProps } from './ResyncDialog';
 export { ImportWizard } from './import/ImportWizard';
 export type { ImportSetup, ImportWizardProps } from './import/ImportWizard';
 export { StepIndicator } from './import/StepIndicator';

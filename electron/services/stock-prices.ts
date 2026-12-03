@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { origins } from '@db';
 import type { FilterOptions, ListResult, Origin, Repository, SortSpec, stockPrices, stockPriceSyncs } from '@db';
 import { log } from '@logger';
-import { StockNotFound } from './clients';
+import { OFFLINE_MESSAGE, StockNotFound, isOnline } from './clients';
 import type { FetchedClose, StockPricesClient } from './clients';
 import { Coverage } from './core/coverage';
 import { SyncTracker } from './core/sync-tracker';
@@ -14,6 +14,7 @@ import {
   addDays,
   errorDuplicate,
   errorFutureDate,
+  errorNotFound,
 } from './core';
 import type {
   BatchDeleteResult,
@@ -24,6 +25,7 @@ import type {
   Issue,
   ListOptions,
   Result,
+  Status,
   TableSelection,
 } from './core';
 import { STOCK_LABEL } from './stocks';
@@ -157,10 +159,42 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
    * @param stockId - the stock.
    */
   private refetch(stockId: number): void {
-    const { deleted } = this.repository.delete({ filter: { stock_id: stockId, origin: 'fetched' } });
+    this.forgetPrices(stockId, { origin: 'fetched' });
+    this.syncIfNeeded();
+  }
+
+  /**
+   * Deletes stored prices of a stock, forgets the days asked for, and tells the price listeners the deleted days.
+   * @param stockId - the stock.
+   * @param only - the source of the prices to delete; left out, every price.
+   */
+  private forgetPrices(stockId: number, only: { origin?: Origin } = {}): void {
+    const { deleted } = this.repository.delete({ filter: { stock_id: stockId, ...only } });
     this.coverage.clear(stockId);
     this.notifyPrices(deleted);
-    this.syncIfNeeded();
+  }
+
+  /**
+   * Deletes every stored price of a stock, whatever its source, forgets the days asked for, and starts a sync in the
+   * background.
+   * @param stockId - the stock.
+   */
+  resync(stockId: number): Status {
+    if (!this.stocks.get(stockId)) return { ok: false, issues: [{ message: errorNotFound(stockId) }] };
+    if (!isOnline()) return { ok: false, issues: [{ message: OFFLINE_MESSAGE }] };
+    // Syncing from here on, so the deleted and the fetched prices are announced together when the download ends.
+    this.tracker.start([stockId]);
+    try {
+      this.forgetPrices(stockId);
+    } catch (err) {
+      this.tracker.end([stockId]);
+      throw err;
+    }
+    void this.tracker
+      .runAfter(() => this.runSync())
+      .catch((err: unknown) => log.error(`Stock prices sync failed: ${String(err)}`))
+      .finally(() => this.tracker.end([stockId]));
+    return { ok: true };
   }
 
   /**

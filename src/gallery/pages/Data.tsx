@@ -545,6 +545,28 @@ export function DetailsPanelPage() {
             />
           </div>
         </Example>
+        <Example title="Details panel with a button of its own alone, without relations">
+          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Currency Details"
+              details={[
+                { label: 'Code', value: 'EUR' },
+                { label: 'Name', value: 'Euro' },
+                { label: 'Symbol', value: '€' },
+                {
+                  label: 'Status',
+                  value: <SyncBadge state="synced" variant="dot" tooltip={['All rates are up to date.']} />,
+                },
+                { label: 'Rates', value: <span className="font-numeric">4,321</span> },
+                { label: 'First Rate', value: <span className="font-numeric">2021-01-01</span> },
+                { label: 'Last Rate', value: <span className="font-numeric">2026-03-14</span> },
+              ]}
+              relations={null}
+              action={{ label: 'Resync', icon: RefreshCw, onClick: ignore }}
+              onClose={ignore}
+            />
+          </div>
+        </Example>
         <Example title="Details panel with a section of its own">
           <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
             <DetailsPanel

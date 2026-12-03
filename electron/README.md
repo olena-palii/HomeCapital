@@ -58,7 +58,7 @@ electron/
       converted.ts        # ConvertedService — ImportService whose rows are listed and exported in a chosen default currency; the shared fields, duplicate counting, and options of record tables
       converter.ts        # Converter — keeps one <source>_converted table up to date from stored rates
       coverage.ts         # Coverage — the days an online source answered for, per owner, and the days still to ask
-      sync-tracker.ts     # SyncTracker — one sync at a time, and the keys being downloaded with their listeners
+      sync-tracker.ts     # SyncTracker — one sync at a time, a sync that waits for the running one, and the keys being downloaded with their listeners
       formats.ts          # date and number formats of imported files, and their guessing
       periods.ts          # date and year ranges: overlap, whole months, trailing months, years, range checks
       reports.ts          # shared report logic: option checks, shares, comparisons, run-rate, folding, rate quality, runway

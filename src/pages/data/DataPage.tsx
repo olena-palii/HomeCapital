@@ -255,8 +255,9 @@ export function DataPage<
   // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const detailsRow = state.rows.find((row) => row.id === detailsId);
-  // The rows never move under an open details panel or dialog: the load waits until both are closed.
-  if (reloadPending && detailsId === null && open === null) {
+  // The rows never move under an open details panel or dialog: the load waits until both are closed. A load that
+  // moves no row waits for dialogs only.
+  if (reloadPending && (detailsId === null || config.reloadUnderDetails) && open === null) {
     setReloadPending(false);
     state.reload();
   }

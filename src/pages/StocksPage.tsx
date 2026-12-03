@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react';
 import type { StockDto, StockPriceStatus } from '@services';
 import {
   SearchSelect,
@@ -8,7 +9,7 @@ import {
   ToggleGroup,
   useLoadingIndicator,
 } from '../components/base';
-import { FilterGroup } from '../components/data';
+import { FilterGroup, ResyncDialog } from '../components/data';
 import { SyncPricesButton } from './shared/SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
@@ -69,6 +70,30 @@ async function listStocks(request: Parameters<typeof window.api.stocks.list>[0])
   };
 }
 
+/** Resync Prices of user-interface.md 5.13: the confirmation of deleting the prices of a stock and downloading them again. */
+function ResyncPricesDialog({ stock, onClose }: { stock: StockDto; onClose: (saved: boolean) => void }) {
+  return (
+    <ResyncDialog
+      title="Resync Prices"
+      onResync={async () => {
+        const result = await window.api.stockPrices.resync(stock.id);
+        if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
+        onClose(true);
+        return null;
+      }}
+      onClose={() => onClose(false)}
+    >
+      <p>
+        All stored prices of <strong>{stock.ticker}</strong> for all years will be deleted, including entered and
+        imported ones, and downloaded again from Yahoo Finance. This action cannot be undone.
+      </p>
+      {stock.status === 'unverified' && (
+        <p>Yahoo Finance does not know this stock, so no prices will be downloaded after the deletion.</p>
+      )}
+    </ResyncDialog>
+  );
+}
+
 /** The filters of the page, as the backend's `list` takes them. */
 type StockFilter = { asset_class: AssetClass[] };
 
@@ -113,6 +138,8 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   list: listStocks,
   // The statuses follow a download as it starts and ends.
   reloadOn: (reload) => window.api.onPriceSyncChanged(reload),
+  // A download changes the statuses only, so the open details panel follows it too.
+  reloadUnderDetails: true,
   columns: [
     { id: 'ticker', header: 'Ticker', kind: 'text', sortable: true },
     // A grey badge with the icon of the class; a stock without an asset class has an empty cell.
@@ -162,6 +189,12 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
     relationFilters: {
       dividends: (_, row) => ({ stock: [row.ticker] }),
       investments: (_, row) => ({ stock: [row.ticker] }),
+    },
+    // Deletes every price of the stock and downloads them again.
+    action: {
+      label: () => 'Resync',
+      icon: () => RefreshCw,
+      dialog: (row, onClose) => <ResyncPricesDialog stock={row} onClose={onClose} />,
     },
   },
   recordName: 'stock',

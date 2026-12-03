@@ -22,6 +22,18 @@ export class SyncTracker<K> {
   }
 
   /**
+   * Runs the work now, or after the work in progress has ended, so it sees what changed meanwhile.
+   * @param work - the sync; at most one runs at a time.
+   * @returns the result of the work that ran after the work in progress.
+   */
+  runAfter<R>(work: () => Promise<R>): Promise<R> {
+    const prior = this.running;
+    if (!prior) return this.run(work);
+    const ended = () => this.run(work);
+    return prior.then(ended, ended);
+  }
+
+  /**
    * Marks keys as being downloaded; a key stays so until every download that marked it has ended.
    * @param keys - what a download is about to fetch; repeats count once per download.
    */

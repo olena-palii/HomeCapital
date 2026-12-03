@@ -4,6 +4,7 @@ import { origins } from '@db';
 import type { currencies, FilterOptions, ListResult, Origin, RateMatch, rates, Repository, SortSpec } from '@db';
 import { RATES_HISTORY_START } from '../config';
 import { log } from '@logger';
+import { OFFLINE_MESSAGE, isOnline } from './clients';
 import type { FetchedRate, RatesClient } from './clients';
 import { RateCoverage, TRAIL_OVERLAP_DAYS } from './rate-coverage';
 import type { RateSyncDto, RateSyncInsert } from './rate-coverage';
@@ -21,6 +22,7 @@ import type {
   Issue,
   ListOptions,
   Result,
+  Status,
   TableSelection,
 } from './core';
 
@@ -43,6 +45,9 @@ const MISSING_RETRY_MS = 60 * 60_000;
 
 /** Outcome of `syncAll`: rows stored, and pairs whose fetch failed. */
 export type SyncResult = { inserted: number; failed: { from: string; to: string; message: string }[] };
+
+/** The stored rates of one currency, on either side of a pair. */
+export type RateSummary = { count: number; first: string | null; last: string | null };
 
 /** Whether a currency has every rate it needs, has them with missing days, or lacks a pair altogether. */
 export type CurrencySyncStatus = 'synced' | 'outdated' | 'missing';
@@ -162,6 +167,27 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     ]);
     const defaults = this.defaultCodes().filter((code) => stored.has(code));
     return [...defaults, ...[...stored].filter((code) => !defaults.includes(code)).sort()];
+  }
+
+  /**
+   * How many rates with the currency on either side are stored, and their earliest and latest date.
+   * @param code - the currency.
+   * @returns the count and the dates; 0 and no dates for a currency without rates and for an unknown code.
+   */
+  summary(code: string): RateSummary {
+    const side = (column: 'from_currency' | 'to_currency') => {
+      const end = (order: 'asc' | 'desc') =>
+        this.repository.list({ filter: { [column]: code }, sort: [{ column: 'date', order }], page: 1, size: 1 });
+      const { items, total } = end('asc');
+      return { count: total, first: items[0]?.date ?? null, last: end('desc').items[0]?.date ?? null };
+    };
+    const sides = [side('from_currency'), side('to_currency')];
+    const dates = (key: 'first' | 'last') => sides.map((s) => s[key]).filter((date) => date !== null);
+    return {
+      count: sides[0].count + sides[1].count,
+      first: dates('first').sort()[0] ?? null,
+      last: dates('last').sort().reverse()[0] ?? null,
+    };
   }
 
   /**
@@ -497,6 +523,39 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    */
   syncAll(): Promise<Result<SyncResult>> {
     return this.tracker.run(() => this.runSync());
+  }
+
+  /**
+   * Deletes every stored rate with the currency on either side, whatever its source, forgets the days asked for, and
+   * starts a sync in the background.
+   * @param code - the currency.
+   */
+  resync(code: string): Status {
+    const parsed = this.fields.from_currency.schema.safeParse(code);
+    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error).map(({ message }) => ({ message })) };
+    if (!isOnline()) return { ok: false, issues: [{ message: OFFLINE_MESSAGE }] };
+    // Syncing from here on, so the deleted and the fetched rates are announced together when the download ends.
+    this.tracker.start([code]);
+    try {
+      const deleted = [
+        ...this.repository.delete({ filter: { from_currency: code } }).deleted,
+        ...this.repository.delete({ filter: { to_currency: code } }).deleted,
+      ];
+      this.coverage.clearCurrency(code);
+      for (const key of this.missingUntil.keys()) {
+        const [, base, quote] = key.split(':');
+        if (base === code || quote === code) this.missingUntil.delete(key);
+      }
+      this.notifyRates(deleted);
+    } catch (err) {
+      this.tracker.end([code]);
+      throw err;
+    }
+    void this.tracker
+      .runAfter(() => this.runSync())
+      .catch((err: unknown) => log.error(`Rates sync failed: ${String(err)}`))
+      .finally(() => this.tracker.end([code]));
+    return { ok: true };
   }
 
   /**

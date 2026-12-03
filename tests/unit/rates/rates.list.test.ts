@@ -174,3 +174,18 @@ describe('RateService.currencies', () => {
     expect(newRateService().currencies()).toEqual([]);
   });
 });
+
+describe('RateService.summary', () => {
+  it('counts the rates with the currency on either side and gives their earliest and latest date', () => {
+    const service = seeded();
+    expect(service.summary('EUR')).toEqual({ count: 3, first: '2026-03-10', last: '2026-03-12' });
+    expect(service.summary('UAH')).toEqual({ count: 3, first: '2026-03-09', last: '2026-03-10' });
+    expect(service.summary('CZK')).toEqual({ count: 2, first: '2026-03-10', last: '2026-03-12' });
+  });
+
+  it('is 0 with no dates for a currency without rates, and for a code that is not a currency', () => {
+    const service = seeded();
+    expect(service.summary('GBP')).toEqual({ count: 0, first: null, last: null });
+    expect(service.summary('XXX')).toEqual({ count: 0, first: null, last: null });
+  });
+});

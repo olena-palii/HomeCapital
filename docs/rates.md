@@ -11,6 +11,7 @@ offline.
 
 - [Get a rate](#get-a-rate) — the rate between two currencies on a date
 - [Sync rates](#sync-rates) — see which default currencies are up to date, and fill what is missing
+- [Resync a currency](#resync-a-currency) — delete every rate of one currency and fetch them again
 - [Single-rate CRUD](#single-rate-crud) — add, update, delete one rate at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, and the currencies with stored rates
 - [Batch delete](#batch-delete) — delete many rates in one call
@@ -174,6 +175,49 @@ whatever is missing in one go.
 - [ ] Pairs that become needed while a sync runs (a currency becomes
       default) are fetched by the same sync; each pair is tried once per
       sync.
+
+---
+
+### Resync a currency
+
+**Purpose.** Replace rates that are wrong at their source or were
+entered or imported by mistake, which a sync never changes.
+
+**Workflow.**
+
+1. User opens a currency and sees how many rates are stored for it, and
+   the dates of the earliest and the latest one.
+2. User asks to resync the currency and confirms.
+3. The app deletes every stored rate with the currency on either side of
+   the pair and forgets the days it asked the source for.
+4. A sync starts in the background and fetches the rates the currency
+   needs.
+5. User sees the currency as syncing until the download ends, then its
+   new status.
+
+**Rules.**
+
+- [ ] The stored rates of a currency are counted with the currency on
+      either side of the pair; a currency without rates has a count of 0
+      and no dates.
+- [ ] Every rate with the currency on either side is deleted, whatever its
+      source: entered, imported, fetched, and preloaded.
+- [ ] Without a network connection the resync is refused with
+      `No network connection`, and nothing is deleted.
+- [ ] A resync of a code that is not a currency of the catalog is refused.
+- [ ] The rates of pairs without the currency are kept, and the source is
+      not asked for them.
+- [ ] The sync follows the rules of [Sync rates](#sync-rates): the default
+      pairs of a default currency are fetched over the whole period, and
+      a currency that is not default gets the rates its records lack. A
+      currency that needs no rates gets none.
+- [ ] A day whose rate the source did not have less than an hour ago is
+      asked for again.
+- [ ] A resync asked for while a sync runs fetches the pairs of the
+      currency after that sync ends.
+- [ ] The currency is syncing from the resync until its download ends.
+      Amounts converted with a deleted rate are converted again, and the
+      app tells its pages once, when the download ends, that data changed.
 
 ---
 

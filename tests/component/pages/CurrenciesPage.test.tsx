@@ -804,3 +804,181 @@ describe('Sync rates', () => {
     expect(width('Syncing...')).toBe(idle);
   });
 });
+
+describe('Currency Details', () => {
+  type Summary = Awaited<ReturnType<Api['rates']['summary']>>;
+  const summaryStub = (answer: Summary = { count: 4321, first: '2021-01-01', last: '2026-03-14' }) =>
+    vi.fn<Api['rates']['summary']>(() => Promise.resolve(answer));
+  /** The names and the values of the panel, a line each. */
+  const lines = (panel: Element) =>
+    [...panel.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+
+  it('a click on a row opens Currency Details with the values of the currency and its rates, without Edit, Delete, and Related Records', async () => {
+    const summary = summaryStub();
+    installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP')]) }, rates: { summary } });
+    const screen = await render(
+      <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'synced' })} onDefaultsChanged={() => {}} />,
+    );
+
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await expect.element(panel.getByText('4,321')).toBeVisible();
+    expect(lines(panel.element())).toEqual([
+      'Code: EUR',
+      'Name: EUR name',
+      'Symbol: E',
+      'Default: Yes',
+      'Status: Synced',
+      'Rates: 4,321',
+      'First Rate: 2021-01-01',
+      'Last Rate: 2026-03-14',
+    ]);
+    expect(panel.getByRole('img', { name: 'Yes' }).elements()).toHaveLength(1);
+    expect(summary.mock.calls).toEqual([['EUR']]);
+    expect(
+      panel
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent || button.ariaLabel),
+    ).toEqual(['Close', 'Resync']);
+    expect(panel.getByRole('region', { name: 'Related Records' }).elements()).toHaveLength(0);
+
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await expect.element(panel).not.toBeInTheDocument();
+  });
+
+  it('a currency without a status has no Status row, and one without rates shows 0 and the empty value for both dates', async () => {
+    installFakeApi({
+      currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP')]) },
+      rates: { summary: summaryStub({ count: 0, first: null, last: null }) },
+    });
+    const screen = await render(
+      <CurrenciesPage sync={syncOf({ code: 'GBP', status: null })} onDefaultsChanged={() => {}} />,
+    );
+
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('GBP name').click();
+
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await expect.element(panel.getByText('First Rate')).toBeVisible();
+    await vi.waitFor(() =>
+      expect(lines(panel.element())).toEqual([
+        'Code: GBP',
+        'Name: GBP name',
+        'Symbol: G',
+        'Default: No',
+        'Rates: 0',
+        'First Rate: \u2014',
+        'Last Rate: \u2014',
+      ]),
+    );
+  });
+
+  it('with the panel open, Down shows the next currency and Right the first currency of the next page', async () => {
+    const pages = [[currency(1, 'EUR', 1), currency(2, 'USD', 2)], [currency(3, 'GBP')]];
+    const list = vi.fn((options?: ListOptions) =>
+      Promise.resolve({
+        items: pages[(options?.page ?? 1) - 1],
+        total: 12,
+        totalPages: 2,
+        page: options?.page ?? 1,
+        size: 10,
+        defaultCount: 2,
+      }),
+    );
+    installFakeApi({ currencies: { list }, rates: { summary: summaryStub() } });
+    const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await expect.element(panel.getByText('EUR name')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(panel.getByText('USD name')).toBeVisible();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(panel.getByText('GBP name')).toBeVisible();
+  });
+
+  it('a click on the switch or an order button of a row does not open the panel', async () => {
+    const moveDown = vi.fn(() => Promise.resolve({ ok: true as const }));
+    installFakeApi({
+      currencies: { list: listStub([currency(1, 'EUR', 1), currency(2, 'USD', 2), currency(3, 'GBP')]), moveDown },
+      rates: { summary: summaryStub() },
+    });
+    const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
+    await expect.element(screen.getByText('GBP', { exact: true })).toBeVisible();
+
+    await cellsOf(screen, 'EUR').getByRole('button', { name: 'Move down' }).click();
+    await cellsOf(screen, 'GBP').getByRole('switch').click();
+
+    await expect.element(screen.getByRole('dialog', { name: 'Add to Default Currencies' })).toBeVisible();
+    expect(moveDown).toHaveBeenCalledOnce();
+    expect(screen.getByRole('complementary', { name: 'Currency Details' }).elements()).toHaveLength(0);
+  });
+
+  it('the rate values load again when the sync status changes', async () => {
+    const summary = summaryStub();
+    summary.mockResolvedValueOnce({ count: 0, first: null, last: null });
+    installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1)]) }, rates: { summary } });
+    const screen = await render(
+      <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'missing', syncing: true })} onDefaultsChanged={() => {}} />,
+    );
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await vi.waitFor(() => expect(lines(panel.element())).toContain('Rates: 0'));
+
+    await screen.rerender(
+      <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'synced' })} onDefaultsChanged={() => {}} />,
+    );
+
+    await expect.element(panel.getByText('4,321')).toBeVisible();
+    expect(summary).toHaveBeenCalledTimes(2);
+  });
+
+  it('Resync opens Resync Rates with the text naming the code; confirming calls rates.resync with the code and closes the dialog', async () => {
+    const resync = vi.fn<Api['rates']['resync']>(() => Promise.resolve({ ok: true as const }));
+    installFakeApi({
+      currencies: { list: listStub([currency(1, 'EUR', 1)]) },
+      rates: { summary: summaryStub(), resync },
+    });
+    const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    const button = panel.getByRole('button', { name: 'Resync' });
+    expect(button.element().querySelector('.lucide-refresh-cw')).not.toBeNull();
+
+    await button.click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Rates' });
+    await expect
+      .element(dialog.getByText(/All stored exchange rates of/))
+      .toHaveTextContent(
+        'All stored exchange rates of EUR for all years will be deleted, including entered and imported ones, and downloaded again. Until the download ends, some amounts may not be converted. This action cannot be undone.',
+      );
+    expect(dialog.getByText('EUR', { exact: true }).element().tagName).toBe('STRONG');
+    await dialog.getByRole('button', { name: 'Resync' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(resync.mock.calls).toEqual([['EUR']]);
+    await expect.element(panel).toBeVisible();
+  });
+
+  it('a refused resync of a currency is shown in the dialog', async () => {
+    const resync = vi.fn<Api['rates']['resync']>(() =>
+      Promise.resolve({ ok: false as const, issues: [{ message: 'No network connection' }] }),
+    );
+    installFakeApi({
+      currencies: { list: listStub([currency(1, 'EUR', 1)]) },
+      rates: { summary: summaryStub(), resync },
+    });
+    const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    await screen
+      .getByRole('complementary', { name: 'Currency Details' })
+      .getByRole('button', { name: 'Resync' })
+      .click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Rates' });
+
+    await dialog.getByRole('button', { name: 'Resync' }).click();
+
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('No network connection');
+  });
+});

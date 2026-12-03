@@ -458,3 +458,100 @@ describe('Sync prices', () => {
     await expect.element(await shown(screen.getByRole('button', { name: 'Sync prices' }))).toBeEnabled();
   });
 });
+
+describe('Stocks page Resync', () => {
+  /** Stock Details of the stock ICOM with the id 7, and the page. */
+  const openDetails = async (fields: Partial<StockRow> = {}, prices: Partial<Api['stockPrices']> = {}) => {
+    const list = listStub([stock(7, { ticker: 'ICOM', ...fields })]);
+    installApi({ list, relations: vi.fn(() => Promise.resolve([])) }, prices);
+    const screen = await render(<StocksPage />);
+    await screen.getByRole('table', { name: 'Stocks' }).getByText('ICOM').click();
+    return { screen, list, panel: screen.getByRole('complementary', { name: 'Stock Details' }) };
+  };
+
+  it('Stock Details has Resync between Edit and Delete; it opens Resync Prices with the text naming the ticker', async () => {
+    const { screen, panel } = await openDetails();
+
+    await expect.element(panel.getByRole('button', { name: 'Resync' })).toBeVisible();
+    const buttons = [...panel.element().querySelectorAll('button')].map((button) => button.textContent);
+    expect(buttons.filter((name) => ['Edit', 'Resync', 'Delete'].includes(name))).toEqual(['Edit', 'Resync', 'Delete']);
+    expect(panel.getByRole('button', { name: 'Resync' }).element().querySelector('.lucide-refresh-cw')).not.toBeNull();
+
+    await panel.getByRole('button', { name: 'Resync' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
+    await expect
+      .element(dialog.getByText(/All stored prices of/))
+      .toHaveTextContent(
+        'All stored prices of ICOM for all years will be deleted, including entered and imported ones, and downloaded again from Yahoo Finance. This action cannot be undone.',
+      );
+    expect(dialog.getByText('ICOM', { exact: true }).element().tagName).toBe('STRONG');
+    expect(dialog.element().querySelectorAll('p')).toHaveLength(1);
+  });
+
+  it('Resync Prices of an unverified stock says that nothing will be downloaded', async () => {
+    const { screen, panel } = await openDetails({ status: 'unverified' });
+
+    await panel.getByRole('button', { name: 'Resync' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
+
+    await expect
+      .element(
+        dialog.getByText('Yahoo Finance does not know this stock, so no prices will be downloaded after the deletion.'),
+      )
+      .toBeVisible();
+    expect(dialog.element().querySelectorAll('p')).toHaveLength(2);
+  });
+
+  it('confirming calls stockPrices.resync with the id of the stock, closes the dialog, and loads the table again', async () => {
+    const resync = vi.fn<Api['stockPrices']['resync']>(() => Promise.resolve({ ok: true as const }));
+    const { screen, panel, list } = await openDetails({}, { resync });
+    await panel.getByRole('button', { name: 'Resync' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
+    const loads = list.mock.calls.length;
+
+    await dialog.getByRole('button', { name: 'Resync' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(resync.mock.calls).toEqual([[7]]);
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  it('a refused resync is shown in the dialog', async () => {
+    const resync = vi.fn<Api['stockPrices']['resync']>(() =>
+      Promise.resolve({ ok: false as const, issues: [{ message: 'No network connection' }] }),
+    );
+    const { screen, panel } = await openDetails({}, { resync });
+    await panel.getByRole('button', { name: 'Resync' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
+
+    await dialog.getByRole('button', { name: 'Resync' }).click();
+
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('No network connection');
+  });
+
+  it('after Resync the status turns and shows the result when the download ends, with Stock Details still open', async () => {
+    const entry = { id: 7, status: 'synced' as const, syncing: false };
+    const syncStatus = syncStub([entry]);
+    const resync = vi.fn<Api['stockPrices']['resync']>(() => {
+      syncStatus.mockImplementation(() =>
+        Promise.resolve({ syncing: true, stocks: [{ ...entry, status: 'missing' as const, syncing: true }] }),
+      );
+      return Promise.resolve({ ok: true as const });
+    });
+    const list = listStub([stock(7, { ticker: 'ICOM' })]);
+    const api = installApi({ list, relations: vi.fn(() => Promise.resolve([])) }, { resync, syncStatus });
+    const screen = await render(<StocksPage />);
+    const table = screen.getByRole('table', { name: 'Stocks' });
+    await table.getByText('ICOM').click();
+    const panel = screen.getByRole('complementary', { name: 'Stock Details' });
+    await panel.getByRole('button', { name: 'Resync' }).click();
+    await screen.getByRole('dialog', { name: 'Resync Prices' }).getByRole('button', { name: 'Resync' }).click();
+    await expect.element(table.getByText('Syncing...', { exact: true })).toBeVisible();
+
+    syncStatus.mockImplementation(() => Promise.resolve({ syncing: false, stocks: [entry] }));
+    api.emitPriceSyncChanged();
+
+    await expect.element(table.getByText('Synced', { exact: true })).toBeVisible();
+    await expect.element(panel.getByText('Synced', { exact: true })).toBeVisible();
+  });
+});

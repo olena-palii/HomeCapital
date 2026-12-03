@@ -12,7 +12,7 @@ src/
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
     base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog, sync badge, total card
-    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/)
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, Resync), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/)
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
   pages/                 # what the working area shows: one <Name>Page.tsx per menu item with what only pages use (IncomeCategoryTaxesDialog.tsx, stocks.ts), and folders of what pages share

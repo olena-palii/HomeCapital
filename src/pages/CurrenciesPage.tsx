@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, CircleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { MouseEvent } from 'react';
+import { ArrowDown, ArrowUp, CircleAlert, RefreshCw } from 'lucide-react';
 import type { Api } from '@ipc/contract';
-import type { CurrencyDto, CurrencySyncStatus, Status, SyncStatus } from '@services';
+import type { CurrencyDto, CurrencySyncStatus, RateSummary, Status, SyncStatus } from '@services';
 import {
   AlertDialog,
   Button,
@@ -13,8 +14,11 @@ import {
   SyncBadge,
   useLoadingIndicator,
 } from '../components/base';
-import { DataTable, DataToolbar, Pagination } from '../components/data';
-import type { Column } from '../components/data';
+import { formatDate, formatNumber } from '../format/formatters';
+import { classes } from '../styles/classes';
+import { DataTable, DataToolbar, DetailsPanel, Pagination, ResyncDialog } from '../components/data';
+import type { Column, Detail } from '../components/data';
+import { CellContent } from '../components/data/table-cells';
 import { PageTitle } from './shared/PageTitle';
 import { SyncRatesButton } from './shared/SyncButtons';
 import { useDataPage } from './data/useDataPage';
@@ -50,6 +54,18 @@ function CurrencyStatus({ status, syncing }: { status: CurrencySyncStatus; synci
   );
 }
 
+/** A click on the switch or the order buttons of a row is not one on the row. */
+function stopRowClick(event: MouseEvent) {
+  event.stopPropagation();
+}
+
+/** An empty value in the details panel. */
+const noValue = <span className="text-text-faint">{'\u2014'}</span>;
+
+/** A date of the details panel, in the font the tables write dates in; the empty value without one. */
+const rateDate = (date: string | null) =>
+  date === null ? noValue : <span className="font-numeric">{formatDate(date)}</span>;
+
 /** What the columns of the table need from the page: the sync status, and the bookmark and order buttons. */
 type RowActions = {
   /** Sync status of every currency; `undefined` until it is known. */
@@ -76,23 +92,25 @@ function currencyColumns({ sync, defaultCount, busy, dimmed, change, add }: RowA
       render: (row) => {
         const last = row.default && defaultCount === 1;
         return (
-          <Switch
-            checked={row.default}
-            aria-label={row.default ? 'Remove from default currencies' : 'Add to default currencies'}
-            tooltip={
-              last
-                ? 'At least one default currency is required'
-                : row.default
-                  ? 'Remove from default currencies'
-                  : 'Add to default currencies'
-            }
-            disabled={dimmed || last}
-            onChange={(next) => {
-              if (busy) return;
-              if (next) add(row);
-              else change(() => window.api.currencies.unfavorite(row.id));
-            }}
-          />
+          <span className="inline-flex" onClick={stopRowClick}>
+            <Switch
+              checked={row.default}
+              aria-label={row.default ? 'Remove from default currencies' : 'Add to default currencies'}
+              tooltip={
+                last
+                  ? 'At least one default currency is required'
+                  : row.default
+                    ? 'Remove from default currencies'
+                    : 'Add to default currencies'
+              }
+              disabled={dimmed || last}
+              onChange={(next) => {
+                if (busy) return;
+                if (next) add(row);
+                else change(() => window.api.currencies.unfavorite(row.id));
+              }}
+            />
+          </span>
         );
       },
     },
@@ -102,7 +120,7 @@ function currencyColumns({ sync, defaultCount, busy, dimmed, change, add }: RowA
       kind: 'buttons',
       render: (row) =>
         row.default && (
-          <div className="flex gap-1">
+          <div className="flex gap-1" onClick={stopRowClick}>
             <RowIconButton
               icon={ArrowUp}
               label="Move up"
@@ -136,6 +154,32 @@ function currencyColumns({ sync, defaultCount, busy, dimmed, change, add }: RowA
   ];
 }
 
+/** The values of Currency Details (user-interface.md 5.3, Currency Details). */
+function currencyDetails(row: CurrencyDto, sync: SyncStatus | undefined, rates: RateSummary | undefined): Detail[] {
+  const entry = sync?.currencies.find((item) => item.code === row.code);
+  return [
+    { label: 'Code', value: row.code },
+    { label: 'Name', value: row.name },
+    { label: 'Symbol', value: row.symbol },
+    {
+      label: 'Default',
+      value: (
+        <span className="inline-flex items-center gap-2">
+          <CellContent kind="flag" value={row.default} />
+          {row.default ? 'Yes' : 'No'}
+        </span>
+      ),
+    },
+    ...(entry?.status
+      ? [{ label: 'Status', value: <CurrencyStatus status={entry.status} syncing={entry.syncing} /> }]
+      : []),
+    // Empty until the first answer, so the names keep their places.
+    { label: 'Rates', value: rates && <span className="font-numeric">{formatNumber(rates.count, 0)}</span> },
+    { label: 'First Rate', value: rates && rateDate(rates.first) },
+    { label: 'Last Rate', value: rates && rateDate(rates.last) },
+  ];
+}
+
 export type CurrenciesPageProps = {
   /** Sync status of every currency from the header's selection; `undefined` until it is known. */
   sync: SyncStatus | undefined;
@@ -153,6 +197,39 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
   const [failure, setFailure] = useState<string>();
   /** The currency of the open Add to Default Currencies dialog. */
   const [adding, setAdding] = useState<CurrencyDto>();
+  /** The row of the details panel, while it is among the rows shown. */
+  const [detailsId, setDetailsId] = useState<number>();
+  const detailsRow = state.rows.find((row) => row.id === detailsId);
+  const detailsCode = detailsRow?.code;
+  // Set by Left or Right with the panel open: the panel shows the first currency of the page asked for once it loads.
+  const [openFirst, setOpenFirst] = useState(false);
+  if (openFirst && !state.loading) {
+    setOpenFirst(false);
+    if (!detailsRow) setDetailsId(state.rows[0]?.id);
+  }
+  /** The page before or after, with the details of its first currency; nothing past the first or the last page. */
+  const stepPage = (step: -1 | 1) => {
+    const next = state.page + step;
+    if (next < 1 || next > Math.ceil(state.total / state.pageSize)) return;
+    state.setPage(next);
+    setOpenFirst(true);
+  };
+  /** The stored rates of the currency of the panel; loaded when it opens and whenever the sync status changes. */
+  const [rates, setRates] = useState<{ code: string; summary: RateSummary }>();
+  useEffect(() => {
+    if (detailsCode === undefined) return;
+    let current = true;
+    void window.api.rates
+      .summary(detailsCode)
+      .then((summary) => current && setRates({ code: detailsCode, summary }))
+      // A failed load keeps the values empty; the next change of the sync status asks again.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [detailsCode, sync]);
+  /** True while Resync Rates of the currency of the panel is open. */
+  const [resyncing, setResyncing] = useState(false);
   /** Calls the backend, then shows what is stored, whatever the result; no row moves before the answer. */
   const change = async (call: () => Promise<Status>) => {
     setBusy(true);
@@ -193,14 +270,51 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
         hidden={state.hidden}
         loading={state.loading}
         error={state.error}
+        onRowClick={(row) => setDetailsId(row.id)}
+        activeId={detailsRow?.id}
+        onPageStep={stepPage}
       />
-      <Pagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={state.total}
-        onPageChange={state.setPage}
-        onPageSizeChange={state.setPageSize}
-      />
+      {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
+      <div className={classes(detailsRow && 'pr-(--details-width)')}>
+        <Pagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={state.total}
+          onPageChange={state.setPage}
+          onPageSizeChange={state.setPageSize}
+        />
+      </div>
+      {detailsRow && (
+        <DetailsPanel
+          title="Currency Details"
+          details={currencyDetails(detailsRow, sync, rates?.code === detailsRow.code ? rates.summary : undefined)}
+          relations={null}
+          action={{ label: 'Resync', icon: RefreshCw, onClick: () => setResyncing(true) }}
+          onClose={() => {
+            setDetailsId(undefined);
+            // A panel closed while the page asked for loads stays closed.
+            setOpenFirst(false);
+          }}
+        />
+      )}
+      {detailsRow && resyncing && (
+        <ResyncDialog
+          title="Resync Rates"
+          onResync={async () => {
+            const result = await window.api.rates.resync(detailsRow.code);
+            if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
+            setResyncing(false);
+            return null;
+          }}
+          onClose={() => setResyncing(false)}
+        >
+          <p>
+            All stored exchange rates of <strong>{detailsRow.code}</strong> for all years will be deleted, including
+            entered and imported ones, and downloaded again. Until the download ends, some amounts may not be converted.
+            This action cannot be undone.
+          </p>
+        </ResyncDialog>
+      )}
       {adding && (
         <AddDefaultDialog
           code={adding.code}

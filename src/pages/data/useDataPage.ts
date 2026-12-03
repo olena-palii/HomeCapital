@@ -98,6 +98,11 @@ export type DataPageConfig<
    */
   reloadOn?: (reload: () => void) => () => void;
   /**
+   * The load of `reloadOn` changes values of the rows only, never which rows are shown or their order, so it does
+   * not wait for the details panel to close: the price statuses of Stocks.
+   */
+  reloadUnderDetails?: boolean;
+  /**
    * The total block; only for an answer with a summary (`ListResult & { summary?: ListSummary }`). Several blocks
    * stand in one row, each reading its `part` of the summary.
    */

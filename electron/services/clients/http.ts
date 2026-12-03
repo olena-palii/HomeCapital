@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { ClientError } from './errors';
-import { isOnline } from './network';
+import { OFFLINE_MESSAGE, isOnline } from './network';
 import { queueFor } from './queue';
 
 /** Timeout for a request. */
@@ -42,7 +42,7 @@ export function queueRequest(url: string, init?: RequestInit, options: HttpOptio
  */
 async function httpRequest(url: string, init: RequestInit | undefined, options: HttpOptions): Promise<unknown> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, json = true, schema } = options;
-  if (!isOnline()) throw new ClientError('offline', 'No network connection');
+  if (!isOnline()) throw new ClientError('offline', OFFLINE_MESSAGE);
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });

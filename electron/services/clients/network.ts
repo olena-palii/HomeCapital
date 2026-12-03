@@ -18,3 +18,6 @@ export function setOnlineCheck(check: () => boolean): void {
 export function isOnline(): boolean {
   return onlineCheck();
 }
+
+/** What a call that needs the network is refused with while the OS reports none. */
+export const OFFLINE_MESSAGE = 'No network connection';

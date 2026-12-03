@@ -24,6 +24,7 @@ import {
   FeeChooser,
   RecordChooser,
   RecordDialog,
+  ResyncDialog,
 } from '../../components/data';
 import type { FormFields, SaveErrors } from '../../components/data';
 import { TransferDialog } from '../../pages/transfers/TransferDialog';
@@ -305,6 +306,7 @@ type RecordExample =
   | 'confirm'
   | 'confirmFees'
   | 'confirmRow'
+  | 'resync'
   | 'kept'
   | 'notUpdated'
   | 'transfer'
@@ -433,6 +435,9 @@ export function RecordDialogsPage() {
       <Button variant="secondary" onClick={() => setOpen('kept')}>
         Cannot Delete
       </Button>
+      <Button variant="secondary" onClick={() => setOpen('resync')}>
+        Resync
+      </Button>
       <Button variant="secondary" onClick={() => setOpen('notUpdated')}>
         Cannot Update
       </Button>
@@ -541,6 +546,15 @@ export function RecordDialogsPage() {
           onDelete={() => later('Could not delete the record')}
           onClose={close}
         />
+      )}
+      {/* The confirmation of deleting stored data and downloading it again. */}
+      {open === 'resync' && (
+        <ResyncDialog title="Resync Prices" onResync={() => later('No network connection')} onClose={close}>
+          <p>
+            All stored prices of <strong>ICOM</strong> for all years will be deleted, including entered and imported
+            ones, and downloaded again from Yahoo Finance. This action cannot be undone.
+          </p>
+        </ResyncDialog>
       )}
       {/* Some of the selected records were kept as they were by a bulk update. */}
       {open === 'notUpdated' && (

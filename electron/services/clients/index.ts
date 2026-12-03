@@ -1,6 +1,6 @@
 export { ClientError } from './errors';
 export type { ClientErrorKind } from './errors';
-export { setOnlineCheck } from './network';
+export { OFFLINE_MESSAGE, isOnline, setOnlineCheck } from './network';
 export { FrankfurterClient } from './rates/frankfurter';
 export type { FetchedRate, RatesClient } from './rates/client';
 export { StockNotFound } from './stocks/client';
