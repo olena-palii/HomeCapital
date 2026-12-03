@@ -64,3 +64,5 @@ export { SubscriptionsSpotlightCard } from './SubscriptionsSpotlightCard';
 export type { SubscriptionsSpotlightCardProps } from './SubscriptionsSpotlightCard';
 export { TopRecordsCard } from './TopRecordsCard';
 export type { TopRecordItem, TopRecordsCardProps } from './TopRecordsCard';
+export { WaterfallChart } from './WaterfallChart';
+export type { WaterfallChartProps, WaterfallStep } from './WaterfallChart';

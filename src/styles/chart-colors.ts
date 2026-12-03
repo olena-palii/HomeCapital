@@ -48,12 +48,18 @@ export const chartSeriesColors = {
   dividends: '#0891b2',
   /** Passive incomes segment in Passive Income Spotlight. */
   passiveIncomes: '#16a34a',
-  /** Taxes and Fees series in Taxes & Fees Report. */
+  /** Taxes and Fees series in Taxes & Fees and Cash Flow reports. */
   taxes: '#dc2626',
   fees: '#f87171',
   /** Direct and Withheld tax series in Taxes & Fees Report. */
   direct: '#94a3b8',
   withheld: '#dc2626',
+  /** Cash Flow Report fixed series. */
+  expenses: '#fb923c',
+  invested: '#2563eb',
+  liquidCash: '#10b981',
+  grossIncome: '#0891b2',
+  netSavings: '#16a34a',
   /** Buy and Sell bars in Monthly Investment Timeline. */
   buy: '#2563eb',
   sell: '#ea580c',

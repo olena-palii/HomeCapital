@@ -137,4 +137,19 @@ describe('Cash flow in several reports', () => {
     expect(points[2].partial).toBe(true);
     expect(points[3].gross_income).toBeCloseTo(9999);
   });
+
+  it('the points of the trends are equal to the years of the history', () => {
+    const { reports } = cashFlowData();
+    const options = { currency: 'EUR', from: 2023, to: 2026, current_period: { from: '2025-01-01', to: '2025-06-15' } };
+    const history = unwrap(reports.history(options));
+    const trends = unwrap(reports.trends(options));
+    for (const row of trends.rows) {
+      expect(row.points).toHaveLength(history.length);
+      row.points.forEach((point, index) => {
+        expect(point.year).toBe(history[index].year);
+        expect(point.partial).toBe(history[index].partial);
+        expect(point.amount).toBeCloseTo(history[index][row.key]);
+      });
+    }
+  });
 });

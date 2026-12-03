@@ -270,10 +270,18 @@ export function KpiMetricCard({
   const YoyIcon =
     yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
   const hasFooter = yoyPercent !== null || footerRight !== undefined;
+  const renderedBadge =
+    typeof badge === 'string' ? (
+      <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">{badge}</span>
+    ) : (
+      badge
+    );
 
   return (
-    <KpiCard title={title} className="min-h-32 min-w-0" badge={badge}>
-      <div className="font-display tabular-nums whitespace-nowrap text-heading">
+    <KpiCard title={title} className="min-h-32 min-w-0" badge={renderedBadge}>
+      <div
+        className={classes('font-display tabular-nums whitespace-nowrap', amount < 0 ? 'text-danger' : 'text-heading')}
+      >
         {withSymbol(formatAmount(amount), currencySymbol)}
       </div>
       {hasFooter && (
@@ -319,38 +327,17 @@ export function KpiBurdenCard({
   yoyPercent,
 }: KpiBurdenCardProps) {
   const grossShare = grossIncome > 0 ? (amount / grossIncome) * 100 : null;
-  const yoyTone =
-    yoyPercent === null ? '' : yoyPercent > 0 ? 'text-danger' : yoyPercent < 0 ? 'text-success' : 'text-text-secondary';
-  const YoyIcon =
-    yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
-
   return (
-    <KpiCard
+    <KpiMetricCard
       title={title}
-      className="min-h-32 min-w-0"
-      badge={
-        grossShare !== null ? (
-          <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
-            {formatPercent(grossShare)} of all incomes
-          </span>
-        ) : undefined
-      }
-    >
-      <div className="font-display tabular-nums whitespace-nowrap text-heading">
-        {withSymbol(formatAmount(amount), currencySymbol)}
-      </div>
-      {yoyPercent !== null && (
-        <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
-          <span className={classes('font-caption inline-flex items-center gap-1 font-medium', yoyTone)}>
-            <YoyIcon className="size-3.5 shrink-0" aria-hidden />
-            <span className="tabular-nums">{formatPercent(Math.abs(yoyPercent))}</span>
-          </span>
-          <span className="font-caption text-text-muted">
-            {isPartial ? 'run-rate vs' : 'vs'} {previousYear ?? 'prev. year'}
-          </span>
-        </div>
-      )}
-    </KpiCard>
+      amount={amount}
+      currencySymbol={currencySymbol}
+      badge={grossShare !== null ? `${formatPercent(grossShare)} of all incomes` : undefined}
+      isPartial={isPartial}
+      previousYear={previousYear}
+      yoyPercent={yoyPercent}
+      favorable="down"
+    />
   );
 }
 

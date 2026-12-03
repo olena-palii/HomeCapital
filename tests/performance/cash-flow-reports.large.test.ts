@@ -181,6 +181,10 @@ describe('Cash flow reports on 10 years of data', () => {
     expect(unwrap(timed(() => reports.history(ALL_YEARS), HISTORY_LIMIT_MS))).toHaveLength(11);
   });
 
+  it('trends of all the years answers quickly', () => {
+    expect(unwrap(timed(() => reports.trends(ALL_YEARS), HISTORY_LIMIT_MS)).rows).toHaveLength(7);
+  });
+
   it('totals of a year answers quickly', () => {
     expect(timed(() => reports.totals(YEAR, 'EUR')).gross_income).toBeGreaterThan(0);
   });

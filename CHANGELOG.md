@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.49.0] - 2026-12-03 - Cash Flow Report Page
+
+### Added
+
+- Cash Flow report: where the year's gross income went across expenses, taxes, fees, investing, and liquid cash.
+- Cash flow waterfall from gross income to net savings, yearly or as a monthly average.
+- Month-by-month timeline and breakdown table, plus multi-year cash flow history and trends.
+- PNG and CSV export of the cash flow charts and monthly table.
+
 ## [0.48.0] - 2026-12-03 - Resync of a Stock and of a Currency
 
 ### Added

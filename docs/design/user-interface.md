@@ -109,15 +109,16 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 | Cyan        | `#0891b2` | Passive income bars, Dividends row, Passive progress bar, and Dividends segment in Passive Income Spotlight                    |
 | Green       | `#16a34a` | Net Income stacked bars in Monthly Income Timeline and Income History, and Passive incomes segment in Passive Income Spotlight |
 | Red         | `#dc2626` | Expected Tax stacked bars in Monthly Income Timeline and Income History                                                        |
-| Red         | `#dc2626` | Taxes series, Withheld taxes, Tax type, and Banking fee type in Taxes & Fees Report                                            |
-| Light red   | `#f87171` | Fees series and Hidden Fee type in Taxes & Fees Report                                                                         |
+| Red         | `#dc2626` | Taxes series, Withheld taxes, Tax type, and Banking fee type in Taxes & Fees Report; Taxes series in Cash Flow Report          |
+| Light red   | `#f87171` | Fees series and Hidden Fee type in Taxes & Fees Report; Fees series in Cash Flow Report                                        |
 | Slate       | `#94a3b8` | Direct taxes and Broker fee type in Taxes & Fees Report                                                                        |
-| Cyan        | `#0891b2` | Social tax type in Taxes & Fees Report                                                                                         |
+| Cyan        | `#0891b2` | Social tax type in Taxes & Fees Report; Gross Income series in Cash Flow Report                                                |
 | Orange      | `#ea580c` | Military tax type in Taxes & Fees Report                                                                                       |
-| Green       | `#16a34a` | Medical tax type in Taxes & Fees Report                                                                                        |
-| Coral       | `#fb923c` | ATM fee type in Taxes & Fees Report                                                                                            |
+| Green       | `#16a34a` | Medical tax type in Taxes & Fees Report; Net Savings series in Cash Flow Report                                                |
+| Coral       | `#fb923c` | ATM fee type in Taxes & Fees Report; Expenses series in Cash Flow Report                                                       |
 | Gray        | `#8b929c` | Unknown tax type and Unknown fee type in Taxes & Fees Report                                                                   |
-| Blue        | `#2563eb` | Buy bars, Market Value line/bars, and Equities asset class in Investments Report                                               |
+| Blue        | `#2563eb` | Buy bars, Market Value line/bars, and Equities asset class in Investments Report; Invested series in Cash Flow Report          |
+| Emerald     | `#10b981` | Liquid Cash series in Cash Flow Report                                                                                         |
 | Orange      | `#ea580c` | Sell bars in Monthly Investment Timeline                                                                                       |
 | Slate       | `#64748b` | Cost Basis line, bars, and Portfolio Structure bar in Investments Report                                                       |
 | Green       | `#16a34a` | Unrealized Gain, Net Dividends, and Bonds asset class in Investments Report                                                    |
@@ -262,6 +263,7 @@ All icons come from the Lucide icon set.
 | `Bitcoin`                                                         | Crypto Currencies (sidebar); a crypto exchange in Kind badges and institution fields; a crypto account, before its name and in the Type badge of an account; the Crypto type of a transfer                    |
 | `Banknote`                                                        | Cash in institution fields                                                                                                                                                                                    |
 | `HandCoins`                                                       | Incomes (report, comparison)                                                                                                                                                                                  |
+| `ArrowDownUp`                                                     | Cash Flow (report)                                                                                                                                                                                            |
 | `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                                                                  |
 | `Plus`                                                            | Add record                                                                                                                                                                                                    |
 | `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                                                                             |
@@ -524,17 +526,18 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Reports tab**
 
-| Section    | Item         | Icon         |
-| ---------- | ------------ | ------------ |
-| REPORTS    | Expenses     | `Receipt`    |
-|            | Incomes      | `HandCoins`  |
-|            | Taxes & Fees | `Percent`    |
-|            | Investments  | `TrendingUp` |
-|            | Capital      | `Landmark`   |
-| COMPARISON | Expenses     | `Receipt`    |
-|            | Incomes      | `HandCoins`  |
-|            | Investments  | `TrendingUp` |
-|            | Capital      | `Landmark`   |
+| Section    | Item         | Icon          |
+| ---------- | ------------ | ------------- |
+| REPORTS    | Cash Flow    | `ArrowDownUp` |
+|            | Expenses     | `Receipt`     |
+|            | Incomes      | `HandCoins`   |
+|            | Taxes & Fees | `Percent`     |
+|            | Investments  | `TrendingUp`  |
+|            | Capital      | `Landmark`    |
+| COMPARISON | Expenses     | `Receipt`     |
+|            | Incomes      | `HandCoins`   |
+|            | Investments  | `TrendingUp`  |
+|            | Capital      | `Landmark`    |
 
 ### 3.4 Year Filter
 
@@ -2051,7 +2054,32 @@ Open it from **Reports tab → REPORTS → Investments**. Follows the [report pa
 1. **All-Time Portfolio Return**: four summary cards (**Invested** with Cost Basis, **Unrealized Gain** / **Loss**, **All-Time Dividends**, **All-Time Taxes & Commissions**), five proportion bars against invested (Unrealized, Realized when non-zero, Gross Dividends, Taxes Paid, Commissions Paid), and Net Return in the subtitle. **Export PNG** downloads `investments-all-time-return-{as of}-{currency}.png`.
 2. **All-Time Return Breakdown**: sortable table with group toggle and bold Total row. Columns: group (with `Closed` badge when every position is sold out), Invested, Cost Basis, Unrealized Gain, Realized Gain, Dividends, Taxes, Commissions, Net Return, Return %. Notes explain that Total includes service commissions not attributed to rows, and (by Broker) that rows may not add up to the total. **Export CSV** downloads `investments-all-time-{group}-{as of}.csv`.
 
-### 6.5 Comparison: Expenses
+### 6.5 Reports: Cash Flow
+
+Open it from **Reports tab → REPORTS → Cash Flow**. Follows the [report page](#47-report-page) pattern: title with refresh pill, Report Period bar with unconverted-records warning, and three tabs (**Overview**, **Monthly Breakdown**, **History**). A tab without data for the selected year shows one empty state, `"No data available for {year}"`. The page has no link to Data because its figures combine records of several pages.
+
+Gross income is split into five parts, always in this order and fixed color: **Expenses**, **Taxes**, **Fees**, **Invested**, **Liquid Cash**. Fees are commissions and hidden transfer fees; the waterfall tooltip and CSV export name the two apart. Invested is net invested (buys less sells). Liquid Cash is an estimate from the records, not an account balance. Negative parts are drawn below the zero axis on Monthly Cash Flow Timeline and Cash Flow History; in Donut and Ranked Bars they are omitted and named below the chart (`"{part} {amount} is not shown"`).
+
+#### Tab 1: Overview
+
+1. **KPI Strip** (three `surface-muted` cards):
+   - **Net Savings**: amount, savings rate of net income, and YoY change (`success` up, `danger` down).
+   - **Net Invested**: amount, percent of net income, and YoY change.
+   - **Cash Flow Structure** (2 columns wide): two two-part bars — `Net Income` against `Taxes & Fees` (of gross income) and `Invested` against `Liquid Cash` (of net savings).
+2. **Gross Income Breakdown**: `Donut` (default) or `Ranked Bars` of the five parts; subtitle shows Net Income and Net Savings with their share of gross income. **Export PNG** downloads `cash-flow-breakdown-{year}-{currency}.png`.
+3. **Cash Flow Waterfall**: Gross Income (`Incomes + Dividends`), less Taxes, less Fees, Net Income, less Expenses, Net Savings; toggle between `Yearly` (default) and `Monthly Avg`. **Export PNG** downloads `cash-flow-waterfall-{mode}-{year}-{currency}.png`.
+
+#### Tab 2: Monthly Breakdown
+
+1. **Monthly Cash Flow Timeline**: 12 stacked bars with `Gross Income Split` (Expenses, Taxes & Fees, and Net Savings with whole-month gross income average line) and `Savings Deployment` (Invested and Liquid Cash with whole-month net savings average line); in-progress month at reduced opacity, future months blank, negative parts drawn below zero, savings rate in tooltip. **Export PNG** downloads `cash-flow-monthly-timeline-{mode}-{year}-{currency}.png`.
+2. **Monthly Cash Flow Breakdown**: table of months up to the end of the period with `Partial` on an in-progress month and a bold Total row. Columns: Month, Gross Income, Taxes, Fees, Net Income, Expenses, Net Savings, Savings Rate, Invested, Liquid Cash. **Export CSV** downloads `cash-flow-monthly-{year}.csv` with Commissions and Hidden Fees as columns of their own.
+
+#### Tab 3: History
+
+1. **Cash Flow History**: stacked bar of the five parts per year of the year list, selected year highlighted, savings rate above completed years, dashed run-rate cap above an in-progress year, Net Savings and Savings Rate in tooltip. **Export PNG** downloads `cash-flow-history-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of sparkline cards for Gross Income, Taxes, Fees, Net Savings, Expenses, Invested, and Liquid Cash; a rise is unfavorable for Taxes, Fees, and Expenses and favorable for the others. **Export PNG** downloads `cash-flow-trends-{first year}-{last year}-{currency}.png`.
+
+### 6.6 Comparison: Expenses
 
 Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
 

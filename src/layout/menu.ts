@@ -1,4 +1,5 @@
 import {
+  ArrowDownUp,
   ArrowLeftRight,
   Bitcoin,
   Building2,
@@ -44,6 +45,7 @@ export type PageId =
   | 'data/commissions'
   | 'data/accounts'
   | 'data/institutions'
+  | 'reports/cash-flow'
   | 'reports/expenses'
   | 'reports/incomes'
   | 'reports/taxes-fees'
@@ -128,6 +130,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
     {
       title: 'Reports',
       items: [
+        { id: 'reports/cash-flow', label: 'Cash Flow', title: 'Cash Flow Report', icon: ArrowDownUp },
         { id: 'reports/expenses', label: 'Expenses', title: 'Expenses Report', icon: Receipt },
         { id: 'reports/incomes', label: 'Incomes', title: 'Incomes Report', icon: HandCoins },
         { id: 'reports/taxes-fees', label: 'Taxes & Fees', title: 'Taxes & Fees Report', icon: Percent },

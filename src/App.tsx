@@ -18,6 +18,7 @@ import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
 import { TransfersPage } from './pages/TransfersPage';
+import { CashFlowReportPage } from './pages/CashFlowReportPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { IncomesReportPage } from './pages/IncomesReportPage';
 import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
@@ -294,6 +295,7 @@ function App() {
                           initialFilters={!hidden ? filtersOfPage : undefined}
                           reportBack={reportBack}
                           onClearReportBack={() => setReturnPoint(null)}
+                          onOpenCurrencies={() => open('data/currencies')}
                         />
                       </PageLinksContext>
                     </div>
@@ -320,13 +322,27 @@ function Page({
   initialFilters,
   reportBack,
   onClearReportBack,
+  onOpenCurrencies,
 }: {
   page: PageId;
   selection: Selection;
   initialFilters?: Record<string, unknown>;
   reportBack?: PageBack;
   onClearReportBack?: () => void;
+  onOpenCurrencies?: () => void;
 }) {
+  if (page === 'reports/cash-flow' && selection.year?.type === 'report' && selection.currency) {
+    return (
+      <CashFlowReportPage
+        scope={{
+          year: selection.year.year,
+          currency: selection.currency,
+          currencySymbol: symbolOf(selection, selection.currency),
+        }}
+        onOpenCurrencies={onOpenCurrencies}
+      />
+    );
+  }
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;

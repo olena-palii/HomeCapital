@@ -1957,6 +1957,24 @@ describe('Incomes report navigation and way back', () => {
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
   });
+
+  it('Reports lists Cash Flow first, and opening it shows Cash Flow Report with Report Period bar and Overview, Monthly Breakdown, History tabs', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    const reportsRegion = screen.getByRole('region', { name: 'Reports' });
+    const buttons = reportsRegion.element().querySelectorAll('button');
+    expect(buttons[0]?.textContent?.trim()).toBe('Cash Flow');
+
+    await menuItem(screen, 'Reports', 'Cash Flow').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Cash Flow Report');
+    await expect.element(screen.getByText('2025-01-01 – 2025-12-31')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Monthly Breakdown' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'History' })).toBeVisible();
+  });
 });
 
 describe('Reports → Taxes & Fees', () => {

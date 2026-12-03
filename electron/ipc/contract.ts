@@ -81,7 +81,7 @@ export const methods = {
     'trends',
     'allTime',
   ],
-  cashFlowReports: ['summary', 'monthlyTimeline', 'history'],
+  cashFlowReports: ['summary', 'monthlyTimeline', 'history', 'trends'],
   capitalReports: ['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history'],
   comparisonReports: ['cashFlow', 'capital'],
   files: ['saveCsv', 'savePng'],

@@ -145,6 +145,7 @@ describe('CategorySparklineGrid', () => {
     const items: CategorySparklineItem[] = [
       makeItem(1, { name: 'Portfolio Value', growthPercent: 25, favorable: 'up' }),
       makeItem(2, { name: 'Commissions', growthPercent: 18, favorable: 'down' }),
+      makeItem(3, { name: 'Dividends', growthPercent: 10 }),
     ];
 
     const screen = await render(
@@ -158,5 +159,6 @@ describe('CategorySparklineGrid', () => {
     const color = (text: string) => getComputedStyle(screen.getByText(text, { exact: true }).element()).color;
     expect(color('+25.0%')).toBe(color('success'));
     expect(color('+18.0%')).toBe(color('danger'));
+    expect(color('+10.0%')).toBe(color('success'));
   });
 });

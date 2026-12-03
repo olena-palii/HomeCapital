@@ -297,6 +297,15 @@ describe('KpiStrip', () => {
           previousYear={2024}
           isPartial
         />
+        <KpiMetricCard
+          title="Net Savings"
+          amount={-2500}
+          currencySymbol="€"
+          badge="Negative"
+          yoyPercent={-10}
+          previousYear={2024}
+          favorable="up"
+        />
         <KpiSplitCard
           title="Portfolio Structure"
           span={2}
@@ -321,9 +330,11 @@ describe('KpiStrip', () => {
     await expect.element(screen.getByText('27,200.00 €')).toBeVisible();
     await expect.element(screen.getByText('4 stocks · 2 brokers')).toBeVisible();
     await expect.element(screen.getByText('12.5%')).toBeVisible();
-    await expect.element(screen.getByText('vs 2024')).toBeVisible();
+    await expect.element(screen.getByText('vs 2024').first()).toBeVisible();
     await expect.element(screen.getByText('run-rate vs 2024')).toBeVisible();
     await expect.element(screen.getByText('Gain: +2.5k €')).toBeVisible();
+    await expect.element(screen.getByText('Negative')).toBeVisible();
+    await expect.element(screen.getByText('-2,500.00 €')).toBeVisible();
     await expect.element(screen.getByText('Unrealized Loss', { exact: true })).toBeVisible();
   });
 });

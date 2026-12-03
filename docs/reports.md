@@ -930,6 +930,21 @@ expected from it.
 
 ---
 
+### Cash flow trends
+
+**Purpose.** Show the multi-year trajectory and overall growth of each cash flow line.
+
+**Rules.**
+
+- [ ] Returns seven rows in order: `gross_income`, `taxes`, `fees`, `net_savings`, `expenses`, `net_invested`, and
+      `liquid_cash`.
+- [ ] Each row has one point per year of the range, oldest first, equal to the corresponding year of
+      [Cash flow history](#cash-flow-history), with `partial` set for a current period ending before December 31.
+- [ ] `growth_percent` is the change from the first whole year above 0 to the latest whole year, and `null` without
+      two such years.
+
+---
+
 ### Capital summary
 
 **Purpose.** Show what is owned on the last day of a period, how it changed since the start, what it is made of, how

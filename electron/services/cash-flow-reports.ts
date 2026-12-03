@@ -8,6 +8,7 @@ import {
   periodReportIssues,
   previousCalendarYear,
   reportPeriodMeta,
+  seriesGrowth,
   wholeMonths,
   yearBounds,
   yearsInRange,
@@ -131,6 +132,32 @@ export type CashFlowHistoryPoint = CashFlowAmounts & {
   /** The run-rate of the gross income of a partial year; otherwise `null`. */
   gross_income_annualized: number | null;
 };
+
+/** One line of the multi-year trends. */
+export type CashFlowTrendKey =
+  'gross_income' | 'taxes' | 'fees' | 'net_savings' | 'expenses' | 'net_invested' | 'liquid_cash';
+
+/** The keys of the multi-year trends, in the order they are returned. */
+const TREND_KEYS: readonly CashFlowTrendKey[] = [
+  'gross_income',
+  'taxes',
+  'fees',
+  'net_savings',
+  'expenses',
+  'net_invested',
+  'liquid_cash',
+];
+
+export type CashFlowTrendRow = {
+  key: CashFlowTrendKey;
+  /** From the first whole year above 0 to the latest whole year; `null` without two such years. */
+  growth_percent: number | null;
+  /** One point per year of the range, oldest first. */
+  points: { year: number; amount: number; partial: boolean }[];
+};
+
+/** In the order of `CashFlowTrendKey`. */
+export type CashFlowTrends = { rows: CashFlowTrendRow[] };
 
 /** What the cash flow takes of its owners for a period, a month, or a year. */
 type Flows = {
@@ -293,6 +320,56 @@ export class CashFlowReportService {
   history(options: CashFlowHistoryOptions): Result<CashFlowHistoryPoint[]> {
     const issues = historyIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
+    const { years, partial, amountsByYear } = this.yearlyAmounts(options);
+    let previous: number | null = null;
+    const points = years.map((year) => {
+      const amounts = amountsByYear.get(year)!;
+      const net_savings_yoy_percent =
+        previous !== null && previous > 0 ? percentage(amounts.net_savings - previous, previous) : null;
+      previous = amounts.net_savings;
+      if (partial?.year !== year)
+        return { year, ...amounts, net_savings_yoy_percent, partial: false, gross_income_annualized: null };
+      const whole = wholeMonths(partial.range);
+      const wholeGross = this.incomeReports.totals(whole, options.currency).gross;
+      return {
+        year,
+        ...amounts,
+        net_savings_yoy_percent,
+        partial: true,
+        gross_income_annualized: divide(wholeGross, whole.months) * 12,
+      };
+    });
+    return { ok: true, data: points };
+  }
+
+  /**
+   * The years of `history` per line, with the growth from the first whole year above 0 to the latest whole year.
+   * @param options - default currency, the inclusive range of years, and optionally the period of the current year.
+   */
+  trends(options: CashFlowHistoryOptions): Result<CashFlowTrends> {
+    const issues = historyIssues(options, this.currencies.defaultCodes());
+    if (issues.length > 0) return { ok: false, issues };
+    const { years, partial, amountsByYear } = this.yearlyAmounts(options);
+    const rows: CashFlowTrendRow[] = TREND_KEYS.map((key) => {
+      const points = years.map((year) => ({
+        year,
+        amount: amountsByYear.get(year)![key],
+        partial: partial?.year === year,
+      }));
+      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+    });
+    return { ok: true, data: { rows } };
+  }
+
+  /**
+   * The cash flow amounts of every year in `options`, one read per owner.
+   * @param options - already validated by the caller.
+   */
+  private yearlyAmounts(options: CashFlowHistoryOptions): {
+    years: number[];
+    partial: { year: number; range: DateRange } | null;
+    amountsByYear: Map<number, CashFlowAmounts>;
+  } {
     const { currency } = options;
     const years = yearsInRange(options);
     const range = { from: yearBounds(options.from).from, to: yearBounds(options.to).to };
@@ -307,25 +384,8 @@ export class CashFlowReportService {
             : []),
         ])
       : this.flowsBy(range, currency, 'year');
-    let previous: number | null = null;
-    const points = years.map((year) => {
-      const amounts = amountsOf(byYear.get(String(year)) ?? NO_FLOWS);
-      const net_savings_yoy_percent =
-        previous !== null && previous > 0 ? percentage(amounts.net_savings - previous, previous) : null;
-      previous = amounts.net_savings;
-      if (partial?.year !== year)
-        return { year, ...amounts, net_savings_yoy_percent, partial: false, gross_income_annualized: null };
-      const whole = wholeMonths(partial.range);
-      const wholeGross = this.incomeReports.totals(whole, currency).gross;
-      return {
-        year,
-        ...amounts,
-        net_savings_yoy_percent,
-        partial: true,
-        gross_income_annualized: divide(wholeGross, whole.months) * 12,
-      };
-    });
-    return { ok: true, data: points };
+    const amountsByYear = new Map(years.map((year) => [year, amountsOf(byYear.get(String(year)) ?? NO_FLOWS)]));
+    return { years, partial, amountsByYear };
   }
 
   /**

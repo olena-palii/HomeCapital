@@ -102,6 +102,7 @@ function SparklineCard({
   onSelect?: () => void;
 }) {
   const hasPartialEnd = item.points.length > 0 && Boolean(item.points[item.points.length - 1].partial);
+  const hasNegative = item.points.some((point) => point.amount < 0);
   const chartData = buildChartData(item.points, hasPartialEnd);
   const growthText = formatGrowth(item.growthPercent);
   const growthTone =
@@ -132,7 +133,7 @@ function SparklineCard({
           <ResponsiveContainer width="100%" height={68}>
             <AreaChart data={chartData} margin={{ top: 6, right: 6, bottom: 4, left: 6 }}>
               <XAxis dataKey="year" hide />
-              <YAxis hide domain={[0, 'auto']} />
+              <YAxis hide domain={hasNegative ? ['auto', 'auto'] : [0, 'auto']} />
               <RechartsTooltip
                 isAnimationActive={false}
                 offset={popupSpacing.tooltipOffset}

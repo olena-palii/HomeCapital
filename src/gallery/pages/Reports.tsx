@@ -29,6 +29,7 @@ import {
   StackedBarChart,
   SubscriptionsSpotlightCard,
   TopRecordsCard,
+  WaterfallChart,
 } from '../../components/reports';
 import type {
   BankCommissionInstitutionItem,
@@ -44,6 +45,7 @@ import type {
   StackedBarPoint,
   StackedBarSeries,
   TopRecordItem,
+  WaterfallStep,
 } from '../../components/reports';
 import { formatAmount, formatCompactAmount, withSymbol } from '../../format/formatters';
 import { chartFallbackPalette, chartSeriesColors, feeTypeColors } from '../../styles/chart-colors';
@@ -885,6 +887,55 @@ function KpiStripExamples() {
           />
         </KpiStrip>
       </Example>
+      <Example title="Cash Flow (Net Savings + Net Invested + Structure)">
+        <KpiStrip>
+          <KpiMetricCard
+            title="Net Savings"
+            amount={34820}
+            currencySymbol="$"
+            badge="38.6% of Net Income"
+            previousYear={2025}
+            isPartial
+            yoyPercent={14.2}
+          />
+          <KpiMetricCard
+            title="Net Invested"
+            amount={25840}
+            currencySymbol="$"
+            badge="28.7% of Net Income"
+            previousYear={2025}
+            isPartial
+            yoyPercent={18.4}
+          />
+          <KpiSplitCard
+            title="Cash Flow Structure"
+            span={2}
+            currencySymbol="$"
+            bars={[
+              {
+                ariaLabel: 'Net Income vs Taxes & Fees',
+                leftLabel: 'Net Income',
+                leftAmount: 90120,
+                leftPercent: 83.3,
+                leftColor: chartSeriesColors.netIncome,
+                rightLabel: 'Taxes & Fees',
+                rightAmount: 18080,
+                rightColor: chartSeriesColors.taxes,
+              },
+              {
+                ariaLabel: 'Invested vs Liquid Cash',
+                leftLabel: 'Invested',
+                leftAmount: 25840,
+                leftPercent: 74.2,
+                leftColor: chartSeriesColors.invested,
+                rightLabel: 'Liquid Cash',
+                rightAmount: 8980,
+                rightColor: chartSeriesColors.liquidCash,
+              },
+            ]}
+          />
+        </KpiStrip>
+      </Example>
       <Example title="Taxes & Fees (rise + due)">
         <KpiStrip>
           <KpiBurdenCard
@@ -1504,7 +1555,34 @@ export function ReportChartsPage() {
   );
 }
 
-/** components/reports: ranked bars and stacked bars. */
+const waterfallSteps: WaterfallStep[] = [
+  {
+    key: 'gross_income',
+    label: 'Gross Income',
+    amount: 108200,
+    kind: 'total',
+    color: chartSeriesColors.grossIncome,
+    note: 'Incomes + Dividends',
+  },
+  { key: 'taxes', label: 'Taxes', amount: -17450, kind: 'change', color: chartSeriesColors.taxes },
+  { key: 'fees', label: 'Fees', amount: -630, kind: 'change', color: chartSeriesColors.fees },
+  { key: 'net_income', label: 'Net Income', amount: 90120, kind: 'total', color: chartSeriesColors.netIncome },
+  { key: 'expenses', label: 'Expenses', amount: -55300, kind: 'change', color: chartSeriesColors.expenses },
+  { key: 'net_savings', label: 'Net Savings', amount: 34820, kind: 'total', color: chartSeriesColors.netSavings },
+];
+
+/** components/reports: waterfall chart. */
+function WaterfallExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Cash flow waterfall">
+        <WaterfallChart steps={waterfallSteps} currencySymbol="$" />
+      </Example>
+    </div>
+  );
+}
+
+/** components/reports: ranked bars, stacked bars, and waterfall chart. */
 export function ReportBarsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -1513,6 +1591,9 @@ export function ReportBarsPage() {
       </Section>
       <Section title="Stacked bar chart">
         <StackedBarExamples />
+      </Section>
+      <Section title="Waterfall chart">
+        <WaterfallExamples />
       </Section>
     </div>
   );
