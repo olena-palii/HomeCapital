@@ -83,6 +83,22 @@ describe('MultiSelect', () => {
       .toHaveAttribute('aria-checked', 'mixed');
   });
 
+  it('without an all label the list has no Select all, and every option ticked shows "{N} selected"', async () => {
+    const screen = await render(
+      <MultiSelect<Column>
+        value={['date', 'amount', 'description']}
+        onChange={vi.fn()}
+        options={options}
+        placeholder="Columns"
+      />,
+    );
+
+    await expect.element(screen.getByRole('button')).toHaveTextContent('3 selected');
+    await screen.getByRole('button').click();
+    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Date' })).toBeVisible();
+    await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Select all' })).not.toBeInTheDocument();
+  });
+
   it('the trigger keeps its width whichever options are ticked', async () => {
     const screen = await render(<Harness initial={['date', 'amount', 'description']} />);
     const trigger = screen.getByRole('button').element();

@@ -27,6 +27,7 @@ import type {
 } from '../../components/data';
 import { countOf, formatAmount, formatDate } from '../../format/formatters';
 import { RefundLinks } from '../refunds/RefundLinks';
+import { CurrencyFilter } from '../shared/CurrencyFilter';
 import { currencyChoices } from '../shared/currency-choices';
 import { sharedAccount } from '../accounts/recordAccount';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
@@ -583,11 +584,10 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
           {/* Nothing to choose before the first record. */}
           {page.choices.originalCurrencies && page.choices.originalCurrencies.length > 0 && (
             <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>
-              <ToggleGroup
-                type="multiple"
+              <CurrencyFilter
                 value={value.original_currency}
                 onChange={(original_currency) => onChange({ ...value, original_currency })}
-                options={page.choices.originalCurrencies.map((code) => ({ value: code, label: code }))}
+                currencies={page.choices.originalCurrencies}
               />
             </FilterGroup>
           )}

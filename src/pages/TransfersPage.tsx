@@ -15,6 +15,7 @@ import type { DataPageConfig, DataScope } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
 import { enumOptions, labelCell } from './shared/options';
 import { dateRange, monthOptions, todayDate } from './data/records';
+import { CurrencyFilter } from './shared/CurrencyFilter';
 import type { Month } from './data/records';
 import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
@@ -375,11 +376,10 @@ function filtersOf(
       {/* Nothing to choose before the first transfer. */}
       {choices.usedCurrencies && choices.usedCurrencies.length > 0 && (
         <FilterGroup title="Currency" changed={value.currencies.length > 0}>
-          <ToggleGroup
-            type="multiple"
+          <CurrencyFilter
             value={value.currencies}
             onChange={(currencies) => onChange({ ...value, currencies })}
-            options={choices.usedCurrencies.map((code) => ({ value: code, label: code }))}
+            currencies={choices.usedCurrencies}
           />
         </FilterGroup>
       )}

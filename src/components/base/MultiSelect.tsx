@@ -29,8 +29,11 @@ export type MultiSelectProps<V extends string> = {
   options: readonly MultiSelectOption<V>[];
   /** Label while nothing is chosen, such as "Columns". */
   placeholder: string;
-  /** Label while everything is chosen, such as "All columns". */
-  allLabel: string;
+  /**
+   * Label while everything is chosen, such as "All columns". Without it the list has no Select all, and everything
+   * chosen is "{N} selected".
+   */
+  allLabel?: string;
   /** Layout only. */
   className?: string;
 };
@@ -41,7 +44,7 @@ export type MultiSelectProps<V extends string> = {
  */
 function triggerLabel<V extends string>({ value, options, placeholder, allLabel }: MultiSelectProps<V>): string {
   if (value.length === 0) return placeholder;
-  if (value.length === options.length) return allLabel;
+  if (allLabel !== undefined && value.length === options.length) return allLabel;
   if (value.length === 1) return options.find((option) => option.value === value[0])?.label ?? placeholder;
   return selectedLabel(value.length);
 }
@@ -53,7 +56,12 @@ function selectedLabel(count: number): string {
 /** Every label the trigger can show, so its width does not change with the choice. */
 function labelCandidates<V extends string>({ options, placeholder, allLabel }: MultiSelectProps<V>): string[] {
   const counts = options.slice(2).map((_, i) => selectedLabel(i + 2));
-  return [placeholder, allLabel, ...options.map((option) => option.label), ...counts];
+  return [
+    placeholder,
+    ...(allLabel === undefined ? [] : [allLabel]),
+    ...options.map((option) => option.label),
+    ...counts,
+  ];
 }
 
 /**
@@ -95,11 +103,13 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
           // The room of a scroll bar is kept, so a long list does not squeeze its option names (Firefox, Safari).
           className="z-50 max-h-64 max-w-120 min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto [scrollbar-gutter:stable] rounded-md border border-border bg-surface shadow-lg"
         >
-          <MenuCheckbox
-            label="Select all"
-            checked={selectAllState}
-            onChange={() => props.onChange(selectAllState === true ? [] : options.map((o) => o.value))}
-          />
+          {props.allLabel !== undefined && (
+            <MenuCheckbox
+              label="Select all"
+              checked={selectAllState}
+              onChange={() => props.onChange(selectAllState === true ? [] : options.map((o) => o.value))}
+            />
+          )}
           {options.map((option) => (
             <MenuCheckbox
               key={option.value}
