@@ -675,13 +675,15 @@ export function DataPage<
                     if ('divider' in line) return line.divider(detailsRow) ? [{ divider: true as const }] : [];
                     const shown = line.value(detailsRow);
                     // A value that is not set is the empty value of the panel; `null` leaves the row out.
-                    return shown === null ? [] : [{ label: line.label, value: shown === '' ? noValue : shown }];
+                    return shown === null
+                      ? []
+                      : [{ label: line.label, value: shown === '' ? noValue : shown, longText: line.longText }];
                   }),
                   ...after,
                 ];
               const value = detailValue(column, detailsRow);
               const label = column.rowLabel?.(detailsRow) ?? column.detailLabel ?? column.header;
-              return value === null ? after : [{ label, value }, ...after];
+              return value === null ? after : [{ label, value, longText: column.kind === 'longText' }, ...after];
             })}
             relations={
               !loadRelations

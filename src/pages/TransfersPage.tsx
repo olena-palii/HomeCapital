@@ -192,6 +192,7 @@ function sideColumns(side: Side): Column<TransferRow>[] {
         {
           label: `${label} Description`,
           value: (row) => (row[`${key}_amount`] === null ? null : (row[`${key}_description`] ?? '')),
+          longText: true,
         },
       ],
     },

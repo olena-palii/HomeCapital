@@ -520,6 +520,28 @@ export function DetailsPanelPage() {
             />
           </div>
         </Example>
+        <Example title="Details panel with long texts: one that fits right of its name, one under it">
+          <div className="relative h-124 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Stock Details"
+              details={[
+                { label: 'Ticker', value: 'VWCE' },
+                { label: 'Name', value: 'Vanguard All-World', longText: true },
+                {
+                  label: 'Description',
+                  value:
+                    'Vanguard FTSE All-World UCITS ETF, accumulating share class, bought through the savings plan of the broker every month.',
+                  longText: true,
+                },
+                { label: 'Asset Class', value: 'Equity' },
+              ]}
+              relations={[]}
+              onEdit={ignore}
+              onDelete={ignore}
+              onClose={ignore}
+            />
+          </div>
+        </Example>
         <Example title="Details panel with a status badge, two groups of values, and a button of its own">
           <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
             <DetailsPanel

@@ -40,7 +40,9 @@ export type Column<TRow> = {
    * and the account of a balance. A `null` value leaves the row out for that record. A divider is a line between
    * two groups of rows, drawn for the records it says so for.
    */
-  detailRows?: ({ label: string; value: (row: TRow) => ReactNode } | { divider: (row: TRow) => boolean })[];
+  detailRows?: (
+    { label: string; value: (row: TRow) => ReactNode; longText?: boolean } | { divider: (row: TRow) => boolean }
+  )[];
   /**
    * Rows the details panel adds after this column, for values the table does not show: the taxes expected from an
    * income, under its category. The name may say something of the record, such as the tax rate. A `null` value

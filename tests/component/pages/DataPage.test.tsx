@@ -1687,6 +1687,24 @@ describe('DataPage details panel', () => {
     expect(terms()).toEqual([['Name', 'The Pear']]);
   });
 
+  it('the value of a long text column that does not fit stands under its name; the same text of a text column is cut on one line', async () => {
+    const long = 'Raiffeisen Bank Aval - Main Savings Account For Every Long Journey Across The Whole Country';
+    const list = listStub([row(1, long)]);
+    const custom: Column<Row>[] = [
+      { id: 'name', header: 'Name', kind: 'longText' },
+      { id: 'id', header: 'Number', kind: 'text', detail: () => long },
+    ];
+    const screen = await render(<DataPage config={testConfig({ list, columns: custom, details })} />);
+
+    await screen.getByRole('row').nth(1).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    const line = (label: string) => panel.getByText(label, { exact: true }).element().nextElementSibling as HTMLElement;
+    await expect.poll(() => line('Name').getAttribute('aria-hidden')).toBe('true');
+    expect(line('Number').hasAttribute('aria-hidden')).toBe(false);
+    const name = panel.getByText('Name', { exact: true }).element().getBoundingClientRect();
+    expect((line('Name').nextElementSibling as HTMLElement).getBoundingClientRect().left).toBe(name.left);
+  });
+
   it('an empty value is a faint long dash, and a color has its code after the swatch', async () => {
     type Thing = Row & { note: string | null; color: string };
     const things: Thing[] = [{ id: 1, name: 'Apple', note: null, color: '#16a34a' }];

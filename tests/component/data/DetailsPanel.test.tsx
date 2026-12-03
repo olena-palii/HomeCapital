@@ -116,6 +116,101 @@ describe('DetailsPanel', () => {
     expect(value('Date').right).toBe(value('Description').right);
   });
 
+  describe('a long text', () => {
+    const description =
+      'Vanguard FTSE All-World UCITS ETF, accumulating share class, bought through the savings plan of the broker every month.';
+    /** The values a reader gets, in order: the line right of a name a long text stands under is not among them. */
+    const values = (screen: Awaited<ReturnType<typeof render>>) =>
+      screen
+        .getByRole('definition')
+        .elements()
+        .map((dd) => dd.textContent);
+    const name = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
+      screen.getByText(label, { exact: true }).element().getBoundingClientRect();
+    /** The value a reader gets for a name. */
+    const value = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
+      [...screen.getByText(label, { exact: true }).element().parentElement!.querySelectorAll('dd')].find(
+        (dd) => !dd.hasAttribute('aria-hidden'),
+      )!;
+
+    it('that fits stands right of its name on one line, as any other value', async () => {
+      const screen = await render(
+        panel({
+          details: [
+            { label: 'Ticker', value: 'VWCE' },
+            { label: 'Name', value: 'Vanguard All-World', longText: true },
+          ],
+        }),
+      );
+      await page.viewport(1280, 800);
+      await expect.element(screen.getByText('Vanguard All-World')).toBeVisible();
+
+      expect(values(screen)).toEqual(['VWCE', 'Vanguard All-World']);
+      const shown = value(screen, 'Name').getBoundingClientRect();
+      const ticker = value(screen, 'Ticker').getBoundingClientRect();
+      expect([shown.top, shown.right, shown.height]).toEqual([name(screen, 'Name').top, ticker.right, ticker.height]);
+    });
+
+    it('that does not fit stands under its name, 4px below it, across the whole width, aligned left, whole on as many lines as it needs, without a tooltip', async () => {
+      const screen = await render(
+        panel({
+          details: [
+            { label: 'Ticker', value: 'VWCE' },
+            { label: 'Description', value: description, longText: true },
+            { label: 'Asset Class', value: 'Equity' },
+          ],
+        }),
+      );
+      await page.viewport(1280, 800);
+      await expect.poll(() => values(screen)).toEqual(['VWCE', description, 'Equity']);
+
+      const label = name(screen, 'Description');
+      const shown = value(screen, 'Description');
+      const box = shown.getBoundingClientRect();
+      expect([Math.round(box.top - label.bottom), box.left, box.right]).toEqual([
+        4,
+        label.left,
+        value(screen, 'Ticker').getBoundingClientRect().right,
+      ]);
+      expect(box.height).toBeGreaterThan(label.height * 2);
+      expect(getComputedStyle(shown).textAlign).toBe('start');
+      // The line right of the name stays empty to the eye.
+      const right = screen.getByText('Description', { exact: true }).element().nextElementSibling as HTMLElement;
+      expect([right.getAttribute('aria-hidden'), getComputedStyle(right).visibility]).toEqual(['true', 'hidden']);
+
+      await userEvent.hover(shown);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(screen.getByRole('tooltip').elements()).toHaveLength(0);
+    });
+
+    it('with line breaks stands under its name and keeps them, even when it is short', async () => {
+      const screen = await render(panel({ details: [{ label: 'Note', value: 'Line one\nLine two', longText: true }] }));
+      await page.viewport(1280, 800);
+      await expect.poll(() => screen.getByRole('definition').elements()[0]?.previousElementSibling?.tagName).toBe('DD');
+
+      const label = name(screen, 'Note');
+      const box = value(screen, 'Note').getBoundingClientRect();
+      expect([box.left, Math.round(box.height)]).toEqual([label.left, Math.round(label.height * 2)]);
+    });
+
+    it('under its name comes back right of it when the panel grows wide enough for it', async () => {
+      const screen = await render(panel({ details: [{ label: 'Description', value: description, longText: true }] }));
+      await page.viewport(1280, 800);
+      await expect.poll(() => screen.getByRole('definition').elements()[0]?.previousElementSibling?.tagName).toBe('DD');
+
+      try {
+        document.documentElement.style.setProperty('--details-width', '1200px');
+        await expect
+          .poll(() => screen.getByRole('definition').elements()[0]?.previousElementSibling?.tagName)
+          .toBe('DT');
+        expect(values(screen)).toEqual([description]);
+        expect(value(screen, 'Description').getBoundingClientRect().top).toBe(name(screen, 'Description').top);
+      } finally {
+        document.documentElement.style.removeProperty('--details-width');
+      }
+    });
+  });
+
   it('lies over the right side from the header to the bottom, 400px wide in a wide window and down to 360px in a narrow one', async () => {
     const screen = await render(panel());
     await page.viewport(1280, 800);

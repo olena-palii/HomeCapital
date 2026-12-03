@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SquarePen, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { classes } from '../../styles/classes';
 import { Button, CloseButton, CutText, TextButton } from '../base';
 
-/** One value of the record: the header of its column and the cell as the table shows it. */
-export type Detail = { label: string; value: ReactNode };
+/**
+ * One value of the record: the header of its column and the cell as the table shows it. A `longText` value, such as a
+ * description, that does not fit right of its name stands under it, on as many lines as it needs, instead of being cut.
+ */
+export type Detail = { label: string; value: ReactNode; longText?: boolean };
 
 /** A line between two groups of values, such as the two sides of a transfer. */
 export type DetailDivider = { divider: true };
@@ -110,12 +114,7 @@ export function DetailsPanel({
               'divider' in detail ? (
                 <div key={`divider-${index}`} role="separator" className="col-span-2 border-t border-border" />
               ) : (
-                <div key={detail.label} className="contents">
-                  <dt className="text-text-muted">{detail.label}</dt>
-                  <dd className="flex min-w-0 items-center justify-end text-right text-text">
-                    <CutText>{detail.value}</CutText>
-                  </dd>
-                </div>
+                <DetailRow key={detail.label} detail={detail} />
               ),
             )}
           </dl>
@@ -163,12 +162,7 @@ export function DetailsPanel({
             {section.lines && section.lines.length > 0 && (
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
                 {section.lines.map((line) => (
-                  <div key={line.label} className="contents">
-                    <dt className="text-text-muted">{line.label}</dt>
-                    <dd className="flex min-w-0 items-center justify-end text-right text-text">
-                      <CutText>{line.value}</CutText>
-                    </dd>
-                  </div>
+                  <DetailRow key={line.label} detail={line} />
                 ))}
               </dl>
             )}
@@ -177,5 +171,55 @@ export function DetailsPanel({
         {children}
       </div>
     </aside>
+  );
+}
+
+/** A value of the panel: its name, and the value on one line, cut where its place ends. */
+function DetailRow({ detail }: { detail: Detail }) {
+  if (detail.longText) return <LongTextRow detail={detail} />;
+  return (
+    <div className="contents">
+      <dt className="text-text-muted">{detail.label}</dt>
+      <dd className="flex min-w-0 items-center justify-end text-right text-text">
+        <CutText>{detail.value}</CutText>
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * A long text: right of its name while it fits there on one line; otherwise under its name, across the whole width
+ * of the panel, on as many lines as it needs.
+ */
+function LongTextRow({ detail }: { detail: Detail }) {
+  // The line right of the name, in both layouts: it shows the text while it fits, and only measures it otherwise.
+  const ref = useRef<HTMLElement>(null);
+  const [stacked, setStacked] = useState(false);
+  // Measured after every render, as the text changes with its record, and when the panel changes its width.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () =>
+      setStacked(element.scrollWidth > element.clientWidth || (element.textContent ?? '').includes('\n'));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+  return (
+    <div className="contents">
+      <dt className="text-text-muted">{detail.label}</dt>
+      <dd
+        ref={ref}
+        aria-hidden={stacked || undefined}
+        className={classes('min-w-0 truncate text-right text-text', stacked && 'invisible')}
+      >
+        {detail.value}
+      </dd>
+      {stacked && (
+        // Close under its name, nearer than the next value.
+        <dd className="col-span-2 -mt-2 break-words whitespace-pre-line text-text">{detail.value}</dd>
+      )}
+    </div>
   );
 }
