@@ -201,7 +201,7 @@ export function ImportWizard({
   };
 
   return (
-    <Dialog title="Import from CSV" size="wide" onClose={onClose}>
+    <Dialog title="Import from CSV" size="wide" busy={step.kind === 'running'} onClose={onClose}>
       <DialogBody>
         <div className="flex flex-col gap-6">
           <StepIndicator steps={stepNames.map((name, index) => ({ name, state: stateOf(index, step) }))} />

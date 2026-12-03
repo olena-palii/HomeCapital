@@ -904,7 +904,7 @@ A step indicator at the top shows **1 Upload → 2 Map → 3 Filter → 4 Confir
 - In a dialog narrower than a standard one, the fields of a step take new lines instead of being squeezed: the file settings of Map stand one under another, and the value of a filter goes under its column and condition. Nothing scrolls sideways but a wide preview table.
 - On the Result step, if the import was fully successful, every step turns `success`. If there were errors, the Result circle turns `danger` with an `CircleAlert` icon.
 
-Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step, including while an import is running.
+Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step except while an import is running: then X is disabled and Esc does nothing, so the outcome of the import is not lost.
 
 **After an import finishes**, whether it worked or failed and whether or not the wizard is still open:
 

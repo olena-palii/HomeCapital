@@ -818,9 +818,9 @@ describe('ImportWizard', () => {
     expect(dialog.getByRole('alert').elements()).toHaveLength(1);
   });
 
-  it('closes at any step: Cancel on Upload, X on Map, Esc on Confirm and while the import runs', async () => {
+  it('closes at any step before the import: Cancel on Upload, X on Map, Esc on Confirm', async () => {
     const onClose = vi.fn();
-    const screen = await render(wizard({ onClose, onImport: () => new Promise<ImportResult>(() => undefined) }));
+    const screen = await render(wizard({ onClose }));
     const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -834,11 +834,28 @@ describe('ImportWizard', () => {
     await dialog.getByRole('button', { name: 'Next' }).click();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
 
-    await dialog.getByRole('button', { name: 'Import' }).click();
+  it('does not close while the import runs: X is disabled and Esc does nothing until the outcome shows', async () => {
+    let finish: (result: ImportResult) => void = () => undefined;
+    const onClose = vi.fn();
+    const onImport = vi.fn(() => new Promise<ImportResult>((resolve) => (finish = resolve)));
+    const screen = await render(wizard({ onClose, onImport }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+
+    await importFile(dialog);
     await expect.element(await shown(dialog.getByText('Importing data...'))).toBeVisible();
+
+    await expect.element(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
     await userEvent.keyboard('{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(4);
+    expect(onClose).not.toHaveBeenCalled();
+    await expect.element(dialog.getByText('Importing data...')).toBeVisible();
+
+    finish(importResult({ imported: 2 }));
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Close' }).first()).toBeEnabled();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('Next on Map opens Filter, between Map and Confirm: Next there opens Confirm, Back returns to Map', async () => {
