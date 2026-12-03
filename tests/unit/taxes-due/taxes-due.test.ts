@@ -19,7 +19,15 @@ describe('TaxesDueService.forTaxYear', () => {
       }),
     );
     const summary = services.taxesDue.forTaxYear(2025, 'EUR');
-    expect(summary).toMatchObject({ tax_year: 2025, settled: false, gross: 1600, expected: 310, paid: 200, due: 110 });
+    expect(summary).toMatchObject({
+      tax_year: 2025,
+      settled: false,
+      gross: 1600,
+      expected_rate: (310 / 1600) * 100,
+      expected: 310,
+      paid: 200,
+      due: 110,
+    });
     expect(summary.by_category).toEqual([
       {
         category_id: salary.id,
@@ -30,6 +38,7 @@ describe('TaxesDueService.forTaxYear', () => {
         expected: 250,
         paid: 200,
         due: 50,
+        due_percent: (50 / 110) * 100,
       },
       {
         category_id: rent.id,
@@ -40,6 +49,7 @@ describe('TaxesDueService.forTaxYear', () => {
         expected: 60,
         paid: 0,
         due: 60,
+        due_percent: (60 / 110) * 100,
       },
     ]);
   });

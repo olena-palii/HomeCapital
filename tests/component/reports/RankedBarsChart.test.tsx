@@ -130,6 +130,23 @@ describe('RankedBarsChart', () => {
     expect(onSelect).toHaveBeenCalledWith('2');
   });
 
+  it('renders rows with selectable: false as non-clickable divs even when onSelect is provided', async () => {
+    const onSelect = vi.fn();
+    const screen = await render(
+      <div className="p-16" style={{ width: 640 }}>
+        {rankedBars({
+          items: [items[0], { ...items[1], name: 'Unassigned', selectable: false }],
+          onSelect,
+        })}
+      </div>,
+    );
+
+    await expect.element(screen.getByRole('button', { name: /Housing/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Unassigned/ }).query()).toBeNull();
+    await screen.getByText('Unassigned').click();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('cuts long names with ellipsis and shows the full name in a tooltip on hover', async () => {
     const long = 'Home maintenance, repairs, and garden supplies for the summer house';
     const screen = await render(

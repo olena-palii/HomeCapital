@@ -70,4 +70,17 @@ describe('ReportPeriodBar', () => {
     expect(monthlyTop).toBeGreaterThan(periodTop);
     expect(screen.getByText('Currency:').elements()).toHaveLength(0);
   });
+
+  it('shows an extra note when one is given', async () => {
+    const screen = await render(
+      <ReportPeriodBar
+        period="2026-01-01 – 2026-10-31"
+        monthlyNote="Jan–Oct · 10 whole months"
+        note={{ label: 'Tax Year', value: '2026' }}
+      />,
+    );
+
+    await expect.element(screen.getByText('Tax Year:')).toBeVisible();
+    await expect.element(screen.getByText('2026')).toBeVisible();
+  });
 });

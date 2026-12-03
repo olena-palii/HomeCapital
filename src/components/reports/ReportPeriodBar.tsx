@@ -13,11 +13,13 @@ export type UnconvertedNotice = {
 export type ReportPeriodBarProps = {
   period: string;
   monthlyNote: string;
+  /** Optional extra label-value note shown beside Monthly avg (e.g. Tax Year). */
+  note?: { label: string; value: string };
   unconverted?: UnconvertedNotice;
 };
 
-/** Compact context strip showing report period, monthly divisor note, and unconverted FX warning. */
-export function ReportPeriodBar({ period, monthlyNote, unconverted }: ReportPeriodBarProps) {
+/** Compact context strip showing report period, monthly divisor note, optional extra note, and unconverted FX warning. */
+export function ReportPeriodBar({ period, monthlyNote, note, unconverted }: ReportPeriodBarProps) {
   const showWarning = unconverted !== undefined && unconverted.count > 0;
   return (
     <div className="flex flex-col gap-3">
@@ -30,6 +32,12 @@ export function ReportPeriodBar({ period, monthlyNote, unconverted }: ReportPeri
           <span className="font-body text-text-muted">Monthly avg:</span>
           <span className="font-body font-semibold text-text">{monthlyNote}</span>
         </div>
+        {note && (
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+            <span className="font-body text-text-muted">{note.label}:</span>
+            <span className="font-numeric font-semibold text-text">{note.value}</span>
+          </div>
+        )}
       </div>
       {showWarning && (
         <MessageBox kind="warning">

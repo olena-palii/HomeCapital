@@ -37,16 +37,19 @@ describe('TaxFeeReportService options', () => {
     });
   });
 
-  it('history rejects a currency that is not a default one and a range of years out of order', () => {
-    const { reports } = newTaxFeeReportServices();
-    expect(reports.history({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
-      ok: false,
-      issues: [
-        { field: 'currency', message: 'Currency PLN is not a default currency' },
-        { field: 'from', message: 'Year from cannot be later than year to' },
-      ],
-    });
-  });
+  it.each(['history', 'trends'] as const)(
+    '%s rejects a currency that is not a default one and a range of years out of order',
+    (method) => {
+      const { reports } = newTaxFeeReportServices();
+      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
+        ok: false,
+        issues: [
+          { field: 'currency', message: 'Currency PLN is not a default currency' },
+          { field: 'from', message: 'Year from cannot be later than year to' },
+        ],
+      });
+    },
+  );
 
   it.each(TOP_METHODS)('%s rejects a limit below 1 or above 50', (method) => {
     const { reports } = newTaxFeeReportServices();

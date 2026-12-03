@@ -1,6 +1,13 @@
 /** A page of Data a report opens, with the filters and the sort it opens with. */
 export type ReportLink = {
-  page: 'data/expenses' | 'data/incomes' | 'data/dividends';
+  page:
+    | 'data/expenses'
+    | 'data/incomes'
+    | 'data/dividends'
+    | 'data/taxes'
+    | 'data/commissions'
+    | 'data/transfers'
+    | 'data/income-categories';
   /** The initial filters of that page; the report that builds the link types them. */
   filters: Record<string, unknown>;
 };

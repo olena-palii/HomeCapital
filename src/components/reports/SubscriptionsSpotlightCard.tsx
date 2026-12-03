@@ -58,7 +58,7 @@ export function SubscriptionsSpotlightCard({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2.5">
         <div className="min-w-fit rounded-md border border-border bg-surface-muted p-3">
           <div className="font-caption whitespace-nowrap text-text-muted">
-            {isPartial ? 'Annualized' : 'Total Subscriptions'}
+            {isPartial ? 'Annualized' : 'Subscriptions'}
           </div>
           <div className="font-heading font-numeric mt-0.5 whitespace-nowrap text-heading">
             {withSymbol(

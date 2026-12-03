@@ -6,12 +6,13 @@ import type { AccountChoice, TransferListOptions } from '@services';
 import { AmountInput, DateField, SearchSelect, Select, StatusBadge, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
-import type { Column, FormFields, PageContext, ValueControl } from '../components/data';
+import type { Column, FormFields, PageContext, Sort, ValueControl } from '../components/data';
 import { formatDate, formatQuantity } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { currencyChoices } from './shared/currency-choices';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
+import type { PageBack } from './shared/PageTitle';
 import { enumOptions, labelCell } from './shared/options';
 import { dateRange, monthOptions, todayDate } from './data/records';
 import type { Month } from './data/records';
@@ -52,6 +53,11 @@ type TransferFilter = {
   sides: SidesFilter;
   currencies: string[];
 } & AccountFilter;
+
+/** Filters and optional sort that can be pre-applied when opening Transfers (for example from a report drill-down). */
+export type TransferInitialFilter = Partial<TransferFilter> & {
+  sort?: Sort;
+};
 
 /** The lists of Transfers. */
 type TransferChoices = {
@@ -641,10 +647,24 @@ export type TransfersPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: TransferInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Transfers (user-interface.md 5.16). */
-export function TransfersPage({ scope, onWrite }: TransfersPageProps) {
+export function TransfersPage({ scope, onWrite, initialFilters, back }: TransfersPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => transfersConfig(todayDate()), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

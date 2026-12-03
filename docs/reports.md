@@ -605,13 +605,17 @@ expected from it.
       the hidden fees, and the fees; the burden with the share of the taxes of it; each share none when its base is
       not above 0.
 - [ ] Each type of tax shows its total, direct and withheld parts, count, share among the types above 0, and its
-      countries, largest first, the taxes without a country as one of them.
+      countries with amount and share among the countries of that type above 0 (`null` below 0), largest first, the
+      taxes without a country as one of them.
 - [ ] Each type of fee shows its total, count (of commissions, or of transfers with a hidden fee), share among the
-      types above 0, and its institutions with amount and count, largest first.
+      types above 0, and its institutions with amount, share among the institutions of that type above 0 (`null` below
+      0), and count, largest first.
 - [ ] Types are sorted by total, largest first, then by name; a type with nothing in the period is left out, and a
       type of returns or refunds stays and may add up to less than 0.
 - [ ] The report gives the gross income and the effective tax rate of the period.
-- [ ] The taxes due are those of the [tax year](taxes.md#taxes-due) the period starts in, whatever its end.
+- [ ] The taxes due are those of the [tax year](taxes.md#taxes-due) the period starts in, whatever its end, including
+      its weighted `expected_rate` (`expected` / `gross` * 100, `null` when `gross` is not above 0) and each
+      category's `due_percent` (share of `due` among categories with positive due).
 - [ ] The report gives the taxes and the fees per [whole month](#shared-concept-whole-months) and the
       [change of the burden against the year before](#shared-concept-run-rate-and-year-over-year).
 - [ ] The report gives `unconverted` (the taxes, the commissions, and the hidden fees without a rate) and
@@ -651,10 +655,13 @@ expected from it.
 **Rules.**
 
 - [ ] One row per institution with its commissions of the types `banking` and `atm`, whether of investing or not, its
-      hidden fees, their total, and their count; commissions of the types `broker` and `unknown` are not in them.
+      hidden fees, their total, its share among the institutions above 0 (`null` below 0), and their count; commissions
+      of the types `broker` and `unknown` are not in them.
 - [ ] Sorted by total, largest first, then by name.
-- [ ] The report gives the totals of the commissions, the hidden fees, and both, and the number of transfers with a
-      hidden fee with a rate.
+- [ ] The report gives the totals of the commissions, the hidden fees, and both, the shares `commissions_percent` and
+      `hidden_fees_percent` among their positive parts, the monthly average over the
+      [whole months](#shared-concept-whole-months) with `whole_months`, and the number of transfers with a hidden fee
+      with a rate.
 
 ---
 
@@ -689,6 +696,20 @@ expected from it.
 - [ ] Every year shows its gross income and its effective tax rate.
 - [ ] `yoy_percent` is the change of the burden against the year before; it, `partial`, and `annualized` follow the
       [expense history](#expense-history).
+
+---
+
+### Taxes and fees trends
+
+**Purpose.** Show how total taxes, each tax type, commissions, and hidden fees changed across years.
+
+**Rules.**
+
+- [ ] Returns a row for all taxes (`taxes`), one row per tax type with activity in the range (`tax:{type}`), one for
+      commissions (`commissions`), and one for hidden fees (`hidden_fees`), each with one point per year of the range,
+      oldest first, and its cumulative total.
+- [ ] `growth_percent` compares the first whole year above 0 to the latest whole year, leaving out a partial current
+      year; `null` without two such whole years.
 
 ---
 

@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { CircleDollarSign } from 'lucide-react';
 import { Tooltip } from '../../components/base';
 import {
+  BankCommissionsSpotlightCard,
   CategorySparklineGrid,
   ChartTooltip,
   CurrencyMixCard,
   DonutChart,
   KpiAverageCard,
+  KpiBurdenCard,
   KpiSplitCard,
   KpiStrip,
+  KpiTaxesDueCard,
   KpiTotalCard,
   LineChart,
   PassiveIncomeSpotlightCard,
@@ -23,6 +26,7 @@ import {
   TopRecordsCard,
 } from '../../components/reports';
 import type {
+  BankCommissionInstitutionItem,
   CategorySparklineItem,
   ChartLine,
   ChartPoint,
@@ -37,7 +41,7 @@ import type {
   TopRecordItem,
 } from '../../components/reports';
 import { formatAmount, formatCompactAmount, withSymbol } from '../../format/formatters';
-import { chartFallbackPalette, chartSeriesColors } from '../../styles/chart-colors';
+import { chartFallbackPalette, chartSeriesColors, feeTypeColors } from '../../styles/chart-colors';
 import { Example, Section } from '../chrome';
 
 /** Slices with shares of `total`, colored from the fallback palette in order. */
@@ -278,6 +282,16 @@ function RankedBarsExamples() {
           currencySymbol="€"
           showSplit
           splitLabels={['Mandatory', 'Optional']}
+          onSelect={() => {}}
+        />
+      </Example>
+      <Example title="With non-selectable row">
+        <RankedBarsChart
+          items={[
+            ...rankedItems.slice(0, 2),
+            { key: 'none', name: 'No country', color: '#8b929c', amount: 1200, share: 6, selectable: false },
+          ]}
+          currencySymbol="€"
           onSelect={() => {}}
         />
       </Example>
@@ -609,6 +623,33 @@ function TableExamples() {
           )}
         />
       </Example>
+
+      <Example title="With zeroLabel (Settled)">
+        <ReportTable
+          rows={[
+            { id: 1, name: 'Income Tax', due: 0 },
+            { id: 2, name: 'Military Tax', due: 120.5 },
+          ]}
+          total={{ id: 0, name: 'Total', due: 120.5 }}
+          currencySymbol="€"
+          rowKey={(r) => String(r.id)}
+          columns={[
+            {
+              key: 'name',
+              header: 'Category',
+              kind: 'text',
+              value: (r) => r.name,
+            },
+            {
+              key: 'due',
+              header: 'Due',
+              kind: 'amount',
+              zeroLabel: 'Settled',
+              value: (r) => r.due,
+            },
+          ]}
+        />
+      </Example>
     </div>
   );
 }
@@ -624,6 +665,7 @@ function PeriodBarExamples() {
         <ReportPeriodBar
           period="Jan 1, 2026 – Jul 15, 2026"
           monthlyNote="6 whole months (Jan – Jun)"
+          note={{ label: 'Tax Year', value: '2026' }}
           unconverted={{ count: 3, currencies: ['UAH', 'PLN'], onOpenCurrencies: () => {} }}
         />
       </Example>
@@ -638,7 +680,7 @@ function KpiStripExamples() {
       <Example title="Full year (Expenses)">
         <KpiStrip>
           <KpiTotalCard
-            title="Total Expenses"
+            title="Expenses"
             amount={147675.48}
             currencySymbol="€"
             count={412}
@@ -685,7 +727,7 @@ function KpiStripExamples() {
       <Example title="Partial year (Incomes)">
         <KpiStrip>
           <KpiTotalCard
-            title="Total Incomes"
+            title="Incomes"
             amount={108200}
             currencySymbol="€"
             count={82}
@@ -727,6 +769,68 @@ function KpiStripExamples() {
               },
             ]}
           />
+        </KpiStrip>
+      </Example>
+      <Example title="Taxes & Fees (rise + due)">
+        <KpiStrip>
+          <KpiBurdenCard
+            title="Taxes & Fees"
+            amount={18029}
+            grossIncome={100000}
+            currencySymbol="€"
+            isPartial
+            previousYear={2025}
+            yoyPercent={12.4}
+          />
+          <KpiTaxesDueCard taxYear={2026} due={2000} paid={12000} expected={14000} currencySymbol="€" />
+          <KpiSplitCard
+            title="Burden Structure"
+            span={2}
+            currencySymbol="€"
+            bars={[
+              {
+                ariaLabel: 'Taxes and Fees Share',
+                leftLabel: 'Taxes',
+                leftAmount: 17450,
+                leftPercent: 96.8,
+                leftColor: chartSeriesColors.taxes,
+                rightLabel: 'Fees',
+                rightAmount: 579,
+                rightColor: chartSeriesColors.fees,
+              },
+              {
+                ariaLabel: 'Direct and Withheld Share',
+                leftLabel: 'Direct',
+                leftAmount: 12430,
+                leftPercent: 71.2,
+                leftColor: chartSeriesColors.direct,
+                rightLabel: 'Withheld',
+                rightAmount: 5020,
+                rightColor: chartSeriesColors.withheld,
+              },
+            ]}
+          />
+        </KpiStrip>
+      </Example>
+      <Example title="Taxes & Fees (fall, no change, Settled)">
+        <KpiStrip>
+          <KpiBurdenCard
+            title="Taxes & Fees"
+            amount={14200}
+            grossIncome={100000}
+            currencySymbol="€"
+            previousYear={2024}
+            yoyPercent={-6.5}
+          />
+          <KpiBurdenCard
+            title="Taxes & Fees"
+            amount={14200}
+            grossIncome={100000}
+            currencySymbol="€"
+            previousYear={2024}
+            yoyPercent={0}
+          />
+          <KpiTaxesDueCard taxYear={2025} due={0} paid={14200} expected={14200} currencySymbol="€" />
         </KpiStrip>
       </Example>
     </div>
@@ -982,6 +1086,81 @@ const topRecordItems: TopRecordItem[] = [
   },
 ];
 
+/** components/reports: bank commissions spotlight card and empty state. */
+function BankCommissionsSpotlightExamples() {
+  const institutions: BankCommissionInstitutionItem[] = [
+    {
+      key: '1',
+      name: 'Wise',
+      color: chartFallbackPalette[0],
+      commissions: 164,
+      hiddenFees: 118,
+      total: 282,
+      percent: (282 / 434) * 100,
+      count: 20,
+    },
+    {
+      key: '2',
+      name: 'Monobank',
+      color: chartFallbackPalette[1],
+      commissions: 74,
+      hiddenFees: 78,
+      total: 152,
+      percent: (152 / 434) * 100,
+      count: 12,
+    },
+  ];
+  const topHiddenFees: TopRecordItem[] = [
+    {
+      key: 'h1',
+      id: 1,
+      date: '2026-09-14',
+      description: 'Wise',
+      category: 'Hidden Fee',
+      color: feeTypeColors.hidden_fee,
+      originalAmount: 60,
+      originalCurrency: 'USD',
+      amount: 55,
+    },
+  ];
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="With bank commissions and hidden fees">
+        <BankCommissionsSpotlightCard
+          total={434}
+          monthlyAverage={43.4}
+          wholeMonths={10}
+          commissions={238}
+          commissionsPercent={(238 / 434) * 100}
+          hiddenFees={196}
+          hiddenFeesPercent={(196 / 434) * 100}
+          institutions={institutions}
+          topHiddenFees={topHiddenFees}
+          currency="EUR"
+          currencySymbol="€"
+          onOpenCommissions={() => {}}
+          onOpenTransfers={() => {}}
+        />
+      </Example>
+      <Example title="Empty state">
+        <BankCommissionsSpotlightCard
+          total={0}
+          monthlyAverage={0}
+          wholeMonths={12}
+          commissions={0}
+          commissionsPercent={0}
+          hiddenFees={0}
+          hiddenFeesPercent={0}
+          institutions={[]}
+          topHiddenFees={[]}
+          currency="EUR"
+          currencySymbol="€"
+        />
+      </Example>
+    </div>
+  );
+}
+
 /** components/reports: ranked top records list and empty state. */
 function TopRecordsExamples() {
   return (
@@ -1145,6 +1324,9 @@ export function ReportBlocksPage() {
       </Section>
       <Section title="Passive income spotlight">
         <PassiveIncomeSpotlightExamples />
+      </Section>
+      <Section title="Bank commissions spotlight">
+        <BankCommissionsSpotlightExamples />
       </Section>
       <Section title="Currency mix card">
         <CurrencyMixExamples />

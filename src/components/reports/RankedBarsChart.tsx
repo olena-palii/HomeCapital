@@ -16,6 +16,8 @@ export type RankedBarItem = {
   splitAmount?: number;
   /** Optional transaction count shown in the hover tooltip. */
   count?: number;
+  /** Whether clicking this row invokes `onSelect` when `onSelect` is set. Defaults to true. */
+  selectable?: boolean;
 };
 
 export type RankedBarsChartProps = {
@@ -116,12 +118,14 @@ export function RankedBarsChart({
             </>
           );
 
+          const canSelect = Boolean(onSelect) && item.selectable !== false;
+
           const rowClasses = classes(
             'relative col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-muted',
-            onSelect && classes('cursor-pointer', focusRing),
+            canSelect && classes('cursor-pointer', focusRing),
           );
 
-          return onSelect ? (
+          return canSelect && onSelect ? (
             <button
               key={item.key}
               type="button"

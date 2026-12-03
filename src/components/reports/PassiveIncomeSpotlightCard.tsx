@@ -61,12 +61,12 @@ export function PassiveIncomeSpotlightCard({
     <div className="flex min-w-fit flex-col gap-4 rounded-lg border border-border bg-surface p-4">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
         <div className="min-w-fit rounded-md border border-border bg-surface-muted p-3">
-          <div className="font-caption whitespace-nowrap text-text-muted">Total Passive Income</div>
+          <div className="font-caption whitespace-nowrap text-text-muted">Passive Income</div>
           <div className="font-heading font-numeric mt-0.5 whitespace-nowrap text-heading">
             {withSymbol(formatAmount(total), currencySymbol)}
           </div>
           {sharePercent !== null && (
-            <div className="font-caption mt-1 text-text-muted">{formatPercent(sharePercent)} of total incomes</div>
+            <div className="font-caption mt-1 text-text-muted">{formatPercent(sharePercent)} of all incomes</div>
           )}
         </div>
 

@@ -4,10 +4,13 @@ import type { LucideIcon } from 'lucide-react';
 import { Checkbox, MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { catalogOptions, enumOptions, labelCell } from './shared/options';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
 import type { LinkStatus } from './fees/feeRecord';
 import { taxTypeLabels } from './fees/feeTypes';
@@ -36,6 +39,11 @@ type TaxFilter = RecordAccountFilter & {
   country: string[];
   type: string[];
   linked: LinkStatus;
+};
+
+/** Filters and optional sort that can be pre-applied when opening Taxes (for example from a report drill-down). */
+export type TaxInitialFilter = Partial<CommonFilter & TaxFilter> & {
+  sort?: Sort;
 };
 
 /** The own Add / Edit values: an empty country is no country, an empty year is no year. */
@@ -347,10 +355,24 @@ export type TaxesPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: TaxInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Taxes (user-interface.md 5.9). */
-export function TaxesPage({ scope, onWrite }: TaxesPageProps) {
+export function TaxesPage({ scope, onWrite, initialFilters, back }: TaxesPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => taxesConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

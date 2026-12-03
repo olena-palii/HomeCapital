@@ -44,6 +44,7 @@ import {
   withSymbol,
 } from '../format/formatters';
 import { chartSeriesColors } from '../styles/chart-colors';
+import { SHORT_MONTHS, findScrollContainer, monthlyDivisorNote, shownOf } from './reports/report-helpers';
 import type {
   CategoryHistory,
   CurrencyMixReport,
@@ -91,8 +92,6 @@ export type ExpensesReportPageProps = {
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
-
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 const REPORT_TABS: readonly Tab<ReportTab>[] = [
   { value: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -148,23 +147,6 @@ const QUADRANT_META: Record<QuadrantKey, { title: string; subtitle: string; desc
     color: chartSeriesColors.quadrantDiscretionary,
   },
 };
-
-/** Data currently shown by a section: the ready answer, or the previous one while reloading. */
-function shownOf<T>(data: ReportData<T>): T | undefined {
-  return data.status === 'ready' ? data.data : data.status === 'loading' ? data.previous : undefined;
-}
-
-/** Formats the whole-month range used for monthly averages, e.g. `Jan–Oct · 10 whole months`. */
-function monthlyDivisorNote(wm: MonthlyDateRange): string {
-  if (wm.months <= 0) return countOf(0, 'whole month');
-  const fromIdx = Number(wm.from.slice(5, 7)) - 1;
-  const toIdx = Number(wm.to.slice(5, 7)) - 1;
-  const fromLabel = SHORT_MONTHS[fromIdx];
-  const toLabel = SHORT_MONTHS[toIdx];
-  const monthsText = countOf(wm.months, 'whole month');
-  if (!fromLabel || !toLabel) return monthsText;
-  return fromIdx === toIdx ? `${fromLabel} · ${monthsText}` : `${fromLabel}–${toLabel} · ${monthsText}`;
-}
 
 /** Converts a backend donut slice to the chart's slice shape; "Other" uses the fixed gray color. */
 function toDonutSlice(slice: ServiceDonutSlice): DonutSlice {
@@ -492,18 +474,6 @@ function sparklineItemsOf(
   return categoryItems;
 }
 
-const findScrollContainer = (el: HTMLElement): HTMLElement | null => {
-  let parent = el.parentElement;
-  while (parent) {
-    const overflowY = getComputedStyle(parent).overflowY;
-    if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
-      return parent;
-    }
-    parent = parent.parentElement;
-  }
-  return el.closest('main');
-};
-
 /** Reports → Expenses ([user-interface.md 6.1](../../docs/design/user-interface.md#61-reports-expenses)). */
 export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: ExpensesReportPageProps) {
   const { year, currency, currencySymbol } = scope;
@@ -791,7 +761,7 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
                   {summaryShown && summaryShown.rows.length > 0 && (
                     <KpiStrip>
                       <KpiTotalCard
-                        title="Total Expenses"
+                        title="Expenses"
                         amount={summaryShown.totals.total}
                         currencySymbol={summaryShown.symbol}
                         count={summaryShown.totals.count}

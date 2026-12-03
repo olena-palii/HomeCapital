@@ -50,9 +50,9 @@ describe('PassiveIncomeSpotlightCard', () => {
       />,
     );
 
-    await expect.element(screen.getByText('Total Passive Income')).toBeVisible();
+    await expect.element(screen.getByText('Passive Income')).toBeVisible();
     await expect.element(screen.getByText('10,000.00 €')).toBeVisible();
-    await expect.element(screen.getByText('10.5% of total incomes')).toBeVisible();
+    await expect.element(screen.getByText('10.5% of all incomes')).toBeVisible();
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();
     await expect.element(screen.getByText('1,000.00 €')).toBeVisible();
     await expect.element(screen.getByText('Projected full year: 12k €')).toBeVisible();

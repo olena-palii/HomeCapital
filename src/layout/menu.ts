@@ -9,6 +9,7 @@ import {
   FileText,
   HandCoins,
   Landmark,
+  Percent,
   PiggyBank,
   Repeat2,
   Receipt,
@@ -45,6 +46,7 @@ export type PageId =
   | 'data/institutions'
   | 'reports/expenses'
   | 'reports/incomes'
+  | 'reports/taxes-fees'
   | 'reports/investments'
   | 'reports/capital'
   | 'comparison/expenses'
@@ -125,12 +127,13 @@ export const menu: Record<MenuTab, MenuSection[]> = {
   reports: [
     {
       title: 'Reports',
-      items: subjects.map(({ key, label, icon }) => ({
-        id: `reports/${key}` as const,
-        label,
-        title: `${label} Report`,
-        icon,
-      })),
+      items: [
+        { id: 'reports/expenses', label: 'Expenses', title: 'Expenses Report', icon: Receipt },
+        { id: 'reports/incomes', label: 'Incomes', title: 'Incomes Report', icon: HandCoins },
+        { id: 'reports/taxes-fees', label: 'Taxes & Fees', title: 'Taxes & Fees Report', icon: Percent },
+        { id: 'reports/investments', label: 'Investments', title: 'Investments Report', icon: TrendingUp },
+        { id: 'reports/capital', label: 'Capital', title: 'Capital Report', icon: Landmark },
+      ],
     },
     {
       title: 'Comparison',

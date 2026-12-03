@@ -109,6 +109,14 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 | Cyan        | `#0891b2` | Passive income bars, Dividends row, Passive progress bar, and Dividends segment in Passive Income Spotlight                    |
 | Green       | `#16a34a` | Net Income stacked bars in Monthly Income Timeline and Income History, and Passive incomes segment in Passive Income Spotlight |
 | Red         | `#dc2626` | Expected Tax stacked bars in Monthly Income Timeline and Income History                                                        |
+| Red         | `#dc2626` | Taxes series, Withheld taxes, Tax type, and Banking fee type in Taxes & Fees Report                                            |
+| Light red   | `#f87171` | Fees series and Hidden Fee type in Taxes & Fees Report                                                                         |
+| Slate       | `#94a3b8` | Direct taxes and Broker fee type in Taxes & Fees Report                                                                        |
+| Cyan        | `#0891b2` | Social tax type in Taxes & Fees Report                                                                                         |
+| Orange      | `#ea580c` | Military tax type in Taxes & Fees Report                                                                                       |
+| Green       | `#16a34a` | Medical tax type in Taxes & Fees Report                                                                                        |
+| Coral       | `#fb923c` | ATM fee type in Taxes & Fees Report                                                                                            |
+| Gray        | `#8b929c` | Unknown tax type and Unknown fee type in Taxes & Fees Report                                                                   |
 
 #### Category Colors
 
@@ -507,16 +515,17 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Reports tab**
 
-| Section    | Item        | Icon         |
-| ---------- | ----------- | ------------ |
-| REPORTS    | Expenses    | `Receipt`    |
-|            | Incomes     | `HandCoins`  |
-|            | Investments | `TrendingUp` |
-|            | Capital     | `Landmark`   |
-| COMPARISON | Expenses    | `Receipt`    |
-|            | Incomes     | `HandCoins`  |
-|            | Investments | `TrendingUp` |
-|            | Capital     | `Landmark`   |
+| Section    | Item         | Icon         |
+| ---------- | ------------ | ------------ |
+| REPORTS    | Expenses     | `Receipt`    |
+|            | Incomes      | `HandCoins`  |
+|            | Taxes & Fees | `Percent`    |
+|            | Investments  | `TrendingUp` |
+|            | Capital      | `Landmark`   |
+| COMPARISON | Expenses     | `Receipt`    |
+|            | Incomes      | `HandCoins`  |
+|            | Investments  | `TrendingUp` |
+|            | Capital      | `Landmark`   |
 
 ### 3.4 Year Filter
 
@@ -1898,7 +1907,7 @@ Open it from **Reports tab → REPORTS → Incomes**. Follows the [report page](
 #### Tab 1: Overview
 
 1. **KPI Strip** (three `surface-muted` cards):
-   - **Total Incomes**: gross total, converted record count, and YoY % change against the previous year (`success` up, `danger` down; compares annualized run-rate when partial).
+   - **Incomes**: gross total, converted record count, and YoY % change against the previous year (`success` up, `danger` down; compares annualized run-rate when partial).
    - **Monthly Average**: whole-month average, `÷ {N} mo.` badge, and projected full year (partial year) or average per record (full year).
    - **Income Structure** (2 columns wide): two two-part bars — `Active` against `Passive` and `Net Income` against `Expected Tax` — each with amounts and shares.
 2. **Incomes by Category**:
@@ -1922,7 +1931,45 @@ Open it from **Reports tab → REPORTS → Incomes**. Follows the [report page](
 1. **Income History**: stacked bar per year of the year list with `Active / Passive` and `Net / Tax` toggle; selected year highlighted, YoY % above completed years (`success` up, `danger` down), dashed run-rate cap above an in-progress year. **Export PNG** downloads `income-history-{first year}-{last year}-{currency}.png`.
 2. **Trends**: grid of sparkline cards, one per row (largest first) plus **All Passive Income**, with favorable-up growth colors. Clicking opens **Data → Incomes** for the category, **Data → Dividends** for dividends, or **Data → Incomes** with Passive: Yes for the passive card. **Export PNG** downloads `income-trends-{first year}-{last year}-{currency}.png`.
 
-### 6.3 Comparison: Expenses
+### 6.3 Reports: Taxes & Fees
+
+Open it from **Reports tab → REPORTS → Taxes & Fees**. Follows the [report page](#47-report-page) pattern and the layout of [Reports: Incomes](#62-reports-incomes): title with refresh pill, Report Period bar (naming the tax year and warning of unconverted records), and three tabs (**Overview**, **Insights**, **History**). A tab without data for the selected year shows one empty state, `"No data available for {year}"`. Taxes and fees are costs: a rise is unfavorable (`danger`), a fall is favorable (`success`). Amounts below zero are shown with their minus and have no share. Each tax type and fee type has a fixed color.
+
+The report has three groups used by composition and breakdown: **Taxes** (by tax type), **Taxes Due** (by income category), and **Fees** (by commission type, plus Hidden Fee from transfers).
+
+#### Tab 1: Overview
+
+1. **KPI Strip** (three `surface-muted` cards):
+   - **Taxes & Fees**: burden total, its percent of all incomes (`{x}% of all incomes`), and YoY % change against the previous year (`danger` up, `success` down).
+   - **Taxes Due**: unpaid taxes for the tax year (`Settled` when 0) and `{paid} paid of {expected} expected`.
+   - **Burden Structure** (2 columns wide): two two-part bars — `Taxes` against `Fees` and `Direct` against `Withheld`.
+2. **Taxes & Fees Composition**:
+   - Group toggle (`Taxes`, `Taxes Due`, `Fees`) and view toggle (`Donut` default, `Ranked Bars`). Clicking a part switches the breakdown to its group, scrolls to its row, and expands it.
+   - **Export PNG** downloads `taxes-fees-composition-{group}-{year}-{currency}.png`.
+3. **Taxes & Fees Breakdown**:
+   - Group toggle (`Taxes`, `Taxes Due`, `Fees`), sortable table with a bold Total row, and row drill-down:
+     - **Taxes**: Tax Type, Total, Share, Direct, Withheld, Count. Drill-down shows countries with amount and share, and **View in Data → Taxes** (filtered by type).
+     - **Taxes Due**: Income Category, Gross Income, Expected Rate, Expected Tax, Paid, Taxes Due (`Settled` when 0). Drill-down shows paid vs expected bar, **Edit Expected Rate** (Data → Income Categories), and **View in Data → Taxes** (by tax year).
+     - **Fees**: Fee Type, Source (`Commissions` or `Transfers`), Total, Share, Count. Drill-down shows institutions with amount, share, and count, and **View in Data → Commissions** (filtered by type) or **View in Data → Transfers** (both sides) for hidden fees.
+   - **Export CSV** downloads `taxes-fees-{group}-{year}.csv`.
+
+#### Tab 2: Insights
+
+1. **Monthly Taxes & Fees Timeline** (full width): 12 stacked bars with `Taxes / Fees`, `By Tax Type`, and `Direct / Withheld` toggle; dashed monthly average line (burden in the first mode, taxes in the other two), in-progress month at reduced opacity, future months blank. Bars are not links. **Export PNG** downloads `taxes-fees-monthly-timeline-{year}-{currency}.png`.
+2. **Two columns** below the timeline, each stacked with no gaps between its blocks:
+   - Left: **Taxes by Country**, **Commissions by Type**, then **Largest Taxes**.
+   - Right: **Bank Commissions Spotlight**, then **Largest Commissions**.
+3. Blocks:
+   - **Taxes by Country** and **Commissions by Type**: ranked bars with share and count (taxes without a country as one row; clicking a country opens **Data → Taxes** for that country).
+   - **Bank Commissions Spotlight**: total bank fees, monthly average (`÷ {N} mo.`), two-part bar of `Banking & ATM` against `Hidden Fee`, institutions with their commissions and hidden fees, up to 5 largest hidden fees, subtitle counting transfers with hidden fee, **View in Data → Commissions** (Banking and ATM), and **View in Data → Transfers** (both sides).
+   - **Largest Taxes** and **Largest Commissions**: up to 5 largest records of each, with **View in Data → Taxes** and **View in Data → Commissions** sorted by amount descending.
+
+#### Tab 3: History
+
+1. **Taxes & Fees History**: stacked bar per year of the year list with `Taxes / Fees` and `By Tax Type` toggle; selected year highlighted, effective tax rate above whole years, dashed run-rate cap above an in-progress year, effective tax rate in tooltip. **Export PNG** downloads `taxes-fees-history-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of sparkline cards (Total Taxes, each tax type with activity, Commissions, Hidden Fee) with cost-oriented growth colors (`danger` up, `success` down), labeled with the compared whole years; cards are not links. **Export PNG** downloads `taxes-fees-trends-{first year}-{last year}-{currency}.png`.
+
+### 6.4 Comparison: Expenses
 
 Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
 

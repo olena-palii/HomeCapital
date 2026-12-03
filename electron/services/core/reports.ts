@@ -351,6 +351,18 @@ export function positiveSum(amounts: number[]): number {
   return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
 }
 
+/**
+ * The growth of a series of whole years: from its first whole year above 0 to the latest whole year.
+ * @param series - the amount of every whole year, oldest first (partial years already excluded).
+ * @returns the percent; `null` without a whole year above 0 before the latest whole year.
+ */
+export function seriesGrowth(series: { amount: number }[]): number | null {
+  const firstIndex = series.findIndex((point) => point.amount > 0);
+  if (firstIndex === -1 || firstIndex >= series.length - 1) return null;
+  const first = series[firstIndex].amount;
+  return percentage(series[series.length - 1].amount - first, first);
+}
+
 /** The records without a rate of several reads together: counts added, currencies A to Z once each. */
 export function mergeUnconverted(parts: UnconvertedSummary[]): UnconvertedSummary {
   return {

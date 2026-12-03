@@ -92,6 +92,7 @@ describe('registerHandlers', () => {
           'topCommissions',
           'topHiddenFees',
           'history',
+          'trends',
         ].map((m) => `taxFeeReports:${m}`),
         ...[
           'summary',

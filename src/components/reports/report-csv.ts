@@ -16,6 +16,8 @@ export type ReportColumn<Row> = {
   barColor?: (row: Row) => string | null;
   /** On non-Total rows, render `—` in faint text when an `amount` or `percent` value rounds to zero. */
   muteZero?: boolean;
+  /** Optional text shown instead of 0.00 (e.g. `'Settled'`) for an `amount` column; CSV still exports 0.00. */
+  zeroLabel?: string;
   /** Decimal places for `count` columns (0 for integer counts, 1 for averages). */
   decimals?: number;
   /** Whether clicking the header sorts the rows. */

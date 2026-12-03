@@ -1,3 +1,5 @@
+export { BankCommissionsSpotlightCard } from './BankCommissionsSpotlightCard';
+export type { BankCommissionInstitutionItem, BankCommissionsSpotlightCardProps } from './BankCommissionsSpotlightCard';
 export { CategorySparklineGrid } from './CategorySparklineGrid';
 export type {
   CategorySparklineGridProps,
@@ -11,8 +13,16 @@ export { CurrencyMixCard } from './CurrencyMixCard';
 export type { CurrencyMixCardProps, CurrencyMixItem } from './CurrencyMixCard';
 export { DonutChart } from './DonutChart';
 export type { DonutChartProps, DonutSlice } from './DonutChart';
-export { KpiAverageCard, KpiSplitCard, KpiStrip, KpiTotalCard } from './KpiStrip';
-export type { KpiAverageCardProps, KpiSplitBar, KpiSplitCardProps, KpiStripProps, KpiTotalCardProps } from './KpiStrip';
+export { KpiAverageCard, KpiBurdenCard, KpiSplitCard, KpiStrip, KpiTaxesDueCard, KpiTotalCard } from './KpiStrip';
+export type {
+  KpiAverageCardProps,
+  KpiBurdenCardProps,
+  KpiSplitBar,
+  KpiSplitCardProps,
+  KpiStripProps,
+  KpiTaxesDueCardProps,
+  KpiTotalCardProps,
+} from './KpiStrip';
 export { LineChart } from './LineChart';
 export type { ChartLine, ChartPoint, LineChartProps } from './LineChart';
 export { PassiveIncomeSpotlightCard } from './PassiveIncomeSpotlightCard';

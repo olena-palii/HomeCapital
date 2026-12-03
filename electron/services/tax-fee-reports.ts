@@ -16,6 +16,7 @@ import {
   positiveSum,
   previousCalendarYear,
   reportPeriodMeta,
+  seriesGrowth,
   shareOf,
   summarizeRateQuality,
   totalsKeyOf,
@@ -28,6 +29,7 @@ import type {
   DateRange,
   FeeInstitution,
   Issue,
+  MonthlyDateRange,
   RateMatchCounts,
   ReportPeriodMeta,
   ReportPeriodOptions,
@@ -63,7 +65,12 @@ export type TaxTypeRow = {
 };
 
 /** The taxes of one country, `null` for those without a country. */
-export type TaxCountryAmount = { country: string | null; amount: number };
+export type TaxCountryAmount = {
+  country: string | null;
+  amount: number;
+  /** The share among the countries of this type above zero; `null` for a country below zero. */
+  percent: number | null;
+};
 
 /** A type of fee: the type of a commission, or `hidden_fee` for the hidden fees of transfers. */
 export type FeeTypeKey = CommissionType | 'hidden_fee';
@@ -77,7 +84,7 @@ export type FeeTypeRow = {
   /** The share of the type among the types above zero; `null` for a type below zero. */
   total_percent: number | null;
   /** Largest first, then by name. */
-  institutions: (FeeInstitution & { amount: number; count: number })[];
+  institutions: (FeeInstitution & { amount: number; percent: number | null; count: number })[];
 };
 
 export type TaxFeeSummaryReport = ReportPeriodMeta &
@@ -165,17 +172,26 @@ export type BankCommissionRow = FeeInstitution & {
   commissions: number;
   hidden_fees: number;
   total: number;
+  /** The share among the institutions above zero; `null` for an institution below zero. */
+  percent: number | null;
   /** The commissions with a rate and the transfers with a hidden fee. */
   count: number;
 };
 
 export type BankCommissionsReport = {
   period: DateRange;
+  whole_months: MonthlyDateRange;
   /** Largest total first, then by name. */
   rows: BankCommissionRow[];
   commissions: number;
+  /** The share of `commissions` among the positive parts of bank commissions and hidden fees; `null` when below zero. */
+  commissions_percent: number | null;
   hidden_fees: number;
+  /** The share of `hidden_fees` among the positive parts of bank commissions and hidden fees; `null` when below zero. */
+  hidden_fees_percent: number | null;
   total: number;
+  /** The bank commissions and the hidden fees of the whole months of the period per month. */
+  monthly_average: number;
   /** The transfers with a hidden fee with a rate. */
   hidden_fee_transfers: number;
 };
@@ -247,6 +263,21 @@ export type TaxFeeHistoryPoint = {
   /** The run-rate of the burden of a partial year; otherwise `null`. */
   annualized: number | null;
 };
+
+/** A row of the multi-year trends of the taxes and the fees. */
+export type TaxFeeTrendKey = 'taxes' | `tax:${TaxType}` | 'commissions' | 'hidden_fees';
+
+export type TaxFeeTrendRow = {
+  key: TaxFeeTrendKey;
+  total: number;
+  /** From the first whole year above 0 to the latest whole year; `null` without two such years. */
+  growth_percent: number | null;
+  /** One point per year of the range, oldest first. */
+  points: { year: number; amount: number; partial: boolean }[];
+};
+
+/** All the taxes first, then the tax types with something in the range, then the commissions and the hidden fees. */
+export type TaxFeeTrends = { rows: TaxFeeTrendRow[] };
 
 /** The figures of the taxes and the fees of a period that other reports reuse. */
 export type TaxFeeTotals = {
@@ -425,11 +456,14 @@ export class TaxFeeReportService {
   bankCommissions(options: ReportPeriodOptions): Result<BankCommissionsReport> {
     const issues = this.periodIssues(options);
     if (issues.length > 0) return { ok: false, issues };
-    const period = { from: options.from, to: options.to };
+    const meta = reportPeriodMeta(options);
+    const { period } = meta;
     const names = this.institutionNames();
-    const commissionParts = this.commissionParts(options.currency, period, names);
+    const bankParts = this.commissionParts(options.currency, period, names).filter((commission) =>
+      BANK_TYPES.includes(commission.type),
+    );
     const { hidden } = this.hiddenParts(options.currency, period, names);
-    const byKey = new Map<string, BankCommissionRow>();
+    const byKey = new Map<string, Omit<BankCommissionRow, 'percent'>>();
     const rowOf = (part: FeeInstitution) => {
       const row = byKey.get(institutionKey(part)) ?? {
         institution_id: part.institution_id,
@@ -443,7 +477,7 @@ export class TaxFeeReportService {
       byKey.set(institutionKey(part), row);
       return row;
     };
-    for (const part of commissionParts.filter((commission) => BANK_TYPES.includes(commission.type))) {
+    for (const part of bankParts) {
       const row = rowOf(part);
       row.commissions += part.amount;
       row.total += part.amount;
@@ -455,19 +489,30 @@ export class TaxFeeReportService {
       row.total += part.amount;
       row.count += part.count;
     }
-    const rows = [...byKey.values()]
+    const rawRows = [...byKey.values()]
       .filter((row) => row.count > 0 || row.total !== 0)
       .sort((a, b) => b.total - a.total || a.institution.localeCompare(b.institution));
+    const base = positiveSum(rawRows.map((row) => row.total));
+    const rows: BankCommissionRow[] = rawRows.map((row) => ({ ...row, percent: shareOf(row.total, base) }));
     const commissions = rows.reduce((sum, row) => sum + row.commissions, 0);
     const hidden_fees = rows.reduce((sum, row) => sum + row.hidden_fees, 0);
+    const mixBase = positiveSum([commissions, hidden_fees]);
+    const keep = (month: Month) => inWholeMonths(monthStart(month), meta.whole_months);
+    const wholeTotal =
+      bankParts.filter(keep).reduce((sum, part) => sum + part.amount, 0) +
+      hidden.filter(keep).reduce((sum, part) => sum + part.amount, 0);
     return {
       ok: true,
       data: {
         period,
+        whole_months: meta.whole_months,
         rows,
         commissions,
+        commissions_percent: shareOf(commissions, mixBase),
         hidden_fees,
+        hidden_fees_percent: shareOf(hidden_fees, mixBase),
         total: commissions + hidden_fees,
+        monthly_average: divide(wholeTotal, meta.whole_months.months),
         hidden_fee_transfers: hidden.reduce((sum, part) => sum + part.count, 0),
       },
     };
@@ -578,6 +623,69 @@ export class TaxFeeReportService {
       return { ...point, partial: true, annualized: divide(wholeBurden, whole.months) * 12 };
     });
     return { ok: true, data: points };
+  }
+
+  /**
+   * The taxes, each tax type with something in the range, the commissions, and the hidden fees per year of a range.
+   * @param options - default currency, the inclusive range of years, and optionally the period of the current year.
+   * @returns one row per line with one point per year, oldest first.
+   */
+  trends(options: TaxFeeHistoryOptions): Result<TaxFeeTrends> {
+    const issues = historyIssues(options, this.currencies.defaultCodes());
+    if (issues.length > 0) return { ok: false, issues };
+    const figures = this.figures(options.currency, {
+      from: yearBounds(options.from).from,
+      to: yearBounds(options.to).to,
+    });
+    const partial = partialYear(options.current_period)?.year ?? null;
+    const years = yearsInRange(options);
+    const yearly = years.map((year) => {
+      const inYear = (part: Month) => part.year === year;
+      const totals = totalsOf(figures, inYear);
+      return { year, partial: year === partial, totals, by_tax_type: byTaxType(figures.taxes.filter(inYear)) };
+    });
+    const presentTaxTypes = new Set<TaxType>();
+    for (const part of figures.taxes) if (part.count > 0 || part.amount !== 0) presentTaxTypes.add(part.type);
+    const taxTypeRows = [...presentTaxTypes]
+      .map((type) =>
+        trendRow(
+          `tax:${type}`,
+          yearly.map(({ year, partial: isPartial, by_tax_type }) => ({
+            year,
+            amount: by_tax_type[type],
+            partial: isPartial,
+          })),
+        ),
+      )
+      .sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
+    return {
+      ok: true,
+      data: {
+        rows: [
+          trendRow(
+            'taxes',
+            yearly.map(({ year, partial: isPartial, totals }) => ({ year, amount: totals.taxes, partial: isPartial })),
+          ),
+          ...taxTypeRows,
+          trendRow(
+            'commissions',
+            yearly.map(({ year, partial: isPartial, totals }) => ({
+              year,
+              amount: totals.commissions,
+              partial: isPartial,
+            })),
+          ),
+          trendRow(
+            'hidden_fees',
+            yearly.map(({ year, partial: isPartial, totals }) => ({
+              year,
+              amount: totals.hidden_fees,
+              partial: isPartial,
+            })),
+          ),
+        ],
+      },
+    };
   }
 
   /**
@@ -772,11 +880,15 @@ function taxTypeRows(parts: TaxPart[]): TaxTypeRow[] {
   const kept = [...byType.values()].filter(({ row }) => row.count > 0 || row.total !== 0);
   const base = positiveSum(kept.map(({ row }) => row.total));
   return kept
-    .map(({ row, parts: list }) => ({
-      ...row,
-      total_percent: shareOf(row.total, base),
-      countries: byCountry(list).map(({ country, amount }) => ({ country, amount })),
-    }))
+    .map(({ row, parts: list }) => {
+      const countries = byCountry(list);
+      const countryBase = positiveSum(countries.map((c) => c.amount));
+      return {
+        ...row,
+        total_percent: shareOf(row.total, base),
+        countries: countries.map(({ country, amount }) => ({ country, amount, percent: shareOf(amount, countryBase) })),
+      };
+    })
     .sort((a, b) => b.total - a.total || a.type.localeCompare(b.type));
 }
 
@@ -786,8 +898,8 @@ function taxTypeRows(parts: TaxPart[]): TaxTypeRow[] {
  * @returns the countries with a tax with a rate or an amount, largest first, then by code, no country last among
  * equals.
  */
-function byCountry(parts: TaxPart[]): (TaxCountryAmount & { count: number })[] {
-  const byCode = new Map<string | null, TaxCountryAmount & { count: number }>();
+function byCountry(parts: TaxPart[]): { country: string | null; amount: number; count: number }[] {
+  const byCode = new Map<string | null, { country: string | null; amount: number; count: number }>();
   for (const part of parts) {
     const entry = byCode.get(part.country) ?? { country: part.country, amount: 0, count: 0 };
     entry.amount += part.amount;
@@ -828,11 +940,15 @@ function feeTypeRows(figures: Figures): FeeTypeRow[] {
   const kept = [...byType.values()].filter(({ row }) => row.count > 0 || row.total !== 0);
   const base = positiveSum(kept.map(({ row }) => row.total));
   return kept
-    .map(({ row, parts: list }) => ({
-      ...row,
-      total_percent: shareOf(row.total, base),
-      institutions: byInstitution(list),
-    }))
+    .map(({ row, parts: list }) => {
+      const institutions = byInstitution(list);
+      const instBase = positiveSum(institutions.map((inst) => inst.amount));
+      return {
+        ...row,
+        total_percent: shareOf(row.total, base),
+        institutions: institutions.map((inst) => ({ ...inst, percent: shareOf(inst.amount, instBase) })),
+      };
+    })
     .sort((a, b) => b.total - a.total || a.type.localeCompare(b.type));
 }
 
@@ -981,5 +1097,15 @@ function topFeeRow(row: TaxListRow | CommissionListRow): TopFeeRow {
     original_amount: row.original_amount,
     original_currency: row.original_currency,
     amount: row.amount ?? 0,
+  };
+}
+
+/** Builds one trend row with its total and growth from its first whole year above 0 to the latest whole year. */
+function trendRow(key: TaxFeeTrendKey, points: { year: number; amount: number; partial: boolean }[]): TaxFeeTrendRow {
+  return {
+    key,
+    total: points.reduce((sum, point) => sum + point.amount, 0),
+    growth_percent: seriesGrowth(points.filter((point) => !point.partial)),
+    points,
   };
 }

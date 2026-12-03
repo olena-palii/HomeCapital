@@ -10,6 +10,7 @@ import {
   periodReportIssues,
   previousCalendarYear,
   reportPeriodMeta,
+  seriesGrowth,
   shareOf,
   shares,
   summarizeRateQuality,
@@ -517,7 +518,7 @@ export class IncomeReportService {
           category: key.category_id === null ? DIVIDENDS : (names.get(key.category_id) ?? ''),
           color: key.category_id === null ? null : (colors.get(key.category_id) ?? null),
           total: series.reduce((sum, point) => sum + point.amount, 0),
-          growth_percent: growth(series, partial),
+          growth_percent: seriesGrowth(series.filter((point) => point.year !== partial)),
         };
       })
       .sort((a, b) => a.category.localeCompare(b.category));
@@ -525,7 +526,7 @@ export class IncomeReportService {
     const passivePoints = years.map(({ year, parts }) => ({ year, amount: sumOf(parts).passive }));
     const passive = {
       total: passivePoints.reduce((sum, point) => sum + point.amount, 0),
-      growth_percent: growth(passivePoints, partial),
+      growth_percent: seriesGrowth(passivePoints.filter((point) => point.year !== partial)),
       points: passivePoints,
     };
     return { ok: true, data: { rows, points, passive } };
@@ -961,20 +962,6 @@ function partialYear(currentPeriod?: DateRange): { year: number; range: DateRang
   if (!currentPeriod) return null;
   const year = Number(currentPeriod.to.slice(0, 4));
   return currentPeriod.to < `${year}-12-31` ? { year, range: currentPeriod } : null;
-}
-
-/**
- * The growth of a series of years: from its first year above 0 to its latest year, a partial year left out.
- * @param series - the amount of every year, oldest first.
- * @param partialYear - the partial current year, or `null`.
- * @returns the percent; `null` without a year above 0 before the latest one.
- */
-function growth(series: { year: number; amount: number }[], partialYear: number | null): number | null {
-  const eligible = series.filter((point) => point.year !== partialYear);
-  const firstIndex = eligible.findIndex((point) => point.amount > 0);
-  if (firstIndex === -1 || firstIndex >= eligible.length - 1) return null;
-  const first = eligible[firstIndex].amount;
-  return percentage(eligible[eligible.length - 1].amount - first, first);
 }
 
 /** A rate above 0, or `null`. */

@@ -6,6 +6,7 @@ import { formatNumber } from '../format/formatters';
 import { DataPage } from './data/DataPage';
 import { yesNoAll } from './shared/options';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
+import type { PageBack } from './shared/PageTitle';
 import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
 
 /** A row of the table: a category with its tax rate of the header's year. */
@@ -160,9 +161,13 @@ const config: DataPageConfig<
 export type IncomeCategoriesPageProps = {
   /** The header's year and currency; only the year is read: the table shows the tax rates of that year. */
   scope?: DataScope;
+  /** Called after a write so the shell can clear any return link. */
+  onWrite?: () => void;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Income Categories (user-interface.md 5.6). */
-export function IncomeCategoriesPage({ scope }: IncomeCategoriesPageProps) {
-  return <DataPage config={config} scope={scope} />;
+export function IncomeCategoriesPage({ scope, onWrite, back }: IncomeCategoriesPageProps) {
+  return <DataPage config={config} scope={scope} onWrite={onWrite} back={back} />;
 }

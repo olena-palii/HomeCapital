@@ -130,6 +130,10 @@ export function ReportTable<Row>({
       );
     }
 
+    if (column.zeroLabel && raw !== null && column.kind === 'amount' && Math.abs(Number(raw)) < 0.005) {
+      return <span className="font-medium text-success">{column.zeroLabel}</span>;
+    }
+
     if (isZeroMuted(column, raw, isTotal)) {
       return '—';
     }

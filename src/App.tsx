@@ -20,6 +20,7 @@ import { BalancesPage } from './pages/BalancesPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { IncomesReportPage } from './pages/IncomesReportPage';
+import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
@@ -34,10 +35,10 @@ import type { MenuTab, PageId } from './layout/menu';
 import type { Selection } from './layout/useSelection';
 
 /** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
-type KeptReportId = 'reports/expenses' | 'reports/incomes';
+type KeptReportId = 'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees';
 
 function isKeptReport(id: PageId): id is KeptReportId {
-  return id === 'reports/expenses' || id === 'reports/incomes';
+  return id === 'reports/expenses' || id === 'reports/incomes' || id === 'reports/taxes-fees';
 }
 
 /**
@@ -249,10 +250,16 @@ function App() {
                         onOpenData={(link, view) => openReportData('reports/expenses', link, view)}
                         onOpenCurrencies={() => open('data/currencies')}
                       />
-                    ) : (
+                    ) : keptReport.id === 'reports/incomes' ? (
                       <IncomesReportPage
                         scope={keptReport.scope}
                         onOpenData={(link, view) => openReportData('reports/incomes', link, view)}
+                        onOpenCurrencies={() => open('data/currencies')}
+                      />
+                    ) : (
+                      <TaxesFeesReportPage
+                        scope={keptReport.scope}
+                        onOpenData={(link, view) => openReportData('reports/taxes-fees', link, view)}
                         onOpenCurrencies={() => open('data/currencies')}
                       />
                     )}
@@ -327,7 +334,9 @@ function Page({
       converted: selection.converted,
     };
   // Income categories show the tax rates of the header's year; without a year yet, the latest ones.
-  if (page === 'data/income-categories') return <IncomeCategoriesPage scope={scope || undefined} />;
+  if (page === 'data/income-categories') {
+    return <IncomeCategoriesPage scope={scope || undefined} back={reportBack} onWrite={() => onClearReportBack?.()} />;
+  }
   // The quantities of the crypto currencies are of the end of the header's year.
   if (page === 'data/crypto-currencies') return <CryptoCurrenciesPage scope={scope || undefined} />;
   if (page === 'data/stock-prices' && scope) return <StockPricesPage scope={scope} />;
@@ -403,7 +412,10 @@ function Page({
     return (
       <TaxesPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
@@ -415,7 +427,10 @@ function Page({
     return (
       <CommissionsPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
@@ -439,7 +454,10 @@ function Page({
     return (
       <TransfersPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();

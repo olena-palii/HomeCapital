@@ -48,4 +48,28 @@ export const chartSeriesColors = {
   dividends: '#0891b2',
   /** Passive incomes segment in Passive Income Spotlight. */
   passiveIncomes: '#16a34a',
+  /** Taxes and Fees series in Taxes & Fees Report. */
+  taxes: '#dc2626',
+  fees: '#f87171',
+  /** Direct and Withheld tax series in Taxes & Fees Report. */
+  direct: '#94a3b8',
+  withheld: '#dc2626',
+} as const;
+
+/** Fixed color per tax type in Taxes & Fees Report. */
+export const taxTypeColors = {
+  tax: '#dc2626',
+  social: '#0891b2',
+  military: '#ea580c',
+  medical: '#16a34a',
+  unknown: '#8b929c',
+} as const;
+
+/** Fixed color per fee type (commission type or hidden fee) in Taxes & Fees Report. */
+export const feeTypeColors = {
+  banking: '#dc2626',
+  hidden_fee: '#f87171',
+  atm: '#fb923c',
+  broker: '#94a3b8',
+  unknown: '#8b929c',
 } as const;

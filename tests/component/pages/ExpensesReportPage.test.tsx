@@ -370,7 +370,7 @@ describe('ExpensesReportPage', () => {
     await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
 
     // KPI strip cards
-    await expect.element(screen.getByText('Total Expenses')).toBeVisible();
+    await expect.element(screen.getByText('Expenses', { exact: true })).toBeVisible();
     await expect.element(screen.getByText('3,000.00 €', { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();

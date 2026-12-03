@@ -96,4 +96,31 @@ describe('Taxes and fees in several reports', () => {
       expect(summary.taxes_by_type.reduce((sum, row) => sum + row.total, 0)).toBeCloseTo(summary.taxes, 9);
     }
   });
+
+  it('the points of the trends are equal to the years of the history', () => {
+    const { reports } = taxesFeesData();
+    const options = { currency: 'EUR', from: 2024, to: 2026, current_period: { from: '2026-01-01', to: '2026-06-15' } };
+    const history = unwrap(reports.history(options));
+    const trends = unwrap(reports.trends(options));
+    const byKey = new Map(trends.rows.map((row) => [row.key, row]));
+    for (let i = 0; i < history.length; i++) {
+      const h = history[i];
+      expect(byKey.get('taxes')?.points[i]).toEqual({ year: h.year, amount: h.taxes, partial: h.partial });
+      expect(byKey.get('commissions')?.points[i]).toEqual({
+        year: h.year,
+        amount: h.commissions,
+        partial: h.partial,
+      });
+      expect(byKey.get('hidden_fees')?.points[i]).toEqual({
+        year: h.year,
+        amount: h.hidden_fees,
+        partial: h.partial,
+      });
+      for (const [type, amount] of Object.entries(h.by_tax_type)) {
+        const row = byKey.get(`tax:${type as keyof typeof h.by_tax_type}`);
+        if (row) expect(row.points[i]).toEqual({ year: h.year, amount, partial: h.partial });
+        else expect(amount).toBe(0);
+      }
+    }
+  });
 });

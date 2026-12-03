@@ -5,10 +5,13 @@ import type { InstitutionDto } from '@services';
 import { Checkbox, MultiSelect, SearchMultiSelect, SearchSelect, Select, ToggleGroup } from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { enumOptions, labelCell, yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
 import type { LinkStatus } from './fees/feeRecord';
 import { commissionTypeLabels as typeLabels } from './fees/feeTypes';
@@ -40,6 +43,11 @@ type CommissionFilter = RecordAccountFilter & {
   investment: 'all' | 'yes' | 'no';
   withheld: 'all' | 'yes' | 'no';
   linked: LinkStatus;
+};
+
+/** Filters and optional sort that can be pre-applied when opening Commissions (for example from a report drill-down). */
+export type CommissionInitialFilter = Partial<CommonFilter & CommissionFilter> & {
+  sort?: Sort;
 };
 
 /**
@@ -422,10 +430,24 @@ export type CommissionsPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: CommissionInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Commissions (user-interface.md 5.10). */
-export function CommissionsPage({ scope, onWrite }: CommissionsPageProps) {
+export function CommissionsPage({ scope, onWrite, initialFilters, back }: CommissionsPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => commissionsConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

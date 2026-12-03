@@ -67,13 +67,13 @@ describe('TaxFeeReportService.summary, taxes', () => {
       {
         type: 'tax',
         countries: [
-          { country: 'US', amount: 200 },
-          { country: 'UA', amount: 130 },
-          { country: null, amount: 60 },
+          { country: 'US', amount: 200, percent: (200 / 390) * 100 },
+          { country: 'UA', amount: 130, percent: (130 / 390) * 100 },
+          { country: null, amount: 60, percent: (60 / 390) * 100 },
         ],
       },
-      { type: 'medical', countries: [{ country: 'PL', amount: 60 }] },
-      { type: 'social', countries: [{ country: null, amount: 60 }] },
+      { type: 'medical', countries: [{ country: 'PL', amount: 60, percent: 100 }] },
+      { type: 'social', countries: [{ country: null, amount: 60, percent: 100 }] },
     ]);
   });
 });

@@ -68,6 +68,7 @@ export const methods = {
     'topCommissions',
     'topHiddenFees',
     'history',
+    'trends',
   ],
   investmentReports: [
     'summary',

@@ -383,6 +383,51 @@ describe('ReportTable', () => {
     await billsRow.click();
     await expect.element(screen.getByTestId('expanded')).not.toBeInTheDocument();
   });
+
+  it('renders zeroLabel for zero amounts in success color while exporting 0.00 in CSV', async () => {
+    type DueRow = { id: number; name: string; due: number };
+    const dueColumns: ReportColumn<DueRow>[] = [
+      {
+        key: 'name',
+        header: 'Category',
+        kind: 'text',
+        value: (r) => r.name,
+      },
+      {
+        key: 'due',
+        header: 'Due',
+        kind: 'amount',
+        zeroLabel: 'Settled',
+        value: (r) => r.due,
+      },
+    ];
+    const dueRows: DueRow[] = [
+      { id: 1, name: 'Income', due: 0 },
+      { id: 2, name: 'Military', due: 42.5 },
+    ];
+    const dueTotal: DueRow = { id: 0, name: 'Total', due: 42.5 };
+    const screen = await render(
+      <ReportTable
+        rows={dueRows}
+        total={dueTotal}
+        currencySymbol="€"
+        rowKey={(r) => String(r.id)}
+        columns={dueColumns}
+      />,
+    );
+
+    const settledCell = screen.getByText('Settled');
+    await expect.element(settledCell).toBeInTheDocument();
+    expect(settledCell.element().className).toContain('text-success');
+    await expect.element(screen.getByText('42.50 €').first()).toBeInTheDocument();
+
+    expect(reportCsv(dueColumns, dueRows, dueTotal)).toEqual([
+      ['Category', 'Due'],
+      ['Income', '0.00'],
+      ['Military', '42.50'],
+      ['Total', '42.50'],
+    ]);
+  });
 });
 
 describe('reportCsv', () => {

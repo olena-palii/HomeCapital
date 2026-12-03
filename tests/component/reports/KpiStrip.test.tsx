@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { KpiAverageCard, KpiSplitCard, KpiStrip, KpiTotalCard } from '../../../src/components/reports/KpiStrip';
+import {
+  KpiAverageCard,
+  KpiBurdenCard,
+  KpiSplitCard,
+  KpiStrip,
+  KpiTaxesDueCard,
+  KpiTotalCard,
+} from '../../../src/components/reports/KpiStrip';
 import { chartSeriesColors } from '../../../src/styles/chart-colors';
 
 function renderExpensesStrip(
@@ -211,5 +218,61 @@ describe('KpiStrip', () => {
 
     const widths = [...bar.element().children].map((segment) => (segment as HTMLElement).style.width);
     expect(widths).toEqual(['100%', '0%']);
+  });
+
+  it('KpiBurdenCard colors rise as danger, fall as success, zero as neutral, and shows share of all incomes', async () => {
+    const screen = await render(
+      <KpiStrip>
+        <KpiBurdenCard
+          title="Taxes & Fees"
+          amount={18000}
+          grossIncome={100000}
+          currencySymbol="€"
+          isPartial
+          previousYear={2025}
+          yoyPercent={12.5}
+        />
+        <KpiBurdenCard
+          title="Taxes & Fees"
+          amount={14000}
+          grossIncome={100000}
+          currencySymbol="€"
+          previousYear={2024}
+          yoyPercent={-5.0}
+        />
+        <KpiBurdenCard
+          title="Taxes & Fees"
+          amount={15000}
+          grossIncome={100000}
+          currencySymbol="€"
+          previousYear={2023}
+          yoyPercent={0}
+        />
+      </KpiStrip>,
+    );
+
+    await expect.element(screen.getByText('18.0% of all incomes')).toBeVisible();
+    await expect.element(screen.getByText('run-rate vs 2025')).toBeVisible();
+    const up = screen.container.querySelector('svg.lucide-arrow-up')!;
+    const down = screen.container.querySelector('svg.lucide-arrow-down')!;
+    const minus = screen.container.querySelector('svg.lucide-minus')!;
+    expect(getComputedStyle(up).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(down).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(minus).color).toBe('rgb(75, 85, 99)');
+  });
+
+  it('KpiTaxesDueCard shows due amount or Settled and paid of expected', async () => {
+    const screen = await render(
+      <KpiStrip>
+        <KpiTaxesDueCard taxYear={2026} due={2000} paid={12000} expected={14000} currencySymbol="€" />
+        <KpiTaxesDueCard taxYear={2025} due={0} paid={14000} expected={14000} currencySymbol="€" />
+      </KpiStrip>,
+    );
+
+    await expect.element(screen.getByText('2026 tax year')).toBeVisible();
+    await expect.element(screen.getByText('2,000.00 €')).toBeVisible();
+    await expect.element(screen.getByText('12k € paid of 14k € expected')).toBeVisible();
+    await expect.element(screen.getByText('2025 tax year')).toBeVisible();
+    await expect.element(screen.getByText('Settled')).toBeVisible();
   });
 });

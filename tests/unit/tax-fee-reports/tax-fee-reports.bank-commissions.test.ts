@@ -22,6 +22,7 @@ describe('TaxFeeReportService.bankCommissions', () => {
         commissions: 20,
         hidden_fees: 0,
         total: 20,
+        percent: (20 / 36) * 100,
         count: 1,
       },
       {
@@ -31,6 +32,7 @@ describe('TaxFeeReportService.bankCommissions', () => {
         commissions: 8,
         hidden_fees: 4,
         total: 12,
+        percent: (12 / 36) * 100,
         count: 3,
       },
       {
@@ -40,9 +42,12 @@ describe('TaxFeeReportService.bankCommissions', () => {
         commissions: 4,
         hidden_fees: 0,
         total: 4,
+        percent: (4 / 36) * 100,
         count: 1,
       },
     ]);
+    expect(report.commissions_percent).toBeCloseTo((32 / 36) * 100);
+    expect(report.hidden_fees_percent).toBeCloseTo((4 / 36) * 100);
   });
 
   it('a banking commission with the investment flag counts, and the totals name the number of transfers with a hidden fee', () => {
@@ -63,5 +68,19 @@ describe('TaxFeeReportService.bankCommissions', () => {
     const { reports, transfer } = newTaxFeeReportServices();
     transfer(95, { sent_currency: 'USD', received_currency: 'USD' });
     expect(unwrap(reports.bankCommissions(YEAR))).toMatchObject({ rows: [], hidden_fees: 0, hidden_fee_transfers: 0 });
+  });
+
+  it('the bank commissions give the average per month of the whole months of the period, of the commissions of the types banking and atm and of the hidden fees, with the whole months', () => {
+    const { reports, commission, transfer, black, brokerAccount } = newTaxFeeReportServices();
+    commission(10, { type: 'banking', account_id: black.id, date: '2025-01-15' });
+    commission(6, { type: 'atm', account_id: black.id, date: '2025-02-10' });
+    commission(40, { type: 'broker', account_id: brokerAccount.id, date: '2025-02-12' });
+    transfer(92, { sent_date: '2025-02-20', received_date: '2025-02-20' }); // hidden fee 8
+    // Partial March should be excluded from whole_months average
+    commission(100, { type: 'banking', account_id: black.id, date: '2025-03-05' });
+    const report = unwrap(reports.bankCommissions({ currency: 'EUR', from: '2025-01-01', to: '2025-03-15' }));
+    expect(report.whole_months).toEqual({ from: '2025-01-01', to: '2025-02-28', months: 2 });
+    expect(report.monthly_average).toBe(12); // (10 + 6 + 8) / 2
+    expect(report.total).toBe(124); // 10 + 6 + 8 + 100
   });
 });

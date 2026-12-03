@@ -82,9 +82,23 @@ describe('TaxFeeReportService.summary, fees', () => {
     commission(7, { type: 'banking', external: true });
     const row = unwrap(reports.summary(YEAR)).fees_by_type[0];
     expect(row.institutions).toEqual([
-      { institution_id: other.id, institution: 'Alpha Bank', external: false, amount: 10, count: 1 },
-      { institution_id: null, institution: 'External', external: true, amount: 7, count: 1 },
-      { institution_id: bank.id, institution: 'Monobank', external: false, amount: 7, count: 2 },
+      {
+        institution_id: other.id,
+        institution: 'Alpha Bank',
+        external: false,
+        amount: 10,
+        percent: (10 / 24) * 100,
+        count: 1,
+      },
+      { institution_id: null, institution: 'External', external: true, amount: 7, percent: (7 / 24) * 100, count: 1 },
+      {
+        institution_id: bank.id,
+        institution: 'Monobank',
+        external: false,
+        amount: 7,
+        percent: (7 / 24) * 100,
+        count: 2,
+      },
     ]);
   });
 });

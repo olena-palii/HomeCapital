@@ -139,4 +139,8 @@ describe('Taxes and fees reports on 10 years of data', () => {
   it('history of all the years answers quickly', () => {
     expect(unwrap(timed(() => reports.history(ALL_YEARS)))).toHaveLength(11);
   });
+
+  it('trends of all the years answers quickly', () => {
+    expect(unwrap(timed(() => reports.trends(ALL_YEARS))).rows.length).toBeGreaterThan(3);
+  });
 });

@@ -1,5 +1,5 @@
 import type { ReadRepository } from '@db';
-import { localDate, summarizeRateQuality, yearBounds } from './core';
+import { localDate, percentage, shareOf, summarizeRateQuality, yearBounds } from './core';
 import type { UnconvertedSummary } from './core';
 import type { FeeService } from './fees';
 import type { IncomeCategoryService } from './income-categories';
@@ -16,6 +16,8 @@ export type TaxesDueCategory = {
   expected: number;
   paid: number;
   due: number;
+  /** The share of `due` among the categories with positive due; 0 when nothing is due. */
+  due_percent: number | null;
 };
 
 /** The taxes due of a tax year: what its incomes are expected to pay, less the taxes paid for them. */
@@ -24,6 +26,8 @@ export type TaxesDueSummary = {
   /** Whether the year is settled: from May 1 of the year after it nothing is due. */
   settled: boolean;
   gross: number;
+  /** Weighted expected tax rate (`expected` / `gross` * 100); `null` when `gross` is not above 0. */
+  expected_rate: number | null;
   expected: number;
   paid: number;
   due: number;
@@ -103,7 +107,7 @@ export class TaxesDueService {
     const settled = this.settled(taxYear);
     const names = this.incomeCategories.labelsBy('name');
     const colors = this.incomeCategories.labelsBy('color');
-    const by_category = [...categories]
+    const rawCategories = [...categories]
       .map(([category_id, category]) => {
         const paid = category.linked + leftOf(category) * part;
         return {
@@ -118,7 +122,14 @@ export class TaxesDueService {
         };
       })
       .sort((a, b) => b.expected - a.expected || a.category.localeCompare(b.category));
+    const dueBase = rawCategories.reduce((sum, row) => (row.due > 0 ? sum + row.due : sum), 0);
+    const by_category: TaxesDueCategory[] = rawCategories.map((row) => ({
+      ...row,
+      due_percent: shareOf(row.due, dueBase),
+    }));
     const total = (key: 'gross' | 'expected' | 'paid' | 'due') => by_category.reduce((sum, row) => sum + row[key], 0);
+    const gross = total('gross');
+    const expected = total('expected');
     const incomeGroups = rows.map((row) => ({
       original_currency: row.original_currency,
       rate_match: row.rate_match,
@@ -127,8 +138,9 @@ export class TaxesDueService {
     return {
       tax_year: taxYear,
       settled,
-      gross: total('gross'),
-      expected: total('expected'),
+      gross,
+      expected_rate: gross > 0 ? percentage(expected, gross) : null,
+      expected,
       paid: total('paid'),
       due: total('due'),
       by_category,

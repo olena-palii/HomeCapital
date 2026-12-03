@@ -349,7 +349,7 @@ describe('IncomesReportPage', () => {
     await expect.element(screen.getByText('Jan–Oct · 10 whole months')).toBeVisible();
 
     // Partial year keeps "Total Incomes" (no YTD prefix), favorable-up green arrow, Monthly Average + projected full year, Income Structure
-    await expect.element(screen.getByText('Total Incomes')).toBeVisible();
+    await expect.element(screen.getByText('Incomes', { exact: true })).toBeVisible();
     expect(screen.container.textContent).not.toContain('YTD');
     await expect.element(screen.getByText('100,000.00 €').first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
@@ -400,7 +400,7 @@ describe('IncomesReportPage', () => {
     });
     const screen = await render(<IncomesReportPage scope={{ year: 2024, currency: 'EUR', currencySymbol: '€' }} />);
 
-    await expect.element(screen.getByText('Total Incomes')).toBeVisible();
+    await expect.element(screen.getByText('Incomes', { exact: true })).toBeVisible();
     await expect.element(screen.getByText('Avg per record: 5,000.00 €')).toBeVisible();
   });
 
@@ -692,7 +692,7 @@ describe('IncomesReportPage', () => {
     // Passive Income Spotlight
     const spotlight = screen.getByRole('region', { name: 'Passive Income Spotlight' });
     await expect.element(spotlight.getByText('20,000.00 €')).toBeVisible();
-    await expect.element(spotlight.getByText('20.0% of total incomes')).toBeVisible();
+    await expect.element(spotlight.getByText('20.0% of all incomes')).toBeVisible();
     await expect.element(spotlight.getByText('Quarterly Dividend')).toBeVisible();
     await spotlight.getByRole('button', { name: 'View passive in Data → Incomes' }).click();
     expect(onOpenData).toHaveBeenCalledWith(

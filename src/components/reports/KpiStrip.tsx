@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { TotalCard } from '../base';
@@ -227,5 +228,93 @@ function KpiCard({
       </div>
       {children}
     </div>
+  );
+}
+
+export type KpiBurdenCardProps = {
+  title: string;
+  amount: number;
+  grossIncome: number;
+  currencySymbol: string;
+  isPartial?: boolean;
+  previousYear?: number;
+  yoyPercent: number | null;
+};
+
+/** KPI card displaying a cost burden total, its share of all incomes, and cost-oriented YoY delta. */
+export function KpiBurdenCard({
+  title,
+  amount,
+  grossIncome,
+  currencySymbol,
+  isPartial = false,
+  previousYear,
+  yoyPercent,
+}: KpiBurdenCardProps) {
+  const grossShare = grossIncome > 0 ? (amount / grossIncome) * 100 : null;
+  const yoyTone =
+    yoyPercent === null ? '' : yoyPercent > 0 ? 'text-danger' : yoyPercent < 0 ? 'text-success' : 'text-text-secondary';
+  const YoyIcon =
+    yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
+
+  return (
+    <KpiCard
+      title={title}
+      className="min-h-32 min-w-0"
+      badge={
+        grossShare !== null ? (
+          <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
+            {formatPercent(grossShare)} of all incomes
+          </span>
+        ) : undefined
+      }
+    >
+      <div className="font-display tabular-nums whitespace-nowrap text-heading">
+        {withSymbol(formatAmount(amount), currencySymbol)}
+      </div>
+      {yoyPercent !== null && (
+        <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+          <span className={classes('font-caption inline-flex items-center gap-1 font-medium', yoyTone)}>
+            <YoyIcon className="size-3.5 shrink-0" aria-hidden />
+            <span className="tabular-nums">{formatPercent(Math.abs(yoyPercent))}</span>
+          </span>
+          <span className="font-caption text-text-muted">
+            {isPartial ? 'run-rate vs' : 'vs'} {previousYear ?? 'prev. year'}
+          </span>
+        </div>
+      )}
+    </KpiCard>
+  );
+}
+
+export type KpiTaxesDueCardProps = {
+  taxYear: number;
+  due: number;
+  paid: number;
+  expected: number;
+  currencySymbol: string;
+};
+
+/** KPI card displaying unpaid taxes for a tax year (`Settled` when nothing is due) and paid-of-expected summary. */
+export function KpiTaxesDueCard({ taxYear, due, paid, expected, currencySymbol }: KpiTaxesDueCardProps) {
+  const isSettled = due <= 0;
+  return (
+    <KpiCard
+      title="Taxes Due"
+      className="min-h-32 min-w-0"
+      badge={
+        <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">{taxYear} tax year</span>
+      }
+    >
+      <div
+        className={classes('font-display tabular-nums whitespace-nowrap', isSettled ? 'text-success' : 'text-heading')}
+      >
+        {isSettled ? 'Settled' : withSymbol(formatAmount(due), currencySymbol)}
+      </div>
+      <div className="font-caption mt-auto pt-1 text-text-muted tabular-nums">
+        {withSymbol(formatCompactAmount(paid), currencySymbol)} paid of{' '}
+        {withSymbol(formatCompactAmount(expected), currencySymbol)} expected
+      </div>
+    </KpiCard>
   );
 }

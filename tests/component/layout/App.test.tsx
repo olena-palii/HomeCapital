@@ -1958,3 +1958,217 @@ describe('Incomes report navigation and way back', () => {
     await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
   });
 });
+
+describe('Reports → Taxes & Fees', () => {
+  function taxFeeReportStubs(overrides: Parameters<typeof installShellApi>[0] = {}) {
+    const taxesList = vi.fn<Api['taxes']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const commissionsList = vi.fn<Api['commissions']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({
+      taxes: {
+        list: taxesList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.taxes,
+      },
+      commissions: {
+        list: commissionsList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.commissions,
+      },
+      countries: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 100 }) },
+      institutions: { choices: () => Promise.resolve([]) },
+      taxFeeReports: {
+        summary: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              is_partial: false,
+              annualized_total: null,
+              previous_year_total: 10000,
+              yoy_percent: 10,
+              taxes: 10500,
+              direct_taxes: 7000,
+              withheld_taxes: 3500,
+              withheld_percent: 33.3,
+              taxes_by_type: [
+                {
+                  type: 'tax',
+                  total: 10500,
+                  direct: 7000,
+                  withheld: 3500,
+                  count: 10,
+                  total_percent: 100,
+                  countries: [{ country: 'UA', amount: 10500, percent: 100 }],
+                },
+              ],
+              commissions: 300,
+              hidden_fees: 200,
+              fees: 500,
+              burden: 11000,
+              taxes_percent: 95.5,
+              fees_by_type: [
+                {
+                  type: 'banking',
+                  total: 300,
+                  count: 5,
+                  total_percent: 60,
+                  institutions: [
+                    { institution_id: 1, institution: 'Wise', external: false, amount: 300, percent: 100, count: 5 },
+                  ],
+                },
+              ],
+              gross_income: 80000,
+              effective_tax_rate: 13.1,
+              taxes_due: {
+                tax_year: 2025,
+                settled: false,
+                gross: 60000,
+                expected_rate: 18,
+                expected: 10800,
+                paid: 7000,
+                due: 3800,
+                by_category: [
+                  {
+                    category_id: 1,
+                    category: 'Consulting',
+                    color: '#16a34a',
+                    gross: 60000,
+                    tax_rate: 18,
+                    expected: 10800,
+                    paid: 7000,
+                    due: 3800,
+                    due_percent: 100,
+                  },
+                ],
+                unconverted: { count: 0, currencies: [] },
+              },
+              taxes_monthly_average: 875,
+              fees_monthly_average: 41.67,
+              unconverted: { count: 0, currencies: [] },
+              rate_matches: { exact: 15, nearest: 0, cross: 0, missing: 0, exact_percent: 100 },
+            },
+          }),
+        ...overrides?.taxFeeReports,
+      },
+    });
+    return { taxesList, commissionsList };
+  }
+
+  it('Reports lists Taxes & Fees after Incomes, and opening it shows the Taxes & Fees Report with the Report Period bar and the tabs Overview, Insights, and History', async () => {
+    taxFeeReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    const items = screen
+      .getByRole('region', { name: 'Reports' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items.indexOf('Taxes & Fees')).toBe(items.indexOf('Incomes') + 1);
+
+    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Taxes & Fees Report');
+    await expect.element(screen.getByText('2025-01-01 – 2025-12-31')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'History' })).toBeVisible();
+  });
+
+  it('a page of Data opened from the report shows the filters of the link and Back to Taxes & Fees Report, which returns to the report at the same tab, year, currency, and scroll position', async () => {
+    const { taxesList } = taxFeeReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+    await expect.element(screen.getByRole('cell', { name: 'Tax', exact: true })).toBeVisible();
+
+    await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
+    const viewBtn = screen.getByRole('button', { name: 'View in Data → Taxes' });
+    await expect.element(viewBtn).toBeVisible();
+    const main = screen.getByRole('main').element();
+    viewBtn.element().scrollIntoView({ block: 'center' });
+    const savedScrollTop = main.scrollTop;
+    expect(savedScrollTop).toBeGreaterThan(0);
+
+    await viewBtn.click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Taxes');
+    await expect.element(screen.getByRole('main').getByRole('region', { name: 'Filters' })).toBeVisible();
+    await expect.poll(() => taxesList.mock.lastCall?.[0]).toMatchObject({ type: ['tax'] });
+    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Back to Taxes & Fees Report' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Taxes & Fees Report');
+    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+    await expect
+      .element(screen.getByRole('banner').getByRole('combobox', { name: 'Currency' }))
+      .toHaveTextContent('EUR');
+    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+  });
+
+  it('a write on the opened page, or any other navigation, forgets the way back', async () => {
+    const taxRecord = {
+      id: 1,
+      date: '2025-05-01',
+      year: 2025,
+      tax_year: 2025,
+      original_amount: 500,
+      original_currency: 'EUR',
+      amount: 500,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      type: 'tax' as const,
+      country: 'UA',
+      withheld: false,
+      external: false,
+      refund_of_id: null,
+      transfer_id: null,
+      income_id: null,
+      investment_id: null,
+      dividend_id: null,
+      record: null,
+      account_id: null,
+      account: null,
+      description: 'Q2 Tax',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    taxFeeReportStubs({
+      taxes: {
+        list: () => Promise.resolve({ items: [taxRecord], total: 1, totalPages: 1, page: 1, size: 10 }),
+        batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+      },
+    });
+    const screen = await render(<App />);
+
+    // Open Taxes from report, then navigate elsewhere -> forgets way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+    await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
+    await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
+
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+
+    // Open Taxes from report, then delete a record -> forgets way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+    await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
+    await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
+
+    await screen.getByRole('table', { name: 'Taxes' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+  });
+});

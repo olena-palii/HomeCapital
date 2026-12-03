@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.46.0] - 2026-12-03 - Taxes & Fees Report Page
+
+### Added
+
+- Taxes & Fees report: taxes and fees of the year by type, country, and institution.
+- Taxes due for the tax year by income category, with paid against expected.
+- Monthly timeline, bank commissions spotlight with hidden fees, and largest taxes and commissions.
+- Taxes and fees history across years with the effective tax rate and trends.
+- Links from the report to the matching records in Taxes, Commissions, and Transfers, with a way back.
+
+### Changed
+
+- Report cards are titled Expenses, Incomes, Subscriptions, and Passive Income, without "Total".
+
 ## [0.45.0] - 2026-12-03 - Year Comparison Backend
 
 ### Added
