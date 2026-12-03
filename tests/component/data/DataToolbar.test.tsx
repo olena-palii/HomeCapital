@@ -337,6 +337,12 @@ describe('DataToolbar selection bar', () => {
     expect(screen.getByRole('button', { name: 'Clear selection' }).query()).toBeNull();
   });
 
+  it('with every matching record selected it says so: "All 23 selected"', async () => {
+    const screen = await render(selecting({ all: true, except: [] }));
+
+    await expect.element(screen.getByText('All 23 selected')).toBeVisible();
+  });
+
   it('Clear selection reports an empty selection', async () => {
     const onChange = vi.fn();
     const screen = await render(selecting({ all: true, except: [] }, onChange));

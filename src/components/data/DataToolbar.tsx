@@ -78,7 +78,12 @@ export function DataToolbar<TRow>({ toolbar, selectionToolbar }: DataToolbarProp
       {/* The toolbar, or the selection bar in its place; one row as high as its fields, whatever it holds. */}
       <div ref={row}>
         {selecting ? (
-          <SelectionBar count={count} onClear={clear} actions={selectionToolbar.actions} />
+          <SelectionBar
+            count={count}
+            all={selectionToolbar.selection.all && selectionToolbar.selection.except.length === 0}
+            onClear={clear}
+            actions={selectionToolbar.actions}
+          />
         ) : (
           <div className="flex h-8.5 items-center gap-2">
             {filters && (
