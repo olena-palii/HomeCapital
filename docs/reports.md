@@ -731,8 +731,10 @@ expected from it.
 - [ ] `start` is the portfolio on the day before the period and `end` on its last day, each with its cost, value,
       unrealized gain, and return; the change of the value against the start is none when the start value is not
       above 0.
-- [ ] The report gives the basis change, the buys, the sells, the net invested, the market gain, the realized gain of
-      the sales of the period, and the number of trades.
+- [ ] The report gives the basis change, the structure share (`structure_percent`: cost basis of market value, or market
+      value of cost basis at a loss, `null` when that part is below zero), the basis change share (`basis_change_percent`:
+      start basis of end basis, or end of start when reduced, `null` when that part is below zero), the buys, the
+      sells, the net invested, the market gain, the realized gain of the sales of the period, and the number of trades.
 - [ ] The report counts the stocks and the brokers with an open position on the last day.
 - [ ] The dividends give their gross, taxes, commissions, net, and count; the gross and the net per
       [whole month](#shared-concept-whole-months); the run-rate of the net of a partial year; and the
@@ -769,8 +771,8 @@ expected from it.
 
 **Rules.**
 
-- [ ] Always returns 12 points (`month` 1..12), each with its buys and sells, the cost and the value of its last day,
-      its dividends, their taxes, and the net dividends. `future` and `partial` follow the
+- [ ] Always returns 12 points (`month` 1..12), each with its buys and sells, the cost, value, and unrealized gain of
+      its last day, its dividends, their taxes, and the net dividends. `future` and `partial` follow the
       [monthly income timeline](#monthly-income-timeline); a partial month is valued on the last day of the period,
       and a month still to come has a cost and a value of 0.
 - [ ] `buys_average` and `dividends_average` are the buys and the dividends of the
@@ -838,6 +840,21 @@ expected from it.
 
 ---
 
+### Investments trends
+
+**Purpose.** Show the yearly series and multi-year growth of Portfolio Value, Cost Basis, Dividends, and Commissions.
+
+**Rules.**
+
+- [ ] Returns four rows in fixed order: `market_value`, `cost_basis`, `dividends`, and `commissions`.
+- [ ] Each row has one point per year of the range, oldest first, equal to the corresponding figures of
+      [investments history](#investments-history), with `partial` marking a current year ending before December 31.
+- [ ] `growth_percent` is the percentage change from the first whole year above 0 to the latest whole year, or `null`
+      without two such years.
+- [ ] Rejects a non-default currency or a year range out of order, as in [investments history](#investments-history).
+
+---
+
 ### Investments all time
 
 **Purpose.** Show what every position ever held returned up to a day.
@@ -851,7 +868,8 @@ expected from it.
       commissions; its percent is of what was invested, none when that is not above 0.
 - [ ] A group is closed only when every position of it is sold out.
 - [ ] Rows are sorted by net return, largest first, then by name.
-- [ ] The totals are of every broker as one pool and hold the service commissions no row has.
+- [ ] The totals are of every broker as one pool and hold the service commissions no row has, plus `fees`
+      (`taxes + commissions`) and each component's percentage of what was invested, `null` when that is not above 0.
 
 ---
 

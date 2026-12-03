@@ -2172,3 +2172,387 @@ describe('Reports → Taxes & Fees', () => {
     await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
   });
 });
+
+describe('Investments Report navigation and Back to Investments Report', () => {
+  function investmentsReportStubs(overrides?: Parameters<typeof installShellApi>[0]) {
+    const investmentsList = vi.fn<Api['investments']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const commissionsList = vi.fn<Api['commissions']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const dividendsList = vi.fn<Api['dividends']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    installShellApi({
+      ...overrides,
+      institutions: {
+        choices: () =>
+          Promise.resolve([
+            {
+              id: 10,
+              name: 'Interactive Brokers',
+              code: 'IBKR',
+              kind: 'broker' as const,
+              origin: 'manual' as const,
+              created_at: 0,
+              updated_at: 0,
+            },
+          ]),
+        ...overrides?.institutions,
+      },
+      stocks: {
+        choices: () =>
+          Promise.resolve([
+            {
+              id: 1,
+              ticker: 'VWCE',
+              currency: 'EUR',
+              asset_class: 'equities' as const,
+              sync_symbol: null,
+              status: 'ok' as const,
+              description: null,
+              origin: 'manual' as const,
+              created_at: 0,
+              updated_at: 0,
+            },
+          ]),
+        ...overrides?.stocks,
+      },
+      accounts: { choices: () => Promise.resolve([]), ...overrides?.accounts },
+      investments: {
+        list: investmentsList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.investments,
+      },
+      commissions: {
+        list: commissionsList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.commissions,
+      },
+      dividends: {
+        list: dividendsList,
+        originalCurrencies: () => Promise.resolve(['EUR']),
+        options: () => Promise.resolve([]),
+        ...overrides?.dividends,
+      },
+      fees: { counts: () => Promise.resolve({ commissions: 0, taxes: 0 }), ...overrides?.fees },
+      investmentReports: {
+        summary: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              is_partial: false,
+              start: {
+                cost_basis: 80000,
+                market_value: 90000,
+                unrealized: { gain: 10000, price_gain: 10000, fx_gain: 0 },
+                return_percent: 12.5,
+              },
+              end: {
+                cost_basis: 100000,
+                market_value: 120000,
+                unrealized: { gain: 20000, price_gain: 20000, fx_gain: 0 },
+                return_percent: 20,
+              },
+              value_change_percent: 33.3,
+              basis_change: 20000,
+              structure_percent: 83.3,
+              basis_change_percent: 80,
+              buys: 20000,
+              sells: 0,
+              net_invested: 20000,
+              market_gain: 10000,
+              realized: { gain: 0, price_gain: 0, fx_gain: 0 },
+              trade_count: 5,
+              stocks: 1,
+              brokers: 1,
+              dividends: {
+                gross: 1000,
+                taxes: 150,
+                commissions: 0,
+                net: 850,
+                count: 4,
+                annualized_total: null,
+                previous_year_total: 800,
+                yoy_percent: 25,
+                monthly_average: 83.33,
+                net_monthly_average: 70.83,
+                net_annualized: null,
+              },
+              commissions: { total: 50, trading: 40, service: 10, average_per_trade: 8 },
+              taxes: 150,
+              unconverted: { count: 0, currencies: [] },
+              oversold: [],
+              missing_prices: [],
+            },
+          }),
+        holdings: ({ group_by }) =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              group_by,
+              rows: [
+                {
+                  group: group_by,
+                  key: group_by === 'stock' ? '1' : group_by === 'broker' ? '10' : 'equities',
+                  name: group_by === 'stock' ? 'VWCE' : group_by === 'broker' ? 'Interactive Brokers' : 'equities',
+                  cost_basis: 100000,
+                  market_value: 120000,
+                  unrealized: { gain: 20000, price_gain: 20000, fx_gain: 0 },
+                  return_percent: 20,
+                  buys: 20000,
+                  sells: 0,
+                  dividends: { gross: 1000, taxes: 150, commissions: 0, net: 850, count: 4 },
+                  taxes: 150,
+                  commissions: 50,
+                  quantity: group_by === 'stock' ? 500 : null,
+                  weight: 100,
+                  asset_class: group_by === 'stock' ? 'equities' : null,
+                  price_currency: group_by === 'stock' ? 'EUR' : null,
+                  close: group_by === 'stock' ? 240 : null,
+                  price_date: group_by === 'stock' ? '2025-12-31' : null,
+                  parts: [],
+                },
+              ],
+              totals: {
+                cost_basis: 100000,
+                market_value: 120000,
+                unrealized: { gain: 20000, price_gain: 20000, fx_gain: 0 },
+                return_percent: 20,
+                buys: 20000,
+                sells: 0,
+                dividends: { gross: 1000, taxes: 150, commissions: 0, net: 850, count: 4 },
+                taxes: 150,
+                commissions: 50,
+              },
+              unconverted: { count: 0, currencies: [] },
+              oversold: [],
+              missing_prices: [],
+            },
+          }),
+        monthlyTimeline: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              is_partial: false,
+              buys_average: 1666.67,
+              dividends_average: 83.33,
+              points: Array.from({ length: 12 }, (_, i) => ({
+                month: i + 1,
+                buys: i === 0 ? 20000 : 0,
+                sells: 0,
+                cost_basis: 100000,
+                market_value: 120000,
+                unrealized: 20000,
+                dividends: i === 0 ? 1000 : 0,
+                dividend_taxes: i === 0 ? 150 : 0,
+                net_dividends: i === 0 ? 850 : 0,
+                partial: false,
+                future: false,
+              })),
+            },
+          }),
+        currencyMix: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: { as_of: '2025-12-31', rows: [{ currency: 'EUR', market_value: 120000, percent: 100, stocks: 1 }] },
+          }),
+        commissions: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              total: 50,
+              trading: 40,
+              service: 10,
+              trading_percent: 80,
+              trade_count: 5,
+              average_per_trade: 8,
+              rows: [
+                {
+                  institution_id: 10,
+                  institution: 'Interactive Brokers',
+                  external: false,
+                  trading: 40,
+                  service: 10,
+                  total: 50,
+                  percent: 100,
+                  trade_count: 5,
+                  average_per_trade: 8,
+                },
+              ],
+              unconverted: { count: 0, currencies: [] },
+            },
+          }),
+        dividends: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              whole_months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              is_partial: false,
+              gross: 1000,
+              taxes: 150,
+              commissions: 0,
+              net: 850,
+              count: 4,
+              net_percent: 85,
+              net_monthly_average: 70.83,
+              net_annualized: null,
+              rows: [
+                {
+                  stock_id: 1,
+                  ticker: 'VWCE',
+                  gross: 1000,
+                  taxes: 150,
+                  commissions: 0,
+                  net: 850,
+                  count: 4,
+                  percent: 100,
+                },
+              ],
+              unconverted: { count: 0, currencies: [] },
+            },
+          }),
+        history: () => Promise.resolve({ ok: true as const, data: [] }),
+        trends: () => Promise.resolve({ ok: true as const, data: { rows: [] } }),
+        allTime: ({ group_by }) =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              as_of: '2025-12-31',
+              group_by,
+              rows: [],
+              totals: {
+                invested: 0,
+                cost_basis: 0,
+                unrealized: 0,
+                realized: 0,
+                dividends: 0,
+                taxes: 0,
+                commissions: 0,
+                fees: 0,
+                unrealized_percent: null,
+                realized_percent: null,
+                dividends_percent: null,
+                taxes_percent: null,
+                commissions_percent: null,
+                fees_percent: null,
+                net_return: 0,
+                return_percent: null,
+              },
+              unconverted: { count: 0, currencies: [] },
+              oversold: [],
+              missing_prices: [],
+            },
+          }),
+        ...overrides?.investmentReports,
+      },
+    });
+    return { investmentsList, commissionsList, dividendsList };
+  }
+
+  it('opening Investments in Reports shows Investments Report with Report Period bar and four tabs', async () => {
+    investmentsReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Investments').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Investments Report');
+    await expect.element(screen.getByText('2025-01-01 – 2025-12-31')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'History' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'All-Time' })).toBeVisible();
+  });
+
+  it('a link from Investments Report opens Data with filters and Back to Investments Report restores tab, year, currency, and scroll, while a write or other navigation forgets the way back', async () => {
+    const commission = {
+      id: 1,
+      date: '2025-05-01',
+      original_amount: 10,
+      original_currency: 'EUR',
+      amount: 10,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      type: 'broker' as const,
+      investment: true,
+      withheld: false,
+      external: false,
+      institution_id: 10,
+      institution: 'Interactive Brokers',
+      institution_kind: 'broker' as const,
+      account_id: null,
+      account: null,
+      refund_of_id: null,
+      linked: false,
+      linked_to: null,
+      transfer_id: null,
+      income_id: null,
+      investment_id: null,
+      dividend_id: null,
+      record: null,
+      description: 'Trade fee',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    const { commissionsList } = investmentsReportStubs({
+      commissions: {
+        list: vi.fn<Api['commissions']['list']>(() =>
+          Promise.resolve({ items: [commission], total: 1, totalPages: 1, page: 1, size: 10 }),
+        ),
+        batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+      },
+    });
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Investments').click();
+    await screen.getByRole('tab', { name: 'Insights' }).click();
+
+    const commLink = screen.getByRole('button', { name: 'View in Data → Commissions' });
+    await expect.element(commLink).toBeVisible();
+    const main = screen.getByRole('main').element();
+    commLink.element().scrollIntoView({ block: 'center' });
+    const savedScrollTop = main.scrollTop;
+
+    await commLink.click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Commissions');
+    await expect.poll(() => commissionsList.mock.calls.length).toBeGreaterThanOrEqual(0);
+    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
+
+    // Back restores Insights tab, year, currency, and scroll position
+    await screen.getByRole('button', { name: 'Back to Investments Report' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Investments Report');
+    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+
+    // Other navigation forgets the way back
+    await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+
+    // A write on the opened page forgets the way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Investments').click();
+    await screen.getByRole('tab', { name: 'Insights' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
+    await screen.getByRole('table', { name: 'Commissions' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+  });
+});

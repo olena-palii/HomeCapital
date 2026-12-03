@@ -12,6 +12,10 @@ export type ReportColumn<Row> = {
   value: (row: Row) => string | number | null;
   /** Optional category/series color dot shown before a `text` cell when non-null. */
   color?: (row: Row) => string | null;
+  /** Optional subtle pill badge shown after a `text` cell (for example `Closed`). */
+  badge?: (row: Row) => string | null;
+  /** Optional semantic color for a numeric cell (for example `success` for gains, `danger` for losses). */
+  tone?: (row: Row) => 'success' | 'danger' | null;
   /** Optional bar fill color for `shareBar` cells on non-Total rows. */
   barColor?: (row: Row) => string | null;
   /** On non-Total rows, render `—` in faint text when an `amount` or `percent` value rounds to zero. */
@@ -20,6 +24,10 @@ export type ReportColumn<Row> = {
   zeroLabel?: string;
   /** Decimal places for `count` columns (0 for integer counts, 1 for averages). */
   decimals?: number;
+  /** Minimum decimal places for `count` columns; defaults to `decimals`. */
+  minDecimals?: number;
+  /** Optional minimum width class (e.g. `'min-w-[13rem]'`) so switching groups does not shift columns. */
+  minWidth?: string;
   /** Whether clicking the header sorts the rows. */
   sortable?: boolean;
   /** Optional value used for sorting instead of `value`. */

@@ -428,6 +428,43 @@ describe('ReportTable', () => {
       ['Total', '42.50'],
     ]);
   });
+
+  it('supports badge, tone, minWidth, minDecimals, and omitting total', async () => {
+    type StockRow = { name: string; qty: number; gain: number; closed: boolean };
+    const stockCols: ReportColumn<StockRow>[] = [
+      {
+        key: 'name',
+        header: 'Stock',
+        kind: 'text',
+        minWidth: 'min-w-[13rem]',
+        badge: (r) => (r.closed ? 'Closed' : null),
+        value: (r) => r.name,
+      },
+      { key: 'qty', header: 'Qty', kind: 'count', decimals: 4, minDecimals: 2, value: (r) => r.qty },
+      {
+        key: 'gain',
+        header: 'Gain',
+        kind: 'amount',
+        tone: (r) => (r.gain > 0 ? 'success' : r.gain < 0 ? 'danger' : null),
+        value: (r) => r.gain,
+      },
+    ];
+    const stockRows: StockRow[] = [
+      { name: 'VWCE', qty: 10.5, gain: 250, closed: false },
+      { name: 'AAPL', qty: 0, gain: -50, closed: true },
+    ];
+
+    const screen = await render(<ReportTable columns={stockCols} rows={stockRows} currencySymbol="€" />);
+    const table = screen.getByRole('table').element();
+
+    expect(table.querySelector('tfoot')).toBeNull();
+    await expect.element(screen.getByText('Closed')).toBeVisible();
+    await expect.element(screen.getByText('10.50')).toBeVisible();
+    await expect.element(screen.getByText('0.00')).toBeVisible();
+    expect(screen.getByText('250.00 €').element().className).toContain('text-success');
+    expect(screen.getByText('-50.00 €').element().className).toContain('text-danger');
+    expect(screen.getByText('VWCE').element().closest('td')?.className).toContain('min-w-[13rem]');
+  });
 });
 
 describe('reportCsv', () => {

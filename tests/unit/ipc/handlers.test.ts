@@ -102,6 +102,7 @@ describe('registerHandlers', () => {
           'commissions',
           'dividends',
           'history',
+          'trends',
           'allTime',
         ].map((m) => `investmentReports:${m}`),
         ...['summary', 'monthlyTimeline', 'history'].map((m) => `cashFlowReports:${m}`),

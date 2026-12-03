@@ -14,6 +14,7 @@ import {
   positiveSum,
   previousCalendarYear,
   reportPeriodMeta,
+  seriesGrowth,
   shareOf,
   totalsKey,
   totalsKeyOf,
@@ -68,6 +69,10 @@ export type InvestmentSummaryReport = ReportPeriodMeta &
     value_change_percent: number | null;
     /** The cost on the last day less the cost on the day before the period. */
     basis_change: number;
+    /** The left share of Portfolio Structure: cost basis of market value, or market value of cost basis at a loss. */
+    structure_percent: number | null;
+    /** The left share of the basis bar: prior basis of current basis, or current of prior when reduced. */
+    basis_change_percent: number | null;
     /** Of the trades dated in the period. */
     buys: number;
     sells: number;
@@ -227,6 +232,8 @@ export type InvestmentMonthlyPoint = {
   /** Of the last day of the month, or of the period when it ends inside the month. */
   cost_basis: number;
   market_value: number;
+  /** Unrealized gain (`market_value - cost_basis`) on that day. */
+  unrealized: number;
   /** The gross. */
   dividends: number;
   /** The taxes linked to dividends. */
@@ -285,6 +292,20 @@ export type InvestmentHistoryPoint = PortfolioPoint & {
   partial: boolean;
 };
 
+export type InvestmentTrendKey = 'market_value' | 'cost_basis' | 'dividends' | 'commissions';
+const TREND_KEYS: readonly InvestmentTrendKey[] = ['market_value', 'cost_basis', 'dividends', 'commissions'];
+
+export type InvestmentTrendRow = {
+  key: InvestmentTrendKey;
+  /** From the first whole year above 0 to the latest whole year; `null` without two such years. */
+  growth_percent: number | null;
+  /** One point per year of the range, oldest first: the value at the end of the year, or the flow of the year. */
+  points: { year: number; amount: number; partial: boolean }[];
+};
+
+/** In the order of the keys above. */
+export type InvestmentTrends = { rows: InvestmentTrendRow[] };
+
 export type AllTimeOptions = { as_of: string; currency: string; group_by: HoldingGroup };
 
 /** What positions did up to a day. */
@@ -307,6 +328,18 @@ export type AllTimeAmounts = {
   return_percent: number | null;
 };
 
+export type AllTimeTotals = AllTimeAmounts & {
+  /** `taxes + commissions`. */
+  fees: number;
+  /** Each component against `invested`; `null` when `invested` is not above 0. */
+  unrealized_percent: number | null;
+  realized_percent: number | null;
+  dividends_percent: number | null;
+  taxes_percent: number | null;
+  commissions_percent: number | null;
+  fees_percent: number | null;
+};
+
 export type InvestmentAllTimeReport = PortfolioWarnings & {
   as_of: string;
   group_by: HoldingGroup;
@@ -317,7 +350,7 @@ export type InvestmentAllTimeReport = PortfolioWarnings & {
       closed: boolean;
     })[];
   /** Of every broker as one pool, with the service commissions no row has. */
-  totals: AllTimeAmounts;
+  totals: AllTimeTotals;
 };
 
 /** The figures of investing of a period that other reports reuse. */
@@ -423,6 +456,11 @@ export class InvestmentReportService {
     });
     const start = pointOf(portfolio.start);
     const end = pointOf(portfolio.end);
+    const basisChange = end.cost_basis - start.cost_basis;
+    const structure_percent =
+      end.unrealized.gain < 0 ? shareOf(end.market_value, end.cost_basis) : shareOf(end.cost_basis, end.market_value);
+    const basis_change_percent =
+      basisChange < 0 ? shareOf(end.cost_basis, start.cost_basis) : shareOf(start.cost_basis, end.cost_basis);
     return {
       ok: true,
       data: {
@@ -431,7 +469,9 @@ export class InvestmentReportService {
         end,
         value_change_percent:
           start.market_value > 0 ? percentage(end.market_value - start.market_value, start.market_value) : null,
-        basis_change: end.cost_basis - start.cost_basis,
+        basis_change: basisChange,
+        structure_percent,
+        basis_change_percent,
         buys: portfolio.buys,
         sells: portfolio.sells,
         net_invested: portfolio.net_added,
@@ -583,6 +623,7 @@ export class InvestmentReportService {
         sells: done.sells,
         cost_basis: totals?.cost_basis ?? 0,
         market_value: totals?.market_value ?? 0,
+        unrealized: totals?.unrealized.gain ?? 0,
         dividends: done.dividends.gross,
         dividend_taxes: done.dividends.taxes,
         net_dividends: done.dividends.net,
@@ -765,6 +806,24 @@ export class InvestmentReportService {
   }
 
   /**
+   * The years of `history` per line, with the growth across whole years.
+   * @param options - default currency, the inclusive range of years, and optionally the period of the current year.
+   */
+  trends(options: InvestmentHistoryOptions): Result<InvestmentTrends> {
+    const history = this.history(options);
+    if (!history.ok) return history;
+    const rows = TREND_KEYS.map((key) => {
+      const points = history.data.map((point) => ({
+        year: point.year,
+        amount: point[key],
+        partial: point.partial,
+      }));
+      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+    });
+    return { ok: true, data: { rows } };
+  }
+
+  /**
    * Every position ever held up to a day by a group, open and closed, with what it returned.
    * @param options - the day, default currency, and the group.
    */
@@ -823,7 +882,7 @@ export class InvestmentReportService {
         as_of,
         group_by: options.group_by,
         rows,
-        totals: allTimeAmounts(
+        totals: allTimeTotals(
           pool.positions,
           activityOf(activity, () => true),
         ),
@@ -1324,6 +1383,24 @@ function allTimeAmounts(positions: PortfolioPosition[], done: HoldingActivity): 
     commissions: done.commissions,
     net_return,
     return_percent: invested > 0 ? percentage(net_return, invested) : null,
+  };
+}
+
+/** Totals of the all-time report, including `fees` and each component's percentage of invested. */
+function allTimeTotals(positions: PortfolioPosition[], done: HoldingActivity): AllTimeTotals {
+  const baseAmounts = allTimeAmounts(positions, done);
+  const base = baseAmounts.invested;
+  const fees = baseAmounts.taxes + baseAmounts.commissions;
+  const pct = (value: number) => (base > 0 ? percentage(value, base) : null);
+  return {
+    ...baseAmounts,
+    fees,
+    unrealized_percent: pct(baseAmounts.unrealized),
+    realized_percent: pct(baseAmounts.realized),
+    dividends_percent: pct(baseAmounts.dividends),
+    taxes_percent: pct(baseAmounts.taxes),
+    commissions_percent: pct(baseAmounts.commissions),
+    fees_percent: pct(fees),
   };
 }
 

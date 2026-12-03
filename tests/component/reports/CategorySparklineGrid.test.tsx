@@ -140,4 +140,23 @@ describe('CategorySparklineGrid', () => {
     await screen.getByRole('button', { name: /Salary/ }).click();
     expect(onSelect).toHaveBeenCalledWith('incomes:7');
   });
+
+  it('shows the growth of an item by its own favorable direction when it has one', async () => {
+    const items: CategorySparklineItem[] = [
+      makeItem(1, { name: 'Portfolio Value', growthPercent: 25, favorable: 'up' }),
+      makeItem(2, { name: 'Commissions', growthPercent: 18, favorable: 'down' }),
+    ];
+
+    const screen = await render(
+      <div style={{ width: 900 }}>
+        <CategorySparklineGrid items={items} currencySymbol="€" favorable="up" />
+        <span className="text-danger">danger</span>
+        <span className="text-success">success</span>
+      </div>,
+    );
+
+    const color = (text: string) => getComputedStyle(screen.getByText(text, { exact: true }).element()).color;
+    expect(color('+25.0%')).toBe(color('success'));
+    expect(color('+18.0%')).toBe(color('danger'));
+  });
 });

@@ -21,6 +21,7 @@ import { TransfersPage } from './pages/TransfersPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { IncomesReportPage } from './pages/IncomesReportPage';
 import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
+import { InvestmentsReportPage } from './pages/InvestmentsReportPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
@@ -35,10 +36,12 @@ import type { MenuTab, PageId } from './layout/menu';
 import type { Selection } from './layout/useSelection';
 
 /** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
-type KeptReportId = 'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees';
+type KeptReportId = 'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees' | 'reports/investments';
 
 function isKeptReport(id: PageId): id is KeptReportId {
-  return id === 'reports/expenses' || id === 'reports/incomes' || id === 'reports/taxes-fees';
+  return (
+    id === 'reports/expenses' || id === 'reports/incomes' || id === 'reports/taxes-fees' || id === 'reports/investments'
+  );
 }
 
 /**
@@ -256,10 +259,16 @@ function App() {
                         onOpenData={(link, view) => openReportData('reports/incomes', link, view)}
                         onOpenCurrencies={() => open('data/currencies')}
                       />
-                    ) : (
+                    ) : keptReport.id === 'reports/taxes-fees' ? (
                       <TaxesFeesReportPage
                         scope={keptReport.scope}
                         onOpenData={(link, view) => openReportData('reports/taxes-fees', link, view)}
+                        onOpenCurrencies={() => open('data/currencies')}
+                      />
+                    ) : (
+                      <InvestmentsReportPage
+                        scope={keptReport.scope}
+                        onOpenData={(link, view) => openReportData('reports/investments', link, view)}
                         onOpenCurrencies={() => open('data/currencies')}
                       />
                     )}
@@ -400,7 +409,10 @@ function Page({
     return (
       <InvestmentsPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();

@@ -16,6 +16,8 @@ describe('InvestmentReportService.summary', () => {
       end: { cost_basis: 2500, market_value: 4000, unrealized: { gain: 1500 }, return_percent: 60 },
     });
     expect(summary.value_change_percent).toBeCloseTo((4000 / 1200 - 1) * 100);
+    expect(summary.structure_percent).toBeCloseTo((2500 / 4000) * 100);
+    expect(summary.basis_change_percent).toBeCloseTo((1000 / 2500) * 100);
   });
 
   it('has no return or change of the value without a start value', () => {
@@ -31,7 +33,8 @@ describe('InvestmentReportService.summary', () => {
     buy(10, 100, { date: '2024-11-10' });
     buy(2, 100, { date: '2025-03-10', broker_id: freedom.id });
     sell(8, 150, { date: '2025-06-10' });
-    expect(unwrap(reports.summary(YEAR))).toMatchObject({
+    const down = unwrap(reports.summary(YEAR));
+    expect(down).toMatchObject({
       buys: 200,
       sells: 1200,
       net_invested: -1000,
@@ -39,6 +42,17 @@ describe('InvestmentReportService.summary', () => {
       realized: { gain: 1200 - 8 * 100 },
       basis_change: 400 - 1000,
     });
+    expect(down.basis_change_percent).toBeCloseTo((400 / 1000) * 100);
+  });
+
+  it('computes structure_percent as market value of cost basis when the portfolio is at a loss', () => {
+    const { reports, buy, close, stock } = investmentSetup();
+    buy(10, 100, { date: '2025-02-10' });
+    stock('VT', { currency: 'EUR' });
+    close('VT', '2025-12-31', 75);
+    const summary = unwrap(reports.summary(YEAR));
+    expect(summary.end.unrealized.gain).toBe(-250);
+    expect(summary.structure_percent).toBeCloseTo((750 / 1000) * 100);
   });
 
   it('the market gain is the change of the market value less the net invested, so a buy alone gains nothing', () => {

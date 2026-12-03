@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { CircleDollarSign } from 'lucide-react';
-import { Tooltip } from '../../components/base';
+import { MessageBox, Tooltip } from '../../components/base';
 import {
+  AllTimeReturnCard,
   BankCommissionsSpotlightCard,
   CategorySparklineGrid,
   ChartTooltip,
+  CommissionsSpotlightCard,
   CurrencyMixCard,
+  DividendsSpotlightCard,
   DonutChart,
+  HoldingDrilldown,
   KpiAverageCard,
   KpiBurdenCard,
+  KpiMetricCard,
   KpiSplitCard,
   KpiStrip,
   KpiTaxesDueCard,
@@ -421,6 +426,36 @@ function StackedBarExamples() {
           highlightedKey="2025"
         />
       </Example>
+      <Example title="Grouped bars (Buy vs Sell)">
+        <StackedBarChart
+          layout="grouped"
+          series={[
+            { key: 'buy', name: 'Buy', color: chartSeriesColors.buy },
+            { key: 'sell', name: 'Sell', color: chartSeriesColors.sell },
+          ]}
+          points={[
+            { key: 'jan', label: 'Jan', values: { buy: 2800, sell: 0 }, total: 2800 },
+            { key: 'feb', label: 'Feb', values: { buy: 2400, sell: 600 }, total: 3000 },
+            { key: 'mar', label: 'Mar', values: { buy: 3200, sell: 400 }, total: 3600 },
+            { key: 'apr', label: 'Apr', values: { buy: 2200, sell: 900 }, total: 3100 },
+          ]}
+          currencySymbol="€"
+          referenceLine={{ value: 2650, label: 'Avg buys: 2.65k €' }}
+        />
+      </Example>
+      <Example title="Negative values (stackOffset sign)">
+        <StackedBarChart
+          series={[
+            { key: 'gain', name: 'Gain', color: chartSeriesColors.unrealizedGain },
+            { key: 'loss', name: 'Loss', color: chartSeriesColors.unrealizedLoss },
+          ]}
+          points={[
+            { key: '2022', label: '2022', values: { gain: 1200, loss: -1800 }, total: -600 },
+            { key: '2023', label: '2023', values: { gain: 3400, loss: -400 }, total: 3000 },
+          ]}
+          currencySymbol="€"
+        />
+      </Example>
     </div>
   );
 }
@@ -463,10 +498,47 @@ const sparklineItems: CategorySparklineItem[] = sparklineSpecs.map((spec, index)
 
 /** components/reports: multi-year category sparkline grid with partial year and show-all toggle. */
 function SparklineGridExamples() {
+  const mixedFavorable: CategorySparklineItem[] = [
+    {
+      key: 'market_value',
+      name: 'Portfolio Value',
+      color: chartSeriesColors.marketValue,
+      points: [
+        { year: 2023, amount: 68400 },
+        { year: 2024, amount: 88200 },
+        { year: 2025, amount: 117500 },
+      ],
+      growthPercent: 71.8,
+      firstYear: 2023,
+      firstAmount: 68400,
+      latestYear: 2025,
+      latestAmount: 117500,
+      favorable: 'up',
+    },
+    {
+      key: 'commissions',
+      name: 'Commissions',
+      color: chartSeriesColors.trading,
+      points: [
+        { year: 2023, amount: 240 },
+        { year: 2024, amount: 295 },
+        { year: 2025, amount: 345 },
+      ],
+      growthPercent: 43.8,
+      firstYear: 2023,
+      firstAmount: 240,
+      latestYear: 2025,
+      latestAmount: 345,
+      favorable: 'down',
+    },
+  ];
   return (
     <div className="flex w-full flex-col gap-6">
       <Example title="12 categories with partial current year">
         <CategorySparklineGrid items={sparklineItems} selectedYear={2025} currencySymbol="€" onSelect={() => {}} />
+      </Example>
+      <Example title="Mixed favorable directions per card">
+        <CategorySparklineGrid items={mixedFavorable} selectedYear={2025} currencySymbol="€" favorable="up" />
       </Example>
     </div>
   );
@@ -650,6 +722,41 @@ function TableExamples() {
           ]}
         />
       </Example>
+      <Example title="With badge, tone, minWidth, minDecimals, and without total">
+        <ReportTable
+          rows={[
+            { id: 'vwce', name: 'VWCE', qty: 120.5, gain: 4200, closed: false },
+            { id: 'aapl', name: 'AAPL', qty: 0, gain: -350, closed: true },
+          ]}
+          currencySymbol="€"
+          rowKey={(r) => r.id}
+          columns={[
+            {
+              key: 'name',
+              header: 'Stock',
+              kind: 'text',
+              minWidth: 'min-w-[13rem]',
+              badge: (r) => (r.closed ? 'Closed' : null),
+              value: (r) => r.name,
+            },
+            {
+              key: 'qty',
+              header: 'Qty',
+              kind: 'count',
+              decimals: 4,
+              minDecimals: 2,
+              value: (r) => r.qty,
+            },
+            {
+              key: 'gain',
+              header: 'Gain',
+              kind: 'amount',
+              tone: (r) => (r.gain > 0 ? 'success' : r.gain < 0 ? 'danger' : null),
+              value: (r) => r.gain,
+            },
+          ]}
+        />
+      </Example>
     </div>
   );
 }
@@ -667,6 +774,13 @@ function PeriodBarExamples() {
           monthlyNote="6 whole months (Jan – Jun)"
           note={{ label: 'Tax Year', value: '2026' }}
           unconverted={{ count: 3, currencies: ['UAH', 'PLN'], onOpenCurrencies: () => {} }}
+        />
+      </Example>
+      <Example title="With extra portfolio notes">
+        <ReportPeriodBar
+          period="2025-01-01 – 2025-12-31"
+          monthlyNote="Jan–Dec · 12 whole months"
+          extra={<MessageBox kind="warning">1 stock without a price: VWCE</MessageBox>}
         />
       </Example>
     </div>
@@ -831,6 +945,49 @@ function KpiStripExamples() {
             yoyPercent={0}
           />
           <KpiTaxesDueCard taxYear={2025} due={0} paid={14200} expected={14200} currencySymbol="€" />
+        </KpiStrip>
+      </Example>
+      <Example title="Investments (KpiMetricCard and KpiSplitCard badge)">
+        <KpiStrip>
+          <KpiMetricCard
+            title="Portfolio Value"
+            amount={27200}
+            currencySymbol="€"
+            badge={<span className="font-caption text-text-muted">4 stocks · 2 brokers</span>}
+            yoyPercent={-8.4}
+            previousYear={2024}
+            footerRight={<span className="font-caption text-danger tabular-nums">Loss: -2.1k €</span>}
+          />
+          <KpiMetricCard
+            title="Net Dividends"
+            amount={850}
+            currencySymbol="€"
+            badge={<span className="font-caption text-text-muted">Gross 1k €</span>}
+            yoyPercent={25}
+            previousYear={2024}
+          />
+          <KpiSplitCard
+            title="Portfolio Structure"
+            span={2}
+            currencySymbol="€"
+            badge={
+              <span className="font-caption shrink-0 rounded-full bg-danger-soft px-2 py-0.5 font-medium text-danger-text">
+                Unrealized Loss
+              </span>
+            }
+            bars={[
+              {
+                ariaLabel: 'Market Value and Unrealized Loss',
+                leftLabel: 'Market Value',
+                leftAmount: 27200,
+                leftPercent: 90.7,
+                leftColor: chartSeriesColors.costBasis,
+                rightLabel: 'Unrealized Loss',
+                rightAmount: 2800,
+                rightColor: chartSeriesColors.unrealizedLoss,
+              },
+            ]}
+          />
         </KpiStrip>
       </Example>
     </div>
@@ -1018,6 +1175,79 @@ function PassiveIncomeSpotlightExamples() {
           passiveIncomes={0}
           items={[]}
           currency="EUR"
+          currencySymbol="€"
+        />
+      </Example>
+    </div>
+  );
+}
+
+function CommissionsSpotlightExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Commissions spotlight">
+        <CommissionsSpotlightCard
+          total={464}
+          trading={368}
+          service={96}
+          tradingPercent={79.3}
+          tradeCount={35}
+          averagePerTrade={10.51}
+          items={[
+            { key: '1', name: 'Interactive Brokers', total: 232, percent: 50, tradeCount: 17, averagePerTrade: 10.82 },
+            { key: '2', name: 'Freedom24', total: 172, percent: 37.1, tradeCount: 11, averagePerTrade: 12.36 },
+            { key: '3', name: 'Trading 212', total: 60, percent: 12.9, tradeCount: 7, averagePerTrade: 6.86 },
+          ]}
+          currencySymbol="€"
+          onOpenCommissions={() => {}}
+        />
+      </Example>
+      <Example title="Empty state">
+        <CommissionsSpotlightCard
+          total={0}
+          trading={0}
+          service={0}
+          tradingPercent={null}
+          tradeCount={0}
+          averagePerTrade={null}
+          items={[]}
+          currencySymbol="€"
+        />
+      </Example>
+    </div>
+  );
+}
+
+function DividendsSpotlightExamples() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Dividends spotlight">
+        <DividendsSpotlightCard
+          gross={6680}
+          net={5677}
+          netPercent={85.0}
+          netMonthlyAverage={567.7}
+          netAnnualized={6812.4}
+          isPartial
+          items={[
+            { ticker: 'VOO', gross: 1920, net: 1631, percent: 28.7 },
+            { ticker: 'SCHD', gross: 1840, net: 1564, percent: 27.5 },
+            { ticker: 'BND', gross: 1180, net: 1003, percent: 17.7 },
+          ]}
+          currencySymbol="€"
+          onSelectStock={() => {}}
+          onOpenDividends={() => {}}
+        />
+      </Example>
+      <Example title="Empty state">
+        <DividendsSpotlightCard
+          gross={0}
+          net={0}
+          netPercent={null}
+          netMonthlyAverage={0}
+          netAnnualized={null}
+          isPartial={false}
+          items={[]}
           currencySymbol="€"
         />
       </Example>
@@ -1306,6 +1536,69 @@ export function ReportTablePage() {
   );
 }
 
+/** components/reports: holding drill-down panel with sub-positions table and activity tiles. */
+function HoldingDrilldownExamples() {
+  return (
+    <HoldingDrilldown
+      title="VWCE"
+      color={chartFallbackPalette[0]}
+      badge="Equities"
+      subtitle="Close 120.50 EUR (2025-12-31)"
+      tableTitle="Held Across Brokers"
+      columns={[
+        { key: 'name', header: 'Broker', kind: 'text', value: (r: { name: string }) => r.name },
+        {
+          key: 'qty',
+          header: 'Quantity',
+          kind: 'count',
+          decimals: 4,
+          minDecimals: 0,
+          value: (r: { qty: number }) => r.qty,
+        },
+        { key: 'val', header: 'Market Value', kind: 'amount', value: (r: { val: number }) => r.val },
+      ]}
+      rows={[
+        { key: 'ibkr', name: 'Interactive Brokers', qty: 300, val: 36150 },
+        { key: 'f24', name: 'Freedom24', qty: 100, val: 12050 },
+      ]}
+      rowKey={(r) => r.key}
+      activityTitle="2025 Activity & Costs"
+      tiles={[
+        { label: 'Invested in 2025', value: '12,000.00 €' },
+        { label: 'Net Dividends', value: '850.00 €', tone: 'success' },
+        { label: 'Withholding Taxes', value: '150.00 €', tone: 'danger' },
+        { label: 'Commissions', value: '24.00 €', tone: 'danger' },
+      ]}
+      currencySymbol="€"
+      onOpen={() => {}}
+      onClose={() => {}}
+    />
+  );
+}
+
+/** components/reports: all-time portfolio return summary strip and proportion bars. */
+function AllTimeReturnExamples() {
+  return (
+    <AllTimeReturnCard
+      invested={50000}
+      costBasis={46000}
+      unrealized={9000}
+      unrealizedPercent={18}
+      realized={1200}
+      realizedPercent={2.4}
+      dividends={2400}
+      dividendsPercent={4.8}
+      taxes={360}
+      taxesPercent={0.72}
+      commissions={140}
+      commissionsPercent={0.28}
+      fees={500}
+      feesPercent={1.0}
+      currencySymbol="€"
+    />
+  );
+}
+
 /** components/reports: the blocks a report is made of: period bar, KPI strip, quadrant matrix, and cards. */
 export function ReportBlocksPage() {
   return (
@@ -1315,6 +1608,12 @@ export function ReportBlocksPage() {
       </Section>
       <Section title="KPI strip">
         <KpiStripExamples />
+      </Section>
+      <Section title="All-time return card">
+        <AllTimeReturnExamples />
+      </Section>
+      <Section title="Holding drill-down">
+        <HoldingDrilldownExamples />
       </Section>
       <Section title="Quadrant matrix">
         <QuadrantMatrixExamples />
@@ -1327,6 +1626,12 @@ export function ReportBlocksPage() {
       </Section>
       <Section title="Bank commissions spotlight">
         <BankCommissionsSpotlightExamples />
+      </Section>
+      <Section title="Commissions spotlight">
+        <CommissionsSpotlightExamples />
+      </Section>
+      <Section title="Dividends spotlight">
+        <DividendsSpotlightExamples />
       </Section>
       <Section title="Currency mix card">
         <CurrencyMixExamples />

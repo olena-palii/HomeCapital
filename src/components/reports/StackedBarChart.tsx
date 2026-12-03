@@ -43,6 +43,8 @@ export type StackedBarChartProps = {
   series: StackedBarSeries[];
   points: StackedBarPoint[];
   currencySymbol: string;
+  /** `'stacked'` (default) stacks series vertically; `'grouped'` places them side by side. */
+  layout?: 'stacked' | 'grouped';
   /** When true, Y axis shows 0-100% instead of currency amounts. */
   percentAxis?: boolean;
   /** Optional dashed horizontal reference line (e.g. whole-month average). */
@@ -67,14 +69,17 @@ export function StackedBarChart({
   series,
   points,
   currencySymbol,
+  layout = 'stacked',
   percentAxis = false,
   referenceLine,
   highlightedKey,
   summaryNote,
   onBarClick,
 }: StackedBarChartProps) {
-  const hasProjected = points.some((point) => point.projectedTotal != null);
-  const hasTopLabels = points.some((point) => Boolean(point.topLabel));
+  const isGrouped = layout === 'grouped';
+  const hasNegative = !percentAxis && points.some((point) => series.some((item) => (point.values[item.key] ?? 0) < 0));
+  const hasProjected = !isGrouped && points.some((point) => point.projectedTotal != null);
+  const hasTopLabels = !isGrouped && points.some((point) => Boolean(point.topLabel));
   const showReferenceLine = Boolean(referenceLine && !percentAxis);
   const highlightedPoint = highlightedKey ? points.find((point) => point.key === highlightedKey) : undefined;
 
@@ -165,8 +170,11 @@ export function StackedBarChart({
 
       <ResponsiveContainer width="100%" height={280}>
         <BarChart
-          key={series.map((item) => item.key).join('|')}
+          key={`${layout}|${hasNegative ? 'sign' : 'pos'}|${series.map((item) => item.key).join('|')}`}
           data={data}
+          stackOffset={hasNegative ? 'sign' : undefined}
+          barGap={isGrouped ? 2 : undefined}
+          barCategoryGap={isGrouped ? '24%' : undefined}
           margin={{ top: hasTopLabels ? 20 : 8, right: 8, left: 0, bottom: 0 }}
         >
           <CartesianGrid stroke="var(--color-border)" strokeOpacity={0.6} strokeDasharray="3 3" vertical={false} />
@@ -206,9 +214,10 @@ export function StackedBarChart({
             stroke="var(--color-border)"
             tick={axisTick}
             tickLine={false}
-            domain={percentAxis ? [0, 100] : [0, 'auto']}
+            domain={percentAxis ? [0, 100] : hasNegative ? ['auto', 'auto'] : [0, 'auto']}
             tickFormatter={(value: number) => (percentAxis ? `${Math.round(value)}%` : formatCompactAmount(value))}
           />
+          {hasNegative && <ReferenceLine y={0} stroke="var(--color-border-strong)" />}
           <Tooltip
             isAnimationActive={false}
             offset={popupSpacing.tooltipOffset}
@@ -235,19 +244,22 @@ export function StackedBarChart({
               key={item.key}
               dataKey={`__s_${item.key}`}
               name={item.name}
-              stackId="a"
+              stackId={isGrouped ? undefined : 'a'}
               fill={item.color}
               isAnimationActive={false}
               onClick={onBarClick ? handleBarClick : undefined}
             >
-              {points.map((point) => (
-                <Cell
-                  key={point.key}
-                  fill={item.color}
-                  fillOpacity={point.future ? 0 : point.partial ? 0.55 : 1}
-                  cursor={onBarClick && !point.future ? 'pointer' : 'default'}
-                />
-              ))}
+              {points.map((point) => {
+                const baseOpacity = point.future ? 0 : point.partial ? 0.55 : 1;
+                return (
+                  <Cell
+                    key={point.key}
+                    fill={item.color}
+                    fillOpacity={baseOpacity}
+                    cursor={onBarClick && !point.future ? 'pointer' : 'default'}
+                  />
+                );
+              })}
               {hasTopLabels && (
                 <LabelList
                   dataKey={(datum: ChartDatum) => (topBarKeyForPoint(datum.__point) === item.key ? datum.key : '')}

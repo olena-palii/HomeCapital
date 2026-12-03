@@ -83,4 +83,16 @@ describe('ReportPeriodBar', () => {
     await expect.element(screen.getByText('Tax Year:')).toBeVisible();
     await expect.element(screen.getByText('2026')).toBeVisible();
   });
+
+  it('renders extra content below the bar when provided', async () => {
+    const screen = await render(
+      <ReportPeriodBar
+        period="2025-01-01 – 2025-12-31"
+        monthlyNote="Jan–Dec · 12 whole months"
+        extra={<div>1 stock without a price: VWCE</div>}
+      />,
+    );
+
+    await expect.element(screen.getByText('1 stock without a price: VWCE')).toBeVisible();
+  });
 });

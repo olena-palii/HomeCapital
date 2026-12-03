@@ -20,6 +20,7 @@ describe('InvestmentReportService.monthlyTimeline', () => {
       sells: 0,
       cost_basis: 0,
       market_value: 0,
+      unrealized: 0,
       dividends: 0,
       dividend_taxes: 0,
       net_dividends: 0,

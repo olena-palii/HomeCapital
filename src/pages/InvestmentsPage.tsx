@@ -4,10 +4,13 @@ import type { InstitutionDto, StockDto } from '@services';
 import { AmountInput, ComboInput, MultiSelect, SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
 import type { SearchOption, SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { labelCell } from './shared/options';
 import { amountWithCurrency, recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import { assetClassOption } from './stocks';
 import { recordFees } from './fees/fees';
 
@@ -15,6 +18,11 @@ type Operation = 'buy' | 'sell';
 
 /** The own filters of Investments. */
 type InvestmentFilter = { operation: 'all' | Operation; broker_id: string[]; stock: string[] };
+
+/** Filters and optional sort that can be pre-applied when opening Investments (for example from a report drill-down). */
+export type InvestmentInitialFilter = Partial<CommonFilter & InvestmentFilter> & {
+  sort?: Sort;
+};
 
 /** The own Add / Edit values: the broker as a dropdown value, the quantity and the price as typed. */
 type InvestmentValues = { broker_id: string; stock: string; operation: Operation; quantity: string; price: string };
@@ -330,10 +338,24 @@ export type InvestmentsPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: InvestmentInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Investments → Investments (user-interface.md 5.14). */
-export function InvestmentsPage({ scope, onWrite }: InvestmentsPageProps) {
+export function InvestmentsPage({ scope, onWrite, initialFilters, back }: InvestmentsPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => investmentsConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

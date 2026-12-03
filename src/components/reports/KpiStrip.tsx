@@ -104,6 +104,7 @@ export type KpiSplitBar = {
 
 export type KpiSplitCardProps = {
   title: string;
+  badge?: ReactNode;
   bars: KpiSplitBar[];
   currencySymbol: string;
   footer?: ReactNode;
@@ -123,9 +124,13 @@ function pairShares(left: number | null, rightAmount: number) {
 }
 
 /** KPI card displaying one or more two-part split bars and an optional footer. */
-export function KpiSplitCard({ title, bars, currencySymbol, footer, span = 1 }: KpiSplitCardProps) {
+export function KpiSplitCard({ title, badge, bars, currencySymbol, footer, span = 1 }: KpiSplitCardProps) {
   return (
-    <KpiCard title={title} className={span === 2 ? 'min-w-[13rem] @min-[30rem]:col-span-2' : 'min-w-[13rem]'}>
+    <KpiCard
+      title={title}
+      badge={badge}
+      className={span === 2 ? 'min-w-[13rem] @min-[30rem]:col-span-2' : 'min-w-[13rem]'}
+    >
       <div className="@container my-auto flex flex-col gap-3">
         {bars.map((bar) => {
           const shares = pairShares(bar.leftPercent, bar.rightAmount);
@@ -203,17 +208,14 @@ function StructureBar({
   );
 }
 
-function KpiCard({
-  title,
-  badge,
-  className,
-  children,
-}: {
+export type KpiCardProps = {
   title: string;
   badge?: ReactNode;
   className?: string;
   children: ReactNode;
-}) {
+};
+
+export function KpiCard({ title, badge, className, children }: KpiCardProps) {
   return (
     <div
       className={classes(
@@ -228,6 +230,71 @@ function KpiCard({
       </div>
       {children}
     </div>
+  );
+}
+
+export type KpiMetricCardProps = {
+  title: string;
+  amount: number;
+  currencySymbol: string;
+  badge?: ReactNode;
+  yoyPercent?: number | null;
+  previousYear?: number;
+  isPartial?: boolean;
+  /** Which direction of change is favorable: `'up'` (default) or `'down'`. */
+  favorable?: 'up' | 'down';
+  /** Optional right-side note on the footer line beside the YoY delta. */
+  footerRight?: ReactNode;
+};
+
+/** KPI card displaying a primary amount, optional header badge, YoY delta, and optional footer note. */
+export function KpiMetricCard({
+  title,
+  amount,
+  currencySymbol,
+  badge,
+  yoyPercent = null,
+  previousYear,
+  isPartial = false,
+  favorable = 'up',
+  footerRight,
+}: KpiMetricCardProps) {
+  const tone =
+    yoyPercent === null
+      ? ''
+      : yoyPercent === 0
+        ? 'text-text-secondary'
+        : (favorable === 'up' ? yoyPercent > 0 : yoyPercent < 0)
+          ? 'text-success'
+          : 'text-danger';
+  const YoyIcon =
+    yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
+  const hasFooter = yoyPercent !== null || footerRight !== undefined;
+
+  return (
+    <KpiCard title={title} className="min-h-32 min-w-0" badge={badge}>
+      <div className="font-display tabular-nums whitespace-nowrap text-heading">
+        {withSymbol(formatAmount(amount), currencySymbol)}
+      </div>
+      {hasFooter && (
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1 whitespace-nowrap">
+          {yoyPercent !== null ? (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className={classes('font-caption inline-flex items-center gap-1 font-medium', tone)}>
+                <YoyIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="tabular-nums">{formatPercent(Math.abs(yoyPercent))}</span>
+              </span>
+              <span className="font-caption text-text-muted">
+                {isPartial ? 'run-rate vs' : 'vs'} {previousYear ?? 'prev. year'}
+              </span>
+            </span>
+          ) : (
+            <span />
+          )}
+          {footerRight}
+        </div>
+      )}
+    </KpiCard>
   );
 }
 

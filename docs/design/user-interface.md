@@ -117,6 +117,15 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 | Green       | `#16a34a` | Medical tax type in Taxes & Fees Report                                                                                        |
 | Coral       | `#fb923c` | ATM fee type in Taxes & Fees Report                                                                                            |
 | Gray        | `#8b929c` | Unknown tax type and Unknown fee type in Taxes & Fees Report                                                                   |
+| Blue        | `#2563eb` | Buy bars, Market Value line/bars, and Equities asset class in Investments Report                                               |
+| Orange      | `#ea580c` | Sell bars in Monthly Investment Timeline                                                                                       |
+| Slate       | `#64748b` | Cost Basis line, bars, and Portfolio Structure bar in Investments Report                                                       |
+| Green       | `#16a34a` | Unrealized Gain, Net Dividends, and Bonds asset class in Investments Report                                                    |
+| Red         | `#dc2626` | Unrealized Loss and Trading commissions in Investments Report                                                                  |
+| Light red   | `#f87171` | Service commissions in Commissions Spotlight                                                                                   |
+| Purple      | `#9333ea` | REIT asset class in Investments Report                                                                                         |
+| Mustard     | `#ca8a04` | Commodities asset class in Investments Report                                                                                  |
+| Gray        | `#8b929c` | Unknown asset class in Investments Report                                                                                      |
 
 #### Category Colors
 
@@ -1969,7 +1978,38 @@ The report has three groups used by composition and breakdown: **Taxes** (by tax
 1. **Taxes & Fees History**: stacked bar per year of the year list with `Taxes / Fees` and `By Tax Type` toggle; selected year highlighted, effective tax rate above whole years, dashed run-rate cap above an in-progress year, effective tax rate in tooltip. **Export PNG** downloads `taxes-fees-history-{first year}-{last year}-{currency}.png`.
 2. **Trends**: grid of sparkline cards (Total Taxes, each tax type with activity, Commissions, Hidden Fee) with cost-oriented growth colors (`danger` up, `success` down), labeled with the compared whole years; cards are not links. **Export PNG** downloads `taxes-fees-trends-{first year}-{last year}-{currency}.png`.
 
-### 6.4 Comparison: Expenses
+### 6.4 Reports: Investments
+
+Open it from **Reports tab → REPORTS → Investments**. Follows the [report page](#47-report-page) pattern: title with refresh pill, Report Period bar with unconverted-records warning and portfolio notes (`Sold more than held: {tickers}`, `{n} stocks without a price: {tickers}`, `{n} stocks without a trading currency: {tickers}`, and `{n} stocks without an exchange rate for its price: {tickers}` when they apply), and four tabs (**Overview**, **Insights**, **History**, **All-Time**). A tab without data shows one empty state, `"No data available for {year}"`. Gains use `success`, losses and costs use `danger`. Three groups are used by allocation, holdings, and all-time: **Asset Class** (fixed colors), **Stock**, and **Broker** (fallback palette by rank).
+
+#### Tab 1: Overview
+
+1. **KPI Strip** (three `surface-muted` cards):
+   - **Portfolio Value**: market value on the last day, % change against the day before the period, and market gain or loss of the period.
+   - **Net Dividends**: net total, `Gross {gross}`, and YoY % change of the gross against the year before.
+   - **Portfolio Structure** (2 columns wide): two two-part bars — Cost Basis against Unrealized Gain (or Market Value against Unrealized Loss when at a loss), and Prior Basis against `Added in {year}` (or Current Basis against `Reduced in {year}`), with Return % at the top right.
+2. **Portfolio Allocation**: group toggle (`Asset Class`, `Stock`, `Broker`) and `Donut` (default) or `Ranked Bars` by market value. Clicking a part switches Holdings Breakdown to that group, scrolls to its row, and expands it. **Export PNG** downloads `investments-allocation-{group}-{year}-{currency}.png`.
+3. **Holdings Breakdown**: sortable table with its own group toggle, bold Total row, and row drill-down. Columns: group, Quantity (Stock only), Cost Basis, Market Value, Weight, Unrealized Gain (or Unrealized Loss when total is a loss), Return %, Dividends (gross). By Broker, a note explains that average cost is kept per broker so rows may not add up to the total. Drill-down shows brokers for a stock (with asset class and close price/date) or stocks for an asset class or broker, four activity tiles (`Invested in {year}`, `Net Dividends`, `Withholding Taxes`, `Commissions`), **View in Data → Investments** (stock or broker only), and Close. **Export CSV** downloads `investments-holdings-{group}-{year}.csv`.
+
+#### Tab 2: Insights
+
+1. **Monthly Investment Timeline** (full width): 12-month bar chart matching other report timelines, with `Portfolio` (default; stacked Cost Basis + Unrealized Gain / Loss bars at month end), `Activity` (grouped Buy/Sell bars with buys average line and Net in tooltip), and `Dividends` (stacked Net Dividends and Taxes & Commissions with gross average line). Partial month at reduced opacity; future months blank. Bars are not links. **Export PNG** downloads `investments-monthly-timeline-{mode}-{year}-{currency}.png`.
+2. **Portfolio by Original Currency** (full width): market value by stock trading currency with share and stock count (`No currency` for stocks without one). Rows are not links.
+3. **Commissions Spotlight** and **Dividends Spotlight** side by side:
+   - **Commissions Spotlight**: subtitle `{n} institutions in {year}`; Commissions, Trading vs Service bar, Avg per Trade, institution list, and **View in Data → Commissions** (`Investment = Yes`).
+   - **Dividends Spotlight**: subtitle `{n} dividend-paying stocks in {year}`; Net Dividends with `Gross {gross}` and net %, Net Monthly Average, annualized net for partial years, clickable stock rows opening **Data → Dividends** for that stock, and **View in Data → Dividends**.
+
+#### Tab 3: History
+
+1. **Portfolio Growth**: stacked bar per year of the year list with `Basis / Gain` (default) and `Total` toggle; selected year highlighted, the return of the year end above a bar in `Basis / Gain` and the value change against the year before in `Total` (`success` above zero, `danger` below, muted at zero, omitted when `null`), partial year at reduced opacity. Loss years stack Market Value and solid red Unrealized Loss up to Cost Basis. **Export PNG** downloads `investments-growth-{first year}-{last year}-{currency}.png`.
+2. **Trends**: sparkline grid for Portfolio Value, Cost Basis, Dividends (favorable up), and Commissions (favorable down). Cards are not links. **Export PNG** downloads `investments-trends-{first year}-{last year}-{currency}.png`.
+
+#### Tab 4: All-Time
+
+1. **All-Time Portfolio Return**: four summary cards (**Invested** with Cost Basis, **Unrealized Gain** / **Loss**, **All-Time Dividends**, **All-Time Taxes & Commissions**), five proportion bars against invested (Unrealized, Realized when non-zero, Gross Dividends, Taxes Paid, Commissions Paid), and Net Return in the subtitle. **Export PNG** downloads `investments-all-time-return-{as of}-{currency}.png`.
+2. **All-Time Return Breakdown**: sortable table with group toggle and bold Total row. Columns: group (with `Closed` badge when every position is sold out), Invested, Cost Basis, Unrealized Gain, Realized Gain, Dividends, Taxes, Commissions, Net Return, Return %. Notes explain that Total includes service commissions not attributed to rows, and (by Broker) that rows may not add up to the total. **Export CSV** downloads `investments-all-time-{group}-{as of}.csv`.
+
+### 6.5 Comparison: Expenses
 
 Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
 

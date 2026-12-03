@@ -14,8 +14,8 @@ export type ReportTableProps<Row> = {
   /** In order; the first (Category) stays at the left edge while the table scrolls. */
   columns: ReportColumn<Row>[];
   rows: Row[];
-  /** The Total row at the bottom. */
-  total: Row;
+  /** The Total row at the bottom; omit for a table without a footer total. */
+  total?: Row;
   /** Unique key per row; defaults to row index. */
   rowKey?: (row: Row, index: number) => string;
   /** Key of the selected/expanded row. */
@@ -40,6 +40,7 @@ const filler = <td aria-hidden className="border-t border-border" />;
 
 /** Minimum content width per column kind so switching modes (e.g. Yearly / Monthly Avg) never shifts columns. */
 const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
+  if (column.minWidth) return column.minWidth;
   if (column.kind === 'amount') return 'min-w-[14ch]';
   if (column.kind === 'count') return 'min-w-[8ch]';
   if (column.kind === 'percent') return 'min-w-[10ch]';
@@ -47,8 +48,9 @@ const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   return undefined;
 };
 
-/** Minimum cell width (including 24px horizontal padding) for numeric data cells. */
+/** Minimum cell width (including 24px horizontal padding) for data cells. */
 const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
+  if (column.minWidth) return column.minWidth;
   if (column.kind === 'amount') return 'min-w-[calc(14ch+24px)]';
   if (column.kind === 'count') return 'min-w-[calc(8ch+24px)]';
   if (column.kind === 'percent') return 'min-w-[calc(10ch+24px)]';
@@ -67,7 +69,10 @@ function shown<Row>(column: ReportColumn<Row>, value: string | number | null, cu
     return currencySymbol ? withSymbol(formatted, currencySymbol) : formatted;
   }
   if (column.kind === 'percent' || column.kind === 'shareBar') return formatPercent(Number(value));
-  if (column.kind === 'count') return formatNumber(Number(value), column.decimals ?? 0);
+  if (column.kind === 'count') {
+    const decimals = column.decimals ?? 0;
+    return formatNumber(Number(value), decimals, column.minDecimals ?? decimals);
+  }
   return String(value);
 }
 
@@ -119,11 +124,17 @@ export function ReportTable<Row>({
   const renderCellContent = (column: ReportColumn<Row>, row: Row, raw: string | number | null, isTotal: boolean) => {
     if (column.kind === 'text') {
       const dot = column.color?.(row) ?? null;
+      const badge = !isTotal ? (column.badge?.(row) ?? null) : null;
       const text = <CutText text={String(raw)} />;
-      return dot ? (
+      return dot || badge ? (
         <span className="inline-flex items-center gap-2">
-          <ColorDot color={dot} />
+          {dot && <ColorDot color={dot} />}
           {text}
+          {badge && (
+            <span className="font-caption shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-text-secondary">
+              {badge}
+            </span>
+          )}
         </span>
       ) : (
         text
@@ -168,11 +179,16 @@ export function ReportTable<Row>({
         ? 'bg-surface-muted'
         : classes('bg-surface', onRowClick && 'group-hover:bg-surface-muted');
 
+    const tone = !mutedZero ? (column.tone?.(row) ?? null) : null;
     const textColor = mutedZero
       ? 'text-text-faint'
-      : (column.kind === 'percent' || column.kind === 'shareBar') && !isTotal
-        ? 'text-text-muted'
-        : 'text-text';
+      : tone === 'success'
+        ? 'text-success'
+        : tone === 'danger'
+          ? 'text-danger'
+          : (column.kind === 'percent' || column.kind === 'shareBar') && !isTotal
+            ? 'text-text-muted'
+            : 'text-text';
 
     return (
       <td
@@ -183,7 +199,9 @@ export function ReportTable<Row>({
           'border-t border-border',
           alignOf(column),
           stuck(index, stickyBackground),
-          column.kind === 'text' ? 'font-body' : classes('font-numeric', cellMinWidthOf(column)),
+          column.kind === 'text'
+            ? classes('font-body', column.minWidth)
+            : classes('font-numeric', cellMinWidthOf(column)),
           textColor,
           isTotal && 'font-semibold',
         )}
@@ -274,12 +292,14 @@ export function ReportTable<Row>({
             );
           })}
         </tbody>
-        <tfoot>
-          <tr className="bg-surface-subtle">
-            {columns.map((column, i) => valueCell(column, i, total, true))}
-            {filler}
-          </tr>
-        </tfoot>
+        {total !== undefined && (
+          <tfoot>
+            <tr className="bg-surface-subtle">
+              {columns.map((column, i) => valueCell(column, i, total, true))}
+              {filler}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

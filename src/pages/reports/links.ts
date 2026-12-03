@@ -4,6 +4,7 @@ export type ReportLink = {
     | 'data/expenses'
     | 'data/incomes'
     | 'data/dividends'
+    | 'data/investments'
     | 'data/taxes'
     | 'data/commissions'
     | 'data/transfers'

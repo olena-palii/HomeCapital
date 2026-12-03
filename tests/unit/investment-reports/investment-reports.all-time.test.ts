@@ -50,6 +50,16 @@ describe('InvestmentReportService.allTime', () => {
       },
     ]);
     expect(report).toMatchObject({ as_of: '2025-12-31', group_by: 'stock' });
+    expect(report.totals).toMatchObject({
+      invested: 1500,
+      fees: 6,
+      unrealized_percent: (100 / 1500) * 100,
+      realized_percent: (300 / 1500) * 100,
+      dividends_percent: (40 / 1500) * 100,
+      taxes_percent: (4 / 1500) * 100,
+      commissions_percent: (2 / 1500) * 100,
+      fees_percent: (6 / 1500) * 100,
+    });
   });
 
   it('the net return is unrealized plus realized plus dividends less taxes and commissions, its percent of invested; rows come largest net return first', () => {
@@ -97,5 +107,19 @@ describe('InvestmentReportService.allTime', () => {
     expect(
       unwrap(reports.allTime({ ...AS_OF, group_by: 'asset_class' })).rows.find((row) => row.key === 'equities')?.closed,
     ).toBe(true);
+  });
+
+  it('answers null percentages in totals when nothing was invested', () => {
+    const { reports } = investmentSetup();
+    const report = unwrap(reports.allTime({ ...AS_OF, group_by: 'stock' }));
+    expect(report.totals).toMatchObject({
+      invested: 0,
+      unrealized_percent: null,
+      realized_percent: null,
+      dividends_percent: null,
+      taxes_percent: null,
+      commissions_percent: null,
+      fees_percent: null,
+    });
   });
 });

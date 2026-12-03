@@ -30,16 +30,19 @@ describe('InvestmentReportService options', () => {
     });
   });
 
-  it('history rejects a currency that is not a default one and a range of years out of order', () => {
-    const { reports } = investmentSetup();
-    expect(reports.history({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
-      ok: false,
-      issues: [
-        { field: 'currency', message: 'Currency PLN is not a default currency' },
-        { field: 'from', message: 'Year from cannot be later than year to' },
-      ],
-    });
-  });
+  it.each(['history', 'trends'] as const)(
+    '%s rejects a currency that is not a default one and a range of years out of order',
+    (method) => {
+      const { reports } = investmentSetup();
+      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
+        ok: false,
+        issues: [
+          { field: 'currency', message: 'Currency PLN is not a default currency' },
+          { field: 'from', message: 'Year from cannot be later than year to' },
+        ],
+      });
+    },
+  );
 
   it('holdings and all time reject a group that is not one of the three', () => {
     const { reports } = investmentSetup();

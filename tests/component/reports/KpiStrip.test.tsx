@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import {
   KpiAverageCard,
   KpiBurdenCard,
+  KpiMetricCard,
   KpiSplitCard,
   KpiStrip,
   KpiTaxesDueCard,
@@ -274,5 +275,55 @@ describe('KpiStrip', () => {
     await expect.element(screen.getByText('12k € paid of 14k € expected')).toBeVisible();
     await expect.element(screen.getByText('2025 tax year')).toBeVisible();
     await expect.element(screen.getByText('Settled')).toBeVisible();
+  });
+
+  it('KpiMetricCard renders amount, badge, YoY delta, and footerRight; KpiSplitCard renders badge', async () => {
+    const screen = await render(
+      <KpiStrip>
+        <KpiMetricCard
+          title="Portfolio Value"
+          amount={27200}
+          currencySymbol="€"
+          badge={<span>4 stocks · 2 brokers</span>}
+          yoyPercent={12.5}
+          previousYear={2024}
+          footerRight={<span>Gain: +2.5k €</span>}
+        />
+        <KpiMetricCard
+          title="Net Dividends"
+          amount={850}
+          currencySymbol="€"
+          yoyPercent={20}
+          previousYear={2024}
+          isPartial
+        />
+        <KpiSplitCard
+          title="Portfolio Structure"
+          span={2}
+          currencySymbol="€"
+          badge={<span>Unrealized Loss</span>}
+          bars={[
+            {
+              ariaLabel: 'Market Value and Unrealized Loss',
+              leftLabel: 'Market Value',
+              leftAmount: 27200,
+              leftPercent: 90.7,
+              leftColor: '#64748b',
+              rightLabel: 'Unrealized Loss',
+              rightAmount: 2800,
+              rightColor: '#dc2626',
+            },
+          ]}
+        />
+      </KpiStrip>,
+    );
+
+    await expect.element(screen.getByText('27,200.00 €')).toBeVisible();
+    await expect.element(screen.getByText('4 stocks · 2 brokers')).toBeVisible();
+    await expect.element(screen.getByText('12.5%')).toBeVisible();
+    await expect.element(screen.getByText('vs 2024')).toBeVisible();
+    await expect.element(screen.getByText('run-rate vs 2024')).toBeVisible();
+    await expect.element(screen.getByText('Gain: +2.5k €')).toBeVisible();
+    await expect.element(screen.getByText('Unrealized Loss', { exact: true })).toBeVisible();
   });
 });

@@ -24,6 +24,8 @@ export type CategorySparklineItem = {
   firstAmount: number;
   latestYear: number;
   latestAmount: number;
+  /** Optional override for which direction of growth is favorable on this card; wins over the grid's `favorable`. */
+  favorable?: 'up' | 'down';
 };
 
 export type CategorySparklineGridProps = {
@@ -69,7 +71,7 @@ export function CategorySparklineGrid({
             item={item}
             selectedYear={selectedYear}
             currencySymbol={currencySymbol}
-            favorable={favorable}
+            favorable={item.favorable ?? favorable}
             onSelect={onSelect ? () => onSelect(item.key) : undefined}
           />
         ))}

@@ -221,6 +221,10 @@ describe('Investment reports on 10 years of data', () => {
     expect(unwrap(timed(() => reports.history(ALL_YEARS)))).toHaveLength(11);
   });
 
+  it('trends of all the years answers quickly', () => {
+    expect(unwrap(timed(() => reports.trends(ALL_YEARS))).rows).toHaveLength(4);
+  });
+
   it('allTime by stock answers quickly', () => {
     expect(
       unwrap(timed(() => reports.allTime({ as_of: AS_OF, currency: 'EUR', group_by: 'stock' }))).rows,

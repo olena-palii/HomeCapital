@@ -78,6 +78,7 @@ export const methods = {
     'commissions',
     'dividends',
     'history',
+    'trends',
     'allTime',
   ],
   cashFlowReports: ['summary', 'monthlyTimeline', 'history'],

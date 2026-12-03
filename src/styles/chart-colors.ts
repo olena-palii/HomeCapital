@@ -54,6 +54,20 @@ export const chartSeriesColors = {
   /** Direct and Withheld tax series in Taxes & Fees Report. */
   direct: '#94a3b8',
   withheld: '#dc2626',
+  /** Buy and Sell bars in Monthly Investment Timeline. */
+  buy: '#2563eb',
+  sell: '#ea580c',
+  /** Portfolio Value and Cost Basis in Investments Report. */
+  costBasis: '#64748b',
+  marketValue: '#2563eb',
+  /** Unrealized Gain and Unrealized Loss in Investments Report. */
+  unrealizedGain: '#16a34a',
+  unrealizedLoss: '#dc2626',
+  /** Net Dividends in Monthly Investment Timeline. */
+  netDividends: '#16a34a',
+  /** Trading and Service commissions in Commissions Spotlight. */
+  trading: '#dc2626',
+  service: '#f87171',
 } as const;
 
 /** Fixed color per tax type in Taxes & Fees Report. */
@@ -71,5 +85,14 @@ export const feeTypeColors = {
   hidden_fee: '#f87171',
   atm: '#fb923c',
   broker: '#94a3b8',
+  unknown: '#8b929c',
+} as const;
+
+/** Fixed colors for stock asset classes in Investments Report (user-interface.md 1.1, Chart Colors). */
+export const assetClassColors = {
+  equities: '#2563eb',
+  bonds: '#16a34a',
+  reit: '#9333ea',
+  commodities: '#ca8a04',
   unknown: '#8b929c',
 } as const;

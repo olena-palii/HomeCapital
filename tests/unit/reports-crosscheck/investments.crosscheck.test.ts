@@ -170,4 +170,16 @@ describe('Investments in several reports', () => {
     expect(year.taxes).toBeCloseTo(summary.taxes);
     expect(year.commissions).toBeCloseTo(summary.commissions.total);
   });
+
+  it('the points of the trends are equal to the years of the history', () => {
+    const { reports } = investmentsData();
+    const options = { currency: 'EUR', from: 2024, to: 2025, current_period: { from: '2025-01-01', to: '2025-06-15' } };
+    const history = unwrap(reports.history(options));
+    const trends = unwrap(reports.trends(options));
+    for (const row of trends.rows) {
+      expect(row.points).toEqual(
+        history.map((point) => ({ year: point.year, amount: point[row.key], partial: point.partial })),
+      );
+    }
+  });
 });

@@ -220,4 +220,51 @@ describe('StackedBarChart', () => {
     );
     await assertCapOnTop();
   });
+
+  it('with the grouped layout draws the series of a point side by side', async () => {
+    const groupedSeries: StackedBarSeries[] = [
+      { key: 'buy', name: 'Buy', color: '#2563eb' },
+      { key: 'sell', name: 'Sell', color: '#ea580c' },
+    ];
+    const groupedPoints: StackedBarPoint[] = [
+      { key: 'jan', label: 'Jan', values: { buy: 2000, sell: 800 }, total: 2800 },
+      { key: 'feb', label: 'Feb', values: { buy: 1500, sell: 1000 }, total: 2500 },
+    ];
+    const screen = await render(
+      <div style={{ width: 640 }}>
+        <StackedBarChart series={groupedSeries} points={groupedPoints} currencySymbol="€" layout="grouped" />
+      </div>,
+    );
+
+    const rects = () => [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')];
+    await expect.poll(() => rects()).toHaveLength(4);
+    const janBuy = rects()[0].getBoundingClientRect();
+    const janSell = rects()[2].getBoundingClientRect();
+    // Side by side: Sell sits to the right of Buy and shares the same baseline.
+    expect(janSell.left).toBeGreaterThanOrEqual(janBuy.right - 1);
+    expect(Math.abs(janSell.bottom - janBuy.bottom)).toBeLessThanOrEqual(2);
+  });
+
+  it('places negative values below zero with stackOffset sign', async () => {
+    const signSeries: StackedBarSeries[] = [
+      { key: 'gain', name: 'Gain', color: '#16a34a' },
+      { key: 'loss', name: 'Loss', color: '#dc2626' },
+    ];
+    const signPoints: StackedBarPoint[] = [
+      { key: '2022', label: '2022', values: { gain: 1200, loss: -1800 }, total: -600 },
+    ];
+    const screen = await render(
+      <div style={{ width: 480 }}>
+        <StackedBarChart series={signSeries} points={signPoints} currencySymbol="€" />
+      </div>,
+    );
+
+    const paths = () => [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')];
+    await expect.poll(() => paths()).toHaveLength(2);
+    const zeroLine = screen.container.querySelector('.recharts-reference-line-line');
+    expect(zeroLine).not.toBeNull();
+    const gainBox = paths()[0].getBoundingClientRect();
+    const lossBox = paths()[1].getBoundingClientRect();
+    expect(lossBox.top).toBeGreaterThanOrEqual(gainBox.bottom - 2);
+  });
 });
