@@ -530,7 +530,7 @@ describe('DataPage total', () => {
     // Hidden elements are out of the accessibility tree, so they are found by their text and tag.
     for (const hidden of [
       screen.getByText('Total things').element(),
-      screen.getByText('No data found').element(),
+      screen.getByText('No things yet').element(),
       document.querySelector('table')!,
     ])
       expect(getComputedStyle(hidden).visibility).toBe('hidden');
@@ -1293,6 +1293,38 @@ describe('DataPage loading and errors', () => {
     await expect.element(screen.getByText('Could not load the records')).not.toBeInTheDocument();
   });
 
+  it('with nothing matching the search and filters, Clear search and filters empties the search and resets the filters', async () => {
+    const list = vi.fn((request: { search?: string; kind?: string }) =>
+      Promise.resolve(
+        request.search || request.kind !== 'all' ? { items: [], total: 0 } : { items: [row(1, 'Apple')], total: 1 },
+      ),
+    );
+    const screen = await render(
+      <PageLinksContext value={{ open: vi.fn(), filters: { kind: 'fruit' } }}>
+        <DataPage
+          config={testConfig({ list, filters: { defaults: { kind: 'all' }, render: () => <p>Kind filter</p> } })}
+        />
+      </PageLinksContext>,
+    );
+    const search = screen.getByRole('textbox', { name: 'Search' });
+    await search.fill('Zz');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Zz', kind: 'fruit' });
+    await expect.element(screen.getByText('No matching records')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Clear search and filters' }).click();
+
+    await expect.element(screen.getByRole('table', { name: 'Things' }).getByText('Apple')).toBeVisible();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ search: '', kind: 'all' });
+    await expect.element(search).toHaveValue('');
+  });
+
+  it('with no records and no search or filters it shows "No <records> yet" without a button', async () => {
+    const screen = await render(<DataPage config={testConfig({ list: listStub([]) })} />);
+
+    await expect.element(screen.getByText('No things yet')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument();
+  });
+
   it('a failed load clears the selection', async () => {
     let fail = false;
     const paged = pagedStub();
@@ -1370,7 +1402,7 @@ describe('DataPage export edge cases', () => {
     await screen.unmount();
 
     const empty = await render(<DataPage config={testConfig({ list: listStub([]) })} />);
-    await expect.element(empty.getByText('No data found')).toBeVisible();
+    await expect.element(empty.getByText('No things yet')).toBeVisible();
     await expect.element(empty.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
   });
 

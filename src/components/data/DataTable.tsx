@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react';
 import { columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import type { ColumnDef, SortingState, Updater } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, CircleAlert, SquarePen, Trash2 } from 'lucide-react';
-import { Checkbox, EmptyState, RowIconButton, Spinner, Tooltip, useLoadingIndicator } from '../base';
+import { Button, Checkbox, EmptyState, RowIconButton, Spinner, Tooltip, useLoadingIndicator } from '../base';
 import { classes, focusRing } from '../../styles/classes';
 import { CellContent } from './table-cells';
 import { kindStyles } from './table-styles';
@@ -41,8 +41,13 @@ export type DataTableProps<TRow extends { id: number }> = {
   onDelete?: (row: TRow) => void;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
   loading?: boolean;
-  /** True when the rows could not be loaded: the area of the rows says so in place of "No data found". */
+  /** True when the rows could not be loaded: the area of the rows says so in place of its empty state. */
   error?: boolean;
+  /**
+   * Clears the search and the filters; set only while they narrow the rows. With it, a table without rows says
+   * "No matching records" with a button that calls it; without it, "No <label> yet".
+   */
+  onClearFilters?: () => void;
 };
 
 const features = tableFeatures({ columnVisibilityFeature, rowSortingFeature });
@@ -165,6 +170,7 @@ export function DataTable<TRow extends { id: number }>({
   onDelete,
   loading = false,
   error = false,
+  onClearFilters,
 }: DataTableProps<TRow>) {
   const showSpinner = useLoadingIndicator(loading);
   const columnDefs = useMemo<ColumnDef<Features, TRow>[]>(
@@ -408,16 +414,23 @@ export function DataTable<TRow extends { id: number }>({
           </tbody>
         </table>
       </div>
-      {/* Over the area of the rows and its sticky cells, under the 40px header row: the spinner, or with no rows "No data found" or the
-          load error. */}
+      {/* Over the area of the rows and its sticky cells, under the 40px header row: the spinner, or with no rows the
+          load error or the empty state. The overlay lets clicks through to the rows; only its content takes them. */}
       {(showSpinner || rows.length === 0) && (
         <div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 z-20 flex items-center justify-center">
           {showSpinner ? (
             <Spinner />
           ) : error ? (
             <EmptyState icon={CircleAlert} tone="danger" text="Could not load the records" />
+          ) : onClearFilters ? (
+            <div className="pointer-events-auto flex flex-col items-center gap-3">
+              <EmptyState text="No matching records" />
+              <Button variant="secondary" onClick={onClearFilters}>
+                Clear search and filters
+              </Button>
+            </div>
           ) : (
-            <EmptyState text="No data found" />
+            <EmptyState text={`No ${label.toLowerCase()} yet`} />
           )}
         </div>
       )}

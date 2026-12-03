@@ -270,6 +270,7 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
         hidden={state.hidden}
         loading={state.loading}
         error={state.error}
+        onClearFilters={state.search !== '' ? () => state.setSearch('') : undefined}
         onRowClick={(row) => setDetailsId(row.id)}
         activeId={detailsRow?.id}
         onPageStep={stepPage}

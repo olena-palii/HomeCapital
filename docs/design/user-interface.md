@@ -281,7 +281,7 @@ All icons come from the Lucide icon set.
 | `X` (selection bar chip)                                          | Clear the selection                                                                                                                                                                                           |
 | `X` (dialog corner)                                               | Close dialog                                                                                                                                                                                                  |
 | `Check` / `Minus` (in a checkbox)                                 | Checked / partly selected                                                                                                                                                                                     |
-| `Inbox`                                                           | Empty table: "No data found"                                                                                                                                                                                  |
+| `Inbox`                                                           | Empty table: "No {records} yet" or "No matching records"                                                                                                                                                      |
 | `TriangleAlert` (`danger`)                                        | Delete confirmation                                                                                                                                                                                           |
 | `CircleAlert`                                                     | Error dialog (`danger`); import finished with errors (`danger`); Missing rates of the sync indicator and of a currency (`danger`)                                                                             |
 | `TriangleAlert` (`warning`)                                       | Mapping incomplete; some amounts could not be converted (next to a total); rates not up to date (the sync indicator and a currency)                                                                           |
@@ -684,7 +684,10 @@ Conversion to the display currency can fail for a record when no exchange rate f
 
 #### Empty State
 
-If there are no records, or if filters or search hide every row, the area of the rows shows the empty state ([2. Components](#2-components)) with the text **"No data found"**. The header row stays, and the header checkbox is disabled.
+If there are no rows, the area of the rows shows the empty state ([2. Components](#2-components)). The header row stays, and the header checkbox is disabled.
+
+- While a search or a filter is set: **"No matching records"**, with a Secondary button **Clear search and filters** under it, 12px apart. It empties the search and sets the filters back to their defaults at once.
+- Otherwise: **"No {records} yet"**, with the name of the table in lowercase, for example "No expenses yet".
 
 #### Loading
 

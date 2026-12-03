@@ -838,22 +838,35 @@ describe('DataTable', () => {
     expect(width()).toBe(unsorted);
   });
 
-  it('with no rows the header stays, "No data found" is shown under it, and the header checkbox is disabled', async () => {
+  it('with no rows the header stays, "No <label> yet" is shown under it, and the header checkbox is disabled', async () => {
     const screen = await render(table<Row>({ columns: [nameColumn], rows: [] }));
 
     await expect.element(screen.getByRole('columnheader', { name: 'Name' })).toBeVisible();
-    await expect.element(screen.getByText('No data found')).toBeVisible();
+    await expect.element(screen.getByText('No records yet')).toBeVisible();
     const header = screen.getByRole('columnheader', { name: 'Name' }).element().getBoundingClientRect();
-    expect(screen.getByText('No data found').element().getBoundingClientRect().top).toBeGreaterThan(header.bottom);
+    expect(screen.getByText('No records yet').element().getBoundingClientRect().top).toBeGreaterThan(header.bottom);
     await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeDisabled();
+    await expect.element(screen.getByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument();
   });
 
-  it('with error it shows "Could not load the records" with a danger CircleAlert in place of "No data found"', async () => {
-    const screen = await render(table<Row>({ columns: [nameColumn], rows: [], error: true }));
+  it('with no rows and onClearFilters it shows "No matching records" and a button that calls it', async () => {
+    const onClearFilters = vi.fn();
+    const screen = await render(table<Row>({ columns: [nameColumn], rows: [], onClearFilters }));
+
+    await expect.element(screen.getByText('No matching records')).toBeVisible();
+    await expect.element(screen.getByText('No records yet')).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Clear search and filters' }).click();
+
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it('with error it shows "Could not load the records" with a danger CircleAlert in place of the empty state', async () => {
+    const screen = await render(table<Row>({ columns: [nameColumn], rows: [], error: true, onClearFilters: vi.fn() }));
 
     const text = screen.getByText('Could not load the records');
     await expect.element(text).toBeVisible();
-    await expect.element(screen.getByText('No data found')).not.toBeInTheDocument();
+    await expect.element(screen.getByText('No matching records')).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument();
     const icon = text.element().parentElement!.querySelector('svg')!;
     expect(icon.classList.contains('lucide-circle-alert')).toBe(true);
     expect(getComputedStyle(icon).color).toBe('rgb(220, 38, 38)');
@@ -910,13 +923,13 @@ describe('DataTable', () => {
     expect(rowBox.element()).toBe(document.activeElement);
   });
 
-  it('a load with no rows shows the spinner in place of "No data found", in the middle of the area', async () => {
+  it('a load with no rows shows the spinner in place of the empty state, in the middle of the area', async () => {
     const screen = await render(table<Row>({ columns: [nameColumn], rows: [], loading: true }));
 
     const spinner = screen.getByRole('status', { name: 'Loading' });
     await expect.element(spinner).toBeVisible();
-    await expect.element(screen.getByText('No data found')).not.toBeInTheDocument();
-    // In the middle of the area of the rows, as "No data found" is.
+    await expect.element(screen.getByText('No records yet')).not.toBeInTheDocument();
+    // In the middle of the area of the rows, as the empty state is.
     const area = screen.getByRole('table').element().getBoundingClientRect();
     const box = spinner.element().getBoundingClientRect();
     expect(Math.abs(box.left - area.left - (area.right - box.right))).toBeLessThanOrEqual(1);

@@ -635,6 +635,14 @@ export function DataPage<
             hidden={state.hidden}
             loading={state.loading}
             error={state.error}
+            onClearFilters={
+              state.search !== '' || state.filtersChanged
+                ? () => {
+                    state.setSearch('');
+                    state.resetFilters();
+                  }
+                : undefined
+            }
             onEdit={(row) => setOpen({ kind: 'edit', row })}
             onDelete={(row) => askDelete(row)}
             onRowClick={(row) => setDetailsId(row.id)}

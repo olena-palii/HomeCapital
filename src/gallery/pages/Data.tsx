@@ -449,7 +449,7 @@ export function DataTablePage() {
         </Example>
         {/* 0, 1, and 5 rows take the same height. */}
         <Example title="No rows">
-          <StillTable label="No rows" columns={expenseColumns} rows={[]} />
+          <StillTable label="Expenses" columns={expenseColumns} rows={[]} />
         </Example>
         <Example title="Load error">
           <StillTable label="Load error" columns={expenseColumns} rows={[]} error />
