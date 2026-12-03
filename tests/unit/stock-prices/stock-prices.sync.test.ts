@@ -13,6 +13,12 @@ const settled = (services: PriceServices) =>
 
 const stock = (services: PriceServices, ticker: string) => services.stocks.findByTicker(ticker)!;
 
+/** Every stored price as `date close origin`, in date order. */
+const closesOf = (services: PriceServices) =>
+  services.stockPrices
+    .list({ size: 100, sortBy: 'date', sortOrder: 'asc' })
+    .items.map((p) => `${p.date} ${p.close} ${p.origin}`);
+
 describe('StockPriceService sync', () => {
   it('fetches a stock with investments from its earliest investment to yesterday and stores the closes as fetched', async () => {
     const client = new FakePricesClient((_, date) => (date === '2026-03-08' ? undefined : 100));
@@ -117,8 +123,8 @@ describe('StockPriceService sync', () => {
     await services.stockPrices.sync();
     expect(stock(services, 'WEBN').status).toBe('unverified');
 
-    expect(unwrap(services.stocks.update(webn.id, { sync_symbol: 'WEBN.DE' })).status).toBe('ok');
     client.calls = [];
+    expect(unwrap(services.stocks.update(webn.id, { sync_symbol: 'WEBN.DE' })).status).toBe('ok');
     expect(unwrap(await services.stockPrices.sync())).toEqual({ inserted: 2, failed: [] });
     expect(client.calls.map((c) => c.ticker)).toEqual(['WEBN.DE']);
     const closes = services.stockPrices.list({ size: 50, sortBy: 'date', sortOrder: 'asc' }).items;
@@ -127,6 +133,129 @@ describe('StockPriceService sync', () => {
       '2026-03-13 100 fetched',
       '2026-03-14 100 fetched',
     ]);
+  });
+
+  it('a new sync symbol on a synced stock replaces its fetched closes with those of the new symbol over the whole range, without a call to sync', async () => {
+    // The plain ticker is another security at the source, listed on 2026-03-13 only.
+    const client = new FakePricesClient((ticker, date) =>
+      ticker === 'ICOM.L' ? 50 : date < '2026-03-13' ? undefined : 7,
+    );
+    const services = newPriceServices(client);
+    addBuy(services, 'ICOM', '2026-03-10');
+    await settled(services);
+    expect(closesOf(services)).toEqual(['2026-03-13 7 fetched', '2026-03-14 7 fetched']);
+
+    client.calls = [];
+    unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
+    await settled(services);
+
+    expect(client.calls).toEqual([{ ticker: 'ICOM.L', from: '2026-03-10', to: '2026-03-14' }]);
+    expect(closesOf(services)).toEqual(days('2026-03-10', '2026-03-14').map((day) => `${day} 50 fetched`));
+  });
+
+  it('a new ticker on a stock without a sync symbol fetches it anew; a new ticker on a stock with one keeps the prices and asks for nothing', async () => {
+    const client = new FakePricesClient((ticker) => (ticker === 'VT' ? 1 : 2));
+    const services = newPriceServices(client);
+    unwrap(services.stocks.create({ ticker: 'WEBN', sync_symbol: 'WEBN.DE' }));
+    addBuy(services, 'VT', '2026-03-13');
+    addBuy(services, 'WEBN', '2026-03-13');
+    await settled(services);
+
+    client.calls = [];
+    unwrap(services.stocks.update(stock(services, 'VT').id, { ticker: 'VWRA' }));
+    unwrap(services.stocks.update(stock(services, 'WEBN').id, { ticker: 'WEBG' }));
+    await settled(services);
+
+    expect(client.calls).toEqual([{ ticker: 'VWRA', from: '2026-03-13', to: '2026-03-14' }]);
+    const prices = services.stockPrices.list({ size: 50, sortBy: 'date', sortOrder: 'asc' }).items;
+    expect(prices.map((p) => `${p.stock} ${p.date} ${p.close}`).sort()).toEqual([
+      'VWRA 2026-03-13 2',
+      'VWRA 2026-03-14 2',
+      'WEBG 2026-03-13 2',
+      'WEBG 2026-03-14 2',
+    ]);
+  });
+
+  it('a symbol change keeps the entered and the imported prices of the stock, and the sync does not replace them', async () => {
+    const client = new FakePricesClient((ticker) => (ticker === 'ICOM.L' ? 50 : 7));
+    const services = newPriceServices(client);
+    addBuy(services, 'ICOM', '2026-03-11');
+    await settled(services);
+    unwrap(services.stockPrices.batchDelete({}));
+    addPrice(services, { stock: 'ICOM', date: '2026-03-11', close: 8 });
+    services.stockPrices.import([
+      ['date', 'stock', 'close'],
+      ['2026-03-13', 'ICOM', '9'],
+    ]);
+    await services.stockPrices.sync();
+    expect(closesOf(services)).toEqual([
+      '2026-03-11 8 manual',
+      '2026-03-12 7 fetched',
+      '2026-03-13 9 imported',
+      '2026-03-14 7 fetched',
+    ]);
+
+    unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
+    await settled(services);
+
+    expect(closesOf(services)).toEqual([
+      '2026-03-11 8 manual',
+      '2026-03-12 50 fetched',
+      '2026-03-13 9 imported',
+      '2026-03-14 50 fetched',
+    ]);
+  });
+
+  it('an update that leaves the symbol as it was keeps the prices and asks the source for nothing', async () => {
+    const client = new FakePricesClient();
+    const services = newPriceServices(client);
+    addBuy(services, 'VT', '2026-03-13');
+    await settled(services);
+    const before = closesOf(services);
+
+    client.calls = [];
+    unwrap(services.stocks.update(stock(services, 'VT').id, { description: 'World', asset_class: 'equities' }));
+    await services.stockPrices.sync();
+
+    expect(client.calls).toEqual([]);
+    expect(closesOf(services)).toEqual(before);
+  });
+
+  it('a symbol changed while a sync fetches the stock stores nothing of the old symbol, and the same sync fetches the new one', async () => {
+    const client = new FakePricesClient((ticker) => (ticker === 'ICOM.L' ? 50 : 7));
+    const services = newPriceServices(client);
+    unwrap(services.stocks.create({ ticker: 'ICOM' }));
+    client.beforeAnswer = (ticker) => {
+      if (ticker === 'ICOM') unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
+    };
+
+    addBuy(services, 'ICOM', '2026-03-13');
+    await settled(services);
+
+    expect(client.calls.map((c) => c.ticker)).toEqual(['ICOM', 'ICOM.L']);
+    expect(closesOf(services)).toEqual(['2026-03-13 50 fetched', '2026-03-14 50 fetched']);
+  });
+
+  it('a symbol changed while a sync fetches the stock, whose old symbol the source then does not know, leaves the stock verified and not failed', async () => {
+    const client = new FakePricesClient();
+    // The sync the buy starts fails, so the stock is still to fetch.
+    client.failFor = () => new ClientError('server', 'HTTP 503');
+    const services = newPriceServices(client);
+    addBuy(services, 'ICOM', '2026-03-13');
+    await settled(services);
+    client.failFor = () => undefined;
+    client.unknown.add('ICOM');
+    client.calls = [];
+    client.beforeAnswer = (ticker) => {
+      if (ticker === 'ICOM') unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
+    };
+
+    const result = unwrap(await services.stockPrices.sync());
+
+    expect(result.failed).toEqual([]);
+    expect(client.calls.map((c) => c.ticker)).toEqual(['ICOM', 'ICOM.L']);
+    expect(stock(services, 'ICOM').status).toBe('ok');
+    expect(closesOf(services)).toEqual(['2026-03-13 100 fetched', '2026-03-14 100 fetched']);
   });
 
   it('a failure lists the stock, leaves it verified, stores the others, and is tried again by the next sync', async () => {
@@ -206,6 +335,28 @@ describe('StockPriceService onPricesChanged', () => {
 
     const one = [{ stock_id: price.stock_id, date: '2026-03-10' }];
     expect(changes).toEqual([one, one, one, [{ stock_id: price.stock_id, date: '2026-03-09' }, ...one]]);
+  });
+
+  it('is called with the days of the closes a symbol change deleted', async () => {
+    const client = new FakePricesClient();
+    client.unknown.add('VT.X');
+    const services = newPriceServices(client);
+    addBuy(services, 'VT', '2026-03-13');
+    await settled(services);
+    const changes: { stock_id: number; date: string }[][] = [];
+    services.stockPrices.onPricesChanged((c) => changes.push(c));
+
+    const id = stock(services, 'VT').id;
+    unwrap(services.stocks.update(id, { sync_symbol: 'VT.X' }));
+    await settled(services);
+
+    expect(changes).toEqual([
+      [
+        { stock_id: id, date: '2026-03-13' },
+        { stock_id: id, date: '2026-03-14' },
+      ],
+    ]);
+    expect(closesOf(services)).toEqual([]);
   });
 
   it('is called after a sync that stored prices, and not after a sync that stored none', async () => {

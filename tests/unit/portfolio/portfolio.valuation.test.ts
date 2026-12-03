@@ -21,6 +21,27 @@ describe('PortfolioValuationService: valuation', () => {
     expect(snapshot).toMatchObject({ cost_basis: 1000, market_value: 1040, missing_prices: [] });
   });
 
+  it('a day before the first close is valued at that close when it is at most 10 days later, and carries its day', () => {
+    const { services, buy, close, tradedIn } = portfolioSetup();
+    buy(10, 100);
+    tradedIn('VT', 'EUR');
+    close('VT', '2026-03-13', 120);
+    close('VT', '2026-03-14', 999);
+    const snapshot = services.portfolio.snapshot('2026-03-03', 'EUR');
+    expect(snapshot.positions[0]).toMatchObject({ close: 120, price_date: '2026-03-13', market_value: 1200 });
+    expect(snapshot.missing_prices).toEqual([]);
+  });
+
+  it('a day more than 10 days before the first close has no price', () => {
+    const { services, buy, close, tradedIn } = portfolioSetup();
+    buy(10, 100);
+    tradedIn('VT', 'EUR');
+    close('VT', '2026-03-14', 120);
+    const snapshot = services.portfolio.snapshot('2026-03-03', 'EUR');
+    expect(snapshot.missing_prices.map((one) => [one.ticker, one.reason])).toEqual([['VT', 'missing_price']]);
+    expect(snapshot.market_value).toBe(0);
+  });
+
   it('a position worth less than its cost has an unrealized loss', () => {
     const { services, buy, close, tradedIn } = portfolioSetup();
     buy(10, 100);

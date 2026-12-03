@@ -212,6 +212,8 @@ over all time, at every broker or at one.
 - [ ] **Value on a day.** A stock is valued at its latest close on or before the day, in its trading currency,
       converted at the stored rate of that day; the close says its day. Its unrealized gain is its value less its
       cost.
+- [ ] A day before the first close of a stock is valued at that first close when it is at most 10 days later (a
+      purchase on a weekend or an exchange holiday); a first close further away leaves the day without a close.
 - [ ] A stock that cannot be valued is worth 0 and is named with the first reason that applies: unverified (no close,
       and the source does not know the stock), no close, no trading currency, or no rate. A close entered by hand
       values an unverified stock.

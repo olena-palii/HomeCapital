@@ -88,4 +88,13 @@ export class Coverage<K> {
     const held = this.store.ranges(owner).filter((r) => r.synced_from <= date && r.synced_to >= date);
     if (held.length > 0) this.store.delete(held.map((r) => r.id));
   }
+
+  /**
+   * Removes every range of an owner, so a sync asks for all its days again.
+   * @param owner - whose days.
+   */
+  clear(owner: K): void {
+    const held = this.store.ranges(owner);
+    if (held.length > 0) this.store.delete(held.map((r) => r.id));
+  }
 }

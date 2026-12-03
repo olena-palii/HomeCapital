@@ -32,6 +32,9 @@ import type { StockService } from './stocks';
 /** Decimals a close is stored with. */
 export const CLOSE_DECIMALS = 6;
 
+/** Days the first close of a stock may follow the day it is used for: weekends and exchange holidays. */
+export const FIRST_CLOSE_REACH_DAYS = 10;
+
 const fields = (stocks: StockService) =>
   ({
     date: new DateField('date'),
@@ -48,7 +51,10 @@ const EXPORT_COLUMNS = ['date', 'stock', 'close', 'currency', 'origin'] as const
 export type StockPriceSyncDto = InferSelectModel<typeof stockPriceSyncs>;
 export type StockPriceSyncInsert = InferInsertModel<typeof stockPriceSyncs>;
 
-/** Whether a stock has every price it needs, has prices with days not asked for, has none, or is not known to the source. */
+/**
+ * Whether a stock has every price it needs, has prices with days not asked for, has none or none for its first
+ * records, or is not known to the source.
+ */
 export type StockPriceStatus = 'synced' | 'outdated' | 'missing' | 'unverified';
 
 /** Sync state of every stock, and whether any prices are being downloaded. */
@@ -142,6 +148,19 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
         void syncs.insertNew([{ stock_id, synced_from: from, synced_to: to, origin: 'fetched' }]),
       delete: (ids) => void syncs.delete(ids),
     });
+    stocks.onSymbolChanged((stockId) => this.refetch(stockId));
+  }
+
+  /**
+   * Makes a stock whose source symbol changed be fetched anew: its fetched prices are deleted, its asked days are
+   * forgotten, and a sync starts in the background. Prices of any other origin are kept.
+   * @param stockId - the stock.
+   */
+  private refetch(stockId: number): void {
+    const { deleted } = this.repository.delete({ filter: { stock_id: stockId, origin: 'fetched' } });
+    this.coverage.clear(stockId);
+    this.notifyPrices(deleted);
+    this.syncIfNeeded();
   }
 
   /**
@@ -178,19 +197,20 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
 
   /**
    * Sync state of every stock. A stock with records is, the first that applies: `unverified` when the source does not
-   * know its ticker, `missing` without a price, `synced` when the source was asked for every day from its earliest
-   * record to yesterday, otherwise `outdated`.
+   * know its ticker, `missing` without a price or with a first price more than `FIRST_CLOSE_REACH_DAYS` days after its
+   * earliest record, `synced` when the source was asked for every day from its earliest record to yesterday, otherwise
+   * `outdated`.
    * @returns the overall syncing flag and one entry per stock.
    */
   syncStatus(): StockPriceSyncStatus {
     const yesterday = addDays(this.today(), -1);
     const earliest = this.records.earliestByStock();
-    const priced = new Set(this.repository.distinct(['stock_id']).map((row) => row.stock_id));
     const status = (stock: { id: number; status: string }): StockPriceStatus | null => {
       const from = earliest.get(stock.id);
       if (from === undefined) return null;
       if (stock.status === 'unverified') return 'unverified';
-      if (!priced.has(stock.id)) return 'missing';
+      const first = this.firstCloseDate(stock.id);
+      if (first === null || first > addDays(from, FIRST_CLOSE_REACH_DAYS)) return 'missing';
       return this.asked(stock.id, from, yesterday) ? 'synced' : 'outdated';
     };
     return {
@@ -212,7 +232,8 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
   }
 
   /**
-   * Starts a sync in the background when a verified stock with records lacks days; for writes of the records.
+   * Starts a sync in the background when a verified stock with records lacks days; for writes of the records and a
+   * change of a symbol.
    */
   syncIfNeeded(): void {
     if (this.stocksToSync(addDays(this.today(), -1)).length === 0) return;
@@ -221,11 +242,13 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
 
   /**
    * Body of `sync`; at most one runs at a time. After each pass the stocks are listed again, so stocks that got
-   * records meanwhile are fetched by the same sync; a stock is tried once per sync for the first day it needs.
+   * records or a new symbol meanwhile are fetched by the same sync; a stock is tried once per sync for a symbol and the
+   * first day it needs.
    * @returns see `sync`.
    */
   private async runSync(): Promise<Result<StockPriceSyncResult>> {
-    // A stock is tried once for the first day it needs; an earlier record written meanwhile is a new need.
+    // A stock is tried once per symbol for the first day it needs; an earlier record or a new symbol written meanwhile
+    // is a new need.
     const tried = new Set<string>();
     const syncing = new Set<number>();
     let inserted = 0;
@@ -233,9 +256,11 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
     try {
       for (;;) {
         const yesterday = addDays(this.today(), -1);
-        const stocks = this.stocksToSync(yesterday).filter(({ id, from }) => !tried.has(`${id}:${from}`));
+        const key = (stock: { id: number; symbol: string; from: string }) =>
+          `${stock.id}:${stock.symbol}:${stock.from}`;
+        const stocks = this.stocksToSync(yesterday).filter((stock) => !tried.has(key(stock)));
         if (stocks.length === 0) break;
-        for (const { id, from } of stocks) tried.add(`${id}:${from}`);
+        for (const stock of stocks) tried.add(key(stock));
         const fresh = stocks.map((stock) => stock.id).filter((id) => !syncing.has(id));
         for (const id of fresh) syncing.add(id);
         this.tracker.start(fresh);
@@ -243,11 +268,15 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
           try {
             for (const range of this.coverage.missing(id, from, yesterday)) {
               const { currency, closes } = await this.client.fetchCloses(symbol, range.from, range.to);
+              // The symbol changed meanwhile: these closes are of the old one, and the next pass fetches the new one.
+              if (this.symbolOf(id) !== symbol) break;
               inserted += this.storeFetched(id, closes);
               this.coverage.add(id, range.from, range.to);
               this.stocks.setTradingCurrency(id, currency);
             }
           } catch (err) {
+            // The symbol changed meanwhile: the failure is of the old one, and the next pass fetches the new one.
+            if (this.symbolOf(id) !== symbol) continue;
             if (err instanceof StockNotFound) this.stocks.markUnverified(id);
             failed.push({ stock: ticker, message: err instanceof Error ? err.message : String(err) });
           }
@@ -277,6 +306,22 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
         from: earliest.get(stock.id) as string,
       }))
       .filter(({ id, from }) => from <= yesterday && !this.asked(id, from, yesterday));
+  }
+
+  /** The day of the earliest stored price of a stock; null without a price. */
+  private firstCloseDate(stockId: number): string | null {
+    const [row] = this.repository.list(
+      { filter: { stock_id: stockId }, sort: [{ column: 'date', order: 'asc' }], page: 1, size: 1 },
+      // Only the first row is needed: the rows are not counted.
+      1,
+    ).items;
+    return row?.date ?? null;
+  }
+
+  /** The symbol the source knows a stock by now; undefined for a deleted stock. */
+  private symbolOf(stockId: number): string | undefined {
+    const stock = this.stocks.get(stockId);
+    return stock ? (stock.sync_symbol ?? stock.ticker) : undefined;
   }
 
   /** Whether the source was asked for every day of a stock from `from` to `to`; true for no days. */

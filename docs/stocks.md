@@ -37,6 +37,8 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
       [stock prices](stock-prices.md#sync-prices) answered that it does not know its symbol. The user cannot set it:
       it is ignored in a create, an update, and an import, rejected in a batch update, and not exported. Changing
       the ticker or the sync symbol of an unverified stock makes it verified again.
+- [ ] Changing the symbol the source knows the stock by (the sync symbol, or the ticker of a stock without one)
+      makes its prices be [fetched anew](stock-prices.md#sync-prices) under the new symbol.
 - [ ] The first prices fetched for a stock without a currency set its currency.
 - [ ] A stock that records point at cannot be deleted; the reason is
       `Stocks with related records cannot be deleted. Please delete or reassign the records first.`

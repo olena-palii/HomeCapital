@@ -3,6 +3,7 @@ import { addDays, monthEnd } from './core';
 import type { DateRange, RateLookup, UnconvertedSummary } from './core';
 import type { InvestmentListRow } from './investments';
 import type { RateService } from './rates';
+import { FIRST_CLOSE_REACH_DAYS } from './stock-prices';
 import type { StockPriceDto } from './stock-prices';
 import type { StockDto, StockService } from './stocks';
 
@@ -592,21 +593,26 @@ class Run {
     };
   }
 
-  /** The latest close of a stock on or before a day; read once per stock and day. */
+  /**
+   * The latest close of a stock on or before a day; without one, its first close after the day when that is at most
+   * `FIRST_CLOSE_REACH_DAYS` days later. Read once per stock and day.
+   */
   private closeOn(stockId: number, day: string): { date: string; close: number } | null {
     const key = `${stockId}:${day}`;
     if (!this.closes.has(key)) {
-      const [row] = this.prices.list(
-        {
-          filter: { stock_id: stockId },
-          ranges: [{ column: 'date', lte: day }],
-          sort: [{ column: 'date', order: 'desc' }],
-          page: 1,
-          size: 1,
-        },
-        // Only the first row is needed: the rows are not counted.
-        1,
-      ).items;
+      const first = (range: { lte: string } | { gte: string; lte: string }, order: 'asc' | 'desc') =>
+        this.prices.list(
+          {
+            filter: { stock_id: stockId },
+            ranges: [{ column: 'date', ...range }],
+            sort: [{ column: 'date', order }],
+            page: 1,
+            size: 1,
+          },
+          // Only the first row is needed: the rows are not counted.
+          1,
+        ).items[0];
+      const row = first({ lte: day }, 'desc') ?? first({ gte: day, lte: addDays(day, FIRST_CLOSE_REACH_DAYS) }, 'asc');
       this.closes.set(key, row ? { date: row.date, close: row.close } : null);
     }
     return this.closes.get(key) ?? null;

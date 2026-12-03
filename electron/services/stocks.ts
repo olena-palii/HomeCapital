@@ -42,6 +42,8 @@ export class StockService extends ImportService<StockDto, StockInsert, Fields> {
   protected fields: Fields;
   protected searchColumns: StockField[] = ['ticker'];
   protected defaultSort: SortSpec<StockDto>[] = [{ column: 'ticker', order: 'asc' }];
+  /** Called after an update changed the symbol the prices source knows a stock by. */
+  private readonly symbolListeners: ((stockId: number) => void)[] = [];
 
   constructor(repository: Repository<StockDto, StockInsert>, currencies: CurrencyService, now?: () => Date) {
     super(repository, now);
@@ -134,16 +136,29 @@ export class StockService extends ImportService<StockDto, StockInsert, Fields> {
   }
 
   /**
+   * Registers a listener called after an update changed the symbol the prices source knows a stock by: the sync
+   * symbol, or the ticker of a stock without one.
+   * @param listener - called with the id of the stock.
+   */
+  onSymbolChanged(listener: (stockId: number) => void): void {
+    this.symbolListeners.push(listener);
+  }
+
+  /**
    * A stock whose ticker or sync symbol changes is verified again: the prices source is asked for the new symbol.
+   * A change of the symbol the source knows the stock by is told to the symbol listeners.
    */
   override update(id: number, patch: Parameters<ImportService<StockDto, StockInsert, Fields>['update']>[1]) {
     const before = this.get(id);
     const result = super.update(id, patch);
-    if (!result.ok || before?.status !== 'unverified') return result;
+    if (!result.ok || !before) return result;
     const { ticker, sync_symbol } = result.data;
     if (ticker === before.ticker && sync_symbol === before.sync_symbol) return result;
-    const { updated } = this.repository.update([id], { status: 'ok' });
-    return { ok: true as const, data: updated[0] ?? result.data };
+    const verified =
+      before.status === 'unverified' ? this.repository.update([id], { status: 'ok' }).updated[0] : undefined;
+    if ((sync_symbol ?? ticker) !== (before.sync_symbol ?? before.ticker))
+      for (const listener of this.symbolListeners) listener(id);
+    return { ok: true as const, data: verified ?? result.data };
   }
 
   /**

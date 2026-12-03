@@ -29,7 +29,7 @@ type StockRow = StockDto & {
 const statusLines: Record<StockPriceStatus, string[]> = {
   synced: ['All prices are up to date.'],
   outdated: ['Some prices are not up to date.'],
-  missing: ['No prices are stored.'],
+  missing: ['No prices, or none for the first investments.', 'Sync, set the sync symbol, or add prices by hand.'],
   unverified: [
     'Yahoo Finance does not know this ticker.',
     'Set the sync symbol, change the ticker, or add prices by hand.',

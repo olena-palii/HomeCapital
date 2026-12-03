@@ -358,7 +358,7 @@ describe('Stocks page price status', () => {
     const tooltips: Record<string, string> = {
       Synced: 'All prices are up to date.',
       Outdated: 'Some prices are not up to date.',
-      Missing: 'No prices are stored.',
+      Missing: 'No prices, or none for the first investments.Sync, set the sync symbol, or add prices by hand.',
       Unverified:
         'Yahoo Finance does not know this ticker.Set the sync symbol, change the ticker, or add prices by hand.',
     };

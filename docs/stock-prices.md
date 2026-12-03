@@ -44,12 +44,17 @@ Batch delete and export pick their prices as described in the
 Only a stock with [investments](investments.md) needs prices. Each such stock has one sync status, the first that
 applies; a stock without investments has none:
 
-| Status         | When                                                                           |
-| -------------- | ------------------------------------------------------------------------------ |
-| Unverified     | The online source does not know its symbol                                     |
-| Missing prices | It has no price                                                                |
-| Synced         | The source was asked for every day from its earliest investment to yesterday   |
-| Not up to date | Otherwise: it has prices, but some days up to yesterday were not asked for yet |
+| Status         | When                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------- |
+| Unverified     | The online source does not know its symbol                                             |
+| Missing prices | It has no price, or its first price is more than 10 days after its earliest investment |
+| Synced         | The source was asked for every day from its earliest investment to yesterday           |
+| Not up to date | Otherwise: it has prices, but some days up to yesterday were not asked for yet         |
+
+A first price up to 10 days after the earliest investment is not a gap: the investment was made on a weekend or an
+exchange holiday. A later first price means the source has no history for the first investments, usually because the
+symbol names another security there: the user sets the [sync symbol](stocks.md#global-rules) or adds the prices by
+hand.
 
 ---
 
@@ -73,8 +78,8 @@ applies; a stock without investments has none:
 - [ ] The source is asked for the [sync symbol](stocks.md#global-rules) of a stock that has one, and for its ticker
       otherwise.
 - [ ] A sync starts when the app opens, after the sync of the exchange rates; when the user starts it; and after a
-      write of investments (add, edit, bulk update, import) when a stock with investments is neither synced nor
-      unverified.
+      write of investments (add, edit, bulk update, import) or a change of the symbol of a stock, when a verified
+      stock with investments has days the source was not asked for.
 - [ ] The app remembers which days the source answered a request for, per stock, even when it returned no close (a
       weekend). A failed request is not remembered. Deleting a price forgets the days around it, so the next sync asks
       for them again.
@@ -86,7 +91,14 @@ applies; a stock without investments has none:
 - [ ] A symbol the source does not know marks the stock as unverified, and later syncs do not fetch it. Changing the
       ticker or the sync symbol of the stock clears the mark. The stock is listed by its ticker among the failed ones
       of that sync.
-- [ ] Changing the sync symbol keeps the stored prices and the days already asked for.
+- [ ] Changing the symbol the source knows a stock by (the sync symbol, or the ticker of a stock without one) deletes
+      the fetched prices of the stock, forgets the days asked for, and starts a sync, which fetches the whole history
+      under the new symbol. Prices the user entered or imported are kept, and the sync does not replace them. A new
+      ticker on a stock with a sync symbol changes nothing.
+- [ ] A symbol changed while a sync fetches the stock: the closes of the old symbol are not stored, and the same sync
+      fetches the new symbol. A failure of the fetch under the old symbol does not mark the stock as unverified and
+      does not list it as failed.
+- [ ] A symbol change keeps the trading currency of the stock.
 - [ ] Offline, throttled, unreachable, and server failures do not mark the stock; it is listed as failed and fetched
       again by the next sync.
 - [ ] When some stocks fail, the prices of the others are still stored.

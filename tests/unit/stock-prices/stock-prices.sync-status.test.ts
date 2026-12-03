@@ -42,6 +42,23 @@ describe('StockPriceService syncStatus', () => {
     expect(statuses(services)).toEqual({ VT: 'synced' });
   });
 
+  it('a stock whose first price is more than 10 days after its earliest investment is missing, though the source was asked for every day', async () => {
+    const services = newPriceServices(new FakePricesClient((_, date) => (date < '2026-03-12' ? undefined : 100)));
+    addBuy(services, 'ICOM', '2026-03-01');
+    await settled(services);
+
+    expect(services.stockPrices.list({ size: 50 }).items).toHaveLength(3);
+    expect(statuses(services)).toEqual({ ICOM: 'missing' });
+  });
+
+  it('a stock whose first price is up to 10 days after its earliest investment is synced', async () => {
+    const services = newPriceServices(new FakePricesClient((_, date) => (date < '2026-03-11' ? undefined : 100)));
+    addBuy(services, 'ICOM', '2026-03-01');
+    await settled(services);
+
+    expect(statuses(services)).toEqual({ ICOM: 'synced' });
+  });
+
   it('a synced stock is outdated the next day', async () => {
     let today = new Date(2026, 2, 15, 12);
     const services = newPriceServices(new FakePricesClient(), () => today);
