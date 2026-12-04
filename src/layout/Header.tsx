@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Landmark, Menu } from 'lucide-react';
+import { ArrowLeftRight, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
+import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
 import type { Selection } from './useSelection';
 
@@ -21,7 +22,7 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
       <IconButton icon={Menu} label={sidebarOpen ? 'Hide menu' : 'Show menu'} onClick={onToggleSidebar} />
       {/* Below 600px of header the title gives its room to the controls, rather than wrapping. */}
       <span className="font-heading hidden items-center gap-1.5 tracking-tight whitespace-nowrap text-heading @min-[37.5rem]:inline-flex">
-        <span>Grand</span> <Landmark className="size-4.5 text-primary" strokeWidth={1.9} aria-hidden />
+        <span>Grand</span> <AppMark className="size-4.5" />
         <span className="font-medium text-text-muted">Capital</span>
       </span>
       <div className="ml-auto flex items-center gap-3">

@@ -28,6 +28,8 @@ process.env.APP_ROOT = path.join(__dirname, '..');
 export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
 export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron');
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
+// The app icon for development runs; a packaged app gets it from its bundle (electron-builder reads build/).
+const DEV_ICON = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'build/icon.png') : undefined;
 
 let win: BrowserWindow | null;
 
@@ -77,6 +79,7 @@ function createWindow() {
     // The narrowest window in which the buttons of every dialog still fit in one row: the downloads of an import.
     minWidth: 600,
     minHeight: 400,
+    icon: DEV_ICON,
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
     },
@@ -120,6 +123,7 @@ app.on('activate', () => {
 });
 
 void app.whenReady().then(() => {
+  if (DEV_ICON) app.dock?.setIcon(DEV_ICON);
   const logsPath = app.getPath('logs');
   initLog(logsPath);
   log.info(

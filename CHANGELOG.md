@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.0] - 2026-12-04 - App Icon
+
+### Added
+
+- Own app icon instead of the default Electron icon.
+
 ## [0.58.0] - 2026-12-04 - Dialog and Search Fixes
 
 ### Fixed

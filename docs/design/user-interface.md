@@ -458,10 +458,10 @@ When the app starts it opens on **Data → Expenses**. The window opens at 1280 
 
 Left side:
 
-| Element        | Icon        | Behavior                                                                                                                                                                      |
-| -------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sidebar toggle | `Menu` (☰) | Hides or shows the sidebar. When the sidebar is hidden, the working area takes the full width.                                                                                |
-| App title      | `Landmark`  | Shows "Grand" (`heading`, semibold), a `Landmark` icon (`primary`), and "Capital" (`text-muted`, medium). It cannot be clicked. In a header narrower than 600px it is hidden. |
+| Element        | Icon        | Behavior                                                                                                                                                                                                          |
+| -------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar toggle | `Menu` (☰) | Hides or shows the sidebar. When the sidebar is hidden, the working area takes the full width.                                                                                                                    |
+| App title      | App mark    | Shows "Grand" (`heading`, semibold), the column of the app icon (`primary`, its base `warning-medium`), and "Capital" (`text-muted`, medium). It cannot be clicked. In a header narrower than 600px it is hidden. |
 
 Right side, from left to right:
 

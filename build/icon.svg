@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS icon grid: 824 x 824 tile centered on a 1024 x 1024 canvas. -->
+  <defs>
+    <!-- Light rim, brighter at the top, so the tile stays visible on a dark Dock. -->
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ca3af"/>
+      <stop offset="1" stop-color="#4b5563"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1f2937"/>
+  <rect x="106" y="106" width="812" height="812" rx="179" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  <g fill="#ffffff">
+    <path d="M512 254 L748 372 L276 372 Z"/>
+    <rect x="291" y="401" width="442" height="37" rx="7"/>
+    <rect x="328" y="467" width="59" height="221" rx="7"/>
+    <rect x="431" y="467" width="59" height="221" rx="7"/>
+    <rect x="534" y="467" width="59" height="221" rx="7"/>
+    <rect x="637" y="467" width="59" height="221" rx="7"/>
+  </g>
+  <rect x="262" y="717" width="500" height="52" rx="11" fill="#e8a804"/>
+</svg>
