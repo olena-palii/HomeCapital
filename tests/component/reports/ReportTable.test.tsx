@@ -497,4 +497,23 @@ describe('reportCsv', () => {
       ['Total', '1239', '100.0'],
     ]);
   });
+
+  it('renders optional footerRows in tfoot above the Total row', async () => {
+    const screen = await render(
+      <ReportTable
+        columns={columns}
+        rows={rows}
+        footerRows={[{ name: 'Less: Taxes Due', amount: -250, share: 0 }]}
+        total={{ name: 'Net Total', amount: 2750, share: 100 }}
+        rowKey={(row) => row.name}
+        currencySymbol="€"
+      />,
+    );
+
+    const tfoot = screen.getByRole('rowgroup').nth(2);
+    await expect.element(tfoot.getByText('Less: Taxes Due')).toBeVisible();
+    await expect.element(tfoot.getByText('-250.00 €')).toBeVisible();
+    await expect.element(tfoot.getByText('Net Total')).toBeVisible();
+    await expect.element(tfoot.getByText('2,750.00 €')).toBeVisible();
+  });
 });

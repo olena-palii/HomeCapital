@@ -751,14 +751,13 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
   const emptyText = `No data available for ${year}`;
 
   return (
-    <div ref={rootRef}>
-      <ReportPage
-        title="Investments Report"
-        stale={report.stale || pricesStale}
-        firstLoad={report.firstLoad}
-        onRefresh={handleRefresh}
-      >
-        {exportApi.alert}
+    <ReportPage
+      title="Investments Report"
+      stale={report.stale || pricesStale}
+      firstLoad={report.firstLoad}
+      onRefresh={handleRefresh}
+    >
+      <div ref={rootRef} className="flex flex-col gap-4">
         {activePeriodMeta && (
           <ReportPeriodBar
             period={`${formatDate(activePeriodMeta.period.from)} – ${formatDate(activePeriodMeta.period.to)}`}
@@ -787,7 +786,9 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
           {tab === 'overview' && (
             <div className="flex flex-col gap-8 pt-6">
               {overviewEmpty ? (
-                <EmptyState text={emptyText} />
+                <div className="flex min-h-60 items-center justify-center">
+                  <EmptyState text={emptyText} className="flex-1" />
+                </div>
               ) : (
                 <>
                   {shownSummary && (
@@ -1100,7 +1101,9 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
           {tab === 'insights' && (
             <div className="flex flex-col gap-8 pt-6">
               {insightsEmpty ? (
-                <EmptyState text={emptyText} />
+                <div className="flex min-h-60 items-center justify-center">
+                  <EmptyState text={emptyText} className="flex-1" />
+                </div>
               ) : (
                 <>
                   <ReportSection
@@ -1311,7 +1314,9 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
           {tab === 'history' && (
             <div className="flex flex-col gap-8 pt-6">
               {historyEmpty ? (
-                <EmptyState text={emptyText} />
+                <div className="flex min-h-60 items-center justify-center">
+                  <EmptyState text={emptyText} className="flex-1" />
+                </div>
               ) : (
                 <>
                   <ReportSection
@@ -1374,7 +1379,9 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
           {tab === 'all_time' && (
             <div className="flex flex-col gap-8 pt-6">
               {allTimeEmpty ? (
-                <EmptyState text={emptyText} />
+                <div className="flex min-h-60 items-center justify-center">
+                  <EmptyState text={emptyText} className="flex-1" />
+                </div>
               ) : (
                 <>
                   <ReportSection
@@ -1485,7 +1492,8 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
             </div>
           )}
         </Tabs>
-      </ReportPage>
-    </div>
+      </div>
+      {exportApi.alert}
+    </ReportPage>
   );
 }

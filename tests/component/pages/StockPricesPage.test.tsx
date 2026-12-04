@@ -155,7 +155,7 @@ describe('Stock Prices page', () => {
 
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
 
-    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByText('All 1 selected')).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Delete' }).first()).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });

@@ -24,6 +24,7 @@ export type { HoldingActivityTile, HoldingDrilldownProps } from './HoldingDrilld
 export {
   KpiAverageCard,
   KpiBurdenCard,
+  KpiCard,
   KpiMetricCard,
   KpiSplitCard,
   KpiStrip,
@@ -33,6 +34,7 @@ export {
 export type {
   KpiAverageCardProps,
   KpiBurdenCardProps,
+  KpiCardProps,
   KpiMetricCardProps,
   KpiSplitBar,
   KpiSplitCardProps,
@@ -65,5 +67,11 @@ export { SubscriptionsSpotlightCard } from './SubscriptionsSpotlightCard';
 export type { SubscriptionsSpotlightCardProps } from './SubscriptionsSpotlightCard';
 export { TopRecordsCard } from './TopRecordsCard';
 export type { TopRecordItem, TopRecordsCardProps } from './TopRecordsCard';
+export { RunwayBarsChart } from './RunwayBarsChart';
+export type { RunwayBarScenario, RunwayBarsChartProps } from './RunwayBarsChart';
+export { RunwayScenarioCard } from './RunwayScenarioCard';
+export type { RunwayScenarioCardProps } from './RunwayScenarioCard';
 export { WaterfallChart } from './WaterfallChart';
 export type { WaterfallChartProps, WaterfallStep } from './WaterfallChart';
+export { formatRunway, formatRunwayDelta } from './runway';
+export type { RunwayValue } from './runway';

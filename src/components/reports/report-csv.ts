@@ -80,12 +80,13 @@ function inFile<Row>(column: ReportColumn<Row>, value: string | number | null): 
 export function reportCsv<Row>(
   columns: ReportColumn<Row>[],
   rows: Row[],
-  total: Row,
+  total?: Row,
   sort?: ReportSort | null,
 ): string[][] {
   const ordered = sortReportRows(columns, rows, sort);
+  const allRows = total !== undefined ? [...ordered, total] : ordered;
   return [
     columns.map((column) => column.fileHeader ?? column.header),
-    ...[...ordered, total].map((row) => columns.map((column) => inFile(column, column.value(row)))),
+    ...allRows.map((row) => columns.map((column) => inFile(column, column.value(row)))),
   ];
 }

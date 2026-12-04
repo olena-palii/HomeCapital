@@ -418,6 +418,97 @@ describe('year and currency selection', () => {
     await expect.element(table).not.toBeInTheDocument();
   });
 
+  it('a click on the menu item of the open report does nothing, and the next report keeps it in sight until it has loaded', async () => {
+    let answer!: () => void;
+    const incomes = vi.fn<Api['incomeReports']['summary']>(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, issues: [] }))),
+    );
+    installShellApi({ incomeReports: { summary: incomes } });
+    const expenses = vi.spyOn(window.api.expenseReports, 'summary');
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    const insights = screen.getByRole('main').getByRole('tab', { name: 'Insights' });
+    await insights.click();
+    await expect.element(insights).toHaveAttribute('aria-selected', 'true');
+    const calls = expenses.mock.calls.length;
+
+    await menuItem(screen, 'Reports', 'Expenses').click();
+
+    await expect.element(insights).toBeVisible();
+    await expect.element(insights).toHaveAttribute('aria-selected', 'true');
+    expect(expenses.mock.calls.length).toBe(calls);
+
+    await menuItem(screen, 'Reports', 'Incomes').click();
+
+    await expect.poll(() => incomes).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(pageTitle(screen).element().textContent).toBe('Expenses Report');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Incomes Report');
+  });
+
+  it('three reports opened one after another before any has loaded keep the data page in sight until the last one has loaded', async () => {
+    const answers: Record<string, () => void> = {};
+    const pending = (name: string) => () =>
+      new Promise<{ ok: false; issues: [] }>((resolve) => (answers[name] = () => resolve({ ok: false, issues: [] })));
+    const cashFlow = vi.fn<Api['cashFlowReports']['summary']>(pending('cashFlow'));
+    installShellApi({
+      expenseReports: { summary: pending('expenses') },
+      incomeReports: { summary: pending('incomes') },
+      cashFlowReports: { summary: cashFlow },
+    });
+    const screen = await render(<App />);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    await expect.element(table).toBeVisible();
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+    await menuItem(screen, 'Reports', 'Cash Flow').click();
+
+    await expect.poll(() => cashFlow).toHaveBeenCalled();
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    // The reports left before they loaded are gone: their answers show nothing.
+    answers.expenses();
+    answers.incomes();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    await expect.element(table).toBeVisible();
+    answers.cashFlow();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Cash Flow Report');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
+  it('a report opened after a report and a data page keeps the data page in sight until it has loaded', async () => {
+    let answer!: () => void;
+    const summary = vi.fn<Api['incomeReports']['summary']>(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, issues: [] }))),
+    );
+    installShellApi({ incomeReports: { summary } });
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await expect.element(screen.getByRole('main').getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'Data' }).click();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    await expect.element(table).toBeVisible();
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Incomes').click();
+
+    await expect.poll(() => summary).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    await expect.element(table).toBeVisible();
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Incomes Report');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
   it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {
     const screen = await render(<App />);
     const year = screen.getByRole('combobox', { name: 'Year' });
@@ -2593,5 +2684,328 @@ describe('Investments Report navigation and Back to Investments Report', () => {
     await screen.getByRole('table', { name: 'Commissions' }).getByRole('button', { name: 'Delete' }).click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Capital Report navigation and Back to Capital Report', () => {
+  function capitalReportStubs(overrides?: Parameters<typeof installShellApi>[0]) {
+    const balancesList = vi.fn<Api['balances']['list']>(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
+    );
+    const accountChoices: Api['accounts']['choices'] = () =>
+      Promise.resolve([
+        {
+          id: 1,
+          institution_id: 2,
+          institution_name: 'Monobank',
+          institution_kind: 'bank',
+          label: 'Monobank - Main',
+          name: 'Main',
+          type: 'account',
+          status: 'active',
+          origin: 'manual',
+          currency: null,
+          last_four: null,
+          created_at: 0,
+          updated_at: null,
+        },
+      ]);
+    installShellApi({
+      ...overrides,
+      years: { list: () => Promise.resolve([{ year: 2025, from: '2025-01-01', to: '2025-12-31' }]) },
+      accounts: { choices: accountChoices },
+      balances: {
+        list: balancesList,
+        originalCurrencies: () => Promise.resolve([]),
+        options: () => Promise.resolve([]),
+        ...overrides?.balances,
+      },
+      capitalReports: {
+        summary: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              start: {
+                as_of: '2024-12-31',
+                investments: 80000,
+                banks: 30000,
+                cash: 2000,
+                liquid_before_taxes: 32000,
+                taxes_due: 0,
+                liquid_cash: 32000,
+                net_worth: 112000,
+              },
+              end: {
+                as_of: '2025-12-31',
+                investments: 100000,
+                banks: 40000,
+                cash: 3000,
+                liquid_before_taxes: 43000,
+                taxes_due: 1000,
+                liquid_cash: 42000,
+                net_worth: 142000,
+              },
+              net_worth_change: { amount: 30000, percent: 26.8 },
+              liquid_cash_change: { amount: 10000, percent: 31.3 },
+              investments_change: { amount: 20000, percent: 25.0 },
+              accounts: 1,
+              stocks: 2,
+              taxes_due_by_year: [{ tax_year: 2025, due: 1000 }],
+              monthly_expenses: 3000,
+              runway: {
+                net_worth: { total_months: 47, years: 3, months: 11 },
+                liquid_cash: { total_months: 14, years: 1, months: 2 },
+              },
+              runway_change_months: { net_worth: 5, liquid_cash: 1 },
+              composition: {
+                by_type: [
+                  { key: 'investments', name: 'Investments', amount: 100000, percent: 69.9 },
+                  { key: 'banks', name: 'Banks', amount: 40000, percent: 28.0 },
+                  { key: 'cash', name: 'Cash', amount: 3000, percent: 2.1 },
+                ],
+                by_institution: [{ key: '2', name: 'Monobank', amount: 40000, percent: 100 }],
+                by_currency: [{ key: 'EUR', name: 'EUR', amount: 143000, percent: 100 }],
+              },
+              attribution: {
+                start: 112000,
+                cash_flow: 15000,
+                market_gain: 15000,
+                final: 142000,
+                net_invested: 5000,
+              },
+              unconverted: { count: 0, currencies: [] },
+              oversold: [],
+              missing_prices: [],
+            },
+          }),
+        accounts: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              as_of: '2025-12-31',
+              rows: [
+                {
+                  account_id: 1,
+                  account: 'Main',
+                  last_four: null,
+                  account_type: 'account',
+                  institution_id: 2,
+                  institution: 'Monobank',
+                  kind: 'bank',
+                  currency: 'EUR',
+                  amount: 40000,
+                  percent: 100,
+                  currencies: [
+                    { currency: 'EUR', original_amount: 40000, amount: 40000, percent: 100, date: '2025-12-31' },
+                  ],
+                },
+              ],
+              banks: 40000,
+              cash: 0,
+              total: 40000,
+              taxes_due: 1000,
+              net_total: 39000,
+              unconverted: { count: 0, currencies: [] },
+            },
+          }),
+        monthlyTimeline: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              period: { from: '2025-01-01', to: '2025-12-31' },
+              taxes_due: 1000,
+              points: Array.from({ length: 12 }, (_, i) => ({
+                month: i + 1,
+                investments: 100000,
+                banks: 40000,
+                cash: 3000,
+                total: 143000,
+                change: i === 0 ? null : 0,
+                partial: false,
+                future: false,
+              })),
+            },
+          }),
+        runwayScenarios: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              as_of: '2025-12-31',
+              months: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              net_passive_monthly: 500,
+              net_worth: 142000,
+              liquid_cash: 42000,
+              scenarios: [
+                {
+                  key: 'baseline',
+                  monthly_spend: 3000,
+                  passive_coverage_percent: 16.7,
+                  covered: false,
+                  without_passive: {
+                    net_worth: { total_months: 47, years: 3, months: 11 },
+                    liquid_cash: { total_months: 14, years: 1, months: 2 },
+                  },
+                  with_passive: {
+                    net_worth: { total_months: 56, years: 4, months: 8 },
+                    liquid_cash: { total_months: 16, years: 1, months: 4 },
+                  },
+                  gain_months: { net_worth: 9, liquid_cash: 2 },
+                },
+              ],
+            },
+          }),
+        history: () =>
+          Promise.resolve({
+            ok: true,
+            data: [
+              {
+                year: 2025,
+                as_of: '2025-12-31',
+                investments: 100000,
+                banks: 40000,
+                cash: 3000,
+                liquid_before_taxes: 43000,
+                taxes_due: 1000,
+                liquid_cash: 42000,
+                net_worth: 142000,
+                net_worth_yoy_percent: 26.8,
+                monthly_expenses: 3000,
+                runway: {
+                  net_worth: { total_months: 47, years: 3, months: 11 },
+                  liquid_cash: { total_months: 14, years: 1, months: 2 },
+                },
+                partial: false,
+              },
+            ],
+          }),
+        trends: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              rows: [
+                { key: 'net_worth', growth_percent: null, points: [{ year: 2025, amount: 142000, partial: false }] },
+                { key: 'investments', growth_percent: null, points: [{ year: 2025, amount: 100000, partial: false }] },
+                { key: 'liquid_cash', growth_percent: null, points: [{ year: 2025, amount: 42000, partial: false }] },
+                { key: 'cash', growth_percent: null, points: [{ year: 2025, amount: 3000, partial: false }] },
+              ],
+            },
+          }),
+        ...overrides?.capitalReports,
+      },
+    });
+    return { balancesList };
+  }
+
+  it('opening Capital in Reports shows Capital Report with Report Period bar and three tabs', async () => {
+    capitalReportStubs();
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Capital').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Capital Report');
+    await expect.element(screen.getByText('2025-01-01 – 2025-12-31')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'History' })).toBeVisible();
+  });
+
+  it('Capital Report opened from a data page keeps the data page in sight until the report has loaded', async () => {
+    let answer!: () => void;
+    const summary = vi.fn<Api['capitalReports']['summary']>(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, issues: [] }))),
+    );
+    capitalReportStubs({ capitalReports: { summary } });
+    const screen = await render(<App />);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    await expect.element(table).toBeVisible();
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Capital').click();
+
+    await expect.poll(() => summary).toHaveBeenCalled();
+    await expect.element(table).toBeVisible();
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Capital Report');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
+  it('a link from Capital Report opens Balances with filter and Back to Capital Report restores tab, year, currency, and scroll, while a write or other navigation forgets the way back', async () => {
+    const balanceRow = {
+      id: 1,
+      date: '2025-12-31',
+      original_amount: 40000,
+      original_currency: 'EUR',
+      amount: 40000,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      institution_id: 2,
+      institution_name: 'Monobank',
+      institution_kind: 'bank' as const,
+      account_id: 1,
+      account_name: 'Main',
+      account: 'Monobank - Main',
+      account_type: 'account' as const,
+      account_currency: null,
+      last_four: null,
+      description: '',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    const { balancesList } = capitalReportStubs({
+      balances: {
+        list: vi.fn<Api['balances']['list']>(() =>
+          Promise.resolve({ items: [balanceRow], total: 1, totalPages: 1, page: 1, size: 10 }),
+        ),
+        batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
+      },
+    });
+    void balancesList;
+    const screen = await render(<App />);
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Capital').click();
+
+    await screen.getByText('Monobank').first().click();
+    const balLink = screen.getByRole('button', { name: 'View in Data → Balances' });
+    await expect.element(balLink).toBeVisible();
+    const main = screen.getByRole('main').element();
+    balLink.element().scrollIntoView({ block: 'center' });
+    const savedScrollTop = main.scrollTop;
+
+    await balLink.click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Balances');
+    await expect
+      .poll(() => (window.api.balances.list as ReturnType<typeof vi.fn>).mock.calls.length)
+      .toBeGreaterThanOrEqual(1);
+    expect((window.api.balances.list as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ account_id: [1] });
+    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
+
+    // Back restores Overview tab, year, currency, and scroll position
+    await screen.getByRole('button', { name: 'Back to Capital Report' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Capital Report');
+    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
+    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+
+    // Other navigation forgets the way back
+    await screen.getByRole('button', { name: 'View in Data → Balances' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+
+    // A write on Balances forgets the way back
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Capital').click();
+    await screen.getByText('Monobank').first().click();
+    await screen.getByRole('button', { name: 'View in Data → Balances' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
+    await screen.getByRole('table', { name: 'Balances' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
   });
 });

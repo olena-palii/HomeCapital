@@ -9,6 +9,7 @@ import {
   periodReportIssues,
   positiveSum,
   runwayFromMonthly,
+  seriesGrowth,
   shareOf,
   trailingWholeMonths,
   yearsInRange,
@@ -209,6 +210,21 @@ export type RunwayScenariosReport = {
   liquid_cash: number;
   scenarios: RunwayScenario[];
 };
+
+export type CapitalTrendKey = 'net_worth' | 'investments' | 'liquid_cash' | 'cash';
+
+export type CapitalTrendRow = {
+  key: CapitalTrendKey;
+  /** From the first whole year above 0 to the latest whole year; `null` without two such years. */
+  growth_percent: number | null;
+  /** One point per year of the range, oldest first: the capital of the last day of the year. */
+  points: { year: number; amount: number; partial: boolean }[];
+};
+
+/** In the order of the keys above. */
+export type CapitalTrends = { rows: CapitalTrendRow[] };
+
+const TREND_KEYS: readonly CapitalTrendKey[] = ['net_worth', 'investments', 'liquid_cash', 'cash'];
 
 /** The part of the spending that the stress scenario adds. */
 const STRESS = 0.3;
@@ -428,6 +444,24 @@ export class CapitalReportService {
         };
       }),
     };
+  }
+
+  /**
+   * The years of `history` per line, with the growth across whole years.
+   * @param options - default currency, the inclusive range of years, and optionally the period of the current year.
+   */
+  trends(options: CapitalHistoryOptions): Result<CapitalTrends> {
+    const history = this.history(options);
+    if (!history.ok) return history;
+    const rows = TREND_KEYS.map((key) => {
+      const points = history.data.map((point) => ({
+        year: point.year,
+        amount: point[key],
+        partial: point.partial,
+      }));
+      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+    });
+    return { ok: true, data: { rows } };
   }
 
   /**

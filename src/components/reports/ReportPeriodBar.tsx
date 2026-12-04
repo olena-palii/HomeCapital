@@ -13,7 +13,7 @@ export type UnconvertedNotice = {
 
 export type ReportPeriodBarProps = {
   period: string;
-  monthlyNote: string;
+  monthlyNote?: string;
   /** Optional extra label-value note shown beside Monthly avg (e.g. Tax Year). */
   note?: { label: string; value: string };
   unconverted?: UnconvertedNotice;
@@ -31,10 +31,12 @@ export function ReportPeriodBar({ period, monthlyNote, note, unconverted, extra 
           <span className="font-body text-text-muted">Report Period:</span>
           <span className="font-numeric font-semibold text-text">{period}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <span className="font-body text-text-muted">Monthly avg:</span>
-          <span className="font-body font-semibold text-text">{monthlyNote}</span>
-        </div>
+        {monthlyNote && (
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+            <span className="font-body text-text-muted">Monthly avg:</span>
+            <span className="font-body font-semibold text-text">{monthlyNote}</span>
+          </div>
+        )}
         {note && (
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
             <span className="font-body text-text-muted">{note.label}:</span>

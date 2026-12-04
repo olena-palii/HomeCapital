@@ -156,6 +156,10 @@ describe('Capital reports on 10 years of data', () => {
     expect(unwrap(timed(() => reports.history(ALL_YEARS)))).toHaveLength(11);
   });
 
+  it('trends of all the years answers quickly', () => {
+    expect(unwrap(timed(() => reports.trends(ALL_YEARS))).rows).toHaveLength(4);
+  });
+
   it('totals of a day answers quickly', () => {
     expect(timed(() => reports.totals(YEAR.to, 'EUR')).net_worth).toBeGreaterThan(0);
   });

@@ -126,7 +126,14 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 | Light red   | `#f87171` | Service commissions in Commissions Spotlight                                                                                   |
 | Purple      | `#9333ea` | REIT asset class in Investments Report                                                                                         |
 | Mustard     | `#ca8a04` | Commodities asset class in Investments Report                                                                                  |
+| Coral       | `#fb923c` | Cash in Capital Report                                                                                                         |
 | Gray        | `#8b929c` | Unknown asset class in Investments Report                                                                                      |
+| Blue        | `#2563eb` | Investments in Capital Report                                                                                                  |
+| Green       | `#16a34a` | Banks in Capital Report, Market Gain in Capital Change Attribution, and Extra runway from net passive income                   |
+| Red         | `#dc2626` | Market Loss in Capital Change Attribution                                                                                      |
+| Slate       | `#94a3b8` | Runway without passive income in Capital Runway Scenarios                                                                      |
+| Slate dark  | `#64748b` | Start and Final totals in Capital Change Attribution                                                                           |
+| Charcoal    | `#1f2937` | Net Worth trend line in Capital Report                                                                                         |
 
 #### Category Colors
 
@@ -2083,7 +2090,32 @@ Gross income is split into five parts, always in this order and fixed color: **E
 1. **Cash Flow History**: stacked bar of the five parts per year of the year list, selected year highlighted, savings rate above completed years, dashed run-rate cap above an in-progress year, Net Savings and Savings Rate in tooltip. **Export PNG** downloads `cash-flow-history-{first year}-{last year}-{currency}.png`.
 2. **Trends**: grid of sparkline cards for Gross Income, Taxes, Fees, Net Savings, Expenses, Invested, and Liquid Cash; a rise is unfavorable for Taxes, Fees, and Expenses and favorable for the others. **Export PNG** downloads `cash-flow-trends-{first year}-{last year}-{currency}.png`.
 
-### 6.6 Comparison: Expenses
+### 6.6 Reports: Capital
+
+Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](#47-report-page) pattern: title with refresh pill, Report Period bar with unconverted-records warning, portfolio notes (`Sold more than held: {tickers}`, `{n} stocks without a price: {tickers}`), and `Taxes due deducted: -{amount}` when something is due, and three tabs (**Overview**, **Insights**, **History**). A tab without data shows one empty state, `"No data available for {year}"`. Capital is shown as of the last day of the period; a rise is favorable.
+
+#### Tab 1: Overview
+
+1. **KPI Strip** (four `surface-muted` cards):
+   - **Net Worth**: net worth after taxes due and its change against the day before the period.
+   - **Liquid Cash**: liquid cash after taxes due, its change, and account count.
+   - **Investment Portfolio**: market value, its change, and `{n} stocks`.
+   - **Capital Runway**: runway of net worth (`"N months"` under 12 months, `"N years"` for multiples of 12, `"X.Y years"` otherwise, `"No end"`, or `"No expenses in the last 12 months"`), monthly spending, and its change in the same format with a sign.
+2. **Capital Composition**: toggle `By Type` (default), `By Institution`, `By Currency`, and `Donut` (default) or `Ranked Bars`; the subtitle names the group (`Grouped by type`, `Grouped by institution`, `Grouped by currency`). Negative slices are not drawn and are named below (`"{name} {amount} is not shown"`). **Export PNG** downloads `capital-composition-{group}-{year}-{currency}.png`.
+3. **Accounts & Cash Balances**: sortable table with filter `All` (default), `Banks`, `Cash`, columns Institution, Account, Currency (`Multi-currency` for multi-currency accounts), Balance, Share; `Taxes Due` (`Taxes Due ({tax year})` when multiple years) rows and bold **Net Total** for `All` when due, or bold **Total** for `Banks`, `Cash`, or when nothing is due. Row drill-down shows original currencies (Original Balance, Converted, Share of Account), **View in Data → Balances** (that account), and Close. **Export CSV** downloads `capital-accounts-{year}.csv`.
+
+#### Tab 2: Insights
+
+1. **Monthly Capital Timeline** (full width): 12 stacked bars of Investments, Banks, and Cash at month end, with monthly change in tooltip; partial month at reduced opacity, future months blank. Bars are not links. **Export PNG** downloads `capital-monthly-timeline-{year}-{currency}.png`.
+2. **Capital Runway Scenarios**: subtitle names net passive income per month; toggles `Net Worth` (default) / `Liquid Cash Only` and `Cards` (default) / `Table` / `Visual Bars`. **Export CSV** downloads `capital-runway-scenarios-{year}.csv` on `Cards` and `Table`; **Export PNG** replaces it on `Visual Bars` and downloads `capital-runway-scenarios-{capital}-{year}-{currency}.png`.
+3. **Capital Change Attribution**: waterfall chart of `Start {year}`, `Cash Flow` (with Net Invested in tooltip), `Market Gain` (`Market Loss` below zero), and `Final {year}`. **Export PNG** downloads `capital-attribution-{year}-{currency}.png`.
+
+#### Tab 3: History
+
+1. **Capital History**: stacked bar of Investments, Banks, and Cash per year with selected year highlighted, net worth YoY % above each bar, partial year at reduced opacity, and Net Worth in tooltip. **Export PNG** downloads `capital-history-{first year}-{last year}-{currency}.png`.
+2. **Trends**: sparkline grid for Net Worth, Investment Portfolio, Liquid Cash, and Physical Cash (favorable up). Cards are not links. **Export PNG** downloads `capital-trends-{first year}-{last year}-{currency}.png`.
+
+### 6.7 Comparison: Expenses
 
 Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
 

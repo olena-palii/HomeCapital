@@ -8,11 +8,14 @@ export type KpiStripProps = {
   children: ReactNode;
 };
 
-/** Responsive 4-column grid container for report overview KPI cards. */
+/** Responsive 4-column grid container for report overview KPI cards, with the same least row height in every report. */
 export function KpiStrip({ children }: KpiStripProps) {
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">{children}</div>
+      {/* A row is as high as the card of two bars, so a strip without one is as high as the strips with it. */}
+      <div className="grid auto-rows-[minmax(8.125rem,auto)] grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
+        {children}
+      </div>
     </div>
   );
 }

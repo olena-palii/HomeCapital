@@ -82,7 +82,7 @@ export const methods = {
     'allTime',
   ],
   cashFlowReports: ['summary', 'monthlyTimeline', 'history', 'trends'],
-  capitalReports: ['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history'],
+  capitalReports: ['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history', 'trends'],
   comparisonReports: ['cashFlow', 'capital'],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.

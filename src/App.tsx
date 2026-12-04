@@ -25,6 +25,7 @@ import { ExpensesReportPage } from './pages/ExpensesReportPage';
 import { IncomesReportPage } from './pages/IncomesReportPage';
 import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
 import { InvestmentsReportPage } from './pages/InvestmentsReportPage';
+import { CapitalReportPage } from './pages/CapitalReportPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
@@ -39,11 +40,16 @@ import type { MenuTab, PageId } from './layout/menu';
 import type { Selection } from './layout/useSelection';
 
 /** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
-type KeptReportId = 'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees' | 'reports/investments';
+type KeptReportId =
+  'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees' | 'reports/investments' | 'reports/capital';
 
 function isKeptReport(id: PageId): id is KeptReportId {
   return (
-    id === 'reports/expenses' || id === 'reports/incomes' || id === 'reports/taxes-fees' || id === 'reports/investments'
+    id === 'reports/expenses' ||
+    id === 'reports/incomes' ||
+    id === 'reports/taxes-fees' ||
+    id === 'reports/investments' ||
+    id === 'reports/capital'
   );
 }
 
@@ -89,9 +95,10 @@ type Mounted = { key: string; element: ReactNode; hidden: boolean };
 
 /**
  * The pages that were in sight when a report was opened, shown as they were until the report has shown its sections,
- * so the working area does not go blank while the report loads.
+ * so the working area does not go blank while the report loads. `waitingFor` is the key the report is mounted under:
+ * only its signal lets the pages left go.
  */
-type Leaving = { page: PageId; mounted: Mounted[] };
+type Leaving = { page: PageId; mounted: Mounted[]; waitingFor: string };
 
 /** How long the page left stays at most, in case the report never says it has shown its sections. */
 const leavingAtMost = 1000;
@@ -122,7 +129,14 @@ function App() {
   const committed = useRef<{ page: PageId; mounted: Mounted[] }>({ page, mounted: [] });
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [leavingFrom, setLeavingFrom] = useState(page);
-  const reportShown = useCallback(() => setLeaving(null), []);
+  // The key of the report the pages left wait for at the last commit. A page may say it has shown its sections when
+  // nothing waits for it. Setting the state then would leave an update that changes nothing in the queue, and React
+  // would apply it over the pages kept at the next switch, so such a signal sets nothing.
+  const awaited = useRef<string | null>(null);
+  const reportShown = useCallback((key: string) => {
+    if (awaited.current !== key) return;
+    setLeaving((current) => (current?.waitingFor === key ? null : current));
+  }, []);
   useEffect(() => {
     if (!leaving) return;
     const timer = setTimeout(() => setLeaving(null), leavingAtMost);
@@ -131,6 +145,8 @@ function App() {
 
   /** Opens a page and shows its tab, so its menu item is visible even when it was opened from outside the menu. */
   const open = (next: PageId) => {
+    // The menu item of the report that is open does nothing: the report stays as it is, with its tab and scroll.
+    if (next === page && isReport(next)) return;
     setPageFilters(undefined);
     setReturnPoint(null);
     setKept(null);
@@ -270,10 +286,16 @@ function App() {
             onOpenData={(link, view) => openReportData('reports/taxes-fees', link, view)}
             onOpenCurrencies={() => open('data/currencies')}
           />
-        ) : (
+        ) : keptReport.id === 'reports/investments' ? (
           <InvestmentsReportPage
             scope={keptReport.scope}
             onOpenData={(link, view) => openReportData('reports/investments', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
+        ) : (
+          <CapitalReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/capital', link, view)}
             onOpenCurrencies={() => open('data/currencies')}
           />
         ),
@@ -311,9 +333,13 @@ function App() {
     // The elements of the last commit, read once in the render where the page changes: only they show the page left as
     // it was, since the selection may already be of the report's type.
     const before = committed.current;
-    const fresh = mountedNow.some(({ key, hidden }) => !hidden && !before.mounted.some((m) => m.key === key));
+    const fresh = mountedNow.find(({ key, hidden }) => !hidden && !before.mounted.some((m) => m.key === key));
     const inSight = before.mounted.filter(({ hidden }) => !hidden);
-    setLeaving(isReport(page) && fresh && inSight.length > 0 ? { page: before.page, mounted: inSight } : null);
+    setLeaving(
+      isReport(page) && fresh && inSight.length > 0
+        ? { page: before.page, mounted: inSight, waitingFor: fresh.key }
+        : null,
+    );
   }
   /* eslint-enable react-hooks/refs */
   const leavingKeys = new Set(leaving?.mounted.map(({ key }) => key));
@@ -326,6 +352,7 @@ function App() {
     : mountedNow;
   useLayoutEffect(() => {
     committed.current = { page: leaving?.page ?? page, mounted: shown };
+    awaited.current = leaving?.waitingFor ?? null;
   });
 
   return (
@@ -349,25 +376,39 @@ function App() {
               <Spinner />
             </div>
           ) : (
-            selection.ready && (
-              <ReportShownContext value={reportShown}>
-                {shown.map(({ key, element, hidden }) => (
-                  <div
-                    key={key}
-                    inert={hidden}
-                    aria-hidden={hidden || undefined}
-                    className={hidden ? keptHidden : 'contents'}
-                  >
-                    {element}
-                  </div>
-                ))}
-              </ReportShownContext>
-            )
+            selection.ready &&
+            shown.map(({ key, element, hidden }) => (
+              <div
+                key={key}
+                inert={hidden}
+                aria-hidden={hidden || undefined}
+                className={hidden ? keptHidden : 'contents'}
+              >
+                <ReportShown pageKey={key} onShown={reportShown}>
+                  {element}
+                </ReportShown>
+              </div>
+            ))
           )}
         </WorkingArea>
       </div>
     </div>
   );
+}
+
+/** Gives a mounted page the signal that it has shown its sections, bound to the key the page is mounted under. */
+function ReportShown({
+  pageKey,
+  onShown,
+  children,
+}: {
+  pageKey: string;
+  onShown: (key: string) => void;
+  children: ReactNode;
+}) {
+  // The same function while the key is the same, so a render of the app does not send the signal again.
+  const shown = useCallback(() => onShown(pageKey), [pageKey, onShown]);
+  return <ReportShownContext value={shown}>{children}</ReportShownContext>;
 }
 
 /**
@@ -530,7 +571,10 @@ function Page({
     return (
       <BalancesPage
         scope={scope}
+        initialFilters={initialFilters}
+        back={reportBack}
         onWrite={() => {
+          onClearReportBack?.();
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();

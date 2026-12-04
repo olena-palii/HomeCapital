@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
 import { SearchSelect } from '../components/base';
+import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import type { CommonFilter } from './data/records';
+import type { PageBack } from './shared/PageTitle';
 import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
@@ -12,6 +15,11 @@ import { holdsMoney, moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Balances. */
 type BalanceFilter = AccountFilter;
+
+/** Filters and optional sort that can be pre-applied when opening Balances (for example from a report drill-down). */
+export type BalanceInitialFilter = Partial<CommonFilter & BalanceFilter> & {
+  sort?: Sort;
+};
 
 /** The own Add / Edit values, as the form holds them. */
 type BalanceValues = { account_id: string };
@@ -172,10 +180,24 @@ export type BalancesPageProps = {
   scope: DataScope;
   /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
+  /** Optional filters applied when opening the page. */
+  initialFilters?: BalanceInitialFilter;
+  /** Shows a back arrow before the title, to the report that deep-linked here. */
+  back?: PageBack;
 };
 
 /** Data → Balances (user-interface.md 5.7). */
-export function BalancesPage({ scope, onWrite }: BalancesPageProps) {
+export function BalancesPage({ scope, onWrite, initialFilters, back }: BalancesPageProps) {
+  const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => balancesConfig(), []);
-  return <DataPage config={config} scope={scope} onWrite={onWrite} />;
+  return (
+    <DataPage
+      config={config}
+      scope={scope}
+      onWrite={onWrite}
+      initialFilters={initialFilters ? filters : undefined}
+      initialSort={sort}
+      back={back}
+    />
+  );
 }

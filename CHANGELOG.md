@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.56.0] - 2026-12-04 - Capital Report Page
+
+### Added
+
+- Capital report: what is owned at year end, where it is held, how long it lasts.
+- Runway scenarios with and without passive income, and what changed the capital over the year.
+- Multi-year capital history and trends.
+- Link from an account of the report to its balances, and PNG and CSV export.
+
+### Fixed
+
+- Investments Report tabs sit at the same distance from the period line as in other reports.
+- Switching reports no longer shows a blank page after the open report is clicked again.
+- Overview cards have the same height in every report.
+
 ## [0.55.0] - 2026-12-04 - Currency Filter Dropdown
 
 ### Changed

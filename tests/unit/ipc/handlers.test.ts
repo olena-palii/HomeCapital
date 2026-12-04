@@ -108,7 +108,9 @@ describe('registerHandlers', () => {
           'allTime',
         ].map((m) => `investmentReports:${m}`),
         ...['summary', 'monthlyTimeline', 'history', 'trends'].map((m) => `cashFlowReports:${m}`),
-        ...['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history'].map((m) => `capitalReports:${m}`),
+        ...['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history', 'trends'].map(
+          (m) => `capitalReports:${m}`,
+        ),
         ...['cashFlow', 'capital'].map((m) => `comparisonReports:${m}`),
         'files:saveCsv',
         'countries:list',

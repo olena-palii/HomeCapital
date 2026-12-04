@@ -47,6 +47,7 @@ the investments are worth and what they returned; and where the income of a year
 - [Monthly capital timeline](#monthly-capital-timeline) — the capital at the end of every month across a year
 - [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
 - [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
+- [Capital trends](#capital-trends) — the years of `history` per line with the growth across whole years
 - [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, in total and per month,
   with the shift of where the income went
 - [Capital comparison](#capital-comparison) — the capital of two periods side by side, with its runway and its shares
@@ -1052,6 +1053,17 @@ without the passive income and 32 months with it: 7 months gained.
       spending per month, and its runway.
 - [ ] The year of the current period is `partial` when that period ends before December 31; its capital is of the
       last day of that period.
+
+---
+
+### Capital trends
+
+**Purpose.** Show the multi-year trend lines of net worth, investments, liquid cash, and physical cash for the Capital Report's History tab.
+
+**Rules.**
+
+- [ ] Returns four rows in order: `net_worth`, `investments`, `liquid_cash`, and `cash`, each with one point per year from `history` (oldest first, `partial` on the current period when it ends before December 31).
+- [ ] `growth_percent` is `seriesGrowth` over the whole years (from the first whole year above 0 to the latest whole year; `null` without two such years).
 
 ---
 

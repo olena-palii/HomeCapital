@@ -14,6 +14,8 @@ export type ReportTableProps<Row> = {
   /** In order; the first (Category) stays at the left edge while the table scrolls. */
   columns: ReportColumn<Row>[];
   rows: Row[];
+  /** Optional extra footer rows rendered above the Total row (e.g. deductions). */
+  footerRows?: Row[];
   /** The Total row at the bottom; omit for a table without a footer total. */
   total?: Row;
   /** Unique key per row; defaults to row index. */
@@ -86,6 +88,7 @@ const stuck = (index: number, background: string) => index === 0 && classes('sti
 export function ReportTable<Row>({
   columns,
   rows,
+  footerRows,
   total,
   rowKey,
   selectedKey,
@@ -212,7 +215,7 @@ export function ReportTable<Row>({
   };
 
   return (
-    <div className="@container overflow-x-auto rounded-lg border border-border">
+    <div className="@container overflow-x-auto rounded-lg border border-border bg-surface">
       <table className="w-full">
         <thead className="bg-surface-muted">
           <tr>
@@ -292,12 +295,20 @@ export function ReportTable<Row>({
             );
           })}
         </tbody>
-        {total !== undefined && (
+        {(footerRows?.length || total !== undefined) && (
           <tfoot>
-            <tr className="bg-surface-subtle">
-              {columns.map((column, i) => valueCell(column, i, total, true))}
-              {filler}
-            </tr>
+            {footerRows?.map((footerRow, index) => (
+              <tr key={rowKey ? rowKey(footerRow, index) : `footer-${index}`}>
+                {columns.map((column, i) => valueCell(column, i, footerRow, false))}
+                {filler}
+              </tr>
+            ))}
+            {total !== undefined && (
+              <tr className="bg-surface-subtle">
+                {columns.map((column, i) => valueCell(column, i, total, true))}
+                {filler}
+              </tr>
+            )}
           </tfoot>
         )}
       </table>

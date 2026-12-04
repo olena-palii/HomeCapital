@@ -95,6 +95,11 @@ describe('Capital in several reports', () => {
     expect(accounts.rows).toHaveLength(summary.accounts);
     const scenarios = unwrap(reports.runwayScenarios(YEAR));
     expect(scenarios).toMatchObject({ net_worth: summary.end.net_worth, liquid_cash: summary.end.liquid_cash });
+    const history = unwrap(reports.history({ currency: 'EUR', from: 2024, to: 2025 }));
+    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2024, to: 2025 }));
+    for (const row of trends.rows) {
+      expect(row.points.map((p) => p.amount)).toEqual(history.map((h) => h[row.key]));
+    }
   });
 
   it('the monthly spending and the runway of the summary are equal to those of the baseline scenario of the same period', () => {

@@ -26,6 +26,8 @@ import {
   ReportPeriodBar,
   ReportSection,
   ReportTable,
+  RunwayBarsChart,
+  RunwayScenarioCard,
   StackedBarChart,
   SubscriptionsSpotlightCard,
   TopRecordsCard,
@@ -720,6 +722,27 @@ function TableExamples() {
               kind: 'amount',
               zeroLabel: 'Settled',
               value: (r) => r.due,
+            },
+          ]}
+        />
+      </Example>
+      <Example title="With footerRows above Net Total">
+        <ReportTable
+          rows={[
+            { id: 1, name: 'Monobank', amount: 40000 },
+            { id: 2, name: 'Cash', amount: 3000 },
+          ]}
+          footerRows={[{ id: 'tax', name: 'Taxes Due', amount: -1500 }]}
+          total={{ id: 'total', name: 'Net Total', amount: 41500 }}
+          currencySymbol="€"
+          rowKey={(r) => String(r.id)}
+          columns={[
+            { key: 'name', header: 'Institution', kind: 'text', value: (r) => r.name },
+            {
+              key: 'amount',
+              header: 'Balance',
+              kind: 'amount',
+              value: (r) => r.amount,
             },
           ]}
         />
@@ -1592,6 +1615,37 @@ export function ReportBarsPage() {
       <Section title="Stacked bar chart">
         <StackedBarExamples />
       </Section>
+      <Section title="Runway bars chart">
+        <RunwayBarsChart
+          scenarios={[
+            {
+              key: 'minimum',
+              title: 'Minimum',
+              monthlySpend: 2500,
+              covered: true,
+              withoutPassive: { total_months: 48, years: 4, months: 0 },
+              withPassive: null,
+            },
+            {
+              key: 'baseline',
+              title: 'Current Baseline',
+              monthlySpend: 4000,
+              covered: false,
+              withoutPassive: { total_months: 30, years: 2, months: 6 },
+              withPassive: { total_months: 48, years: 4, months: 0 },
+            },
+            {
+              key: 'stress',
+              title: 'Stress Test',
+              monthlySpend: 5200,
+              covered: false,
+              withoutPassive: { total_months: 23, years: 1, months: 11 },
+              withPassive: { total_months: 32, years: 2, months: 8 },
+            },
+          ]}
+          currencySymbol="€"
+        />
+      </Section>
       <Section title="Waterfall chart">
         <WaterfallExamples />
       </Section>
@@ -1719,6 +1773,32 @@ export function ReportBlocksPage() {
       </Section>
       <Section title="Top records card">
         <TopRecordsExamples />
+      </Section>
+      <Section title="Runway scenario cards">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <RunwayScenarioCard
+            title="Minimum"
+            badge="Mandatory only"
+            badgeTone="success"
+            monthlySpend={2500}
+            currencySymbol="€"
+            passiveCoveragePercent={104}
+            covered={true}
+            withoutPassive={{ total_months: 48, years: 4, months: 0 }}
+            withPassive={null}
+          />
+          <RunwayScenarioCard
+            title="Current Baseline"
+            badge="Average"
+            badgeTone="accent"
+            monthlySpend={4000}
+            currencySymbol="€"
+            passiveCoveragePercent={37.5}
+            covered={false}
+            withoutPassive={{ total_months: 30, years: 2, months: 6 }}
+            withPassive={{ total_months: 48, years: 4, months: 0 }}
+          />
+        </div>
       </Section>
     </div>
   );

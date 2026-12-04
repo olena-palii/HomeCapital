@@ -74,6 +74,20 @@ export const chartSeriesColors = {
   /** Trading and Service commissions in Commissions Spotlight. */
   trading: '#dc2626',
   service: '#f87171',
+  /** Capital composition, timeline, and history series. */
+  investments: '#2563eb',
+  banks: '#16a34a',
+  cash: '#fb923c',
+  /** Market Gain and Market Loss in Capital Change Attribution. */
+  marketGain: '#16a34a',
+  marketLoss: '#dc2626',
+  /** Runway without passive income and extra runway from net passive income. */
+  runway: '#94a3b8',
+  runwayPassive: '#16a34a',
+  /** Net Worth trend line and Capital Change Attribution start/final totals. */
+  netWorth: '#1f2937',
+  capitalStart: '#64748b',
+  capitalFinal: '#64748b',
 } as const;
 
 /** Fixed color per tax type in Taxes & Fees Report. */

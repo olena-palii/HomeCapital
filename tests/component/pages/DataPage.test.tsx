@@ -131,7 +131,7 @@ describe('DataPage scope', () => {
 
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
 
-    await expect.element(screen.getByText('1 selected')).toBeVisible();
+    await expect.element(screen.getByText('All 1 selected')).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 
@@ -279,7 +279,7 @@ describe('DataPage scope', () => {
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
 
     await expect.element(screen.getByText('Plum')).not.toBeInTheDocument();
-    await expect.element(screen.getByText('2 selected')).toBeVisible();
+    await expect.element(screen.getByText('All 2 selected')).toBeVisible();
     await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeChecked();
   });
 
@@ -1450,7 +1450,7 @@ describe('DataPage import lifecycle', () => {
   it.each([
     ['an import that worked', 'close after', () => Promise.resolve(importResult({ imported: 2 }))],
     ['a rejected import', 'close after', () => Promise.reject(new Error('database is locked'))],
-    ['an import the wizard was closed during', 'close during', () => Promise.resolve(importResult({ imported: 2 }))],
+    ['an import Esc was pressed during', 'Esc during', () => Promise.resolve(importResult({ imported: 2 }))],
   ] as const)('after %s, the table reloads on page 1 with the selection cleared', async (_case, when, answer) => {
     const list = pagedStub();
     let settle: () => void = () => undefined;
@@ -1468,11 +1468,11 @@ describe('DataPage import lifecycle', () => {
 
     const wizard = await importCsv(screen, 'Name\nApple\n');
     await expect.element(wizard.getByText('Importing data...')).toBeVisible();
-    if (when === 'close during') await userEvent.keyboard('{Escape}');
+    if (when === 'Esc during') await userEvent.keyboard('{Escape}');
     const calls = list.mock.calls.length;
     settle();
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
-    if (when === 'close after') await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
 
     await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByText('1 selected')).not.toBeInTheDocument();

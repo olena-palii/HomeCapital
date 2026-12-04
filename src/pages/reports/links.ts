@@ -7,6 +7,7 @@ export type ReportLink = {
     | 'data/investments'
     | 'data/taxes'
     | 'data/commissions'
+    | 'data/balances'
     | 'data/transfers'
     | 'data/income-categories';
   /** The initial filters of that page; the report that builds the link types them. */

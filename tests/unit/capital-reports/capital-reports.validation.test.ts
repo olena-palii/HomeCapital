@@ -28,24 +28,27 @@ describe('CapitalReportService options', () => {
     });
   });
 
-  it('history rejects a currency that is not a default one, a range of years out of order, and a current period that is not a day', () => {
-    const { reports } = capitalSetup();
-    expect(reports.history({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
-      ok: false,
-      issues: [
-        { field: 'currency', message: 'Currency PLN is not a default currency' },
-        { field: 'from', message: 'Year from cannot be later than year to' },
-      ],
-    });
-    const result = reports.history({
-      currency: 'EUR',
-      from: 2024,
-      to: 2025,
-      current_period: { from: '2025-01-01', to: '2025-02-30' },
-    });
-    expect(result).toEqual({
-      ok: false,
-      issues: [{ field: 'current_period.to', message: 'Invalid date to: 2025-02-30. Expected format: YYYY-MM-DD' }],
-    });
-  });
+  it.each(['history', 'trends'] as const)(
+    '%s rejects a currency that is not a default one, a range of years out of order, and a current period that is not a day',
+    (method) => {
+      const { reports } = capitalSetup();
+      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
+        ok: false,
+        issues: [
+          { field: 'currency', message: 'Currency PLN is not a default currency' },
+          { field: 'from', message: 'Year from cannot be later than year to' },
+        ],
+      });
+      const result = reports[method]({
+        currency: 'EUR',
+        from: 2024,
+        to: 2025,
+        current_period: { from: '2025-01-01', to: '2025-02-30' },
+      });
+      expect(result).toEqual({
+        ok: false,
+        issues: [{ field: 'current_period.to', message: 'Invalid date to: 2025-02-30. Expected format: YYYY-MM-DD' }],
+      });
+    },
+  );
 });
