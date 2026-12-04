@@ -20,6 +20,15 @@ describe('IncomeCategoryService', () => {
   });
 });
 
+describe('IncomeCategoryService — icon', () => {
+  it('stores and returns the icon of an income category, tag by default', () => {
+    const { incomeCategories } = newServices();
+    const salary = unwrap(incomeCategories.create({ name: 'Salary', icon: 'briefcase' }));
+    const bonus = unwrap(incomeCategories.create({ name: 'Bonus' }));
+    expect([incomeCategories.get(salary.id)?.icon, incomeCategories.get(bonus.id)?.icon]).toEqual(['briefcase', 'tag']);
+  });
+});
+
 describe('IncomeCategoryService — name', () => {
   it('requires a name of up to 100 characters, unique ignoring case', () => {
     const { incomeCategories } = newServices();

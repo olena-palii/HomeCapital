@@ -60,6 +60,15 @@ describe('CategoryService — Unknown guards', () => {
     expect(service.get(UNKNOWN_CATEGORY_ID)?.color).toBe('#d1d5db');
   });
 
+  it('Unknown has the icon tag, and its icon cannot be changed', () => {
+    const service = newService();
+    expect(service.update(UNKNOWN_CATEGORY_ID, { icon: 'gift' })).toEqual({
+      ok: false,
+      issues: [{ message: IMMUTABLE }],
+    });
+    expect(service.get(UNKNOWN_CATEGORY_ID)?.icon).toBe('tag');
+  });
+
   it('delete of Unknown fails and keeps it', () => {
     const service = newService();
     expect(service.delete(UNKNOWN_CATEGORY_ID)).toEqual({ ok: false, issues: [{ message: IMMUTABLE }] });

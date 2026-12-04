@@ -18,6 +18,7 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   mandatory: false,
   regular: false,
   color: '#2563eb',
+  icon: 'tag',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -49,7 +50,7 @@ describe('Categories page', () => {
     await expect.element(table.getByText('Rent')).toBeVisible();
   });
 
-  it('shows Color, Name, Mandatory, and Regular, and no Target or Type column, filter, or dialog field', async () => {
+  it('shows Color, Icon, Name, Mandatory, and Regular, and no Target or Type column, filter, or dialog field', async () => {
     installFakeApi({ categories: { randomColor, list: () => Promise.resolve(listOf([category(1, 'Bank')])) } });
 
     const screen = await render(<CategoriesPage />);
@@ -60,7 +61,7 @@ describe('Categories page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Color', 'Name', 'Mandatory', 'Regular']);
+    expect(headers).toEqual(['Color', 'Icon', 'Name', 'Mandatory', 'Regular']);
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     await expect.element(screen.getByRole('group', { name: 'Mandatory' })).toBeVisible();
@@ -197,6 +198,7 @@ describe('Categories page writes', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
       color: '#c2410c',
+      icon: 'tag',
       name: 'Travel',
       mandatory: false,
       regular: false,
@@ -217,6 +219,76 @@ describe('Categories page writes', () => {
     await expect.element(name).toHaveAttribute('placeholder', 'Enter category name');
     await expect.element(dialog.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
     await expect.element(dialog.getByRole('checkbox', { name: 'Regular' })).not.toBeChecked();
+  });
+
+  it('the Icon column shows the icon of each category by its name, in text-secondary', async () => {
+    installFakeApi({
+      categories: { randomColor, list: listStub([category(1, 'Food', { icon: 'pizza', color: '#16a34a' })]) },
+    });
+    const screen = await render(<CategoriesPage />);
+
+    const icon = screen.getByRole('table', { name: 'Categories' }).getByRole('img', { name: 'Pizza' });
+    await expect.element(icon).toBeVisible();
+    expect(getComputedStyle(icon.element()).color).toBe('rgb(75, 85, 99)');
+  });
+
+  it('the Name column shows the category as a badge with its icon', async () => {
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food', { icon: 'pizza' })]) } });
+    const screen = await render(<CategoriesPage />);
+
+    await expect.element(screen.getByText('Food')).toBeVisible();
+    const badge = screen.getByText('Food').element().closest('[data-badge]');
+    expect(badge?.querySelector('svg.lucide-pizza')).not.toBeNull();
+  });
+
+  it('the Icon field offers the category icon groups', async () => {
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]) } });
+    const screen = await render(<CategoriesPage />);
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    await screen.getByRole('dialog', { name: 'Add Category' }).getByRole('button', { name: 'Icon' }).click();
+
+    const chips = screen.getByRole('toolbar', { name: 'Icon groups' }).getByRole('button');
+    expect(chips.elements().map((chip) => chip.getAttribute('aria-label'))).toEqual([
+      'Finance',
+      'Transport',
+      'Shopping',
+      'Groceries',
+      'Home',
+      'Health',
+      'Beauty',
+      'Entertainment',
+      'Bills',
+      'Fitness',
+      'Relaxation',
+      'Education',
+      'Family',
+      'Farm',
+      'Other',
+    ]);
+    await expect
+      .element(screen.getByRole('group', { name: 'Farm' }).getByRole('button', { name: 'Tractor' }))
+      .toBeVisible();
+  });
+
+  it('Add / Edit picks an icon in the Icon field and saves it', async () => {
+    const list = listStub([category(7, 'Food', { icon: 'pizza' })]);
+    const update = vi.fn<Api['categories']['update']>(() =>
+      Promise.resolve({ ok: true as const, data: category(7, 'Food', { icon: 'coffee' }) }),
+    );
+    installFakeApi({ categories: { randomColor, list, update } });
+    const screen = await render(<CategoriesPage />);
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Category' });
+    const field = dialog.getByRole('button', { name: 'Icon' });
+    await expect.element(field.getByRole('img', { name: 'Pizza' })).toBeVisible();
+    await field.click();
+    await screen.getByRole('group', { name: 'Groceries' }).getByRole('button', { name: 'Coffee' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ icon: 'coffee' }));
   });
 
   it('the Edit button of a row opens "Edit Category" with its values; Save updates it by id with every field', async () => {
@@ -241,6 +313,7 @@ describe('Categories page writes', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(update).toHaveBeenCalledWith(7, {
       color: '#808080',
+      icon: 'tag',
       name: 'Taxes',
       mandatory: true,
       regular: true,
@@ -353,6 +426,30 @@ describe('Categories page writes', () => {
     await expect.element(screen.getByText('2 selected')).not.toBeInTheDocument();
   });
 
+  it('Bulk Update offers Icon and sends the picked icon', async () => {
+    const list = pagedStub();
+    const batchUpdate = vi.fn<Api['categories']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 1 } }),
+    );
+    installFakeApi({ categories: { randomColor, list, batchUpdate } });
+    const screen = await render(<CategoriesPage />);
+    await screen
+      .getByRole('table', { name: 'Categories' })
+      .getByRole('checkbox', { name: 'Select row' })
+      .nth(0)
+      .click();
+
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+    await dialog.getByRole('checkbox', { name: 'Update Icon' }).click();
+    await dialog.getByRole('button', { name: 'Icon' }).click();
+    await screen.getByRole('group', { name: 'Shopping' }).getByRole('button', { name: 'Gift' }).click();
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(batchUpdate).toHaveBeenCalledWith([1], { icon: 'gift' });
+  });
+
   it('with every matching record selected, Bulk Update sends the filters, search, and sort with the unticked ids', async () => {
     const batchUpdate = vi.fn<Api['categories']['batchUpdate']>(() =>
       Promise.resolve({ ok: true as const, data: { updated: 24 } }),
@@ -461,8 +558,8 @@ describe('Categories page export', () => {
       Promise.resolve({
         ok: true as const,
         data: [
-          ['color', 'name', 'mandatory', 'regular'],
-          ['#2563eb', 'Food', 'No', 'No'],
+          ['color', 'icon', 'name', 'mandatory', 'regular'],
+          ['#2563eb', 'tag', 'Food', 'No', 'No'],
         ],
       }),
     );
@@ -481,11 +578,11 @@ describe('Categories page export', () => {
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(exportRows).toHaveBeenCalledWith(
       { mandatory: 'all', regular: 'all', search: '', sortBy: 'name', sortOrder: 'asc' },
-      ['color', 'name', 'mandatory', 'regular'],
+      ['color', 'icon', 'name', 'mandatory', 'regular'],
     );
     expect(saveCsv).toHaveBeenCalledWith(`categories-${today()}.csv`, [
-      ['Color', 'Name', 'Mandatory', 'Regular'],
-      ['#2563eb', 'Food', 'No', 'No'],
+      ['Color', 'Icon', 'Name', 'Mandatory', 'Regular'],
+      ['#2563eb', 'tag', 'Food', 'No', 'No'],
     ]);
   });
 });

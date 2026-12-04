@@ -1,13 +1,20 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import { categoryIcons, defaultCategoryIcon } from '@db';
 import type { categories, SortSpec } from '@db';
-import { CategoryServiceBase, StringField, BooleanField, ColorField } from './core';
+import { CategoryServiceBase, StringField, BooleanField, ColorField, EnumField } from './core';
 import type { FieldsOf } from './core';
+
+/** The icon of a category of expenses or of incomes: one of the category icons, `tag` when none is given. */
+export function categoryIconField() {
+  return new EnumField('icon', categoryIcons, 'one of the category icons').default(defaultCategoryIcon);
+}
 
 const fields = {
   name: new StringField('name', 100).unique(),
   mandatory: new BooleanField('mandatory').optional(),
   regular: new BooleanField('regular').optional(),
   color: new ColorField('color').optional(),
+  icon: categoryIconField(),
 } as const satisfies FieldsOf<CategoryDto>;
 
 type Fields = typeof fields;

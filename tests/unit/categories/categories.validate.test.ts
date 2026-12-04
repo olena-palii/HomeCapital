@@ -82,3 +82,22 @@ describe('unique name validation', () => {
     expect(service.get(c.id)).toEqual(updated);
   });
 });
+
+describe('icon validation', () => {
+  it('rejects an icon outside the list', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const res = service.create({ name: 'Food', icon: 'spaceship' });
+    expect(res).toEqual({
+      ok: false,
+      issues: [{ field: 'icon', message: 'Invalid icon: spaceship. Expected format: one of the category icons' }],
+    });
+  });
+
+  it('an empty icon in an update fails with "Icon is required" and keeps the icon', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food', icon: 'pizza' }));
+    const res = service.update(c.id, { icon: '' });
+    expect(res).toEqual({ ok: false, issues: [{ field: 'icon', message: 'Icon is required' }] });
+    expect(service.get(c.id)?.icon).toBe('pizza');
+  });
+});

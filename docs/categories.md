@@ -3,7 +3,7 @@
 ## Purpose
 
 Let the user classify expenses with metadata such as whether the category is mandatory, regular, and what colour
-to use in the UI.
+and icon to use in the UI.
 
 ## Capabilities
 
@@ -32,8 +32,12 @@ reassign the expenses first.`
       of its own name (`Gifts` to `Gift`).
 - [ ] Colour values, when provided, must match `#RRGGBB` (e.g. `#2563eb`);
       invalid colours are rejected with a clear error.
-- [ ] A category defaults to mandatory=false, regular=false, and
-      colour="#2563eb".
+- [ ] A category defaults to mandatory=false, regular=false,
+      colour="#2563eb", and icon=`tag`.
+- [ ] The icon is one of a fixed list of category icons, each the name of a
+      Lucide icon (`shopping-cart`, `utensils`, `house`, ...); any other value is
+      rejected with `Invalid icon: <value>. Expected format: one of the category
+    icons`.
 - [ ] A new installation comes with preloaded default categories (see
       [Seed data](data-storage.md#seed-data)).
 
@@ -68,7 +72,7 @@ selection is expressed is the same everywhere.
       field (e.g. colour) without resending the others. Fields not included
       in the update keep their current values.
 - [ ] Sending an empty value for a field that must have a value (e.g.
-      colour) fails with `<Field> is required` and changes nothing.
+      colour or icon) fails with `<Field> is required` and changes nothing.
 
 ---
 
@@ -128,7 +132,7 @@ filter, search, and pagination.
 
 - [ ] Before a batch update, the app can ask what the selected categories share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] The user can update mandatory, regular, and colour on many
+- [ ] The user can update mandatory, regular, colour, and icon on many
       categories at once. Names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of categories actually updated, and
@@ -202,8 +206,8 @@ rest.
 **Workflow.**
 
 1. User picks a table file (CSV, Excel, …). The header row names the
-   columns; `Name` is required, `mandatory`, `regular`, and `color`
-   are optional. Alternatively, the user says which file column
+   columns; `Name` is required, `mandatory`, `regular`, `color`, and
+   `icon` are optional. Alternatively, the user says which file column
    holds which field (see [Import formats](import.md)).
 2. The app validates each row independently. Valid rows are inserted. Rows
    whose name duplicates an existing category are skipped; when a file
@@ -217,7 +221,9 @@ rest.
 **Rules.**
 
 - [ ] The header row names the columns; `Name` is required,
-      `mandatory`, `regular`, and `color` are optional.
+      `mandatory`, `regular`, `color`, and `icon` are optional.
+- [ ] The icon is read ignoring case and surrounding spaces (`Shopping-Cart`
+      is `shopping-cart`); a blank or missing icon is `tag`.
 - [ ] Columns whose header is not recognised are ignored, unless the user
       assigned them to a field (see [Import formats](import.md)).
 - [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
@@ -232,7 +238,7 @@ rest.
       category is left unchanged. When a file repeats a name, only one of
       those rows is imported; the others count as duplicates.
 - [ ] A row that fails validation (missing name, name too long, invalid
-      boolean/colour) is not inserted; the import continues with the
+      boolean/colour/icon) is not inserted; the import continues with the
       next row.
 - [ ] Import returns counts for imported, updated, duplicate, and failed
       rows, and an error table containing each failed row exactly as the user provided
@@ -252,7 +258,7 @@ rest.
 **Rules.**
 
 - [ ] Every installation has the built-in category Unknown: not mandatory, not regular,
-      colour `#d1d5db`.
+      colour `#d1d5db`, icon `tag`.
 - [ ] Unknown is not part of the user's categories: list, search, filters, export, batch update, and batch
       delete act as if it were not stored and leave it out of every count, whether the selection is a filter
       or a list of ids.

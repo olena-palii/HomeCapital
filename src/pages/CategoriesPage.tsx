@@ -1,9 +1,11 @@
 import type { Api } from '@ipc/contract';
 import type { CategoryDto } from '@services';
-import { Checkbox, ColorField, TextInput, ToggleGroup } from '../components/base';
+import { Checkbox, ColorField, IconField, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
+import { categoryIcon, categoryIconGroups } from './shared/category-icons';
+import { CategoryIconCell } from './shared/CategoryIconCell';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 
 /** The filters of the Categories page, as the backend's `list` takes them. */
@@ -17,7 +19,7 @@ const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
 ];
 
 /** The values of the Add / Edit form, as the backend's `create` takes them. */
-type CategoryValues = Pick<CategoryDto, 'color' | 'name' | 'mandatory' | 'regular'>;
+type CategoryValues = Pick<CategoryDto, 'color' | 'icon' | 'name' | 'mandatory' | 'regular'>;
 
 /** The lists of the page: a color for the next new category, far from the colors of the others. */
 type ColorChoices = { newColor: string };
@@ -35,8 +37,22 @@ const config: DataPageConfig<
   list: (request) => window.api.categories.list(request),
   columns: [
     { id: 'color', header: 'Color', kind: 'color' },
-    // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
-    { id: 'name', header: 'Name', kind: 'longText', sortable: true },
+    {
+      id: 'icon',
+      header: 'Icon',
+      kind: 'text',
+      render: (row) => <CategoryIconCell icon={row.icon} />,
+    },
+    // The category as other tables show it. It keeps the width of a long text, so it does not jump.
+    {
+      id: 'name',
+      header: 'Name',
+      kind: 'badge',
+      sortable: true,
+      color: (row) => row.color,
+      icon: (row) => categoryIcon(row.icon)?.icon,
+      minWidth: 'min-w-52',
+    },
     { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
     { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   ],
@@ -87,6 +103,14 @@ const config: DataPageConfig<
       ),
     },
     {
+      id: 'icon',
+      label: 'Icon',
+      defaultValue: 'tag',
+      render: ({ value, onChange, disabled }) => (
+        <IconField label="Icon" value={value} onChange={onChange} disabled={disabled} groups={categoryIconGroups} />
+      ),
+    },
+    {
       id: 'name',
       label: 'Name',
       defaultValue: '',
@@ -111,7 +135,7 @@ const config: DataPageConfig<
   ],
   create: (values) => window.api.categories.create(values),
   update: (id, values) => window.api.categories.update(id, values),
-  bulk: [{ field: 'color' }, { field: 'mandatory' }, { field: 'regular' }],
+  bulk: [{ field: 'color' }, { field: 'icon' }, { field: 'mandatory' }, { field: 'regular' }],
   batchUpdate: (selection, patch) => window.api.categories.batchUpdate(selection, patch),
   batchValues: (selection) => window.api.categories.batchValues(selection),
   batchDelete: (selection) => window.api.categories.batchDelete(selection),
@@ -119,7 +143,7 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),
   import: {
     required: ['name'],
-    optional: ['color', 'mandatory', 'regular'],
+    optional: ['color', 'icon', 'mandatory', 'regular'],
     run: (rows, columns) => window.api.categories.import(rows, { columns: columns }),
   },
 };

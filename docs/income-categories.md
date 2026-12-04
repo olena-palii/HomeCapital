@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Let the user classify incomes with a name and a colour, and say whether their incomes are passive. Income categories
+Let the user classify incomes with a name, a colour, and an icon, and say whether their incomes are passive. Income categories
 work like [expense categories](categories.md) with a Passive flag in place of the Mandatory and Regular flags.
 
 ## Capabilities
 
 - [Single-category CRUD](#single-category-crud) — add, update, delete one at a time
 - [List and browse](#list-and-browse) — sort, search, paginate
-- [Batch update](#batch-update) — change the colour and passive of many categories in one call
+- [Batch update](#batch-update) — change the colour, icon, and passive of many categories in one call
 - [Batch delete](#batch-delete) — delete many categories in one call
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
 - [Import](#import) — load categories from a table file (CSV, Excel), row by row
@@ -22,6 +22,8 @@ work like [expense categories](categories.md) with a Passive flag in place of th
 - [ ] Names are required, up to 100 characters, and unique regardless of case, surrounding spaces, and singular or
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
 - [ ] Colour values, when provided, must match `#RRGGBB`; without one an imported income category gets a colour of its own, as for [expense categories](categories.md), and any other gets `#2563eb`. The app gives a new colour on request by the same rule.
+- [ ] An income category has an icon from the same list as [expense categories](categories.md#global-rules), `tag` by
+      default, with the same validation and import rules.
 - [ ] An income category that has incomes cannot be deleted; the reason is
       `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`
 - [ ] A category may have a tax rate for each year: the share of income expected to go to taxes
@@ -66,13 +68,13 @@ Batch update, batch delete, and export pick their categories as described in the
 
 ### Batch update
 
-**Purpose.** Change the colour and passive of many income categories in a single call.
+**Purpose.** Change the colour, icon, and passive of many income categories in a single call.
 
 **Rules.**
 
 - [ ] Before a batch update, the app can ask what the selected categories share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] The user can update the colour and passive; names are unique, so they cannot be changed this way.
+- [ ] The user can update the colour, icon, and passive; names are unique, so they cannot be changed this way.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 
 ---
@@ -108,7 +110,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] `Name` is required, and `Color`, `Passive`, `Year`, and `Tax %` are optional; a blank `Passive` is not passive; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
+- [ ] `Name` is required, and `Color`, `Icon`, `Passive`, `Year`, and `Tax %` are optional; a blank `Passive` is not passive; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
 - [ ] A row with a Year and a Tax % also sets the rate of that year for its category, so a file names a category
       once per year. A row has both or neither: a year without a tax rate fails with `Tax % is required with a year`,
       a tax rate without a year with `Year is required with a tax rate`. The tax rate is read in the number format of
@@ -126,7 +128,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Every installation has the built-in income category Unknown, colour `#d1d5db`, not passive, and it follows the rules of the
+- [ ] Every installation has the built-in income category Unknown, colour `#d1d5db`, icon `tag`, not passive, and it follows the rules of the
       [expense Unknown](categories.md#unknown-category): it is not shown or counted, cannot be changed or deleted, and
       its name is taken.
 

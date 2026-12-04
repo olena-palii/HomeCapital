@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Shield } from 'lucide-react';
+import { Pizza, Shield } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -194,6 +194,25 @@ describe('DataTable', () => {
     expect(pill.querySelector('[data-dot]')).toBeNull();
     expect(getComputedStyle(pill).backgroundColor).toBe('rgb(243, 244, 246)');
     expect(screen.getByText('unknown').element().closest('[data-badge]')!.querySelector('svg')).toBeNull();
+  });
+
+  it('a badge with a color and an icon shows the icon in that color in place of the dot', async () => {
+    type Category = { id: number; category: string; category_color: string };
+    const screen = await render(
+      table<Category>({
+        columns: [
+          { id: 'category', header: 'Category', kind: 'badge', color: (row) => row.category_color, icon: () => Pizza },
+        ],
+        rows: [{ id: 1, category: 'Food', category_color: '#16a34a' }],
+      }),
+    );
+
+    const food = screen.getByText('Food').element();
+    const pill = food.closest('[data-badge]')!;
+    const icon = pill.querySelector('svg')!;
+    expect(getComputedStyle(icon).color).toBe('rgb(22, 163, 74)');
+    expect(icon.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pill.querySelector('[data-dot]')).toBeNull();
   });
 
   it('a flag cell shows a success Check named "Yes" for true and a border-strong X named "No" for false, centered', async () => {

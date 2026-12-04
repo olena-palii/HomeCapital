@@ -44,13 +44,17 @@ export type FilterDtoOf<F extends Record<string, Field>> = ValueFilters<F> & Ran
 
 /**
  * Labels a listed row gains: one per `ForeignIdField`, under its key without `_id` (`category` for `category_id`), and
- * the color of a field `withColor` under that name and `_color` (`category_color`).
+ * the color of a field `withColor` under that name and `_color` (`category_color`), and the icon of a field `withIcon`
+ * under that name and `_icon` (`category_icon`).
  */
 export type LabelsOf<F extends Record<string, Field>> = {
   [K in keyof F & string as F[K] extends { labelKey: string } ? (K extends `${infer B}_id` ? B : K) : never]:
     string | null;
 } & {
   [K in keyof F & string as F[K] extends { colorKey: string } ? `${K extends `${infer B}_id` ? B : K}_color` : never]:
+    string | null;
+} & {
+  [K in keyof F & string as F[K] extends { iconKey: string } ? `${K extends `${infer B}_id` ? B : K}_icon` : never]:
     string | null;
 };
 
@@ -287,9 +291,14 @@ export class EnumField<T extends string> extends Field {
   readonly values: readonly T[];
   private capital = false;
 
-  constructor(name: string, values: readonly [T, ...T[]]) {
+  /**
+   * @param name - field name in error messages.
+   * @param values - the values the field takes.
+   * @param expected - what an error says is expected; the values joined by ` | ` by default, for a list too long to name.
+   */
+  constructor(name: string, values: readonly [T, ...T[]], expected = values.join(' | ')) {
     const schema = z.enum(values, {
-      error: (i) => errorFormat(name, i.input, values.join(' | ')),
+      error: (i) => errorFormat(name, i.input, expected),
     });
     const mandatory = z.preprocess(parseStringMandatory, schema);
     const optional = z.preprocess(parseStringOptional, schema.optional());
@@ -650,6 +659,7 @@ export class ForeignIdField<
   TRow extends { id: number } = { id: number },
   TColorKey = undefined,
   TFilter = number,
+  TIconKey = undefined,
 > extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key; `TFilter` adds `null` where rows may point at nothing. */
   declare readonly filterInput: TFilter[];
@@ -658,6 +668,8 @@ export class ForeignIdField<
   importDefaultId?: number;
   /** Field of the pointed rows whose value `list` adds as the color of the label; `undefined` for none. */
   colorKey: TColorKey = undefined as TColorKey;
+  /** Field of the pointed rows whose value `list` adds as the icon of the label; `undefined` for none. */
+  iconKey: TIconKey = undefined as TIconKey;
   private readonly labelSchema: z.ZodString;
 
   /**
@@ -709,9 +721,21 @@ export class ForeignIdField<
    * @param key - field of the pointed rows that holds the color.
    * @returns the field instance for chaining.
    */
-  withColor(key: keyof TRow & string): ForeignIdField<TRow, string> {
-    const field = this as unknown as ForeignIdField<TRow, string>;
+  withColor(key: keyof TRow & string): ForeignIdField<TRow, string, TFilter, TIconKey> {
+    const field = this as unknown as ForeignIdField<TRow, string, TFilter, TIconKey>;
     field.colorKey = key;
+    return field;
+  }
+
+  /**
+   * Lets `list` add the icon of the pointed row next to its label (`category_icon`); a row pointing at the
+   * `importDefault` row, such as the built-in Unknown, has none.
+   * @param key - field of the pointed rows that holds the icon.
+   * @returns the field instance for chaining.
+   */
+  withIcon(key: keyof TRow & string): ForeignIdField<TRow, TColorKey, TFilter, string> {
+    const field = this as unknown as ForeignIdField<TRow, TColorKey, TFilter, string>;
+    field.iconKey = key;
     return field;
   }
 

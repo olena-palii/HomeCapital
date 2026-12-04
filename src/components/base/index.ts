@@ -53,6 +53,8 @@ export { AmountInput } from './AmountInput';
 export { DateField } from './DateField';
 export { ColorField } from './ColorField';
 export type { ColorFieldProps } from './ColorField';
+export { IconField } from './IconField';
+export type { IconChoice, IconFieldProps, IconGroup } from './IconField';
 export { FormRow, FormStack } from './FormLayout';
 export type { FormLayoutProps } from './FormLayout';
 export { TextButton } from './TextButton';

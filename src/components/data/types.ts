@@ -69,11 +69,14 @@ export type Column<TRow> = {
    * name, type, and number of an account. `id` is the backend's export column.
    */
   exportColumns?: { id: string; header: string }[];
-  /** A badge's color, shown as a dot before its text, such as the color of a category; none for no dot. */
+  /**
+   * A badge's color, such as the color of a category: a dot before its text, or its icon in that color; none for a
+   * grey badge.
+   */
   color?: (row: TRow) => string | null | undefined;
   /**
-   * A badge's icon, shown before its text on a grey badge, for a value of a fixed list such as the type of a tax;
-   * none for no icon.
+   * A badge's icon, shown before its text: in the badge's color, such as the icon of a category, or `text-muted` on a
+   * grey badge, for a value of a fixed list such as the type of a tax; none for no icon.
    */
   icon?: (row: TRow) => LucideIcon | null | undefined;
   /**

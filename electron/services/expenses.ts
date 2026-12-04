@@ -29,7 +29,8 @@ const fields = (
     category_id: new ForeignIdField('category_id', categories, 'name')
       .autoCreate()
       .importDefault(UNKNOWN_CATEGORY_ID)
-      .withColor('color'),
+      .withColor('color')
+      .withIcon('icon'),
     mandatory: new BooleanField('mandatory').optional(),
     regular: new BooleanField('regular').optional(),
     subscription: new BooleanField('subscription').optional(),

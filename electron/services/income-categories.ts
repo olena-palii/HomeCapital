@@ -24,6 +24,7 @@ import type {
   TableSelection,
 } from './core';
 import { YearField } from './taxes';
+import { categoryIconField } from './categories';
 
 const TAX_RATE_MESSAGE = 'Tax % must be from 0 to 100';
 
@@ -42,6 +43,7 @@ class TaxRateField extends NumberField {
 const fields = {
   name: new StringField('name', 100).unique(),
   color: new ColorField('color').optional(),
+  icon: categoryIconField(),
   passive: new BooleanField('passive').optional(),
 } as const satisfies FieldsOf<IncomeCategoryDto>;
 

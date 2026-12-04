@@ -22,6 +22,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   category_id: 1,
   category: 'Food',
   category_color: '#16a34a',
+  category_icon: 'shopping-cart',
   mandatory: false,
   regular: false,
   subscription: false,
@@ -57,6 +58,7 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   mandatory: false,
   regular: false,
   color: '#2563eb',
+  icon: 'tag' as const,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -137,6 +139,17 @@ describe('Expenses page columns', () => {
     await expect.element(screen.getByText('Tax')).toBeVisible();
     const category = screen.getByRole('columnheader', { name: 'Category' }).element().getBoundingClientRect();
     expect(category.width).toBeGreaterThanOrEqual(160);
+  });
+});
+
+describe('Expenses page category badge', () => {
+  it('the Category badge shows the icon of the category', async () => {
+    installApi({ expenses: { list: listStub([expense(1, { category: 'Food', category_icon: 'pizza' })]) } });
+
+    const screen = await render(page());
+
+    const badge = screen.getByText('Food').element().closest('[data-badge]')!;
+    expect(badge.querySelector('svg.lucide-pizza')).not.toBeNull();
   });
 });
 

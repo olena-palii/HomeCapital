@@ -6,11 +6,72 @@ import {
   ComboInput,
   DateField,
   FormRow,
+  IconField,
   Select,
   TextArea,
   TextInput,
 } from '../../components/base';
+import type { IconGroup } from '../../components/base';
+import { Car, Coffee, Gift, House, Pizza, ShoppingCart, Tag, Utensils } from 'lucide-react';
 import { Section } from '../chrome';
+
+/** Icons of the Icon field by group, as categories offer them; Coffee stands in two groups. */
+const icons: IconGroup[] = [
+  {
+    name: 'Shopping',
+    icon: ShoppingCart,
+    choices: [
+      { value: 'tag', label: 'Tag', icon: Tag },
+      { value: 'shopping-cart', label: 'Shopping cart', icon: ShoppingCart, keywords: ['supermarket'] },
+      { value: 'gift', label: 'Gift', icon: Gift },
+    ],
+  },
+  {
+    name: 'Groceries',
+    icon: Utensils,
+    choices: [
+      { value: 'utensils', label: 'Utensils', icon: Utensils, keywords: ['restaurant'] },
+      { value: 'coffee', label: 'Coffee', icon: Coffee },
+      { value: 'pizza', label: 'Pizza', icon: Pizza },
+    ],
+  },
+  {
+    name: 'Home',
+    icon: House,
+    choices: [
+      { value: 'house', label: 'House', icon: House, keywords: ['rent'] },
+      { value: 'coffee', label: 'Coffee', icon: Coffee },
+    ],
+  },
+  { name: 'Transport', icon: Car, choices: [{ value: 'car', label: 'Car', icon: Car }] },
+];
+
+/** As many groups and icons as categories offer, so the grid scrolls and the chips follow it. */
+const manyIcons: IconGroup[] = [
+  'Finance',
+  'Transport',
+  'Shopping',
+  'Groceries',
+  'Home',
+  'Health',
+  'Beauty',
+  'Entertainment',
+  'Bills',
+  'Fitness',
+  'Relaxation',
+  'Education',
+  'Family',
+  'Farm',
+  'Other',
+].map((name, g) => ({
+  name,
+  icon: [Tag, Car, ShoppingCart, Utensils, House, Gift, Coffee, Pizza][g % 8],
+  choices: Array.from({ length: 16 }, (_, index) => ({
+    value: `${name}-${index}`,
+    label: `${name} ${index + 1}`,
+    icon: [Tag, Car, ShoppingCart, Utensils, House, Gift, Coffee, Pizza][index % 8],
+  })),
+}));
 
 const currencies = [
   { value: 'EUR', label: 'EUR' },
@@ -117,6 +178,8 @@ function FieldExample({ kind, state }: { kind: Kind; state: (typeof states)[numb
 /** Every form field grouped into its own section, adapting to the canvas width. */
 export function FieldsPage() {
   const [color, setColor] = useState('#2563eb');
+  const [icon, setIcon] = useState('shopping-cart');
+  const [manyIcon, setManyIcon] = useState('Home-5');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('EUR');
 
@@ -142,6 +205,14 @@ export function FieldsPage() {
             onRandom={() => setColor(randomColor())}
           />
           <ColorField label="Color disabled" value="#16a34a" onChange={() => {}} onRandom={() => {}} disabled />
+        </div>
+      </Section>
+
+      <Section title="Icon">
+        <div className={fieldGrid}>
+          <IconField label="Icon" value={icon} onChange={setIcon} groups={icons} />
+          <IconField label="Icon disabled" value="gift" onChange={() => {}} groups={icons} disabled />
+          <IconField label="Icon with a long list" value={manyIcon} onChange={setManyIcon} groups={manyIcons} />
         </div>
       </Section>
 

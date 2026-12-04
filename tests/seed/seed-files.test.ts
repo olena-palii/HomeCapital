@@ -46,6 +46,22 @@ describe('seedNewDatabase with the real seed files', () => {
     expect(byName['Dining Out']).toMatchObject({ mandatory: false, regular: false, color: '#ffa81b' });
   });
 
+  it('seedNewDatabase gives every category of categories.csv an icon of its own', () => {
+    const cats = newCategories();
+    loadSeeds(
+      {
+        categories: cats,
+        institutions: newInstitutions(),
+        cryptoCurrencies: newCryptoCurrencies(),
+        rates: newRateService(),
+      },
+      SEED_DIR,
+    );
+    const icons = Object.fromEntries(cats.list({ size: 100 }).items.map((c) => [c.name, c.icon]));
+    expect(icons['Groceries']).toBe('shopping-cart');
+    expect(Object.values(icons)).not.toContain('tag');
+  });
+
   it('seedNewDatabase loads the rates.csv', () => {
     const rates = newRateService(() => new Date(2026, 0, 1, 12, 0, 0));
     const results = loadSeeds(

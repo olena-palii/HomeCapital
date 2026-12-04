@@ -70,7 +70,7 @@ The selection model and the converted amount are the same as for expenses: see
 
 - [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the summary follow
       [List and browse](expenses.md#list-and-browse) of expenses.
-- [ ] Every listed income shows its income category name and color; an income of Unknown has no color.
+- [ ] Every listed income shows its income category name, color, and icon; an income of Unknown has no color or icon.
 - [ ] Every listed income shows the taxes expected from it: the tax rate of its category and that share of its
       original amount, in its original currency and to 2 decimals. The rate is the one of the year of the date of the
       income, or else of the last year before it that has one, as

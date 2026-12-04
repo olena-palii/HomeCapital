@@ -47,12 +47,13 @@ export function CellContent({
         // A badge with a color stands on a soft tint of it: 12% of the color over the surface.
         style={color ? { backgroundColor: `color-mix(in srgb, ${color} 12%, var(--color-surface))` } : undefined}
       >
-        {/* The color as the backend returns it, such as a category's. */}
-        {color && (
+        {/* The color as the backend returns it, such as a category's: a dot, or the icon in that color. */}
+        {color && !Icon && (
           <span data-dot aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         )}
+        {color && Icon && <Icon aria-hidden className="size-4 shrink-0" style={{ color }} />}
         {/* A value of a fixed list, such as the type of a tax, is told by its icon. */}
-        {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
+        {!color && Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
         <CutText text={String(value)} />
       </span>
     );

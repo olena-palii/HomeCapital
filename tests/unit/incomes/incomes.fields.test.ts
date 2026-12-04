@@ -113,7 +113,7 @@ describe('IncomeService.batchUpdate', () => {
   });
 });
 
-describe('IncomeService list colors', () => {
+describe('IncomeService list colors and icons', () => {
   it('adds the income category color next to its name; an income of Unknown has none', () => {
     const services = newIncomeServices();
     const salary = unwrap(services.incomeCategories.create({ name: 'Salary', color: '#16a34a' })).id;
@@ -129,6 +129,20 @@ describe('IncomeService list colors', () => {
       services.incomes.create({ date: '2026-03-10', original_amount: 5, original_currency: 'EUR', category_id: 0 }),
     );
     expect(services.incomes.list({}).items.map((row) => row.category_color)).toEqual(['#16a34a', null]);
+  });
+
+  it('adds the income category icon next to its name', () => {
+    const services = newIncomeServices();
+    const salary = unwrap(services.incomeCategories.create({ name: 'Salary', icon: 'briefcase' })).id;
+    unwrap(
+      services.incomes.create({
+        date: '2026-03-11',
+        original_amount: 5,
+        original_currency: 'EUR',
+        category_id: salary,
+      }),
+    );
+    expect(services.incomes.list({}).items.map((row) => row.category_icon)).toEqual(['briefcase']);
   });
 });
 

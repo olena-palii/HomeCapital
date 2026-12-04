@@ -26,6 +26,7 @@ import {
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { moneyTypeOptions } from './accounts/accounts';
+import { categoryIcon } from './shared/category-icons';
 
 /** The own filters of Expenses; Select and MultiSelect take strings. */
 type ExpenseFilter = RecordAccountFilter & {
@@ -99,6 +100,7 @@ const expensesConfig = () =>
         sortable: true,
         sortBy: 'category_id',
         color: (row) => row.category_color,
+        icon: (row) => categoryIcon(row.category_icon)?.icon,
       },
       { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
       { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },

@@ -1,10 +1,12 @@
 import type { Api } from '@ipc/contract';
 import type { BatchDeleteResult, IncomeCategoryDto, Result } from '@services';
-import { Checkbox, ColorField, TextInput, ToggleGroup } from '../components/base';
+import { Checkbox, ColorField, IconField, TextInput, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { formatNumber } from '../format/formatters';
 import { DataPage } from './data/DataPage';
 import { yesNoAll } from './shared/options';
+import { categoryIcon, categoryIconGroups } from './shared/category-icons';
+import { CategoryIconCell } from './shared/CategoryIconCell';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
 import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
@@ -13,7 +15,7 @@ import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
 type IncomeCategoryRow = Awaited<ReturnType<typeof window.api.incomeCategories.list>>['items'][number];
 
 /** The values of the Add / Edit form. The taxes of a category have a dialog of their own. */
-type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'name' | 'passive'>;
+type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'icon' | 'name' | 'passive'>;
 
 /** The filters of the page, as the backend's `list` takes them. */
 type IncomeCategoryFilter = Required<Pick<NonNullable<Parameters<Api['incomeCategories']['list']>[0]>, 'passive'>>;
@@ -46,8 +48,22 @@ const config: DataPageConfig<
   query: (filters, scope) => (scope && scope.year !== 'all' ? { ...filters, year: scope.year } : filters),
   columns: [
     { id: 'color', header: 'Color', kind: 'color' },
-    // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
-    { id: 'name', header: 'Name', kind: 'longText', sortable: true },
+    {
+      id: 'icon',
+      header: 'Icon',
+      kind: 'text',
+      render: (row) => <CategoryIconCell icon={row.icon} />,
+    },
+    // The category as other tables show it. It keeps the width of a long text, so it does not jump.
+    {
+      id: 'name',
+      header: 'Name',
+      kind: 'badge',
+      sortable: true,
+      color: (row) => row.color,
+      icon: (row) => categoryIcon(row.icon)?.icon,
+      minWidth: 'min-w-52',
+    },
     { id: 'passive', header: 'Passive', kind: 'flag', sortable: true },
     {
       id: 'tax_rate',
@@ -112,6 +128,14 @@ const config: DataPageConfig<
       ),
     },
     {
+      id: 'icon',
+      label: 'Icon',
+      defaultValue: 'tag',
+      render: ({ value, onChange, disabled }) => (
+        <IconField label="Icon" value={value} onChange={onChange} disabled={disabled} groups={categoryIconGroups} />
+      ),
+    },
+    {
       id: 'name',
       label: 'Name',
       defaultValue: '',
@@ -133,13 +157,14 @@ const config: DataPageConfig<
     IncomeCategoryQuery,
     ColorChoices
   >['fields'],
-  valuesOf: (row) => ({ color: row.color, name: row.name, passive: row.passive }) as IncomeCategoryImport,
+  valuesOf: (row) =>
+    ({ color: row.color, icon: row.icon, name: row.name, passive: row.passive }) as IncomeCategoryImport,
   // A write answers with the stored category; the page reads only whether it worked.
-  create: ({ color, name, passive }) =>
-    window.api.incomeCategories.create({ color, name, passive }) as Promise<Result<IncomeCategoryRow>>,
-  update: (id, { color, name, passive }) =>
-    window.api.incomeCategories.update(id, { color, name, passive }) as Promise<Result<IncomeCategoryRow>>,
-  bulk: [{ field: 'color' }, { field: 'passive' }],
+  create: ({ color, icon, name, passive }) =>
+    window.api.incomeCategories.create({ color, icon, name, passive }) as Promise<Result<IncomeCategoryRow>>,
+  update: (id, { color, icon, name, passive }) =>
+    window.api.incomeCategories.update(id, { color, icon, name, passive }) as Promise<Result<IncomeCategoryRow>>,
+  bulk: [{ field: 'color' }, { field: 'icon' }, { field: 'passive' }],
   batchUpdate: (selection, patch) => window.api.incomeCategories.batchUpdate(selection as never, patch),
   batchValues: (selection) => window.api.incomeCategories.batchValues(selection as never),
   batchDelete: (selection) =>
@@ -152,7 +177,7 @@ const config: DataPageConfig<
   import: {
     required: ['name'],
     // A file names a category once per year that has a rate.
-    optional: ['color', 'passive', 'year', 'tax_rate'],
+    optional: ['color', 'icon', 'passive', 'year', 'tax_rate'],
     labels: { year: 'Year', tax_rate: 'Tax %' },
     run: (rows, columns) => window.api.incomeCategories.import(rows, { columns: columns }),
   },

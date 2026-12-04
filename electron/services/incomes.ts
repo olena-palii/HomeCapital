@@ -30,7 +30,8 @@ const fields = (
     category_id: new ForeignIdField('category_id', incomeCategories, 'name')
       .autoCreate()
       .importDefault(UNKNOWN_CATEGORY_ID)
-      .withColor('color'),
+      .withColor('color')
+      .withIcon('icon'),
     account_id: recordAccountField(accounts),
     description: descriptionField(),
     passive: new BooleanField('passive').optional(),

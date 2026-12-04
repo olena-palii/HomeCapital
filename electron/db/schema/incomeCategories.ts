@@ -1,9 +1,11 @@
 import { integer, real, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
+import { categoryIcons, defaultCategoryIcon } from './enums';
 
 export const incomeCategories = baseTable('income_categories', {
   name: text('name').notNull().unique(),
   color: text('color').notNull().default('#2563eb'),
+  icon: text('icon', { enum: categoryIcons }).notNull().default(defaultCategoryIcon),
   /** Whether the incomes of the category are passive unless an income says otherwise. */
   passive: integer('passive', { mode: 'boolean' }).notNull().default(false),
 });

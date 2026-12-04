@@ -93,6 +93,17 @@ describe('CategoryService.batchUpdate', () => {
     expect(unwrap(service.batchValues([ids[0]]))).toMatchObject({ color: '#808080', mandatory: true, regular: false });
     expect(Object.keys(unwrap(service.batchValues(ids)))).not.toContain('name');
   });
+  it('sets the icon on the selected categories', () => {
+    const { updated } = unwrap(service.batchUpdate([ids[0], ids[1]], { icon: 'gift' }));
+    expect(updated).toBe(2);
+    expect(ids.map((id) => service.get(id)?.icon)).toEqual(['gift', 'gift', 'tag']);
+  });
+
+  it('batchValues gives the icon the categories share, and none when they differ', () => {
+    unwrap(service.batchUpdate([ids[0]], { icon: 'gift' }));
+    expect(unwrap(service.batchValues([ids[1], ids[2]])).icon).toBe('tag');
+    expect(unwrap(service.batchValues(ids)).icon).toBeNull();
+  });
 });
 
 describe('CategoryService.batchUpdate — filter mode', () => {

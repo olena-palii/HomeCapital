@@ -21,17 +21,17 @@ describe('DataTransferService.exportAll', () => {
     const folder = newFolder();
     const services = newDataTransferServices(folder);
     services.categories.import([
-      ['name', 'mandatory', 'regular', 'color'],
-      ['Food', 'yes', 'no', '#6fd2cf'],
-      ['Taxes', 'yes', 'yes', '#a6a6a4'],
+      ['name', 'mandatory', 'regular', 'color', 'icon'],
+      ['Food', 'yes', 'no', '#6fd2cf', 'pizza'],
+      ['Taxes', 'yes', 'yes', '#a6a6a4', ''],
     ]);
 
     unwrap(await services.dataTransfer.exportAll());
 
     expect(readCsv(folder, 'categories.csv')).toEqual([
-      ['name', 'mandatory', 'regular', 'color'],
-      ['Food', 'Yes', 'No', '#6fd2cf'],
-      ['Taxes', 'Yes', 'Yes', '#a6a6a4'],
+      ['name', 'mandatory', 'regular', 'color', 'icon'],
+      ['Food', 'Yes', 'No', '#6fd2cf', 'pizza'],
+      ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'tag'],
     ]);
   });
 
@@ -116,7 +116,7 @@ describe('DataTransferService.exportAll', () => {
 
     await services.dataTransfer.exportAll();
 
-    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['name', 'mandatory', 'regular', 'color']);
+    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['name', 'mandatory', 'regular', 'color', 'icon']);
     expect(readFileSync(path.join(folder, 'notes.txt'), 'utf8')).toBe('mine');
   });
 

@@ -85,6 +85,31 @@ describe('CategoryService.create', () => {
   });
 });
 
+describe('CategoryService icon', () => {
+  it('a category created with an icon returns that icon from get', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Food', icon: 'shopping-cart' }));
+    expect(service.get(c.id)?.icon).toBe('shopping-cart');
+  });
+
+  it('a category takes an icon the groups add, such as tractor', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    expect(unwrap(service.create({ name: 'Farm', icon: 'tractor' })).icon).toBe('tractor');
+  });
+
+  it('a category created without an icon gets tag', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    expect(unwrap(service.create({ name: 'Food' })).icon).toBe('tag');
+  });
+
+  it('update changes the icon and keeps the other fields', () => {
+    const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
+    const c = unwrap(service.create({ name: 'Rent', mandatory: true, color: '#aabbcc', icon: 'house' }));
+    const updated = unwrap(service.update(c.id, { icon: 'hotel' }));
+    expect(updated).toMatchObject({ name: 'Rent', mandatory: true, color: '#aabbcc', icon: 'hotel' });
+  });
+});
+
 describe('CategoryService.get', () => {
   it('returns the category with given id', () => {
     const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));

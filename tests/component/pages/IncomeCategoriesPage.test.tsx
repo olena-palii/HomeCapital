@@ -15,6 +15,7 @@ const incomeCategory = (id: number, name: string, fields: Partial<IncomeCategory
   id,
   name,
   color: '#2563eb',
+  icon: 'tag',
   passive: false,
   tax_rate: null,
   created_at: 0,
@@ -62,7 +63,7 @@ describe('Income Categories page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('year');
   });
 
-  it('shows the title and the columns Color, Name, Passive, and Tax %, sorted by Name A to Z, with no total', async () => {
+  it('shows the title and the columns Color, Icon, Name, Passive, and Tax %, sorted by Name A to Z, with no total', async () => {
     const list = listStub([incomeCategory(1, 'Bonus'), incomeCategory(2, 'Salary')]);
     installFakeApi({ incomeCategories: { randomColor: () => Promise.resolve('#c2410c'), list } });
 
@@ -76,7 +77,7 @@ describe('Income Categories page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Color', 'Name', 'Passive', 'Tax %']);
+    expect(headers).toEqual(['Color', 'Icon', 'Name', 'Passive', 'Tax %']);
     expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc', passive: 'all' });
     await expect.element(screen.getByText(/^Total/)).not.toBeInTheDocument();
   });
@@ -105,10 +106,47 @@ describe('Income Categories page', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({ color: '#c2410c', name: 'Salary', passive: true });
+    expect(create).toHaveBeenCalledWith({ color: '#c2410c', icon: 'tag', name: 'Salary', passive: true });
   });
 
-  it('Bulk Update offers Color and Passive', async () => {
+  it('Add / Edit picks an icon in the Icon field and saves it', async () => {
+    const update = vi.fn<Api['incomeCategories']['update']>(() =>
+      Promise.resolve({ ok: true as const, data: incomeCategory(3, 'Salary', { icon: 'briefcase' }) }),
+    );
+    installFakeApi({
+      incomeCategories: {
+        randomColor: () => Promise.resolve('#c2410c'),
+        list: listStub([incomeCategory(3, 'Salary')]),
+        update,
+      },
+    });
+    const screen = await render(<IncomeCategoriesPage />);
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Income Category' });
+    await dialog.getByRole('button', { name: 'Icon' }).click();
+    await screen.getByRole('group', { name: 'Icon' }).getByRole('button', { name: 'Briefcase' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update).toHaveBeenCalledWith(3, expect.objectContaining({ icon: 'briefcase' }));
+  });
+
+  it('the Name column shows the income category as a badge with its icon', async () => {
+    installFakeApi({
+      incomeCategories: {
+        randomColor: () => Promise.resolve('#c2410c'),
+        list: listStub([incomeCategory(1, 'Salary', { icon: 'briefcase' })]),
+      },
+    });
+    const screen = await render(<IncomeCategoriesPage />);
+
+    await expect.element(screen.getByText('Salary')).toBeVisible();
+    const badge = screen.getByText('Salary').element().closest('[data-badge]');
+    expect(badge?.querySelector('svg.lucide-briefcase')).not.toBeNull();
+  });
+
+  it('Bulk Update offers Color, Icon, and Passive', async () => {
     installFakeApi({
       incomeCategories: { randomColor: () => Promise.resolve('#c2410c'), list: listStub([incomeCategory(1, 'Bonus')]) },
     });
@@ -122,8 +160,9 @@ describe('Income Categories page', () => {
 
     const bulk = screen.getByRole('dialog', { name: 'Bulk Update' });
     await expect.element(bulk.getByRole('checkbox', { name: 'Update Color' })).toBeVisible();
+    await expect.element(bulk.getByRole('checkbox', { name: 'Update Icon' })).toBeVisible();
     await expect.element(bulk.getByRole('checkbox', { name: 'Update Passive' })).toBeVisible();
-    expect(bulk.getByRole('checkbox', { name: /^Update / }).elements()).toHaveLength(2);
+    expect(bulk.getByRole('checkbox', { name: /^Update / }).elements()).toHaveLength(3);
   });
 
   it('the Passive filter goes into the request', async () => {
@@ -350,7 +389,7 @@ describe('Income Categories page', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the import wizard reads Name, Color, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
+  it('the import wizard reads Name, Color, Icon, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
     const exported = vi.fn<Api['incomeCategories']['export']>(() => Promise.resolve({ ok: true, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
@@ -368,18 +407,22 @@ describe('Income Categories page', () => {
     await expect.element(screen.getByText('Bonus')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => exported.mock.lastCall?.[1]).toEqual(['color', 'name', 'passive', 'year', 'tax_rate']);
-    await expect.poll(() => saveCsv.mock.lastCall?.[1]?.[0]).toEqual(['Color', 'Name', 'Passive', 'Year', 'Tax %']);
+    await expect
+      .poll(() => exported.mock.lastCall?.[1])
+      .toEqual(['color', 'icon', 'name', 'passive', 'year', 'tax_rate']);
+    await expect
+      .poll(() => saveCsv.mock.lastCall?.[1]?.[0])
+      .toEqual(['Color', 'Icon', 'Name', 'Passive', 'Year', 'Tax %']);
     // The file holds the rates of every year: its name has no year.
     expect(saveCsv.mock.lastCall?.[0]).toMatch(/^income-categories-\d{4}-\d{2}-\d{2}\.csv$/);
 
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Color,Name,Passive,Year,Tax %\n#2563eb,Salary,no,2025,19.5\n'], 'c.csv', {
+    const file = new File(['Color,Icon,Name,Passive,Year,Tax %\n#2563eb,briefcase,Salary,no,2025,19.5\n'], 'c.csv', {
       type: 'text/csv',
     });
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    for (const field of ['Name', 'Color', 'Passive', 'Year', 'Tax %'])
+    for (const field of ['Name', 'Color', 'Icon', 'Passive', 'Year', 'Tax %'])
       await expect.element(wizard.getByRole('combobox', { name: `Column for ${field}` })).toHaveTextContent(field);
   });
 });

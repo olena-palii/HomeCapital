@@ -36,6 +36,18 @@ describe('ExpenseService.list without conversion', () => {
     ]);
   });
 
+  it('adds the category icon next to its name; an expense of Unknown has none', () => {
+    const services = newExpenseServices();
+    const food = unwrap(services.categories.create({ name: 'Food', icon: 'pizza' })).id;
+    add(services, { category_id: food, date: '2026-03-11' });
+    add(services, { category_id: 0, date: '2026-03-10' });
+    const rows = services.expenses.list({ currency: 'EUR' }).items;
+    expect(rows.map(({ category, category_icon }) => ({ category, category_icon }))).toEqual([
+      { category: 'Food', category_icon: 'pizza' },
+      { category: 'Unknown', category_icon: null },
+    ]);
+  });
+
   it('returns rows without converted columns when no currency is given', () => {
     const services = newExpenseServices();
     add(services, {});
@@ -309,11 +321,11 @@ describe('ExpenseService.list unknown sort column', () => {
     );
   });
 
-  it('sorts by every column of a listed row except the labels and the category color, in a default currency and without one', () => {
+  it('sorts by every column of a listed row except the labels and the category color and icon, in a default currency and without one', () => {
     const services = newExpenseServices();
     add(services, { description: 'Lunch' });
     const columns = Object.keys(services.expenses.list({ currency: 'EUR' }).items[0]).filter(
-      (c) => c !== 'category' && c !== 'category_color' && c !== 'account',
+      (c) => c !== 'category' && c !== 'category_color' && c !== 'category_icon' && c !== 'account',
     );
     expect(columns).toContain('amount');
     for (const sortBy of columns) {

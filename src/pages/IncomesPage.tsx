@@ -26,6 +26,7 @@ import { moneyTypeOptions } from './accounts/accounts';
 import { formatAmount, formatNumber } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { yesNoAll } from './shared/options';
+import { categoryIcon } from './shared/category-icons';
 
 /** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = RecordAccountFilter & {
@@ -83,6 +84,7 @@ const incomesConfig = () =>
         sortable: true,
         sortBy: 'category_id',
         color: (row) => row.category_color,
+        icon: (row) => categoryIcon(row.category_icon)?.icon,
         // The taxes expected from the income, when its category has a tax rate: the rate as entered is in the name
         // of the row, and the value is that share of the original amount, in the original currency.
         detailAfter: [

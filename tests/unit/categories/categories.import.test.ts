@@ -341,3 +341,41 @@ describe('CategoryService.import — no type', () => {
     expect(service.list().items[0]).not.toHaveProperty('type');
   });
 });
+
+describe('CategoryService.import — icon', () => {
+  const iconOf = (service: CategoryService, name: string) => service.list({ search: name }).items[0]?.icon;
+
+  it('reads the icon ignoring case and surrounding spaces', () => {
+    const service = newService();
+    service.import([
+      ['name', 'icon'],
+      ['Food', ' Shopping-Cart '],
+    ]);
+    expect(iconOf(service, 'Food')).toBe('shopping-cart');
+  });
+
+  it('gives tag to a row with a blank icon or without the icon column', () => {
+    const service = newService();
+    service.import([
+      ['name', 'icon'],
+      ['Food', ''],
+    ]);
+    service.import([['name'], ['Rent']]);
+    expect([iconOf(service, 'Food'), iconOf(service, 'Rent')]).toEqual(['tag', 'tag']);
+  });
+
+  it('fails a row with an unknown icon and imports the other rows', () => {
+    const service = newService();
+    const result = service.import([
+      ['name', 'icon'],
+      ['Food', 'spaceship'],
+      ['Rent', 'house'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 1 });
+    expect(result.failedRows).toEqual([
+      ['name', 'icon', 'Error'],
+      ['Food', 'spaceship', 'Invalid icon: spaceship. Expected format: one of the category icons'],
+    ]);
+    expect(iconOf(service, 'Rent')).toBe('house');
+  });
+});

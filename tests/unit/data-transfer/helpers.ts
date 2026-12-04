@@ -81,15 +81,15 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-10', 'USD', 'UAH', '41.2'],
   ],
   'categories.csv': [
-    ['name', 'mandatory', 'regular', 'color'],
-    ['Food', 'Yes', 'No', '#6fd2cf'],
-    ['Taxes', 'Yes', 'Yes', '#a6a6a4'],
+    ['name', 'mandatory', 'regular', 'color', 'icon'],
+    ['Food', 'Yes', 'No', '#6fd2cf', 'pizza'],
+    ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'tag'],
   ],
   'income-categories.csv': [
-    ['name', 'color', 'passive', 'year', 'tax_rate'],
-    ['Salary', '#84d35e', 'No', '2024', '5'],
-    ['Salary', '#84d35e', 'No', '2025', '6'],
-    ['Gift', '#f97316', 'Yes', '', ''],
+    ['name', 'color', 'icon', 'passive', 'year', 'tax_rate'],
+    ['Salary', '#84d35e', 'briefcase', 'No', '2024', '5'],
+    ['Salary', '#84d35e', 'briefcase', 'No', '2025', '6'],
+    ['Gift', '#f97316', 'gift', 'Yes', '', ''],
   ],
   'crypto-currencies.csv': [
     ['code', 'name'],

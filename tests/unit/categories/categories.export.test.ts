@@ -194,3 +194,14 @@ describe('CategoryService.export — columns', () => {
     });
   });
 });
+
+describe('CategoryService.export — icon', () => {
+  it('writes the icon key', () => {
+    const service = newService();
+    const { id } = unwrap(service.create({ name: 'Groceries', icon: 'shopping-cart' }));
+    expect(unwrap(service.export([id], ['name', 'icon']))).toEqual([
+      ['name', 'icon'],
+      ['Groceries', 'shopping-cart'],
+    ]);
+  });
+});
