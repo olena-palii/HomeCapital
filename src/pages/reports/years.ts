@@ -19,3 +19,15 @@ export async function reportYears(
     latestPeriod,
   };
 }
+
+/**
+ * The periods of the two compared years from the header's year list.
+ * @param a - Year A (base).
+ * @param b - Year B (compared).
+ */
+export async function comparisonYears(a: number, b: number): Promise<{ first: YearPeriod; second: YearPeriod }> {
+  const list = await window.api.years.list();
+  const find = (year: number): YearPeriod =>
+    list.find((p) => p.year === year) ?? { year, from: `${year}-01-01`, to: `${year}-12-31` };
+  return { first: find(a), second: find(b) };
+}

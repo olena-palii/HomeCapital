@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.57.0] - 2026-12-04 - Year Comparison Page
+
+### Added
+
+- Year Comparison page: cash flow, capital, and expenses of two years side by side.
+- Differences between the two years colored by whether the change is favorable.
+- Warnings on the Capital comparison about stocks sold more than held or without a price.
+- PNG and CSV export for all Year Comparison charts and tables.
+
+### Changed
+
+- Replaced the four placeholder Comparison menu items with a single Year Comparison entry.
+- A third click on a sorted column of a report table returns the default order.
+
 ## [0.56.0] - 2026-12-04 - Capital Report Page
 
 ### Added

@@ -6,8 +6,10 @@ export type ReportColumn<Row> = {
   header: string;
   /** In the file: "Mandatory %", "Mandatory (EUR)"; `header` when not set. */
   fileHeader?: string;
-  /** How the value is shown: text as is, cut; amounts, counts, and percentages through the formatters, percentages muted. */
-  kind: 'text' | 'amount' | 'percent' | 'count' | 'shareBar';
+  /** How the value is shown: text as is, cut; amounts, counts, differences, shares, and percentages through the formatters. */
+  kind: 'text' | 'amount' | 'percent' | 'count' | 'shareBar' | 'difference' | 'shareShift';
+  /** For `percent` columns: prefix positive values with `+` and negative with `-` (e.g. Change %). */
+  signed?: boolean;
   /** `null` for a value a row does not have, such as the share of a category of refunds: an empty cell. */
   value: (row: Row) => string | number | null;
   /** Optional category/series color dot shown before a `text` cell when non-null. */
@@ -62,7 +64,24 @@ export function sortReportRows<Row>(
 function inFile<Row>(column: ReportColumn<Row>, value: string | number | null): string {
   if (value === null) return '';
   if (column.kind === 'amount') return fileAmount(Number(value));
-  if (column.kind === 'percent' || column.kind === 'shareBar') return filePercent(Number(value));
+  if (column.kind === 'difference') {
+    const num = Number(value);
+    const abs = fileAmount(Math.abs(num));
+    return Math.abs(num) < 0.005 ? abs : `${num > 0 ? '+' : '-'}${abs}`;
+  }
+  if (column.kind === 'shareShift') {
+    const num = Number(value);
+    const abs = filePercent(Math.abs(num));
+    return Math.abs(num) < 0.05 ? abs : `${num > 0 ? '+' : '-'}${abs}`;
+  }
+  if (column.kind === 'percent' || column.kind === 'shareBar') {
+    const num = Number(value);
+    if (column.signed) {
+      const abs = filePercent(Math.abs(num));
+      return Math.abs(num) < 0.05 ? abs : `${num > 0 ? '+' : '-'}${abs}`;
+    }
+    return filePercent(num);
+  }
   if (column.kind === 'count') {
     const decimals = column.decimals ?? 0;
     return decimals > 0 ? Number(value).toFixed(decimals) : String(Math.round(Number(value)));

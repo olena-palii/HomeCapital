@@ -6,6 +6,9 @@ import type { Result } from '@services';
 /** The header's year and currency, as a report page gets them from `App`. */
 export type ReportScope = { year: number; currency: string; currencySymbol: string };
 
+/** The header's two years and currency, as `YearComparisonPage` gets them from `App`. */
+export type ComparisonScope = { a: number; b: number; currency: string; currencySymbol: string };
+
 /** One backend call of a report page. */
 export type ReportLoader<T> = {
   /** The backend call, for example `() => window.api.expenseReports.summary({ ...range, currency })`. */

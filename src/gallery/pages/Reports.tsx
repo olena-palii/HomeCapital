@@ -7,6 +7,8 @@ import {
   CategorySparklineGrid,
   ChartTooltip,
   CommissionsSpotlightCard,
+  ComparisonBar,
+  ComparisonCard,
   CurrencyMixCard,
   DividendsSpotlightCard,
   DonutChart,
@@ -19,6 +21,7 @@ import {
   KpiTaxesDueCard,
   KpiTotalCard,
   LineChart,
+  PairedBarsChart,
   PassiveIncomeSpotlightCard,
   QuadrantMatrix,
   RankedBarsChart,
@@ -28,10 +31,13 @@ import {
   ReportTable,
   RunwayBarsChart,
   RunwayScenarioCard,
+  ShareShiftChart,
   StackedBarChart,
   SubscriptionsSpotlightCard,
   TopRecordsCard,
   WaterfallChart,
+  formatRunway,
+  formatRunwayDelta,
 } from '../../components/reports';
 import type {
   BankCommissionInstitutionItem,
@@ -1605,7 +1611,7 @@ function WaterfallExamples() {
   );
 }
 
-/** components/reports: ranked bars, stacked bars, and waterfall chart. */
+/** components/reports: ranked bars, stacked bars, waterfall, the arrows of two years, and share shift. */
 export function ReportBarsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -1649,6 +1655,67 @@ export function ReportBarsPage() {
       <Section title="Waterfall chart">
         <WaterfallExamples />
       </Section>
+      <Section title="Paired bars chart">
+        <div className="flex w-full flex-col gap-8">
+          <PairedBarsExamples />
+          <PairedBarsChart
+            yearA={2025}
+            yearB={2026}
+            currencySymbol="€"
+            favorable="down"
+            groups={[
+              {
+                key: 'travel',
+                label: 'Travel & Vacation',
+                color: chartFallbackPalette[6],
+                valueA: 5556,
+                valueB: 6756,
+                diff: 1200,
+                percent: 21.6,
+              },
+              {
+                key: 'groceries',
+                label: 'Groceries & Dining',
+                color: chartFallbackPalette[2],
+                valueA: 10046,
+                valueB: 10920,
+                diff: 874,
+                percent: 8.7,
+              },
+              {
+                key: 'transport',
+                label: 'Transport & Auto',
+                color: chartFallbackPalette[5],
+                valueA: 3818,
+                valueB: 3579,
+                diff: -239,
+                percent: -6.3,
+              },
+              {
+                key: 'gifts',
+                label: 'Gifts',
+                color: chartFallbackPalette[4],
+                valueA: 310,
+                valueB: 520,
+                diff: 210,
+                percent: 67.7,
+              },
+              {
+                key: 'pets',
+                label: 'Pets',
+                color: chartFallbackPalette[7],
+                valueA: 640,
+                valueB: 455,
+                diff: -185,
+                percent: -28.9,
+              },
+            ]}
+          />
+        </div>
+      </Section>
+      <Section title="Share shift chart">
+        <ShareShiftExamples />
+      </Section>
     </div>
   );
 }
@@ -1665,9 +1732,14 @@ export function ReportTooltipPage() {
 /** components/reports: the report table. */
 export function ReportTablePage() {
   return (
-    <Section title="Report table">
-      <TableExamples />
-    </Section>
+    <div className="flex flex-col gap-8">
+      <Section title="Report table">
+        <TableExamples />
+      </Section>
+      <Section title="Comparison table columns">
+        <ComparisonTableExamples />
+      </Section>
+    </div>
   );
 }
 
@@ -1734,12 +1806,230 @@ function AllTimeReturnExamples() {
   );
 }
 
+function PairedBarsExamples() {
+  return (
+    <PairedBarsChart
+      yearA={2025}
+      yearB={2026}
+      currencySymbol="€"
+      groups={[
+        {
+          key: 'gross',
+          label: 'Gross Income',
+          color: chartSeriesColors.active,
+          valueA: 90988,
+          valueB: 99544,
+          diff: 8556,
+          percent: 9.4,
+          favorable: 'up',
+        },
+        {
+          key: 'taxes',
+          label: 'Taxes',
+          color: chartSeriesColors.taxes,
+          valueA: 14665,
+          valueB: 16054,
+          diff: 1389,
+          percent: 9.5,
+          favorable: 'down',
+        },
+        {
+          key: 'expenses',
+          label: 'Expenses',
+          color: chartSeriesColors.mandatory,
+          valueA: 47086,
+          valueB: 50876,
+          diff: 3790,
+          percent: 8.0,
+          favorable: 'down',
+        },
+        {
+          key: 'invested',
+          label: 'Net Invested',
+          color: chartSeriesColors.passive,
+          valueA: 21528,
+          valueB: 23773,
+          diff: 2245,
+          percent: 10.4,
+          favorable: 'up',
+        },
+        {
+          key: 'fees',
+          label: 'Fees',
+          color: chartSeriesColors.fees,
+          valueA: 1240,
+          valueB: 1180,
+          diff: -60,
+          percent: -4.8,
+          favorable: 'down',
+        },
+        {
+          key: 'liquid',
+          label: 'Liquid Cash',
+          color: chartSeriesColors.liquidCash,
+          valueA: 6469,
+          valueB: 6469,
+          diff: 0,
+          percent: 0,
+          favorable: 'up',
+        },
+        {
+          key: 'savings',
+          label: 'Net Savings',
+          valueA: -4200,
+          valueB: 7661,
+          diff: 11861,
+          percent: 282.4,
+          favorable: 'up',
+        },
+      ]}
+    />
+  );
+}
+
+function ShareShiftExamples() {
+  return (
+    <ShareShiftChart
+      yearA={2025}
+      yearB={2026}
+      parts={[
+        {
+          key: 'expenses',
+          name: 'Expenses',
+          color: chartSeriesColors.mandatory,
+          shareA: 51.8,
+          shareB: 51.1,
+          shift: -0.7,
+        },
+        { key: 'taxes', name: 'Taxes', color: chartSeriesColors.taxes, shareA: 16.1, shareB: 16.1, shift: 0 },
+        { key: 'fees', name: 'Fees', color: chartSeriesColors.fees, shareA: 0.6, shareB: 0.5, shift: -0.1 },
+        { key: 'invested', name: 'Invested', color: chartSeriesColors.active, shareA: 23.7, shareB: 23.9, shift: 0.2 },
+        { key: 'cash', name: 'Liquid Cash', color: chartSeriesColors.netIncome, shareA: 7.8, shareB: 8.4, shift: 0.6 },
+      ]}
+    />
+  );
+}
+
+function ComparisonBarExamples() {
+  return (
+    <>
+      <Example title="Warnings of records without a rate">
+        <ComparisonBar
+          first={{ year: 2025, period: '2025-01-01 – 2025-12-31', unconverted: { count: 2, currencies: ['JPY'] } }}
+          second={{ year: 2026, period: '2026-01-01 – 2026-12-03', unconverted: { count: 1, currencies: ['GBP'] } }}
+          currency="EUR"
+          onOpenCurrencies={() => {}}
+        />
+      </Example>
+      <Example title="With extra warnings under the bar">
+        <ComparisonBar
+          first={{ year: 2025, period: '2025-01-01 – 2025-12-31' }}
+          second={{ year: 2026, period: '2026-01-01 – 2026-12-03' }}
+          extra={
+            <MessageBox kind="warning">
+              <div className="flex flex-col gap-1">
+                <span>2025: Sold more than held: AAPL</span>
+                <span>2026: 2 stocks without a price: VWCE, TSLA</span>
+              </div>
+            </MessageBox>
+          }
+        />
+      </Example>
+    </>
+  );
+}
+
+function ComparisonCardExamples() {
+  return (
+    <KpiStrip>
+      <ComparisonCard
+        title="Gross Income"
+        yearA={2025}
+        yearB={2026}
+        valueA={90988}
+        valueB={99544}
+        diff={8556}
+        percent={9.4}
+        currencySymbol="€"
+        favorable="up"
+      />
+      <ComparisonCard
+        title="Expenses"
+        yearA={2025}
+        yearB={2026}
+        valueA={47086}
+        valueB={50876}
+        diff={3790}
+        percent={8.0}
+        currencySymbol="€"
+        favorable="down"
+      />
+      <ComparisonCard
+        title="Net Savings"
+        yearA={2025}
+        yearB={2026}
+        valueA={28735}
+        valueB={28735}
+        diff={0}
+        percent={0}
+        currencySymbol="€"
+        favorable="up"
+      />
+      <ComparisonCard
+        title="Capital Runway"
+        yearA={2025}
+        yearB={2026}
+        valueA={formatRunway({ total_months: 40, years: 3, months: 4 })}
+        valueB={formatRunway({ total_months: 37, years: 3, months: 1 })}
+        diff={-3}
+        diffText={formatRunwayDelta(-3)}
+        favorable="up"
+      />
+    </KpiStrip>
+  );
+}
+
+function ComparisonTableExamples() {
+  type Row = {
+    name: string;
+    a: number;
+    b: number;
+    diff: number;
+    pct: number;
+    shift: number | null;
+    favorable: 'up' | 'down';
+  };
+  const rows: Row[] = [
+    { name: 'Investment Portfolio', a: 102874, b: 131266, diff: 28392, pct: 27.6, shift: 1.9, favorable: 'up' },
+    { name: 'Banks', a: 55108, b: 65568, diff: 10460, pct: 19.0, shift: -1.4, favorable: 'up' },
+    { name: 'Taxes Due', a: 0, b: 1685, diff: 1685, pct: 100, shift: null, favorable: 'down' },
+  ];
+  const total: Row = { name: 'Net Worth', a: 161018, b: 199289, diff: 38271, pct: 23.8, shift: null, favorable: 'up' };
+  const toneOf = (r: Row) =>
+    Math.abs(r.diff) < 0.005 ? null : (r.favorable === 'up' ? r.diff > 0 : r.diff < 0) ? 'success' : 'danger';
+  const columns: ReportColumn<Row>[] = [
+    { key: 'name', header: 'Component', kind: 'text', value: (r) => r.name },
+    { key: 'a', header: '2025', kind: 'amount', value: (r) => r.a },
+    { key: 'b', header: '2026', kind: 'amount', value: (r) => r.b },
+    { key: 'diff', header: 'Difference', kind: 'difference', value: (r) => r.diff, tone: toneOf },
+    { key: 'pct', header: 'Change %', kind: 'percent', signed: true, value: (r) => r.pct, tone: toneOf },
+    { key: 'shift', header: 'Share Shift', kind: 'shareShift', value: (r) => r.shift },
+  ];
+  return <ReportTable columns={columns} rows={rows} total={total} currencySymbol="€" />;
+}
+
 /** components/reports: the blocks a report is made of: period bar, KPI strip, quadrant matrix, and cards. */
 export function ReportBlocksPage() {
   return (
     <div className="flex flex-col gap-8">
       <Section title="Report period bar">
         <PeriodBarExamples />
+      </Section>
+      <Section title="Comparison bar">
+        <ComparisonBarExamples />
+      </Section>
+      <Section title="Comparison cards">
+        <ComparisonCardExamples />
       </Section>
       <Section title="KPI strip">
         <KpiStripExamples />

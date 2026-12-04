@@ -26,6 +26,7 @@ import { IncomesReportPage } from './pages/IncomesReportPage';
 import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
 import { InvestmentsReportPage } from './pages/InvestmentsReportPage';
 import { CapitalReportPage } from './pages/CapitalReportPage';
+import { YearComparisonPage } from './pages/YearComparisonPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
 import type { PageFilters, PageLinks } from './pages/data/relations';
@@ -104,7 +105,7 @@ type Leaving = { page: PageId; mounted: Mounted[]; waitingFor: string };
 const leavingAtMost = 1000;
 
 function isReport(id: PageId): boolean {
-  return isKeptReport(id) || id === 'reports/cash-flow';
+  return isKeptReport(id) || id === 'reports/cash-flow' || id === 'comparison/years';
 }
 
 /** The application window of user-interface.md 3.1. */
@@ -594,6 +595,19 @@ function Page({
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
+      />
+    );
+  }
+  if (page === 'comparison/years' && selection.year?.type === 'comparison' && selection.currency) {
+    return (
+      <YearComparisonPage
+        scope={{
+          a: selection.year.a,
+          b: selection.year.b,
+          currency: selection.currency,
+          currencySymbol: symbolOf(selection, selection.currency),
+        }}
+        onOpenCurrencies={() => open('data/currencies')}
       />
     );
   }

@@ -94,7 +94,7 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 | Name        | Hex       | Where it is used                                                                                                               |
 | ----------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Gray        | `#8b929c` | Donut "Other" slice                                                                                                            |
+| Gray        | `#8b929c` | Donut "Other" slice; a part without a color of its own in Year Comparison                                                      |
 | Dark orange | `#ff8c00` | Total line in line charts                                                                                                      |
 | Red         | `#dc2626` | Mandatory bars/lines and Mandatory progress bar                                                                                |
 | Coral       | `#fb923c` | Non-mandatory (Optional) stacked bars in Monthly Timeline and Expense History                                                  |
@@ -270,7 +270,7 @@ All icons come from the Lucide icon set.
 | `Bitcoin`                                                         | Crypto Currencies (sidebar); a crypto exchange in Kind badges and institution fields; a crypto account, before its name and in the Type badge of an account; the Crypto type of a transfer                    |
 | `Banknote`                                                        | Cash in institution fields                                                                                                                                                                                    |
 | `HandCoins`                                                       | Incomes (report, comparison)                                                                                                                                                                                  |
-| `ArrowDownUp`                                                     | Cash Flow (report)                                                                                                                                                                                            |
+| `ArrowDownUp`                                                     | Cash Flow (report, comparison)                                                                                                                                                                                |
 | `Landmark`                                                        | Capital (report, comparison); a bank in Kind badges and institution fields; the Banking type of a commission                                                                                                  |
 | `Plus`                                                            | Add record                                                                                                                                                                                                    |
 | `Upload`                                                          | Import CSV button; drop area in the import wizard                                                                                                                                                             |
@@ -534,18 +534,15 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Reports tab**
 
-| Section    | Item         | Icon          |
-| ---------- | ------------ | ------------- |
-| REPORTS    | Cash Flow    | `ArrowDownUp` |
-|            | Expenses     | `Receipt`     |
-|            | Incomes      | `HandCoins`   |
-|            | Taxes & Fees | `Percent`     |
-|            | Investments  | `TrendingUp`  |
-|            | Capital      | `Landmark`    |
-| COMPARISON | Expenses     | `Receipt`     |
-|            | Incomes      | `HandCoins`   |
-|            | Investments  | `TrendingUp`  |
-|            | Capital      | `Landmark`    |
+| Section    | Item            | Icon               |
+| ---------- | --------------- | ------------------ |
+| REPORTS    | Cash Flow       | `ArrowDownUp`      |
+|            | Expenses        | `Receipt`          |
+|            | Incomes         | `HandCoins`        |
+|            | Taxes & Fees    | `Percent`          |
+|            | Investments     | `TrendingUp`       |
+|            | Capital         | `Landmark`         |
+| COMPARISON | Year Comparison | `GitCompareArrows` |
 
 ### 3.4 Year Filter
 
@@ -1066,12 +1063,12 @@ When exchange rates change, the report keeps its numbers and shows the refresh p
 **Report tables**:
 
 - The table fills the width of the section, in a `border` frame with a Large radius. Columns are packed to the left, and any empty space is on the right. A column is as wide as its widest header or value; nothing wraps.
-- Column headers are in Overline style, `text-secondary`, on a `surface-muted` background. Sortable headers toggle ascending/descending order on click and show `ChevronUp` / `ChevronDown`. Rows are separated by `border` lines. Every cell has M (12px) padding on all sides.
+- Column headers are in Overline style, `text-secondary`, on a `surface-muted` background. Click a sortable header to sort by that column: a text column ascending first, any other column descending first. Clicking again cycles through the other direction and unsorted, which is the default order the backend gave the rows; a click on another column starts the cycle of that column. A sorted header shows `ChevronUp` or `ChevronDown`, an unsorted one no arrow. The Total row and the rows of the footer keep their place. Rows are separated by `border` lines. Every cell has M (12px) padding on all sides.
 - The first column (Category) is Body `text`, left aligned, optionally prefixed by an 8px category color dot; a value longer than 30 characters is cut with "..." and shows the whole text in a tooltip. The other columns are amounts, counts, or percentages in Numeric style, right aligned, and fit at least `-12,345.67`. Percentages are `text-muted`, and share columns may include an inline bar. Zero amounts/percentages on non-Total rows may be muted as `—` in `text-faint`.
 - A bold **Total** row with a `surface-subtle` background is at the bottom, every value in `text`.
 - If the columns are wider than the section, the table scrolls horizontally inside its frame; the first column stays at the left edge.
 - Interactive tables highlight rows on hover (`surface-muted`), mark the selected row (`surface-subtle`), and may render an expanded drill-down panel below the selected row. Static tables have no hover background. Text can always be selected and copied.
-- An exported CSV file has the visible columns of the table with their full names (Mandatory %, Non-Mandatory), the currency in the headers of amounts (Total (EUR)), one row per row in current sort order, and the Total row. Amounts and percentages are written as numbers, without thousands separators and with a point: amounts with two decimals (`1234.50`), percentages with one decimal and no `%` sign (`66.7`).
+- An exported CSV file has the visible columns of the table with their full names (Mandatory %, Non-Mandatory), the currency in the headers of amounts (Total (EUR)), one row per row in the order the table shows, the default order when it is unsorted, and the Total row. Amounts and percentages are written as numbers, without thousands separators and with a point: amounts with two decimals (`1234.50`), percentages with one decimal and no `%` sign (`66.7`).
 
 **Charts**: axes are solid `border`; grid lines run horizontally and vertically, dashed, in `border` at 60% opacity; axis labels are `text-muted` in Caption style. An exported PNG is the chart as the section shows it, legend included, on `surface`, at twice the screen resolution; its file name tells the year and the currency.
 
@@ -1108,7 +1105,9 @@ Pick the two years with the "{Year A} vs {Year B}" dropdowns in the header. Year
 | Favorable   | `success`        | Arrow in the direction of the change, `success-light` |
 | No change   | `text-secondary` | `Minus`, `text-faint`                                 |
 
-Increases get a `+` prefix and decreases a `-` prefix. A value that was zero in Year A but not in Year B shows **+100.0%**.
+Increases get a `+` prefix and decreases a `-` prefix. A value that was zero in Year A but not in Year B shows **+100.0%**. A change without a percent (when the base is not above zero) shows the amount only. A share shift is shown in percentage points (`+2.4 pp`) without a color.
+
+A comparison page starts with the **Comparison bar**, naming the two periods, the currency, and any records without a rate on either side.
 
 ### 4.9 Exchange Rates Updated
 
@@ -2115,48 +2114,39 @@ Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](
 1. **Capital History**: stacked bar of Investments, Banks, and Cash per year with selected year highlighted, net worth YoY % above each bar, partial year at reduced opacity, and Net Worth in tooltip. **Export PNG** downloads `capital-history-{first year}-{last year}-{currency}.png`.
 2. **Trends**: sparkline grid for Net Worth, Investment Portfolio, Liquid Cash, and Physical Cash (favorable up). Cards are not links. **Export PNG** downloads `capital-trends-{first year}-{last year}-{currency}.png`.
 
-### 6.7 Comparison: Expenses
+### 6.7 Comparison: Years
 
-Open it from **Reports tab → COMPARISON → Expenses**. Follows the [comparison page](#48-comparison-page) pattern.
+Open it from **Reports tab → COMPARISON → Year Comparison**. Follows the [comparison page](#48-comparison-page) pattern with three tabs: **Cash Flow** (default), **Capital**, and **Expenses**.
 
-**Favorable direction: decrease.** Spending more in Year B is unfavorable (`danger`, `ArrowUp`); spending less is favorable (`success`, `ArrowDown`).
+A year without records is compared as zero. Both dropdowns may show the same year; then every difference is zero. The page never shows an error for missing data: sections show zeros or their own empty states.
 
-A year without expenses is compared as zero. Both dropdowns may show the same year; then every difference is zero. The page never shows an error for missing data: sections show zeros or their own empty states.
+The comparison bar stands above the tabs, in one block with them as the period bar of a report page: `Report Period:` and the period of each year. Under it are the warnings of the tab in sight, so they change with the tab: for Cash Flow and for Capital a warning per year names the records without a rate, with a link to Currencies; Expenses has none. While the tab in sight has not answered yet, the bar keeps the two periods.
 
-#### Total Expenses
+The sections stay out of sight until the first call of the page has answered, so the page appears in its final layout; a tab opened later does not hide them again.
 
-- Three `surface-muted` cards, values in Display style:
-  - Year A total
-  - Year B total
-  - Difference: the arrow icon with the colored amount, and the colored % change below it
-- If neither year has expenses, the cards show `0.00`, `0.00`, and a difference of `0.00` / `0.0%` with the no-change style.
-- This section has no export button.
+Every column of a comparison table sorts its rows on a click of its header; the bold last row and the rows of the footer keep their place.
 
-#### Top 10 Categories (Bar Chart)
+#### Cash Flow
 
-- Grouped bars for the 10 categories with the largest absolute change. Year A bars are bright blue and Year B bars are emerald.
-- Category names are written at an angle under the bars. A legend under the chart shows which color belongs to which year.
-- **Tooltip** on hover of a category group ([Chart Tooltip](#chart-tooltip)):
-  - title: the category name;
-  - "● {Year A}: 1,234.56 €" with a bright blue dot;
-  - "● {Year B}: 2,345.67 €" with an emerald dot;
-  - "Difference: +1,111.11 € (+90.0%)" without a dot. The difference text uses the comparison conventions ([4.8](#48-comparison-page)) in their light variants, which stay readable on the dark tooltip: `danger-light` for an increase, `success-light` for a decrease, `text-faint` for no change.
-- Empty state (no expenses in either year): "No expense data available for the selected years".
-- **Export PNG** downloads `top-10-categories-{A}-vs-{B}.png`.
+- **Favorable direction**: a rise is favorable for Gross Income, Net Savings, Net Invested, and Liquid Cash; a rise is unfavorable for Taxes, Fees, and Expenses.
+- **Indicators**: four cards for Gross Income, Expenses, Net Savings, and Net Invested, each with the difference, the change in percent, and `{value of Year A} → {value of Year B}`.
+- **Cash Flow Comparison**: toggle `Amounts` (default) / `Shares`. `Amounts` draws a row per figure for Gross Income, Taxes, Fees, Expenses, and Net Invested on one scale, which starts at zero or at the least value below it and has a zero line when it crosses zero: a hollow dot at the value of Year A and an arrow from it to the value of Year B, in the color of the figure, with the value of Year B at the tip; the arrow is at least 24 px long, its tip at Year B, and equal values draw the dot alone. The difference with its percent is on the right, green for a favorable change and red for an unfavorable one; the tooltip of a row has the two values and the difference. `Shares` draws one stacked bar per year of Expenses, Taxes, Fees, Invested, and Liquid Cash, with the shares of a year in the tooltip. Subtitle: `Change from {A} to {B}` for `Amounts`, `Shares of gross income` for `Shares`. Export PNG `cash-flow-comparison-{mode}-{A}-vs-{B}-{currency}.png`.
+- **Detailed Comparison Table**: Item, {Year A}, {Year B}, Difference, Change % (or Share Shift for `Shares`), with Net Savings in bold. Export CSV `cash-flow-comparison-{mode}-{A}-vs-{B}.csv`.
 
-#### All Categories (Table)
+#### Capital
 
-- Columns:
-  - Category
-  - {Year A}
-  - {Year B}
-  - Difference
-  - Monthly Diff. (the monthly average difference)
-  - Change %
-- The difference columns use the colors from the comparison conventions.
-- Rows are sorted by the size of the change, largest first, with a Total row at the bottom.
-- Empty state (no expenses in either year): "No expense data available for the selected years".
-- **Export CSV** downloads `all-categories-{A}-vs-{B}.csv`.
+- **Favorable direction**: a rise is favorable for every figure of the capital. The capital of a year is that of the last day of its period, which for the current year is today.
+- **Portfolio warnings**: under the comparison bar, one warning box with a line per year and kind: `{year}: Sold more than held: {tickers}` and `{year}: {n} stocks without a price: {tickers}`. Without such stocks there is no box.
+- **Indicators**: Net Worth, Liquid Cash, Investment Portfolio, and Capital Runway. The runway of each year and its change are written in years and months as in the Capital report (`2.5 years → 3 years`, `+6 months`); a year without a runway reads `No expenses in the last 12 months`.
+- **Capital Composition Comparison**: toggles `By Type` (default) / `By Currency` and `Amounts` (default) / `Shares`. `Amounts` draws the arrows of the Cash Flow tab, a row per row of the group. By type, Investments, Banks, and Cash have their colors of the Capital report. Subtitle: `Change from {A} to {B}, grouped by type` (or `grouped by currency`) for `Amounts`, `Shares of capital, grouped by type` (or `grouped by currency`) for `Shares`. Export PNG `capital-comparison-{group}-{view}-{A}-vs-{B}-{currency}.png`.
+- **Capital Comparison Table**: Component, {Year A}, {Year B}, Difference, Change %. By type, the footer has Taxes Due, a negative amount in red without a difference, above a bold Net Worth; by currency, a row per currency and a bold Net Worth. Export CSV `capital-comparison-{group}-{A}-vs-{B}.csv`.
+
+#### Expenses
+
+- **Favorable direction**: a rise is unfavorable for every figure of the expenses.
+- **Indicators**: Expenses, Mandatory, Regular, and Subscriptions.
+- **Biggest Movers** / **Expense Share Shift**: toggle `Amounts` (default) / `Shares`. `Amounts` draws the arrows of the Cash Flow tab for the 10 categories with the largest change, largest first: a row per category with an arrow from Year A to Year B in the color of the category and the difference with its percent, green for a drop and red for a rise; the tooltip of a row has the two values and the difference. `Shares` titles the section `Expense Share Shift` and draws stacked bars of the share shift list. Subtitle: `Top 10 categories by change` for `Amounts`, `Shares of all expenses` for `Shares`. Export PNG `expenses-comparison-{mode}-{A}-vs-{B}-{currency}.png`.
+- **Expense Comparison Table**: Category, {Year A}, {Year B}, Difference, Change % (or Share Shift), by the size of the change, largest first, with a bold Total row in the amount modes. Export CSV `expenses-comparison-{mode}-{A}-vs-{B}.csv`.
 
 ---
 
@@ -2280,7 +2270,7 @@ Each item brings the shared part of every data page and its Categories part, so 
 
 - [x] **Incomes report page.** Renamed report menu item to Incomes, three tabs (`Overview`, `Insights`, `History`), KPI strip with favorable-up YoY and Active/Passive + Net/Tax structure, category donut/ranked bars, unified breakdown table with drill-down (12 months, tax source, top 5 records), monthly timeline, Passive Income Spotlight, currency mix, largest incomes, multi-year history and Trends sparklines, unified `ReportLink` deep-linking with one-step Back to Data → Incomes and Data → Dividends ([4.7](#47-report-page), [6.2](#62-reports-incomes)).
 
-#### Expense Comparison
+#### Year Comparison
 
-- [ ] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows ([4.8](#48-comparison-page)).
-- [ ] **Expenses comparison.** Total cards, Top 10 Categories bar chart, All Categories table ([6.3](#63-comparison-expenses)).
+- [x] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows, comparison bar, and share shift ([4.8](#48-comparison-page)).
+- [x] **Year Comparison page.** Cash Flow, Capital, and Expenses tabs with indicator cards, year-to-year arrow and share shift charts, detailed comparison tables, and PNG/CSV export ([6.7](#67-comparison-years)).

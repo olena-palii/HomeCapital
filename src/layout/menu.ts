@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   Coins,
   FileText,
+  GitCompareArrows,
   HandCoins,
   Landmark,
   Percent,
@@ -51,10 +52,7 @@ export type PageId =
   | 'reports/taxes-fees'
   | 'reports/investments'
   | 'reports/capital'
-  | 'comparison/expenses'
-  | 'comparison/incomes'
-  | 'comparison/investments'
-  | 'comparison/capital';
+  | 'comparison/years';
 
 export type MenuItem = {
   id: PageId;
@@ -72,14 +70,6 @@ export type MenuSection = {
 };
 
 const dataItem = (id: PageId, label: string, icon: LucideIcon): MenuItem => ({ id, label, title: label, icon });
-
-/** The four report subjects, shown both as reports and as comparisons. */
-const subjects = [
-  { key: 'expenses', label: 'Expenses', icon: Receipt },
-  { key: 'incomes', label: 'Incomes', icon: HandCoins },
-  { key: 'investments', label: 'Investments', icon: TrendingUp },
-  { key: 'capital', label: 'Capital', icon: Landmark },
-] as const;
 
 export const menu: Record<MenuTab, MenuSection[]> = {
   data: [
@@ -140,12 +130,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
     },
     {
       title: 'Comparison',
-      items: subjects.map(({ key, label, icon }) => ({
-        id: `comparison/${key}` as const,
-        label,
-        title: `${label} Comparison`,
-        icon,
-      })),
+      items: [{ id: 'comparison/years', label: 'Year Comparison', title: 'Year Comparison', icon: GitCompareArrows }],
     },
   ],
 };

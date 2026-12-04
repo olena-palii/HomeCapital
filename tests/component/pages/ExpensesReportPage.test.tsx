@@ -484,6 +484,37 @@ describe('ExpensesReportPage', () => {
     ]);
   });
 
+  it('a third click on a sorted column of Expense Breakdown returns the default order, in the table and in the file', async () => {
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true, data: { saved: true, path: '/x.csv' } }),
+    );
+    backend({}, { files: { saveCsv } });
+    const screen = await render(<ExpensesReportPage scope={scope} />);
+    const section = screen.getByRole('region', { name: 'Expense Breakdown' });
+    const table = section.getByRole('table');
+    await expect.element(table).toBeVisible();
+    const names = () => cellsOf(table.element()).map((cells) => cells[0]);
+    expect(names()).toEqual(['Category', 'Bills', 'Food', 'Total']);
+
+    await section.getByRole('button', { name: 'Count' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Bills', 'Total']);
+    await section.getByRole('button', { name: 'Count' }).click();
+    expect(names()).toEqual(['Category', 'Bills', 'Food', 'Total']);
+    await section.getByRole('button', { name: 'Count' }).click();
+    expect(names()).toEqual(['Category', 'Bills', 'Food', 'Total']);
+    expect(section.getByRole('columnheader', { name: 'Count' }).element().getAttribute('aria-sort')).toBeNull();
+
+    // The next click starts the cycle again, which shows the sort was cleared and not left ascending.
+    await section.getByRole('button', { name: 'Count' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Bills', 'Total']);
+    await section.getByRole('button', { name: 'Count' }).click();
+    await section.getByRole('button', { name: 'Count' }).click();
+
+    await section.getByRole('button', { name: 'Export CSV' }).click();
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+    expect(saveCsv.mock.calls[0][1].map((line: string[]) => line[0])).toEqual(['Category', 'Bills', 'Food', 'Total']);
+  });
+
   it('a category of refunds shows its total with an empty share, in the table and in the file', async () => {
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true, data: { saved: true, path: '/x.csv' } }),

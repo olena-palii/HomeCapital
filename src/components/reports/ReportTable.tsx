@@ -28,8 +28,8 @@ export type ReportTableProps<Row> = {
   renderExpanded?: (row: Row) => ReactNode;
   /** Controlled sort state; omit for uncontrolled client-side sorting. */
   sort?: ReportSort | null;
-  /** Called when a sortable header is clicked. */
-  onSortChange?: (sort: ReportSort) => void;
+  /** Called when a sortable header is clicked; `null` when the click clears the sort. */
+  onSortChange?: (sort: ReportSort | null) => void;
   /** Optional currency symbol appended to displayed `amount` cells (e.g. `€`). */
   currencySymbol?: string;
 };
@@ -43,9 +43,9 @@ const filler = <td aria-hidden className="border-t border-border" />;
 /** Minimum content width per column kind so switching modes (e.g. Yearly / Monthly Avg) never shifts columns. */
 const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   if (column.minWidth) return column.minWidth;
-  if (column.kind === 'amount') return 'min-w-[14ch]';
+  if (column.kind === 'amount' || column.kind === 'difference') return 'min-w-[14ch]';
   if (column.kind === 'count') return 'min-w-[8ch]';
-  if (column.kind === 'percent') return 'min-w-[10ch]';
+  if (column.kind === 'percent' || column.kind === 'shareShift') return 'min-w-[10ch]';
   if (column.kind === 'shareBar') return 'min-w-[12ch]';
   return undefined;
 };
@@ -53,9 +53,9 @@ const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
 /** Minimum cell width (including 24px horizontal padding) for data cells. */
 const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   if (column.minWidth) return column.minWidth;
-  if (column.kind === 'amount') return 'min-w-[calc(14ch+24px)]';
+  if (column.kind === 'amount' || column.kind === 'difference') return 'min-w-[calc(14ch+24px)]';
   if (column.kind === 'count') return 'min-w-[calc(8ch+24px)]';
-  if (column.kind === 'percent') return 'min-w-[calc(10ch+24px)]';
+  if (column.kind === 'percent' || column.kind === 'shareShift') return 'min-w-[calc(10ch+24px)]';
   if (column.kind === 'shareBar') return 'min-w-[calc(12ch+24px)]';
   return undefined;
 };
@@ -70,7 +70,19 @@ function shown<Row>(column: ReportColumn<Row>, value: string | number | null, cu
     const formatted = formatAmount(Number(value));
     return currencySymbol ? withSymbol(formatted, currencySymbol) : formatted;
   }
-  if (column.kind === 'percent' || column.kind === 'shareBar') return formatPercent(Number(value));
+  if (column.kind === 'shareShift') {
+    const num = Number(value);
+    const abs = `${formatNumber(Math.abs(num), 1)} pp`;
+    return Math.abs(num) < 0.05 ? abs : `${num > 0 ? '+' : '-'}${abs}`;
+  }
+  if (column.kind === 'percent' || column.kind === 'shareBar') {
+    const num = Number(value);
+    if (column.signed) {
+      const abs = formatPercent(Math.abs(num));
+      return Math.abs(num) < 0.05 ? abs : `${num > 0 ? '+' : '-'}${abs}`;
+    }
+    return formatPercent(num);
+  }
   if (column.kind === 'count') {
     const decimals = column.decimals ?? 0;
     return formatNumber(Number(value), decimals, column.minDecimals ?? decimals);
@@ -104,15 +116,15 @@ export function ReportTable<Row>({
   const displayedRows = useMemo(() => sortReportRows(columns, rows, activeSort), [columns, rows, activeSort]);
 
   const handleSort = (column: ReportColumn<Row>) => {
-    const direction: 'asc' | 'desc' =
-      activeSort?.key === column.key
-        ? activeSort.direction === 'asc'
-          ? 'desc'
-          : 'asc'
-        : column.kind === 'text'
-          ? 'asc'
-          : 'desc';
-    const next: ReportSort = { key: column.key, direction };
+    // First its first direction, then the other, then no sort: the rows in the order the page gave them.
+    const first: 'asc' | 'desc' = column.kind === 'text' ? 'asc' : 'desc';
+    const second: 'asc' | 'desc' = first === 'asc' ? 'desc' : 'asc';
+    const next: ReportSort | null =
+      activeSort?.key !== column.key
+        ? { key: column.key, direction: first }
+        : activeSort.direction === first
+          ? { key: column.key, direction: second }
+          : null;
     if (sort === undefined) setInternalSort(next);
     onSortChange?.(next);
   };
@@ -169,6 +181,14 @@ export function ReportTable<Row>({
       );
     }
 
+    if (column.kind === 'difference' && raw !== null) {
+      const num = Number(raw);
+      const isZero = Math.abs(num) < 0.005;
+      const absFormatted = formatAmount(Math.abs(num));
+      const amountText = currencySymbol ? withSymbol(absFormatted, currencySymbol) : absFormatted;
+      return isZero ? amountText : `${num > 0 ? '+' : '-'}${amountText}`;
+    }
+
     return shown(column, raw, currencySymbol);
   };
 
@@ -182,16 +202,19 @@ export function ReportTable<Row>({
         ? 'bg-surface-muted'
         : classes('bg-surface', onRowClick && 'group-hover:bg-surface-muted');
 
-    const tone = !mutedZero ? (column.tone?.(row) ?? null) : null;
+    const tone = !mutedZero && column.kind !== 'shareShift' ? (column.tone?.(row) ?? null) : null;
+    const isZeroDiff = column.kind === 'difference' && raw !== null && Math.abs(Number(raw)) < 0.005;
     const textColor = mutedZero
       ? 'text-text-faint'
-      : tone === 'success'
-        ? 'text-success'
-        : tone === 'danger'
-          ? 'text-danger'
-          : (column.kind === 'percent' || column.kind === 'shareBar') && !isTotal
-            ? 'text-text-muted'
-            : 'text-text';
+      : isZeroDiff
+        ? 'text-text-secondary'
+        : tone === 'success'
+          ? 'text-success'
+          : tone === 'danger'
+            ? 'text-danger'
+            : (column.kind === 'percent' || column.kind === 'shareBar' || column.kind === 'shareShift') && !isTotal
+              ? 'text-text-muted'
+              : 'text-text';
 
     return (
       <td

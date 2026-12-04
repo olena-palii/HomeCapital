@@ -203,12 +203,45 @@ describe('application window', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
   });
 
-  it('COMPARISON → Expenses opens "Expenses Comparison", and REPORTS → Expenses opens "Expenses Report"', async () => {
+  it('COMPARISON lists Year Comparison alone, opens it with two year dropdowns and three tabs, and REPORTS → Expenses opens "Expenses Report"', async () => {
+    installShellApi({
+      comparisonReports: {
+        cashFlow: () =>
+          Promise.resolve({
+            ok: true,
+            data: {
+              first: {
+                from: '2024-01-01',
+                to: '2024-12-31',
+                monthly: { from: '2024-01-01', to: '2024-12-31', months: 12 },
+              },
+              second: {
+                from: '2025-01-01',
+                to: '2025-12-31',
+                monthly: { from: '2025-01-01', to: '2025-12-31', months: 12 },
+              },
+              rows: [],
+              shares: [],
+              unconverted: { first: { count: 0, currencies: [] }, second: { count: 0, currencies: [] } },
+            },
+          }),
+      },
+    });
     const screen = await render(<App />);
     await screen.getByRole('tab', { name: 'Reports' }).click();
 
-    await menuItem(screen, 'Comparison', 'Expenses').click();
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Comparison');
+    const comparisonItems = screen
+      .getByRole('region', { name: 'Comparison' })
+      .getByRole('button')
+      .elements()
+      .map((item) => item.textContent);
+    expect(comparisonItems).toEqual(['Year Comparison']);
+
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Year Comparison');
+    await expect.element(screen.getByRole('tab', { name: 'Cash Flow' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Capital' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Expenses' })).toBeVisible();
     await expect.element(menuItem(screen, 'Reports', 'Expenses')).not.toHaveAttribute('aria-current');
 
     await menuItem(screen, 'Reports', 'Expenses').click();
@@ -509,6 +542,46 @@ describe('year and currency selection', () => {
     await expect.element(table).not.toBeInTheDocument();
   });
 
+  it('Year Comparison opened from a data page keeps the data page in sight until the comparison has loaded', async () => {
+    let answer!: () => void;
+    const cashFlow = vi.fn<Api['comparisonReports']['cashFlow']>(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, issues: [] }))),
+    );
+    installShellApi({ comparisonReports: { cashFlow } });
+    const screen = await render(<App />);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    await expect.element(table).toBeVisible();
+
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+
+    await expect.poll(() => cashFlow).toHaveBeenCalled();
+    await expect.element(table).toBeVisible();
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Year Comparison');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
+  it('a click on the menu item of the open Year Comparison does nothing', async () => {
+    const cashFlow = vi.fn<Api['comparisonReports']['cashFlow']>(() => Promise.resolve({ ok: false, issues: [] }));
+    installShellApi({ comparisonReports: { cashFlow } });
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Year Comparison');
+    const expenses = screen.getByRole('main').getByRole('tab', { name: 'Expenses' });
+    await expenses.click();
+    await expect.element(expenses).toHaveAttribute('aria-selected', 'true');
+    const calls = cashFlow.mock.calls.length;
+
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+
+    await expect.element(expenses).toBeVisible();
+    await expect.element(expenses).toHaveAttribute('aria-selected', 'true');
+    expect(cashFlow.mock.calls.length).toBe(calls);
+  });
+
   it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {
     const screen = await render(<App />);
     const year = screen.getByRole('combobox', { name: 'Year' });
@@ -540,7 +613,7 @@ describe('year and currency selection', () => {
     await expect.element(year).toHaveTextContent('2024');
 
     await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Comparison', 'Expenses').click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
 
     await expect.element(header.getByRole('combobox', { name: 'Year A' })).toHaveTextContent('2023');
     await expect.element(header.getByText('vs')).toBeVisible();

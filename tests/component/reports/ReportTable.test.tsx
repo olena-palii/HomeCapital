@@ -303,6 +303,98 @@ describe('ReportTable', () => {
     );
   });
 
+  it('a third click on a sorted column returns the rows to the order they were given in, with the Total and footer rows in place', async () => {
+    const sortRows: Row[] = [
+      { name: 'Food', amount: 1000, share: 33.3 },
+      { name: 'Travel', amount: 3000, share: 50.0 },
+      { name: 'Bills', amount: 2000, share: 16.7 },
+    ];
+    const sortColumns: ReportColumn<Row>[] = [
+      { key: 'name', header: 'Category', kind: 'text', value: (r) => r.name, sortable: true },
+      { key: 'amount', header: 'Total', kind: 'amount', value: (r) => r.amount, sortable: true },
+      columns[2],
+    ];
+    const screen = await render(
+      <ReportTable
+        columns={sortColumns}
+        rows={sortRows}
+        footerRows={[{ name: 'Less: Taxes Due', amount: -250, share: 0 }]}
+        total={total}
+      />,
+    );
+    const element = screen.getByRole('table').element() as HTMLElement;
+    const names = () => cells(element).map((r) => r[0]);
+    const sortOf = (name: string) => screen.getByRole('columnheader', { name }).element().getAttribute('aria-sort');
+    const tail = ['Less: Taxes Due', 'Total'];
+
+    await screen.getByRole('button', { name: 'Total' }).click();
+    expect(names()).toEqual(['Category', 'Travel', 'Bills', 'Food', ...tail]);
+    await screen.getByRole('button', { name: 'Total' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Bills', 'Travel', ...tail]);
+    await screen.getByRole('button', { name: 'Total' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Travel', 'Bills', ...tail]);
+    expect(sortOf('Total')).toBeNull();
+
+    // A text column goes ascending, descending, and back as well.
+    await screen.getByRole('button', { name: 'Category' }).click();
+    await screen.getByRole('button', { name: 'Category' }).click();
+    expect(names()).toEqual(['Category', 'Travel', 'Food', 'Bills', ...tail]);
+    await screen.getByRole('button', { name: 'Category' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Travel', 'Bills', ...tail]);
+    expect(sortOf('Category')).toBeNull();
+  });
+
+  it('a click on another column while one is sorted starts the cycle of that column', async () => {
+    const sortRows: Row[] = [
+      { name: 'Food', amount: 1000, share: 33.3 },
+      { name: 'Travel', amount: 3000, share: 50.0 },
+      { name: 'Bills', amount: 2000, share: 16.7 },
+    ];
+    const sortColumns: ReportColumn<Row>[] = [
+      { key: 'name', header: 'Category', kind: 'text', value: (r) => r.name, sortable: true },
+      { key: 'amount', header: 'Total', kind: 'amount', value: (r) => r.amount, sortable: true },
+      columns[2],
+    ];
+    const screen = await render(<ReportTable columns={sortColumns} rows={sortRows} total={total} />);
+    const element = screen.getByRole('table').element() as HTMLElement;
+    const names = () => cells(element).map((r) => r[0]);
+    const sortOf = (name: string) => screen.getByRole('columnheader', { name }).element().getAttribute('aria-sort');
+
+    await screen.getByRole('button', { name: 'Total' }).click();
+    await screen.getByRole('button', { name: 'Total' }).click();
+    expect(sortOf('Total')).toBe('ascending');
+
+    await screen.getByRole('button', { name: 'Category' }).click();
+    expect(names()).toEqual(['Category', 'Bills', 'Food', 'Travel', 'Total']);
+    expect(sortOf('Category')).toBe('ascending');
+    expect(sortOf('Total')).toBeNull();
+    await screen.getByRole('button', { name: 'Category' }).click();
+    expect(sortOf('Category')).toBe('descending');
+    await screen.getByRole('button', { name: 'Category' }).click();
+    expect(names()).toEqual(['Category', 'Food', 'Travel', 'Bills', 'Total']);
+  });
+
+  it('tells a page that controls the sort that the third click leaves no sort', async () => {
+    const sortColumns: ReportColumn<Row>[] = [
+      columns[0],
+      { key: 'amount', header: 'Total', kind: 'amount', value: (r) => r.amount, sortable: true },
+      columns[2],
+    ];
+    const onSortChange = vi.fn();
+    const screen = await render(
+      <ReportTable
+        columns={sortColumns}
+        rows={rows}
+        total={total}
+        sort={{ key: 'amount', direction: 'asc' }}
+        onSortChange={onSortChange}
+      />,
+    );
+
+    await screen.getByRole('button', { name: 'Total' }).click();
+    expect(onSortChange).toHaveBeenCalledWith(null);
+  });
+
   it('supports controlled sort, onSortChange, and custom sortValue', async () => {
     const sortRows: Row[] = [
       { name: 'Food', amount: 1000, share: 33.3, count: 2 },
@@ -515,5 +607,54 @@ describe('reportCsv', () => {
     await expect.element(tfoot.getByText('-250.00 €')).toBeVisible();
     await expect.element(tfoot.getByText('Net Total')).toBeVisible();
     await expect.element(tfoot.getByText('2,750.00 €')).toBeVisible();
+  });
+});
+
+describe('comparison columns', () => {
+  type CompRow = { name: string; diff: number; shift: number | null; favorable: 'up' | 'down' };
+  const toneOf = (r: CompRow) =>
+    Math.abs(r.diff) < 0.005 ? null : (r.favorable === 'up' ? r.diff > 0 : r.diff < 0) ? 'success' : 'danger';
+  const compCols: ReportColumn<CompRow>[] = [
+    { key: 'name', header: 'Item', kind: 'text', value: (r) => r.name },
+    { key: 'diff', header: 'Difference', kind: 'difference', value: (r) => r.diff, tone: toneOf },
+    { key: 'shift', header: 'Share Shift', kind: 'shareShift', value: (r) => r.shift },
+  ];
+  const compRows: CompRow[] = [
+    { name: 'Income', diff: 1500, shift: 2.4, favorable: 'up' },
+    { name: 'Expenses', diff: 500, shift: -1.2, favorable: 'down' },
+    { name: 'Flat', diff: 0, shift: null, favorable: 'up' },
+  ];
+  const compTotal: CompRow = { name: 'Total', diff: 1000, shift: null, favorable: 'up' };
+
+  it('shows difference with color and sign of its direction and share shift in pp without color', async () => {
+    const screen = await render(
+      <ReportTable columns={compCols} rows={compRows} total={compTotal} currencySymbol="€" />,
+    );
+
+    const incDiff = screen.getByText('+1,500.00 €');
+    await expect.element(incDiff).toBeVisible();
+    expect(getComputedStyle(incDiff.element().closest('td')!).color).toBe('rgb(22, 163, 74)');
+
+    const expDiff = screen.getByText('+500.00 €');
+    await expect.element(expDiff).toBeVisible();
+    expect(getComputedStyle(expDiff.element().closest('td')!).color).toBe('rgb(220, 38, 38)');
+
+    const flatDiff = screen.getByText('0.00 €');
+    await expect.element(flatDiff).toBeVisible();
+    expect(getComputedStyle(flatDiff.element().closest('td')!).color).toBe(textSecondary);
+
+    const incShift = screen.getByText('+2.4 pp');
+    await expect.element(incShift).toBeVisible();
+    expect(getComputedStyle(incShift.element()).color).toBe(textMuted);
+  });
+
+  it('exports signed differences and share shifts in reportCsv', () => {
+    expect(reportCsv(compCols, compRows, compTotal)).toEqual([
+      ['Item', 'Difference', 'Share Shift'],
+      ['Income', '+1500.00', '+2.4'],
+      ['Expenses', '+500.00', '-1.2'],
+      ['Flat', '0.00', ''],
+      ['Total', '+1000.00', ''],
+    ]);
   });
 });
