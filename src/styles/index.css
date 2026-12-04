@@ -1,4 +1,8 @@
 @import 'tailwindcss';
+/* The themes on top of Snow and Night below. */
+@import './themes.css';
+/* The chart colors on top of Vivid below. */
+@import './chart-palettes.css';
 
 /* Bundled variable fonts, so text looks the same offline. */
 @font-face {
@@ -16,7 +20,7 @@
   font-display: block;
 }
 
-/* Color roles of the light theme (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette: its grays here, zinc-like grays in the dark theme below. */
+/* Color roles of Snow, the light theme the others sit on (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette: its grays here, zinc-like grays in the dark theme below. */
 @theme {
   --color-surface: #ffffff;
   --color-surface-muted: #f9fafb;
@@ -40,23 +44,26 @@
   --color-overlay: rgb(0 0 0 / 50%);
   --color-focus: #3b82f6;
 
-  --color-accent: #2563eb;
-  --color-accent-strong: #1d4ed8;
+  --color-accent: #3d71e4;
+  --color-accent-strong: #255ad2;
+  /* Text links: one blue in every light theme and one in every dark theme, whatever the accent of the theme is. */
+  --color-link: #3568d4;
+  --color-link-hover: #2a55b8;
 
   --color-danger-soft: #fee2e2;
   --color-danger-halo: #fee2e2;
   --color-danger-border: #fecaca;
-  --color-danger-light: #ef4444;
-  --color-danger: #dc2626;
-  --color-danger-strong: #b91c1c;
+  --color-danger-light: #ee5e59;
+  --color-danger: #da3933;
+  --color-danger-strong: #c12420;
   --color-danger-text: #991b1b;
 
   --color-success-soft: #dcfce7;
   --color-success-halo: #dcfce7;
   --color-success-border: #bbf7d0;
-  --color-success-light: #22c55e;
-  --color-success: #16a34a;
-  --color-success-strong: #15803d;
+  --color-success-light: #4dcb7e;
+  --color-success: #2bb060;
+  --color-success-strong: #228f50;
   --color-success-text: #15803d;
 
   --color-warning-soft: #fef3c7;
@@ -67,6 +74,10 @@
   --color-warning: #d97706;
   --color-warning-text: #78350f;
   --color-on-warning: #78350f;
+
+  --color-info-soft: #dbeafe;
+  --color-info-border: #bfdbfe;
+  --color-info-text: #1d4ed8;
 
   /* No font family may be named after a text style below (body, title, ...). */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -107,12 +118,30 @@
     color-scheme: light;
     /* Share of black mixed into the icon of a colored badge, so light colors such as yellow stay visible on white. */
     --badge-icon-shade: 35%;
+    /* Vivid, the chart colors the others sit on (docs/design/user-interface.md 1.1, Chart Colors). */
+    --chart-blue: #2563eb;
+    --chart-red: #dc2626;
+    --chart-green: #16a34a;
+    --chart-mustard: #ca8a04;
+    --chart-purple: #9333ea;
+    --chart-cyan: #0891b2;
+    --chart-orange: #ea580c;
+    --chart-pink: #db2777;
+    --chart-indigo: #4f46e5;
+    --chart-gray: #8b929c;
+    --chart-dark-orange: #ff8c00;
+    --chart-coral: #fb923c;
+    --chart-sky: #38bdf8;
+    --chart-silver: #94a3b8;
+    --chart-amber: #d97706;
+    --chart-light-red: #f87171;
+    --chart-emerald: #10b981;
     /* The details panel, and the room the pagination row leaves for it: 400px, less in a narrow window, 360px at least. */
     --details-width: clamp(360px, 32vw, 400px);
   }
   /*
-   * Color roles of the dark theme (docs/design/user-interface.md 1.1), set by styles/theme.ts. A role not listed here
-   * keeps its light value.
+   * Color roles of Night, the dark theme the others sit on (docs/design/user-interface.md 1.1), set by
+   * styles/theme.ts. A role not listed here keeps its light value.
    */
   :root[data-theme='dark'] {
     color-scheme: dark;
@@ -131,34 +160,47 @@
     --color-text: #e4e4e7;
     --color-primary-hover: #71717a;
     --color-primary: #52525b;
-    --color-action-hover: #d4d4d8;
-    --color-action: #f4f4f5;
+    --color-action-hover: #e6e6ea;
+    --color-action: #d6d6dc;
     --color-on-action: #18181b;
     --color-heading: #fafafa;
     --color-ink: #e4e4e7;
     --color-overlay: rgb(0 0 0 / 60%);
     --color-focus: #60a5fa;
 
-    --color-accent: #3b82f6;
-    --color-accent-strong: #2563eb;
+    --color-accent: #4876d7;
+    --color-accent-strong: #3c66c2;
+    --color-link: #5b93f2;
+    --color-link-hover: #84aef6;
 
-    --color-danger-soft: #450a0a;
-    --color-danger-halo: rgb(239 68 68 / 30%);
-    --color-danger-border: #991b1b;
-    --color-danger-light: #f87171;
-    --color-danger: #ef4444;
-    --color-danger-strong: #dc2626;
-    --color-danger-text: #fca5a5;
+    --color-danger-soft: #3a1614;
+    --color-danger-halo: rgb(207 79 74 / 30%);
+    --color-danger-border: #7d2f28;
+    --color-danger-light: #df7873;
+    --color-danger: #cf4f4a;
+    --color-danger-strong: #b1403d;
+    --color-danger-text: #f0aaa3;
 
-    --color-success-soft: #052e16;
-    --color-success-halo: rgb(22 163 74 / 30%);
-    --color-success-border: #166534;
-    --color-success-text: #86efac;
+    --color-success-soft: #12301f;
+    --color-success-halo: rgb(47 159 92 / 30%);
+    --color-success-border: #2a6345;
+    --color-success-light: #48c077;
+    --color-success: #2f9f5c;
+    --color-success-strong: #26814c;
+    --color-success-text: #9fd4b5;
 
-    --color-warning-soft: rgb(251 191 36 / 14%);
-    --color-warning-halo: rgb(232 168 4 / 30%);
-    --color-warning-border: rgb(251 191 36 / 35%);
-    --color-warning-text: #fde68a;
+    --color-warning-soft: rgb(224 164 54 / 14%);
+    --color-warning-halo: rgb(214 158 56 / 30%);
+    --color-warning-border: rgb(224 164 54 / 35%);
+    --color-warning-light: #ddad4f;
+    --color-warning-medium: #d69e38;
+    --color-warning: #cd942f;
+    --color-warning-text: #f0d79b;
+    --color-on-warning: #5a3b0c;
+
+    --color-info-soft: #14243d;
+    --color-info-border: #2a4a7d;
+    --color-info-text: #a3c0f0;
   }
   body {
     @apply bg-surface font-body text-text font-sans antialiased;

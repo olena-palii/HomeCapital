@@ -26,12 +26,12 @@ describe('ConfirmDeleteDialog', () => {
     await expect.element(dialog.getByText('3 selected records')).toBeVisible();
     expect(iconLook(dialog.element(), 'lucide-trash-2')).toEqual({
       icon: true,
-      color: 'rgb(220, 38, 38)',
+      color: 'rgb(218, 57, 51)',
       circle: 'rgb(254, 226, 226)',
     });
     await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
     const remove = dialog.getByRole('button', { name: 'Delete' });
-    expect(getComputedStyle(remove.element()).backgroundColor).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(remove.element()).backgroundColor).toBe('rgb(218, 57, 51)');
   });
 
   it('shows a note after the question when it has one', async () => {

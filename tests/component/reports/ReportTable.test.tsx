@@ -633,11 +633,11 @@ describe('comparison columns', () => {
 
     const incDiff = screen.getByText('+1,500.00 €');
     await expect.element(incDiff).toBeVisible();
-    expect(getComputedStyle(incDiff.element().closest('td')!).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(incDiff.element().closest('td')!).color).toBe('rgb(43, 176, 96)');
 
     const expDiff = screen.getByText('+500.00 €');
     await expect.element(expDiff).toBeVisible();
-    expect(getComputedStyle(expDiff.element().closest('td')!).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(expDiff.element().closest('td')!).color).toBe('rgb(218, 57, 51)');
 
     const flatDiff = screen.getByText('0.00 €');
     await expect.element(flatDiff).toBeVisible();

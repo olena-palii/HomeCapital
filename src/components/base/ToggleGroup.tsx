@@ -4,6 +4,7 @@ import { ToggleGroup as RadixToggleGroup } from 'radix-ui';
 import { FieldLabelHidden } from './field-label';
 import type { SelectOption } from './Select';
 import { classes, focusRingInside } from '../../styles/classes';
+import { Tooltip } from './Tooltip';
 
 type Common<V extends string> = {
   options: readonly SelectOption<V>[];
@@ -13,6 +14,8 @@ type Common<V extends string> = {
   required?: boolean;
   /** The buttons take the whole width of their place, each an equal part of it. */
   stretch?: boolean;
+  /** Each button shows the icon of its option alone; the label names it and is its tooltip. Every option has an icon. */
+  iconOnly?: boolean;
   /** Layout only. */
   className?: string;
 };
@@ -34,7 +37,7 @@ const itemClass = classes(
 
 /** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
-  const { label, required, stretch } = props;
+  const { label, required, stretch, iconOnly } = props;
   const labelHidden = useContext(FieldLabelHidden);
   /** Puts the label above the buttons; a group without one is the buttons alone. */
   const framed = (group: ReactNode) =>
@@ -54,16 +57,29 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
     ) : (
       group
     );
-  const items = props.options.map((option) => (
-    <RadixToggleGroup.Item
-      key={option.value}
-      value={option.value}
-      disabled={option.disabled}
-      className={classes(itemClass, stretch && 'flex-1 text-center')}
-    >
-      {option.label}
-    </RadixToggleGroup.Item>
-  ));
+  const items = props.options.map((option) => {
+    const Icon = iconOnly ? option.icon : undefined;
+    return (
+      <RadixToggleGroup.Item
+        key={option.value}
+        value={option.value}
+        disabled={option.disabled}
+        aria-label={Icon ? option.label : undefined}
+        className={classes(itemClass, stretch && 'flex-1 text-center', Icon && 'p-0')}
+      >
+        {Icon ? (
+          // The tooltip is on what the button holds: on the button itself it would take over its pressed state.
+          <Tooltip content={option.label}>
+            <span className="flex px-2 py-1.5">
+              <Icon className="size-4" aria-hidden />
+            </span>
+          </Tooltip>
+        ) : (
+          option.label
+        )}
+      </RadixToggleGroup.Item>
+    );
+  });
 
   if (props.type === 'single') {
     const { onChange } = props;

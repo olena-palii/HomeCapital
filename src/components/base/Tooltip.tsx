@@ -7,11 +7,18 @@ import { popupSpacing } from '../../styles/popups';
 export type TooltipProps = {
   /** What the tooltip shows. */
   content: ReactNode;
-  /** The element that shows the tooltip on hover; it must accept a ref, such as a DOM element. */
+  /** The element that shows the tooltip on hover and when Tab moves the focus to it; it must accept a ref. */
   children: ReactElement;
   /** Never show the tooltip, for example while a label is not cut. */
   disabled?: boolean;
 };
+
+/** Whether the last thing the user did was press Tab: only then a focused element shows its tooltip. */
+let tabbing = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (event) => (tabbing = event.key === 'Tab'), true);
+  window.addEventListener('pointerdown', () => (tabbing = false), true);
+}
 
 /** Tooltip above the element, or below when there is no room ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 export function Tooltip({ content, children, disabled }: TooltipProps) {
@@ -20,7 +27,15 @@ export function Tooltip({ content, children, disabled }: TooltipProps) {
   return (
     <RadixTooltip.Provider delayDuration={300}>
       <RadixTooltip.Root open={open && !disabled} onOpenChange={setOpen}>
-        <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+        <RadixTooltip.Trigger
+          asChild
+          // Focus that Tab did not move, such as the focus a closed dialog gives back to its button, shows nothing.
+          onFocus={(event) => {
+            if (!tabbing) event.preventDefault();
+          }}
+        >
+          {children}
+        </RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content
             side="top"

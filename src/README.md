@@ -11,9 +11,10 @@ src/
   App.tsx                # root component: the open page, the menu tab, whether the sidebar is shown
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
-    base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, tooltip, messages, dialog frame and alert dialog, sync badge, total card
+    base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, menu item, tooltip, messages, dialog frame and alert dialog, sync badge, total card
     data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, Resync), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/)
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
+    settings/            # the Settings dialog (user-interface.md 3.5), built from base; the gallery shows it from its own header
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
   pages/                 # what the working area shows: one <Name>Page.tsx per menu item with what only pages use (IncomeCategoryTaxesDialog.tsx, stocks.ts), and folders of what pages share
     shared/              # what every folder of pages/ may use; imports nothing else of pages/
@@ -37,13 +38,15 @@ src/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
     formatters.ts        # formatAmount, formatPercent, formatDate, countOf
   styles/
-    index.css            # Tailwind, bundled fonts, color roles of both themes, text styles, base styles
-    theme.ts             # the theme the app starts in, showing and keeping a theme
-    useTheme.ts          # the theme shown and its switch, for the header of the app and of the gallery
+    index.css            # Tailwind, bundled fonts, color roles of Snow and Night, text styles, base styles
+    themes.css           # color roles of the other themes, on top of Snow or Night
+    chart-palettes.css   # chart colors other than Vivid, chosen for the light and for the dark theme
+    theme.ts             # the themes, the chart colors, the appearance the app starts in, showing and keeping it
+    useAppearance.ts     # the appearance shown and its change, for the header of the app and of the gallery
     classes.ts           # classes, focusRing
     popups.ts            # popupSpacing: placement of dropdown lists and tooltips
     chart-colors.ts      # fallback palette and fixed series colors for charts
-  gallery/               # every component in every state, with sidebar navigation, hash links, a width switcher, and the theme switch (`npm run gallery`, not part of the app)
+  gallery/               # every component in every state, with sidebar navigation, hash links, a width switcher, the theme and the chart colors, and the settings (`npm run gallery`, not part of the app)
 ```
 
 A folder of the tree that does not exist yet is created with its first file.

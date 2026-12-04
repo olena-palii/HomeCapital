@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ComparisonCard } from '../../../src/components/reports/ComparisonCard';
 
-const success = 'rgb(22, 163, 74)';
-const danger = 'rgb(220, 38, 38)';
+const success = 'rgb(43, 176, 96)';
+const danger = 'rgb(218, 57, 51)';
 const textSecondary = 'rgb(75, 85, 99)';
 
 describe('ComparisonCard', () => {

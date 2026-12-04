@@ -35,12 +35,12 @@ describe('SyncBadge', () => {
       ['rgba(0, 0, 0, 0)', true, 'spin'],
       ['rgba(0, 0, 0, 0)', true, 'none'],
       ['rgb(254, 243, 199)', true, 'none'],
-      ['rgb(220, 38, 38)', true, 'none'],
+      ['rgb(218, 57, 51)', true, 'none'],
     ]);
 
     const synced = screen.getByText('Synced rates').element();
     expect([getComputedStyle(synced.querySelector('svg')!).color, getComputedStyle(synced).color]).toEqual([
-      'rgb(22, 163, 74)',
+      'rgb(43, 176, 96)',
       'rgb(107, 114, 128)',
     ]);
   });

@@ -8,7 +8,7 @@ describe('RunwayScenarioCard', () => {
       <RunwayScenarioCard
         title="Current Baseline"
         badge="Average"
-        badgeTone="accent"
+        badgeTone="info"
         monthlySpend={4000}
         currencySymbol="€"
         passiveCoveragePercent={37.5}

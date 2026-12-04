@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { TextButton } from '../../../src/components/base';
 
 describe('TextButton', () => {
-  it('is a button in accent Label text, accent-strong on hover, and calls onClick', async () => {
+  it('is a button in link Label text, link-hover on hover, and calls onClick', async () => {
     const onClick = vi.fn();
     const screen = await render(<TextButton onClick={onClick}>Reset</TextButton>);
     const button = screen.getByRole('button', { name: 'Reset' });
@@ -16,8 +16,8 @@ describe('TextButton', () => {
     const hovered = getComputedStyle(button.element()).color;
     await button.click();
 
-    expect(resting).toEqual(['rgb(37, 99, 235)', '14px', '500', 'none']);
-    expect(hovered).toBe('rgb(29, 78, 216)');
+    expect(resting).toEqual(['rgb(53, 104, 212)', '14px', '500', 'none']);
+    expect(hovered).toBe('rgb(42, 85, 184)');
     expect(onClick).toHaveBeenCalledOnce();
   });
 

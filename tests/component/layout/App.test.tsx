@@ -248,56 +248,145 @@ describe('application window', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
   });
 
-  describe('theme switch', () => {
+  describe('appearance settings', () => {
     afterEach(() => {
-      localStorage.removeItem('theme');
+      for (const key of ['theme', 'light-theme', 'dark-theme', 'light-chart-colors', 'dark-chart-colors'])
+        localStorage.removeItem(key);
       delete document.documentElement.dataset.theme;
+      delete document.documentElement.dataset.themeName;
+      delete document.documentElement.dataset.charts;
     });
 
-    it('Dark theme shows the app in the dark theme, and Light theme in the light one again', async () => {
+    /** Opens Settings from the header. */
+    const openSettings = async (screen: Awaited<ReturnType<typeof render>>) => {
+      await screen.getByRole('banner').getByRole('button', { name: 'Settings' }).click();
+      return screen.getByRole('dialog', { name: 'Settings' });
+    };
+    /** The Light theme and the Dark theme sections of Settings. */
+    const lightTheme = (settings: Awaited<ReturnType<typeof openSettings>>) =>
+      settings.getByRole('region', { name: 'Light theme' });
+    const darkTheme = (settings: Awaited<ReturnType<typeof openSettings>>) =>
+      settings.getByRole('region', { name: 'Dark theme' });
+    // Read from the page itself: an open dialog hides the header from roles.
+    const headerBackground = () => getComputedStyle(document.querySelector('header')!).backgroundColor;
+    const paper = 'rgb(252, 251, 248)';
+    const night = 'rgb(31, 31, 34)';
+
+    it('Theme Dark shows the app in Night and Theme Light in Paper, the themes chosen by default', async () => {
       localStorage.setItem('theme', 'light');
       const screen = await render(<App />);
-      const header = screen.getByRole('banner');
-      const background = () => getComputedStyle(header.element()).backgroundColor;
-      expect(background()).toBe('rgb(255, 255, 255)');
+      expect(headerBackground()).toBe(paper);
 
-      await header.getByRole('button', { name: 'Dark theme' }).click();
-      expect(background()).toBe('rgb(31, 31, 34)');
+      const settings = await openSettings(screen);
+      const appearance = settings.getByRole('region', { name: 'General' });
+      await expect.element(lightTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Paper');
+      await expect.element(darkTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Night');
 
-      await header.getByRole('button', { name: 'Light theme' }).click();
-      expect(background()).toBe('rgb(255, 255, 255)');
-      await expect.element(header.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+      await appearance.getByRole('radio', { name: 'Dark' }).click();
+      expect(headerBackground()).toBe(night);
+
+      await appearance.getByRole('radio', { name: 'Light' }).click();
+      expect(headerBackground()).toBe(paper);
     });
 
-    it('the column of the app mark is dark in the light theme and light in the dark one', async () => {
+    it('Settings open on Appearance, the page chosen in their menu', async () => {
+      const screen = await render(<App />);
+      const settings = await openSettings(screen);
+
+      const menu = settings.getByRole('navigation', { name: 'Settings' });
+      await expect.element(menu.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
+      await expect.element(settings.getByRole('group', { name: 'Theme' }).first()).toBeVisible();
+    });
+
+    it('Light theme and Dark theme each choose the theme shown when the app is light or dark', async () => {
       localStorage.setItem('theme', 'light');
       const screen = await render(<App />);
-      const header = screen.getByRole('banner');
-      const column = header.element().querySelector('svg[viewBox="262 254 500 515"] g');
+      const settings = await openSettings(screen);
+
+      await lightTheme(settings).getByRole('combobox', { name: 'Theme' }).click();
+      await screen.getByRole('option', { name: 'Snow' }).click();
+      expect(headerBackground()).toBe('rgb(255, 255, 255)');
+
+      // The app is light, so the dark theme chosen shows only once the app is dark.
+      await darkTheme(settings).getByRole('combobox', { name: 'Theme' }).click();
+      await screen.getByRole('option', { name: 'Dusk' }).click();
+      expect(headerBackground()).toBe('rgb(255, 255, 255)');
+
+      await settings.getByRole('radio', { name: 'Dark' }).click();
+      expect(headerBackground()).toBe('rgb(24, 28, 36)');
+    });
+
+    it('the column of the app mark is dark in a light theme and light in a dark one', async () => {
+      localStorage.setItem('theme', 'light');
+      const screen = await render(<App />);
+      const column = screen.getByRole('banner').element().querySelector('svg[viewBox="262 254 500 515"] g');
       const fill = () => getComputedStyle(column!).fill;
-      expect(fill()).toBe('rgb(31, 41, 55)');
+      expect(fill()).toBe('rgb(47, 43, 38)');
 
-      await header.getByRole('button', { name: 'Dark theme' }).click();
+      const settings = await openSettings(screen);
+      await settings.getByRole('radio', { name: 'Dark' }).click();
       expect(fill()).toBe('rgb(228, 228, 231)');
     });
 
-    it('the chosen theme is kept: the app opened again offers the other one', async () => {
+    it('the chosen appearance is kept: the app opened again shows it', async () => {
       localStorage.setItem('theme', 'light');
       const first = await render(<App />);
-      await first.getByRole('banner').getByRole('button', { name: 'Dark theme' }).click();
+      const settings = await openSettings(first);
+      await settings.getByRole('radio', { name: 'Dark' }).click();
+      await darkTheme(settings).getByRole('combobox', { name: 'Theme' }).click();
+      await first.getByRole('option', { name: 'Ink' }).click();
       await first.unmount();
 
       const second = await render(<App />);
-      await expect.element(second.getByRole('banner').getByRole('button', { name: 'Light theme' })).toBeVisible();
+      expect(headerBackground()).toBe('rgb(29, 27, 25)');
+      const again = await openSettings(second);
+      await expect.element(again.getByRole('radio', { name: 'Dark' })).toBeChecked();
+      await expect.element(darkTheme(again).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Ink');
     });
 
-    it('without a chosen theme the app offers the theme the system is not in', async () => {
+    it('each of Light theme and Dark theme has its own Chart colors, Balanced by default, and they are kept', async () => {
+      localStorage.setItem('theme', 'light');
+      const first = await render(<App />);
+      const blue = () => getComputedStyle(document.documentElement).getPropertyValue('--chart-blue');
+      expect(blue()).toBe('#386ad8');
+
+      const settings = await openSettings(first);
+      const lightCharts = lightTheme(settings).getByRole('combobox', { name: 'Chart colors' });
+      const darkCharts = darkTheme(settings).getByRole('combobox', { name: 'Chart colors' });
+      await expect.element(lightCharts).toHaveTextContent('Balanced');
+      await expect.element(darkCharts).toHaveTextContent('Balanced');
+
+      await lightCharts.click();
+      await first.getByRole('option', { name: 'Vivid' }).click();
+      expect(blue()).toBe('#2563eb');
+
+      // The app is light, so the chart colors of the dark theme show only once the app is dark.
+      await darkCharts.click();
+      await first.getByRole('option', { name: 'Pastel' }).click();
+      expect(blue()).toBe('#2563eb');
+
+      await settings.getByRole('radio', { name: 'Dark' }).click();
+      expect(blue()).toBe('#8fa8dc');
+      await first.unmount();
+
+      const second = await render(<App />);
+      expect(blue()).toBe('#8fa8dc');
+      const again = await openSettings(second);
+      await expect
+        .element(lightTheme(again).getByRole('combobox', { name: 'Chart colors' }))
+        .toHaveTextContent('Vivid');
+      await expect
+        .element(darkTheme(again).getByRole('combobox', { name: 'Chart colors' }))
+        .toHaveTextContent('Pastel');
+    });
+
+    it('without a chosen theme the app follows the system: Paper when it is light, Night when it is dark', async () => {
       const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const screen = await render(<App />);
+      expect(headerBackground()).toBe(dark ? night : paper);
 
-      await expect
-        .element(screen.getByRole('banner').getByRole('button', { name: dark ? 'Light theme' : 'Dark theme' }))
-        .toBeVisible();
+      const settings = await openSettings(screen);
+      await expect.element(settings.getByRole('radio', { name: 'System' })).toBeChecked();
     });
   });
 
@@ -378,7 +467,7 @@ describe('application window', () => {
     await userEvent.tab(); // Currency
     await userEvent.tab(); // amounts toggle
     await userEvent.tab(); // sync indicator
-    await userEvent.tab(); // theme switch
+    await userEvent.tab(); // settings
     await userEvent.tab();
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
     expect(ringOffset()).toBe('-2px');

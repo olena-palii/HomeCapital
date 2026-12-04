@@ -84,4 +84,24 @@ describe('ToggleGroup', () => {
     const group = screen.getByRole('group', { name: 'Line' });
     await expect.element(group.getByRole('radio', { name: 'Total' })).toBeChecked();
   });
+
+  it('with icons only, a button shows its icon, is named by its label, and still shows as chosen', async () => {
+    const Icon = () => <svg data-testid="icon" />;
+    const screen = await render(
+      <ToggleGroup
+        type="single"
+        iconOnly
+        value="total"
+        onChange={() => {}}
+        options={options.map((option) => ({ ...option, icon: Icon as never }))}
+      />,
+    );
+
+    const total = screen.getByRole('radio', { name: 'Total' });
+    await expect.element(total).toBeChecked();
+    await expect.element(total).toHaveAttribute('data-state', 'on');
+    expect(total.element().textContent).toBe('');
+    expect(total.element().querySelector('svg')).not.toBeNull();
+    await expect.element(screen.getByRole('radio', { name: 'Regular' })).not.toBeChecked();
+  });
 });

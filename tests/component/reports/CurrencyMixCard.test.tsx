@@ -32,7 +32,7 @@ describe('CurrencyMixCard', () => {
     const dots = [...screen.container.querySelectorAll<HTMLElement>('[data-dot]')];
     expect(dots).toHaveLength(3);
     expect(dots[0].style.backgroundColor).toBeTruthy();
-    expect(chartFallbackPalette[0]).toBe('#2563eb');
+    expect(chartFallbackPalette[0]).toBe('var(--chart-blue)');
   });
 
   it('makes rows clickable only when onSelectCurrency is provided', async () => {

@@ -2110,13 +2110,24 @@ export function ReportBlocksPage() {
           <RunwayScenarioCard
             title="Current Baseline"
             badge="Average"
-            badgeTone="accent"
+            badgeTone="info"
             monthlySpend={4000}
             currencySymbol="€"
             passiveCoveragePercent={37.5}
             covered={false}
             withoutPassive={{ total_months: 30, years: 2, months: 6 }}
             withPassive={{ total_months: 48, years: 4, months: 0 }}
+          />
+          <RunwayScenarioCard
+            title="Stress Test"
+            badge="+30% Spend"
+            badgeTone="warning"
+            monthlySpend={5200}
+            currencySymbol="€"
+            passiveCoveragePercent={28.8}
+            covered={false}
+            withoutPassive={{ total_months: 23, years: 1, months: 11 }}
+            withPassive={{ total_months: 32, years: 2, months: 8 }}
           />
         </div>
       </Section>

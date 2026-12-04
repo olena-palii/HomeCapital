@@ -4,6 +4,8 @@ export { TotalCard } from './TotalCard';
 export type { TotalCardProps } from './TotalCard';
 export { Button, RowIconButton } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, RowIconButtonProps } from './Button';
+export { MenuItem } from './MenuItem';
+export type { MenuItemProps } from './MenuItem';
 export { Select } from './Select';
 export type { OptionMark, SelectOption, SelectProps } from './Select';
 export { SearchSelect } from './SearchSelect';

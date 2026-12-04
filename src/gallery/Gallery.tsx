@@ -1,11 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
-import { IconButton, ToggleGroup } from '../components/base';
+import { Settings } from 'lucide-react';
+import { IconButton, Select, ToggleGroup } from '../components/base';
+import { SettingsDialog } from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
-import { useTheme } from '../styles/useTheme';
+import { chartPalettes, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
+import type { DarkTheme, LightTheme } from '../styles/theme';
+import { useAppearance } from '../styles/useAppearance';
 import { defaultGalleryPage, findGalleryPage, galleryGroups } from './registry';
 
 type PreviewWidth = 'full' | '720' | '480';
+
+/** Every theme in one list, the light ones first: choosing one shows it, whatever the system is. */
+const themeOptions: { value: LightTheme | DarkTheme; label: string }[] = [...lightThemes, ...darkThemes];
 
 const widthOptions: { value: PreviewWidth; label: string }[] = [
   { value: 'full', label: 'Full' },
@@ -36,7 +42,14 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   );
   const [width, setWidth] = useState<PreviewWidth>('full');
   const mainRef = useRef<HTMLElement>(null);
-  const { theme, toggle: toggleTheme } = useTheme();
+  const { appearance, setAppearance } = useAppearance();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const setTheme = (theme: LightTheme | DarkTheme) => {
+    const light = lightThemes.find((option) => option.value === theme)?.value;
+    const dark = darkThemes.find((option) => option.value === theme)?.value;
+    if (light) setAppearance({ ...appearance, mode: 'light', light });
+    else if (dark) setAppearance({ ...appearance, mode: 'dark', dark });
+  };
 
   useEffect(() => {
     const onHashChange = () => setPageId(pageFromHash());
@@ -65,13 +78,34 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             <span className="font-caption text-text-muted">Width</span>
             <ToggleGroup type="single" value={width} onChange={setWidth} options={widthOptions} />
           </div>
-          {/* The theme switch of the app's header (user-interface.md 3.2). */}
-          <IconButton
-            icon={theme === 'dark' ? Sun : Moon}
-            label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-            onClick={toggleTheme}
+          {/* Every component in every theme, and in every chart colors of the theme shown, without opening the settings. */}
+          <Select
+            aria-label="Theme"
+            value={appearance[shownKind(appearance)]}
+            onChange={setTheme}
+            options={themeOptions}
           />
+          <Select
+            aria-label="Chart colors"
+            value={shownCharts(appearance)}
+            onChange={(charts) =>
+              setAppearance({
+                ...appearance,
+                [shownKind(appearance) === 'dark' ? 'darkCharts' : 'lightCharts']: charts,
+              })
+            }
+            options={chartPalettes}
+          />
+          {/* The settings of the app's header (user-interface.md 3.2). */}
+          <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
         </div>
+        {settingsOpen && (
+          <SettingsDialog
+            appearance={appearance}
+            onAppearanceChange={setAppearance}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </header>
       <div className="flex min-h-0 flex-1">
         <nav

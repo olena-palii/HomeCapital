@@ -33,6 +33,10 @@ const semanticGroups = [
     { name: 'accent-strong', bg: 'bg-accent-strong' },
   ],
   [
+    { name: 'info-soft', bg: 'bg-info-soft border border-info-border' },
+    { name: 'info-text', bg: 'bg-info-text' },
+  ],
+  [
     { name: 'success', bg: 'bg-success' },
     { name: 'success-light', bg: 'bg-success-light' },
     { name: 'success-soft', bg: 'bg-success-soft border border-success-border' },
@@ -71,13 +75,32 @@ const textStyles = [
   { name: 'font-numeric', className: 'font-numeric text-text', sample: '32,919.92 EUR  2026-11-21' },
 ] as const;
 
-function Swatch({ label, className, color }: { label: string; className?: string; color?: string }) {
+function Swatch({
+  label,
+  code,
+  className,
+  color,
+}: {
+  label: string;
+  /** What the color is in code, under the label, when the label is not that already. */
+  code?: string;
+  className?: string;
+  color?: string;
+}) {
   return (
     <div className="flex w-36 flex-col gap-1.5">
       <div className={classes('h-10 rounded-md', className)} style={color ? { backgroundColor: color } : undefined} />
-      <span className="font-caption text-text-secondary">{label}</span>
+      <div className="font-caption flex flex-col">
+        <span className="text-text-secondary">{label}</span>
+        {code && <span className="text-text-muted">{code}</span>}
+      </div>
     </div>
   );
+}
+
+/** The name of a chart color in code: `chart-blue` of `var(--chart-blue)`. */
+function chartCode(color: string): string {
+  return color.replace(/^var\(--(.+)\)$/, '$1');
 }
 
 /** Color roles from styles/index.css and chart colors from styles/chart-colors.ts. */
@@ -108,13 +131,13 @@ export function ColorsPage() {
 
       <Section title="Chart fallback palette">
         {chartFallbackPalette.map((color, index) => (
-          <Swatch key={color} label={`Series ${index + 1} (${color})`} color={color} />
+          <Swatch key={color} label={`Series ${index + 1}`} code={chartCode(color)} color={color} />
         ))}
       </Section>
 
       <Section title="Chart fixed series">
         {Object.entries(chartSeriesColors).map(([name, color]) => (
-          <Swatch key={name} label={`${name} (${color})`} color={color} />
+          <Swatch key={name} label={name} code={chartCode(color)} color={color} />
         ))}
       </Section>
     </div>

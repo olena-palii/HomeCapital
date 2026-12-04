@@ -47,8 +47,8 @@ describe('AlertDialog', () => {
 
   it.each([
     ['warning', 'rgb(254, 243, 199)', 'rgb(217, 119, 6)'],
-    ['danger', 'rgb(254, 226, 226)', 'rgb(220, 38, 38)'],
-    ['success', 'rgb(220, 252, 231)', 'rgb(22, 163, 74)'],
+    ['danger', 'rgb(254, 226, 226)', 'rgb(218, 57, 51)'],
+    ['success', 'rgb(220, 252, 231)', 'rgb(43, 176, 96)'],
     ['neutral', 'rgb(243, 244, 246)', 'rgb(107, 114, 128)'],
   ] as const)(
     'a %s alert has a soft circle and an icon in the color of its tone',

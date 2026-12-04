@@ -12,7 +12,7 @@ export function TextButton({ className, type = 'button', ...props }: TextButtonP
     <button
       type={type}
       className={classes(
-        'font-label cursor-pointer rounded-sm text-accent hover:text-accent-strong',
+        'font-label cursor-pointer rounded-sm text-link hover:text-link-hover',
         'disabled:pointer-events-none disabled:opacity-50',
         focusRing,
         className,

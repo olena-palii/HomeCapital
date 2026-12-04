@@ -354,7 +354,7 @@ describe('IncomesReportPage', () => {
     await expect.element(screen.getByText('100,000.00 €').first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
     const upIcon = screen.container.querySelector('svg.lucide-arrow-up')!;
-    expect(getComputedStyle(upIcon).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(upIcon).color).toBe('rgb(43, 176, 96)');
 
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();
     await expect.element(screen.getByText('÷ 10 mo.')).toBeVisible();

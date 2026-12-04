@@ -80,10 +80,14 @@ function createWindow() {
     minWidth: 600,
     minHeight: 400,
     icon: DEV_ICON,
+    // Shown once the page has painted, in the background of its theme, and not as an empty white window before.
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
     },
   });
+
+  win.once('ready-to-show', () => win?.show());
 
   win.webContents.on('console-message', (details) => {
     if (details.level === 'error')

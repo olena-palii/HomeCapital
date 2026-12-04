@@ -70,9 +70,9 @@ describe('PairedBarsChart', () => {
     // The same rise is favorable for the income and unfavorable for the expenses, in the difference only.
     const grossDiff = screen.getByText('+9k €');
     await expect.element(grossDiff).toBeVisible();
-    expect(getComputedStyle(grossDiff.element()).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(grossDiff.element()).color).toBe('rgb(43, 176, 96)');
     await expect.element(screen.getByText('+10.0%')).toBeVisible();
-    expect(getComputedStyle(screen.getByText('+5k €').element()).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(screen.getByText('+5k €').element()).color).toBe('rgb(218, 57, 51)');
 
     // The value of Year B stands at the tip of the arrow.
     await expect.element(screen.getByText('99k €', { exact: true })).toBeVisible();
@@ -169,9 +169,9 @@ describe('PairedBarsChart', () => {
       </div>,
     );
 
-    expect(getComputedStyle(screen.getByText('+2k €').element()).color).toBe('rgb(220, 38, 38)');
-    expect(getComputedStyle(screen.getByText('-1k €').element()).color).toBe('rgb(22, 163, 74)');
-    expect(getComputedStyle(screen.getByText('+500 €').element()).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(screen.getByText('+2k €').element()).color).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(screen.getByText('-1k €').element()).color).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(screen.getByText('+500 €').element()).color).toBe('rgb(43, 176, 96)');
   });
 
   it('draws a group without a color in the color of the Other part of the charts', async () => {

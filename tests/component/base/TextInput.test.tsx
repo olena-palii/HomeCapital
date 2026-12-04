@@ -24,7 +24,7 @@ function Harness({
   );
 }
 
-const dangerLight = 'rgb(239, 68, 68)';
+const dangerLight = 'rgb(238, 94, 89)';
 
 describe('TextInput', () => {
   it('is found by its label, and typing calls onChange with the text', async () => {

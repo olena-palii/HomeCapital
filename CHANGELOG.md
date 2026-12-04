@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.65.0] - 2026-12-04 - Appearance Settings
+
+### Added
+
+- Settings dialog with Appearance: system, light, or dark mode, and a theme for each.
+- Light themes Paper, Snow, Mist, and Sage; dark themes Night, Ink, Dusk, and Moss.
+- Chart colors chosen for the light and the dark theme: Balanced, Soft, Pastel, or Vivid.
+
+### Changed
+
+- A Settings button in the header replaces the theme switch.
+- Buttons, links, and status colors are calmer in dark themes and alike across themes.
+- The window opens in the background of its theme instead of white.
+- The app icon is one color, without the gold base.
+- Capital runway cards show both runways alike, with bordered scenario badges.
+
+### Fixed
+
+- A tooltip no longer appears and stays after a dialog closes.
+
 ## [0.64.3] - 2026-12-04 - Light Theme Badges
 
 ### Changed

@@ -9,10 +9,10 @@ export type RunwayBasis = 'net_worth' | 'liquid_cash';
 
 export const SCENARIO_META: Record<
   'minimum' | 'baseline' | 'stress',
-  { title: string; badge: string; badgeTone: 'success' | 'accent' | 'warning' }
+  { title: string; badge: string; badgeTone: 'success' | 'info' | 'warning' }
 > = {
   minimum: { title: 'Minimum', badge: 'Mandatory only', badgeTone: 'success' },
-  baseline: { title: 'Current Baseline', badge: 'Average', badgeTone: 'accent' },
+  baseline: { title: 'Current Baseline', badge: 'Average', badgeTone: 'info' },
   stress: { title: 'Stress Test', badge: '+30% Spend', badgeTone: 'warning' },
 };
 

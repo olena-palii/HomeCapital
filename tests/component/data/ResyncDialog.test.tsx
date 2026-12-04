@@ -24,9 +24,9 @@ describe('ResyncDialog', () => {
       .toHaveTextContent('All stored prices of ICOM will be deleted.');
     const icon = [...dialog.element().querySelectorAll('svg')].find((svg) => !svg.closest('button'))!;
     expect(icon.classList.contains('lucide-refresh-cw')).toBe(true);
-    expect(getComputedStyle(icon).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(icon).color).toBe('rgb(218, 57, 51)');
     expect(getComputedStyle(dialog.getByRole('button', { name: 'Resync' }).element()).backgroundColor).toBe(
-      'rgb(220, 38, 38)',
+      'rgb(218, 57, 51)',
     );
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();

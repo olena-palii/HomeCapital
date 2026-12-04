@@ -497,7 +497,7 @@ describe('Currencies status', () => {
     const cells = cellsOf(screen, 'EUR').elements();
     expect(cells[headers.length - 1].textContent).toBe('Synced');
     const dot = cells[headers.length - 1].querySelector('span > span > span')!;
-    expect(getComputedStyle(dot).backgroundColor).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(dot).backgroundColor).toBe('rgb(43, 176, 96)');
   });
 
   it('shows "Outdated" and "Missing" dot statuses in the colors of their statuses', async () => {
@@ -514,7 +514,7 @@ describe('Currencies status', () => {
       getComputedStyle(screen.getByText(label, { exact: true }).element().querySelector(':scope > span > span')!)
         .backgroundColor;
     await expect.element(screen.getByText('Missing', { exact: true })).toBeVisible();
-    expect([dotColor('Outdated'), dotColor('Missing')]).toEqual(['rgb(232, 168, 4)', 'rgb(220, 38, 38)']);
+    expect([dotColor('Outdated'), dotColor('Missing')]).toEqual(['rgb(232, 168, 4)', 'rgb(218, 57, 51)']);
   });
 
   it('the tooltip of each status has its lines of 5.3', async () => {
@@ -685,7 +685,7 @@ describe('Sync rates', () => {
 
     const button = screen.getByRole('button', { name: 'Sync rates' });
     await expect.element(button).toBeEnabled();
-    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(43, 176, 96)');
     const title = screen.getByRole('heading', { level: 1 }).element().getBoundingClientRect();
     const search = screen.getByRole('textbox', { name: 'Search' }).element().getBoundingClientRect();
     const box = button.element().getBoundingClientRect();

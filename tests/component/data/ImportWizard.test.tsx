@@ -674,7 +674,7 @@ describe('ImportWizard', () => {
     const box = await messageBox(dialog, 'Import Successful!');
     expect(box.getAttribute('role')).toBe('status');
     // The large icon in the bright green, the title in the darker one.
-    expect(getComputedStyle(box.querySelector('svg')!).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(box.querySelector('svg')!).color).toBe('rgb(43, 176, 96)');
     expect(box.textContent).toContain('Successfully imported 1 record');
     expect(box.textContent).toContain('1 duplicate skipped');
     await expect.element(dialog.getByRole('button', { name: 'Download Duplicates' })).toBeVisible();
@@ -700,7 +700,7 @@ describe('ImportWizard', () => {
     const box = await messageBox(dialog, 'Import Completed with Errors!');
     expect(box.getAttribute('role')).toBe('alert');
     // The large icon in the bright red, the title in the darker one.
-    expect(getComputedStyle(box.querySelector('svg')!).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(box.querySelector('svg')!).color).toBe('rgb(218, 57, 51)');
     expect(box.textContent).toContain('Successfully imported 3 records');
     expect(box.textContent).toContain('2 duplicates skipped');
     expect(box.textContent).toContain('2 errors occurred');

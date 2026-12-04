@@ -475,7 +475,7 @@ describe('YearComparisonPage', () => {
     expect(taxesRow.element().textContent).toContain('-1,500.00 €');
     expect(taxesRow.element().textContent).not.toContain('+500.00 €');
     const taxesFirstCell = taxesRow.element().querySelectorAll('td')[1];
-    expect(getComputedStyle(taxesFirstCell).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(taxesFirstCell).color).toBe('rgb(218, 57, 51)');
 
     // Sorted by Component descending, Taxes Due stays in the footer above Net Worth.
     await screen.getByRole('button', { name: 'Component' }).click();
@@ -570,7 +570,7 @@ describe('YearComparisonPage', () => {
     expect(
       movers.every((row) => row.querySelector<HTMLElement>('[data-part="mark"]')?.dataset.direction === 'up'),
     ).toBe(true);
-    expect(getComputedStyle(screen.getByText('+2.2k €').element()).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(screen.getByText('+2.2k €').element()).color).toBe('rgb(218, 57, 51)');
 
     await expect.element(screen.getByRole('radio', { name: 'Amounts' })).toBeChecked();
     await expect.element(screen.getByRole('radio', { name: 'Monthly Avg' })).not.toBeInTheDocument();
@@ -617,7 +617,7 @@ describe('YearComparisonPage', () => {
     const legend = screen.getByText('Other', { exact: true }).first().element().parentElement!;
     expect(getComputedStyle(legend.querySelector<HTMLElement>('[data-dot]')!).backgroundColor).toBe(other);
     await vi.waitFor(() =>
-      expect(screen.container.querySelector('.recharts-bar-rectangle [fill="#8b929c"]')).not.toBeNull(),
+      expect(screen.container.querySelector('.recharts-bar-rectangle [fill="var(--chart-gray)"]')).not.toBeNull(),
     );
   });
 

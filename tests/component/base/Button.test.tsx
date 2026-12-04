@@ -259,7 +259,7 @@ describe('Button success', () => {
 
     await button.hover();
 
-    expect(resting).toEqual(['rgb(22, 163, 74)', 'rgb(255, 255, 255)']);
-    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(21, 128, 61)');
+    expect(resting).toEqual(['rgb(43, 176, 96)', 'rgb(255, 255, 255)']);
+    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(34, 143, 80)');
   });
 });

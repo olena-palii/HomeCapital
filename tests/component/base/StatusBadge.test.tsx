@@ -62,9 +62,9 @@ describe('StatusBadge', () => {
     };
 
     expect(kinds.map(look)).toEqual([
-      ['rgb(22, 163, 74)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
+      ['rgb(43, 176, 96)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
       ['rgb(251, 191, 36)', 'rgb(120, 53, 15)', 'rgb(120, 53, 15)', '0px'],
-      ['rgb(220, 38, 38)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
+      ['rgb(218, 57, 51)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
       ['rgb(209, 213, 219)', 'rgb(55, 65, 81)', 'rgb(55, 65, 81)', '0px'],
     ]);
   });
@@ -86,7 +86,7 @@ describe('StatusBadge', () => {
     const colors: string[] = [];
     for (const kind of kinds) colors.push(await hovered(kind));
 
-    expect(colors).toEqual(['rgb(21, 128, 61)', 'rgb(232, 168, 4)', 'rgb(185, 28, 28)', 'rgb(180, 187, 197)']);
+    expect(colors).toEqual(['rgb(34, 143, 80)', 'rgb(232, 168, 4)', 'rgb(193, 36, 32)', 'rgb(180, 187, 197)']);
   });
 
   it('spinning turns the icon; without it the icon stands still', async () => {
@@ -180,9 +180,9 @@ describe('StatusBadge', () => {
       ];
     };
 
-    expect(dotOf('Synced')).toEqual(['rgb(220, 252, 231)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)', 14, 6]);
+    expect(dotOf('Synced')).toEqual(['rgb(220, 252, 231)', 'rgb(43, 176, 96)', 'rgb(107, 114, 128)', 14, 6]);
     expect(dotOf('Outdated')).toEqual(['rgb(254, 243, 199)', 'rgb(232, 168, 4)', 'rgb(107, 114, 128)', 14, 6]);
-    expect(dotOf('Missing')).toEqual(['rgb(254, 226, 226)', 'rgb(220, 38, 38)', 'rgb(107, 114, 128)', 14, 6]);
+    expect(dotOf('Missing')).toEqual(['rgb(254, 226, 226)', 'rgb(218, 57, 51)', 'rgb(107, 114, 128)', 14, 6]);
     const syncing = screen.getByText('Syncing...').element();
     expect(getComputedStyle(syncing.querySelector('svg')!).animationName).toBe('spin');
 
@@ -235,7 +235,7 @@ describe('StatusBadge', () => {
       getComputedStyle(syncedEl.querySelector('svg')!).color,
       getComputedStyle(syncedEl).color,
       syncedEl.getBoundingClientRect().height,
-    ]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(22, 163, 74)', 'rgb(107, 114, 128)', 28]);
+    ]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(43, 176, 96)', 'rgb(107, 114, 128)', 28]);
 
     await synced.hover();
     expect([getComputedStyle(syncedEl).backgroundColor, getComputedStyle(syncedEl).color]).toEqual([

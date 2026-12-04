@@ -257,7 +257,7 @@ describe('DetailsPanel', () => {
     expect([onEdit, onDelete, onOpen, onClose].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 0]);
     // Delete is a danger button, after Edit.
     expect(getComputedStyle(screen.getByRole('button', { name: 'Delete' }).element()).backgroundColor).toBe(
-      'rgb(220, 38, 38)',
+      'rgb(218, 57, 51)',
     );
 
     await screen.getByRole('button', { name: 'Close' }).click();

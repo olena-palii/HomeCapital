@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { Tooltip } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
@@ -21,6 +22,28 @@ describe('Tooltip', () => {
     await screen.getByText('elsewhere').hover();
     await screen.getByText('elsewhere').hover({ position: { x: 1, y: 1 } });
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('focus that Tab moved to the element shows the tooltip; focus given by the app, as a closed dialog does, shows none', async () => {
+    const screen = await render(
+      <div className="p-16">
+        <button type="button">Before</button>
+        <Tooltip content="Application settings">
+          <button type="button">Settings</button>
+        </Tooltip>
+      </div>,
+    );
+    const settings = screen.getByRole('button', { name: 'Settings' }).element() as HTMLElement;
+
+    await userEvent.keyboard('{Escape}');
+    settings.focus();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+
+    (screen.getByRole('button', { name: 'Before' }).element() as HTMLElement).focus();
+    await userEvent.tab();
+    await expect.element(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Application settings');
   });
 
   it('is a primary box with on-primary Caption text, Small radius, and a large shadow', async () => {

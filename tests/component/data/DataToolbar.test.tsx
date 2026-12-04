@@ -170,7 +170,7 @@ describe('DataToolbar filters', () => {
     /** The accent-colored elements in the Filters button, with their box. */
     const dots = (button: Element) =>
       [...button.querySelectorAll('*')].filter(
-        (element) => getComputedStyle(element).backgroundColor === 'rgb(37, 99, 235)',
+        (element) => getComputedStyle(element).backgroundColor === 'rgb(61, 113, 228)',
       );
     const screen = await render(toolbar({ filters }));
     const plain = dots(screen.getByRole('button', { name: 'Filters', exact: true }).element());
@@ -268,7 +268,7 @@ describe('DataToolbar filters', () => {
       title.element().getBoundingClientRect().bottom;
     const dots = () =>
       [...group.element().querySelectorAll('*')].filter(
-        (el) => getComputedStyle(el).backgroundColor === 'rgb(37, 99, 235)',
+        (el) => getComputedStyle(el).backgroundColor === 'rgb(61, 113, 228)',
       );
 
     await expect.element(group).toBeVisible();

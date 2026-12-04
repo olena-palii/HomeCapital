@@ -178,7 +178,7 @@ describe('Select', () => {
 
     await expect.element(trigger).toHaveAttribute('aria-invalid', 'true');
     await expect.element(trigger).toHaveAccessibleDescription('This field is required');
-    expect(getComputedStyle(trigger.element()).borderTopColor).toBe('rgb(239, 68, 68)');
+    expect(getComputedStyle(trigger.element()).borderTopColor).toBe('rgb(238, 94, 89)');
     expect(trigger.element().getBoundingClientRect().width).toBe(384);
   });
 

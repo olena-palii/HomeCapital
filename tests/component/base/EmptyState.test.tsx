@@ -36,8 +36,8 @@ describe('EmptyState', () => {
     });
     expect(look(screen, 'Could not load the records', 'lucide-circle-alert')).toEqual({
       icon: true,
-      iconColor: 'rgb(220, 38, 38)',
-      textColor: 'rgb(220, 38, 38)',
+      iconColor: 'rgb(218, 57, 51)',
+      textColor: 'rgb(218, 57, 51)',
     });
   });
 });

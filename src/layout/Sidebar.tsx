@@ -1,6 +1,5 @@
 import { ChartColumn, Database } from 'lucide-react';
-import { Tabs } from '../components/base';
-import { classes, focusRingInside } from '../styles/classes';
+import { MenuItem, Tabs } from '../components/base';
 import { menu } from './menu';
 import type { MenuTab, PageId } from './menu';
 
@@ -33,26 +32,11 @@ export function Sidebar({ tab, onTabChange, page, onOpen }: SidebarProps) {
                   {section.title}
                 </h2>
                 <ul>
-                  {section.items.map(({ id, label, icon: Icon }) => {
-                    const current = id === page;
-                    return (
-                      <li key={id}>
-                        <button
-                          type="button"
-                          aria-current={current ? 'page' : undefined}
-                          onClick={() => onOpen(id)}
-                          className={classes(
-                            'font-body flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-left',
-                            current ? 'bg-primary text-on-primary' : 'text-text hover:bg-border',
-                            focusRingInside,
-                          )}
-                        >
-                          <Icon className="size-4" aria-hidden />
-                          {label}
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {section.items.map(({ id, label, icon }) => (
+                    <li key={id}>
+                      <MenuItem icon={icon} label={label} current={id === page} onClick={() => onOpen(id)} />
+                    </li>
+                  ))}
                 </ul>
               </section>
             );

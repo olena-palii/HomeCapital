@@ -1,0 +1,192 @@
+/*
+ * The themes other than Snow and Night (docs/design/user-interface.md 1.1), set by styles/theme.ts as data-theme-name.
+ * A theme sits on top of the light or the dark one of index.css (data-theme), so a role not listed here keeps that
+ * value.
+ */
+
+/* Shared by the light themes; their status colors are those of index.css. */
+:root[data-theme-name='paper'],
+:root[data-theme-name='mist'],
+:root[data-theme-name='sage'] {
+  --color-overlay: rgb(20 18 16 / 45%);
+  --color-on-primary: #ffffff;
+  --color-on-action: #ffffff;
+}
+
+/* Shared by the dark themes; their warning and soft status colors are those of index.css. */
+:root[data-theme-name='ink'],
+:root[data-theme-name='dusk'],
+:root[data-theme-name='moss'] {
+  --color-overlay: rgb(0 0 0 / 55%);
+}
+
+/* Paper: warm off-white with brown-gray text. */
+:root[data-theme-name='paper'] {
+  --color-surface: #fcfbf8;
+  --color-surface-muted: #f6f4ef;
+  --color-surface-subtle: #eeebe4;
+  --color-neutral-halo: #eeebe4;
+  --color-border: #e3dfd6;
+  --color-border-strong: #cfc9bd;
+  --color-border-hover: #b3ac9e;
+  --color-text-faint: #9c958a;
+  --color-text-muted: #6f695f;
+  --color-text-secondary: #524d45;
+  --color-text: #3d3933;
+  --color-primary-hover: #45403a;
+  --color-primary: #2f2b26;
+  --color-action-hover: #45403a;
+  --color-action: #2f2b26;
+  --color-heading: #1f1c18;
+  --color-ink: #2f2b26;
+  --color-focus: #4a8f93;
+}
+
+/* Ink: the dark pair of Paper, a warm charcoal. */
+:root[data-theme-name='ink'] {
+  --color-surface: #1d1b19;
+  --color-surface-muted: #242220;
+  --color-surface-subtle: #2c2a27;
+  --color-neutral-halo: rgb(122 116 108 / 30%);
+  --color-border: #3b3834;
+  --color-border-strong: #4e4a45;
+  --color-border-hover: #6b665f;
+  --color-text-faint: #7a746c;
+  --color-text-muted: #a39d94;
+  --color-text-secondary: #cfc9c0;
+  --color-text: #e2ddd5;
+  --color-primary-hover: #6b665f;
+  --color-primary: #4e4a45;
+  --color-action-hover: #e8e2d8;
+  --color-action: #d9d2c5;
+  --color-on-action: #1d1b19;
+  --color-heading: #f5f1ea;
+  --color-ink: #e2ddd5;
+  --color-focus: #6fb6b9;
+
+  /* The button colors of Night, a little calmer against the tint of this theme. */
+  --color-accent: #4a74cc;
+  --color-accent-strong: #4266b5;
+
+  --color-danger-light: #d97671;
+  --color-danger: #c94f4a;
+  --color-danger-strong: #aa443f;
+
+  --color-success-light: #48ba75;
+  --color-success: #32985b;
+  --color-success-strong: #287b4b;
+}
+
+/* Mist: cool blue-gray with navy buttons. */
+:root[data-theme-name='mist'] {
+  --color-surface: #fbfcfd;
+  --color-surface-muted: #f3f5f8;
+  --color-surface-subtle: #e9edf2;
+  --color-neutral-halo: #e9edf2;
+  --color-border: #dde3ea;
+  --color-border-strong: #c5ced9;
+  --color-border-hover: #a6b1bf;
+  --color-text-faint: #8d98a8;
+  --color-text-muted: #5f6b7c;
+  --color-text-secondary: #445062;
+  --color-text: #333e4f;
+  --color-primary-hover: #364a63;
+  --color-primary: #27374d;
+  --color-action-hover: #364a63;
+  --color-action: #27374d;
+  --color-heading: #17212f;
+  --color-ink: #27374d;
+  --color-focus: #6b80c9;
+}
+
+/* Dusk: the dark pair of Mist, a deep blue-gray. */
+:root[data-theme-name='dusk'] {
+  --color-surface: #181c24;
+  --color-surface-muted: #1e232d;
+  --color-surface-subtle: #262c38;
+  --color-neutral-halo: rgb(109 119 137 / 30%);
+  --color-border: #353d4b;
+  --color-border-strong: #485163;
+  --color-border-hover: #657086;
+  --color-text-faint: #6d7789;
+  --color-text-muted: #98a2b3;
+  --color-text-secondary: #c8cfda;
+  --color-text: #dde2ea;
+  --color-primary-hover: #657086;
+  --color-primary: #485163;
+  --color-action-hover: #dae0ec;
+  --color-action: #c8d0e0;
+  --color-on-action: #181c24;
+  --color-heading: #f3f5f9;
+  --color-ink: #dde2ea;
+  --color-focus: #8fa2e3;
+
+  /* The button colors of Night, a little calmer against the tint of this theme. */
+  --color-accent: #4a74cc;
+  --color-accent-strong: #4266b5;
+
+  --color-danger-light: #d37571;
+  --color-danger: #c2504c;
+  --color-danger-strong: #a24642;
+
+  --color-success-light: #4ab473;
+  --color-success: #35915a;
+  --color-success-strong: #2b764a;
+}
+
+/* Sage: green-gray with forest buttons. */
+:root[data-theme-name='sage'] {
+  --color-surface: #fafbf9;
+  --color-surface-muted: #f2f5f1;
+  --color-surface-subtle: #e8ece7;
+  --color-neutral-halo: #e8ece7;
+  --color-border: #dbe1da;
+  --color-border-strong: #c3ccc2;
+  --color-border-hover: #a3aea2;
+  --color-text-faint: #8a958a;
+  --color-text-muted: #5e6a5f;
+  --color-text-secondary: #455047;
+  --color-text: #353f37;
+  --color-primary-hover: #3b4d42;
+  --color-primary: #2b3a31;
+  --color-action-hover: #3b4d42;
+  --color-action: #2b3a31;
+  --color-heading: #18211b;
+  --color-ink: #2b3a31;
+  --color-focus: #9670a0;
+}
+
+/* Moss: the dark pair of Sage, a deep green-gray. */
+:root[data-theme-name='moss'] {
+  --color-surface: #171b18;
+  --color-surface-muted: #1d221e;
+  --color-surface-subtle: #252b26;
+  --color-neutral-halo: rgb(108 119 109 / 30%);
+  --color-border: #343c35;
+  --color-border-strong: #475048;
+  --color-border-hover: #636e64;
+  --color-text-faint: #6c776d;
+  --color-text-muted: #97a298;
+  --color-text-secondary: #c7cfc8;
+  --color-text: #dce2dc;
+  --color-primary-hover: #636e64;
+  --color-primary: #475048;
+  --color-action-hover: #dce4dc;
+  --color-action: #cbd6cb;
+  --color-on-action: #171b18;
+  --color-heading: #f2f5f2;
+  --color-ink: #dce2dc;
+  --color-focus: #bb9cc0;
+
+  /* The button colors of Night, a little calmer against the tint of this theme. */
+  --color-accent: #4975d0;
+  --color-accent-strong: #4066b9;
+
+  --color-danger-light: #d37470;
+  --color-danger: #c34f4b;
+  --color-danger-strong: #a24542;
+
+  --color-success-light: #48bb75;
+  --color-success: #31995b;
+  --color-success-strong: #287c4b;
+}

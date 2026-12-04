@@ -1,0 +1,110 @@
+/*
+ * The chart colors other than Vivid (docs/design/user-interface.md 1.1, Chart Colors), set by styles/theme.ts as
+ * data-charts: those chosen for the light or for the dark theme, whichever theme that is. Vivid is the colors of
+ * index.css itself.
+ */
+
+/* Soft: the same hues, less saturated. */
+:root[data-charts='soft'] {
+  --chart-blue: #4a72c4;
+  --chart-red: #c0463b;
+  --chart-green: #3f8f63;
+  --chart-mustard: #b8922e;
+  --chart-purple: #8a5fb8;
+  --chart-cyan: #3a8fa3;
+  --chart-orange: #cf6f3a;
+  --chart-pink: #c25a8a;
+  --chart-indigo: #5f63b8;
+  --chart-gray: #8f9196;
+  --chart-dark-orange: #e0913a;
+  --chart-coral: #e59a6a;
+  --chart-sky: #6fb3d9;
+  --chart-silver: #9aa5b5;
+  --chart-amber: #c58a2e;
+  --chart-light-red: #dd8b82;
+  --chart-emerald: #3fa98a;
+}
+
+/* Soft in a dark theme: a little lighter, to stand out on a dark surface. */
+:root[data-charts='soft'][data-theme='dark'] {
+  --chart-blue: #6a8fd6;
+  --chart-red: #d9685e;
+  --chart-green: #5fae82;
+  --chart-mustard: #c9a548;
+  --chart-purple: #a380cc;
+  --chart-cyan: #58a8ba;
+  --chart-orange: #dd8755;
+  --chart-pink: #d07aa2;
+  --chart-indigo: #8084cf;
+  --chart-gray: #8f9196;
+  --chart-dark-orange: #e6a052;
+  --chart-coral: #e8a67c;
+  --chart-sky: #82c0e2;
+  --chart-silver: #9aa5b5;
+  --chart-amber: #d39c45;
+  --chart-light-red: #e59c94;
+  --chart-emerald: #5cb89b;
+}
+
+/* Balanced: halfway between Soft and Vivid. */
+:root[data-charts='balanced'] {
+  --chart-blue: #386ad8;
+  --chart-red: #ce3630;
+  --chart-green: #2a9956;
+  --chart-mustard: #c18e19;
+  --chart-purple: #8e49d1;
+  --chart-cyan: #2190aa;
+  --chart-orange: #dc6423;
+  --chart-pink: #ce4080;
+  --chart-indigo: #5754ce;
+  --chart-gray: #8d9299;
+  --chart-dark-orange: #f08e1d;
+  --chart-coral: #f09653;
+  --chart-sky: #54b8e8;
+  --chart-silver: #97a4b6;
+  --chart-amber: #cf801a;
+  --chart-light-red: #ea7e7a;
+  --chart-emerald: #28b186;
+}
+
+/* Balanced in a dark theme: halfway between Soft of a dark theme and Vivid. */
+:root[data-charts='balanced'][data-theme='dark'] {
+  --chart-blue: #4879e0;
+  --chart-red: #da4742;
+  --chart-green: #3aa866;
+  --chart-mustard: #ca9826;
+  --chart-purple: #9b5adb;
+  --chart-cyan: #309cb6;
+  --chart-orange: #e47030;
+  --chart-pink: #d6508c;
+  --chart-indigo: #6865da;
+  --chart-gray: #8d9299;
+  --chart-dark-orange: #f29629;
+  --chart-coral: #f29c5c;
+  --chart-sky: #5dbeed;
+  --chart-silver: #97a4b6;
+  --chart-amber: #d68a26;
+  --chart-light-red: #ee8682;
+  --chart-emerald: #36b88e;
+}
+
+/* Pastel: light tints of the same hues, the same in a light and in a dark theme. */
+:root[data-charts='pastel'] {
+  --chart-blue: #8fa8dc;
+  --chart-red: #e09a92;
+  --chart-green: #8fc4a4;
+  --chart-mustard: #d9bf78;
+  --chart-purple: #b79fd6;
+  --chart-cyan: #8cc0cc;
+  --chart-orange: #e6a884;
+  --chart-pink: #dba0bd;
+  --chart-indigo: #a3a6d9;
+  --chart-gray: #b3b5ba;
+  --chart-dark-orange: #ecb985;
+  --chart-coral: #efc0a2;
+  --chart-sky: #a8d0e8;
+  --chart-silver: #bcc4cf;
+  --chart-amber: #dcb87c;
+  --chart-light-red: #ebb8b2;
+  --chart-emerald: #8fcbb7;
+}

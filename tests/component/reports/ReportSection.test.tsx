@@ -105,8 +105,8 @@ describe('ReportSection', () => {
     await expect.element(text).toBeVisible();
     const icon = screen.container.querySelector('svg.lucide-circle-alert')!;
     expect({ text: getComputedStyle(text.element()).color, icon: getComputedStyle(icon).color }).toEqual({
-      text: 'rgb(220, 38, 38)',
-      icon: 'rgb(220, 38, 38)',
+      text: 'rgb(218, 57, 51)',
+      icon: 'rgb(218, 57, 51)',
     });
     expect(screen.getByText('No data available for 2025').elements()).toHaveLength(0);
     expect(contentHeight(screen.container)).toBe(180);

@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Grand Capital</title>
+    <script>
+      // Before the app and its styles load, the window has the background of the theme it will show: the one that
+      // src/styles/theme.ts kept for this kind of theme the last time it was shown.
+      try {
+        var mode = localStorage.getItem('theme');
+        var dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var background = localStorage.getItem(dark ? 'dark-background' : 'light-background');
+        if (background) document.documentElement.style.backgroundColor = background;
+      } catch {
+        // Without the storage the window starts in the default background.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

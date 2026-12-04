@@ -115,7 +115,7 @@ describe('KpiStrip', () => {
     await expect.element(screen.getByText('vs 2024')).toBeVisible();
     const upIcon = screen.container.querySelector('svg.lucide-arrow-up')!;
     expect(upIcon).not.toBeNull();
-    expect(getComputedStyle(upIcon).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(upIcon).color).toBe('rgb(218, 57, 51)');
 
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();
     await expect.element(screen.getByText('÷ 12 mo.')).toBeVisible();
@@ -160,8 +160,8 @@ describe('KpiStrip', () => {
 
     const icons = [...screen.container.querySelectorAll('svg.lucide-arrow-up')];
     expect(icons).toHaveLength(2);
-    expect(getComputedStyle(icons[0]).color).toBe('rgb(22, 163, 74)');
-    expect(getComputedStyle(icons[1]).color).toBe('rgb(220, 38, 38)');
+    expect(getComputedStyle(icons[0]).color).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(icons[1]).color).toBe('rgb(218, 57, 51)');
   });
 
   it('renders a split card with custom width span and footer', async () => {
@@ -257,8 +257,8 @@ describe('KpiStrip', () => {
     const up = screen.container.querySelector('svg.lucide-arrow-up')!;
     const down = screen.container.querySelector('svg.lucide-arrow-down')!;
     const minus = screen.container.querySelector('svg.lucide-minus')!;
-    expect(getComputedStyle(up).color).toBe('rgb(220, 38, 38)');
-    expect(getComputedStyle(down).color).toBe('rgb(22, 163, 74)');
+    expect(getComputedStyle(up).color).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(down).color).toBe('rgb(43, 176, 96)');
     expect(getComputedStyle(minus).color).toBe('rgb(75, 85, 99)');
   });
 
