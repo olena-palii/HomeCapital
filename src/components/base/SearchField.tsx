@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { classes, focusRing } from '../../styles/classes';
+import { escapeClearsAttribute } from './escape';
 import { textField } from './field-styles';
 import { Tooltip } from './Tooltip';
 
@@ -51,13 +52,18 @@ export function SearchField({ value, onChange, className }: SearchFieldProps) {
       <input
         ref={input}
         aria-label="Search"
+        // Esc here clears the text, so a dialog around the field stays open.
+        {...{ [escapeClearsAttribute]: text !== '' || undefined }}
         placeholder="Search..."
         // Room for the icon on the left and the clear button on the right.
         className={classes(textField(undefined, 'py-1.5'), 'w-full pr-9 pl-9')}
         value={text}
         onChange={(event) => type(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && text !== '') clear();
+          if (event.key === 'Escape' && text !== '') {
+            event.preventDefault();
+            clear();
+          }
         }}
       />
       {text !== '' && (

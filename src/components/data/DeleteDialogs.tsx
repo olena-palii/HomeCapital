@@ -34,7 +34,7 @@ export function ConfirmDeleteDialog({ count, name, note, onDelete, onClose }: Co
             Cancel
           </Button>
           <Button variant="danger" onClick={() => void save()} disabled={saving}>
-            {saving ? 'Saving...' : 'Delete'}
+            {saving ? 'Deleting...' : 'Delete'}
           </Button>
         </>
       }

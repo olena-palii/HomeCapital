@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.58.0] - 2026-12-04 - Dialog and Search Fixes
+
+### Fixed
+
+- Delete confirmation shows "Deleting..." while records are deleted.
+- Esc that clears a search no longer closes the details panel or a dialog.
+- Bulk Update no longer repeats a field label under its checkbox.
+
 ## [0.57.0] - 2026-12-04 - Year Comparison Page
 
 ### Added

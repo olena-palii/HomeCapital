@@ -150,6 +150,20 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByRole('checkbox', { name: 'Update Done', exact: true })).toBeChecked();
   });
 
+  it('a ticked field control is named by its field label alone, which it does not show again under the checkbox', async () => {
+    const screen = await render(dialog());
+    const box = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    await box.getByRole('checkbox', { name: 'Update Note' }).click();
+
+    await expect.element(box.getByRole('textbox', { name: 'Note', exact: true })).toBeVisible();
+    const shown = [...box.element().querySelectorAll('label')].filter(
+      (label) => label.textContent === 'Note' && label.getBoundingClientRect().width > 1,
+    );
+    expect(shown).toHaveLength(1);
+    expect(shown[0].control).toBe(box.getByRole('checkbox', { name: 'Update Note' }).element());
+  });
+
   it('Update, or Enter in a single-line field, calls onSave with only the ticked fields and their values', async () => {
     const onSave = vi.fn<BulkUpdateDialogProps<Values>['onSave']>(() => Promise.resolve(null));
     const screen = await render(dialog({ onSave }));

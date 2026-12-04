@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
-import { SearchField } from '../../../src/components/base';
+import { Dialog, SearchField } from '../../../src/components/base';
 import type { SearchFieldProps } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
@@ -84,6 +84,24 @@ describe('SearchField', () => {
     await expect.element(field).toHaveValue('');
     expect(atOnce).toEqual([['']]);
     expect(onChange.mock.calls).toEqual([['']]);
+  });
+
+  it('inside a dialog, Esc with text clears the search and keeps the dialog open; a second Esc closes it', async () => {
+    const onClose = vi.fn();
+    const screen = await render(
+      <Dialog title="Pick" onClose={onClose}>
+        {search()}
+      </Dialog>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Search' });
+
+    await userEvent.type(field, 'food');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(field).toHaveValue('');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('is 34px high and 320px wide with a Search icon in it', async () => {

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { countOf } from '../../format/formatters';
-import { Button, Checkbox, Dialog, DialogBody, DialogFooter, FormStack, MessageBox } from '../base';
+import { Button, Checkbox, Dialog, DialogBody, DialogFooter, FieldLabelHidden, FormStack, MessageBox } from '../base';
 import { noPageContext } from './form';
 import type { BulkField, FormFields, PageContext, SaveErrors } from './form';
 import { topMessage, useSave } from './useSave';
@@ -123,7 +123,7 @@ export function BulkUpdateDialog<TValues, TChoices = object>({
           </div>
           {shown.map((field) => (
             <Fragment key={field.id}>
-              {/* Named apart from the field's own control under it, which has the same visible label. */}
+              {/* Named apart from the field's own control under it, which keeps that label as its accessible name. */}
               <Checkbox
                 label={field.label}
                 aria-label={`Update ${field.label}`}
@@ -135,7 +135,11 @@ export function BulkUpdateDialog<TValues, TChoices = object>({
                 Under the name of its field (a 16px box and an 8px gap in), so it reads as that field's value. A flex
                 column, so an inline control such as a checkbox sits on no line box and its check mark moves nothing.
               */}
-              {ticked.includes(field.id) && <div className="flex flex-col pl-6">{controlOf(field)}</div>}
+              {ticked.includes(field.id) && (
+                <div className="flex flex-col pl-6">
+                  <FieldLabelHidden value>{controlOf(field)}</FieldLabelHidden>
+                </div>
+              )}
             </Fragment>
           ))}
         </FormStack>

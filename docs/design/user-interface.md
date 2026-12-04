@@ -398,7 +398,7 @@ Only basic keyboard support is needed. Native browser behavior is used for every
 - **Focus**: when a dialog opens, the focus goes to its first field; a dialog without fields focuses the close button **X**. When the dialog closes, the focus returns to the element that opened it.
 - **Enter** in a single-line field presses the button that completes the input: **Save** (Add / Edit), **Update** (Bulk Update), and in the CSV Import Wizard **Next** on Map and **Import** on Confirm. Enter does nothing while that button is disabled. Dialogs that only confirm or inform (Confirm Deletion, Cannot Delete, Add to Default Currencies, the Upload and Result steps of the wizard) have no such button.
   - Everywhere else Enter does what the focused element does: it presses the focused button (for example Back or Cancel, reached with Tab), opens a closed dropdown, picks the highlighted option in an open one, and adds a new line in a multi-line text field.
-- **Esc** closes the open dialog or dropdown without changes. It closes only the topmost one: if a dropdown is open inside a dialog, the first Esc closes only the dropdown, and a second Esc closes the dialog.
+- **Esc** closes the open dialog or dropdown without changes. It closes only the topmost one: if a dropdown is open inside a dialog, the first Esc closes only the dropdown, and a second Esc closes the dialog. Esc in a search field with text only clears the search.
 - **Tab** / **Shift+Tab** move between fields, buttons, and tabs in their visual order. In an open dialog they stay inside it: after the last element the focus goes back to the first. Arrow keys work as native controls normally handle them. No custom shortcuts are added.
 
 ### 2.5 Form Fields

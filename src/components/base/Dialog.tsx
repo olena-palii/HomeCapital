@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { classes } from '../../styles/classes';
 import { CloseButton } from './CloseButton';
+import { escapeClearsAttribute } from './escape';
 
 /** How wide a dialog is: 512px, or 640px for content that needs the room, such as the import wizard. */
 export type DialogSize = 'standard' | 'wide';
@@ -63,7 +64,11 @@ export function DialogFrame({ onClose, busy = false, size = 'standard', header, 
           aria-describedby={undefined}
           // A missed click outside the window must not lose what the user entered.
           onInteractOutside={(event) => event.preventDefault()}
-          onEscapeKeyDown={(event) => busy && event.preventDefault()}
+          // Esc that a field uses itself, such as clearing a search, leaves the dialog open.
+          onEscapeKeyDown={(event) => {
+            const own = event.target instanceof Element && event.target.closest(`[${escapeClearsAttribute}]`);
+            if (busy || own) event.preventDefault();
+          }}
           // The first field takes the focus; without one, Radix focuses X, the first button.
           onOpenAutoFocus={(event) => {
             const field = formRef.current?.querySelector<HTMLElement>(fieldSelector);

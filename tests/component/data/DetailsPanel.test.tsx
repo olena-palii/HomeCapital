@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { SearchField } from '../../../src/components/base';
 import { DetailsPanel } from '../../../src/components/data';
 import type { DetailsPanelProps } from '../../../src/components/data';
 import { shownTooltip } from '../tooltip';
@@ -262,6 +263,25 @@ describe('DetailsPanel', () => {
     await screen.getByRole('button', { name: 'Close' }).click();
     await userEvent.keyboard('{Escape}');
     expect(onClose.mock.calls.length).toBe(2);
+  });
+
+  it('Esc in a search field with text clears the search and keeps the panel open; a second Esc closes it', async () => {
+    const onClose = vi.fn();
+    const screen = await render(
+      <>
+        <SearchField value="" onChange={vi.fn()} />
+        {panel({ onClose })}
+      </>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Search' });
+
+    await userEvent.type(field, 'food');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(field).toHaveValue('');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('its X is the close button of a dialog: a faint 20px icon without a background; the line over Related Records spans the panel', async () => {

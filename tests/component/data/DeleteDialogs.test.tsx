@@ -73,7 +73,7 @@ describe('ConfirmDeleteDialog', () => {
 
     await dialog.getByRole('button', { name: 'Delete' }).click();
     expect(onDelete).toHaveBeenCalledTimes(1);
-    await expect.element(dialog.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    await expect.element(dialog.getByRole('button', { name: 'Deleting...' })).toBeDisabled();
     await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await expect.element(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
 
