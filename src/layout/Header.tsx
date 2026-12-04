@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Menu, Moon, Sun } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
+import { useTheme } from '../styles/useTheme';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
 import type { Selection } from './useSelection';
@@ -16,9 +17,10 @@ export type HeaderProps = {
   onOpenCurrencies: () => void;
 };
 
-/** The header of user-interface.md 3.2: the sidebar toggle and the app title, the year and the currency. */
+/** The header of user-interface.md 3.2: the sidebar toggle and the app title, the year, the currency, and the theme. */
 export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrencies }: HeaderProps) {
   const { ready, currencies, currency, setCurrency, sync, converted, setConverted } = selection;
+  const { theme, toggle: toggleTheme } = useTheme();
   return (
     // A container, so the title and the sync indicator give up their room as the window narrows.
     <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface pr-6 pl-3">
@@ -53,6 +55,12 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
           onClick={() => setConverted(!converted)}
         />
         <SyncIndicator status={sync} onOpen={onOpenCurrencies} />
+        {/* Named by what a click shows, like the sidebar toggle. */}
+        <IconButton
+          icon={theme === 'dark' ? Sun : Moon}
+          label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+          onClick={toggleTheme}
+        />
       </div>
     </header>
   );

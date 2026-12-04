@@ -6,8 +6,8 @@ import { AlertDialog, Button } from '../../components/base';
 import type { Result } from '@services';
 
 /**
- * How a chart is drawn: at twice the screen resolution, so it stays sharp on any screen, on the surface color, so dark
- * text reads in any image viewer.
+ * How a chart is drawn: at twice the screen resolution, so it stays sharp on any screen, on the surface color of the theme,
+ * so its text reads in any image viewer.
  */
 function imageOptions() {
   const surface = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim();

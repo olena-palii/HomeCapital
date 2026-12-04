@@ -16,11 +16,12 @@
   font-display: block;
 }
 
-/* Color roles of the light theme (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette. */
+/* Color roles of the light theme (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette: its grays here, zinc-like grays in the dark theme below. */
 @theme {
   --color-surface: #ffffff;
   --color-surface-muted: #f9fafb;
   --color-surface-subtle: #f3f4f6;
+  --color-neutral-halo: #f3f4f6;
   --color-border: #e5e7eb;
   --color-border-strong: #d1d5db;
   --color-border-hover: #b4bbc5;
@@ -30,7 +31,11 @@
   --color-text: #374151;
   --color-primary-hover: #374151;
   --color-primary: #1f2937;
+  --color-action-hover: #374151;
+  --color-action: #1f2937;
+  --color-on-action: #ffffff;
   --color-heading: #111827;
+  --color-ink: #1f2937;
   --color-on-primary: #ffffff;
   --color-overlay: rgb(0 0 0 / 50%);
   --color-focus: #3b82f6;
@@ -39,6 +44,7 @@
   --color-accent-strong: #1d4ed8;
 
   --color-danger-soft: #fee2e2;
+  --color-danger-halo: #fee2e2;
   --color-danger-border: #fecaca;
   --color-danger-light: #ef4444;
   --color-danger: #dc2626;
@@ -46,17 +52,21 @@
   --color-danger-text: #991b1b;
 
   --color-success-soft: #dcfce7;
+  --color-success-halo: #dcfce7;
   --color-success-border: #bbf7d0;
   --color-success-light: #22c55e;
   --color-success: #16a34a;
+  --color-success-strong: #15803d;
   --color-success-text: #15803d;
 
   --color-warning-soft: #fef3c7;
+  --color-warning-halo: #fef3c7;
   --color-warning-border: #fde68a;
   --color-warning-light: #fbbf24;
   --color-warning-medium: #e8a804;
   --color-warning: #d97706;
   --color-warning-text: #78350f;
+  --color-on-warning: #78350f;
 
   /* No font family may be named after a text style below (body, title, ...). */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -94,10 +104,61 @@
 
 @layer base {
   :root {
-    /* Light only until the dark theme exists, so native controls stay light on a dark system. */
     color-scheme: light;
+    /* Share of its color in the tint a colored badge stands on; the rest is the surface. */
+    --badge-tint: 12%;
     /* The details panel, and the room the pagination row leaves for it: 400px, less in a narrow window, 360px at least. */
     --details-width: clamp(360px, 32vw, 400px);
+  }
+  /*
+   * Color roles of the dark theme (docs/design/user-interface.md 1.1), set by styles/theme.ts. A role not listed here
+   * keeps its light value.
+   */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --badge-tint: 24%;
+
+    --color-surface: #1f1f22;
+    --color-surface-muted: #26262a;
+    --color-surface-subtle: #2e2e32;
+    --color-neutral-halo: rgb(113 113 122 / 30%);
+    --color-border: #3f3f46;
+    --color-border-strong: #52525b;
+    --color-border-hover: #71717a;
+    --color-text-faint: #71717a;
+    --color-text-muted: #a1a1aa;
+    --color-text-secondary: #d4d4d8;
+    --color-text: #e4e4e7;
+    --color-primary-hover: #71717a;
+    --color-primary: #52525b;
+    --color-action-hover: #d4d4d8;
+    --color-action: #f4f4f5;
+    --color-on-action: #18181b;
+    --color-heading: #fafafa;
+    --color-ink: #e4e4e7;
+    --color-overlay: rgb(0 0 0 / 60%);
+    --color-focus: #60a5fa;
+
+    --color-accent: #3b82f6;
+    --color-accent-strong: #2563eb;
+
+    --color-danger-soft: #450a0a;
+    --color-danger-halo: rgb(239 68 68 / 30%);
+    --color-danger-border: #991b1b;
+    --color-danger-light: #f87171;
+    --color-danger: #ef4444;
+    --color-danger-strong: #dc2626;
+    --color-danger-text: #fca5a5;
+
+    --color-success-soft: #052e16;
+    --color-success-halo: rgb(22 163 74 / 30%);
+    --color-success-border: #166534;
+    --color-success-text: #86efac;
+
+    --color-warning-soft: rgb(251 191 36 / 14%);
+    --color-warning-halo: rgb(232 168 4 / 30%);
+    --color-warning-border: rgb(251 191 36 / 35%);
+    --color-warning-text: #fde68a;
   }
   body {
     @apply bg-surface font-body text-text font-sans antialiased;

@@ -5,7 +5,7 @@
 export function AppMark({ className }: { className?: string }) {
   return (
     <svg viewBox="262 254 500 515" className={className} aria-hidden>
-      <g className="fill-primary">
+      <g className="fill-ink">
         <path d="M512 254 L748 372 L276 372 Z" />
         <rect x="291" y="401" width="442" height="37" rx="7" />
         <rect x="328" y="467" width="59" height="221" rx="7" />

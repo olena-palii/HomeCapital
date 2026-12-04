@@ -30,8 +30,8 @@ const looks = {
     box: 'border-danger-border bg-danger-soft',
     icon: CircleAlert,
     iconColor: 'text-danger',
-    text: 'text-danger-strong',
-    title: 'text-danger-strong',
+    text: 'text-danger-text',
+    title: 'text-danger-text',
   },
 };
 

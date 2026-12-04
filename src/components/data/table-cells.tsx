@@ -44,8 +44,12 @@ export function CellContent({
       <span
         data-badge
         className="inline-flex items-center gap-1.5 rounded-md bg-surface-subtle px-2 py-0.5 text-text"
-        // A badge with a color stands on a soft tint of it: 12% of the color over the surface.
-        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 12%, var(--color-surface))` } : undefined}
+        // A badge with a color stands on a soft tint of it: a share of the color over the surface, larger in the dark theme.
+        style={
+          color
+            ? { backgroundColor: `color-mix(in srgb, ${color} var(--badge-tint), var(--color-surface))` }
+            : undefined
+        }
       >
         {/* The color as the backend returns it, such as a category's: a dot, or the icon in that color. */}
         {color && !Icon && (

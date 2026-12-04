@@ -9,12 +9,17 @@ const surfaceRoles = [
   { name: 'border', bg: 'bg-border' },
   { name: 'border-strong', bg: 'bg-border-strong' },
   { name: 'border-hover', bg: 'bg-border-hover' },
+  { name: 'neutral-halo', bg: 'bg-neutral-halo' },
 ] as const;
 
 const inkRoles = [
   { name: 'heading', bg: 'bg-heading' },
+  { name: 'ink', bg: 'bg-ink' },
   { name: 'primary', bg: 'bg-primary' },
   { name: 'primary-hover', bg: 'bg-primary-hover' },
+  { name: 'action', bg: 'bg-action' },
+  { name: 'action-hover', bg: 'bg-action-hover' },
+  { name: 'on-action', bg: 'bg-on-action border border-border' },
   { name: 'text', bg: 'bg-text' },
   { name: 'text-secondary', bg: 'bg-text-secondary' },
   { name: 'text-muted', bg: 'bg-text-muted' },
@@ -31,7 +36,9 @@ const semanticGroups = [
     { name: 'success', bg: 'bg-success' },
     { name: 'success-light', bg: 'bg-success-light' },
     { name: 'success-soft', bg: 'bg-success-soft border border-success-border' },
+    { name: 'success-strong', bg: 'bg-success-strong' },
     { name: 'success-text', bg: 'bg-success-text' },
+    { name: 'success-halo', bg: 'bg-success-halo' },
   ],
   [
     { name: 'warning', bg: 'bg-warning' },
@@ -39,6 +46,8 @@ const semanticGroups = [
     { name: 'warning-soft', bg: 'bg-warning-soft border border-warning-border' },
     { name: 'warning-text', bg: 'bg-warning-text' },
     { name: 'warning-medium', bg: 'bg-warning-medium' },
+    { name: 'on-warning', bg: 'bg-on-warning' },
+    { name: 'warning-halo', bg: 'bg-warning-halo' },
   ],
   [
     { name: 'danger', bg: 'bg-danger' },
@@ -46,6 +55,7 @@ const semanticGroups = [
     { name: 'danger-soft', bg: 'bg-danger-soft border border-danger-border' },
     { name: 'danger-text', bg: 'bg-danger-text' },
     { name: 'danger-strong', bg: 'bg-danger-strong' },
+    { name: 'danger-halo', bg: 'bg-danger-halo' },
   ],
 ] as const;
 

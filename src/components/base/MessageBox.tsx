@@ -9,8 +9,8 @@ type Look = { box: string; icon: LucideIcon; iconColor: string; textColor: strin
 
 /**
  * The colors and icon of each kind ([user-interface.md 2.2](../../../docs/design/user-interface.md#22-message-boxes)):
- * a soft background and border in the color of the kind, so a message stands out on the white of a dialog, and its
- * title and text in the dark shade of that color.
+ * a soft background and border in the color of the kind, so a message stands out on the surface of a dialog, and its
+ * title and text in the text shade of that color.
  */
 const looks: Record<MessageKind, Look> = {
   success: {
@@ -28,9 +28,9 @@ const looks: Record<MessageKind, Look> = {
   error: {
     box: 'border-danger-border border-l-danger bg-danger-soft',
     icon: CircleAlert,
-    // The icon in the color of the bar; the text in the red of the import result panel.
+    // The icon in the color of the bar.
     iconColor: 'text-danger',
-    textColor: 'text-danger-strong',
+    textColor: 'text-danger-text',
   },
 };
 

@@ -248,6 +248,59 @@ describe('application window', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
   });
 
+  describe('theme switch', () => {
+    afterEach(() => {
+      localStorage.removeItem('theme');
+      delete document.documentElement.dataset.theme;
+    });
+
+    it('Dark theme shows the app in the dark theme, and Light theme in the light one again', async () => {
+      localStorage.setItem('theme', 'light');
+      const screen = await render(<App />);
+      const header = screen.getByRole('banner');
+      const background = () => getComputedStyle(header.element()).backgroundColor;
+      expect(background()).toBe('rgb(255, 255, 255)');
+
+      await header.getByRole('button', { name: 'Dark theme' }).click();
+      expect(background()).toBe('rgb(31, 31, 34)');
+
+      await header.getByRole('button', { name: 'Light theme' }).click();
+      expect(background()).toBe('rgb(255, 255, 255)');
+      await expect.element(header.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+    });
+
+    it('the column of the app mark is dark in the light theme and light in the dark one', async () => {
+      localStorage.setItem('theme', 'light');
+      const screen = await render(<App />);
+      const header = screen.getByRole('banner');
+      const column = header.element().querySelector('svg[viewBox="262 254 500 515"] g');
+      const fill = () => getComputedStyle(column!).fill;
+      expect(fill()).toBe('rgb(31, 41, 55)');
+
+      await header.getByRole('button', { name: 'Dark theme' }).click();
+      expect(fill()).toBe('rgb(228, 228, 231)');
+    });
+
+    it('the chosen theme is kept: the app opened again offers the other one', async () => {
+      localStorage.setItem('theme', 'light');
+      const first = await render(<App />);
+      await first.getByRole('banner').getByRole('button', { name: 'Dark theme' }).click();
+      await first.unmount();
+
+      const second = await render(<App />);
+      await expect.element(second.getByRole('banner').getByRole('button', { name: 'Light theme' })).toBeVisible();
+    });
+
+    it('without a chosen theme the app offers the theme the system is not in', async () => {
+      const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const screen = await render(<App />);
+
+      await expect
+        .element(screen.getByRole('banner').getByRole('button', { name: dark ? 'Light theme' : 'Dark theme' }))
+        .toBeVisible();
+    });
+  });
+
   it('Hide menu removes the sidebar and the working area takes the full width; Show menu brings it back', async () => {
     const screen = await render(<App />);
     const width = () => screen.getByRole('main').element().getBoundingClientRect().width;
@@ -325,6 +378,7 @@ describe('application window', () => {
     await userEvent.tab(); // Currency
     await userEvent.tab(); // amounts toggle
     await userEvent.tab(); // sync indicator
+    await userEvent.tab(); // theme switch
     await userEvent.tab();
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
     expect(ringOffset()).toBe('-2px');

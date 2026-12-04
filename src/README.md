@@ -37,11 +37,13 @@ src/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
     formatters.ts        # formatAmount, formatPercent, formatDate, countOf
   styles/
-    index.css            # Tailwind, bundled fonts, color roles, text styles, base styles
+    index.css            # Tailwind, bundled fonts, color roles of both themes, text styles, base styles
+    theme.ts             # the theme the app starts in, showing and keeping a theme
+    useTheme.ts          # the theme shown and its switch, for the header of the app and of the gallery
     classes.ts           # classes, focusRing
     popups.ts            # popupSpacing: placement of dropdown lists and tooltips
     chart-colors.ts      # fallback palette and fixed series colors for charts
-  gallery/               # every component in every state, with sidebar navigation, hash links, and a width switcher (`npm run gallery`, not part of the app)
+  gallery/               # every component in every state, with sidebar navigation, hash links, a width switcher, and the theme switch (`npm run gallery`, not part of the app)
 ```
 
 A folder of the tree that does not exist yet is created with its first file.

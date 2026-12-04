@@ -5,11 +5,11 @@ import { classes, focusRing } from '../../styles/classes';
 export type ButtonVariant = 'primary' | 'secondary' | 'accent' | 'danger' | 'success';
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-on-primary hover:bg-primary-hover',
+  primary: 'bg-action text-on-action hover:bg-action-hover',
   secondary: 'border border-border-strong bg-surface text-text hover:bg-surface-muted',
   accent: 'bg-accent text-on-primary hover:bg-accent-strong',
   danger: 'bg-danger text-on-primary hover:bg-danger-strong',
-  success: 'bg-success text-on-primary hover:bg-success-text',
+  success: 'bg-success text-on-primary hover:bg-success-strong',
 };
 
 /** Minimum width: buttons of one size line up, a longer text makes a button wider. */
@@ -76,7 +76,7 @@ export type RowIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, '
   label: string;
   /**
    * A 24px square that reads as a button at once, as the order buttons of Currencies: `bordered` with a border on
-   * white, `solid` filled with primary for the stronger of two actions.
+   * white, `solid` filled with action for the stronger of two actions.
    */
   frame?: 'bordered' | 'solid';
 };
@@ -84,7 +84,7 @@ export type RowIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, '
 /** Colors of a framed row icon button. */
 const frames: Record<NonNullable<RowIconButtonProps['frame']>, string> = {
   bordered: 'border border-border-strong bg-surface text-text hover:bg-surface-muted',
-  solid: 'bg-primary text-on-primary hover:bg-primary-hover',
+  solid: 'bg-action text-on-action hover:bg-action-hover',
 };
 
 /** Icon-only button in a table row; the row marks itself with the `group` class to brighten the icon on hover. */

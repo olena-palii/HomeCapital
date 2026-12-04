@@ -27,8 +27,8 @@ export type StatusBadgeProps = {
 
 /** Solid colors of each kind, and a darker hover for a clickable badge ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 const solidLooks: Record<StatusKind, { badge: string; hover: string }> = {
-  success: { badge: 'bg-success text-on-primary', hover: 'hover:bg-success-text' },
-  warning: { badge: 'bg-warning-light text-warning-text', hover: 'hover:bg-warning-medium' },
+  success: { badge: 'bg-success text-on-primary', hover: 'hover:bg-success-strong' },
+  warning: { badge: 'bg-warning-light text-on-warning', hover: 'hover:bg-warning-medium' },
   error: { badge: 'bg-danger text-on-primary', hover: 'hover:bg-danger-strong' },
   neutral: { badge: 'bg-border-strong text-text', hover: 'hover:bg-border-hover' },
 };
@@ -57,10 +57,10 @@ const ghostIcons: Record<StatusKind, string> = {
 
 /** Halo and dot colors for the inline `dot` variant used in table columns. */
 const dotLooks: Record<StatusKind, { halo: string; dot: string }> = {
-  success: { halo: 'bg-success-soft', dot: 'bg-success' },
-  warning: { halo: 'bg-warning-soft', dot: 'bg-warning-medium' },
-  error: { halo: 'bg-danger-soft', dot: 'bg-danger' },
-  neutral: { halo: 'bg-surface-subtle', dot: 'bg-border-strong' },
+  success: { halo: 'bg-success-halo', dot: 'bg-success' },
+  warning: { halo: 'bg-warning-halo', dot: 'bg-warning-medium' },
+  error: { halo: 'bg-danger-halo', dot: 'bg-danger' },
+  neutral: { halo: 'bg-neutral-halo', dot: 'bg-border-strong' },
 };
 
 /** A pill or dot+label indicator that names a status in its color ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */

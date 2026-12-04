@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ToggleGroup } from '../components/base';
+import { Moon, Sun } from 'lucide-react';
+import { IconButton, ToggleGroup } from '../components/base';
 import { classes, focusRingInside } from '../styles/classes';
+import { useTheme } from '../styles/useTheme';
 import { defaultGalleryPage, findGalleryPage, galleryGroups } from './registry';
 
 type PreviewWidth = 'full' | '720' | '480';
@@ -34,6 +36,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   );
   const [width, setWidth] = useState<PreviewWidth>('full');
   const mainRef = useRef<HTMLElement>(null);
+  const { theme, toggle: toggleTheme } = useTheme();
 
   useEffect(() => {
     const onHashChange = () => setPageId(pageFromHash());
@@ -57,9 +60,17 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
     <div className="flex h-screen flex-col">
       <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
         <span className="font-heading text-heading">Grand Capital: component gallery</span>
-        <div role="group" aria-label="Preview width" className="flex items-center gap-2">
-          <span className="font-caption text-text-muted">Width</span>
-          <ToggleGroup type="single" value={width} onChange={setWidth} options={widthOptions} />
+        <div className="flex items-center gap-3">
+          <div role="group" aria-label="Preview width" className="flex items-center gap-2">
+            <span className="font-caption text-text-muted">Width</span>
+            <ToggleGroup type="single" value={width} onChange={setWidth} options={widthOptions} />
+          </div>
+          {/* The theme switch of the app's header (user-interface.md 3.2). */}
+          <IconButton
+            icon={theme === 'dark' ? Sun : Moon}
+            label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+            onClick={toggleTheme}
+          />
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

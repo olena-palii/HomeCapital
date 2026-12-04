@@ -85,7 +85,7 @@ export const chartSeriesColors = {
   runway: '#94a3b8',
   runwayPassive: '#16a34a',
   /** Net Worth trend line and Capital Change Attribution start/final totals. */
-  netWorth: '#1f2937',
+  netWorth: 'var(--color-ink)',
   capitalStart: '#64748b',
   capitalFinal: '#64748b',
 } as const;
