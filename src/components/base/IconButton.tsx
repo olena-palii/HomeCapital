@@ -7,15 +7,27 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   icon: LucideIcon;
   /** Accessible name and the text of the tooltip: the button has no text. */
   label: string;
+  /** The key that does the same as a click, such as "[": the tooltip shows it after the label as "Press [". */
+  shortcut?: string;
 };
 
 /** Icon-only button of the header ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
-export function IconButton({ icon: Icon, label, className, type = 'button', ...props }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, shortcut, className, type = 'button', ...props }: IconButtonProps) {
+  const tooltip = shortcut ? (
+    <span className="flex items-center gap-2">
+      {label}
+      {/* A grey label, like a key of the keyboard. */}
+      <kbd className="font-caption rounded-sm bg-primary-hover px-1.5 py-0.5 whitespace-nowrap">Press {shortcut}</kbd>
+    </span>
+  ) : (
+    label
+  );
   return (
-    <Tooltip content={label}>
+    <Tooltip content={tooltip}>
       <button
         type={type}
         aria-label={label}
+        aria-keyshortcuts={shortcut}
         className={classes(
           'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md',
           'text-text-secondary hover:bg-border',

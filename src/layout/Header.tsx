@@ -1,8 +1,11 @@
-import { ArrowLeftRight, Menu } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
 import type { Selection } from './useSelection';
+import { stepYearSelection } from './years';
 
 export type HeaderProps = {
   sidebarOpen: boolean;
@@ -55,11 +58,56 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
   );
 }
 
-/** The year filter of user-interface.md 3.4: one dropdown, or two separated by "vs" on comparison pages. */
+/**
+ * The year filter of user-interface.md 3.4: one dropdown, or two separated by "vs" on comparison pages, between the
+ * arrows of the previous and the next year.
+ */
 function YearFilter({ selection: { ready, years, year, setYear } }: { selection: Selection }) {
-  if (!ready)
+  const yearList = useMemo(() => years.map((period) => period.year), [years]);
+
+  // "[" and "]" step the year like the arrows do, by the place of the key, so they work in every keyboard layout.
+  useEffect(() => {
+    if (!year) return;
+    const onKey = (event: KeyboardEvent) => {
+      const step = event.code === 'BracketLeft' ? -1 : event.code === 'BracketRight' ? 1 : 0;
+      if (step === 0 || event.defaultPrevented || keysTaken(event)) return;
+      const next = stepYearSelection(year, step, yearList);
+      if (next === year) return;
+      event.preventDefault();
+      setYear(next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [year, yearList, setYear]);
+
+  /** The dropdowns between the arrows; an arrow with no year to step to is disabled, so they never move. */
+  const withArrows = (dropdown: ReactNode) => {
+    const earlier = year && stepYearSelection(year, -1, yearList);
+    const later = year && stepYearSelection(year, 1, yearList);
     return (
-      <Select aria-label="Year" disabled value={undefined} onChange={() => {}} options={[]} className="shrink-0" />
+      <div className="flex shrink-0 items-center gap-1">
+        <IconButton
+          icon={ChevronLeft}
+          label="Previous year"
+          shortcut="["
+          disabled={!earlier || earlier === year}
+          onClick={() => earlier && setYear(earlier)}
+        />
+        {dropdown}
+        <IconButton
+          icon={ChevronRight}
+          label="Next year"
+          shortcut="]"
+          disabled={!later || later === year}
+          onClick={() => later && setYear(later)}
+        />
+      </div>
+    );
+  };
+
+  if (!ready)
+    return withArrows(
+      <Select aria-label="Year" disabled value={undefined} onChange={() => {}} options={[]} className="shrink-0" />,
     );
   const options = [...years].reverse().map(({ year: y }) => ({ value: String(y), label: String(y) }));
   const pick = (label: string, value: number | undefined, onChange: (value: number) => void) => (
@@ -73,15 +121,15 @@ function YearFilter({ selection: { ready, years, year, setYear } }: { selection:
   );
 
   if (year?.type === 'comparison')
-    return (
-      <>
+    return withArrows(
+      <div className="flex items-center gap-3">
         {pick('Year A', year.a, (a) => setYear({ ...year, a }))}
         <span className="font-body text-text-muted">vs</span>
         {pick('Year B', year.b, (b) => setYear({ ...year, b }))}
-      </>
+      </div>,
     );
   if (year?.type === 'data')
-    return (
+    return withArrows(
       <Select
         aria-label="Year"
         value={String(year.year)}
@@ -89,7 +137,15 @@ function YearFilter({ selection: { ready, years, year, setYear } }: { selection:
         options={[{ value: 'all', label: 'All' }, ...options]}
         // Never narrower than its longest year, so the chosen year is never cut.
         className="shrink-0"
-      />
+      />,
     );
-  return pick('Year', year?.year, (y) => setYear({ type: 'report', year: y }));
+  return withArrows(pick('Year', year?.year, (y) => setYear({ type: 'report', year: y })));
+}
+
+/** Whether a key belongs to something else: a system shortcut, a field being typed in, a dialog, or an open list. */
+function keysTaken(event: KeyboardEvent): boolean {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return true;
+  if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return true;
+  const { target } = event;
+  return target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]');
 }

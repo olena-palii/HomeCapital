@@ -11,6 +11,7 @@ import {
   SquarePen,
   Trash2,
   Upload,
+  ChevronRight,
 } from 'lucide-react';
 import { BorderedIconButton, Button, CloseButton, IconButton, RowIconButton } from '../../components/base';
 import { Section } from '../chrome';
@@ -77,6 +78,8 @@ export function ButtonsPage() {
         />
         <IconButton icon={Menu} label="Hide menu" />
         <IconButton icon={Settings} label="Settings" />
+        {/* The tooltip shows the key that does the same. */}
+        <IconButton icon={ChevronRight} label="Next year" shortcut="]" />
       </Section>
     </div>
   );

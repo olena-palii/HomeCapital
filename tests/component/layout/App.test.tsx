@@ -319,7 +319,9 @@ describe('application window', () => {
 
     await expect.element(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('EUR');
     await userEvent.tab(); // Hide menu
+    await userEvent.tab(); // Previous year
     await userEvent.tab(); // Year
+    await userEvent.tab(); // Next year
     await userEvent.tab(); // Currency
     await userEvent.tab(); // amounts toggle
     await userEvent.tab(); // sync indicator
@@ -580,6 +582,115 @@ describe('year and currency selection', () => {
     await expect.element(expenses).toBeVisible();
     await expect.element(expenses).toHaveAttribute('aria-selected', 'true');
     expect(cashFlow.mock.calls.length).toBe(calls);
+  });
+
+  it('on a data page the arrows step the year round through All, which stands after the latest year', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    const year = header.getByRole('combobox', { name: 'Year' });
+    await expect.element(year).toHaveTextContent('2025');
+
+    await header.getByRole('button', { name: 'Previous year' }).click();
+    await expect.element(year).toHaveTextContent('2024');
+
+    await header.getByRole('button', { name: 'Next year' }).click();
+    await header.getByRole('button', { name: 'Next year' }).click();
+    await expect.element(year).toHaveTextContent('All');
+
+    await header.getByRole('button', { name: 'Next year' }).click();
+    await expect.element(year).toHaveTextContent('2023');
+
+    await header.getByRole('button', { name: 'Previous year' }).click();
+    await expect.element(year).toHaveTextContent('All');
+  });
+
+  it('on a report page the arrows stop at the earliest and the latest year', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    const year = header.getByRole('combobox', { name: 'Year' });
+    await expect.element(year).toHaveTextContent('2025');
+    await expect.element(header.getByRole('button', { name: 'Next year' })).toBeDisabled();
+
+    await header.getByRole('button', { name: 'Previous year' }).click();
+    await header.getByRole('button', { name: 'Previous year' }).click();
+
+    await expect.element(year).toHaveTextContent('2023');
+    await expect.element(header.getByRole('button', { name: 'Previous year' })).toBeDisabled();
+    await expect.element(header.getByRole('button', { name: 'Next year' })).toBeEnabled();
+  });
+
+  it('the "[" and "]" keys step the year like the arrows, but not while a field is typed in', async () => {
+    const screen = await render(<App />);
+    const year = screen.getByRole('banner').getByRole('combobox', { name: 'Year' });
+    await expect.element(year).toHaveTextContent('2025');
+
+    await userEvent.keyboard('{[}');
+    await expect.element(year).toHaveTextContent('2024');
+    await userEvent.keyboard(']');
+    await expect.element(year).toHaveTextContent('2025');
+
+    await screen.getByRole('textbox', { name: 'Search' }).click();
+    await userEvent.keyboard('{[}');
+    await expect.element(year).toHaveTextContent('2025');
+  });
+
+  it('on a comparison page the arrows and the keys move both years by one, and stop at the ends of the list', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+    const yearA = header.getByRole('combobox', { name: 'Year A' });
+    const yearB = header.getByRole('combobox', { name: 'Year B' });
+    await expect.element(yearA).toHaveTextContent('2024');
+    await expect.element(yearB).toHaveTextContent('2025');
+    await expect.element(header.getByRole('button', { name: 'Next year' })).toBeDisabled();
+
+    await header.getByRole('button', { name: 'Previous year' }).click();
+
+    await expect.element(yearA).toHaveTextContent('2023');
+    await expect.element(yearB).toHaveTextContent('2024');
+    await expect.element(header.getByRole('button', { name: 'Previous year' })).toBeDisabled();
+
+    await userEvent.keyboard(']');
+
+    await expect.element(yearA).toHaveTextContent('2024');
+    await expect.element(yearB).toHaveTextContent('2025');
+  });
+
+  it('on a comparison page of the earliest and the latest year, picked in the dropdowns, both arrows are disabled', async () => {
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+    const yearA = header.getByRole('combobox', { name: 'Year A' });
+    const yearB = header.getByRole('combobox', { name: 'Year B' });
+    await expect.element(header.getByRole('button', { name: 'Previous year' })).toBeEnabled();
+
+    await yearA.click();
+    await screen.getByRole('option', { name: '2023' }).click();
+
+    await expect.element(yearA).toHaveTextContent('2023');
+    await expect.element(yearB).toHaveTextContent('2025');
+    await expect.element(header.getByRole('button', { name: 'Previous year' })).toBeDisabled();
+    await expect.element(header.getByRole('button', { name: 'Next year' })).toBeDisabled();
+
+    await userEvent.keyboard('{[}');
+    await expect.element(yearA).toHaveTextContent('2023');
+    await expect.element(yearB).toHaveTextContent('2025');
+  });
+
+  it('with one year in the list a comparison page has both arrows disabled', async () => {
+    installShellApi({ years: { list: () => Promise.resolve([yearPeriod(2025)]) } });
+    const screen = await render(<App />);
+    const header = screen.getByRole('banner');
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Comparison', 'Year Comparison').click();
+    await expect.element(header.getByRole('combobox', { name: 'Year B' })).toHaveTextContent('2025');
+
+    await expect.element(header.getByRole('button', { name: 'Previous year' })).toBeDisabled();
+    await expect.element(header.getByRole('button', { name: 'Next year' })).toBeDisabled();
   });
 
   it('on a report page Year lists the years only, and opening it from a data page with All selects the latest year', async () => {

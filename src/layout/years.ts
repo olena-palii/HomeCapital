@@ -48,3 +48,41 @@ export function refreshYearSelection(selection: DataYearSelection, yearList: num
   if (selection.year === 'all' || yearList.includes(selection.year)) return selection;
   return { type: 'data', year: yearList[yearList.length - 1] };
 }
+
+/**
+ * The year selection one step earlier or later, for the arrows and the keys of the year filter.
+ * @param selection - what is selected on the open page.
+ * @param step - `-1` for the year before, `1` for the year after.
+ * @param yearList - every year of the list, oldest first.
+ * @returns on a data page the neighbour in the circle of the years and All, where All stands between the latest and
+ * the earliest year; on a report page the neighbouring year; on a comparison page both years moved by one, see
+ * `stepComparison`. `selection` itself when there is no step: at the end of the list on a report or comparison
+ * page, and for a year that is not in the list.
+ */
+export function stepYearSelection(selection: YearSelection, step: -1 | 1, yearList: number[]): YearSelection {
+  if (selection.type === 'comparison') return stepComparison(selection, step, yearList);
+  if (selection.type === 'data') {
+    const circle: (number | 'all')[] = [...yearList, 'all'];
+    const index = circle.indexOf(selection.year);
+    if (index === -1) return selection;
+    return { type: 'data', year: circle[(index + step + circle.length) % circle.length] };
+  }
+  const index = yearList.indexOf(selection.year);
+  const year = index === -1 ? undefined : yearList[index + step];
+  return year === undefined ? selection : { type: 'report', year };
+}
+
+type ComparisonYearSelection = Extract<YearSelection, { type: 'comparison' }>;
+
+/**
+ * The compared years one step earlier or later. Both years move by one, so their distance and their order stay.
+ * @returns the moved pair; `selection` itself when a year would leave the list, or is not in it.
+ */
+function stepComparison(selection: ComparisonYearSelection, step: -1 | 1, yearList: number[]): YearSelection {
+  const a = yearList.indexOf(selection.a);
+  const b = yearList.indexOf(selection.b);
+  if (a === -1 || b === -1) return selection;
+  const movedA = yearList[a + step];
+  const movedB = yearList[b + step];
+  return movedA === undefined || movedB === undefined ? selection : { type: 'comparison', a: movedA, b: movedB };
+}

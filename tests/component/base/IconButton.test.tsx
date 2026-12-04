@@ -26,6 +26,29 @@ describe('IconButton', () => {
     await expect.element(await shownTooltip(screen)).toHaveTextContent('Hide menu');
   });
 
+  it('with a shortcut the tooltip shows "Press" and the key in a grey label after the label, and the name stays the label', async () => {
+    const screen = await render(
+      <div className="p-16">
+        <IconButton icon={ChevronRight} label="Next year" shortcut="]" />
+      </div>,
+    );
+    const button = screen.getByRole('button', { name: 'Next year', exact: true });
+    await expect.element(button).toHaveAttribute('aria-keyshortcuts', ']');
+
+    await button.hover();
+
+    const tooltip = await shownTooltip(screen);
+    expect(tooltip.element().textContent).toBe('Next yearPress ]');
+    const key = screen.getByText('Press ]').first();
+    await expect.element(key).toBeVisible();
+    const tokens = getComputedStyle(document.documentElement);
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = tokens.getPropertyValue('--color-primary-hover');
+    document.body.append(probe);
+    expect(getComputedStyle(key.element()).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+    probe.remove();
+  });
+
   it('it is a 36px square with a 20px icon', async () => {
     const screen = await render(<IconButton icon={Menu} label="Hide menu" />);
     const button = screen.getByRole('button', { name: 'Hide menu' }).element();
