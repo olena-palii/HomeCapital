@@ -61,20 +61,14 @@ describe('design tokens', () => {
     expect([mark.fill, line.color]).toEqual(['rgb(228, 228, 231)', 'rgb(228, 228, 231)']);
   });
 
-  it('the tint of a colored badge and the halo of a status dot are stronger in the dark theme', async () => {
-    const tint = () => getComputedStyle(document.documentElement).getPropertyValue('--badge-tint').trim();
+  it('the halo of a status dot is stronger in the dark theme', async () => {
     const danger = await styleOf('bg-danger-halo');
     const neutral = await styleOf('bg-neutral-halo');
-    expect([tint(), danger.backgroundColor, neutral.backgroundColor]).toEqual([
-      '12%',
-      'rgb(254, 226, 226)',
-      'rgb(243, 244, 246)',
-    ]);
+    expect([danger.backgroundColor, neutral.backgroundColor]).toEqual(['rgb(254, 226, 226)', 'rgb(243, 244, 246)']);
 
     document.documentElement.dataset.theme = 'dark';
 
-    expect([tint(), danger.backgroundColor, neutral.backgroundColor]).toEqual([
-      '24%',
+    expect([danger.backgroundColor, neutral.backgroundColor]).toEqual([
       'rgba(239, 68, 68, 0.3)',
       'rgba(113, 113, 122, 0.3)',
     ]);

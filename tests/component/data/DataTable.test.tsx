@@ -144,7 +144,7 @@ describe('DataTable', () => {
     await expect.element(await shownTooltip(screen)).toHaveTextContent('Household goods, repairs, and everything else');
   });
 
-  it('a badge with a color shows a dot of that color before its text, on a pill tinted with 12% of the color; a row without one has no dot and a surface-subtle pill', async () => {
+  it('a badge with a color shows a dot of that color before its text, on a pill tinted with 24% of the color; a row without one has no dot and a surface-subtle pill', async () => {
     type Category = { id: number; category: string; category_color: string | null };
     const screen = await render(
       table<Category>({
@@ -166,8 +166,8 @@ describe('DataTable', () => {
       const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
       return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
     };
-    // 12% of #16a34a over the white surface.
-    expect(rgb(getComputedStyle(pill).backgroundColor)).toEqual([227, 244, 233]);
+    // 24% of #16a34a over the white surface.
+    expect(rgb(getComputedStyle(pill).backgroundColor)).toEqual([199, 233, 212]);
     const unknown = screen.getByText('Unknown').element().closest('[data-badge]')!;
     expect(unknown.querySelector('[data-dot]')).toBeNull();
     expect(getComputedStyle(unknown).backgroundColor).toBe('rgb(243, 244, 246)');
@@ -196,7 +196,7 @@ describe('DataTable', () => {
     expect(screen.getByText('unknown').element().closest('[data-badge]')!.querySelector('svg')).toBeNull();
   });
 
-  it('a badge with a color and an icon shows the icon in that color in place of the dot', async () => {
+  it('a badge with a color and an icon shows the icon in place of the dot, in that color mixed with 35% black in the light theme and as it is in the dark one', async () => {
     type Category = { id: number; category: string; category_color: string };
     const screen = await render(
       table<Category>({
@@ -210,9 +210,22 @@ describe('DataTable', () => {
     const food = screen.getByText('Food').element();
     const pill = food.closest('[data-badge]')!;
     const icon = pill.querySelector('svg')!;
-    expect(getComputedStyle(icon).color).toBe('rgb(22, 163, 74)');
+    /** The red, green, and blue of a computed color, which a mix reports as `color(srgb r g b)` in parts of 1. */
+    const rgb = (color: string) => {
+      const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
+    };
+    // 65% of #16a34a, the rest black.
+    expect(rgb(getComputedStyle(icon).color)).toEqual([14, 106, 48]);
     expect(icon.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pill.querySelector('[data-dot]')).toBeNull();
+
+    document.documentElement.dataset.theme = 'dark';
+    try {
+      expect(rgb(getComputedStyle(icon).color)).toEqual([22, 163, 74]);
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
   });
 
   it('a flag cell shows a success Check named "Yes" for true and a border-strong X named "No" for false, centered', async () => {

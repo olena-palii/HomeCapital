@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.64.3] - 2026-12-04 - Light Theme Badges
+
+### Changed
+
+- Category badges in the light theme have a stronger tint and darker icons.
+- The app mark in the header is one color, without the gold base.
+
 ## [0.64.2] - 2026-12-04 - Unused Report Code
 
 ### Added

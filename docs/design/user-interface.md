@@ -149,7 +149,7 @@ In the dark theme the surfaces are grays with a slight cool tint and the texts l
 
 #### Category Colors
 
-Each category has its own color and its own icon, both chosen by the user. The color is shown as a swatch in the Categories table and is used for that category in all report charts. The icon, a Lucide icon from a fixed list of category icons (`Tag` when none is chosen), is shown in the category color before the category name in the category badges (16px), whose background is a soft tint of the color, 12% of it over `surface` in the light theme and 24% in the dark one: the Category column of Expenses and Incomes, and the Name column of Categories and Income Categories. The Icon column of Categories and Income Categories shows the icon alone in `text-secondary` (20px), as the Icon field does. The built-in Unknown has no icon in a badge and keeps the `surface-subtle` background. Reports, chart legends, and the category dropdowns and filters show the color as a dot.
+Each category has its own color and its own icon, both chosen by the user. The color is shown as a swatch in the Categories table and is used for that category in all report charts. The icon, a Lucide icon from a fixed list of category icons (`Tag` when none is chosen), is shown in the category color, mixed with 35% black in the light theme so light colors stay visible, before the category name in the category badges (16px), whose background is a soft tint of the color, 24% of it over `surface` in both themes: the Category column of Expenses and Incomes, and the Name column of Categories and Income Categories. The Icon column of Categories and Income Categories shows the icon alone in `text-secondary` (20px), as the Icon field does. The built-in Unknown has no icon in a badge and keeps the `surface-subtle` background. Reports, chart legends, and the category dropdowns and filters show the color as a dot.
 
 #### Fixed Value Badges
 
@@ -472,10 +472,10 @@ When the app starts it opens on **Data → Expenses**. The window opens at 1280 
 
 Left side:
 
-| Element        | Icon        | Behavior                                                                                                                                                                                                      |
-| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sidebar toggle | `Menu` (☰) | Hides or shows the sidebar. When the sidebar is hidden, the working area takes the full width.                                                                                                                |
-| App title      | App mark    | Shows "Grand" (`heading`, semibold), the column of the app icon (`ink`, its base `warning-medium`), and "Capital" (`text-muted`, medium). It cannot be clicked. In a header narrower than 600px it is hidden. |
+| Element        | Icon        | Behavior                                                                                                                                                                                          |
+| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar toggle | `Menu` (☰) | Hides or shows the sidebar. When the sidebar is hidden, the working area takes the full width.                                                                                                    |
+| App title      | App mark    | Shows "Grand" (`heading`, semibold), the column of the app icon (`ink`, base included), and "Capital" (`text-muted`, medium). It cannot be clicked. In a header narrower than 600px it is hidden. |
 
 Right side, from left to right:
 

@@ -1,5 +1,5 @@
 /**
- * The column of the app icon (build/icon.svg) without its tile: a pediment, four columns, and a gold base.
+ * The column of the app icon (build/icon.svg) without its tile: a pediment, four columns, and a base, all in `ink`.
  * @param className - size and placement.
  */
 export function AppMark({ className }: { className?: string }) {
@@ -12,8 +12,8 @@ export function AppMark({ className }: { className?: string }) {
         <rect x="431" y="467" width="59" height="221" rx="7" />
         <rect x="534" y="467" width="59" height="221" rx="7" />
         <rect x="637" y="467" width="59" height="221" rx="7" />
+        <rect x="262" y="717" width="500" height="52" rx="11" />
       </g>
-      <rect x="262" y="717" width="500" height="52" rx="11" className="fill-warning-medium" />
     </svg>
   );
 }

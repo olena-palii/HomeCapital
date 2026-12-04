@@ -105,8 +105,8 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Share of its color in the tint a colored badge stands on; the rest is the surface. */
-    --badge-tint: 12%;
+    /* Share of black mixed into the icon of a colored badge, so light colors such as yellow stay visible on white. */
+    --badge-icon-shade: 35%;
     /* The details panel, and the room the pagination row leaves for it: 400px, less in a narrow window, 360px at least. */
     --details-width: clamp(360px, 32vw, 400px);
   }
@@ -116,7 +116,7 @@
    */
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --badge-tint: 24%;
+    --badge-icon-shade: 0%;
 
     --color-surface: #1f1f22;
     --color-surface-muted: #26262a;
