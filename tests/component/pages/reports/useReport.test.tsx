@@ -181,6 +181,79 @@ describe('useReport', () => {
     await expect.poll(() => years).toEqual([2025, 2026]);
   });
 
+  it('what a call answered is kept for the current deps also when it is empty, through a refresh, and not after it fails', async () => {
+    installFakeApi({});
+    let answer: Result<Summary> = ok({ rows: [] });
+    let hold: Promise<void> = Promise.resolve();
+    const { report, update } = await mount([2025], {
+      summary: { load: () => hold.then(() => answer), isEmpty: hasNoRows },
+    });
+    await expect.poll(() => report().data.summary).toEqual({ status: 'empty' });
+    expect(report().answered).toEqual({ summary: { rows: [] } });
+
+    // A refresh keeps it until the new answer; a change of deps drops it at once.
+    const gate = deferred<void>();
+    hold = gate.promise;
+    report().refresh();
+    await expect.poll(() => report().data.summary).toEqual({ status: 'loading' });
+    expect(report().answered).toEqual({ summary: { rows: [] } });
+    await update([2026]);
+    expect(report().answered).toEqual({});
+
+    answer = { ok: false, issues: [{ message: 'No rate' }] };
+    gate.resolve();
+    await expect.poll(() => report().data.summary).toEqual({ status: 'error' });
+    expect(report().answered).toEqual({});
+  });
+
+  it('the step before a load runs once and every loader of that load gets its result', async () => {
+    installFakeApi({});
+    let steps = 0;
+    const before = () => {
+      steps += 1;
+      return Promise.resolve(`step ${steps}`);
+    };
+    function Probe({ deps }: { deps: unknown[] }) {
+      const report = useReport(
+        deps,
+        {
+          summary: { load: (step: string) => Promise.resolve(ok<Summary>({ rows: [step] })), isEmpty: hasNoRows },
+          history: {
+            load: (step: string) => Promise.resolve(ok([step])),
+            isEmpty: (data: string[]) => data.length === 0,
+          },
+        },
+        before,
+      );
+      return <p>{JSON.stringify(report.data)}</p>;
+    }
+    const screen = await render(<Probe deps={[2025]} />);
+    const ready = (step: string) =>
+      JSON.stringify({
+        summary: { status: 'ready', data: { rows: [step] } },
+        history: { status: 'ready', data: [step] },
+      });
+
+    await expect.element(screen.getByText(ready('step 1'))).toBeVisible();
+    expect(steps).toBe(1);
+
+    await screen.rerender(<Probe deps={[2026]} />);
+    await expect.element(screen.getByText(ready('step 2'))).toBeVisible();
+    expect(steps).toBe(2);
+  });
+
+  it('when the step before a load fails, every call of the load is error', async () => {
+    installFakeApi({});
+    const { result } = await renderHook(() =>
+      useReport(
+        [2025],
+        { summary: { load: () => Promise.resolve(ok<Summary>({ rows: ['Bills'] })), isEmpty: hasNoRows } },
+        () => Promise.reject(new Error('no years')),
+      ),
+    );
+    await expect.poll(() => result.current.data).toEqual({ summary: { status: 'error' } });
+  });
+
   it('onDataChanged makes the report stale and loads nothing, however many events come', async () => {
     const api = installFakeApi({});
     let calls = 0;

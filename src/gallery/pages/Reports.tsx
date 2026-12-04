@@ -20,17 +20,21 @@ import {
   KpiStrip,
   KpiTaxesDueCard,
   KpiTotalCard,
+  MonthBars,
+  PaidExpectedDrilldown,
   LineChart,
   PairedBarsChart,
   PassiveIncomeSpotlightCard,
   QuadrantMatrix,
   RankedBarsChart,
+  RecordDrilldown,
   ReportPage,
   ReportPeriodBar,
   ReportSection,
   ReportTable,
   RunwayBarsChart,
   RunwayScenarioCard,
+  ShareDrilldown,
   ShareShiftChart,
   StackedBarChart,
   SubscriptionsSpotlightCard,
@@ -1783,6 +1787,99 @@ function HoldingDrilldownExamples() {
   );
 }
 
+/** components/reports: the drill-downs of a breakdown row. */
+function RowDrilldownExamples() {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(
+    (label, index) => ({ label, amount: [420, 380, 0, 510, 460, 0, 720, 390, 410, 0, 450, 640][index] }),
+  );
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <Example title="Month bars">
+        <div className="w-80">
+          <MonthBars months={months} color={chartFallbackPalette[0]} currencySymbol="€" />
+        </div>
+      </Example>
+      <Example title="Records: months and largest records">
+        <RecordDrilldown
+          title="Groceries"
+          color={chartFallbackPalette[0]}
+          note="48 expenses · Avg 91.25 €"
+          monthsTitle="Monthly Spending (2025)"
+          months={months}
+          recordsTitle="Largest Expenses"
+          records={{ status: 'ready', items: topRecordItems }}
+          errorText="Could not load largest expenses"
+          emptyText="No expenses in this category"
+          currency="EUR"
+          currencySymbol="€"
+          actions={[{ label: 'View in Data → Expenses', onClick: () => {} }]}
+          onClose={() => {}}
+        />
+      </Example>
+      <Example title="Records: loading">
+        <RecordDrilldown
+          title="Groceries"
+          color={chartFallbackPalette[0]}
+          monthsTitle="Monthly Spending (2025)"
+          months={months}
+          recordsTitle="Largest Expenses"
+          records={undefined}
+          errorText="Could not load largest expenses"
+          emptyText="No expenses in this category"
+          currency="EUR"
+          currencySymbol="€"
+          onClose={() => {}}
+        />
+      </Example>
+      <Example title="Records: could not load">
+        <RecordDrilldown
+          title="Groceries"
+          color={chartFallbackPalette[0]}
+          monthsTitle="Monthly Spending (2025)"
+          months={months}
+          recordsTitle="Largest Expenses"
+          records={{ status: 'error' }}
+          errorText="Could not load largest expenses"
+          emptyText="No expenses in this category"
+          currency="EUR"
+          currencySymbol="€"
+          onClose={() => {}}
+        />
+      </Example>
+      <Example title="Parts with shares and counts">
+        <ShareDrilldown
+          title="Brokerage Commissions by Institution"
+          color={chartFallbackPalette[1]}
+          nameHeader="Institution"
+          parts={[
+            { key: 'ibkr', name: 'Interactive Brokers', amount: 184.5, percent: 71.2, count: 38 },
+            { key: 'f24', name: 'Freedom24', amount: 74.6, percent: 28.8, count: 9 },
+          ]}
+          showCount
+          currencySymbol="€"
+          actions={[{ label: 'View in Data → Commissions', onClick: () => {} }]}
+          onClose={() => {}}
+        />
+      </Example>
+      <Example title="Paid against expected">
+        <PaidExpectedDrilldown
+          title="Salary · 2025 Tax Year"
+          color={chartFallbackPalette[2]}
+          label="Salary"
+          paid={6200}
+          expected={9000}
+          currencySymbol="€"
+          actions={[
+            { label: 'Edit Expected Rate', onClick: () => {} },
+            { label: 'View in Data → Taxes', onClick: () => {} },
+          ]}
+          onClose={() => {}}
+        />
+      </Example>
+    </div>
+  );
+}
+
 /** components/reports: all-time portfolio return summary strip and proportion bars. */
 function AllTimeReturnExamples() {
   return (
@@ -2039,6 +2136,9 @@ export function ReportBlocksPage() {
       </Section>
       <Section title="Holding drill-down">
         <HoldingDrilldownExamples />
+      </Section>
+      <Section title="Row drill-downs">
+        <RowDrilldownExamples />
       </Section>
       <Section title="Quadrant matrix">
         <QuadrantMatrixExamples />

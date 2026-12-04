@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { AlertDialog, Button } from '../../components/base';
+import type { ReportSectionProps } from '../../components/reports';
 import type { Result } from '@services';
 
 /**
@@ -27,6 +28,9 @@ function errorOf(error: unknown): string {
   return error instanceof Error ? error.message : 'The chart could not be drawn';
 }
 
+/** The props of `ReportSection` that give it its export button. */
+export type SectionExport = Pick<ReportSectionProps<unknown>, 'exportAs' | 'exporting' | 'onExport'>;
+
 /** Saves the files of a report page's sections (user-interface.md 4.7). */
 export function useReportExport(): {
   /** Whether the export of the section with this key runs. */
@@ -35,6 +39,10 @@ export function useReportExport(): {
   png: (key: string, node: HTMLElement, fileName: string) => void;
   /** Saves the rows with `files.saveCsv`. */
   csv: (key: string, fileName: string, rows: string[][]) => void;
+  /** The export props of a section whose content is saved as an image. */
+  pngOf: (key: string, fileName: string) => SectionExport;
+  /** The export props of a section whose rows are saved; `rows` answers `null` while there is nothing to save. */
+  csvOf: (key: string, fileName: string, rows: () => string[][] | null) => SectionExport;
   /** The "Could not export" alert while an export failed, else `null`. */
   alert: ReactNode;
 } {
@@ -58,11 +66,28 @@ export function useReportExport(): {
   };
   const close = () => setFailed(null);
 
+  const png = (key: string, node: HTMLElement, fileName: string) =>
+    run(key, () => toPng(node, imageOptions()).then((dataUrl) => window.api.files.savePng(fileName, dataUrl)));
+  const csv = (key: string, fileName: string, rows: string[][]) =>
+    run(key, () => window.api.files.saveCsv(fileName, rows));
+
   return {
     exporting: (key) => running.has(key),
-    png: (key, node, fileName) =>
-      run(key, () => toPng(node, imageOptions()).then((dataUrl) => window.api.files.savePng(fileName, dataUrl))),
-    csv: (key, fileName, rows) => run(key, () => window.api.files.saveCsv(fileName, rows)),
+    png,
+    csv,
+    pngOf: (key, fileName) => ({
+      exportAs: 'png',
+      exporting: running.has(key),
+      onExport: (node) => png(key, node, fileName),
+    }),
+    csvOf: (key, fileName, rows) => ({
+      exportAs: 'csv',
+      exporting: running.has(key),
+      onExport: () => {
+        const lines = rows();
+        if (lines !== null) csv(key, fileName, lines);
+      },
+    }),
     alert: failed !== null && (
       <AlertDialog
         tone="danger"

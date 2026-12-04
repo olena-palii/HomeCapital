@@ -100,6 +100,37 @@ export function formatPercent(value: number): string {
 }
 
 /**
+ * Percentage of a change, with `+` above zero: `+12.3%`, `-4.0%`, `0.0%`.
+ * @param value - the percentage, as the backend returns it.
+ */
+export function formatSignedPercent(value: number): string {
+  return `${plus(value)}${formatPercent(value)}`;
+}
+
+/**
+ * Amount of a change with its currency symbol, with `+` above zero: `+1,234.50 €`, `-20.00 €`.
+ * @param value - the amount.
+ * @param symbol - the currency symbol.
+ */
+export function formatSignedAmount(value: number, symbol: string): string {
+  return `${plus(value)}${withSymbol(formatAmount(value), symbol)}`;
+}
+
+/**
+ * Shortened amount of a change with its currency symbol, with `+` above zero: `+147.7k ₴`, `-1.22M ₴`.
+ * @param value - the amount.
+ * @param symbol - the currency symbol.
+ */
+export function formatSignedCompactAmount(value: number, symbol: string): string {
+  return `${plus(value)}${withSymbol(formatCompactAmount(value), symbol)}`;
+}
+
+/** The sign a formatted number lacks: `+` above zero. */
+function plus(value: number): string {
+  return value > 0 ? '+' : '';
+}
+
+/**
  * Percentage that may be a small share, such as the fees of a record: one decimal from 0.1, two below 0.1
  * (`0.04%`), three below 0.01 (`0.004%`), and `0%` below 0.001.
  * @param value - the percentage, 0–100 as the backend returns it.

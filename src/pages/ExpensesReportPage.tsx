@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleDollarSign, History, LayoutDashboard, Lightbulb } from 'lucide-react';
-import { EmptyState, Spinner, Tabs, TextButton, ToggleGroup, Tooltip } from '../components/base';
+import { ToggleGroup, Tooltip } from '../components/base';
 import type { Tab } from '../components/base';
 import {
   CategorySparklineGrid,
-  ColorDot,
   CurrencyMixCard,
   DonutChart,
   KpiAverageCard,
@@ -13,14 +12,13 @@ import {
   KpiTotalCard,
   QuadrantMatrix,
   RankedBarsChart,
-  ReportPage,
-  ReportPeriodBar,
   ReportSection,
   ReportTable,
   StackedBarChart,
   SubscriptionsSpotlightCard,
   TopRecordsCard,
   reportCsv,
+  RecordDrilldown,
 } from '../components/reports';
 import type {
   CategorySparklineItem,
@@ -38,24 +36,29 @@ import {
   countOf,
   formatAmount,
   formatCompactAmount,
-  formatDate,
   formatNumber,
   formatPercent,
   withSymbol,
 } from '../format/formatters';
 import { chartSeriesColors } from '../styles/chart-colors';
-import { SHORT_MONTHS, findScrollContainer, monthlyDivisorNote, shownOf } from './reports/report-helpers';
+import {
+  SHORT_MONTHS,
+  findScrollContainer,
+  periodBarOf,
+  historyLabels,
+  monthBars,
+  recordsNote,
+  shownOf,
+} from './reports/report-helpers';
 import type {
   CategoryHistory,
   CurrencyMixReport,
   DateRange,
   DonutSlice as ServiceDonutSlice,
   HistoryPoint,
-  MonthlyDateRange,
   MonthlySummaryReport,
   MonthlyTimelineReport,
   QuadrantKey,
-  Result,
   SummaryReport,
   TopExpenseRow,
 } from '@services';
@@ -64,27 +67,19 @@ import type { Month } from './data/records';
 import { buildBreakdownRows, expenseBreakdownColumns } from './reports/expense-columns';
 import type { BreakdownMode, BreakdownRow } from './reports/expense-columns';
 import type { ReportLink, ReportView } from './reports/links';
-import { useReport } from './reports/useReport';
 import type { ReportScope } from './reports/useReport';
+import { ReportFrame } from './reports/ReportFrame';
 import { useReportExport } from './reports/useReportExport';
-import { reportYears } from './reports/years';
+import { useRowDrilldown } from './reports/useRowDrilldown';
+import { mapResult, useYearReport } from './reports/useYearReport';
+import type { WithCurrency } from './reports/useYearReport';
 
 type ReportTab = 'overview' | 'insights' | 'history';
 type CategoryView = 'bars' | 'donut';
 type TimelineMode = 'mandatory' | 'regular' | 'subscription' | 'total';
 type HistoryMode = 'mandatory' | 'regular';
 
-type WithCurrency<T> = T & { symbol: string; currency: string };
-
 type CategoryTopEntry = { status: 'ready'; items: TopExpenseRow[] } | { status: 'error' };
-
-type PeriodMeta = {
-  period: DateRange;
-  whole_months: MonthlyDateRange;
-  unconverted: SummaryReport['unconverted'];
-  currency: string;
-  symbol: string;
-};
 
 export type ExpensesReportPageProps = {
   scope: ReportScope;
@@ -370,16 +365,7 @@ function historyPoints(points: HistoryPoint[], symbol: string, mode: HistoryMode
       non_regular: point.non_regular,
     };
 
-    let topLabel: string | undefined;
-    let topLabelTone: StackedBarPoint['topLabelTone'];
-    if (point.partial && point.annualized !== null) {
-      topLabel = `Est. ${withSymbol(formatCompactAmount(point.annualized), symbol)}`;
-      topLabelTone = 'muted';
-    } else if (point.yoy_percent !== null) {
-      topLabel = `${point.yoy_percent > 0 ? '+' : ''}${formatPercent(point.yoy_percent)}`;
-      topLabelTone = point.yoy_percent > 0 ? 'danger' : point.yoy_percent < 0 ? 'success' : 'muted';
-    }
-
+    const labels = historyLabels(point, symbol, 'down');
     const tooltipRows: ChartTooltipRow[] = [
       { label: 'Total', value: withSymbol(formatAmount(point.total), symbol) },
       ...series.map((s) => ({
@@ -387,16 +373,8 @@ function historyPoints(points: HistoryPoint[], symbol: string, mode: HistoryMode
         label: s.name,
         value: withSymbol(formatAmount(values[s.key] ?? 0), symbol),
       })),
+      ...labels.tooltipRows,
     ];
-    if (point.partial && point.annualized !== null) {
-      tooltipRows.push({ label: 'Projected full year', value: withSymbol(formatAmount(point.annualized), symbol) });
-    }
-    if (point.yoy_percent !== null) {
-      tooltipRows.push({
-        label: 'Change vs previous',
-        value: `${point.yoy_percent > 0 ? '+' : ''}${formatPercent(point.yoy_percent)}`,
-      });
-    }
 
     return {
       key: String(point.year),
@@ -404,9 +382,7 @@ function historyPoints(points: HistoryPoint[], symbol: string, mode: HistoryMode
       values,
       total: point.total,
       partial: point.partial,
-      projectedTotal: point.partial ? point.annualized : null,
-      topLabel,
-      topLabelTone,
+      ...labels,
       tooltipRows,
     };
   });
@@ -476,106 +452,65 @@ function sparklineItemsOf(
 
 /** Reports → Expenses ([user-interface.md 6.1](../../docs/design/user-interface.md#61-reports-expenses)). */
 export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: ExpensesReportPageProps) {
-  const { year, currency, currencySymbol } = scope;
+  const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;
 
   const [tab, setTab] = useState<ReportTab>('overview');
   const [categoryView, setCategoryView] = useState<CategoryView>('donut');
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('yearly');
   const [breakdownSort, setBreakdownSort] = useState<ReportSort | null>(null);
-  const [selection, setSelection] = useState<{ scope: string; key: string } | null>(null);
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('mandatory');
   const [historyMode, setHistoryMode] = useState<HistoryMode>('mandatory');
   const [refreshGen, setRefreshGen] = useState(0);
   const [categoryTopCache, setCategoryTopCache] = useState<Record<string, CategoryTopEntry>>({});
-  const [periodMeta, setPeriodMeta] = useState<PeriodMeta | null>(null);
-  const breakdownRef = useRef<HTMLDivElement>(null);
-  const pendingScrollKey = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const selectedCategoryKey = selection?.scope === scopeKey ? selection.key : null;
+  const { attach: breakdownRef, ...drilldown } = useRowDrilldown(
+    scopeKey,
+    (key) => categoryTopCache[`${year}-${currency}-${refreshGen}-${Number(key)}`] !== undefined,
+  );
+  const selectedCategoryKey = drilldown.key;
 
-  const yearSummary = async () => {
-    const { period } = await reportYears(year);
-    return { from: period.from, to: period.to, currency };
-  };
+  const top = (items: TopExpenseRow[]) => ({ items });
 
-  // Each answer keeps the currency & symbol it was asked in so loading a new currency keeps previous labels intact.
-  const keepCurrency = <T,>(result: Result<T>): Result<WithCurrency<T>> =>
-    result.ok ? { ok: true, data: { ...result.data, symbol: currencySymbol, currency } } : result;
-
-  const report = useReport([year, currency], {
+  const report = useYearReport(scope, {
     summary: {
-      load: async () => {
-        const result = await window.api.expenseReports.summary(await yearSummary());
-        if (result.ok) {
-          setPeriodMeta({
-            period: result.data.period,
-            whole_months: result.data.whole_months,
-            unconverted: result.data.unconverted,
-            currency,
-            symbol: currencySymbol,
-          });
-        }
-        return keepCurrency(result);
-      },
-      isEmpty: (summary: WithCurrency<SummaryReport>) => summary.rows.length === 0,
+      load: (request) => window.api.expenseReports.summary(request.yearOptions),
+      isEmpty: (summary: SummaryReport) => summary.rows.length === 0,
     },
     monthly: {
-      load: async () => keepCurrency(await window.api.expenseReports.monthlySummary(await yearSummary())),
-      isEmpty: (monthly: WithCurrency<MonthlySummaryReport>) => monthly.rows.length === 0,
+      load: (request) => window.api.expenseReports.monthlySummary(request.yearOptions),
+      isEmpty: (monthly: MonthlySummaryReport) => monthly.rows.length === 0,
     },
     timeline: {
-      load: async () => keepCurrency(await window.api.expenseReports.monthlyTimeline(await yearSummary())),
-      isEmpty: (timeline: WithCurrency<MonthlyTimelineReport>) => timeline.points.every((p) => p.total === 0),
+      load: (request) => window.api.expenseReports.monthlyTimeline(request.yearOptions),
+      isEmpty: (timeline: MonthlyTimelineReport) => timeline.points.every((p) => p.total === 0),
     },
     currencyMix: {
-      load: async () => keepCurrency(await window.api.expenseReports.currencyMix(await yearSummary())),
-      isEmpty: (mix: WithCurrency<CurrencyMixReport>) => mix.rows.length === 0,
+      load: (request) => window.api.expenseReports.currencyMix(request.yearOptions),
+      isEmpty: (mix: CurrencyMixReport) => mix.rows.length === 0,
     },
     topExpenses: {
-      load: async () => {
-        const result = await window.api.expenseReports.topExpenses({ ...(await yearSummary()), limit: 5 });
-        return result.ok ? { ok: true, data: { items: result.data, symbol: currencySymbol, currency } } : result;
-      },
-      isEmpty: (top: WithCurrency<{ items: TopExpenseRow[] }>) => top.items.length === 0,
+      load: async (request) =>
+        mapResult(await window.api.expenseReports.topExpenses({ ...request.yearOptions, limit: 5 }), top),
+      isEmpty: (list: { items: TopExpenseRow[] }) => list.items.length === 0,
     },
     topSubscriptions: {
-      load: async () => {
-        const result = await window.api.expenseReports.topExpenses({
-          ...(await yearSummary()),
-          subscription: true,
-          limit: 5,
-        });
-        return result.ok ? { ok: true, data: { items: result.data, symbol: currencySymbol, currency } } : result;
-      },
-      isEmpty: (top: WithCurrency<{ items: TopExpenseRow[] }>) => top.items.length === 0,
+      load: async (request) =>
+        mapResult(
+          await window.api.expenseReports.topExpenses({ ...request.yearOptions, subscription: true, limit: 5 }),
+          top,
+        ),
+      isEmpty: (list: { items: TopExpenseRow[] }) => list.items.length === 0,
     },
     history: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        const result = await window.api.expenseReports.history({
-          ...range,
-          currency,
-          current_period: { from: latestPeriod.from, to: latestPeriod.to },
-        });
-        return result.ok ? { ok: true, data: { points: result.data, symbol: currencySymbol, currency } } : result;
-      },
-      isEmpty: (history: WithCurrency<{ points: HistoryPoint[] }>) => history.points.every((p) => p.total === 0),
+      load: async (request) =>
+        mapResult(await window.api.expenseReports.history(request.historyOptions), (points) => ({ points })),
+      isEmpty: (history: { points: HistoryPoint[] }) => history.points.every((p) => p.total === 0),
     },
     categoryHistory: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        return keepCurrency(
-          await window.api.expenseReports.categoryHistory({
-            ...range,
-            currency,
-            current_period: { from: latestPeriod.from, to: latestPeriod.to },
-            selected_year: year,
-          }),
-        );
-      },
-      isEmpty: (ch: WithCurrency<CategoryHistory>) => ch.categories.length === 0,
+      load: (request) => window.api.expenseReports.categoryHistory({ ...request.historyOptions, selected_year: year }),
+      isEmpty: (ch: CategoryHistory) => ch.categories.length === 0,
     },
   });
 
@@ -648,53 +583,10 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
   const exporter = useReportExport();
   const empty = `No data available for ${year}`;
 
-  const scrollToExpandedCategory = (key: string) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const root = breakdownRef.current;
-        if (!root) return;
-        const row = root.querySelector<HTMLElement>(`tr[data-row-key="${key}"]`);
-        if (!row) return;
-        const expanded = root.querySelector<HTMLElement>(`tr[data-expanded-key="${key}"]`);
-        const endEl = (expanded?.nextElementSibling as HTMLElement | null) ?? expanded ?? row;
-        const container = findScrollContainer(row);
-        if (container) {
-          const containerRect = container.getBoundingClientRect();
-          const rowRect = row.getBoundingClientRect();
-          const endRect = endEl.getBoundingClientRect();
-          const margin = 16;
-          const topTarget = container.scrollTop + (rowRect.top - containerRect.top) - margin;
-          const bottomTarget = container.scrollTop + (endRect.bottom - containerRect.bottom) + margin;
-          if (rowRect.top < containerRect.top + margin) {
-            container.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
-          } else if (endRect.bottom > containerRect.bottom - margin) {
-            container.scrollTo({ top: Math.min(bottomTarget, topTarget), behavior: 'smooth' });
-          }
-          return;
-        }
-        endEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      });
-    });
-  };
-
-  useEffect(() => {
-    if (pendingScrollKey.current === null || pendingScrollKey.current !== selectedCategoryKey || !expandedCached)
-      return;
-    const key = pendingScrollKey.current;
-    pendingScrollKey.current = null;
-    scrollToExpandedCategory(key);
-  }, [selectedCategoryKey, expandedCached]);
-
-  const selectCategoryFromChart = (key: string) => {
-    pendingScrollKey.current = key;
-    setSelection({ scope: scopeKey, key });
-    scrollToExpandedCategory(key);
-  };
-
   const toggleCategoryRow = (row: BreakdownRow) => {
     if (row.category_id === null) return;
     const key = String(row.category_id);
-    setSelection((prev) => (prev?.scope === scopeKey && prev.key === key ? null : { scope: scopeKey, key }));
+    drilldown.toggle(key);
   };
 
   const partialYears = useMemo(() => {
@@ -715,7 +607,7 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
         : 0
     : 0;
 
-  const periodInfo = summaryShown ?? periodMeta;
+  const periodInfo = summaryShown ?? report.answered.summary;
   const overviewEmpty = report.data.summary.status === 'empty';
   const insightsEmpty =
     report.data.summary.status === 'empty' &&
@@ -725,564 +617,416 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
   const historyEmpty = report.data.history.status === 'empty' && report.data.categoryHistory.status === 'empty';
 
   return (
-    <ReportPage title="Expenses Report" stale={report.stale} firstLoad={report.firstLoad} onRefresh={handleRefresh}>
-      <div ref={rootRef} className="flex flex-col gap-4">
-        {periodInfo && (
-          <ReportPeriodBar
-            period={`${formatDate(periodInfo.period.from)} – ${formatDate(periodInfo.period.to)}`}
-            monthlyNote={monthlyDivisorNote(periodInfo.whole_months)}
-            unconverted={
-              periodInfo.unconverted.count > 0
-                ? {
-                    count: periodInfo.unconverted.count,
-                    currencies: periodInfo.unconverted.currencies,
-                    onOpenCurrencies,
-                  }
-                : undefined
+    <ReportFrame
+      title="Expenses Report"
+      report={report}
+      onRefresh={handleRefresh}
+      periodBar={periodBarOf(periodInfo, { onOpenCurrencies })}
+      tabsLabel="Expenses report sections"
+      tabs={REPORT_TABS}
+      tab={tab}
+      onTabChange={setTab}
+      emptyTabs={{ overview: overviewEmpty, insights: insightsEmpty, history: historyEmpty }}
+      emptyText={empty}
+      exportAlert={exporter.alert}
+      rootRef={rootRef}
+    >
+      {tab === 'overview' && !overviewEmpty && (
+        <>
+          {summaryShown && summaryShown.rows.length > 0 && (
+            <KpiStrip>
+              <KpiTotalCard
+                title="Expenses"
+                amount={summaryShown.totals.total}
+                currencySymbol={summaryShown.symbol}
+                count={summaryShown.totals.count}
+                isPartial={summaryShown.is_partial}
+                previousYear={year - 1}
+                yoyPercent={summaryShown.yoy_percent}
+                favorable="down"
+              />
+              <KpiAverageCard
+                amount={kpiMonthlyAverage}
+                wholeMonths={summaryShown.whole_months.months}
+                currencySymbol={summaryShown.symbol}
+                footer={
+                  summaryShown.is_partial && summaryShown.annualized_total !== null
+                    ? `Projected full year: ${withSymbol(formatCompactAmount(summaryShown.annualized_total), summaryShown.symbol)}`
+                    : summaryShown.totals.count > 0
+                      ? `Avg per expense: ${withSymbol(formatAmount(summaryShown.totals.total / summaryShown.totals.count), summaryShown.symbol)}`
+                      : null
+                }
+              />
+              <KpiSplitCard
+                title="Spending Structure"
+                span={2}
+                currencySymbol={summaryShown.symbol}
+                bars={[
+                  {
+                    ariaLabel: 'Mandatory Share',
+                    leftLabel: 'Mandatory',
+                    leftAmount: summaryShown.totals.mandatory,
+                    leftPercent: summaryShown.totals.mandatory_percent,
+                    leftColor: chartSeriesColors.mandatory,
+                    rightLabel: 'Optional',
+                    rightAmount: summaryShown.totals.non_mandatory,
+                    rightColor: chartSeriesColors.nonMandatory,
+                  },
+                  {
+                    ariaLabel: 'Regular Share',
+                    leftLabel: 'Regular',
+                    leftAmount: summaryShown.totals.regular,
+                    leftPercent: summaryShown.totals.regular_percent,
+                    leftColor: chartSeriesColors.regular,
+                    rightLabel: 'One-off',
+                    rightAmount: summaryShown.totals.non_regular,
+                    rightColor: chartSeriesColors.nonRegular,
+                  },
+                ]}
+              />
+            </KpiStrip>
+          )}
+
+          <ReportSection
+            title="Expenses by Category"
+            subtitle={categorySubtitle(summaryShown)}
+            controls={
+              <ToggleGroup
+                type="single"
+                value={categoryView}
+                onChange={setCategoryView}
+                options={CATEGORY_VIEW_OPTIONS}
+              />
             }
-          />
-        )}
-
-        <Tabs
-          label="Expenses report sections"
-          value={tab}
-          onChange={setTab}
-          tabs={REPORT_TABS}
-          listClassName="min-w-fit"
-        >
-          {tab === 'overview' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {overviewEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
-                </div>
+            data={categoryChartOf(report.data.summary)}
+            empty={empty}
+            minHeight={180}
+            {...exporter.pngOf('categories', `expenses-by-category-${year}-${currency}.png`)}
+          >
+            {(summary) =>
+              categoryView === 'donut' ? (
+                <DonutChart
+                  slices={summary.slices.map(toDonutSlice)}
+                  otherSlices={summary.other_categories.map(toDonutSlice)}
+                  total={summary.totals.total}
+                  currencySymbol={summary.symbol}
+                  onSelectSlice={drilldown.selectFromChart}
+                />
               ) : (
-                <>
-                  {summaryShown && summaryShown.rows.length > 0 && (
-                    <KpiStrip>
-                      <KpiTotalCard
-                        title="Expenses"
-                        amount={summaryShown.totals.total}
-                        currencySymbol={summaryShown.symbol}
-                        count={summaryShown.totals.count}
-                        isPartial={summaryShown.is_partial}
-                        previousYear={year - 1}
-                        yoyPercent={summaryShown.yoy_percent}
-                        favorable="down"
-                      />
-                      <KpiAverageCard
-                        amount={kpiMonthlyAverage}
-                        wholeMonths={summaryShown.whole_months.months}
-                        currencySymbol={summaryShown.symbol}
-                        footer={
-                          summaryShown.is_partial && summaryShown.annualized_total !== null
-                            ? `Projected full year: ${withSymbol(formatCompactAmount(summaryShown.annualized_total), summaryShown.symbol)}`
-                            : summaryShown.totals.count > 0
-                              ? `Avg per expense: ${withSymbol(formatAmount(summaryShown.totals.total / summaryShown.totals.count), summaryShown.symbol)}`
-                              : null
-                        }
-                      />
-                      <KpiSplitCard
-                        title="Spending Structure"
-                        span={2}
-                        currencySymbol={summaryShown.symbol}
-                        bars={[
-                          {
-                            ariaLabel: 'Mandatory Share',
-                            leftLabel: 'Mandatory',
-                            leftAmount: summaryShown.totals.mandatory,
-                            leftPercent: summaryShown.totals.mandatory_percent,
-                            leftColor: chartSeriesColors.mandatory,
-                            rightLabel: 'Optional',
-                            rightAmount: summaryShown.totals.non_mandatory,
-                            rightColor: chartSeriesColors.nonMandatory,
-                          },
-                          {
-                            ariaLabel: 'Regular Share',
-                            leftLabel: 'Regular',
-                            leftAmount: summaryShown.totals.regular,
-                            leftPercent: summaryShown.totals.regular_percent,
-                            leftColor: chartSeriesColors.regular,
-                            rightLabel: 'One-off',
-                            rightAmount: summaryShown.totals.non_regular,
-                            rightColor: chartSeriesColors.nonRegular,
-                          },
-                        ]}
-                      />
-                    </KpiStrip>
-                  )}
+                <RankedBarsChart
+                  items={rankedBarsOf(summary)}
+                  currencySymbol={summary.symbol}
+                  onSelect={drilldown.selectFromChart}
+                />
+              )
+            }
+          </ReportSection>
 
-                  <ReportSection
-                    title="Expenses by Category"
-                    subtitle={categorySubtitle(summaryShown)}
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={categoryView}
-                        onChange={setCategoryView}
-                        options={CATEGORY_VIEW_OPTIONS}
-                      />
-                    }
-                    exporting={exporter.exporting('categories')}
-                    data={categoryChartOf(report.data.summary)}
-                    empty={empty}
-                    minHeight={180}
-                    exportAs="png"
-                    onExport={(node) =>
-                      exporter.png('categories', node, `expenses-by-category-${year}-${currency}.png`)
-                    }
-                  >
-                    {(summary) =>
-                      categoryView === 'donut' ? (
-                        <DonutChart
-                          slices={summary.slices.map(toDonutSlice)}
-                          otherSlices={summary.other_categories.map(toDonutSlice)}
-                          total={summary.totals.total}
-                          currencySymbol={summary.symbol}
-                          onSelectSlice={selectCategoryFromChart}
-                        />
-                      ) : (
-                        <RankedBarsChart
-                          items={rankedBarsOf(summary)}
-                          currencySymbol={summary.symbol}
-                          onSelect={selectCategoryFromChart}
-                        />
-                      )
-                    }
-                  </ReportSection>
-
-                  <div ref={breakdownRef}>
-                    <ReportSection
-                      title="Expense Breakdown"
-                      controls={
-                        <ToggleGroup
-                          type="single"
-                          value={breakdownMode}
-                          onChange={setBreakdownMode}
-                          options={BREAKDOWN_MODE_OPTIONS}
-                        />
-                      }
-                      exporting={exporter.exporting('breakdown')}
-                      data={breakdownData}
-                      empty={empty}
-                      minHeight={180}
-                      exportAs="csv"
-                      onExport={() => {
-                        if (breakdownData.status !== 'ready') return;
-                        exporter.csv(
-                          'breakdown',
-                          `expense-breakdown-${year}.csv`,
-                          reportCsv(columns, breakdownData.data.rows, breakdownData.data.total, breakdownSort),
-                        );
-                      }}
-                    >
-                      {(breakdown) => (
-                        <ReportTable
-                          columns={columns}
-                          rows={breakdown.rows}
-                          total={breakdown.total}
-                          currencySymbol={breakdown.symbol}
-                          rowKey={(row) => String(row.category_id ?? 'total')}
-                          selectedKey={selectedCategoryKey}
-                          onRowClick={toggleCategoryRow}
-                          sort={breakdownSort}
-                          onSortChange={setBreakdownSort}
-                          renderExpanded={(row) => {
-                            const monthlySeries =
-                              timelineShown?.by_category.find((c) => c.category_id === row.category_id)?.months ??
-                              Array<number>(12).fill(0);
-                            return (
-                              <CategoryDrillDown
-                                row={row}
-                                year={year}
-                                currency={breakdown.currency}
-                                currencySymbol={breakdown.symbol}
-                                months={monthlySeries}
-                                topEntry={expandedCached}
-                                onOpenExpenses={
-                                  onOpenExpenses && row.category_id !== null
-                                    ? () =>
-                                        onOpenExpenses({
-                                          category_id: [String(row.category_id)],
-                                          sort: { column: 'amount', order: 'desc' },
-                                        })
-                                    : undefined
-                                }
-                                onClose={() => setSelection(null)}
-                              />
-                            );
-                          }}
-                        />
-                      )}
-                    </ReportSection>
-                  </div>
-                </>
+          <div ref={breakdownRef}>
+            <ReportSection
+              title="Expense Breakdown"
+              controls={
+                <ToggleGroup
+                  type="single"
+                  value={breakdownMode}
+                  onChange={setBreakdownMode}
+                  options={BREAKDOWN_MODE_OPTIONS}
+                />
+              }
+              data={breakdownData}
+              empty={empty}
+              minHeight={180}
+              {...exporter.csvOf('breakdown', `expense-breakdown-${year}.csv`, () =>
+                breakdownData.status === 'ready'
+                  ? reportCsv(columns, breakdownData.data.rows, breakdownData.data.total, breakdownSort)
+                  : null,
               )}
-            </div>
-          )}
-
-          {tab === 'insights' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {insightsEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Monthly Spending Timeline"
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={timelineMode}
-                        onChange={setTimelineMode}
-                        options={TIMELINE_MODE_OPTIONS}
-                      />
-                    }
-                    exporting={exporter.exporting('timeline')}
-                    data={report.data.timeline}
-                    empty={empty}
-                    minHeight={300}
-                    exportAs="png"
-                    onExport={(node) =>
-                      exporter.png('timeline', node, `expense-monthly-timeline-${year}-${currency}.png`)
-                    }
-                  >
-                    {(timeline) => {
-                      const peak =
-                        timeline.peak_month !== null
-                          ? timeline.points.find((p) => p.month === timeline.peak_month)
-                          : undefined;
-                      return (
-                        <StackedBarChart
-                          series={timelineSeries(timelineMode)}
-                          points={timelinePoints(timeline, timelineMode)}
-                          currencySymbol={timeline.symbol}
-                          referenceLine={
-                            timeline.average > 0
-                              ? {
-                                  value: timeline.average,
-                                  label: `Avg: ${withSymbol(formatCompactAmount(timeline.average), timeline.symbol)}`,
-                                }
-                              : undefined
-                          }
-                          summaryNote={
-                            peak ? (
-                              <span>
-                                Peak:{' '}
-                                <strong className="font-medium text-text">
-                                  {SHORT_MONTHS[peak.month - 1]} (
-                                  {withSymbol(formatAmount(peak.total), timeline.symbol)})
-                                </strong>
-                              </span>
-                            ) : undefined
-                          }
-                          onBarClick={
-                            onOpenExpenses ? (point) => onOpenExpenses({ month: point.key as Month }) : undefined
-                          }
-                        />
-                      );
-                    }}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="Spending Flexibility Matrix"
-                    subtitle="Mandatory × Regular spending breakdown"
-                    data={report.data.summary}
-                    empty={empty}
-                    minHeight={240}
-                  >
-                    {(summary) => {
-                      const quadrants: QuadrantCardData[] = summary.quadrants.map((q) => {
-                        const meta = QUADRANT_META[q.key];
-                        return {
-                          key: q.key,
-                          title: meta.title,
-                          subtitle: meta.subtitle,
-                          description: meta.description,
-                          color: meta.color,
-                          mandatory: q.mandatory,
-                          regular: q.regular,
-                          total: q.total,
-                          share: q.share,
-                          monthlyAverage: q.monthly_average,
-                          subscription: q.subscription,
-                          subscriptionShare: q.subscription_share,
-                          topCategories: q.top_categories.map((c) => ({
-                            categoryId: c.category_id,
-                            name: c.category,
-                            amount: c.amount,
-                          })),
-                        };
-                      });
-                      return (
-                        <QuadrantMatrix
-                          quadrants={quadrants}
-                          currencySymbol={summary.symbol}
-                          onOpenQuadrant={
-                            onOpenExpenses
-                              ? (mandatory, regular) =>
-                                  onOpenExpenses({
-                                    mandatory: mandatory ? 'yes' : 'no',
-                                    regular: regular ? 'yes' : 'no',
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    }}
-                  </ReportSection>
-
-                  <div className="@container">
-                    <div className="grid grid-cols-1 gap-8 @min-[48rem]:grid-cols-2">
-                      <div className="flex flex-col gap-8">
-                        <ReportSection
-                          title="Spending by Original Currency"
-                          data={report.data.currencyMix}
-                          empty={empty}
-                          minHeight={180}
-                        >
-                          {(mix) => (
-                            <CurrencyMixCard
-                              items={mix.rows}
-                              currencySymbol={mix.symbol}
-                              onSelectCurrency={
-                                onOpenExpenses ? (code) => onOpenExpenses({ original_currency: [code] }) : undefined
-                              }
-                            />
-                          )}
-                        </ReportSection>
-
-                        <ReportSection
-                          title="Largest Expenses"
-                          data={report.data.topExpenses}
-                          empty={empty}
-                          minHeight={180}
-                        >
-                          {(top) => (
-                            <TopRecordsCard
-                              items={top.items.map(toTopRecordItem)}
-                              currency={top.currency}
-                              currencySymbol={top.symbol}
-                              emptyText="No expenses in this period"
-                            />
-                          )}
-                        </ReportSection>
-                      </div>
-
-                      <ReportSection
-                        title="Subscriptions Spotlight"
-                        subtitle={
-                          summaryShown && summaryShown.subscriptions.count > 0
-                            ? `${countOf(summaryShown.subscriptions.count, 'charge')} in ${year}`
-                            : undefined
+            >
+              {(breakdown) => (
+                <ReportTable
+                  columns={columns}
+                  rows={breakdown.rows}
+                  total={breakdown.total}
+                  currencySymbol={breakdown.symbol}
+                  rowKey={(row) => String(row.category_id ?? 'total')}
+                  selectedKey={selectedCategoryKey}
+                  onRowClick={toggleCategoryRow}
+                  sort={breakdownSort}
+                  onSortChange={setBreakdownSort}
+                  renderExpanded={(row) => {
+                    const monthlySeries =
+                      timelineShown?.by_category.find((c) => c.category_id === row.category_id)?.months ??
+                      Array<number>(12).fill(0);
+                    return (
+                      <RecordDrilldown
+                        title={row.category}
+                        color={row.color}
+                        note={recordsNote(row.count, 'expense', row.yearly.total, breakdown.symbol)}
+                        monthsTitle={`Monthly Spending (${year})`}
+                        months={monthBars(monthlySeries)}
+                        recordsTitle="Largest Expenses"
+                        records={
+                          expandedCached?.status === 'ready'
+                            ? { status: 'ready', items: expandedCached.items.map(toTopRecordItem) }
+                            : expandedCached
                         }
-                        data={subscriptionsSpotlightOf(report.data.summary, report.data.topSubscriptions)}
-                        empty="No subscription expenses in this period"
-                        minHeight={180}
-                      >
-                        {(spotlight) => (
-                          <SubscriptionsSpotlightCard
-                            total={spotlight.subscriptions.total}
-                            monthlyAverage={spotlight.subscriptions.monthly_average}
-                            annualizedTotal={spotlight.subscriptions.annualized_total}
-                            isPartial={spotlight.is_partial}
-                            mandatory={spotlight.subscriptions.mandatory}
-                            nonMandatory={spotlight.subscriptions.non_mandatory}
-                            mandatoryPercent={spotlight.subscriptions.mandatory_percent}
-                            items={spotlight.items.map(toTopRecordItem)}
-                            currency={spotlight.currency}
-                            currencySymbol={spotlight.symbol}
-                            onOpenSubscriptions={
-                              onOpenExpenses
-                                ? () =>
+                        errorText="Could not load largest expenses"
+                        emptyText="No expenses in this category"
+                        currency={breakdown.currency}
+                        currencySymbol={breakdown.symbol}
+                        actions={
+                          onOpenExpenses && row.category_id !== null
+                            ? [
+                                {
+                                  label: 'View in Data → Expenses',
+                                  onClick: () =>
                                     onOpenExpenses({
-                                      subscription: 'yes',
+                                      category_id: [String(row.category_id)],
                                       sort: { column: 'amount', order: 'desc' },
-                                    })
-                                : undefined
-                            }
-                          />
-                        )}
-                      </ReportSection>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {tab === 'history' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {historyEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Expense History"
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={historyMode}
-                        onChange={setHistoryMode}
-                        options={HISTORY_MODE_OPTIONS}
-                      />
-                    }
-                    exporting={exporter.exporting('history')}
-                    data={report.data.history}
-                    empty={empty}
-                    minHeight={320}
-                    exportAs="png"
-                    onExport={(node) => {
-                      if (report.data.history.status !== 'ready') return;
-                      const { points } = report.data.history.data;
-                      const years = `${points[0].year}-${points[points.length - 1].year}`;
-                      exporter.png('history', node, `expense-history-${years}-${currency}.png`);
-                    }}
-                  >
-                    {(history) => (
-                      <StackedBarChart
-                        series={historySeries(historyMode)}
-                        points={historyPoints(history.points, history.symbol, historyMode)}
-                        currencySymbol={history.symbol}
-                        highlightedKey={String(year)}
-                      />
-                    )}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="Trends"
-                    exporting={exporter.exporting('categoryHistory')}
-                    data={report.data.categoryHistory}
-                    empty={empty}
-                    minHeight={240}
-                    exportAs="png"
-                    onExport={(node) => {
-                      if (report.data.categoryHistory.status !== 'ready') return;
-                      const { points } = report.data.categoryHistory.data;
-                      const years = `${points[0].year}-${points[points.length - 1].year}`;
-                      exporter.png('categoryHistory', node, `expense-trends-${years}-${currency}.png`);
-                    }}
-                  >
-                    {(ch) => (
-                      <CategorySparklineGrid
-                        items={sparklineItemsOf(ch, partialYears, year)}
-                        selectedYear={year}
-                        currencySymbol={ch.symbol}
-                        onSelect={
-                          onOpenExpenses
-                            ? (key) =>
-                                onOpenExpenses(
-                                  key === 'subscriptions' ? { subscription: 'yes' } : { category_id: [key] },
-                                )
-                            : undefined
+                                    }),
+                                },
+                              ]
+                            : []
                         }
+                        onClose={() => drilldown.close()}
                       />
-                    )}
-                  </ReportSection>
-                </>
+                    );
+                  }}
+                />
               )}
-            </div>
-          )}
-        </Tabs>
-      </div>
-      {exporter.alert}
-    </ReportPage>
-  );
-}
+            </ReportSection>
+          </div>
+        </>
+      )}
 
-type CategoryDrillDownProps = {
-  row: BreakdownRow;
-  year: number;
-  currency: string;
-  currencySymbol: string;
-  months: number[];
-  topEntry: CategoryTopEntry | undefined;
-  onOpenExpenses?: () => void;
-  onClose: () => void;
-};
+      {tab === 'insights' && !insightsEmpty && (
+        <>
+          <ReportSection
+            title="Monthly Spending Timeline"
+            controls={
+              <ToggleGroup
+                type="single"
+                value={timelineMode}
+                onChange={setTimelineMode}
+                options={TIMELINE_MODE_OPTIONS}
+              />
+            }
+            data={report.data.timeline}
+            empty={empty}
+            minHeight={300}
+            {...exporter.pngOf('timeline', `expense-monthly-timeline-${year}-${currency}.png`)}
+          >
+            {(timeline) => {
+              const peak =
+                timeline.peak_month !== null ? timeline.points.find((p) => p.month === timeline.peak_month) : undefined;
+              return (
+                <StackedBarChart
+                  series={timelineSeries(timelineMode)}
+                  points={timelinePoints(timeline, timelineMode)}
+                  currencySymbol={timeline.symbol}
+                  referenceLine={
+                    timeline.average > 0
+                      ? {
+                          value: timeline.average,
+                          label: `Avg: ${withSymbol(formatCompactAmount(timeline.average), timeline.symbol)}`,
+                        }
+                      : undefined
+                  }
+                  summaryNote={
+                    peak ? (
+                      <span>
+                        Peak:{' '}
+                        <strong className="font-medium text-text">
+                          {SHORT_MONTHS[peak.month - 1]} ({withSymbol(formatAmount(peak.total), timeline.symbol)})
+                        </strong>
+                      </span>
+                    ) : undefined
+                  }
+                  onBarClick={onOpenExpenses ? (point) => onOpenExpenses({ month: point.key as Month }) : undefined}
+                />
+              );
+            }}
+          </ReportSection>
 
-/** Inline drill-down drawer shown beneath an expanded category row in Expense Breakdown. */
-function CategoryDrillDown({
-  row,
-  year,
-  currency,
-  currencySymbol,
-  months,
-  topEntry,
-  onOpenExpenses,
-  onClose,
-}: CategoryDrillDownProps) {
-  const maxMonth = Math.max(0, ...months);
-  const avgExpense = row.count > 0 ? row.yearly.total / row.count : null;
-  const barColor = row.color ?? chartSeriesColors.other;
+          <ReportSection
+            title="Spending Flexibility Matrix"
+            subtitle="Mandatory × Regular spending breakdown"
+            data={report.data.summary}
+            empty={empty}
+            minHeight={240}
+          >
+            {(summary) => {
+              const quadrants: QuadrantCardData[] = summary.quadrants.map((q) => {
+                const meta = QUADRANT_META[q.key];
+                return {
+                  key: q.key,
+                  title: meta.title,
+                  subtitle: meta.subtitle,
+                  description: meta.description,
+                  color: meta.color,
+                  mandatory: q.mandatory,
+                  regular: q.regular,
+                  total: q.total,
+                  share: q.share,
+                  monthlyAverage: q.monthly_average,
+                  subscription: q.subscription,
+                  subscriptionShare: q.subscription_share,
+                  topCategories: q.top_categories.map((c) => ({
+                    categoryId: c.category_id,
+                    name: c.category,
+                    amount: c.amount,
+                  })),
+                };
+              });
+              return (
+                <QuadrantMatrix
+                  quadrants={quadrants}
+                  currencySymbol={summary.symbol}
+                  onOpenQuadrant={
+                    onOpenExpenses
+                      ? (mandatory, regular) =>
+                          onOpenExpenses({
+                            mandatory: mandatory ? 'yes' : 'no',
+                            regular: regular ? 'yes' : 'no',
+                          })
+                      : undefined
+                  }
+                />
+              );
+            }}
+          </ReportSection>
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {row.color && <ColorDot color={row.color} />}
-          <span className="font-subheading text-heading">{row.category}</span>
-          <span className="font-caption text-text-muted">
-            {countOf(row.count, 'expense')}
-            {avgExpense !== null && ` · Avg ${withSymbol(formatAmount(avgExpense), currencySymbol)}`}
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          {onOpenExpenses && <TextButton onClick={onOpenExpenses}>View in Data → Expenses</TextButton>}
-          <TextButton onClick={onClose}>Close</TextButton>
-        </div>
-      </div>
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-8 @min-[48rem]:grid-cols-2">
+              <div className="flex flex-col gap-8">
+                <ReportSection
+                  title="Spending by Original Currency"
+                  data={report.data.currencyMix}
+                  empty={empty}
+                  minHeight={180}
+                >
+                  {(mix) => (
+                    <CurrencyMixCard
+                      items={mix.rows}
+                      currencySymbol={mix.symbol}
+                      onSelectCurrency={
+                        onOpenExpenses ? (code) => onOpenExpenses({ original_currency: [code] }) : undefined
+                      }
+                    />
+                  )}
+                </ReportSection>
 
-      <div className="@container">
-        <div className="grid grid-cols-1 gap-4 @min-[48rem]:grid-cols-12">
-          <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface p-3 @min-[48rem]:col-span-5">
-            <span className="font-overline text-text-secondary">Monthly Spending ({year})</span>
-            <div className="grid h-24 grid-cols-12 items-end gap-1 pt-2">
-              {SHORT_MONTHS.map((label, idx) => {
-                const amount = months[idx] ?? 0;
-                const pct = maxMonth > 0 ? Math.round((amount / maxMonth) * 100) : 0;
-                return (
-                  <Tooltip key={label} content={`${label}: ${withSymbol(formatAmount(amount), currencySymbol)}`}>
-                    <div className="flex h-full flex-col items-center justify-end gap-1">
-                      <div className="flex w-full flex-1 items-end">
-                        <div
-                          className="w-full rounded-t-xs"
-                          style={{
-                            height: amount > 0 ? `${Math.max(8, pct)}%` : '2px',
-                            backgroundColor: amount > 0 ? barColor : 'var(--color-border)',
-                          }}
-                        />
-                      </div>
-                      <span className="font-caption text-text-muted">{label.slice(0, 1)}</span>
-                    </div>
-                  </Tooltip>
-                );
-              })}
+                <ReportSection title="Largest Expenses" data={report.data.topExpenses} empty={empty} minHeight={180}>
+                  {(top) => (
+                    <TopRecordsCard
+                      items={top.items.map(toTopRecordItem)}
+                      currency={top.currency}
+                      currencySymbol={top.symbol}
+                      emptyText="No expenses in this period"
+                    />
+                  )}
+                </ReportSection>
+              </div>
+
+              <ReportSection
+                title="Subscriptions Spotlight"
+                subtitle={
+                  summaryShown && summaryShown.subscriptions.count > 0
+                    ? `${countOf(summaryShown.subscriptions.count, 'charge')} in ${year}`
+                    : undefined
+                }
+                data={subscriptionsSpotlightOf(report.data.summary, report.data.topSubscriptions)}
+                empty="No subscription expenses in this period"
+                minHeight={180}
+              >
+                {(spotlight) => (
+                  <SubscriptionsSpotlightCard
+                    total={spotlight.subscriptions.total}
+                    monthlyAverage={spotlight.subscriptions.monthly_average}
+                    annualizedTotal={spotlight.subscriptions.annualized_total}
+                    isPartial={spotlight.is_partial}
+                    mandatory={spotlight.subscriptions.mandatory}
+                    nonMandatory={spotlight.subscriptions.non_mandatory}
+                    mandatoryPercent={spotlight.subscriptions.mandatory_percent}
+                    items={spotlight.items.map(toTopRecordItem)}
+                    currency={spotlight.currency}
+                    currencySymbol={spotlight.symbol}
+                    onOpenSubscriptions={
+                      onOpenExpenses
+                        ? () =>
+                            onOpenExpenses({
+                              subscription: 'yes',
+                              sort: { column: 'amount', order: 'desc' },
+                            })
+                        : undefined
+                    }
+                  />
+                )}
+              </ReportSection>
             </div>
           </div>
+        </>
+      )}
 
-          <div className="flex min-w-fit flex-col gap-2 rounded-lg border border-border bg-surface p-3 @min-[48rem]:col-span-7">
-            <span className="font-overline text-text-secondary">Largest Expenses</span>
-            {topEntry === undefined ? (
-              <div className="flex items-center justify-center py-6">
-                <Spinner />
-              </div>
-            ) : topEntry.status === 'error' ? (
-              <p className="font-body text-danger">Could not load largest expenses</p>
-            ) : (
-              <TopRecordsCard
-                items={topEntry.items.map(toTopRecordItem)}
-                currency={currency}
-                currencySymbol={currencySymbol}
-                emptyText="No expenses in this category"
+      {tab === 'history' && !historyEmpty && (
+        <>
+          <ReportSection
+            title="Expense History"
+            controls={
+              <ToggleGroup type="single" value={historyMode} onChange={setHistoryMode} options={HISTORY_MODE_OPTIONS} />
+            }
+            exporting={exporter.exporting('history')}
+            data={report.data.history}
+            empty={empty}
+            minHeight={320}
+            exportAs="png"
+            onExport={(node) => {
+              if (report.data.history.status !== 'ready') return;
+              const { points } = report.data.history.data;
+              const years = `${points[0].year}-${points[points.length - 1].year}`;
+              exporter.png('history', node, `expense-history-${years}-${currency}.png`);
+            }}
+          >
+            {(history) => (
+              <StackedBarChart
+                series={historySeries(historyMode)}
+                points={historyPoints(history.points, history.symbol, historyMode)}
+                currencySymbol={history.symbol}
+                highlightedKey={String(year)}
               />
             )}
-          </div>
-        </div>
-      </div>
-    </div>
+          </ReportSection>
+
+          <ReportSection
+            title="Trends"
+            exporting={exporter.exporting('categoryHistory')}
+            data={report.data.categoryHistory}
+            empty={empty}
+            minHeight={240}
+            exportAs="png"
+            onExport={(node) => {
+              if (report.data.categoryHistory.status !== 'ready') return;
+              const { points } = report.data.categoryHistory.data;
+              const years = `${points[0].year}-${points[points.length - 1].year}`;
+              exporter.png('categoryHistory', node, `expense-trends-${years}-${currency}.png`);
+            }}
+          >
+            {(ch) => (
+              <CategorySparklineGrid
+                items={sparklineItemsOf(ch, partialYears, year)}
+                selectedYear={year}
+                currencySymbol={ch.symbol}
+                onSelect={
+                  onOpenExpenses
+                    ? (key) =>
+                        onOpenExpenses(key === 'subscriptions' ? { subscription: 'yes' } : { category_id: [key] })
+                    : undefined
+                }
+              />
+            )}
+          </ReportSection>
+        </>
+      )}
+    </ReportFrame>
   );
 }

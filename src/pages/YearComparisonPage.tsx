@@ -390,11 +390,7 @@ function CashFlowTab({ active, scope, refreshCount, exporter, onAnswered, onBar 
             ]}
           />
         }
-        exportAs="png"
-        exporting={exporter.exporting('cf-chart')}
-        onExport={(node) =>
-          exporter.png('cf-chart', node, `cash-flow-comparison-${mode}-${scope.a}-vs-${scope.b}-${scope.currency}.png`)
-        }
+        {...exporter.pngOf('cf-chart', `cash-flow-comparison-${mode}-${scope.a}-vs-${scope.b}-${scope.currency}.png`)}
       >
         {() =>
           mode === 'share' ? (
@@ -625,15 +621,10 @@ function CapitalTab({ active, scope, refreshCount, exporter, onAnswered, onBar }
             />
           </div>
         }
-        exportAs="png"
-        exporting={exporter.exporting('cap-chart')}
-        onExport={(node) =>
-          exporter.png(
-            'cap-chart',
-            node,
-            `capital-comparison-${group}-${view}-${scope.a}-vs-${scope.b}-${scope.currency}.png`,
-          )
-        }
+        {...exporter.pngOf(
+          'cap-chart',
+          `capital-comparison-${group}-${view}-${scope.a}-vs-${scope.b}-${scope.currency}.png`,
+        )}
       >
         {() =>
           view === 'share' ? (
@@ -810,11 +801,7 @@ function ExpensesTab({ active, scope, refreshCount, exporter, onAnswered, onBar 
             ]}
           />
         }
-        exportAs="png"
-        exporting={exporter.exporting('exp-chart')}
-        onExport={(node) =>
-          exporter.png('exp-chart', node, `expenses-comparison-${mode}-${scope.a}-vs-${scope.b}-${scope.currency}.png`)
-        }
+        {...exporter.pngOf('exp-chart', `expenses-comparison-${mode}-${scope.a}-vs-${scope.b}-${scope.currency}.png`)}
       >
         {() =>
           mode === 'share' ? (

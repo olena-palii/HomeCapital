@@ -58,6 +58,17 @@ export { QuadrantMatrix } from './QuadrantMatrix';
 export type { QuadrantCardData, QuadrantMatrixProps } from './QuadrantMatrix';
 export { RankedBarsChart } from './RankedBarsChart';
 export type { RankedBarItem, RankedBarsChartProps } from './RankedBarsChart';
+export { MonthBars, PaidExpectedDrilldown, RecordDrilldown, ShareDrilldown } from './RowDrilldown';
+export type {
+  DrilldownAction,
+  DrilldownRecords,
+  MonthBar,
+  MonthBarsProps,
+  PaidExpectedDrilldownProps,
+  RecordDrilldownProps,
+  ShareDrilldownPart,
+  ShareDrilldownProps,
+} from './RowDrilldown';
 export { ReportPage } from './ReportPage';
 export { ReportShownContext } from './report-shown';
 export type { ReportPageProps } from './ReportPage';

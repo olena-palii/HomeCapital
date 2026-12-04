@@ -528,23 +528,6 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('Could not load the report')).toBeVisible();
   });
 
-  it('reloads every call when scope changes and on Refresh after data-changed', async () => {
-    const { fake, capitalReports } = setup();
-
-    const screen = await render(<CapitalReportPage scope={scope2025} />);
-    await expect.poll(() => capitalReports.summary.mock.calls.length).toBe(1);
-
-    await screen.rerender(<CapitalReportPage scope={{ year: 2024, currency: 'USD', currencySymbol: '$' }} />);
-    await expect.poll(() => capitalReports.summary.mock.calls.length).toBe(2);
-    expect(capitalReports.summary).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'USD' });
-
-    fake.emitDataChanged();
-    const refresh = screen.getByRole('button', { name: /Refresh/i });
-    await expect.element(refresh).toBeVisible();
-    await refresh.click();
-    await expect.poll(() => capitalReports.summary.mock.calls.length).toBe(3);
-  });
-
   it('renders KPI strip, runway without expenses message, Capital Composition toggles, negative slice note, Accounts & Cash Balances drill-down, and exports', async () => {
     const onOpenData = vi.fn();
     const { files } = setup({

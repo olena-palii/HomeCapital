@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { History, LayoutDashboard, Lightbulb } from 'lucide-react';
-import { EmptyState, Tabs, ToggleGroup } from '../components/base';
+import { ToggleGroup } from '../components/base';
 import type { Tab } from '../components/base';
 import {
   CategorySparklineGrid,
@@ -9,8 +9,6 @@ import {
   KpiSplitCard,
   KpiStrip,
   RankedBarsChart,
-  ReportPage,
-  ReportPeriodBar,
   ReportSection,
   ReportTable,
   StackedBarChart,
@@ -21,14 +19,13 @@ import type {
   CategorySparklineItem,
   ChartTooltipRow,
   DonutSlice,
-  RankedBarItem,
   StackedBarPoint,
   StackedBarSeries,
   WaterfallStep,
 } from '../components/reports';
-import { formatAmount, formatCompactAmount, formatDate, formatPercent, withSymbol } from '../format/formatters';
+import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../format/formatters';
 import { chartSeriesColors } from '../styles/chart-colors';
-import { SHORT_MONTHS, monthlyDivisorNote, shownOf, sparklineEndpoints } from './reports/report-helpers';
+import { SHORT_MONTHS, periodBarOf, shownOf, trendItems } from './reports/report-helpers';
 import type {
   CashFlowAmounts,
   CashFlowHistoryPoint,
@@ -37,35 +34,22 @@ import type {
   CashFlowTimelineReport,
   CashFlowTrendKey,
   CashFlowTrends,
-  DateRange,
-  MonthlyDateRange,
-  Result,
 } from '@services';
 import {
   buildCashFlowMonthlyRows,
   cashFlowMonthlyColumns,
   cashFlowMonthlyCsvColumns,
 } from './reports/cash-flow-columns';
-import { useReport } from './reports/useReport';
 import type { ReportScope } from './reports/useReport';
+import { ReportFrame } from './reports/ReportFrame';
 import { useReportExport } from './reports/useReportExport';
-import { reportYears } from './reports/years';
+import { mapResult, useYearReport } from './reports/useYearReport';
+import type { WithCurrency } from './reports/useYearReport';
 
 type ReportTab = 'overview' | 'breakdown' | 'history';
 type BreakdownView = 'donut' | 'bars';
 type WaterfallMode = 'yearly' | 'monthly';
 type TimelineMode = 'gross' | 'savings';
-
-type WithCurrency<T> = T & { symbol: string; currency: string };
-
-type PeriodMeta = {
-  scope: string;
-  period: DateRange;
-  whole_months: MonthlyDateRange;
-  unconverted: CashFlowSummaryReport['unconverted'];
-  currency: string;
-  symbol: string;
-};
 
 export type CashFlowReportPageProps = {
   scope: ReportScope;
@@ -157,17 +141,6 @@ function breakdownSlicesOf(summary: CashFlowSummaryReport): DonutSlice[] {
       },
     ];
   });
-}
-
-/** Ranked bar items for the five gross income parts in fixed order, omitting parts at or below zero. */
-function breakdownRankedBarsOf(summary: CashFlowSummaryReport): RankedBarItem[] {
-  return breakdownSlicesOf(summary).map((slice) => ({
-    key: slice.key,
-    name: slice.name,
-    color: slice.color,
-    amount: slice.amount,
-    share: slice.share,
-  }));
 }
 
 /** Parts below zero that cannot be drawn in a donut or ranked bars chart. */
@@ -379,96 +352,35 @@ function historyPointsOf(points: CashFlowHistoryPoint[], symbol: string): Stacke
 
 /** Converts backend `CashFlowTrends` rows to `CategorySparklineItem[]` with per-item favorable directions. */
 function trendItemsOf(trends: CashFlowTrends, selectedYear: number): CategorySparklineItem[] {
-  return trends.rows.map((row) => {
-    const meta = TREND_META[row.key];
-    const { first, latest } = sparklineEndpoints(row.points, selectedYear);
-    return {
-      key: row.key,
-      name: meta.name,
-      color: meta.color,
-      favorable: meta.favorable,
-      points: row.points,
-      growthPercent: row.growth_percent,
-      firstYear: first.year,
-      firstAmount: first.amount,
-      latestYear: latest.year,
-      latestAmount: latest.amount,
-    };
-  });
+  return trendItems(trends.rows, (key) => TREND_META[key], selectedYear);
 }
 
 /** Reports → Cash Flow ([user-interface.md 6.5](../../docs/design/user-interface.md#65-reports-cash-flow)). */
 export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPageProps) {
-  const { year, currency, currencySymbol } = scope;
-  const scopeKey = `${year}-${currency}`;
+  const { year, currency } = scope;
 
   const [tab, setTab] = useState<ReportTab>('overview');
   const [breakdownView, setBreakdownView] = useState<BreakdownView>('donut');
   const [waterfallMode, setWaterfallMode] = useState<WaterfallMode>('yearly');
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('gross');
-  const [periodMeta, setPeriodMeta] = useState<PeriodMeta | null>(null);
-  const summaryReqRef = useRef(0);
 
-  const yearPeriod = async () => {
-    const { period } = await reportYears(year);
-    return { from: period.from, to: period.to, currency };
-  };
-
-  const keepCurrency = <T,>(result: Result<T>): Result<WithCurrency<T>> =>
-    result.ok ? { ok: true, data: { ...result.data, symbol: currencySymbol, currency } } : result;
-
-  const report = useReport([year, currency], {
+  const report = useYearReport(scope, {
     summary: {
-      load: async () => {
-        const reqId = ++summaryReqRef.current;
-        const result = await window.api.cashFlowReports.summary(await yearPeriod());
-        if (reqId === summaryReqRef.current) {
-          setPeriodMeta(
-            result.ok
-              ? {
-                  scope: scopeKey,
-                  period: result.data.period,
-                  whole_months: result.data.whole_months,
-                  unconverted: result.data.unconverted,
-                  currency,
-                  symbol: currencySymbol,
-                }
-              : null,
-          );
-        }
-        return keepCurrency(result);
-      },
-      isEmpty: (summary: WithCurrency<CashFlowSummaryReport>) => isZeroFlows(summary),
+      load: (request) => window.api.cashFlowReports.summary(request.yearOptions),
+      isEmpty: (summary: CashFlowSummaryReport) => isZeroFlows(summary),
     },
     timeline: {
-      load: async () => keepCurrency(await window.api.cashFlowReports.monthlyTimeline(await yearPeriod())),
-      isEmpty: (timeline: WithCurrency<CashFlowTimelineReport>) => timeline.points.every((p) => isZeroFlows(p)),
+      load: (request) => window.api.cashFlowReports.monthlyTimeline(request.yearOptions),
+      isEmpty: (timeline: CashFlowTimelineReport) => timeline.points.every((p) => isZeroFlows(p)),
     },
     history: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        const result = await window.api.cashFlowReports.history({
-          ...range,
-          currency,
-          current_period: { from: latestPeriod.from, to: latestPeriod.to },
-        });
-        return result.ok ? { ok: true, data: { points: result.data, symbol: currencySymbol, currency } } : result;
-      },
-      isEmpty: (history: WithCurrency<{ points: CashFlowHistoryPoint[] }>) =>
-        history.points.every((p) => isZeroFlows(p)),
+      load: async (request) =>
+        mapResult(await window.api.cashFlowReports.history(request.historyOptions), (points) => ({ points })),
+      isEmpty: (history: { points: CashFlowHistoryPoint[] }) => history.points.every((p) => isZeroFlows(p)),
     },
     trends: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        const result = await window.api.cashFlowReports.trends({
-          ...range,
-          currency,
-          current_period: { from: latestPeriod.from, to: latestPeriod.to },
-        });
-        return keepCurrency(result);
-      },
-      isEmpty: (trends: WithCurrency<CashFlowTrends>) =>
-        trends.rows.every((row) => row.points.every((p) => p.amount === 0)),
+      load: (request) => window.api.cashFlowReports.trends(request.historyOptions),
+      isEmpty: (trends: CashFlowTrends) => trends.rows.every((row) => row.points.every((p) => p.amount === 0)),
     },
   });
 
@@ -476,7 +388,7 @@ export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPa
   const empty = `No data available for ${year}`;
 
   const summaryShown = shownOf(report.data.summary);
-  const periodInfo = summaryShown ?? (periodMeta?.scope === scopeKey ? periodMeta : null);
+  const periodInfo = summaryShown ?? report.answered.summary;
 
   const monthlyColumns = useMemo(() => cashFlowMonthlyColumns(currency), [currency]);
   const monthlyCsvColumns = useMemo(() => cashFlowMonthlyCsvColumns(currency), [currency]);
@@ -498,317 +410,262 @@ export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPa
           : 100;
 
   return (
-    <ReportPage title="Cash Flow Report" stale={report.stale} firstLoad={report.firstLoad} onRefresh={report.refresh}>
-      <div className="flex flex-col gap-4">
-        {periodInfo && (
-          <ReportPeriodBar
-            period={`${formatDate(periodInfo.period.from)} – ${formatDate(periodInfo.period.to)}`}
-            monthlyNote={monthlyDivisorNote(periodInfo.whole_months)}
-            unconverted={
-              periodInfo.unconverted.count > 0
-                ? {
-                    count: periodInfo.unconverted.count,
-                    currencies: periodInfo.unconverted.currencies,
-                    noun: 'record',
-                    onOpenCurrencies,
-                  }
-                : undefined
+    <ReportFrame
+      title="Cash Flow Report"
+      report={report}
+      onRefresh={report.refresh}
+      periodBar={periodBarOf(periodInfo, { noun: 'record', onOpenCurrencies })}
+      tabsLabel="Cash flow report sections"
+      tabs={REPORT_TABS}
+      tab={tab}
+      onTabChange={setTab}
+      emptyTabs={{ overview: overviewEmpty, breakdown: breakdownEmpty, history: historyEmpty }}
+      emptyText={empty}
+      exportAlert={exporter.alert}
+    >
+      {tab === 'overview' && !overviewEmpty && (
+        <>
+          {summaryShown && (
+            <KpiStrip>
+              <KpiMetricCard
+                title="Net Savings"
+                amount={summaryShown.net_savings}
+                currencySymbol={summaryShown.symbol}
+                badge={
+                  summaryShown.savings_rate !== null
+                    ? `${formatPercent(summaryShown.savings_rate)} of Net Income`
+                    : undefined
+                }
+                yoyPercent={summaryShown.net_savings_yoy.yoy_percent}
+                previousYear={year - 1}
+                isPartial={summaryShown.is_partial}
+              />
+              <KpiMetricCard
+                title="Net Invested"
+                amount={summaryShown.net_invested}
+                currencySymbol={summaryShown.symbol}
+                badge={
+                  summaryShown.invested_rate !== null
+                    ? `${formatPercent(summaryShown.invested_rate)} of Net Income`
+                    : undefined
+                }
+                yoyPercent={summaryShown.net_invested_yoy.yoy_percent}
+                previousYear={year - 1}
+                isPartial={summaryShown.is_partial}
+              />
+              <KpiSplitCard
+                title="Cash Flow Structure"
+                span={2}
+                currencySymbol={summaryShown.symbol}
+                bars={[
+                  {
+                    ariaLabel: 'Net Income vs Taxes & Fees',
+                    leftLabel: 'Net Income',
+                    leftAmount: summaryShown.net_income,
+                    leftPercent: netIncomeShare,
+                    leftColor: chartSeriesColors.netIncome,
+                    rightLabel: 'Taxes & Fees',
+                    rightAmount: summaryShown.taxes + summaryShown.fees,
+                    rightColor: chartSeriesColors.taxes,
+                  },
+                  {
+                    ariaLabel: 'Invested vs Liquid Cash',
+                    leftLabel: 'Invested',
+                    leftAmount: summaryShown.net_invested,
+                    leftPercent: investedOfSavings,
+                    leftColor: chartSeriesColors.invested,
+                    rightLabel: 'Liquid Cash',
+                    rightAmount: summaryShown.liquid_cash,
+                    rightColor: chartSeriesColors.liquidCash,
+                  },
+                ]}
+              />
+            </KpiStrip>
+          )}
+
+          <ReportSection
+            title="Gross Income Breakdown"
+            subtitle={breakdownSubtitle(summaryShown)}
+            controls={
+              <ToggleGroup
+                type="single"
+                value={breakdownView}
+                onChange={setBreakdownView}
+                options={BREAKDOWN_VIEW_OPTIONS}
+              />
             }
-          />
-        )}
-
-        <Tabs
-          label="Cash flow report sections"
-          value={tab}
-          onChange={setTab}
-          tabs={REPORT_TABS}
-          listClassName="min-w-fit"
-        >
-          <div className="flex flex-col gap-8 pt-6">
-            {tab === 'overview' &&
-              (overviewEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  {summaryShown && (
-                    <KpiStrip>
-                      <KpiMetricCard
-                        title="Net Savings"
-                        amount={summaryShown.net_savings}
-                        currencySymbol={summaryShown.symbol}
-                        badge={
-                          summaryShown.savings_rate !== null
-                            ? `${formatPercent(summaryShown.savings_rate)} of Net Income`
-                            : undefined
-                        }
-                        yoyPercent={summaryShown.net_savings_yoy.yoy_percent}
-                        previousYear={year - 1}
-                        isPartial={summaryShown.is_partial}
-                      />
-                      <KpiMetricCard
-                        title="Net Invested"
-                        amount={summaryShown.net_invested}
-                        currencySymbol={summaryShown.symbol}
-                        badge={
-                          summaryShown.invested_rate !== null
-                            ? `${formatPercent(summaryShown.invested_rate)} of Net Income`
-                            : undefined
-                        }
-                        yoyPercent={summaryShown.net_invested_yoy.yoy_percent}
-                        previousYear={year - 1}
-                        isPartial={summaryShown.is_partial}
-                      />
-                      <KpiSplitCard
-                        title="Cash Flow Structure"
-                        span={2}
-                        currencySymbol={summaryShown.symbol}
-                        bars={[
-                          {
-                            ariaLabel: 'Net Income vs Taxes & Fees',
-                            leftLabel: 'Net Income',
-                            leftAmount: summaryShown.net_income,
-                            leftPercent: netIncomeShare,
-                            leftColor: chartSeriesColors.netIncome,
-                            rightLabel: 'Taxes & Fees',
-                            rightAmount: summaryShown.taxes + summaryShown.fees,
-                            rightColor: chartSeriesColors.taxes,
-                          },
-                          {
-                            ariaLabel: 'Invested vs Liquid Cash',
-                            leftLabel: 'Invested',
-                            leftAmount: summaryShown.net_invested,
-                            leftPercent: investedOfSavings,
-                            leftColor: chartSeriesColors.invested,
-                            rightLabel: 'Liquid Cash',
-                            rightAmount: summaryShown.liquid_cash,
-                            rightColor: chartSeriesColors.liquidCash,
-                          },
-                        ]}
-                      />
-                    </KpiStrip>
+            data={report.data.summary}
+            empty={empty}
+            minHeight={220}
+            {...exporter.pngOf('breakdown', `cash-flow-breakdown-${year}-${currency}.png`)}
+          >
+            {(summary) => {
+              const slices = breakdownSlicesOf(summary);
+              const negatives = negativePartsOf(summary, CASH_FLOW_PARTS);
+              return (
+                <div className="flex flex-col gap-3">
+                  {breakdownView === 'donut' ? (
+                    <DonutChart slices={slices} total={summary.gross_income} currencySymbol={summary.symbol} />
+                  ) : (
+                    <RankedBarsChart items={slices} currencySymbol={summary.symbol} />
                   )}
-
-                  <ReportSection
-                    title="Gross Income Breakdown"
-                    subtitle={breakdownSubtitle(summaryShown)}
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={breakdownView}
-                        onChange={setBreakdownView}
-                        options={BREAKDOWN_VIEW_OPTIONS}
-                      />
-                    }
-                    data={report.data.summary}
-                    empty={empty}
-                    minHeight={220}
-                    exportAs="png"
-                    exporting={exporter.exporting('breakdown')}
-                    onExport={(node) => exporter.png('breakdown', node, `cash-flow-breakdown-${year}-${currency}.png`)}
-                  >
-                    {(summary) => {
-                      const slices = breakdownSlicesOf(summary);
-                      const negatives = negativePartsOf(summary, CASH_FLOW_PARTS);
-                      return (
-                        <div className="flex flex-col gap-3">
-                          {breakdownView === 'donut' ? (
-                            <DonutChart slices={slices} total={summary.gross_income} currencySymbol={summary.symbol} />
-                          ) : (
-                            <RankedBarsChart items={breakdownRankedBarsOf(summary)} currencySymbol={summary.symbol} />
-                          )}
-                          {negatives.length > 0 && (
-                            <p className="font-caption text-text-muted">
-                              {negatives
-                                .map(
-                                  (part) =>
-                                    `${part.name} ${withSymbol(formatAmount(part.amount), summary.symbol)} is not shown`,
-                                )
-                                .join(' · ')}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    }}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="Cash Flow Waterfall"
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={waterfallMode}
-                        onChange={setWaterfallMode}
-                        options={WATERFALL_MODE_OPTIONS}
-                      />
-                    }
-                    data={report.data.summary}
-                    empty={empty}
-                    minHeight={280}
-                    exportAs="png"
-                    exporting={exporter.exporting('waterfall')}
-                    onExport={(node) =>
-                      exporter.png('waterfall', node, `cash-flow-waterfall-${waterfallMode}-${year}-${currency}.png`)
-                    }
-                  >
-                    {(summary) => (
-                      <WaterfallChart
-                        steps={waterfallStepsOf(summary, waterfallMode)}
-                        currencySymbol={summary.symbol}
-                      />
-                    )}
-                  </ReportSection>
-                </>
-              ))}
-
-            {tab === 'breakdown' &&
-              (breakdownEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
+                  {negatives.length > 0 && (
+                    <p className="font-caption text-text-muted">
+                      {negatives
+                        .map(
+                          (part) =>
+                            `${part.name} ${withSymbol(formatAmount(part.amount), summary.symbol)} is not shown`,
+                        )
+                        .join(' · ')}
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Monthly Cash Flow Timeline"
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        value={timelineMode}
-                        onChange={setTimelineMode}
-                        options={TIMELINE_MODE_OPTIONS}
-                      />
-                    }
-                    data={report.data.timeline}
-                    empty={empty}
-                    minHeight={280}
-                    exportAs="png"
-                    exporting={exporter.exporting('timeline')}
-                    onExport={(node) =>
-                      exporter.png(
-                        'timeline',
-                        node,
-                        `cash-flow-monthly-timeline-${timelineMode}-${year}-${currency}.png`,
-                      )
-                    }
-                  >
-                    {(timeline) => {
-                      const avg =
-                        timelineMode === 'gross' ? timeline.gross_income_average : timeline.net_savings_average;
-                      return (
-                        <StackedBarChart
-                          series={timelineSeries(timelineMode)}
-                          points={timelinePointsOf(timeline, timelineMode)}
-                          currencySymbol={timeline.symbol}
-                          referenceLine={
-                            avg > 0
-                              ? { value: avg, label: `Avg: ${withSymbol(formatCompactAmount(avg), timeline.symbol)}` }
-                              : undefined
-                          }
-                        />
-                      );
-                    }}
-                  </ReportSection>
+              );
+            }}
+          </ReportSection>
 
-                  <ReportSection
-                    title="Monthly Cash Flow Breakdown"
-                    subtitle="Fees include commissions and hidden transfer fees."
-                    data={report.data.timeline}
-                    empty={empty}
-                    minHeight={240}
-                    exportAs="csv"
-                    exporting={exporter.exporting('monthly-csv')}
-                    onExport={() => {
-                      if (report.data.timeline.status !== 'ready') return;
-                      const { rows, total } = buildCashFlowMonthlyRows(
-                        report.data.timeline.data.points,
-                        report.data.timeline.data.totals,
-                        year,
-                      );
-                      exporter.csv(
-                        'monthly-csv',
-                        `cash-flow-monthly-${year}.csv`,
-                        reportCsv(monthlyCsvColumns, rows, total),
-                      );
-                    }}
-                  >
-                    {(timeline) => {
-                      const { rows, total } = buildCashFlowMonthlyRows(timeline.points, timeline.totals, year);
-                      return (
-                        <ReportTable
-                          columns={monthlyColumns}
-                          rows={rows}
-                          total={total}
-                          rowKey={(row) => row.key}
-                          currencySymbol={timeline.symbol}
-                        />
-                      );
-                    }}
-                  </ReportSection>
-                </>
-              ))}
+          <ReportSection
+            title="Cash Flow Waterfall"
+            controls={
+              <ToggleGroup
+                type="single"
+                value={waterfallMode}
+                onChange={setWaterfallMode}
+                options={WATERFALL_MODE_OPTIONS}
+              />
+            }
+            data={report.data.summary}
+            empty={empty}
+            minHeight={280}
+            {...exporter.pngOf('waterfall', `cash-flow-waterfall-${waterfallMode}-${year}-${currency}.png`)}
+          >
+            {(summary) => (
+              <WaterfallChart steps={waterfallStepsOf(summary, waterfallMode)} currencySymbol={summary.symbol} />
+            )}
+          </ReportSection>
+        </>
+      )}
 
-            {tab === 'history' &&
-              (historyEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={empty} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Cash Flow History"
-                    data={report.data.history}
-                    empty={empty}
-                    minHeight={300}
-                    exportAs="png"
-                    exporting={exporter.exporting('history')}
-                    onExport={(node) => {
-                      if (report.data.history.status !== 'ready') return;
-                      const pts = report.data.history.data.points;
-                      const firstYear = pts[0]?.year ?? year;
-                      const lastYear = pts[pts.length - 1]?.year ?? year;
-                      exporter.png('history', node, `cash-flow-history-${firstYear}-${lastYear}-${currency}.png`);
-                    }}
-                  >
-                    {(history) => (
-                      <StackedBarChart
-                        series={CASH_FLOW_PARTS.map(({ key, name, color }) => ({ key, name, color }))}
-                        points={historyPointsOf(history.points, history.symbol)}
-                        currencySymbol={history.symbol}
-                        highlightedKey={String(year)}
-                      />
-                    )}
-                  </ReportSection>
+      {tab === 'breakdown' && !breakdownEmpty && (
+        <>
+          <ReportSection
+            title="Monthly Cash Flow Timeline"
+            controls={
+              <ToggleGroup
+                type="single"
+                value={timelineMode}
+                onChange={setTimelineMode}
+                options={TIMELINE_MODE_OPTIONS}
+              />
+            }
+            data={report.data.timeline}
+            empty={empty}
+            minHeight={280}
+            {...exporter.pngOf('timeline', `cash-flow-monthly-timeline-${timelineMode}-${year}-${currency}.png`)}
+          >
+            {(timeline) => {
+              const avg = timelineMode === 'gross' ? timeline.gross_income_average : timeline.net_savings_average;
+              return (
+                <StackedBarChart
+                  series={timelineSeries(timelineMode)}
+                  points={timelinePointsOf(timeline, timelineMode)}
+                  currencySymbol={timeline.symbol}
+                  referenceLine={
+                    avg > 0
+                      ? { value: avg, label: `Avg: ${withSymbol(formatCompactAmount(avg), timeline.symbol)}` }
+                      : undefined
+                  }
+                />
+              );
+            }}
+          </ReportSection>
 
-                  <ReportSection
-                    title="Trends"
-                    data={report.data.trends}
-                    empty={empty}
-                    minHeight={220}
-                    exportAs="png"
-                    exporting={exporter.exporting('trends')}
-                    onExport={(node) => {
-                      if (report.data.trends.status !== 'ready') return;
-                      const pts = report.data.trends.data.rows[0]?.points ?? [];
-                      const firstYear = pts[0]?.year ?? year;
-                      const lastYear = pts[pts.length - 1]?.year ?? year;
-                      exporter.png('trends', node, `cash-flow-trends-${firstYear}-${lastYear}-${currency}.png`);
-                    }}
-                  >
-                    {(trends) => (
-                      <CategorySparklineGrid
-                        items={trendItemsOf(trends, year)}
-                        selectedYear={year}
-                        currencySymbol={trends.symbol}
-                      />
-                    )}
-                  </ReportSection>
-                </>
-              ))}
-          </div>
-        </Tabs>
-      </div>
-      {exporter.alert}
-    </ReportPage>
+          <ReportSection
+            title="Monthly Cash Flow Breakdown"
+            subtitle="Fees include commissions and hidden transfer fees."
+            data={report.data.timeline}
+            empty={empty}
+            minHeight={240}
+            exportAs="csv"
+            exporting={exporter.exporting('monthly-csv')}
+            onExport={() => {
+              if (report.data.timeline.status !== 'ready') return;
+              const { rows, total } = buildCashFlowMonthlyRows(
+                report.data.timeline.data.points,
+                report.data.timeline.data.totals,
+                year,
+              );
+              exporter.csv('monthly-csv', `cash-flow-monthly-${year}.csv`, reportCsv(monthlyCsvColumns, rows, total));
+            }}
+          >
+            {(timeline) => {
+              const { rows, total } = buildCashFlowMonthlyRows(timeline.points, timeline.totals, year);
+              return (
+                <ReportTable
+                  columns={monthlyColumns}
+                  rows={rows}
+                  total={total}
+                  rowKey={(row) => row.key}
+                  currencySymbol={timeline.symbol}
+                />
+              );
+            }}
+          </ReportSection>
+        </>
+      )}
+
+      {tab === 'history' && !historyEmpty && (
+        <>
+          <ReportSection
+            title="Cash Flow History"
+            data={report.data.history}
+            empty={empty}
+            minHeight={300}
+            exportAs="png"
+            exporting={exporter.exporting('history')}
+            onExport={(node) => {
+              if (report.data.history.status !== 'ready') return;
+              const pts = report.data.history.data.points;
+              const firstYear = pts[0]?.year ?? year;
+              const lastYear = pts[pts.length - 1]?.year ?? year;
+              exporter.png('history', node, `cash-flow-history-${firstYear}-${lastYear}-${currency}.png`);
+            }}
+          >
+            {(history) => (
+              <StackedBarChart
+                series={CASH_FLOW_PARTS.map(({ key, name, color }) => ({ key, name, color }))}
+                points={historyPointsOf(history.points, history.symbol)}
+                currencySymbol={history.symbol}
+                highlightedKey={String(year)}
+              />
+            )}
+          </ReportSection>
+
+          <ReportSection
+            title="Trends"
+            data={report.data.trends}
+            empty={empty}
+            minHeight={220}
+            exportAs="png"
+            exporting={exporter.exporting('trends')}
+            onExport={(node) => {
+              if (report.data.trends.status !== 'ready') return;
+              const pts = report.data.trends.data.rows[0]?.points ?? [];
+              const firstYear = pts[0]?.year ?? year;
+              const lastYear = pts[pts.length - 1]?.year ?? year;
+              exporter.png('trends', node, `cash-flow-trends-${firstYear}-${lastYear}-${currency}.png`);
+            }}
+          >
+            {(trends) => (
+              <CategorySparklineGrid
+                items={trendItemsOf(trends, year)}
+                selectedYear={year}
+                currencySymbol={trends.symbol}
+              />
+            )}
+          </ReportSection>
+        </>
+      )}
+    </ReportFrame>
   );
 }

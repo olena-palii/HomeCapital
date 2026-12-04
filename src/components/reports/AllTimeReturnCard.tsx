@@ -1,4 +1,10 @@
-import { formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
+import {
+  formatAmount,
+  formatCompactAmount,
+  formatSignedAmount,
+  formatSignedPercent,
+  withSymbol,
+} from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { chartSeriesColors } from '../../styles/chart-colors';
 import { ColorDot } from './ColorDot';
@@ -83,8 +89,8 @@ export function AllTimeReturnCard({
   ];
   const maxAbs = Math.max(1, ...barRows.map((row) => Math.abs(row.amount)));
 
-  const fmtSigned = (v: number) => `${v > 0 ? '+' : ''}${withSymbol(formatAmount(v), currencySymbol)}`;
-  const fmtSignedPct = (v: number | null) => (v === null ? null : `${v > 0 ? '+' : ''}${formatPercent(v)}`);
+  const fmtSigned = (v: number) => formatSignedAmount(v, currencySymbol);
+  const fmtSignedPct = (v: number | null) => (v === null ? null : formatSignedPercent(v));
 
   return (
     <div className="flex flex-col gap-4">

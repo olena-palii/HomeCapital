@@ -493,23 +493,6 @@ describe('IncomesReportPage', () => {
     await expect.element(top.getByText('October Payroll')).toBeVisible();
   });
 
-  it('reloads every call on year or currency change, and reloads on Refresh pill after data changed', async () => {
-    const { api, summary } = backend();
-    const screen = await render(<IncomesReportPage scope={scope} />);
-    await expect.element(screen.getByText('Salary').first()).toBeVisible();
-    expect(summary).toHaveBeenCalledTimes(1);
-
-    await screen.rerender(<IncomesReportPage scope={{ year: 2024, currency: 'USD', currencySymbol: '$' }} />);
-    await expect.poll(() => summary.mock.calls.length).toBe(2);
-    expect(summary).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'USD' });
-
-    api.emitDataChanged();
-    const refresh = screen.getByRole('button', { name: /Refresh/ });
-    await expect.element(refresh).toBeVisible();
-    await refresh.click();
-    await expect.poll(() => summary.mock.calls.length).toBe(3);
-  });
-
   it('Incomes by Category defaults to Donut with non-interactive Other and switches to Ranked Bars', async () => {
     backend({
       summary: () =>

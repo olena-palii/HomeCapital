@@ -517,24 +517,6 @@ describe('TaxesFeesReportPage', () => {
     await expect.element(screen.getByText('579.00 €')).toBeVisible();
   });
 
-  it('a change of the year or the currency reloads every call, and the refresh pill after changed rates reloads them on Refresh', async () => {
-    const { reports, api } = setupApi();
-    const screen = await render(<TaxesFeesReportPage scope={defaultScope} />);
-
-    await expect.element(screen.getByText('Taxes & Fees', { exact: true })).toBeVisible();
-    expect(reports.summary).toHaveBeenCalledTimes(1);
-
-    await screen.rerender(<TaxesFeesReportPage scope={{ year: 2024, currency: 'USD', currencySymbol: '$' }} />);
-    await expect.poll(() => (reports.summary as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2);
-    expect(reports.summary).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'USD' });
-
-    api.emitDataChanged();
-    const refreshBtn = screen.getByRole('button', { name: 'Refresh' });
-    await expect.element(refreshBtn).toBeVisible();
-    await refreshBtn.click();
-    await expect.poll(() => (reports.summary as ReturnType<typeof vi.fn>).mock.calls.length).toBe(3);
-  });
-
   it('KPI strip shows Total Taxes & Fees with percent of gross income and unfavorable rise, Taxes Due, Burden Structure, and Settled for settled year', async () => {
     setupApi();
     const screen = await render(

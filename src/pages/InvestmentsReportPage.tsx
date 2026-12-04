@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History, LayoutDashboard, Lightbulb, Layers } from 'lucide-react';
-import { EmptyState, MessageBox, Tabs, TextButton, ToggleGroup } from '../components/base';
+import { MessageBox, TextButton, ToggleGroup } from '../components/base';
 import type { Tab } from '../components/base';
 import {
   AllTimeReturnCard,
@@ -14,8 +14,6 @@ import {
   KpiSplitCard,
   KpiStrip,
   RankedBarsChart,
-  ReportPage,
-  ReportPeriodBar,
   ReportSection,
   ReportTable,
   StackedBarChart,
@@ -24,7 +22,6 @@ import {
 import type {
   CategorySparklineItem,
   ChartTooltipRow,
-  DonutSlice,
   RankedBarItem,
   ReportData,
   ReportSort,
@@ -36,18 +33,14 @@ import {
   formatAmount,
   formatCompactAmount,
   formatDate,
-  formatPercent,
   withSymbol,
+  formatSignedAmount,
+  formatSignedCompactAmount,
+  formatSignedPercent,
 } from '../format/formatters';
 import { classes } from '../styles/classes';
 import { chartSeriesColors } from '../styles/chart-colors';
-import {
-  SHORT_MONTHS,
-  findScrollContainer,
-  monthlyDivisorNote,
-  shownOf,
-  sparklineEndpoints,
-} from './reports/report-helpers';
+import { SHORT_MONTHS, findScrollContainer, periodBarOf, shownOf, trendItems } from './reports/report-helpers';
 import type {
   DateRange,
   HoldingGroup,
@@ -62,7 +55,6 @@ import type {
   InvestmentTrends,
   MonthlyDateRange,
   PortfolioCurrencyMixReport,
-  Result,
 } from '@services';
 import type { CommissionInitialFilter } from './CommissionsPage';
 import type { DividendInitialFilter } from './DividendsPage';
@@ -79,9 +71,11 @@ import {
   holdingsColumns,
 } from './reports/investment-columns';
 import type { ReportLink, ReportView } from './reports/links';
-import { useReport } from './reports/useReport';
 import type { ReportScope } from './reports/useReport';
+import { ReportFrame } from './reports/ReportFrame';
 import { useReportExport } from './reports/useReportExport';
+import { mapResult, useYearReport } from './reports/useYearReport';
+import type { WithCurrency } from './reports/useYearReport';
 import { reportYears } from './reports/years';
 
 type ReportTab = 'overview' | 'insights' | 'history' | 'all_time';
@@ -89,10 +83,7 @@ type AllocationView = 'donut' | 'bars';
 type TimelineMode = 'portfolio' | 'activity' | 'dividends';
 type HistoryMode = 'split' | 'total';
 
-type WithCurrency<T> = T & { symbol: string; currency: string };
-
 type PeriodMeta = {
-  scope: string;
   period: DateRange;
   whole_months: MonthlyDateRange;
   unconverted: InvestmentSummaryReport['unconverted'];
@@ -100,8 +91,6 @@ type PeriodMeta = {
   missing_price_tickers: string[];
   missing_currency_tickers: string[];
   missing_rate_tickers: string[];
-  currency: string;
-  symbol: string;
 };
 
 export type InvestmentsReportPageProps = {
@@ -161,19 +150,6 @@ function isSummaryEmpty(s: InvestmentSummaryReport): boolean {
   );
 }
 
-/** Converts holdings rows to Donut slices (positive market value only). */
-function allocationSlices(report: HoldingsReport): DonutSlice[] {
-  return report.rows
-    .filter((row) => row.market_value > 0)
-    .map((row, rank) => ({
-      key: row.key,
-      name: holdingDisplayName(report.group_by, row.name),
-      color: holdingColor(report.group_by, row.key, rank),
-      amount: row.market_value,
-      share: row.weight ?? 0,
-    }));
-}
-
 /** Converts holdings rows to RankedBars items (positive market value only). */
 function allocationBars(report: HoldingsReport): RankedBarItem[] {
   return report.rows
@@ -204,7 +180,7 @@ function activityTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport>
       { color: chartSeriesColors.sell, label: 'Sell', value: withSymbol(formatAmount(point.sells), timeline.symbol) },
       {
         label: 'Net (Buy − Sell)',
-        value: `${net > 0 ? '+' : ''}${withSymbol(formatAmount(net), timeline.symbol)}`,
+        value: formatSignedAmount(net, timeline.symbol),
       },
     ];
     return {
@@ -252,7 +228,7 @@ function portfolioTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport
       {
         color: isLoss ? chartSeriesColors.unrealizedLoss : chartSeriesColors.unrealizedGain,
         label: isLoss ? 'Unrealized Loss' : 'Unrealized Gain',
-        value: `${diff > 0 ? '+' : ''}${withSymbol(formatAmount(diff), timeline.symbol)}`,
+        value: formatSignedAmount(diff, timeline.symbol),
       },
     ];
     return {
@@ -327,7 +303,7 @@ function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode:
       : { total: Math.max(0, point.market_value) };
 
     const topPct = isSplit ? point.return_percent : point.value_change_percent;
-    const topLabel = topPct !== null ? `${topPct > 0 ? '+' : ''}${formatPercent(topPct)}` : undefined;
+    const topLabel = topPct !== null ? formatSignedPercent(topPct) : undefined;
     const topLabelTone: StackedBarPoint['topLabelTone'] =
       topPct === null ? undefined : topPct > 0 ? 'success' : topPct < 0 ? 'danger' : 'muted';
 
@@ -345,7 +321,7 @@ function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode:
       {
         color: isLoss ? chartSeriesColors.unrealizedLoss : chartSeriesColors.unrealizedGain,
         label: isLoss ? 'Unrealized Loss' : 'Unrealized Gain',
-        value: `${gain > 0 ? '+' : ''}${withSymbol(formatAmount(gain), symbol)}`,
+        value: formatSignedAmount(gain, symbol),
       },
     ];
 
@@ -366,22 +342,23 @@ function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode:
 
 /** Converts backend `InvestmentTrends` into `CategorySparklineItem[]` with per-card favorable direction. */
 function trendSparklineItems(trends: InvestmentTrends, selectedYear: number): CategorySparklineItem[] {
-  return trends.rows.map((row) => {
-    const meta = TREND_META[row.key];
-    const { first, latest } = sparklineEndpoints(row.points, selectedYear);
-    return {
-      key: row.key,
-      name: meta.name,
-      color: meta.color,
-      points: row.points,
-      growthPercent: row.growth_percent,
-      firstYear: first.year,
-      firstAmount: first.amount,
-      latestYear: latest.year,
-      latestAmount: latest.amount,
-      favorable: meta.favorable,
-    };
-  });
+  return trendItems(trends.rows, (key) => TREND_META[key], selectedYear);
+}
+
+/** What the period bar and its warnings show, from the summary of the open year. */
+function periodMetaOf(summary: InvestmentSummaryReport): PeriodMeta {
+  const tickers = (...reasons: InvestmentSummaryReport['missing_prices'][number]['reason'][]) => [
+    ...new Set(summary.missing_prices.filter((m) => reasons.includes(m.reason)).map((m) => m.ticker)),
+  ];
+  return {
+    period: summary.period,
+    whole_months: summary.whole_months,
+    unconverted: summary.unconverted,
+    oversold: [...new Set(summary.oversold.map((o) => o.ticker))],
+    missing_price_tickers: tickers('missing_price', 'unverified'),
+    missing_currency_tickers: tickers('missing_currency'),
+    missing_rate_tickers: tickers('missing_rate'),
+  };
 }
 
 /** Reports → Investments ([user-interface.md 6.4](../../docs/design/user-interface.md#64-reports-investments)). */
@@ -400,7 +377,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
   const [allTimeGroup, setAllTimeGroup] = useState<HoldingGroup>('asset_class');
   const [allTimeSort, setAllTimeSort] = useState<ReportSort | null>(null);
   const [refreshGen, setRefreshGen] = useState(0);
-  const [periodMeta, setPeriodMeta] = useState<PeriodMeta | null>(null);
 
   const [holdingsByGroup, setHoldingsByGroup] = useState<
     Partial<Record<HoldingGroup, { key: string; state: ReportData<WithCurrency<HoldingsReport>> }>>
@@ -409,7 +385,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     Partial<Record<HoldingGroup, { key: string; state: ReportData<WithCurrency<InvestmentAllTimeReport>> }>>
   >({});
 
-  const summaryReqRef = useRef(0);
   const holdingsReqRef = useRef<Partial<Record<HoldingGroup, number>>>({});
   const allTimeReqRef = useRef<Partial<Record<HoldingGroup, number>>>({});
   const holdingsStartedRef = useRef<Partial<Record<HoldingGroup, string>>>({});
@@ -426,97 +401,39 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     return { from: period.from, to: period.to, currency };
   }, [year, currency]);
 
-  const keepCurrency = useCallback(
-    <T,>(result: Result<T>): Result<WithCurrency<T>> =>
-      result.ok ? { ok: true, data: { ...result.data, symbol: currencySymbol, currency } } : result,
-    [currency, currencySymbol],
-  );
-
-  const report = useReport([year, currency], {
+  const report = useYearReport(scope, {
     summary: {
-      load: async () => {
-        const reqId = ++summaryReqRef.current;
-        const result = await window.api.investmentReports.summary(await yearSummary());
-        if (reqId === summaryReqRef.current) {
-          setPeriodMeta(
-            result.ok
-              ? {
-                  scope: scopeKey,
-                  period: result.data.period,
-                  whole_months: result.data.whole_months,
-                  unconverted: result.data.unconverted,
-                  oversold: [...new Set(result.data.oversold.map((o) => o.ticker))],
-                  missing_price_tickers: [
-                    ...new Set(
-                      result.data.missing_prices
-                        .filter((m) => m.reason === 'missing_price' || m.reason === 'unverified')
-                        .map((m) => m.ticker),
-                    ),
-                  ],
-                  missing_currency_tickers: [
-                    ...new Set(
-                      result.data.missing_prices.filter((m) => m.reason === 'missing_currency').map((m) => m.ticker),
-                    ),
-                  ],
-                  missing_rate_tickers: [
-                    ...new Set(
-                      result.data.missing_prices.filter((m) => m.reason === 'missing_rate').map((m) => m.ticker),
-                    ),
-                  ],
-                  currency,
-                  symbol: currencySymbol,
-                }
-              : null,
-          );
-        }
-        return keepCurrency(result);
-      },
-      isEmpty: (s: WithCurrency<InvestmentSummaryReport>) => isSummaryEmpty(s),
+      load: (request) => window.api.investmentReports.summary(request.yearOptions),
+      isEmpty: (s: InvestmentSummaryReport) => isSummaryEmpty(s),
     },
     timeline: {
-      load: async () => keepCurrency(await window.api.investmentReports.monthlyTimeline(await yearSummary())),
-      isEmpty: (t: WithCurrency<InvestmentTimelineReport>) =>
+      load: (request) => window.api.investmentReports.monthlyTimeline(request.yearOptions),
+      isEmpty: (t: InvestmentTimelineReport) =>
         t.points.every(
           (p) => p.buys === 0 && p.sells === 0 && p.market_value === 0 && p.cost_basis === 0 && p.dividends === 0,
         ),
     },
     currencyMix: {
-      load: async () => keepCurrency(await window.api.investmentReports.currencyMix(await yearSummary())),
-      isEmpty: (m: WithCurrency<PortfolioCurrencyMixReport>) => m.rows.length === 0,
+      load: (request) => window.api.investmentReports.currencyMix(request.yearOptions),
+      isEmpty: (m: PortfolioCurrencyMixReport) => m.rows.length === 0,
     },
     commissions: {
-      load: async () => keepCurrency(await window.api.investmentReports.commissions(await yearSummary())),
-      isEmpty: (c: WithCurrency<InvestmentCommissionsReport>) => c.total === 0 && c.rows.length === 0,
+      load: (request) => window.api.investmentReports.commissions(request.yearOptions),
+      isEmpty: (c: InvestmentCommissionsReport) => c.total === 0 && c.rows.length === 0,
     },
     dividends: {
-      load: async () => keepCurrency(await window.api.investmentReports.dividends(await yearSummary())),
-      isEmpty: (d: WithCurrency<InvestmentDividendsReport>) => d.gross === 0 && d.net === 0 && d.rows.length === 0,
+      load: (request) => window.api.investmentReports.dividends(request.yearOptions),
+      isEmpty: (d: InvestmentDividendsReport) => d.gross === 0 && d.net === 0 && d.rows.length === 0,
     },
     history: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        const result = await window.api.investmentReports.history({
-          ...range,
-          currency,
-          current_period: { from: latestPeriod.from, to: latestPeriod.to },
-        });
-        return result.ok ? { ok: true, data: { points: result.data, symbol: currencySymbol, currency } } : result;
-      },
-      isEmpty: (h: WithCurrency<{ points: InvestmentHistoryPoint[] }>) =>
+      load: async (request) =>
+        mapResult(await window.api.investmentReports.history(request.historyOptions), (points) => ({ points })),
+      isEmpty: (h: { points: InvestmentHistoryPoint[] }) =>
         h.points.every((p) => p.market_value === 0 && p.cost_basis === 0 && p.dividends === 0 && p.commissions === 0),
     },
     trends: {
-      load: async () => {
-        const { latestPeriod, range } = await reportYears(year);
-        const result = await window.api.investmentReports.trends({
-          ...range,
-          currency,
-          current_period: { from: latestPeriod.from, to: latestPeriod.to },
-        });
-        return keepCurrency(result);
-      },
-      isEmpty: (t: WithCurrency<InvestmentTrends>) =>
-        t.rows.every((row) => row.points.every((point) => point.amount === 0)),
+      load: (request) => window.api.investmentReports.trends(request.historyOptions),
+      isEmpty: (t: InvestmentTrends) => t.rows.every((row) => row.points.every((point) => point.amount === 0)),
     },
   });
 
@@ -711,7 +628,8 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
   const historyEmpty = report.data.history.status === 'empty' && report.data.trends.status === 'empty';
   const allTimeEmpty = allTimeData.status === 'empty';
 
-  const activePeriodMeta = periodMeta?.scope === scopeKey ? periodMeta : null;
+  const answeredSummary = report.answered.summary;
+  const activePeriodMeta = useMemo(() => (answeredSummary ? periodMetaOf(answeredSummary) : null), [answeredSummary]);
   const periodBarNotes =
     activePeriodMeta &&
     (activePeriodMeta.oversold.length > 0 ||
@@ -751,749 +669,649 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
   const emptyText = `No data available for ${year}`;
 
   return (
-    <ReportPage
+    <ReportFrame
       title="Investments Report"
-      stale={report.stale || pricesStale}
-      firstLoad={report.firstLoad}
+      report={report}
+      stale={pricesStale}
       onRefresh={handleRefresh}
+      periodBar={periodBarOf(activePeriodMeta, { noun: 'record', onOpenCurrencies, extra: periodBarNotes })}
+      tabsLabel="Investments report sections"
+      tabs={REPORT_TABS}
+      tab={tab}
+      onTabChange={setTab}
+      emptyTabs={{ overview: overviewEmpty, insights: insightsEmpty, history: historyEmpty, all_time: allTimeEmpty }}
+      emptyText={emptyText}
+      exportAlert={exportApi.alert}
+      rootRef={rootRef}
     >
-      <div ref={rootRef} className="flex flex-col gap-4">
-        {activePeriodMeta && (
-          <ReportPeriodBar
-            period={`${formatDate(activePeriodMeta.period.from)} – ${formatDate(activePeriodMeta.period.to)}`}
-            monthlyNote={monthlyDivisorNote(activePeriodMeta.whole_months)}
-            unconverted={
-              activePeriodMeta.unconverted.count > 0
-                ? {
-                    count: activePeriodMeta.unconverted.count,
-                    currencies: activePeriodMeta.unconverted.currencies,
-                    noun: 'record',
-                    onOpenCurrencies,
-                  }
-                : undefined
+      {tab === 'overview' && !overviewEmpty && (
+        <>
+          {shownSummary && (
+            <KpiStrip>
+              <KpiMetricCard
+                title="Portfolio Value"
+                amount={shownSummary.end.market_value}
+                currencySymbol={shownSummary.symbol}
+                badge={
+                  <span className="font-caption shrink-0 whitespace-nowrap text-text-muted">
+                    {countOf(shownSummary.stocks, 'stock')} · {countOf(shownSummary.brokers, 'broker')}
+                  </span>
+                }
+                yoyPercent={shownSummary.value_change_percent}
+                previousYear={year - 1}
+                footerRight={
+                  <span className="font-caption text-text-muted tabular-nums">
+                    {shownSummary.market_gain >= 0 ? 'Gain' : 'Loss'}:{' '}
+                    <span
+                      className={classes(
+                        'font-medium',
+                        shownSummary.market_gain > 0
+                          ? 'text-success'
+                          : shownSummary.market_gain < 0
+                            ? 'text-danger'
+                            : 'text-text-muted',
+                      )}
+                    >
+                      {formatSignedCompactAmount(shownSummary.market_gain, shownSummary.symbol)}
+                    </span>
+                  </span>
+                }
+              />
+
+              <KpiMetricCard
+                title="Net Dividends"
+                amount={shownSummary.dividends.net}
+                currencySymbol={shownSummary.symbol}
+                badge={
+                  <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
+                    Gross {withSymbol(formatCompactAmount(shownSummary.dividends.gross), shownSummary.symbol)}
+                  </span>
+                }
+                yoyPercent={shownSummary.dividends.yoy_percent}
+                previousYear={year - 1}
+                isPartial={shownSummary.is_partial}
+              />
+
+              <KpiSplitCard
+                title="Portfolio Structure"
+                span={2}
+                currencySymbol={shownSummary.symbol}
+                badge={
+                  shownSummary.end.return_percent !== null ? (
+                    <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
+                      Return:{' '}
+                      <strong
+                        className={classes(
+                          'font-medium',
+                          shownSummary.end.unrealized.gain < 0 ? 'text-danger' : 'text-success',
+                        )}
+                      >
+                        {formatSignedPercent(shownSummary.end.return_percent)}
+                      </strong>
+                    </span>
+                  ) : undefined
+                }
+                bars={[
+                  shownSummary.end.unrealized.gain >= 0
+                    ? {
+                        ariaLabel: 'Cost Basis and Unrealized Gain',
+                        leftLabel: 'Cost Basis',
+                        leftAmount: shownSummary.end.cost_basis,
+                        leftPercent: shownSummary.structure_percent,
+                        leftColor: chartSeriesColors.costBasis,
+                        rightLabel: 'Unrealized Gain',
+                        rightAmount: shownSummary.end.unrealized.gain,
+                        rightColor: chartSeriesColors.unrealizedGain,
+                      }
+                    : {
+                        ariaLabel: 'Market Value and Unrealized Loss',
+                        leftLabel: 'Market Value',
+                        leftAmount: shownSummary.end.market_value,
+                        leftPercent: shownSummary.structure_percent,
+                        leftColor: chartSeriesColors.costBasis,
+                        rightLabel: 'Unrealized Loss',
+                        rightAmount: Math.abs(shownSummary.end.unrealized.gain),
+                        rightColor: chartSeriesColors.unrealizedLoss,
+                      },
+                  shownSummary.basis_change >= 0
+                    ? {
+                        ariaLabel: `Prior Basis and Added in ${year}`,
+                        leftLabel: 'Prior Basis',
+                        leftAmount: shownSummary.start.cost_basis,
+                        leftPercent: shownSummary.basis_change_percent,
+                        leftColor: chartSeriesColors.costBasis,
+                        rightLabel: `Added in ${year}`,
+                        rightAmount: shownSummary.basis_change,
+                        rightColor: chartSeriesColors.buy,
+                      }
+                    : {
+                        ariaLabel: `Current Basis and Reduced in ${year}`,
+                        leftLabel: 'Current Basis',
+                        leftAmount: shownSummary.end.cost_basis,
+                        leftPercent: shownSummary.basis_change_percent,
+                        leftColor: chartSeriesColors.costBasis,
+                        rightLabel: `Reduced in ${year}`,
+                        rightAmount: Math.abs(shownSummary.basis_change),
+                        rightColor: chartSeriesColors.sell,
+                      },
+                ]}
+              />
+            </KpiStrip>
+          )}
+
+          <ReportSection
+            title="Portfolio Allocation"
+            subtitle={`Grouped by ${HOLDING_GROUP_LABELS[allocGroup].toLowerCase()}`}
+            data={allocHoldings}
+            empty={emptyText}
+            minHeight={240}
+            {...exportApi.pngOf('allocation', `investments-allocation-${allocGroup}-${year}-${currency}.png`)}
+            controls={
+              <div className="flex flex-wrap items-center gap-2">
+                <ToggleGroup type="single" options={GROUP_OPTIONS} value={allocGroup} onChange={setAllocGroup} />
+                <ToggleGroup
+                  type="single"
+                  options={ALLOCATION_VIEW_OPTIONS}
+                  value={allocView}
+                  onChange={setAllocView}
+                />
+              </div>
             }
-            extra={periodBarNotes}
-          />
-        )}
-
-        <Tabs
-          label="Investments report sections"
-          tabs={REPORT_TABS}
-          value={tab}
-          onChange={setTab}
-          listClassName="min-w-fit"
-        >
-          {tab === 'overview' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {overviewEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={emptyText} className="flex-1" />
-                </div>
+          >
+            {(loaded) =>
+              allocView === 'donut' ? (
+                <DonutChart
+                  slices={allocationBars(loaded)}
+                  total={loaded.totals.market_value}
+                  currencySymbol={loaded.symbol}
+                  onSelectSlice={handleSelectAllocation}
+                />
               ) : (
-                <>
-                  {shownSummary && (
-                    <KpiStrip>
-                      <KpiMetricCard
-                        title="Portfolio Value"
-                        amount={shownSummary.end.market_value}
-                        currencySymbol={shownSummary.symbol}
-                        badge={
-                          <span className="font-caption shrink-0 whitespace-nowrap text-text-muted">
-                            {countOf(shownSummary.stocks, 'stock')} · {countOf(shownSummary.brokers, 'broker')}
-                          </span>
-                        }
-                        yoyPercent={shownSummary.value_change_percent}
-                        previousYear={year - 1}
-                        footerRight={
-                          <span className="font-caption text-text-muted tabular-nums">
-                            {shownSummary.market_gain >= 0 ? 'Gain' : 'Loss'}:{' '}
-                            <span
-                              className={classes(
-                                'font-medium',
-                                shownSummary.market_gain > 0
-                                  ? 'text-success'
-                                  : shownSummary.market_gain < 0
-                                    ? 'text-danger'
-                                    : 'text-text-muted',
-                              )}
-                            >
-                              {shownSummary.market_gain > 0 ? '+' : ''}
-                              {withSymbol(formatCompactAmount(shownSummary.market_gain), shownSummary.symbol)}
-                            </span>
-                          </span>
-                        }
-                      />
+                <RankedBarsChart
+                  items={allocationBars(loaded)}
+                  currencySymbol={loaded.symbol}
+                  onSelect={handleSelectAllocation}
+                />
+              )
+            }
+          </ReportSection>
 
-                      <KpiMetricCard
-                        title="Net Dividends"
-                        amount={shownSummary.dividends.net}
-                        currencySymbol={shownSummary.symbol}
-                        badge={
-                          <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
-                            Gross {withSymbol(formatCompactAmount(shownSummary.dividends.gross), shownSummary.symbol)}
-                          </span>
-                        }
-                        yoyPercent={shownSummary.dividends.yoy_percent}
-                        previousYear={year - 1}
-                        isPartial={shownSummary.is_partial}
-                      />
-
-                      <KpiSplitCard
-                        title="Portfolio Structure"
-                        span={2}
-                        currencySymbol={shownSummary.symbol}
-                        badge={
-                          shownSummary.end.return_percent !== null ? (
-                            <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">
-                              Return:{' '}
-                              <strong
-                                className={classes(
-                                  'font-medium',
-                                  shownSummary.end.unrealized.gain < 0 ? 'text-danger' : 'text-success',
-                                )}
-                              >
-                                {shownSummary.end.return_percent > 0 ? '+' : ''}
-                                {formatPercent(shownSummary.end.return_percent)}
-                              </strong>
-                            </span>
-                          ) : undefined
-                        }
-                        bars={[
-                          shownSummary.end.unrealized.gain >= 0
-                            ? {
-                                ariaLabel: 'Cost Basis and Unrealized Gain',
-                                leftLabel: 'Cost Basis',
-                                leftAmount: shownSummary.end.cost_basis,
-                                leftPercent: shownSummary.structure_percent,
-                                leftColor: chartSeriesColors.costBasis,
-                                rightLabel: 'Unrealized Gain',
-                                rightAmount: shownSummary.end.unrealized.gain,
-                                rightColor: chartSeriesColors.unrealizedGain,
-                              }
-                            : {
-                                ariaLabel: 'Market Value and Unrealized Loss',
-                                leftLabel: 'Market Value',
-                                leftAmount: shownSummary.end.market_value,
-                                leftPercent: shownSummary.structure_percent,
-                                leftColor: chartSeriesColors.costBasis,
-                                rightLabel: 'Unrealized Loss',
-                                rightAmount: Math.abs(shownSummary.end.unrealized.gain),
-                                rightColor: chartSeriesColors.unrealizedLoss,
-                              },
-                          shownSummary.basis_change >= 0
-                            ? {
-                                ariaLabel: `Prior Basis and Added in ${year}`,
-                                leftLabel: 'Prior Basis',
-                                leftAmount: shownSummary.start.cost_basis,
-                                leftPercent: shownSummary.basis_change_percent,
-                                leftColor: chartSeriesColors.costBasis,
-                                rightLabel: `Added in ${year}`,
-                                rightAmount: shownSummary.basis_change,
-                                rightColor: chartSeriesColors.buy,
-                              }
-                            : {
-                                ariaLabel: `Current Basis and Reduced in ${year}`,
-                                leftLabel: 'Current Basis',
-                                leftAmount: shownSummary.end.cost_basis,
-                                leftPercent: shownSummary.basis_change_percent,
-                                leftColor: chartSeriesColors.costBasis,
-                                rightLabel: `Reduced in ${year}`,
-                                rightAmount: Math.abs(shownSummary.basis_change),
-                                rightColor: chartSeriesColors.sell,
-                              },
-                        ]}
-                      />
-                    </KpiStrip>
-                  )}
-
-                  <ReportSection
-                    title="Portfolio Allocation"
-                    subtitle={`Grouped by ${HOLDING_GROUP_LABELS[allocGroup].toLowerCase()}`}
-                    data={allocHoldings}
-                    empty={emptyText}
-                    minHeight={240}
-                    exportAs="png"
-                    exporting={exportApi.exporting('allocation')}
-                    onExport={(node) =>
-                      exportApi.png('allocation', node, `investments-allocation-${allocGroup}-${year}-${currency}.png`)
-                    }
-                    controls={
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ToggleGroup
-                          type="single"
-                          options={GROUP_OPTIONS}
-                          value={allocGroup}
-                          onChange={setAllocGroup}
-                        />
-                        <ToggleGroup
-                          type="single"
-                          options={ALLOCATION_VIEW_OPTIONS}
-                          value={allocView}
-                          onChange={setAllocView}
-                        />
-                      </div>
-                    }
-                  >
-                    {(loaded) =>
-                      allocView === 'donut' ? (
-                        <DonutChart
-                          slices={allocationSlices(loaded)}
-                          total={loaded.totals.market_value}
-                          currencySymbol={loaded.symbol}
-                          onSelectSlice={handleSelectAllocation}
-                        />
-                      ) : (
-                        <RankedBarsChart
-                          items={allocationBars(loaded)}
-                          currencySymbol={loaded.symbol}
-                          onSelect={handleSelectAllocation}
-                        />
-                      )
-                    }
-                  </ReportSection>
-
-                  <div ref={holdingsRef}>
-                    <ReportSection
-                      title="Holdings Breakdown"
-                      data={tableHoldings}
-                      empty={emptyText}
-                      minHeight={220}
-                      exportAs="csv"
-                      exporting={exportApi.exporting('holdings')}
-                      onExport={() => {
-                        const shown = shownOf(tableHoldings);
-                        if (!shown) return;
-                        const { rows, total } = buildHoldingsTable(shown);
-                        const cols = holdingsColumns({
-                          group: tableGroup,
-                          currency: shown.currency,
-                          isLoss: shown.totals.unrealized.gain < 0,
-                        });
-                        exportApi.csv(
-                          'holdings',
-                          `investments-holdings-${tableGroup}-${year}.csv`,
-                          reportCsv(cols, rows, total, holdingsSort),
-                        );
-                      }}
-                      controls={
-                        <ToggleGroup
-                          type="single"
-                          aria-label="Holdings group"
-                          options={GROUP_OPTIONS}
-                          value={tableGroup}
-                          onChange={(next) => {
-                            setTableGroup(next);
-                            setHoldingsSort(null);
-                            setSelection(null);
-                          }}
-                        />
+          <div ref={holdingsRef}>
+            <ReportSection
+              title="Holdings Breakdown"
+              data={tableHoldings}
+              empty={emptyText}
+              minHeight={220}
+              exportAs="csv"
+              exporting={exportApi.exporting('holdings')}
+              onExport={() => {
+                const shown = shownOf(tableHoldings);
+                if (!shown) return;
+                const { rows, total } = buildHoldingsTable(shown);
+                const cols = holdingsColumns({
+                  group: tableGroup,
+                  currency: shown.currency,
+                  isLoss: shown.totals.unrealized.gain < 0,
+                });
+                exportApi.csv(
+                  'holdings',
+                  `investments-holdings-${tableGroup}-${year}.csv`,
+                  reportCsv(cols, rows, total, holdingsSort),
+                );
+              }}
+              controls={
+                <ToggleGroup
+                  type="single"
+                  aria-label="Holdings group"
+                  options={GROUP_OPTIONS}
+                  value={tableGroup}
+                  onChange={(next) => {
+                    setTableGroup(next);
+                    setHoldingsSort(null);
+                    setSelection(null);
+                  }}
+                />
+              }
+            >
+              {(loaded) => {
+                const { rows, total } = buildHoldingsTable(loaded);
+                const cols = holdingsColumns({
+                  group: tableGroup,
+                  currency: loaded.currency,
+                  isLoss: loaded.totals.unrealized.gain < 0,
+                });
+                return (
+                  <div className="flex flex-col gap-2">
+                    <ReportTable
+                      columns={cols}
+                      rows={rows}
+                      total={total}
+                      rowKey={(row) => row.key}
+                      selectedKey={selectedRowKey}
+                      sort={holdingsSort}
+                      onSortChange={setHoldingsSort}
+                      currencySymbol={loaded.symbol}
+                      onRowClick={(row) =>
+                        setSelection((prev) =>
+                          prev?.scope === scopeKey && prev.group === tableGroup && prev.key === row.key
+                            ? null
+                            : { scope: scopeKey, group: tableGroup, key: row.key },
+                        )
                       }
-                    >
-                      {(loaded) => {
-                        const { rows, total } = buildHoldingsTable(loaded);
-                        const cols = holdingsColumns({
-                          group: tableGroup,
-                          currency: loaded.currency,
-                          isLoss: loaded.totals.unrealized.gain < 0,
-                        });
+                      renderExpanded={(row) => {
+                        const src = row.source;
+                        if (!src) return null;
+                        const closeNote =
+                          tableGroup === 'stock' && src.close !== null
+                            ? `Close ${formatAmount(src.close)}${src.price_currency ? ` ${src.price_currency}` : ''}${src.price_date ? ` (${formatDate(src.price_date)})` : ''}`
+                            : null;
                         return (
-                          <div className="flex flex-col gap-2">
-                            <ReportTable
-                              columns={cols}
-                              rows={rows}
-                              total={total}
-                              rowKey={(row) => row.key}
-                              selectedKey={selectedRowKey}
-                              sort={holdingsSort}
-                              onSortChange={setHoldingsSort}
-                              currencySymbol={loaded.symbol}
-                              onRowClick={(row) =>
-                                setSelection((prev) =>
-                                  prev?.scope === scopeKey && prev.group === tableGroup && prev.key === row.key
-                                    ? null
-                                    : { scope: scopeKey, group: tableGroup, key: row.key },
-                                )
-                              }
-                              renderExpanded={(row) => {
-                                const src = row.source;
-                                if (!src) return null;
-                                const closeNote =
-                                  tableGroup === 'stock' && src.close !== null
-                                    ? `Close ${formatAmount(src.close)}${src.price_currency ? ` ${src.price_currency}` : ''}${src.price_date ? ` (${formatDate(src.price_date)})` : ''}`
-                                    : null;
-                                return (
-                                  <HoldingDrilldown
-                                    title={holdingDisplayName(tableGroup, src.name)}
-                                    color={row.color}
-                                    badge={
-                                      tableGroup === 'stock' && src.asset_class
-                                        ? assetClassLabel(src.asset_class)
-                                        : null
-                                    }
-                                    subtitle={closeNote}
-                                    tableTitle={tableGroup === 'stock' ? 'Held Across Brokers' : 'Positions'}
-                                    columns={holdingDrilldownColumns(tableGroup)}
-                                    rows={src.parts}
-                                    rowKey={(part) => part.key}
-                                    activityTitle={`${year} Activity & Costs`}
-                                    tiles={[
-                                      {
-                                        label: `Invested in ${year}`,
-                                        value: withSymbol(formatAmount(src.buys), loaded.symbol),
-                                      },
-                                      {
-                                        label: 'Net Dividends',
-                                        value:
-                                          src.dividends.net !== 0
-                                            ? withSymbol(formatAmount(src.dividends.net), loaded.symbol)
-                                            : '—',
-                                        tone:
-                                          src.dividends.net > 0
-                                            ? 'success'
-                                            : src.dividends.net < 0
-                                              ? 'danger'
-                                              : undefined,
-                                      },
-                                      {
-                                        label: 'Withholding Taxes',
-                                        value:
-                                          src.taxes !== 0 ? withSymbol(formatAmount(src.taxes), loaded.symbol) : '—',
-                                        tone: src.taxes > 0 ? 'danger' : undefined,
-                                      },
-                                      {
-                                        label: 'Commissions',
-                                        value:
-                                          src.commissions !== 0
-                                            ? withSymbol(formatAmount(src.commissions), loaded.symbol)
-                                            : '—',
-                                        tone: src.commissions > 0 ? 'danger' : undefined,
-                                      },
-                                    ]}
-                                    currencySymbol={loaded.symbol}
-                                    onClose={() => setSelection(null)}
-                                    onOpen={
-                                      tableGroup === 'stock'
-                                        ? () => openInvestments({ stock: [src.name] })
-                                        : tableGroup === 'broker'
-                                          ? () => openInvestments({ broker_id: [src.key] })
-                                          : undefined
-                                    }
-                                  />
-                                );
-                              }}
-                            />
-                            {tableGroup === 'broker' && (
-                              <p className="font-caption text-text-muted">
-                                By broker, the cost basis and unrealized gains of the rows may not add up to the total
-                                because average cost is kept per broker.
-                              </p>
-                            )}
-                          </div>
-                        );
-                      }}
-                    </ReportSection>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {tab === 'insights' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {insightsEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={emptyText} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Monthly Investment Timeline"
-                    data={report.data.timeline}
-                    empty={emptyText}
-                    minHeight={300}
-                    exportAs="png"
-                    exporting={exportApi.exporting('timeline')}
-                    onExport={(node) =>
-                      exportApi.png(
-                        'timeline',
-                        node,
-                        `investments-monthly-timeline-${timelineMode}-${year}-${currency}.png`,
-                      )
-                    }
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        options={TIMELINE_MODE_OPTIONS}
-                        value={timelineMode}
-                        onChange={setTimelineMode}
-                      />
-                    }
-                  >
-                    {(loaded) => {
-                      if (timelineMode === 'activity') {
-                        const { series, points } = activityTimelinePoints(loaded);
-                        const peak = loaded.points.reduce(
-                          (best, pt) => (pt.buys > best.buys ? pt : best),
-                          loaded.points[0],
-                        );
-                        return (
-                          <StackedBarChart
-                            series={series}
-                            points={points}
-                            layout="grouped"
+                          <HoldingDrilldown
+                            title={holdingDisplayName(tableGroup, src.name)}
+                            color={row.color}
+                            badge={tableGroup === 'stock' && src.asset_class ? assetClassLabel(src.asset_class) : null}
+                            subtitle={closeNote}
+                            tableTitle={tableGroup === 'stock' ? 'Held Across Brokers' : 'Positions'}
+                            columns={holdingDrilldownColumns(tableGroup)}
+                            rows={src.parts}
+                            rowKey={(part) => part.key}
+                            activityTitle={`${year} Activity & Costs`}
+                            tiles={[
+                              {
+                                label: `Invested in ${year}`,
+                                value: withSymbol(formatAmount(src.buys), loaded.symbol),
+                              },
+                              {
+                                label: 'Net Dividends',
+                                value:
+                                  src.dividends.net !== 0
+                                    ? withSymbol(formatAmount(src.dividends.net), loaded.symbol)
+                                    : '—',
+                                tone: src.dividends.net > 0 ? 'success' : src.dividends.net < 0 ? 'danger' : undefined,
+                              },
+                              {
+                                label: 'Withholding Taxes',
+                                value: src.taxes !== 0 ? withSymbol(formatAmount(src.taxes), loaded.symbol) : '—',
+                                tone: src.taxes > 0 ? 'danger' : undefined,
+                              },
+                              {
+                                label: 'Commissions',
+                                value:
+                                  src.commissions !== 0
+                                    ? withSymbol(formatAmount(src.commissions), loaded.symbol)
+                                    : '—',
+                                tone: src.commissions > 0 ? 'danger' : undefined,
+                              },
+                            ]}
                             currencySymbol={loaded.symbol}
-                            referenceLine={
-                              loaded.buys_average > 0
-                                ? {
-                                    value: loaded.buys_average,
-                                    label: `Avg buys: ${withSymbol(formatCompactAmount(loaded.buys_average), loaded.symbol)}`,
-                                  }
-                                : undefined
-                            }
-                            summaryNote={
-                              peak && peak.buys > 0 ? (
-                                <span>
-                                  Peak buy:{' '}
-                                  <strong className="font-medium text-text">
-                                    {SHORT_MONTHS[peak.month - 1]} ({withSymbol(formatAmount(peak.buys), loaded.symbol)}
-                                    )
-                                  </strong>
-                                </span>
-                              ) : undefined
+                            onClose={() => setSelection(null)}
+                            onOpen={
+                              tableGroup === 'stock'
+                                ? () => openInvestments({ stock: [src.name] })
+                                : tableGroup === 'broker'
+                                  ? () => openInvestments({ broker_id: [src.key] })
+                                  : undefined
                             }
                           />
                         );
-                      }
-                      if (timelineMode === 'portfolio') {
-                        const { series, points } = portfolioTimelinePoints(loaded);
-                        const latest = [...loaded.points].reverse().find((pt) => !pt.future);
-                        return (
-                          <StackedBarChart
-                            series={series}
-                            points={points}
-                            currencySymbol={loaded.symbol}
-                            summaryNote={
-                              latest && latest.market_value > 0 ? (
-                                <span>
-                                  Latest:{' '}
-                                  <strong className="font-medium text-text">
-                                    {SHORT_MONTHS[latest.month - 1]} (
-                                    {withSymbol(formatAmount(latest.market_value), loaded.symbol)})
-                                  </strong>
-                                </span>
-                              ) : undefined
-                            }
-                          />
-                        );
-                      }
-                      const { series, points } = dividendsTimelinePoints(loaded);
-                      const peakDiv = loaded.points.reduce(
-                        (best, pt) => (pt.dividends > best.dividends ? pt : best),
-                        loaded.points[0],
-                      );
-                      return (
-                        <StackedBarChart
-                          series={series}
-                          points={points}
-                          currencySymbol={loaded.symbol}
-                          referenceLine={
-                            loaded.dividends_average > 0
-                              ? {
-                                  value: loaded.dividends_average,
-                                  label: `Avg gross: ${withSymbol(formatCompactAmount(loaded.dividends_average), loaded.symbol)}`,
-                                }
-                              : undefined
-                          }
-                          summaryNote={
-                            peakDiv && peakDiv.dividends > 0 ? (
-                              <span>
-                                Peak:{' '}
-                                <strong className="font-medium text-text">
-                                  {SHORT_MONTHS[peakDiv.month - 1]} (
-                                  {withSymbol(formatAmount(peakDiv.dividends), loaded.symbol)})
-                                </strong>
-                              </span>
-                            ) : undefined
-                          }
-                        />
-                      );
-                    }}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="Portfolio by Original Currency"
-                    data={report.data.currencyMix}
-                    empty={emptyText}
-                    minHeight={140}
-                  >
-                    {(loaded) => (
-                      <CurrencyMixCard
-                        items={loaded.rows.map((row) => ({
-                          currency: row.currency ?? 'No currency',
-                          amount: row.market_value,
-                          percent: row.percent,
-                          count: row.stocks,
-                        }))}
-                        currencySymbol={loaded.symbol}
-                        noun="stock"
-                      />
+                      }}
+                    />
+                    {tableGroup === 'broker' && (
+                      <p className="font-caption text-text-muted">
+                        By broker, the cost basis and unrealized gains of the rows may not add up to the total because
+                        average cost is kept per broker.
+                      </p>
                     )}
-                  </ReportSection>
-
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                    <ReportSection
-                      title="Commissions Spotlight"
-                      subtitle={
-                        shownCommissions
-                          ? `${countOf(shownCommissions.rows.length, 'institution')} in ${year}`
-                          : undefined
-                      }
-                      data={report.data.commissions}
-                      empty="No investment commissions in this period"
-                      minHeight={220}
-                    >
-                      {(loaded) => (
-                        <CommissionsSpotlightCard
-                          total={loaded.total}
-                          trading={loaded.trading}
-                          service={loaded.service}
-                          tradingPercent={loaded.trading_percent}
-                          tradeCount={loaded.trade_count}
-                          averagePerTrade={loaded.average_per_trade}
-                          items={loaded.rows.map((row) => ({
-                            key: row.institution_id === null ? row.institution : String(row.institution_id),
-                            name: row.institution,
-                            total: row.total,
-                            percent: row.percent,
-                            tradeCount: row.trade_count,
-                            averagePerTrade: row.average_per_trade,
-                          }))}
-                          currencySymbol={loaded.symbol}
-                          onOpenCommissions={onOpenData ? openCommissions : undefined}
-                        />
-                      )}
-                    </ReportSection>
-
-                    <ReportSection
-                      title="Dividends Spotlight"
-                      subtitle={
-                        shownDividends
-                          ? `${countOf(shownDividends.rows.length, 'dividend-paying stock')} in ${year}`
-                          : undefined
-                      }
-                      data={report.data.dividends}
-                      empty="No dividends in this period"
-                      minHeight={220}
-                    >
-                      {(loaded) => (
-                        <DividendsSpotlightCard
-                          gross={loaded.gross}
-                          net={loaded.net}
-                          netPercent={loaded.net_percent}
-                          netMonthlyAverage={loaded.net_monthly_average}
-                          netAnnualized={loaded.net_annualized}
-                          isPartial={loaded.is_partial}
-                          items={loaded.rows.map((row) => ({
-                            ticker: row.ticker,
-                            gross: row.gross,
-                            net: row.net,
-                            percent: row.percent,
-                          }))}
-                          currencySymbol={loaded.symbol}
-                          onSelectStock={onOpenData ? (ticker) => openDividends({ stock: [ticker] }) : undefined}
-                          onOpenDividends={onOpenData ? () => openDividends({}) : undefined}
-                        />
-                      )}
-                    </ReportSection>
                   </div>
-                </>
-              )}
-            </div>
-          )}
+                );
+              }}
+            </ReportSection>
+          </div>
+        </>
+      )}
 
-          {tab === 'history' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {historyEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={emptyText} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="Portfolio Growth"
-                    data={report.data.history}
-                    empty={emptyText}
-                    minHeight={300}
-                    exportAs="png"
-                    exporting={exportApi.exporting('growth')}
-                    onExport={(node) =>
-                      exportApi.png('growth', node, `investments-growth-${historyRangeSuffix}-${currency}.png`)
-                    }
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        options={HISTORY_MODE_OPTIONS}
-                        value={historyMode}
-                        onChange={setHistoryMode}
-                      />
-                    }
-                  >
-                    {(loaded) => {
-                      const { series, points } = growthChartData(loaded.points, loaded.symbol, historyMode);
-                      return (
-                        <StackedBarChart
-                          series={series}
-                          points={points}
-                          currencySymbol={loaded.symbol}
-                          highlightedKey={String(year)}
-                        />
-                      );
-                    }}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="Trends"
-                    data={report.data.trends}
-                    empty={emptyText}
-                    minHeight={200}
-                    exportAs="png"
-                    exporting={exportApi.exporting('trends')}
-                    onExport={(node) =>
-                      exportApi.png('trends', node, `investments-trends-${historyRangeSuffix}-${currency}.png`)
-                    }
-                  >
-                    {(loaded) => (
-                      <CategorySparklineGrid
-                        items={trendSparklineItems(loaded, year)}
-                        selectedYear={year}
-                        currencySymbol={loaded.symbol}
-                        favorable="up"
-                      />
-                    )}
-                  </ReportSection>
-                </>
-              )}
-            </div>
-          )}
-
-          {tab === 'all_time' && (
-            <div className="flex flex-col gap-8 pt-6">
-              {allTimeEmpty ? (
-                <div className="flex min-h-60 items-center justify-center">
-                  <EmptyState text={emptyText} className="flex-1" />
-                </div>
-              ) : (
-                <>
-                  <ReportSection
-                    title="All-Time Portfolio Return"
-                    subtitle={
-                      shownAllTime
-                        ? `Net Return: ${shownAllTime.totals.net_return > 0 ? '+' : ''}${withSymbol(formatAmount(shownAllTime.totals.net_return), shownAllTime.symbol)}${
-                            shownAllTime.totals.return_percent !== null
-                              ? ` (${shownAllTime.totals.return_percent > 0 ? '+' : ''}${formatPercent(shownAllTime.totals.return_percent)})`
-                              : ''
-                          }`
+      {tab === 'insights' && !insightsEmpty && (
+        <>
+          <ReportSection
+            title="Monthly Investment Timeline"
+            data={report.data.timeline}
+            empty={emptyText}
+            minHeight={300}
+            {...exportApi.pngOf('timeline', `investments-monthly-timeline-${timelineMode}-${year}-${currency}.png`)}
+            controls={
+              <ToggleGroup
+                type="single"
+                options={TIMELINE_MODE_OPTIONS}
+                value={timelineMode}
+                onChange={setTimelineMode}
+              />
+            }
+          >
+            {(loaded) => {
+              if (timelineMode === 'activity') {
+                const { series, points } = activityTimelinePoints(loaded);
+                const peak = loaded.points.reduce((best, pt) => (pt.buys > best.buys ? pt : best), loaded.points[0]);
+                return (
+                  <StackedBarChart
+                    series={series}
+                    points={points}
+                    layout="grouped"
+                    currencySymbol={loaded.symbol}
+                    referenceLine={
+                      loaded.buys_average > 0
+                        ? {
+                            value: loaded.buys_average,
+                            label: `Avg buys: ${withSymbol(formatCompactAmount(loaded.buys_average), loaded.symbol)}`,
+                          }
                         : undefined
                     }
-                    data={allTimeSummaryData}
-                    empty={emptyText}
-                    minHeight={200}
-                    exportAs="png"
-                    exporting={exportApi.exporting('allTimeReturn')}
-                    onExport={(node) => {
-                      if (!shownAllTime) return;
-                      exportApi.png(
-                        'allTimeReturn',
-                        node,
-                        `investments-all-time-return-${shownAllTime.as_of}-${shownAllTime.currency}.png`,
-                      );
-                    }}
-                  >
-                    {(loaded) => (
-                      <AllTimeReturnCard
-                        invested={loaded.totals.invested}
-                        costBasis={loaded.totals.cost_basis}
-                        unrealized={loaded.totals.unrealized}
-                        unrealizedPercent={loaded.totals.unrealized_percent}
-                        realized={loaded.totals.realized}
-                        realizedPercent={loaded.totals.realized_percent}
-                        dividends={loaded.totals.dividends}
-                        dividendsPercent={loaded.totals.dividends_percent}
-                        taxes={loaded.totals.taxes}
-                        taxesPercent={loaded.totals.taxes_percent}
-                        commissions={loaded.totals.commissions}
-                        commissionsPercent={loaded.totals.commissions_percent}
-                        fees={loaded.totals.fees}
-                        feesPercent={loaded.totals.fees_percent}
-                        currencySymbol={loaded.symbol}
-                      />
-                    )}
-                  </ReportSection>
-
-                  <ReportSection
-                    title="All-Time Return Breakdown"
-                    data={allTimeData}
-                    empty={emptyText}
-                    minHeight={240}
-                    exportAs="csv"
-                    exporting={exportApi.exporting('allTime')}
-                    onExport={() => {
-                      const shown = shownOf(allTimeData);
-                      if (!shown) return;
-                      const { rows, total } = buildAllTimeTable(shown);
-                      const cols = allTimeColumns({ group: allTimeGroup, currency: shown.currency });
-                      exportApi.csv(
-                        'allTime',
-                        `investments-all-time-${allTimeGroup}-${shown.as_of}.csv`,
-                        reportCsv(cols, rows, total, allTimeSort),
-                      );
-                    }}
-                    controls={
-                      <ToggleGroup
-                        type="single"
-                        options={GROUP_OPTIONS}
-                        value={allTimeGroup}
-                        onChange={(next) => {
-                          setAllTimeGroup(next);
-                          setAllTimeSort(null);
-                        }}
-                      />
+                    summaryNote={
+                      peak && peak.buys > 0 ? (
+                        <span>
+                          Peak buy:{' '}
+                          <strong className="font-medium text-text">
+                            {SHORT_MONTHS[peak.month - 1]} ({withSymbol(formatAmount(peak.buys), loaded.symbol)})
+                          </strong>
+                        </span>
+                      ) : undefined
                     }
-                  >
-                    {(loaded) => {
-                      const { rows, total } = buildAllTimeTable(loaded);
-                      const cols = allTimeColumns({ group: allTimeGroup, currency: loaded.currency });
-                      return (
-                        <div className="flex flex-col gap-2">
-                          <ReportTable
-                            columns={cols}
-                            rows={rows}
-                            total={total}
-                            rowKey={(row) => row.key}
-                            sort={allTimeSort}
-                            onSortChange={setAllTimeSort}
-                            currencySymbol={loaded.symbol}
-                          />
-                          <div className="flex flex-col gap-1 font-caption text-text-muted">
-                            <p>Total also includes service commissions that belong to no individual row.</p>
-                            {allTimeGroup === 'broker' && (
-                              <p>
-                                By broker, the cost basis and gains of the rows may not add up to the total because
-                                average cost is kept per broker.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }}
-                  </ReportSection>
-                </>
+                  />
+                );
+              }
+              if (timelineMode === 'portfolio') {
+                const { series, points } = portfolioTimelinePoints(loaded);
+                const latest = [...loaded.points].reverse().find((pt) => !pt.future);
+                return (
+                  <StackedBarChart
+                    series={series}
+                    points={points}
+                    currencySymbol={loaded.symbol}
+                    summaryNote={
+                      latest && latest.market_value > 0 ? (
+                        <span>
+                          Latest:{' '}
+                          <strong className="font-medium text-text">
+                            {SHORT_MONTHS[latest.month - 1]} (
+                            {withSymbol(formatAmount(latest.market_value), loaded.symbol)})
+                          </strong>
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                );
+              }
+              const { series, points } = dividendsTimelinePoints(loaded);
+              const peakDiv = loaded.points.reduce(
+                (best, pt) => (pt.dividends > best.dividends ? pt : best),
+                loaded.points[0],
+              );
+              return (
+                <StackedBarChart
+                  series={series}
+                  points={points}
+                  currencySymbol={loaded.symbol}
+                  referenceLine={
+                    loaded.dividends_average > 0
+                      ? {
+                          value: loaded.dividends_average,
+                          label: `Avg gross: ${withSymbol(formatCompactAmount(loaded.dividends_average), loaded.symbol)}`,
+                        }
+                      : undefined
+                  }
+                  summaryNote={
+                    peakDiv && peakDiv.dividends > 0 ? (
+                      <span>
+                        Peak:{' '}
+                        <strong className="font-medium text-text">
+                          {SHORT_MONTHS[peakDiv.month - 1]} (
+                          {withSymbol(formatAmount(peakDiv.dividends), loaded.symbol)})
+                        </strong>
+                      </span>
+                    ) : undefined
+                  }
+                />
+              );
+            }}
+          </ReportSection>
+
+          <ReportSection
+            title="Portfolio by Original Currency"
+            data={report.data.currencyMix}
+            empty={emptyText}
+            minHeight={140}
+          >
+            {(loaded) => (
+              <CurrencyMixCard
+                items={loaded.rows.map((row) => ({
+                  currency: row.currency ?? 'No currency',
+                  amount: row.market_value,
+                  percent: row.percent,
+                  count: row.stocks,
+                }))}
+                currencySymbol={loaded.symbol}
+                noun="stock"
+              />
+            )}
+          </ReportSection>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <ReportSection
+              title="Commissions Spotlight"
+              subtitle={
+                shownCommissions ? `${countOf(shownCommissions.rows.length, 'institution')} in ${year}` : undefined
+              }
+              data={report.data.commissions}
+              empty="No investment commissions in this period"
+              minHeight={220}
+            >
+              {(loaded) => (
+                <CommissionsSpotlightCard
+                  total={loaded.total}
+                  trading={loaded.trading}
+                  service={loaded.service}
+                  tradingPercent={loaded.trading_percent}
+                  tradeCount={loaded.trade_count}
+                  averagePerTrade={loaded.average_per_trade}
+                  items={loaded.rows.map((row) => ({
+                    key: row.institution_id === null ? row.institution : String(row.institution_id),
+                    name: row.institution,
+                    total: row.total,
+                    percent: row.percent,
+                    tradeCount: row.trade_count,
+                    averagePerTrade: row.average_per_trade,
+                  }))}
+                  currencySymbol={loaded.symbol}
+                  onOpenCommissions={onOpenData ? openCommissions : undefined}
+                />
               )}
-            </div>
-          )}
-        </Tabs>
-      </div>
-      {exportApi.alert}
-    </ReportPage>
+            </ReportSection>
+
+            <ReportSection
+              title="Dividends Spotlight"
+              subtitle={
+                shownDividends
+                  ? `${countOf(shownDividends.rows.length, 'dividend-paying stock')} in ${year}`
+                  : undefined
+              }
+              data={report.data.dividends}
+              empty="No dividends in this period"
+              minHeight={220}
+            >
+              {(loaded) => (
+                <DividendsSpotlightCard
+                  gross={loaded.gross}
+                  net={loaded.net}
+                  netPercent={loaded.net_percent}
+                  netMonthlyAverage={loaded.net_monthly_average}
+                  netAnnualized={loaded.net_annualized}
+                  isPartial={loaded.is_partial}
+                  items={loaded.rows.map((row) => ({
+                    ticker: row.ticker,
+                    gross: row.gross,
+                    net: row.net,
+                    percent: row.percent,
+                  }))}
+                  currencySymbol={loaded.symbol}
+                  onSelectStock={onOpenData ? (ticker) => openDividends({ stock: [ticker] }) : undefined}
+                  onOpenDividends={onOpenData ? () => openDividends({}) : undefined}
+                />
+              )}
+            </ReportSection>
+          </div>
+        </>
+      )}
+
+      {tab === 'history' && !historyEmpty && (
+        <>
+          <ReportSection
+            title="Portfolio Growth"
+            data={report.data.history}
+            empty={emptyText}
+            minHeight={300}
+            {...exportApi.pngOf('growth', `investments-growth-${historyRangeSuffix}-${currency}.png`)}
+            controls={
+              <ToggleGroup type="single" options={HISTORY_MODE_OPTIONS} value={historyMode} onChange={setHistoryMode} />
+            }
+          >
+            {(loaded) => {
+              const { series, points } = growthChartData(loaded.points, loaded.symbol, historyMode);
+              return (
+                <StackedBarChart
+                  series={series}
+                  points={points}
+                  currencySymbol={loaded.symbol}
+                  highlightedKey={String(year)}
+                />
+              );
+            }}
+          </ReportSection>
+
+          <ReportSection
+            title="Trends"
+            data={report.data.trends}
+            empty={emptyText}
+            minHeight={200}
+            {...exportApi.pngOf('trends', `investments-trends-${historyRangeSuffix}-${currency}.png`)}
+          >
+            {(loaded) => (
+              <CategorySparklineGrid
+                items={trendSparklineItems(loaded, year)}
+                selectedYear={year}
+                currencySymbol={loaded.symbol}
+                favorable="up"
+              />
+            )}
+          </ReportSection>
+        </>
+      )}
+
+      {tab === 'all_time' && !allTimeEmpty && (
+        <>
+          <ReportSection
+            title="All-Time Portfolio Return"
+            subtitle={
+              shownAllTime
+                ? `Net Return: ${formatSignedAmount(shownAllTime.totals.net_return, shownAllTime.symbol)}${
+                    shownAllTime.totals.return_percent !== null
+                      ? ` (${formatSignedPercent(shownAllTime.totals.return_percent)})`
+                      : ''
+                  }`
+                : undefined
+            }
+            data={allTimeSummaryData}
+            empty={emptyText}
+            minHeight={200}
+            exportAs="png"
+            exporting={exportApi.exporting('allTimeReturn')}
+            onExport={(node) => {
+              if (!shownAllTime) return;
+              exportApi.png(
+                'allTimeReturn',
+                node,
+                `investments-all-time-return-${shownAllTime.as_of}-${shownAllTime.currency}.png`,
+              );
+            }}
+          >
+            {(loaded) => (
+              <AllTimeReturnCard
+                invested={loaded.totals.invested}
+                costBasis={loaded.totals.cost_basis}
+                unrealized={loaded.totals.unrealized}
+                unrealizedPercent={loaded.totals.unrealized_percent}
+                realized={loaded.totals.realized}
+                realizedPercent={loaded.totals.realized_percent}
+                dividends={loaded.totals.dividends}
+                dividendsPercent={loaded.totals.dividends_percent}
+                taxes={loaded.totals.taxes}
+                taxesPercent={loaded.totals.taxes_percent}
+                commissions={loaded.totals.commissions}
+                commissionsPercent={loaded.totals.commissions_percent}
+                fees={loaded.totals.fees}
+                feesPercent={loaded.totals.fees_percent}
+                currencySymbol={loaded.symbol}
+              />
+            )}
+          </ReportSection>
+
+          <ReportSection
+            title="All-Time Return Breakdown"
+            data={allTimeData}
+            empty={emptyText}
+            minHeight={240}
+            exportAs="csv"
+            exporting={exportApi.exporting('allTime')}
+            onExport={() => {
+              const shown = shownOf(allTimeData);
+              if (!shown) return;
+              const { rows, total } = buildAllTimeTable(shown);
+              const cols = allTimeColumns({ group: allTimeGroup, currency: shown.currency });
+              exportApi.csv(
+                'allTime',
+                `investments-all-time-${allTimeGroup}-${shown.as_of}.csv`,
+                reportCsv(cols, rows, total, allTimeSort),
+              );
+            }}
+            controls={
+              <ToggleGroup
+                type="single"
+                options={GROUP_OPTIONS}
+                value={allTimeGroup}
+                onChange={(next) => {
+                  setAllTimeGroup(next);
+                  setAllTimeSort(null);
+                }}
+              />
+            }
+          >
+            {(loaded) => {
+              const { rows, total } = buildAllTimeTable(loaded);
+              const cols = allTimeColumns({ group: allTimeGroup, currency: loaded.currency });
+              return (
+                <div className="flex flex-col gap-2">
+                  <ReportTable
+                    columns={cols}
+                    rows={rows}
+                    total={total}
+                    rowKey={(row) => row.key}
+                    sort={allTimeSort}
+                    onSortChange={setAllTimeSort}
+                    currencySymbol={loaded.symbol}
+                  />
+                  <div className="flex flex-col gap-1 font-caption text-text-muted">
+                    <p>Total also includes service commissions that belong to no individual row.</p>
+                    {allTimeGroup === 'broker' && (
+                      <p>
+                        By broker, the cost basis and gains of the rows may not add up to the total because average cost
+                        is kept per broker.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            }}
+          </ReportSection>
+        </>
+      )}
+    </ReportFrame>
   );
 }

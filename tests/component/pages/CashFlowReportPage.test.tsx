@@ -345,19 +345,6 @@ describe('CashFlowReportPage', () => {
     });
   });
 
-  it('shows unconverted warning in Report Period bar and opens Currencies on click', async () => {
-    installCashFlowApi({
-      summary: () =>
-        Promise.resolve({ ok: true, data: makeSummary({ unconverted: { count: 3, currencies: ['GBP', 'PLN'] } }) }),
-    });
-    const onOpenCurrencies = vi.fn();
-    const screen = await render(<CashFlowReportPage scope={defaultScope} onOpenCurrencies={onOpenCurrencies} />);
-
-    await expect.element(screen.getByText(/3 records in GBP, PLN lack exchange rates/)).toBeVisible();
-    await screen.getByRole('button', { name: 'Sync rates on Currencies page' }).click();
-    expect(onOpenCurrencies).toHaveBeenCalledTimes(1);
-  });
-
   it('shows Report Period bar and one empty state per tab for a year without data', async () => {
     const zero = amountsOf({
       gross_income: 0,
@@ -407,27 +394,6 @@ describe('CashFlowReportPage', () => {
     await expect.element(screen.getByText('Could not load the report')).toBeVisible();
     // Cash Flow History still renders its bars.
     await expect.element(screen.getByText('2024', { exact: true })).toBeVisible();
-  });
-
-  it('reloads every call on year or currency change, and shows Refresh pill after rate changes', async () => {
-    const { fake, summary, monthlyTimeline, history, trends } = installCashFlowApi();
-    const screen = await render(<CashFlowReportPage scope={defaultScope} />);
-
-    await expect.poll(() => summary.mock.calls.length).toBe(1);
-
-    await screen.rerender(<CashFlowReportPage scope={{ year: 2024, currency: 'USD', currencySymbol: '$' }} />);
-    await expect.poll(() => summary.mock.calls.length).toBe(2);
-    expect(summary).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'USD' });
-    expect(monthlyTimeline).toHaveBeenLastCalledWith({ from: '2024-01-01', to: '2024-12-31', currency: 'USD' });
-    expect(history.mock.calls.length).toBe(2);
-    expect(trends.mock.calls.length).toBe(2);
-
-    fake.emitDataChanged();
-    const refreshBtn = screen.getByRole('button', { name: 'Refresh' });
-    await expect.element(refreshBtn).toBeVisible();
-    await refreshBtn.click();
-
-    await expect.poll(() => summary.mock.calls.length).toBe(3);
   });
 
   it('Overview renders KPI strip with Net Savings, Net Invested, and Cash Flow Structure', async () => {

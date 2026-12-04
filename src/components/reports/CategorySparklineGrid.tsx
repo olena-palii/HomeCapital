@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts';
-import { countOf, formatAmount, formatCompactAmount, formatPercent, withSymbol } from '../../format/formatters';
+import { countOf, formatAmount, formatCompactAmount, formatSignedPercent, withSymbol } from '../../format/formatters';
 import { classes, focusRing } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 import { TextButton, Tooltip as TextTooltip, useIsTextCut } from '../base';
@@ -279,6 +279,5 @@ function buildChartData(points: CategorySparklinePoint[], hasPartialEnd: boolean
 
 function formatGrowth(growthPercent: number | null): string | null {
   if (growthPercent === null) return null;
-  const formatted = formatPercent(growthPercent);
-  return growthPercent > 0 ? `+${formatted}` : formatted;
+  return formatSignedPercent(growthPercent);
 }

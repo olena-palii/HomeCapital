@@ -666,21 +666,6 @@ describe('InvestmentsReportPage', () => {
     await expect.element(screen.getByText(/Could not load/i).first()).toBeVisible();
   });
 
-  it('reloads on year or currency change and on Refresh after changed rates', async () => {
-    const { spies, fake } = setupApi();
-    const screen = await render(<InvestmentsReportPage scope={scope2025} />);
-    await expect.poll(() => spies.summary.mock.calls.length).toBe(1);
-
-    await screen.rerender(<InvestmentsReportPage scope={scope2024} />);
-    await expect.poll(() => spies.summary.mock.calls.length).toBe(2);
-
-    fake.emitDataChanged();
-    const refresh = screen.getByRole('button', { name: /Refresh/ });
-    await expect.element(refresh).toBeVisible();
-    await refresh.click();
-    await expect.poll(() => spies.summary.mock.calls.length).toBe(3);
-  });
-
   it('renders KPI strip for gain/partial year and for unrealized loss year', async () => {
     setupApi();
     const screen = await render(<InvestmentsReportPage scope={scope2025} />);

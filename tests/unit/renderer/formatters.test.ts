@@ -9,6 +9,9 @@ import {
   formatCompactAmount,
   formatDate,
   formatPercent,
+  formatSignedAmount,
+  formatSignedCompactAmount,
+  formatSignedPercent,
   formatSmallPercent,
   formatQuantity,
   formatRate,
@@ -181,5 +184,19 @@ describe('formatQuantity', () => {
     expect(formatQuantity(0.123456789)).toBe('0.12345679');
     expect(formatQuantity(-50)).toBe('-50.00');
     expect(formatQuantity(0)).toBe('0.00');
+  });
+});
+
+describe('formatSignedPercent, formatSignedAmount, formatSignedCompactAmount', () => {
+  it('a signed percent, amount, and compact amount carry + only above zero', () => {
+    expect(formatSignedPercent(12.34)).toBe('+12.3%');
+    expect(formatSignedPercent(-4)).toBe('-4.0%');
+    expect(formatSignedPercent(0)).toBe('0.0%');
+    expect(formatSignedAmount(1234.5, '€')).toBe('+1,234.50 €');
+    expect(formatSignedAmount(-20, '€')).toBe('-20.00 €');
+    expect(formatSignedAmount(0, '€')).toBe('0.00 €');
+    expect(formatSignedCompactAmount(147700, '₴')).toBe('+147.7k ₴');
+    expect(formatSignedCompactAmount(-1220000, '₴')).toBe('-1.22M ₴');
+    expect(formatSignedCompactAmount(0, '₴')).toBe('0 ₴');
   });
 });
