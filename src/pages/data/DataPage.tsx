@@ -805,6 +805,7 @@ export function DataPage<
             recordName={config.recordName}
             fields={importFields}
             oneOf={config.import.oneOf}
+            modes={config.import.modes}
             onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
             remembered={lastImport}

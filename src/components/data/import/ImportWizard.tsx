@@ -1,7 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import { autoMap, filterRows, importInput, missingGroups, missingRequired, readCsv } from '../../../csv';
-import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, Filtered, FixedValues, Mapping } from '../../../csv';
+import {
+  autoMap,
+  filterRows,
+  importInput,
+  missingGroups,
+  missingNeeds,
+  missingRequired,
+  pickMode,
+  readCsv,
+} from '../../../csv';
+import type {
+  AmountSign,
+  ColumnFilter,
+  CsvSettings,
+  FieldGroup,
+  Filtered,
+  FixedValues,
+  ImportField,
+  ImportMode,
+  Mapping,
+} from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter } from '../../base';
 import { StepIndicator } from './StepIndicator';
 import { UploadStep } from './UploadStep';
@@ -23,6 +42,8 @@ export type ImportSetup = {
   held: Record<string, unknown>;
   sign: AmountSign;
   filters: ColumnFilter[];
+  /** The key of the mode of Map, for a wizard with modes. */
+  mode?: string;
 };
 
 export type ImportWizardProps = {
@@ -32,6 +53,8 @@ export type ImportWizardProps = {
   fields: WizardField[];
   /** Groups of fields of which at least one has to take a column or a value, such as the parts of an account. */
   oneOf?: FieldGroup[];
+  /** Ways to map a file, such as one side of a transfer or both: Map shows a toggle of them, and `oneOf` is not used. */
+  modes?: ImportMode[];
   /**
    * Imports the rows with the backend mapping header -> field key. A field with a value set by hand comes as a column
    * of its own after the columns of the file, with that value in every row.
@@ -68,6 +91,8 @@ type Step =
       /** What the import does with the sign of the amount. */
       sign: AmountSign;
       filters: ColumnFilter[];
+      /** The key of the mode of Map, for a wizard with modes. */
+      mode?: string;
       /** Next was clicked with no row to import. */
       noRows: boolean;
     }
@@ -96,6 +121,7 @@ export function ImportWizard({
   recordName,
   fields,
   oneOf,
+  modes,
   onImport,
   onDownload,
   onClose,
@@ -119,8 +145,16 @@ export function ImportWizard({
       remembered !== undefined &&
       remembered.header.length === header.length &&
       remembered.header.every((name, index) => name === header[index]);
-    const scratch = { mapping: autoMap(header, fields), fixed: {}, held: {}, sign: 'as-is' as const, filters: [] };
-    const { mapping, fixed, held, sign, filters } = same ? remembered : scratch;
+    const picked = modes && pickMode(header, fields, modes);
+    const scratch = {
+      mapping: picked ? picked.mapping : autoMap(header, fields),
+      fixed: {},
+      held: {},
+      sign: 'as-is' as const,
+      filters: [],
+      mode: picked?.mode.key,
+    };
+    const { mapping, fixed, held, sign, filters, mode } = same ? remembered : scratch;
     return {
       kind: 'map' as const,
       file,
@@ -133,6 +167,7 @@ export function ImportWizard({
       checked: false,
       sign,
       filters,
+      mode,
       noRows: false,
     };
   };
@@ -159,9 +194,9 @@ export function ImportWizard({
   }, []);
 
   const run = async (step: Extract<Step, { rows: string[][] }>, { rows, kept, total }: Filtered) => {
-    const { file, mapping, fixed, held, sign, filters } = step;
+    const { file, mapping, fixed, held, sign, filters, mode } = step;
     const input = importInput(rows, mapping, fields, fixed);
-    onRemember?.({ header: step.rows[0], mapping, fixed, held, sign, filters });
+    onRemember?.({ header: step.rows[0], mapping, fixed, held, sign, filters, mode });
     setStep({ kind: 'running', fileName: file.name, rowCount: kept });
     // A quick import still shows its screen for a moment, so it does not flash.
     const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns), wait(minimumRunning)]);
@@ -213,6 +248,8 @@ export function ImportWizard({
               recordName={recordName}
               fields={fields}
               oneOf={oneOf}
+              modes={modes}
+              mode={step.mode}
               fileName={step.file.name}
               rows={step.rows}
               lead={step.lead}
@@ -221,7 +258,7 @@ export function ImportWizard({
               mapping={step.mapping}
               fixed={step.fixed}
               held={step.held}
-              onChange={(mapping, fixed, held) => setStep({ ...step, mapping, fixed, held })}
+              onChange={(mapping, fixed, held, mode = step.mode) => setStep({ ...step, mapping, fixed, held, mode })}
               checked={step.checked}
             />
           )}
@@ -270,7 +307,7 @@ export function ImportWizard({
               onClick={() =>
                 setStep(
                   missingRequired(step.mapping, fields, step.fixed).length > 0 ||
-                    missingGroups(step.mapping, fields, oneOf, step.fixed).length > 0
+                    missingOf(step, fields, oneOf, modes).length > 0
                     ? { ...step, checked: true }
                     : { ...step, kind: 'filter' },
                 )
@@ -321,6 +358,21 @@ export function ImportWizard({
       </DialogFooter>
     </Dialog>
   );
+}
+
+/**
+ * What the mapping still needs besides the required fields: the groups of the mode it is in, or of `oneOf` without
+ * modes.
+ */
+function missingOf(
+  { mapping, fixed, mode }: { mapping: Mapping; fixed: FixedValues; mode?: string },
+  fields: ImportField[],
+  oneOf: FieldGroup[] | undefined,
+  modes: ImportMode[] | undefined,
+): string[] {
+  const current = modes?.find((each) => each.key === mode);
+  if (current) return missingNeeds(mapping, fields, current, fixed);
+  return missingGroups(mapping, fields, oneOf, fixed).map((group) => group.name);
 }
 
 /** No rows: what passes while no file is being filtered. */

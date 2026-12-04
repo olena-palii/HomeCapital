@@ -10,6 +10,7 @@ import type { Column, FormFields, PageContext, Sort, ValueControl } from '../com
 import { formatDate, formatQuantity } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { currencyChoices } from './shared/currency-choices';
+import type { ImportMode } from '../csv';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
@@ -466,18 +467,47 @@ function statementControls(today: string): Record<string, (page: PageContext<Tra
   };
 }
 
-/** The fields of the wizard: the type and the direction, a row of a statement, then each side by its own fields. */
-const importFields = [
-  'type',
-  'direction',
-  ...statementFields,
-  ...SIDES.flatMap((side) => [
-    ...importAccountFields.filter((field) => field.startsWith(`${side}_`)),
-    ...(['date', 'amount', 'currency', 'description'] as const).map((part) => `${moved[side].key}_${part}`),
-  ]),
+/** The fields of a side as an exported file has them: the four parts of its account, then what it moved. */
+const sideFields = (side: Side) => [
+  ...importAccountFields.filter((field) => field.startsWith(`${side}_`)),
+  ...(['date', 'amount', 'currency', 'description'] as const).map((part) => `${moved[side].key}_${part}`),
 ];
-/** The fields that hold the same thing, of a row of a statement and of both sides; a transfer needs one of each. */
-const either = (part: string, statement: string) => [statement, ...SIDES.map((side) => `${moved[side].key}_${part}`)];
+
+/** The fields of the wizard: the type and the direction, a row of a statement, then each side by its own fields. */
+const importFields = ['type', 'direction', ...statementFields, ...SIDES.flatMap(sideFields)];
+
+/**
+ * The two ways to map a file of transfers: one side, as a row of a bank statement gives it, or both sides, as a
+ * file exported from the page has them. A side needs its account, amount, and currency, and a date of either side.
+ */
+const importModes: ImportMode[] = [
+  {
+    key: 'one',
+    label: 'One side',
+    fields: ['type', 'direction', ...statementFields],
+    needs: [
+      [
+        { name: 'account', fields: Object.keys(accountParts) },
+        { name: 'date', fields: ['date'] },
+        { name: 'amount', fields: ['amount'] },
+        { name: 'currency', fields: ['amount_currency'] },
+      ],
+    ],
+  },
+  {
+    key: 'both',
+    label: 'Both sides',
+    fields: ['type'],
+    sections: SIDES.map((side) => ({ name: moved[side].label, fields: sideFields(side) })),
+    needs: SIDES.map((side) => [
+      { name: 'account', fields: importAccountFields.filter((field) => field.startsWith(`${side}_`)) },
+      { name: 'date', fields: SIDES.map((each) => `${moved[each].key}_date`) },
+      { name: 'amount', fields: [`${moved[side].key}_amount`] },
+      { name: 'currency', fields: [`${moved[side].key}_currency`] },
+    ]),
+    swap: sideFields('from').map((field, index): [string, string] => [field, sideFields('to')[index]]),
+  },
+];
 
 /**
  * The parts of the description that do not change while the page is open, so the rows do not load again when the
@@ -619,13 +649,8 @@ function transfersConfig(today: string): Config {
       // A page names import fields that are not values of its form: the parts that name an account.
       required: [],
       optional: importFields as (keyof TransferValues)[],
-      // A transfer needs one side, and any part that names its account is enough.
-      oneOf: [
-        { name: 'account', fields: [...Object.keys(accountParts), ...importAccountFields] },
-        { name: 'date', fields: either('date', 'date') },
-        { name: 'amount', fields: either('amount', 'amount') },
-        { name: 'currency', fields: either('currency', 'amount_currency') },
-      ] as { name: string; fields: (keyof TransferValues)[] }[],
+      // A file gives one side of each transfer, or both.
+      modes: importModes,
       labels: { ...statementLabels, ...importAccountLabels } as Partial<Record<keyof TransferValues, string>>,
       // A statement names its columns plainly; a file exported from the page names those of each side.
       aliases: { amount_currency: ['Currency', 'CCY'] } as Partial<Record<keyof TransferValues, string[]>>,

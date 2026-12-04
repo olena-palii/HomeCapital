@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ImportResult } from '@services';
-import { autoMap, filterRows, readCsv } from '../../csv';
-import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, FixedValues, Mapping } from '../../csv';
+import { autoMap, filterRows, pickMode, readCsv } from '../../csv';
+import type { AmountSign, ColumnFilter, CsvSettings, FieldGroup, FixedValues, ImportMode, Mapping } from '../../csv';
 import { Button, Checkbox, DateField } from '../../components/base';
 import {
   ConfirmStep,
@@ -156,6 +156,82 @@ function MapExample({ oneOf }: { oneOf?: FieldGroup[] }) {
   );
 }
 
+/** The fields of a file of moves between two accounts, mapped one side or both. */
+const sideFields: WizardField[] = [
+  { key: 'amount', label: 'Amount', required: false },
+  { key: 'account', label: 'Account', required: false },
+  { key: 'sent_amount', label: 'Sent Amount', required: false },
+  { key: 'from_account', label: 'From Account', required: false },
+  { key: 'received_amount', label: 'Received Amount', required: false },
+  { key: 'to_account', label: 'To Account', required: false },
+];
+const sideModes: ImportMode[] = [
+  {
+    key: 'one',
+    label: 'One side',
+    fields: ['amount', 'account'],
+    needs: [
+      [
+        { name: 'account', fields: ['account'] },
+        { name: 'amount', fields: ['amount'] },
+      ],
+    ],
+  },
+  {
+    key: 'both',
+    label: 'Both sides',
+    fields: [],
+    sections: [
+      { name: 'Sent', fields: ['from_account', 'sent_amount'] },
+      { name: 'Received', fields: ['to_account', 'received_amount'] },
+    ],
+    needs: [
+      [
+        { name: 'account', fields: ['from_account'] },
+        { name: 'amount', fields: ['sent_amount'] },
+      ],
+      [
+        { name: 'account', fields: ['to_account'] },
+        { name: 'amount', fields: ['received_amount'] },
+      ],
+    ],
+    swap: [
+      ['from_account', 'to_account'],
+      ['sent_amount', 'received_amount'],
+    ],
+  },
+];
+const sideRows = [
+  ['From Account', 'Sent Amount', 'Fee'],
+  ['Black', '100', '1'],
+];
+
+/** Map with modes: the toggle switches them, and Swap exchanges the columns of the two sides. */
+function ModesExample() {
+  const [state, setState] = useState(() => {
+    const { mode, mapping } = pickMode(sideRows[0], sideFields, sideModes);
+    return { mode: mode.key, mapping, fixed: {}, held: {} };
+  });
+  return (
+    <MapStep
+      recordName="move"
+      fields={sideFields}
+      modes={sideModes}
+      mode={state.mode}
+      fileName="moves.csv"
+      rows={sideRows}
+      lead={sideRows}
+      settings={{ separator: ',', encoding: 'utf-8', headerRow: 1 }}
+      onSettingsChange={() => undefined}
+      mapping={state.mapping}
+      fixed={state.fixed}
+      held={state.held}
+      onChange={(mapping, fixed, held, mode = state.mode) => setState({ mode, mapping, fixed, held })}
+      checked={false}
+    />
+  );
+}
+
 const sampleMapping = autoMap(sample.rows[0], fields);
 
 /** A bank statement of 6 rows: money spent with a minus, money received without. */
@@ -258,6 +334,9 @@ export function ImportWizardPage() {
             </Screen>
             <Screen title="Map: no field of a group mapped">
               <MapExample oneOf={[{ name: 'schedule', fields: ['regular', 'since'] }]} />
+            </Screen>
+            <Screen title="Map: one side or both sides">
+              <ModesExample />
             </Screen>
           </div>
           <div className="flex flex-wrap items-start gap-6">

@@ -610,37 +610,114 @@ describe('Transfers page details', () => {
 });
 
 describe('Transfers page import', () => {
-  it('the import wizard asks for at least one field of the accounts, the dates, the amounts, and the currencies', async () => {
-    installApi();
+  /** Opens the import wizard on a file with these lines. */
+  const openWizard = async (lines: string[]) => {
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Bank,When,Sum,Money\nMonobank,2026-03-10,10,UAH\n'], 'transfers.csv', {
-      type: 'text/csv',
-    });
+    const file = new File([`${lines.join('\n')}\n`], 'transfers.csv', { type: 'text/csv' });
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    const accounts =
-      'Please map at least one account field: Institution, Account Type, Account Name, Last Four Digits, From Institution, From Account Type, From Account Name, From Last Four Digits, To Institution, To Account Type, To Account Name, To Last Four Digits';
-    await expect.element(wizard.getByText(accounts)).toBeVisible();
-    await expect
-      .element(wizard.getByText('Please map at least one date field: Date, Sent Date, Received Date'))
-      .toBeVisible();
-    await expect
-      .element(wizard.getByText('Please map at least one amount field: Amount, Sent Amount, Received Amount'))
-      .toBeVisible();
-    await expect
-      .element(wizard.getByText('Please map at least one currency field: Currency, Sent Currency, Received Currency'))
-      .toBeVisible();
     const map = async (field: string, column: string) => {
       await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
       await screen.getByRole('option', { name: column }).click();
     };
+    const mode = wizard.getByRole('group', { name: 'Mode' });
+    return { screen, wizard, map, mode };
+  };
+
+  it('a file with no known columns opens in One side, which asks for an account, a date, an amount, and a currency in one message', async () => {
+    installApi();
+    const { wizard, map, mode } = await openWizard(['Bank,When,Sum,Money', 'Monobank,2026-03-10,10,UAH']);
+
+    await expect.element(mode.getByRole('radio', { name: 'One side' })).toHaveAttribute('aria-checked', 'true');
+    await expect.element(wizard.getByText('Please map: account, date, amount, currency')).toBeVisible();
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Sent Date', exact: true }))
+      .not.toBeInTheDocument();
+    await expect.element(wizard.getByRole('button', { name: 'Swap' })).not.toBeInTheDocument();
+    await map('Institution', 'Bank');
+    await map('Amount', 'Sum');
+    await expect.element(wizard.getByText('Please map: date, currency')).toBeVisible();
+    await map('Date', 'When');
+    await map('Currency', 'Money');
+    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+  });
+
+  it('Both sides lists the fields of each side under Sent and Received, and one side of them is enough', async () => {
+    installApi();
+    const { wizard, map, mode } = await openWizard(['Bank,When,Sum,Money', 'Monobank,2026-03-10,10,UAH']);
+    await mode.getByRole('radio', { name: 'Both sides' }).click();
+
+    const received = wizard.getByRole('region', { name: 'Received' });
+    await expect.element(wizard.getByRole('region', { name: 'Sent' }).getByText('From Institution')).toBeVisible();
+    await expect.element(received.getByText('Received Amount')).toBeVisible();
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Direction', exact: true }))
+      .not.toBeInTheDocument();
+    await expect.element(wizard.getByText('Please map: account, date, amount, currency')).toBeVisible();
     await map('To Institution', 'Bank');
-    await map('Received Date', 'When');
     await map('Received Amount', 'Sum');
     await map('Received Currency', 'Money');
+    await expect.element(wizard.getByText('Please map: date')).toBeVisible();
+    await map('Received Date', 'When');
     await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+  });
+
+  it('a file exported from the page opens in Both sides; Swap exchanges the columns of the two sides', async () => {
+    const run = vi.fn<Api['transfers']['import']>(() =>
+      Promise.resolve({
+        imported: 1,
+        updated: 0,
+        duplicates: 0,
+        duplicateRows: [],
+        failed: 0,
+        failedRows: [],
+        dateFormat: 'YYYY-MM-DD',
+        numberFormat: { decimal: '.', group: '' },
+        created: {},
+      }),
+    );
+    installApi({ transfers: { import: run } });
+    const { wizard, mode } = await openWizard([
+      'Sent Date,From Account Name,Sent Amount,Sent Currency,To Account Name',
+      '2026-03-10,Black,10,EUR,Savings',
+    ]);
+
+    await expect.element(mode.getByRole('radio', { name: 'Both sides' })).toHaveAttribute('aria-checked', 'true');
+    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
+    await wizard.getByRole('button', { name: 'Swap' }).click();
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Received Amount', exact: true }))
+      .toHaveTextContent('Sent Amount');
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for From Account Name', exact: true }))
+      .toHaveTextContent('To Account Name');
+
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => run.mock.calls.length).toBe(1);
+    expect(run.mock.calls[0][1]).toEqual({
+      columns: {
+        'Sent Date': 'received_date',
+        'From Account Name': 'to_account',
+        'Sent Amount': 'received_amount',
+        'Sent Currency': 'received_currency',
+        'To Account Name': 'from_account',
+      },
+    });
+  });
+
+  it('another mode drops the columns of the fields it does not show and maps its own by name', async () => {
+    installApi();
+    const { wizard, mode } = await openWizard(['Date,Amount,Sent Amount', '2026-03-10,-250,250']);
+
+    await expect.element(mode.getByRole('radio', { name: 'One side' })).toHaveAttribute('aria-checked', 'true');
+    await mode.getByRole('radio', { name: 'Both sides' }).click();
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Sent Amount', exact: true }))
+      .toHaveTextContent('Sent Amount');
+    await expect.element(wizard.getByText('Not imported: Date, Amount')).toBeVisible();
   });
 
   it('a statement is mapped by its plain columns, with a direction set by hand and the sign of its amount', async () => {

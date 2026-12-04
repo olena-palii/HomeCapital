@@ -14,6 +14,7 @@ import type {
   ValueControl,
 } from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
+import type { ImportMode } from '../../csv';
 import { useDataChanged } from '../shared/useDataChanged';
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
@@ -238,6 +239,8 @@ export type DataPageConfig<
     optional: (keyof TValues & string)[];
     /** Groups of fields of which at least one has to take a column or a value; `name` is what they name. */
     oneOf?: { name: string; fields: (keyof TValues & string)[] }[];
+    /** Ways to map a file, such as one side of a transfer or both; `oneOf` is not used with them. */
+    modes?: ImportMode[];
     /** Names in the wizard when they differ from the dialog labels. */
     labels?: Partial<Record<keyof TValues & string, string>>;
     /** Other headers a field is mapped from when no column has its key or name. */

@@ -906,7 +906,7 @@ This dialog confirms deleting data the app downloaded and downloading it again: 
 
 The wizard opens from **Import CSV**. Its title is "Import from CSV". The importable fields of each page are listed in its card.
 
-While a page stays open it remembers how its last import was set, from the moment Import is clicked: the mapping and the values set by hand of Map, and the Amount rule and the filters of Filter. A file whose header row has the same columns in the same order opens set that way, also when a file setting reads it again; any other file is mapped from scratch. Leaving the page forgets it.
+While a page stays open it remembers how its last import was set, from the moment Import is clicked: the mode, the mapping, and the values set by hand of Map, and the Amount rule and the filters of Filter. A file whose header row has the same columns in the same order opens set that way, also when a file setting reads it again; any other file is mapped from scratch. Leaving the page forgets it.
 
 A step indicator at the top shows **1 Upload → 2 Map → 3 Filter → 4 Confirm → 5 Result**:
 
@@ -957,6 +957,9 @@ The file is read on the user's computer; only the rows the Filter step lets thro
   - Success: "All required fields are mapped".
   - Warning: "Please map all required fields: …", the missing fields separated by commas.
   - A page may name a group of fields of which at least one has to take a column or a value set by hand, such as the parts that name the account of a balance. While none of them does, the group has a warning of its own under the one of the required fields: "Please map at least one {group} field: …", the fields of the group separated by commas. Success shows only when no warning does.
+  - A page with modes names instead, for each mode, the groups its mapping needs, or several sets of them of which one is enough. While no set is complete, one warning under the one of the required fields names the groups still missing from the set closest to complete (the first of those as close): "Please map: account, date, amount, currency".
+
+- A page may offer several ways to map a file, such as one side of a transfer or both. Above the list, under its title, a toggle group of the modes, and on the right, in a mode that pairs its fields, the secondary button **Swap** (`ArrowUpDown`). A mode lists only its own fields: first those of no section, then each section under its name in Label style, `text-heading`, such as Sent and Received. A file opens in the mode under which the most of its columns are mapped automatically, the first mode when as many. Another mode keeps the columns and values set by hand of the fields it also shows, drops those of the others, and maps its own fields still without a source automatically, from the columns no field has. Swap exchanges the columns and the values set by hand of each pair of fields, such as From Institution and To Institution, Sent Amount and Received Amount.
 
 - A list, "Map {record} fields to CSV columns", has one row per importable field, in the standard field order: the required fields, then the optional ones. Each row shows the field name on the left, required fields marked with `*` (`Name *`), and on the right a dropdown of where its value comes from:
 
@@ -1867,14 +1870,16 @@ Money moved between own accounts, to and from cash, between currencies, and into
 - **Split** opens the dialog "Split Transfer", which says what a split does and has Cancel and **Split**. Split makes two transfers with one side each, closes the dialog, and loads the table again.
 - A merge or a split that fails shows the reason in an error message box and keeps the dialog open.
 
-**CSV import**: every field is optional. In the wizard's order: Type; Direction (a toggle group `Outgoing / Incoming` as a value set by hand); the fields of a row of a bank statement, which belong to no side: Date, Amount, Currency, Description, Institution, Account Type, Account Name, Last Four Digits, of which Date, Amount, and Currency set by hand take the date picker, the amount field, and the currency dropdown of a side; then the fields of each side, as an exported file has them: the four parts of its account (From Institution, From Account Type, From Account Name, From Last Four Digits, and the same for To) and its Date, Amount, Currency, and Description (Sent Date, Received Amount, and so on).
+**CSV import**: every field is optional. Map has two modes, `One side / Both sides`:
+
+- **One side**, a row of a bank statement: Type; Direction (a toggle group `Outgoing / Incoming` as a value set by hand); Date, Amount, Currency, Description, Institution, Account Type, Account Name, Last Four Digits, of which Date, Amount, and Currency set by hand take the date picker, the amount field, and the currency dropdown of a side. It needs a part of the account, Date, Amount, and Currency.
+- **Both sides**, as an exported file has them: Type; then under Sent the four parts of the from account (From Institution, From Account Type, From Account Name, From Last Four Digits) and Sent Date, Sent Amount, Sent Currency, Sent Description; under Received the same for To and Received. It needs a part of the account, the amount, and the currency of one side, and the date of either side. Swap exchanges the fields of the two sides.
 
 - A row of a statement gives one side of a transfer. With a Direction, from a column or set by hand for the whole file, its Date, Amount, Currency, Description, and account are of that side, and the sign of the amount is dropped. Without one, an amount that is negative or zero is outgoing, any other incoming.
-- A side of a row without a date of its own takes Date, else the date of the other side: one date column, mapped to Date, Sent Date, or Received Date, is enough for a row with both sides.
-- A side of a row without a description of its own takes Description: one description column, mapped to Description, is enough for a row with both sides.
+- A side of a row without a date of its own takes the date of the other side: one date column, mapped to Sent Date or Received Date, is enough for a row with both sides.
 - The Filter step offers Amount for the Amount field: As is, Absolute, Only negative, and the others of [Step 3](#step-3-filter), so a file can be imported in two runs, the payments and the receipts apart.
-- A file column named Date, Amount, Currency, or CCY is mapped to the field of a statement; the columns of an exported file are mapped to the fields of the sides.
-- Of each of four groups at least one field has to take a column or a value: the parts of an account (of a statement or of a side), the dates, the amounts, and the currencies; Map shows a message for each group that has none: "Please map at least one account field: …", "Please map at least one date field: Date, Sent Date, Received Date".
+- A file column named Date, Amount, Currency, or CCY is mapped to the field of a statement, so a statement opens in One side; the columns of an exported file are mapped to the fields of the sides, so it opens in Both sides.
+- Map names what the mode still needs in one message: "Please map: account, date, amount, currency".
 - A row names an account by any of its four parts, as on [Balances](#57-balances); nothing is created. A side that names no account, or several, fails the row with the reason: `Couldn't find the from account by institution=Monobank, name=Blak`.
 
 ### 5.17 Crypto Currencies
