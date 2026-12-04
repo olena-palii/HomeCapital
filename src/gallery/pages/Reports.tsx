@@ -22,7 +22,6 @@ import {
   KpiTotalCard,
   MonthBars,
   PaidExpectedDrilldown,
-  LineChart,
   PairedBarsChart,
   PassiveIncomeSpotlightCard,
   QuadrantMatrix,
@@ -46,8 +45,6 @@ import {
 import type {
   BankCommissionInstitutionItem,
   CategorySparklineItem,
-  ChartLine,
-  ChartPoint,
   CurrencyMixItem,
   DonutSlice,
   QuadrantCardData,
@@ -116,36 +113,6 @@ const manyOtherSlices: DonutSlice[] = slicesOf(
 
 const oneCategory = slicesOf(845.1, [['Groceries', 845.1]]);
 
-const historyLines: ChartLine[] = [
-  { key: 'total', name: 'Total', color: chartSeriesColors.total },
-  { key: 'mandatory', name: 'Mandatory', color: chartSeriesColors.mandatory },
-  { key: 'nonMandatory', name: 'Non-mandatory', color: chartSeriesColors.mandatory, dashed: true },
-  { key: 'regular', name: 'Regular', color: chartSeriesColors.regular },
-  { key: 'nonRegular', name: 'Non-regular', color: chartSeriesColors.regular, dashed: true },
-];
-
-/** A year of spending; the split amounts add up to the total. */
-function year(label: number, mandatory: number, nonMandatory: number, regular: number): ChartPoint {
-  const total = mandatory + nonMandatory;
-  return {
-    label: String(label),
-    values: { total, mandatory, nonMandatory, regular, nonRegular: total - regular },
-  };
-}
-
-const sixYears = [
-  year(2020, 61000, 37000, 72000),
-  year(2021, 70500, 42000, 80300),
-  year(2022, 80200, 51000, 92000),
-  year(2023, 79000, 45800, 90500),
-  year(2024, 90100, 57575.48, 101200),
-  year(2025, 86400, 52500, 99000),
-];
-
-const fifteenYears = Array.from({ length: 15 }, (_, index) =>
-  year(2011 + index, 40000 + index * 3500, 20000 + ((index * 7919) % 15000), 45000 + index * 3000),
-);
-
 /** components/reports: the donut chart, in every state. */
 function DonutExamples() {
   return (
@@ -164,30 +131,6 @@ function DonutExamples() {
       </Example>
       <Example title="One category">
         <DonutChart slices={oneCategory} total={845.1} currencySymbol="Kč" />
-      </Example>
-    </div>
-  );
-}
-
-/** components/reports: the line chart, in every state. */
-function LineExamples() {
-  return (
-    <div className="flex w-full flex-col gap-6">
-      <Example title="5 lines over 6 years">
-        <LineChart lines={historyLines} points={sixYears} currencySymbol="€" />
-      </Example>
-      <Example title="One year">
-        <LineChart lines={historyLines} points={sixYears.slice(-1)} currencySymbol="€" />
-      </Example>
-      <Example title="All amounts zero">
-        <LineChart
-          lines={historyLines}
-          points={[2023, 2024, 2025].map((label) => year(label, 0, 0, 0))}
-          currencySymbol="€"
-        />
-      </Example>
-      <Example title="15 years">
-        <LineChart lines={historyLines} points={fifteenYears} currencySymbol="€" />
       </Example>
     </div>
   );
@@ -1535,21 +1478,11 @@ function ReportSectionExamples() {
   );
 }
 
-/** A report page with the donut and the history line chart. */
+/** A report page with the donut. */
 function ExpensesPage({ stale = false }: { stale?: boolean }) {
   return (
     <ReportPage title="Expenses Report" stale={stale} onRefresh={() => {}}>
       <DonutSection data={{ status: 'ready', data: donutData }} />
-      <ReportSection<ChartPoint[]>
-        title="Expense History"
-        data={{ status: 'ready', data: sixYears }}
-        empty="No expense history available"
-        minHeight={320}
-        exportAs="png"
-        onExport={() => {}}
-      >
-        {(points) => <LineChart lines={historyLines} points={points} currencySymbol="€" />}
-      </ReportSection>
     </ReportPage>
   );
 }
@@ -1577,9 +1510,6 @@ export function ReportChartsPage() {
     <div className="flex flex-col gap-8">
       <Section title="Donut chart">
         <DonutExamples />
-      </Section>
-      <Section title="Line chart">
-        <LineExamples />
       </Section>
       <Section title="Category sparkline grid">
         <SparklineGridExamples />

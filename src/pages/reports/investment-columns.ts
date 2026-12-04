@@ -24,7 +24,7 @@ export function assetClassLabel(key: string): string {
 }
 
 /** Fixed color for an asset class key, falling back to `unknown` gray. */
-export function assetClassColor(key: string): string {
+function assetClassColor(key: string): string {
   if (key in assetClassColors) return assetClassColors[key as keyof typeof assetClassColors];
   return assetClassColors.unknown;
 }

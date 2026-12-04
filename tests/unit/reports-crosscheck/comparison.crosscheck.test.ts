@@ -79,11 +79,9 @@ describe('The comparison in several reports', () => {
       const comparison = unwrap(comparisons.cashFlow(pair));
       for (const side of ['first', 'second'] as const) {
         const summary = unwrap(services.cashFlowReports.summary({ currency: pair.currency, ...pair[side] }));
-        expect(comparison[side].monthly).toEqual(summary.whole_months);
         for (const key of CASH_FLOW_KEYS) {
           const row = comparison.rows.find((one) => one.key === key);
           expect(row?.[side]).toBeCloseTo(summary[key], 9);
-          expect(row?.[`${side}_monthly`]).toBeCloseTo(summary.monthly_average[key], 9);
         }
         expect(comparison.unconverted[side]).toEqual(summary.unconverted);
       }
@@ -116,15 +114,13 @@ describe('The comparison in several reports', () => {
     }
   });
 
-  it('the expenses row of the cash flow comparison is equal to the total of the expenses comparison, in totals and in averages per month', () => {
+  it('the expenses row of the cash flow comparison is equal to the total of the expenses comparison', () => {
     const { services, comparisons } = comparisonData();
     for (const pair of PAIRS) {
       const expenses = unwrap(comparisons.cashFlow(pair)).rows.find((row) => row.key === 'expenses');
       const { totals } = unwrap(services.expenseReports.comparison(pair));
       expect(expenses?.first).toBeCloseTo(totals.first, 9);
       expect(expenses?.second).toBeCloseTo(totals.second, 9);
-      expect(expenses?.first_monthly).toBeCloseTo(totals.first_monthly, 9);
-      expect(expenses?.second_monthly).toBeCloseTo(totals.second_monthly, 9);
     }
   });
 });

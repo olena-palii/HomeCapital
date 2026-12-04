@@ -102,7 +102,7 @@ export function currencyIssues(currency: string, defaults: string[]): Issue[] {
  * @param issues - its issues.
  * @returns the issues with prefixed fields.
  */
-export function prefixed(name: string, issues: Issue[]): Issue[] {
+function prefixed(name: string, issues: Issue[]): Issue[] {
   return issues.map((i) => ({ ...i, field: i.field ? `${name}.${i.field}` : name }));
 }
 

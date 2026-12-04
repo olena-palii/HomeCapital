@@ -276,19 +276,12 @@ export type ComparisonRow = {
   second: number;
   diff: number;
   diff_percent: number;
-  first_monthly: number;
-  second_monthly: number;
-  monthly_diff: number;
-  monthly_diff_percent: number;
   /** The share of the category in the total of each side, among the categories above zero. */
   first_share: number | null;
   second_share: number | null;
   /** In percentage points; `null` when either share is `null`. */
   share_shift: number | null;
 };
-
-/** Range of one side of a comparison: as requested for amounts, narrowed to whole months for averages. */
-export type ComparisonSide = DateRange & { monthly: MonthlyDateRange };
 
 /** One kind of the expenses of the two sides with its difference. */
 export type ComparisonIndicator = { first: number; second: number; diff: number; diff_percent: number };
@@ -309,8 +302,8 @@ export type ShareShiftRow = {
 };
 
 export type ComparisonReport = {
-  first: ComparisonSide;
-  second: ComparisonSide;
+  first: DateRange;
+  second: DateRange;
   rows: ComparisonRow[];
   totals: ComparisonRow;
   /** Of the range of each side as asked. */
@@ -360,11 +353,10 @@ type Amounts = {
 /** Category name of the totals row. */
 const TOTAL = 'Total';
 
-/** Totals of one comparison side: per category and in total, plain and monthly. */
+/** Totals of one comparison side: per category and in total. */
 type SideTotals = {
-  range: ComparisonSide;
+  range: DateRange;
   plain: Map<number, number>;
-  monthly: Map<number, number>;
   /** Every category of the range as asked added together. */
   all: Amounts;
 };
@@ -760,9 +752,9 @@ export class ExpenseReportService {
   }
 
   /**
-   * Spending per category in two periods side by side, in total and as monthly averages.
+   * Spending per category in two periods side by side.
    * @param options - default currency and the two inclusive date ranges, in any order.
-   * @returns each side's ranges, one row per category with spending in either side, sorted by the absolute
+   * @returns each side's range, one row per category with spending in either side, sorted by the absolute
    * difference (largest first, then by name), and totals.
    */
   comparison(options: ComparisonOptions): Result<ComparisonReport> {
@@ -770,24 +762,13 @@ export class ExpenseReportService {
     if (issues.length > 0) return { ok: false, issues };
     const first = this.side(options.currency, options.first);
     const second = this.side(options.currency, options.second);
-    const values = (side: SideTotals, id: number) => ({
-      plain: side.plain.get(id) ?? 0,
-      monthly: side.monthly.get(id) ?? 0,
-    });
+    const amount = (side: SideTotals, id: number) => side.plain.get(id) ?? 0;
     const names = this.categories.labelsBy('name');
     const colors = this.categories.labelsBy('color');
-    const ids = new Set([
-      ...first.plain.keys(),
-      ...second.plain.keys(),
-      ...first.monthly.keys(),
-      ...second.monthly.keys(),
-    ]);
-    const kept = [...ids].filter((id) => {
-      const [a, b] = [values(first, id), values(second, id)];
-      return !isZeroUnknown(id, a.plain, a.monthly, b.plain, b.monthly);
-    });
+    const ids = new Set([...first.plain.keys(), ...second.plain.keys()]);
+    const kept = [...ids].filter((id) => !isZeroUnknown(id, amount(first, id), amount(second, id)));
     // A share is counted among the categories above zero of the side.
-    const base = (side: SideTotals) => positiveSum(kept.map((id) => side.plain.get(id) ?? 0));
+    const base = (side: SideTotals) => positiveSum(kept.map((id) => amount(side, id)));
     const [firstBase, secondBase] = [base(first), base(second)];
     const rows = kept
       .map((id) =>
@@ -795,15 +776,15 @@ export class ExpenseReportService {
           id,
           names.get(id) ?? '',
           colors.get(id) ?? null,
-          { ...values(first, id), base: firstBase },
-          { ...values(second, id), base: secondBase },
+          { plain: amount(first, id), base: firstBase },
+          { plain: amount(second, id), base: secondBase },
         ),
       )
       .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.category.localeCompare(b.category));
     // The totals row is the whole of each side, as the totals row of the summary.
     const total = (side: SideTotals) => {
       const plain = sumValues(side.plain);
-      return { plain, monthly: sumValues(side.monthly), base: plain };
+      return { plain, base: plain };
     };
     const totals = comparisonRow(null, TOTAL, null, total(first), total(second));
     const indicator = (kind: (a: Amounts) => number) => {
@@ -899,18 +880,14 @@ export class ExpenseReportService {
    * Amounts of one comparison side.
    * @param currency - default currency.
    * @param range - requested range.
-   * @returns its ranges, the totals per category in it, and the monthly averages over its whole months.
+   * @returns its range and the totals per category in it.
    */
   private side(currency: string, range: DateRange): SideTotals {
     const requested = { from: range.from, to: range.to };
-    const monthly = wholeMonths(requested);
-    const totalsOf = (amounts: Map<number, Amounts>, divisor: number) =>
-      new Map([...amounts].map(([id, a]) => [id, divideAmounts(a, divisor).total]));
     const plain = this.amounts(currency, requested.from, requested.to);
     return {
-      range: { ...requested, monthly },
-      plain: totalsOf(plain, 1),
-      monthly: totalsOf(this.amounts(currency, monthly.from, monthly.to), monthly.months),
+      range: requested,
+      plain: new Map([...plain].map(([id, a]) => [id, a.total])),
       all: addAmounts([...plain.values()]),
     };
   }
@@ -1288,18 +1265,17 @@ function summaryRow(
  * @param category_id - category id, or `null` for the totals row.
  * @param category - category name.
  * @param color - category color, or `null` for the totals row.
- * @param first - amount, monthly average, and the base of the share of the first side.
- * @param second - amount, monthly average, and the base of the share of the second side.
+ * @param first - amount and the base of the share of the first side.
+ * @param second - amount and the base of the share of the second side.
  */
 function comparisonRow(
   category_id: number | null,
   category: string,
   color: string | null,
-  first: { plain: number; monthly: number; base: number },
-  second: { plain: number; monthly: number; base: number },
+  first: { plain: number; base: number },
+  second: { plain: number; base: number },
 ): ComparisonRow {
   const plain = compare(first.plain, second.plain);
-  const monthly = compare(first.monthly, second.monthly);
   const first_share = shareOf(first.plain, first.base);
   const second_share = shareOf(second.plain, second.base);
   return {
@@ -1310,10 +1286,6 @@ function comparisonRow(
     second: second.plain,
     diff: plain.diff,
     diff_percent: plain.diff_percent,
-    first_monthly: first.monthly,
-    second_monthly: second.monthly,
-    monthly_diff: monthly.diff,
-    monthly_diff_percent: monthly.diff_percent,
     first_share,
     second_share,
     share_shift: shareShift(first_share, second_share),

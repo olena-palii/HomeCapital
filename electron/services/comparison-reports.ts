@@ -1,10 +1,9 @@
-import { change, comparisonIssues, divide, positiveSum, shareOf, shareShift, wholeMonths } from './core';
+import { change, comparisonIssues, positiveSum, shareOf, shareShift } from './core';
 import type { Change, ComparisonOptions, DateRange, Result, Runway, UnconvertedSummary } from './core';
 import type { CapitalReportService, CapitalSlice, CapitalSnapshot } from './capital-reports';
 import type { CashFlowPartKey, CashFlowReportService, CashFlowTotals } from './cash-flow-reports';
 import type { CurrencyService } from './currencies';
 import type { PortfolioWarnings } from './portfolio-valuation';
-import type { ComparisonSide } from './expense-reports';
 
 /** A figure of the cash flow that the comparison puts side by side. */
 export type CashFlowComparisonKey =
@@ -27,10 +26,6 @@ export type CashFlowComparisonRow = {
   first: number;
   second: number;
   change: Change;
-  /** Of the whole months of each side, per month. */
-  first_monthly: number;
-  second_monthly: number;
-  monthly_change: Change;
 };
 
 /** One part of the gross income of the two sides: its share among the parts above zero, and the shift. */
@@ -46,8 +41,8 @@ export type CashFlowShareRow = {
 const SHARE_KEYS: readonly CashFlowPartKey[] = ['expenses', 'taxes', 'fees', 'net_invested', 'liquid_cash'];
 
 export type CashFlowComparison = {
-  first: ComparisonSide;
-  second: ComparisonSide;
+  first: DateRange;
+  second: DateRange;
   rows: CashFlowComparisonRow[];
   shares: CashFlowShareRow[];
   /** The records without a rate of each side, counted as 0 and each named once. */
@@ -130,9 +125,6 @@ export class ComparisonReportService {
           first: first.totals[key],
           second: second.totals[key],
           change: change(first.totals[key], second.totals[key]),
-          first_monthly: first.monthly[key],
-          second_monthly: second.monthly[key],
-          monthly_change: change(first.monthly[key], second.monthly[key]),
         })),
         shares: shareRows(first.totals, second.totals),
         unconverted: { first: first.totals.unconverted, second: second.totals.unconverted },
@@ -180,26 +172,13 @@ export class ComparisonReportService {
   }
 
   /**
-   * The cash flow of one side, of `CashFlowReportService`: of its range, and of its whole months per month.
+   * The cash flow of one side, of `CashFlowReportService`.
    * @param range - the range as asked.
    * @param currency - a default currency the caller has checked.
    */
-  private cashFlowSide(
-    range: DateRange,
-    currency: string,
-  ): { range: ComparisonSide; totals: CashFlowTotals; monthly: Record<CashFlowComparisonKey, number> } {
+  private cashFlowSide(range: DateRange, currency: string): { range: DateRange; totals: CashFlowTotals } {
     const requested = { from: range.from, to: range.to };
-    const whole = wholeMonths(requested);
-    const totals = this.cashFlowReports.totals(requested, currency);
-    // A side of whole months only is read once.
-    const wholeTotals =
-      whole.from === requested.from && whole.to === requested.to
-        ? totals
-        : this.cashFlowReports.totals({ from: whole.from, to: whole.to }, currency);
-    const monthly = Object.fromEntries(
-      CASH_FLOW_KEYS.map((key) => [key, divide(wholeTotals[key], whole.months)]),
-    ) as Record<CashFlowComparisonKey, number>;
-    return { range: { ...requested, monthly: whole }, totals, monthly };
+    return { range: requested, totals: this.cashFlowReports.totals(requested, currency) };
   }
 }
 

@@ -16,7 +16,7 @@ the investments are worth and what they returned; and where the income of a year
 - [Top expenses](#top-expenses) — largest individual expenses in a period, optionally filtered to one category
 - [Expense history](#expense-history) — total, mandatory, and regular spending per year, with YoY change and partial-year run-rate
 - [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and multi-year growth
-- [Expense comparison](#expense-comparison) — two periods side by side, in total and per month
+- [Expense comparison](#expense-comparison) — two periods side by side
 - [Trailing monthly average](#trailing-monthly-average) — the spending of the last whole months and its average per month
 - [Income summary](#income-summary) — gross, expected tax, and net income per category and of the dividends, active and passive, for a period
 - [Monthly income summary](#monthly-income-summary) — average income per month per row for a period
@@ -48,8 +48,8 @@ the investments are worth and what they returned; and where the income of a year
 - [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
 - [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
 - [Capital trends](#capital-trends) — the years of `history` per line with the growth across whole years
-- [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, in total and per month,
-  with the shift of where the income went
+- [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, with the shift of where
+  the income went
 - [Capital comparison](#capital-comparison) — the capital of two periods side by side, with its runway and its shares
   by type and by currency
 
@@ -412,22 +412,19 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 
 ### Expense comparison
 
-**Purpose.** Compare spending of two periods per category, in total and per month.
+**Purpose.** Compare spending of two periods per category.
 
 **Workflow.**
 
 1. User picks a currency and two years, for example 2024 and 2026.
-2. The app shows per category the amount of each period, the difference and its percentage, the monthly average of
-   each period, and the monthly difference and its percentage, plus a totals row.
+2. The app shows per category the amount of each period, the difference and its percentage, plus a totals row.
 
 **Rules.**
 
 - [ ] The periods can be given in any order, and can be the same; the same period twice shows differences of 0.
-- [ ] Each period, usually a [year period](#shared-concept-year-period), is covered as requested for its amounts,
-      and averaged over its own [whole months](#shared-concept-whole-months) for its monthly averages; the report
-      shows both.
+- [ ] Each period, usually a [year period](#shared-concept-year-period), is covered as requested; the report shows
+      it.
 - [ ] The difference is the second period minus the first; its percentage is a share of the first period's amount.
-      The monthly difference and its percentage follow the same rule over the monthly averages.
 - [ ] A change from 0 to another amount is 100%; from 0 to 0 it is 0%.
 - [ ] Categories with spending in either period are shown, sorted by the size of the difference, largest first
       whether it is an increase or a decrease, then by name; a category without spending in one period shows 0
@@ -1069,13 +1066,13 @@ without the passive income and 32 months with it: 7 months gained.
 
 ### Cash flow comparison
 
-**Purpose.** Compare where the income of two periods went, in total and per month.
+**Purpose.** Compare where the income of two periods went.
 
 **Workflow.**
 
 1. User picks a currency and two years, for example EUR, 2024, and 2025.
-2. The app shows for each figure of the cash flow the amount of each year, the change, the average per month of each
-   year, and the change of the averages, and the share of each part of the income in each year with its shift.
+2. The app shows for each figure of the cash flow the amount of each year and the change, and the share of each part
+   of the income in each year with its shift.
 
 **Rules.**
 
@@ -1083,8 +1080,7 @@ without the passive income and 32 months with it: 7 months gained.
       liquid cash, in this order, each of the [cash flow](#shared-concept-cash-flow) of its period.
 - [ ] The first period is the base and the second the compared one: the **change** is the second less the first, and
       its percent is of the first; no percent when the first is not above 0. No change is marked good or bad.
-- [ ] The average per month of a period is of its own [whole months](#shared-concept-whole-months); each period gives
-      its range and its whole months.
+- [ ] Each period gives its range.
 - [ ] The expenses, the taxes, the fees, the net invested, and the liquid cash of each period have their share of what
       is above zero among them, which adds up to 100%, and the shift of the share in percentage points. A part that is
       not above zero has no share and no shift.

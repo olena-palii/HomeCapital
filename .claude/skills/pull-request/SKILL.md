@@ -36,6 +36,8 @@ The changelog section verbatim. No `## Summary`, no `Test plan` or `Test` sectio
 
 Always open the PR as a draft. The user reviews and comments on the draft first, and the Quality gate does not run on drafts.
 
+A hook checks before `gh pr create`, and before a `gh pr edit` that changes the description, that the description is the changelog section of the version and nothing else, so no attribution line is added to it. Give it with `--body-file` and a path written out in the command, without a shell variable, so the hook can read the file.
+
 A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create`, `gh pr ready`, and a `git push` to a branch whose PR is ready. Before the checks it makes sure nothing is left uncommitted, untracked files included: everything the release changes, its docs too, is committed by the time the PR is created. It blocks the command when the folder has uncommitted changes or a check fails. Commit what is left, or fix the failure, and run the command again; never go around the hook.
 
 ```bash

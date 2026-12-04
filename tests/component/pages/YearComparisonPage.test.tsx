@@ -17,71 +17,50 @@ const defaultScope: ComparisonScope = { a: 2024, b: 2025, currency: 'EUR', curre
 
 function cashFlowSample(overrides: Partial<CashFlowComparison> = {}): CashFlowComparison {
   return {
-    first: { from: '2024-01-01', to: '2024-12-31', monthly: { from: '2024-01-01', to: '2024-12-31', months: 12 } },
-    second: { from: '2025-01-01', to: '2025-11-22', monthly: { from: '2025-01-01', to: '2025-10-31', months: 10 } },
+    first: { from: '2024-01-01', to: '2024-12-31' },
+    second: { from: '2025-01-01', to: '2025-11-22' },
     rows: [
       {
         key: 'gross_income',
         first: 100000,
         second: 120000,
         change: { amount: 20000, percent: 20 },
-        first_monthly: 8333.33,
-        second_monthly: 12000,
-        monthly_change: { amount: 3666.67, percent: 44 },
       },
       {
         key: 'taxes',
         first: 15000,
         second: 18000,
         change: { amount: 3000, percent: 20 },
-        first_monthly: 1250,
-        second_monthly: 1800,
-        monthly_change: { amount: 550, percent: 44 },
       },
       {
         key: 'fees',
         first: 500,
         second: 400,
         change: { amount: -100, percent: -20 },
-        first_monthly: 41.67,
-        second_monthly: 40,
-        monthly_change: { amount: -1.67, percent: -4 },
       },
       {
         key: 'expenses',
         first: 50000,
         second: 55000,
         change: { amount: 5000, percent: 10 },
-        first_monthly: 4166.67,
-        second_monthly: 5500,
-        monthly_change: { amount: 1333.33, percent: 32 },
       },
       {
         key: 'net_invested',
         first: 20000,
         second: 25000,
         change: { amount: 5000, percent: 25 },
-        first_monthly: 1666.67,
-        second_monthly: 2500,
-        monthly_change: { amount: 833.33, percent: 50 },
       },
       {
         key: 'net_savings',
         first: 34500,
         second: 46600,
         change: { amount: 12100, percent: 35.1 },
-        first_monthly: 2875,
-        second_monthly: 4660,
-        monthly_change: { amount: 1785, percent: 62.1 },
       },
       {
         key: 'liquid_cash',
         first: 14500,
         second: 21600,
         change: { amount: 7100, percent: 49 },
-        first_monthly: 1208.33,
-        second_monthly: 2160,
-        monthly_change: { amount: 951.67, percent: 78.8 },
       },
     ],
     shares: [
@@ -182,10 +161,6 @@ function capitalSample(overrides: Partial<CapitalComparison> = {}): CapitalCompa
 function expRow(id: number | null, category: string, first: number, second: number, color = '#2563eb'): ComparisonRow {
   const diff = second - first;
   const diff_percent = first > 0 ? (diff / first) * 100 : 0;
-  const first_monthly = first / 12;
-  const second_monthly = second / 10;
-  const monthly_diff = second_monthly - first_monthly;
-  const monthly_diff_percent = first_monthly > 0 ? (monthly_diff / first_monthly) * 100 : 0;
   return {
     category_id: id,
     category,
@@ -194,10 +169,6 @@ function expRow(id: number | null, category: string, first: number, second: numb
     second,
     diff,
     diff_percent,
-    first_monthly,
-    second_monthly,
-    monthly_diff,
-    monthly_diff_percent,
     first_share: 10,
     second_share: 12,
     share_shift: 2,
@@ -207,8 +178,8 @@ function expRow(id: number | null, category: string, first: number, second: numb
 function expensesSample(overrides: Partial<ComparisonReport> = {}): ComparisonReport {
   const rows = Array.from({ length: 11 }, (_, i) => expRow(i + 1, `Category ${i + 1}`, 1000 * (i + 1), 1200 * (i + 1)));
   return {
-    first: { from: '2024-01-01', to: '2024-12-31', monthly: { from: '2024-01-01', to: '2024-12-31', months: 12 } },
-    second: { from: '2025-01-01', to: '2025-11-22', monthly: { from: '2025-01-01', to: '2025-10-31', months: 10 } },
+    first: { from: '2024-01-01', to: '2024-12-31' },
+    second: { from: '2025-01-01', to: '2025-11-22' },
     rows,
     totals: expRow(null, 'Total', 66000, 79200),
     indicators: {
@@ -407,9 +378,6 @@ describe('YearComparisonPage', () => {
                   first: 0,
                   second: 0,
                   change: { amount: 0, percent: null },
-                  first_monthly: 0,
-                  second_monthly: 0,
-                  monthly_change: { amount: 0, percent: null },
                 },
               ],
               shares: [],
@@ -448,9 +416,6 @@ describe('YearComparisonPage', () => {
                   first: 0,
                   second: 25000,
                   change: { amount: 25000, percent: null },
-                  first_monthly: 0,
-                  second_monthly: 2500,
-                  monthly_change: { amount: 2500, percent: null },
                 },
               ],
             }),

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.64.2] - 2026-12-04 - Unused Report Code
+
+### Added
+
+- Check before a pull request is created or its description edited that the description is the changelog section.
+
+### Removed
+
+- Monthly averages of the expense and cash flow comparison reports, which no page shows; each side of a comparison is read once.
+- Line chart component and chart colors that no report uses.
+
 ## [0.64.1] - 2026-12-04 - Report Page Skeleton
 
 ### Changed

@@ -44,7 +44,7 @@ describe('ComparisonReportService.cashFlow', () => {
     expect(rows.get('expenses')?.change).toEqual({ amount: 50, percent: 50 });
   });
 
-  it('the average per month of a side is of its whole months, with its change; a side without a whole month averages over itself and the months it touches; each side gives its range and its whole months', () => {
+  it('each side gives its range as asked, and a row the amounts of both sides with their change', () => {
     const { comparisons, income } = comparisonSetup();
     income(300, { date: '2024-01-20' });
     income(400, { date: '2024-02-10' });
@@ -60,21 +60,16 @@ describe('ComparisonReportService.cashFlow', () => {
     expect(result.first).toEqual({
       from: '2024-01-15',
       to: '2024-04-10',
-      monthly: { from: '2024-02-01', to: '2024-03-31', months: 2 },
     });
     expect(result.second).toEqual({
       from: '2025-06-05',
       to: '2025-06-20',
-      monthly: { from: '2025-06-05', to: '2025-06-20', months: 1 },
     });
     expect(result.rows[0]).toEqual({
       key: 'gross_income',
       first: 1300,
       second: 1000,
       change: { amount: -300, percent: (-300 / 1300) * 100 },
-      first_monthly: 500,
-      second_monthly: 1000,
-      monthly_change: { amount: 500, percent: 100 },
     });
   });
 

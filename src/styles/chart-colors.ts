@@ -29,10 +29,6 @@ export const chartSeriesColors = {
   /** Subscription and Non-subscription series in Monthly Spending Timeline and Spotlight. */
   subscription: '#9333ea',
   nonSubscription: '#94a3b8',
-  /** First compared year bars. */
-  yearA: '#3b82f6',
-  /** Second compared year bars. */
-  yearB: '#10b981',
   /** Spending flexibility quadrants (Mandatory x Regular). */
   quadrantFixed: '#2563eb',
   quadrantIrregular: '#d97706',

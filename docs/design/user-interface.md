@@ -107,7 +107,7 @@ In the dark theme the surfaces are grays with a slight cool tint and the texts l
 | Name        | Hex       | Where it is used                                                                                                               |
 | ----------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Gray        | `#8b929c` | Donut "Other" slice; a part without a color of its own in Year Comparison                                                      |
-| Dark orange | `#ff8c00` | Total line in line charts                                                                                                      |
+| Dark orange | `#ff8c00` | Total series in bar charts                                                                                                     |
 | Red         | `#dc2626` | Mandatory bars/lines and Mandatory progress bar                                                                                |
 | Coral       | `#fb923c` | Non-mandatory (Optional) stacked bars in Monthly Timeline and Expense History                                                  |
 | Blue        | `#2563eb` | Regular bars/lines, Regular progress bar, and Fixed Essentials quadrant                                                        |
@@ -1118,7 +1118,7 @@ All charts use one tooltip component. It looks the same everywhere; only its con
 - **Colors**: every dot has exactly the color of its slice, line, or bar in the chart, including category colors and the "Other" slice.
 - **Values**: amounts as in [1.4 Value Formats](#14-value-formats), followed by a space and the currency symbol of the [Currencies](#53-currencies) page (`1,234.56 €`, `845.10 Kč`); percentages with one decimal.
 - **Positioning**: the tooltip follows the cursor, offset from it by spacing S, so it never covers the hovered point. It opens on the side that has room: to the right of the cursor by default, to the left near the right edge, and above or below depending on the vertical space. It is never cut off by the chart frame or the window edge.
-- **Hover highlight**: in bar charts a band of `border` at 50% opacity is drawn behind the hovered group; in line charts a vertical `border` line marks the hovered point.
+- **Hover highlight**: in bar charts a band of `border` at 50% opacity is drawn behind the hovered group.
 - The tooltip disappears when the cursor leaves the chart.
 
 ### 4.8 Comparison Page

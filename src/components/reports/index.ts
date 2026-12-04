@@ -46,8 +46,6 @@ export type {
   KpiTaxesDueCardProps,
   KpiTotalCardProps,
 } from './KpiStrip';
-export { LineChart } from './LineChart';
-export type { ChartLine, ChartPoint, LineChartProps } from './LineChart';
 export { PassiveIncomeSpotlightCard } from './PassiveIncomeSpotlightCard';
 export type { PassiveIncomeSpotlightCardProps } from './PassiveIncomeSpotlightCard';
 export { PairedBarsChart } from './PairedBarsChart';
