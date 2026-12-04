@@ -83,7 +83,7 @@ here.
 
 **Rules.**
 
-- [ ] Listing, sorting, the date range and original currency filters, pagination, and the summary follow
+- [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the summary follow
       [Expenses](expenses.md#list-and-browse); taxes are listed by date descending, then newest added first.
 - [ ] The country and type filters each accept any number of values and show taxes with any selected value;
       selecting none shows all taxes.

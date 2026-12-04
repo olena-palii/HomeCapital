@@ -2,7 +2,15 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { commissionTypes } from '@db';
 import type { CommissionType, InstitutionKind, commissions, ReadRepository, Repository, SortSpec } from '@db';
 import { BooleanField, refundFields, descriptionField, EnumField } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, Issue, RefundFilter } from './core';
+import type {
+  ConvertedColumns,
+  ConvertedInsert,
+  ConvertedRow,
+  FieldsOf,
+  Issue,
+  RefundFilter,
+  AmountRangeFilter,
+} from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import { accountCurrencyIssue, AccountRecordService, externalAccountField } from './record-accounts';
@@ -37,12 +45,13 @@ const fields = (
   }) as const satisfies FieldsOf<CommissionDto>;
 
 /**
- * The fields and the `linked` and `refund` list filters, which are not fields of a commission: they are only typed
- * here, so the filter DTO of the list, export, and batch calls names them.
+ * The fields and the `linked`, `refund`, and `amount_range` list filters, which are not fields of a commission: they
+ * are only typed here, so the filter DTO of the list, export, and batch calls names them.
  */
 type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
   linked: LinkedFilter;
   refund: RefundFilter;
+  amount_range: AmountRangeFilter;
 };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */

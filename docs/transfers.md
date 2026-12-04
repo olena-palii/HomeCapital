@@ -110,7 +110,9 @@ The selection model of batch update, batch delete, and export is the
 - [ ] A date range keeps a transfer when its sent date or its received date is in the range.
 - [ ] Filters: types, accounts, institutions, and types of account (a transfer matches when the account of either
       side is one of the accounts, of one of the institutions, and of one of the types given), currencies (a transfer
-      matches when one of them is the currency of either side), sides (`both`: two sides; `one`: one side), and
+      matches when one of them is the currency of either side), an amount range (a transfer matches when its sent
+      amount or its received amount is between the bounds, both included; with a side asked for, only the amount of
+      that side), sides (`both`: two sides; `one`: one side), and
       a side the transfer has (`outgoing` or `incoming`).
 - [ ] Search looks at the dates, the amounts, and the descriptions of both sides.
 - [ ] The default order is the date of the transfer, newest first.

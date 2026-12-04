@@ -30,6 +30,29 @@ describe('A refund is a record with a negative amount', () => {
     }
   });
 
+  it('matches amount_range by its amount without the minus, and with refund only the refunds in range are kept', () => {
+    const { services } = feesSetup();
+    const food = unwrap(services.categories.create({ name: 'Food' }));
+    const expense = (original_amount: number) =>
+      unwrap(
+        services.expenses.create({
+          date: '2026-03-10',
+          category_id: food.id,
+          original_currency: 'EUR',
+          original_amount,
+        }),
+      );
+    const back = expense(-30);
+    const paid = expense(30);
+    expense(-50);
+    const ids = (filter: { refund?: boolean }) =>
+      services.expenses
+        .list({ ...filter, amount_range: { from: 20, to: 40 }, sortBy: 'id', sortOrder: 'asc' })
+        .items.map((row) => row.id);
+    expect(ids({})).toEqual([back.id, paid.id]);
+    expect(ids({ refund: true })).toEqual([back.id]);
+  });
+
   it('a transfer and an investment reject a negative amount', () => {
     const { services, white, investment } = feesSetup();
     expect(services.transfers.create(received(white.id, { received_amount: -5 }))).toMatchObject({ ok: false });

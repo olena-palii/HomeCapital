@@ -17,6 +17,9 @@ import type { PageBack } from './shared/PageTitle';
 import { enumOptions, labelCell } from './shared/options';
 import { dateRange, monthOptions, todayDate } from './data/records';
 import { CurrencyFilter } from './shared/CurrencyFilter';
+import { AmountRangeFilter } from './shared/AmountRangeFilter';
+import { amountRangeQuery } from './shared/amount-range';
+import type { AmountRangeText } from './shared/amount-range';
 import type { Month } from './data/records';
 import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
@@ -53,6 +56,8 @@ type TransferFilter = {
   show: ShowFilter;
   type: TransferType[];
   sides: SidesFilter;
+  /** The amounts to keep, of either side, as typed. */
+  amount: AmountRangeText;
   currencies: string[];
 } & AccountFilter;
 
@@ -374,6 +379,9 @@ function filtersOf(
         />
       </FilterGroup>
       <AccountFilterGroups value={value} onChange={onChange} choices={choices} />
+      <FilterGroup title="Amount" changed={value.amount.from !== '' || value.amount.to !== ''}>
+        <AmountRangeFilter title="Amount" value={value.amount} onChange={(amount) => onChange({ ...value, amount })} />
+      </FilterGroup>
       {/* Nothing to choose before the first transfer. */}
       {choices.usedCurrencies && choices.usedCurrencies.length > 0 && (
         <FilterGroup title="Currency" changed={value.currencies.length > 0}>
@@ -516,7 +524,7 @@ const importModes: ImportMode[] = [
 const stable = {
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.transfers.list(request as never),
-  query: ({ month, show, type, institution_id, account_type, account_id, sides, currencies }, scope) => ({
+  query: ({ month, show, type, institution_id, account_type, account_id, sides, amount, currencies }, scope) => ({
     ...dateRange(scope?.year, month),
     currency: scope?.currency,
     type,
@@ -524,6 +532,7 @@ const stable = {
     account_type,
     account_id: account_id.map(Number),
     currencies,
+    ...amountRangeQuery(amount),
     ...(sides !== 'all' && { sides }),
     // Sent keeps the transfers that have what was sent, Received those that have what was received.
     ...(show === 'sent' && { has: 'outgoing' as const }),
@@ -576,6 +585,7 @@ function transfersConfig(today: string): Config {
         account_type: [],
         account_id: [],
         sides: 'all',
+        amount: { from: '', to: '' },
         currencies: [],
       },
       // A month means nothing without a year: All shows every month.

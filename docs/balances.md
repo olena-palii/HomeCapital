@@ -93,7 +93,7 @@ currency.
 
 **Rules.**
 
-- [ ] Converted amounts, sorting, the date range, the original currency filter, and pagination work as for
+- [ ] Converted amounts, sorting, the date range, the original amount and original currency filters, and pagination work as for
       [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns balances by date descending, then by the order they were added, newest first, by default;
       sorting by account orders balances by the name of the institution, then the name of the account, then its

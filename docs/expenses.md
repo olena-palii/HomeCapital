@@ -125,8 +125,8 @@ Every expense is kept converted into each default currency, using the exchange r
 
 1. User picks a default currency, for example UAH, and browses expenses, newest first.
 2. User sorts by the converted amount to find the largest expenses.
-3. User filters by a date range, by original currency (picked from the currencies their expenses use), by category,
-   and by mandatory, regular, or subscription.
+3. User filters by a date range, by original amount, by original currency (picked from the currencies their expenses
+   use), by category, and by mandatory, regular, or subscription.
 4. User searches for "latte".
 
 **Rules.**
@@ -144,6 +144,10 @@ Every expense is kept converted into each default currency, using the exchange r
 - [ ] Sorting by a column the list does not have is an error that names the column and lists the sortable
       columns.
 - [ ] The date range filter includes both end dates; either end can be left open.
+- [ ] The original amount filter keeps expenses whose original amount, without its minus, is between the two bounds,
+      both included; either bound can be left open. A refund of `-30` matches `20` to `40`. The bounds are compared
+      with the amount in its own currency, whatever the chosen currency. A lower bound above the upper one matches
+      no expense.
 - [ ] The original currency and category filters each accept any number of values and show expenses with any
       selected value; selecting none shows all expenses.
 - [ ] Mandatory, regular, and subscription filters accept all, yes, or no.

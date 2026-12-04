@@ -113,6 +113,43 @@ describe('ExpenseService.list with conversion', () => {
   });
 });
 
+describe('ExpenseService.list amount_range', () => {
+  /** The original amounts of the listed expenses, A→Z by amount. */
+  function amounts(services: ExpenseServices, amount_range: { from?: number; to?: number }) {
+    return services.expenses
+      .list({ currency: 'EUR', amount_range })
+      .items.map((r) => r.original_amount)
+      .sort((a, b) => a - b);
+  }
+
+  it('keeps the expenses whose original amount is between from and to, both included', () => {
+    const services = newExpenseServices();
+    for (const original_amount of [5, 10, 15, 20, 25]) add(services, { original_amount });
+    expect(amounts(services, { from: 10, to: 20 })).toEqual([10, 15, 20]);
+  });
+
+  it('with only from, or only to, limits on that side only', () => {
+    const services = newExpenseServices();
+    for (const original_amount of [5, 10, 15]) add(services, { original_amount });
+    expect(amounts(services, { from: 10 })).toEqual([10, 15]);
+    expect(amounts(services, { to: 10 })).toEqual([5, 10]);
+  });
+
+  it('with from greater than to keeps no expense', () => {
+    const services = newExpenseServices();
+    for (const original_amount of [5, 10, 15]) add(services, { original_amount });
+    expect(amounts(services, { from: 15, to: 5 })).toEqual([]);
+  });
+
+  it('compares the original amount, not the converted one', () => {
+    const services = newExpenseServices();
+    unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
+    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
+    expect(amounts(services, { from: 20, to: 40 })).toEqual([30]);
+    expect(amounts(services, { from: 10, to: 20 })).toEqual([]);
+  });
+});
+
 describe('ExpenseService.list search', () => {
   const ids = (page: { items: { id: number }[] }) => page.items.map((r) => r.id);
 

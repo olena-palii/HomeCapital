@@ -28,6 +28,9 @@ import type {
 import { countOf, formatAmount, formatDate } from '../../format/formatters';
 import { RefundLinks } from '../refunds/RefundLinks';
 import { CurrencyFilter } from '../shared/CurrencyFilter';
+import { AmountRangeFilter } from '../shared/AmountRangeFilter';
+import { amountRangeQuery } from '../shared/amount-range';
+import type { AmountRangeText } from '../shared/amount-range';
 import { currencyChoices } from '../shared/currency-choices';
 import { sharedAccount } from '../accounts/recordAccount';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
@@ -35,9 +38,11 @@ import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
 /** A month of the year, 1 to 12, as the Months dropdown takes it. */
 export type Month = 'all' | `${number}`;
 
-/** Filters every record page has: Months first, Original Currency last. */
+/** Filters every record page has: Months first, Original Amount and Original Currency last. */
 export type CommonFilter = {
   month: Month;
+  /** The original amounts to keep, without their sign, as typed. */
+  original_amount: AmountRangeText;
   original_currency: string[];
   /** On a page whose records may be refunds: the refunds, or the others. */
   refund?: 'all' | 'yes' | 'no';
@@ -517,10 +522,11 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     title: spec.title,
     total: spec.total,
     list: (request) => api().list(request as never) as Promise<PageOf<TApi>>,
-    query: ({ month, original_currency, refund: sign, linked, ...own }, scope) => ({
+    query: ({ month, original_amount, original_currency, refund: sign, linked, ...own }, scope) => ({
       ...dateRange(scope?.year, month),
       currency: scope?.currency,
       original_currency,
+      ...amountRangeQuery(original_amount),
       ...(sign && sign !== 'all' && { refund: sign === 'yes' }),
       ...(!ownsLinkStatus && linked && linked !== 'all' && { linked: linked === 'linked' }),
       // A page with a Link Status filter of its own sends it itself.
@@ -536,6 +542,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     filters: {
       defaults: {
         month: 'all',
+        original_amount: { from: '', to: '' },
         original_currency: [],
         ...(spec.refund && { refund: 'all' as const }),
         ...(spec.refund && !ownsLinkStatus && { linked: 'all' as const }),
@@ -581,6 +588,16 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
               />
             </FilterGroup>
           )}
+          <FilterGroup
+            title="Original Amount"
+            changed={value.original_amount.from !== '' || value.original_amount.to !== ''}
+          >
+            <AmountRangeFilter
+              title="Original Amount"
+              value={value.original_amount}
+              onChange={(original_amount) => onChange({ ...value, original_amount })}
+            />
+          </FilterGroup>
           {/* Nothing to choose before the first record. */}
           {page.choices.originalCurrencies && page.choices.originalCurrencies.length > 0 && (
             <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>

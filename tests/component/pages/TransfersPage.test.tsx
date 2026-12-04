@@ -334,6 +334,26 @@ describe('Transfers page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ currencies: ['CZK'] });
   });
 
+  it('the Amount filter stands before Currency and sends amount_range', async () => {
+    const list = listStub();
+    installApi({ transfers: { list } });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+    await expect.element(panel.getByRole('group', { name: 'Currency' })).toBeVisible();
+
+    const titles = panel
+      .getByRole('group')
+      .elements()
+      .map((group) => group.getAttribute('aria-labelledby'))
+      .map((id) => (id ? document.getElementById(id)?.textContent : null));
+    expect(titles.indexOf('Amount') + 1).toBe(titles.indexOf('Currency'));
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('amount_range');
+    await panel.getByRole('textbox', { name: 'Amount from' }).fill('100');
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ amount_range: { from: 100 } });
+  });
+
   it('Add opens the dialog of a transfer, and Save sends ids and amounts as numbers and a blank value as none', async () => {
     const create = vi.fn<Api['transfers']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ transfers: { create } });

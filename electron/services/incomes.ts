@@ -1,7 +1,15 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
 import { BooleanField, refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, LinkedFilter, RefundFilter } from './core';
+import type {
+  ConvertedColumns,
+  ConvertedInsert,
+  ConvertedRow,
+  AmountRangeFilter,
+  FieldsOf,
+  LinkedFilter,
+  RefundFilter,
+} from './core';
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
 import { AccountRecordService, recordAccountField } from './record-accounts';
@@ -29,13 +37,13 @@ const fields = (
   }) as const satisfies FieldsOf<IncomeDto>;
 
 /**
- * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
- * filter DTO names them.
+ * The fields and the `refund`, `linked`, and `amount_range` list filters, which are not fields: they are only typed
+ * here, so the filter DTO names them.
  */
 type Fields = ReturnType<typeof fields> & {
   account_type: AccountTypeFilter;
   institution_id: AccountInstitutionFilter;
-} & { refund: RefundFilter; linked: LinkedFilter };
+} & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [

@@ -20,6 +20,7 @@ import {
   descriptionField,
 } from './core';
 import type {
+  AmountRangeFilter,
   ConvertedColumns,
   ConvertedInsert,
   ConvertedRow,
@@ -62,7 +63,8 @@ const fields = (
   } as const satisfies Omit<FieldsOf<InvestmentDto>, 'original_amount'>;
 };
 
-type Fields = ReturnType<typeof fields>;
+/** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
+type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -187,7 +189,7 @@ export class InvestmentService extends ConvertedService<
       institutions,
       stocks,
       this.now,
-    );
+    ) as Fields;
   }
 
   /** Called after every write of investments. */

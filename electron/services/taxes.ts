@@ -3,7 +3,15 @@ import { z } from 'zod';
 import { taxTypes } from '@db';
 import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
 import { BooleanField, CatalogCodeField, refundFields, descriptionField, EnumField, Field } from './core';
-import type { ConvertedColumns, ConvertedInsert, ConvertedRow, FieldsOf, FilterDtoOf, RefundFilter } from './core';
+import type {
+  ConvertedColumns,
+  ConvertedInsert,
+  ConvertedRow,
+  FieldsOf,
+  FilterDtoOf,
+  RefundFilter,
+  AmountRangeFilter,
+} from './core';
 import type { CatalogService } from './catalogs';
 import { externalAccountField } from './record-accounts';
 import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
@@ -81,10 +89,15 @@ const fields = (
 
 type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter; institution_id: AccountInstitutionFilter };
 /**
- * The fields and the `yearBy`, `linked`, and `refund` list filters. They are not fields of a tax, so `fields` does
+ * The fields and the `yearBy`, `linked`, `refund`, and `amount_range` list filters. They are not fields of a tax, so `fields` does
  * not hold them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
  */
-type TaxFields = Fields & { yearBy: YearByFilter; linked: LinkedFilter; refund: RefundFilter };
+type TaxFields = Fields & {
+  yearBy: YearByFilter;
+  linked: LinkedFilter;
+  refund: RefundFilter;
+  amount_range: AmountRangeFilter;
+};
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [

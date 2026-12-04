@@ -1,4 +1,4 @@
-import type { FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
+import type { ColumnConditions, FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { ImportService } from './service';
 import type { DuplicatePolicy, ListOptions, TableSelection, UpdateResult, WriteCounts } from './service';
 import { errorNotFound } from './errors';
@@ -108,6 +108,41 @@ export function refundLinkConditions(linked: boolean) {
  */
 export abstract class RefundFilter extends Field {
   declare readonly filterInput: boolean;
+}
+
+/** Inclusive bounds of an amount; a bound left out does not limit. */
+export type AmountRange = { from?: number; to?: number };
+
+/**
+ * Type-only: the list filter `amount_range`, which the fields do not hold: the records whose original amount is
+ * between its bounds. `ConvertedService` reads it.
+ */
+export abstract class AmountRangeFilter extends Field {
+  declare readonly filterInput: AmountRange;
+}
+
+/**
+ * The alternatives of the records whose original amount, without its sign, is between the bounds: an amount of zero
+ * or more in them, or one below zero whose opposite is in them.
+ * @param range - the bounds.
+ * @returns one `anyOf` group on `original_amount`.
+ */
+function amountRangeConditions<TRow>({ from, to }: AmountRange): ColumnConditions<TRow>[] {
+  const column = 'original_amount' as keyof TRow;
+  return [
+    {
+      ranges: [
+        { column, gte: 0 },
+        { column, gte: from, lte: to },
+      ],
+    },
+    {
+      ranges: [
+        { column, lt: 0 },
+        { column, gte: to === undefined ? undefined : -to, lte: from === undefined ? undefined : -from },
+      ],
+    },
+  ];
 }
 
 /**
@@ -512,12 +547,17 @@ export abstract class ConvertedService<
   }
 
   /**
-   * The service filter as repository options. `refund` selects the records with an amount below zero, or the others.
+   * The service filter as repository options. `refund` selects the records with an amount below zero, or the others;
+   * `amount_range` the records whose original amount, without its sign, is between its bounds.
    * @param filter - service filter DTO.
    * @returns the repository filter.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
-    const { refund, ...own } = (filter ?? {}) as { refund?: boolean; linked?: boolean };
+    const {
+      refund,
+      amount_range: amounts,
+      ...own
+    } = (filter ?? {}) as { refund?: boolean; linked?: boolean; amount_range?: AmountRange };
     const byOriginal = this.refunds && this.linkedByOriginal ? own.linked : undefined;
     const rest = this.refunds && this.linkedByOriginal ? { ...own, linked: undefined } : own;
     const base = super.toRepoFilter(rest as FilterDtoOf<TFields>);
@@ -527,6 +567,7 @@ export abstract class ConvertedService<
       filter: { ...base.filter, ...link.filter } as Partial<TRow>,
       ranges: [...(base.ranges ?? []), ...(link.ranges ?? [])],
       notNull: [...(base.notNull ?? []), ...(link.notNull ?? [])],
+      anyOf: [...(base.anyOf ?? []), ...(amounts ? [amountRangeConditions<TRow>(amounts)] : [])],
     };
     if (refund === undefined) return repo;
     const sign = { column: 'original_amount' as keyof TRow, ...(refund ? { lt: 0 } : { gte: 0 }) };

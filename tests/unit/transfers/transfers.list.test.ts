@@ -74,6 +74,28 @@ describe('TransferService.list', () => {
     expect(services.transfers.originalCurrencies()).toEqual(['EUR', 'USD']);
   });
 
+  it('amount_range keeps a transfer whose sent amount or received amount is in it; a one-sided one by its side', () => {
+    const { services, both, out, incoming } = listed();
+    const ids = (amount_range: { from?: number; to?: number }) =>
+      services.transfers.list({ amount_range, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
+    // Sent 100 and received 98.5; sent 100 only; received 30 only.
+    expect(ids({ from: 98, to: 99 })).toEqual([both.id]);
+    expect(ids({ from: 100 })).toEqual([both.id, out.id]);
+    expect(ids({ to: 50 })).toEqual([incoming.id]);
+    expect(ids({ from: 40, to: 90 })).toEqual([]);
+  });
+
+  it('with has, amount_range compares only that side', () => {
+    const { services, both } = listed();
+    const ids = (has: 'outgoing' | 'incoming') =>
+      services.transfers
+        .list({ has, amount_range: { from: 98, to: 99 }, sortBy: 'id', sortOrder: 'asc' })
+        .items.map((row) => row.id);
+    // Sent 100 and received 98.5: only what was received is in the range.
+    expect(ids('outgoing')).toEqual([]);
+    expect(ids('incoming')).toEqual([both.id]);
+  });
+
   it('options of account_id are the accounts of every transfer, on either side, each once', () => {
     const { services, black, white, wallet } = listed();
     expect(services.transfers.options('account_id').sort()).toEqual([black.id, white.id, wallet.id].map(String).sort());

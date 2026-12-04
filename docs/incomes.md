@@ -68,7 +68,7 @@ The selection model and the converted amount are the same as for expenses: see
 
 **Rules.**
 
-- [ ] Listing, sorting, the date range and original currency filters, pagination, and the summary follow
+- [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the summary follow
       [List and browse](expenses.md#list-and-browse) of expenses.
 - [ ] Every listed income shows its income category name and color; an income of Unknown has no color.
 - [ ] Every listed income shows the taxes expected from it: the tax rate of its category and that share of its

@@ -92,12 +92,12 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 **Workflow.**
 
 1. User picks a default currency and browses commissions, newest first.
-2. User filters by a date range, by original currency, by institution, by type, and by investment.
+2. User filters by a date range, by original amount, by original currency, by institution, by type, and by investment.
 3. User searches for "card".
 
 **Rules.**
 
-- [ ] Listing, sorting, pagination, the converted amount, and the summary work as for
+- [ ] Listing, sorting, the original amount filter, pagination, the converted amount, and the summary work as for
       [Expenses](expenses.md#list-and-browse); the summary is the sum of the converted amounts of all matching
       commissions and the number of unconverted ones.
 - [ ] Listing returns commissions by date descending, then by the order they were added, newest first, by default.

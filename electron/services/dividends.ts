@@ -11,6 +11,7 @@ import type {
   Issue,
   LinkedFilter,
   RefundFilter,
+  AmountRangeFilter,
   Result,
   TableSelection,
   UpdateResult,
@@ -46,12 +47,13 @@ const fields = (
 export const errorAccountBroker = 'Account must be an account of the broker';
 
 /**
- * The fields and the `refund` and `linked` list filters, which are not fields: they are only typed here, so the
- * filter DTO names them.
+ * The fields and the `refund`, `linked`, and `amount_range` list filters, which are not fields: they are only typed
+ * here, so the filter DTO names them.
  */
 type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
   refund: RefundFilter;
   linked: LinkedFilter;
+  amount_range: AmountRangeFilter;
 };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */

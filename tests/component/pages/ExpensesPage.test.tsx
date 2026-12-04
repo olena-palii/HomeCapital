@@ -330,6 +330,30 @@ describe('Expenses page filters', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ original_currency: ['UAH', 'PLN'] });
   });
 
+  it('the Original Amount filter stands before Original Currency, sends amount_range, shows changed, and Reset empties it', async () => {
+    const list = listStub();
+    installApi({ expenses: { list, originalCurrencies: () => Promise.resolve(['EUR']) } });
+    const screen = await render(page());
+    await openFilters(screen);
+    await expect.element(screen.getByRole('group', { name: 'Original Currency' })).toBeVisible();
+
+    const titles = screen
+      .getByRole('group')
+      .elements()
+      .map((group) => group.getAttribute('aria-labelledby'))
+      .map((id) => (id ? document.getElementById(id)?.textContent : null));
+    expect(titles.indexOf('Original Amount') + 1).toBe(titles.indexOf('Original Currency'));
+    const group = screen.getByRole('group', { name: 'Original Amount' });
+    await group.getByRole('textbox', { name: 'Original Amount from' }).fill('10');
+    await group.getByRole('textbox', { name: 'Original Amount to' }).fill('20.5');
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ amount_range: { from: 10, to: 20.5 } });
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Reset' }).click();
+    await expect.element(group.getByRole('textbox', { name: 'Original Amount from' })).toHaveValue('');
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('amount_range');
+  });
+
   it('without any original currency the Original Currency filter is not shown', async () => {
     installApi();
     const screen = await render(page());

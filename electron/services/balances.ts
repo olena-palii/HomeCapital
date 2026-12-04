@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { AccountType, balances, FilterOptions, Origin, ReadRepository, Repository, SortSpec } from '@db';
 import { ConvertedService, convertibleFields, descriptionField } from './core';
 import type {
+  AmountRangeFilter,
   ConvertedColumns,
   ConvertedInsert,
   ConvertedRow,
@@ -32,7 +33,8 @@ const fields = (currencyCodes: readonly string[], accounts: AccountService, now:
     description: descriptionField(),
   }) as const satisfies FieldsOf<BalanceDto>;
 
-type Fields = ReturnType<typeof fields>;
+/** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
+type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -121,7 +123,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
       currencies.list({ size: ALL }).items.map((c) => c.code),
       accounts,
       this.now,
-    );
+    ) as Fields;
   }
 
   /**

@@ -76,7 +76,7 @@ The selection model of batch update, batch delete, and export is the
 
 **Rules.**
 
-- [ ] Listing, sorting, the date range and original currency filters, pagination, and the converted amount with its
+- [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the converted amount with its
       summary work as for [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns dividends by date descending, then by the order they were added, newest first, by default.
 - [ ] Sorting by broker orders dividends by the code of the broker, ignoring case.

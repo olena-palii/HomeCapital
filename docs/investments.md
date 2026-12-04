@@ -79,7 +79,7 @@ much was bought and sold.
 
 **Rules.**
 
-- [ ] Listing, sorting, the date range and original currency filters, pagination, and the converted amount work as for
+- [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the converted amount work as for
       [expenses](expenses.md#list-and-browse).
 - [ ] Each investment shows the code of its broker (its name when it has no code) and the ticker of its stock. In a
       default currency it also shows the current asset class of its stock, or none, and its price in that currency:

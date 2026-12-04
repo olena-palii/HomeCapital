@@ -24,6 +24,7 @@ import {
   StringField,
 } from './core';
 import type {
+  AmountRange,
   CreateInputOf,
   DuplicatePolicy,
   FilterDtoOf,
@@ -207,6 +208,8 @@ export type TransferSideFilter = {
   institution_id?: number[];
   account_type?: AccountType[];
   currencies?: string[];
+  /** The transfers whose sent amount or received amount is between the bounds. */
+  amount_range?: AmountRange;
   sides?: 'both' | 'one';
   /** Only the transfers that have this side. */
   has?: TransferDirection;
@@ -780,13 +783,14 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
 
   /**
    * The filters that look at both sides: a date range matches a transfer sent or received in it, an account, an
-   * institution, a type of account, or a currency one that has it on either side, `sides` the transfers with both
-   * sides, or with one, and `has` those that have the given side.
+   * institution, a type of account, or a currency one that has it on either side, `amount_range` one whose sent or
+   * received amount is in it (only the amount of the `has` side, when given), `sides` the transfers with both sides,
+   * or with one, and `has` those that have the given side.
    * @param filter - service filter DTO.
    */
   protected override toRepoFilter(filter: TransferFilter): FilterOptions<TransferDto> {
     const options = super.toRepoFilter(filter);
-    const { date_from: from, date_to: to, currencies, sides, has } = filter ?? {};
+    const { date_from: from, date_to: to, currencies, sides, has, amount_range: amounts } = filter ?? {};
     const { account_id: accountIds, institution_id: institutionIds, account_type: types } = filter ?? {};
     const [out, incoming] = [SIDE_COLUMNS.outgoing, SIDE_COLUMNS.incoming];
     /** A group that holds when the column of either side is among the values; none of them matches no row. */
@@ -814,6 +818,13 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
           'original_currency',
           currencies.map((code) => code.toUpperCase()),
         ),
+      );
+    if (amounts)
+      // With a side asked for, only its amount is compared.
+      anyOf.push(
+        (has ? [SIDE_COLUMNS[has]] : [out, incoming]).map((side) => ({
+          ranges: [{ column: side.original_amount, gte: amounts.from, lte: amounts.to }],
+        })),
       );
     if (sides === 'both') notNull.push(out.id, incoming.id);
     if (sides === 'one') anyOf.push([{ filter: { [out.id]: null } }, { filter: { [incoming.id]: null } }]);
