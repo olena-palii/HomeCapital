@@ -14,7 +14,6 @@ cash. Balances point at the account they were taken from.
 - [Export](#export) — export selected accounts as a table with chosen columns
 - [Import](#import) — load accounts from a table file, row by row
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
-- [Crypto accounts](#crypto-accounts) — accounts of a crypto exchange that hold crypto currencies
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
 - [Related records](#related-records) — the balances, transfers, and records that point at an account
@@ -24,9 +23,8 @@ cash. Balances point at the account they were taken from.
 - [ ] An account has an institution, a name, a type, and a status; a currency and the last four digits are optional.
 - [ ] The institution is Cash, a bank, a broker, or a crypto exchange of [Banks & Brokers](institutions.md).
 - [ ] The name is required, up to 20 characters.
-- [ ] The type is `account`, `card`, or `crypto`, `account` when not given. Any other value is rejected with
-      `Invalid type: <value>. Expected format: account | card | crypto`. An account and a card hold money; a
-      [crypto account](#crypto-accounts) holds crypto currencies.
+- [ ] The type is `account` or `card`, `account` when not given. Any other value is rejected with
+      `Invalid type: <value>. Expected format: account | card`.
 - [ ] The last four digits are exactly 4 digits; anything else is rejected with `Last four digits must be 4 digits`.
 - [ ] The status is `active` or `closed`, `active` when not given.
 - [ ] An account without a currency is multi-currency: its balances are in any currency. The balances of an account
@@ -161,33 +159,6 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] An account of Cash has only a name, a currency, and a status.
 - [ ] Its type is always `account` and it stores no last four digits, whatever is sent when it is added, updated,
       changed in bulk, or imported; an account moved to Cash loses its type and its last four digits.
-
----
-
-### Crypto accounts
-
-**Purpose.** Let the user keep what a crypto exchange holds in crypto currencies apart from the money it holds.
-
-**Workflow.**
-
-1. User adds the crypto exchange Binance in Banks & Brokers.
-2. User adds its account Euro, an account of money like one of a bank.
-3. User adds its account Spot of the type crypto.
-
-**Rules.**
-
-- [ ] A crypto account is an account of a crypto exchange. On an institution of another kind the type `crypto` is
-      rejected with `A crypto account needs a crypto exchange`, when the account is added, updated, changed in bulk,
-      or imported, and when it is moved to another institution.
-- [ ] A crypto account has no currency: it holds any [crypto currency](crypto-currencies.md). A currency is rejected
-      with `A crypto account is multi-currency`.
-- [ ] It keeps its status and may have last four digits, as any account.
-- [ ] A crypto exchange has any number of crypto accounts, and any number of accounts and cards of money, each with
-      or without a currency.
-- [ ] A file writes the type as `Crypto`.
-- [ ] An account with transfers stays what it is: a crypto account does not become an account or a card, and an
-      account or a card does not become a crypto account. The reason names the account under the type:
-      `Binance - Spot has transfers`. Without transfers the type changes either way.
 
 ---
 

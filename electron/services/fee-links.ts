@@ -15,6 +15,7 @@ export const FEE_RECORD_COLUMNS = {
   incomes: 'income_id',
   transfers: 'transfer_id',
   investments: 'investment_id',
+  crypto_investments: 'crypto_investment_id',
   dividends: 'dividend_id',
 } as const;
 
@@ -24,25 +25,25 @@ export const FEE_RECORD_TABLES = Object.keys(FEE_RECORD_COLUMNS) as FeeRecordTab
 
 type FeeRecordColumn = (typeof FEE_RECORD_COLUMNS)[FeeRecordTable];
 
-/** The four columns of a fee that point at its record. */
+/** The five columns of a fee that point at its record. */
 export const FEE_COLUMNS = Object.values(FEE_RECORD_COLUMNS);
 
-/** The record of a commission or a tax: at most one of the four is set. */
+/** The record of a commission or a tax: at most one of the five is set. */
 export type FeeLink = Record<FeeRecordColumn, number | null>;
 
 /** A record a fee points at, as a listed fee carries it. */
 export type FeeRecord = {
   table: FeeRecordTable;
   id: number;
-  /** What names the record: the category of an income, the stock and the operation of an investment, the stock of a dividend, the accounts of a transfer. */
+  /** What names the record: the category of an income, the stock or the crypto currency and the operation of an investment or a crypto investment, the stock of a dividend, the accounts of a transfer. */
   label: string;
-  /** One for an income, an investment, and a dividend; one per side of a transfer, sent first. */
+  /** One for an income, an investment, a crypto investment, and a dividend; one per side of a transfer, sent first. */
   parts: { date: string; amount: number; currency: string }[];
   /** The description of the record, of both sides of a transfer; left out by a record without one. */
   description?: string;
 };
 
-/** What a fee service asks about the records of the four tables; `FeeService` is the one. */
+/** What a fee service asks about the records of the five tables; `FeeService` is the one. */
 export interface FeeRecordsSource {
   /** Whether the table has a record of this id. */
   has(table: FeeRecordTable, id: number): boolean;
@@ -50,12 +51,13 @@ export interface FeeRecordsSource {
   recordsOf(table: FeeRecordTable, ids: number[]): Map<number, FeeRecord>;
 }
 
-/** The four fields of a fee that point at its record. */
+/** The five fields of a fee that point at its record. */
 export function feeRecordFields() {
   return {
     income_id: new RecordIdField('income').nullable(),
     transfer_id: new RecordIdField('transfer').nullable(),
     investment_id: new RecordIdField('investment').nullable(),
+    crypto_investment_id: new RecordIdField('crypto_investment').nullable(),
     dividend_id: new RecordIdField('dividend').nullable(),
   };
 }
@@ -63,7 +65,7 @@ export function feeRecordFields() {
 /**
  * The record a fee points at.
  * @param row - a commission or a tax, or values of one.
- * @returns the table and the id of the first of the four that is set; null when none is.
+ * @returns the table and the id of the first of the five that is set; null when none is.
  */
 export function linkOf(row: Partial<FeeLink>): { table: FeeRecordTable; id: number } | null {
   for (const table of FEE_RECORD_TABLES) {
@@ -76,7 +78,7 @@ export function linkOf(row: Partial<FeeLink>): { table: FeeRecordTable; id: numb
 /**
  * The values that make a fee point at one record and at no other.
  * @param link - the table and the id of the record; null for no record.
- * @returns the four ids.
+ * @returns the five ids.
  */
 export function linkValues(link: { table: FeeRecordTable; id: number } | null): FeeLink {
   const values = Object.fromEntries(FEE_RECORD_TABLES.map((table) => [FEE_RECORD_COLUMNS[table], null]));

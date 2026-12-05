@@ -53,8 +53,8 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       [Shared concept: converted amount](expenses.md#shared-concept-converted-amount)). A commission with an amount
       below zero is a refund: a commission that came back. Linked to a record, it lowers the fees of that record (see
       [Fees](fees.md#percent)).
-- [ ] A withholding commission may be linked to the income, transfer, investment, or dividend it was charged on, one
-      at most; see [Fees](fees.md#linking). Any other commission is linked to nothing: linking one is rejected with
+- [ ] A withholding commission may be linked to the income, transfer, investment, crypto investment, or dividend it
+      was charged on, one at most; see [Fees](fees.md#linking). Any other commission is linked to nothing: linking one is rejected with
       `Only a withholding commission is linked to a record`, and a commission that stops being a withholding
       commission loses its record. The list filters the commissions with a record, or without one; both leave out the
       commissions that are not withholding commissions, so those without a record are the ones waiting for their

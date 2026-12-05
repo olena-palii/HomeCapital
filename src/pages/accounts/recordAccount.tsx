@@ -9,7 +9,6 @@ import { AccountLabel } from './AccountLabel';
 import type { AccountChoices, AccountFilter } from './accountFilters';
 import { accountImportControls, accountParts } from './accountImport';
 import { accountOption } from './accountOption';
-import { holdsMoney, moneyTypeOptions } from './accounts';
 
 /** The value of the account Unknown in the field and the filter: a record without an account. */
 export const UNKNOWN_ACCOUNT = 'unknown';
@@ -85,7 +84,7 @@ export function accountQuery(
 export function accountChoices(options: (column: string) => Promise<string[]>) {
   return {
     // A crypto account takes no record of these pages: it is offered nowhere on them.
-    accounts: () => window.api.accounts.choices().then((accounts) => accounts.filter(holdsMoney)),
+    accounts: () => window.api.accounts.choices(),
     usedAccounts: () => options('account_id'),
   };
 }
@@ -249,7 +248,7 @@ export function accountField<
  */
 export function accountImport(institution = true, external = false) {
   const parts = ['account_type', 'account', 'last_four', ...(external ? ['external'] : [])];
-  const controls = accountImportControls(undefined, moneyTypeOptions);
+  const controls = accountImportControls();
   if (!institution) delete controls.institution;
   if (external)
     controls.external = () => ({

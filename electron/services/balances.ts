@@ -75,8 +75,6 @@ export type BalanceAccountFilter = { institution_id?: number[]; account_type?: A
 type BalanceList = ConvertedService<BalanceDto, BalanceInsert, Fields>['list'];
 /** What `BalanceService.list` takes: filters, sort, pagination, and the currency to convert into. */
 export type BalanceListOptions = NonNullable<Parameters<BalanceList>[0]> & BalanceAccountFilter;
-/** Why a balance is not on a crypto account. */
-const CRYPTO_ACCOUNT: Issue = { field: 'account_id', message: 'Balances are not kept for crypto accounts' };
 
 /** What `BalanceService.list` returns: rows with their account and its institution. */
 export type BalanceListResult = ReturnType<BalanceList> & { items: BalanceAccountColumns[] };
@@ -170,8 +168,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     if (typeof cell === 'string' && cell.startsWith(NO_ACCOUNT))
       return [{ field: 'account_id', message: cell.slice(NO_ACCOUNT.length) }];
     const account = typeof cell === 'number' ? this.accounts.get(cell) : this.importAccounts.get(cell as string);
-    // A crypto account holds crypto currencies, which have no balances: their quantity comes from the transfers.
-    if (account?.type === 'crypto') return [CRYPTO_ACCOUNT];
     const issue = account && accountCurrencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
   }
@@ -207,7 +203,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     const currency =
       typeof patch.original_currency === 'string' ? patch.original_currency.trim().toUpperCase() : undefined;
     const target = typeof patch.account_id === 'number' ? this.accounts.get(patch.account_id) : null;
-    if (target?.type === 'crypto') return { ok: false, issues: [CRYPTO_ACCOUNT] };
     if (target?.currency) {
       const wrong = currency === undefined ? undefined : accountCurrencyIssue(target.currency, currency);
       if (currency === undefined || wrong)

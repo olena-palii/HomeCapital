@@ -142,7 +142,7 @@ type AccountRow = ConvertibleRow & { account_id: number | null };
 
 /**
  * Service of a convertible table whose records have an optional account. A record on an account with a currency is
- * in that currency, and none is on a crypto account. Lists carry the columns of the account and filter, sort, and
+ * in that currency. Lists carry the columns of the account and filter, sort, and
  * search by it; files name it by its institution, type, name, and last four digits.
  */
 export abstract class AccountRecordService<
@@ -181,7 +181,7 @@ export abstract class AccountRecordService<
     return typeof cell === 'string' ? (this.importAccounts.get(cell) ?? null) : null;
   }
 
-  /** A record is not on a crypto account, and is in the currency of an account that has one. */
+  /** A record is in the currency of an account that has one. */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
     return [...super.rowIssues(row), ...this.accountIssues(row)];
   }
@@ -193,13 +193,8 @@ export abstract class AccountRecordService<
     const account = this.accountOf(row);
     if (!account) return [];
     if (row.external === true) return [{ field: 'account_id', message: errorExternalAccount }];
-    if (account.type === 'crypto') return [this.cryptoIssue()];
     const issue = accountCurrencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
-  }
-
-  private cryptoIssue(): Issue {
-    return { field: 'account_id', message: `${this.recordsName} are not kept for crypto accounts` };
   }
 
   /** A record without an account may be sent with a `null` or blank one, as a form sends it. */
@@ -241,7 +236,6 @@ export abstract class AccountRecordService<
     if (values.account_id === undefined && values.original_currency === undefined && values.external === undefined)
       return super.batchUpdate(selection, patch);
     const target = typeof values.account_id === 'number' ? this.accounts.get(values.account_id) : null;
-    if (target?.type === 'crypto') return { ok: false, issues: [this.cryptoIssue()] };
     const currency =
       typeof values.original_currency === 'string' ? values.original_currency.trim().toUpperCase() : undefined;
     const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));

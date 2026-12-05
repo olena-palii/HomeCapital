@@ -16,12 +16,13 @@ describe('FeeService: the link of a fee', () => {
     expect(services.commissions.get(fee.id)).toMatchObject({ transfer_id: null });
   });
 
-  it('a commission and a tax go with a record of each of the four tables, and a record has several of both', () => {
-    const { services, income, transfer, investment, dividend, commission, tax, feesOf } = feesSetup();
+  it('a commission and a tax go with a record of each of the five tables, and a record has several of both', () => {
+    const { services, income, transfer, investment, cryptoInvestment, dividend, commission, tax, feesOf } = feesSetup();
     const records = {
       incomes: income().id,
       transfers: transfer().id,
       investments: investment().id,
+      crypto_investments: cryptoInvestment().id,
       dividends: dividend().id,
     };
     for (const [table, id] of Object.entries(records) as [keyof typeof records, number][]) {
@@ -88,11 +89,12 @@ describe('FeeService: the link of a fee', () => {
   });
 
   it('a deleted record leaves its fees, linked to nothing, also in a batch delete', () => {
-    const { services, income, transfer, investment, dividend, commission, tax } = feesSetup();
+    const { services, income, transfer, investment, cryptoInvestment, dividend, commission, tax } = feesSetup();
     const records = {
       incomes: income().id,
       transfers: transfer().id,
       investments: investment().id,
+      crypto_investments: cryptoInvestment().id,
       dividends: dividend().id,
     };
     const fees: number[] = [];
@@ -106,8 +108,15 @@ describe('FeeService: the link of a fee', () => {
     expect(unwrap(services.incomes.batchDelete([records.incomes]))).toMatchObject({ deleted: 1, failed: 0 });
     expect(unwrap(services.transfers.batchDelete({}))).toMatchObject({ deleted: 1, failed: 0 });
     expect(unwrap(services.investments.batchDelete([records.investments]))).toMatchObject({ deleted: 1 });
+    expect(unwrap(services.cryptoInvestments.batchDelete({}))).toMatchObject({ deleted: 1, failed: 0 });
     expect(unwrap(services.dividends.batchDelete({}))).toMatchObject({ deleted: 1, failed: 0 });
-    const none = { income_id: null, transfer_id: null, investment_id: null, dividend_id: null };
+    const none = {
+      income_id: null,
+      transfer_id: null,
+      investment_id: null,
+      crypto_investment_id: null,
+      dividend_id: null,
+    };
     for (const id of fees) expect(services.commissions.get(id)).toMatchObject(none);
     for (const id of taxes) expect(services.taxes.get(id)).toMatchObject(none);
     expect(services.commissions.list({ linked: true }).total).toBe(0);

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Show what an income, a transfer, an investment, or a dividend really cost: the commissions and the taxes charged on
-it, and for a transfer the money that was lost in the exchange and that no bank reports.
+Show what an income, a transfer, an investment, a crypto investment, or a dividend really cost: the commissions and
+the taxes charged on it, and for a transfer the money that was lost in the exchange and that no bank reports.
 
 ## Capabilities
 
@@ -23,7 +23,8 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 ## Global rules
 
 - [ ] A fee is a [commission](commissions.md) or a [tax](taxes.md). A record is an [income](incomes.md), a
-      [transfer](transfers.md), an [investment](investments.md), or a [dividend](dividends.md).
+      [transfer](transfers.md), an [investment](investments.md), a [crypto investment](crypto-investments.md), or a
+      [dividend](dividends.md).
 - [ ] A fee is linked to one record at most. A record has any number of commissions and of taxes.
 - [ ] Only a withholding fee is linked: a [withholding tax](taxes.md#global-rules) or a
       [withholding commission](commissions.md#global-rules). A fee withheld from a payment belongs to that payment,
@@ -55,8 +56,8 @@ it, and for a transfer the money that was lost in the exchange and that no bank 
 - [ ] Any withholding commission and any withholding tax goes with any record, whatever their dates, currencies, and
       types.
 - [ ] Linking changes no other value of the fee: its institution and type stay, and so does whether it is an
-      investment, except that a commission linked to a dividend or to an investment becomes one. Unlinking leaves
-      whether it is an investment as it was.
+      investment, except that a commission linked to a dividend or to an investment becomes one; one linked to a
+      crypto investment keeps it as it was. Unlinking leaves whether it is an investment as it was.
 - [ ] Linking a fee that has a record replaces that record. Several fees are linked in one step.
 - [ ] A fee names at most one record: a second one is rejected with `A commission is linked to one record`
       (`A tax is linked to one record`). A record that does not exist is rejected as an id that is not found.
@@ -140,7 +141,7 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       and fees of 2%. A fee on an account, and an External fee below zero, do not change the hidden fee.
 - [ ] The rate is a stored rate from the sent currency into the received one. In one currency it is `1`: the hidden
       fee is the sent amount less the received amount.
-- [ ] A transfer has a hidden fee when it has both sides and is not a [crypto transfer](transfers.md#crypto-transfers).
+- [ ] A transfer has a hidden fee when it has both sides.
 - [ ] There is no hidden fee without a stored rate, of the transfer or of a linked External fee, and none when the
       difference is `0`.
 - [ ] It is below zero when more arrived than the rate gives.
@@ -229,7 +230,7 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 - [ ] The percent is the sum of the fees of the record against the amount of the record, both brought into the
       chosen currency.
 - [ ] The amount of the record is the [whole amount](#external-fees) of an income or a dividend, the proceeds of an
-      investment, and the sent amount of a transfer, or its only side.
+      investment or a crypto investment, and the sent amount of a transfer, or its only side.
 - [ ] An income of 800 EUR with an External tax of 200 EUR has fees of 20%, of 1,000 EUR; an income of 780 EUR with
       an External tax of 200 EUR, an External commission of 20 EUR, and a commission of 5 EUR on an account has
       fees of 22.5%. A dividend of 10 USD with a tax of 1.50 USD on an account, or of Unknown, has fees of 15%.
@@ -263,13 +264,15 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       either side. Those below 10% of the amount they matched come first, then the others; then the newest first.
       For an income and a dividend that amount is the [whole amount](#external-fees).
 - [ ] **Taxes without a search text** are taken from money that arrived: they match on the date and in the currency
-      of what a transfer received, or of an income, a dividend, or an investment, and only when below 50% of that
+      of what a transfer received, or of an income, a dividend, an investment, or a crypto investment, and only when
+      below 50% of that
       amount; the newest first. A transfer that only sent money has no candidates.
 - [ ] **For an income and a dividend** that amount is the [whole amount](#external-fees), counting the External
       fees in the currency of the record only, and an External fee that is not linked yet counts in it too: an
       External tax of 400 EUR is a candidate of an income of 600 EUR, and a tax of 400 EUR on an account is not.
 - [ ] **Without a search text** a fee with an account is a candidate of an income or a dividend on that account or
-      without one, of a transfer with that account on either side, and of every investment. A fee without an
+      without one, of a transfer with that account on either side, and of every investment and crypto investment. A
+      fee without an
       account, an External one among them, and a record without one, are not limited. With a search text the account limits nothing, and
       linking takes a fee and a record of any accounts and changes neither.
 - [ ] **With a search text** a fee is a candidate when the search of its page finds it and it is dated no earlier
@@ -306,7 +309,7 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 - [ ] An exported folder has `refs_commissions.csv` with the columns `commission_row`, `record`, `record_row`, and
       `refs_taxes.csv` with `tax_row`, `record`, `record_row`: a row per linked fee.
 - [ ] A row number is the place of a row among the data rows of its file, from 1. `record` is the table of the
-      record: `incomes`, `transfers`, `investments`, or `dividends`.
+      record: `incomes`, `transfers`, `investments`, `crypto_investments`, or `dividends`.
 - [ ] An import reads the two files after every table and links the records the rows became.
 - [ ] A link whose row was not stored (it failed, or was a duplicate), or that names no row or no table, is not made
       and is counted as failed; the others are made.

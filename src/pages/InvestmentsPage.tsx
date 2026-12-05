@@ -1,20 +1,25 @@
 import { useMemo } from 'react';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import type { InstitutionDto, StockDto } from '@services';
 import { AmountInput, ComboInput, MultiSelect, SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
-import type { SearchOption, SelectOption } from '../components/base';
+import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { labelCell } from './shared/options';
+import {
+  numberInput,
+  operationFilterOptions,
+  operationOption,
+  operationOptions,
+  operationToggles,
+} from './shared/operations';
+import type { Operation } from './shared/operations';
 import { amountWithCurrency, recordPage } from './data/records';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import { assetClassOption } from './stocks';
 import { recordFees } from './fees/fees';
-
-type Operation = 'buy' | 'sell';
 
 /** The own filters of Investments. */
 type InvestmentFilter = { operation: 'all' | Operation; broker_id: string[]; stock: string[] };
@@ -38,20 +43,6 @@ type InvestmentChoices = {
   /** Every stock of Stocks, A→Z by ticker. */
   allStocks: StockDto[];
 };
-
-/** The operations, in the order the filter and the dialog list them, each with the icon of its badge. */
-const operationOptions: SelectOption<Operation>[] = [
-  { value: 'buy', label: 'Buy', icon: ArrowDownLeft },
-  { value: 'sell', label: 'Sell', icon: ArrowUpRight },
-];
-
-/** The operations as a toggle group shows them: without icons. */
-const operationToggles = operationOptions.map(({ value, label }) => ({ value, label }));
-
-/** The choices of the Operation filter. */
-const operationFilterOptions: SelectOption<'all' | Operation>[] = [{ value: 'all', label: 'All' }, ...operationToggles];
-
-const operationOption = (operation: Operation) => operationOptions.find((option) => option.value === operation);
 
 /** The option of a broker: the code, or the name without one, with the name after a code. */
 const brokerOption = (b: InstitutionDto): SearchOption => ({
@@ -81,9 +72,6 @@ const stockOf = (stocks: StockDto[] | undefined, ticker: string) => {
   const key = ticker.trim().toUpperCase();
   return key ? stocks?.find((s) => s.ticker === key) : undefined;
 };
-
-/** A number as typed: empty as `null`, so the backend answers that it is required; text that is no number as is. */
-const numberInput = (text: string) => (!text ? null : Number.isNaN(Number(text)) ? text : Number(text));
 
 /** The description of the page (user-interface.md 5.14). */
 const investmentsConfig = () =>

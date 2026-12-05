@@ -20,10 +20,10 @@ import {
 import type { SelectOption } from '../../components/base';
 import { useSave } from '../../components/data';
 import type { SaveErrors } from '../../components/data';
-import { formatAmount, formatDate, formatQuantity, formatRate } from '../../format/formatters';
+import { formatAmount, formatDate, formatRate } from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { accountOption } from '../accounts/accountOption';
-import { onCrypto, SIDE_VALUES, typeOf } from './transfers';
+import { SIDE_VALUES, typeOf } from './transfers';
 import type { Side, TransferType, TransferValues } from './transfers';
 
 /** Which sides of the transfer the dialog saves. */
@@ -48,8 +48,6 @@ export type TransferDialogProps = {
   accounts: AccountChoice[];
   /** Every currency with its name. */
   currencies: { code: string; name: string }[];
-  /** Every crypto currency with its name: what a side on a crypto account is in. */
-  cryptoCurrencies: { code: string; name: string }[];
   /** The types, in the order of their buttons. */
   typeOptions: readonly SelectOption<TransferType>[];
   /** Resolves to `null` when saved; the caller then closes the dialog. */
@@ -91,16 +89,13 @@ function SideCard({
 /**
  * Add / Edit of a transfer ([user-interface.md 5.16](../../docs/design/user-interface.md#516-transfers)): which sides
  * are known, the type, a card of what was sent and a card of what was received. What was received follows what was
- * sent until it is changed, and the type follows the accounts and the currencies. Crypto is a type chosen by hand
- * only: it has both sides, on the accounts of crypto exchanges, each with fields of its own, and a side on a crypto
- * account has a quantity of a crypto currency.
+ * sent until it is changed, and the type follows the accounts and the currencies.
  */
 export function TransferDialog({
   mode,
   initial,
   accounts,
   currencies,
-  cryptoCurrencies,
   typeOptions,
   onSave,
   onClose,
@@ -119,11 +114,10 @@ export function TransferDialog({
   // otherwise than it was sent opens in Editing.
   const [editing, setEditing] = useState(
     () =>
-      initial.type === 'crypto' ||
-      (mode === 'edit' &&
-        has('from') &&
-        has('to') &&
-        SYNCED.some((key) => initial[SIDE_VALUES.to[key]] !== initial[SIDE_VALUES.from[key]])),
+      mode === 'edit' &&
+      has('from') &&
+      has('to') &&
+      SYNCED.some((key) => initial[SIDE_VALUES.to[key]] !== initial[SIDE_VALUES.from[key]]),
   );
   const [inverted, setInverted] = useState(false);
 
@@ -142,13 +136,10 @@ export function TransferDialog({
 
   const accountOf = (id: string) => accounts.find((account) => String(account.id) === id);
   const both = sides === 'both';
-  const crypto = values.type === 'crypto';
-  /** The currency a card of money starts in: the one the dialog opened with, when it is a currency of the catalog. */
-  const moneyCurrency = currencies.some(({ code }) => code === initial.sent_currency) ? initial.sent_currency : '';
   const sameDay = both && values.type === 'atm';
   const receivedError = SYNCED.map((key) => fieldErrors[SIDE_VALUES.to[key]]).find((error) => error !== undefined);
   // The fields of the recipient also open for an issue of one of them.
-  const open = editing || crypto || receivedError !== undefined;
+  const open = editing || receivedError !== undefined;
 
   /**
    * Applies a change. With both sides, a recipient in Syncing takes what the sender has; a To account in another
@@ -171,8 +162,7 @@ export function TransferDialog({
         nowEditing = true;
         next.received_currency = to.currency;
       }
-      // Crypto is chosen by hand and stays: the accounts and the currencies say nothing about it.
-      if (options.infer && next.type !== 'crypto') {
+      if (options.infer) {
         next.type = typeOf(accountOf(next.from_account_id), to, next.sent_currency, next.received_currency);
         auto = true;
       }
@@ -211,19 +201,9 @@ export function TransferDialog({
     return currency ? { [SIDE_VALUES[side].currency]: currency } : {};
   };
 
-  /**
-   * An account with a currency sets the currency of its card. A crypto account holds crypto currencies and any other
-   * account money, so a card whose account changes from one to the other loses its currency.
-   */
-  const setAccount = (side: Side, id: string) => {
-    const keys = SIDE_VALUES[side];
-    const isMoney = (code: string) => currencies.some((currency) => currency.code === code);
-    // The card of a crypto account starts without a crypto currency; that of an account of money in the currency
-    // the dialog opened with.
-    const ownKind = onCrypto(accountOf(id)) ? !isMoney(values[keys.currency]) : isMoney(values[keys.currency]);
-    const reset = crypto && !ownKind ? { [keys.currency]: onCrypto(accountOf(id)) ? '' : moneyCurrency } : {};
-    apply({ [keys.account]: id, ...reset, ...cardCurrency(side, id) }, { infer: true, edit: crypto });
-  };
+  /** An account with a currency sets the currency of its card. */
+  const setAccount = (side: Side, id: string) =>
+    apply({ [SIDE_VALUES[side].account]: id, ...cardCurrency(side, id) }, { infer: true });
 
   /** Swap exchanges the two cards: the accounts, the amounts, the currencies, and the descriptions. The dates stay. */
   const swap = () => {
@@ -243,17 +223,6 @@ export function TransferDialog({
    */
   const setType = (type: TransferType) => {
     setTypeAuto(false);
-    // Crypto has other accounts and other fields than the other types: to it and from it nothing is kept but the
-    // dates and the descriptions. A crypto transfer has both sides, each with values of its own.
-    if ((type === 'crypto') !== crypto) {
-      const cleared = { from_account_id: '', to_account_id: '', sent_amount: '', received_amount: '' };
-      const currency = type === 'crypto' ? '' : moneyCurrency;
-      setValues({ ...values, type, ...cleared, sent_currency: currency, received_currency: currency });
-      for (const key of Object.keys(fieldErrors)) clearError(key);
-      setEditing(type === 'crypto');
-      if (type === 'crypto') setSidesMode('both');
-      return;
-    }
     const to = accountOf(values.to_account_id);
     const same = values.sent_currency === values.received_currency;
     const other = currencies.find(({ code }) => code !== values.sent_currency)?.code;
@@ -284,27 +253,13 @@ export function TransferDialog({
     apply({}, { infer: true, sync: true });
   };
 
-  const codeOptions = (list: { code: string; name: string }[]) =>
-    list.map(({ code, name }) => ({ value: code, label: code, description: name }));
-  const currencyOptions = codeOptions(currencies);
-  const cryptoOptions = codeOptions(cryptoCurrencies);
-  /** The currency of a card as its field shows it: none when the code is not one its account can have. */
-  const chosenCurrency = (side: Side) => {
-    const keys = SIDE_VALUES[side];
-    const offered = onCrypto(accountOf(values[keys.account])) ? cryptoCurrencies : currencies;
-    return offered.some(({ code }) => code === values[keys.currency]) ? values[keys.currency] : '';
-  };
-  // A crypto transfer is between the accounts of crypto exchanges; any other one is on no crypto account.
-  const accountOptions = accounts
-    .filter((account) => (crypto ? account.institution_kind === 'exchange' : !onCrypto(account)))
-    .map((account) => accountOption(account));
+  const currencyOptions = currencies.map(({ code, name }) => ({ value: code, label: code, description: name }));
+  const accountOptions = accounts.map((account) => accountOption(account));
 
   /** The fields of a side under its account: the amount, the currency, and the date in one row, then the description. */
   const sideFields = (side: Side) => {
     const keys = SIDE_VALUES[side];
     const name = side === 'from' ? 'Sent' : 'Received';
-    // A side on a crypto account has a quantity of a crypto currency in place of an amount of money.
-    const quantity = onCrypto(accountOf(values[keys.account]));
     // A value of the recipient changed by hand is its own from then on.
     const set = (key: Synced) => (value: string) =>
       apply({ [keys[key]]: value }, { infer: key === 'currency', edit: side === 'to' });
@@ -312,7 +267,7 @@ export function TransferDialog({
       <>
         <FormRow tracks={['minmax(4.5rem, 1fr)', '6rem', '9rem']}>
           <AmountInput
-            label={quantity ? `${name} Quantity` : `${name} Amount`}
+            label={`${name} Amount`}
             required
             placeholder="0.00"
             value={values[keys.amount]}
@@ -321,16 +276,16 @@ export function TransferDialog({
             disabled={saving}
           />
           <SearchSelect
-            label={quantity ? 'Crypto' : 'Currency'}
+            label="Currency"
             required
             value={values[keys.currency] || undefined}
             onChange={set('currency')}
             error={fieldErrors[keys.currency]}
             // An account with a currency moves money in that currency only.
             disabled={saving || Boolean(accountOf(values[keys.account])?.currency)}
-            options={quantity ? cryptoOptions : currencyOptions}
+            options={currencyOptions}
             placeholder="Select..."
-            searchPlaceholder={quantity ? 'Search crypto...' : 'Search currency...'}
+            searchPlaceholder="Search currency..."
           />
           {/* What stands at the right of the label of Date is part of the field and takes no room of its own. */}
           <div className="relative">
@@ -384,11 +339,7 @@ export function TransferDialog({
             label="Sides"
             value={sides}
             onChange={setSides}
-            // A crypto transfer has both sides.
-            options={whileSaving(sidesOptions).map((option) => ({
-              ...option,
-              disabled: option.disabled || (crypto && option.value !== 'both'),
-            }))}
+            options={whileSaving(sidesOptions)}
           />
           {/* Auto-detected stands at the right of the label of Type and takes no room of its own. */}
           <div className="relative">
@@ -400,7 +351,7 @@ export function TransferDialog({
               onChange={setType}
               options={whileSaving(typeOptions)}
             />
-            {typeAuto && both && !crypto && (
+            {typeAuto && both && (
               <span className="font-caption absolute top-0 right-0 text-text-muted">Auto-detected</span>
             )}
           </div>
@@ -421,12 +372,7 @@ export function TransferDialog({
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-text-muted">
                   <ArrowDown className="size-3.5" aria-hidden />
                 </span>
-                {between(
-                  { ...values, sent_currency: chosenCurrency('from'), received_currency: chosenCurrency('to') },
-                  { from: onCrypto(accountOf(values.from_account_id)), to: onCrypto(accountOf(values.to_account_id)) },
-                  inverted,
-                  () => setInverted(!inverted),
-                )}
+                {between(values, inverted, () => setInverted(!inverted))}
               </span>
               <Button variant="secondary" size="fit" icon={ArrowUpDown} onClick={swap} disabled={saving}>
                 Swap
@@ -439,8 +385,7 @@ export function TransferDialog({
               direction="Incoming"
               dot="bg-success"
               action={
-                both &&
-                !crypto && (
+                both && (
                   <TextButton onClick={toggleEditing} disabled={saving}>
                     {open ? 'Sync' : 'Edit'}
                   </TextButton>
@@ -492,23 +437,15 @@ function summary(values: TransferValues): ReactNode {
 /**
  * What stands between the two cards: the rate of two currencies, which a click turns over; the received amount less
  * the sent one, with its sign, for two amounts of one currency; else, and while a card has no amount or no currency,
- * what kind of move it is. The rate of a crypto
- * currency against money is of one unit of the crypto currency, whichever side it is on.
- * @param quantity - whether each side is a quantity of a crypto currency.
+ * what kind of move it is.
  */
-function between(
-  values: TransferValues,
-  quantity: Record<Side, boolean>,
-  inverted: boolean,
-  onInvert: () => void,
-): ReactNode {
+function between(values: TransferValues, inverted: boolean, onInvert: () => void): ReactNode {
   const [sent, got] = [Number(values.sent_amount), Number(values.received_amount)];
   const pill = 'font-numeric rounded-md border border-border-strong bg-surface-muted px-2 py-1 text-text';
   const amounts = sent > 0 && got > 0 && values.sent_currency !== '' && values.received_currency !== '';
   if (amounts && values.sent_currency !== values.received_currency) {
-    // One unit of what was sent, or of the crypto currency that was bought with money; a click turns it over.
-    const ofReceived = (quantity.to && !quantity.from) !== inverted;
-    const [from, to, rate] = ofReceived
+    // One unit of what was sent; a click turns it over.
+    const [from, to, rate] = inverted
       ? [values.received_currency, values.sent_currency, sent / got]
       : [values.sent_currency, values.received_currency, got / sent];
     return (
@@ -518,13 +455,15 @@ function between(
     );
   }
   if (amounts && sent !== got) {
-    const format = quantity.from ? formatQuantity : formatAmount;
     return (
       <span className={pill}>
-        {`Diff: ${got > sent ? '+' : '-'}${format(Math.abs(got - sent))} ${values.sent_currency}`}
+        {`Diff: ${got > sent ? '+' : '-'}${formatAmount(Math.abs(got - sent))} ${values.sent_currency}`}
       </span>
     );
   }
-  const kind = { atm: 'Same-day cash movement', crypto: 'Crypto transfer' }[values.type as string] ?? '1:1 transfer';
-  return <span className="font-caption truncate text-text-muted">{kind}</span>;
+  return (
+    <span className="font-caption truncate text-text-muted">
+      {values.type === 'atm' ? 'Same-day cash movement' : '1:1 transfer'}
+    </span>
+  );
 }

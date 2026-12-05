@@ -40,12 +40,10 @@ describe('CryptoCurrencyService: code and name', () => {
     });
   });
 
-  it('requires a name of up to 100 characters; two crypto currencies can have one name', () => {
+  it('takes no name, or a name of up to 100 characters; two crypto currencies can have one name', () => {
     const { cryptoCurrencies } = newServices();
-    expect(cryptoCurrencies.create({ code: 'USDT', name: ' ' })).toEqual({
-      ok: false,
-      issues: [{ field: 'name', message: 'Name is required' }],
-    });
+    expect(unwrap(cryptoCurrencies.create({ code: 'SOL' })).name).toBeNull();
+    expect(unwrap(cryptoCurrencies.create({ code: 'ETH', name: ' ' })).name).toBeNull();
     expect(cryptoCurrencies.create({ code: 'USDT', name: 'x'.repeat(101) })).toMatchObject({
       ok: false,
       issues: [{ field: 'name' }],

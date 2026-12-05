@@ -1,7 +1,7 @@
 // Accounts as pages show them: the names of types and statuses, the Multi-currency option, and the option of a field
 // or a filter (user-interface.md 1.6, 5.12).
 
-import { Bitcoin, CreditCard, Layers, WalletMinimal } from 'lucide-react';
+import { CreditCard, Layers, WalletMinimal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { AccountDto } from '@services';
 import type { SearchOption, SelectOption } from '../../components/base';
@@ -13,20 +13,12 @@ export type AccountStatus = AccountDto['status'];
 export const accountTypeOptions: SelectOption<AccountType>[] = [
   { value: 'account', label: 'Account' },
   { value: 'card', label: 'Card' },
-  { value: 'crypto', label: 'Crypto' },
 ];
-
-/** The types of the accounts that hold money: every type but Crypto, which only a crypto exchange has. */
-export const moneyTypeOptions = accountTypeOptions.filter((option) => option.value !== 'crypto');
-
-/** Whether an account holds money: it is not a crypto account, which holds crypto currencies. */
-export const holdsMoney = (account: { type: AccountType }) => account.type !== 'crypto';
 
 /** The icon of each type of account, shown before its name in the table. */
 export const accountTypeIcons: Record<AccountType, LucideIcon> = {
   account: WalletMinimal,
   card: CreditCard,
-  crypto: Bitcoin,
 };
 
 /** The choices of the Status filter and field. */

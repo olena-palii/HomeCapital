@@ -41,27 +41,10 @@ describe('the account of a record', () => {
     });
   });
 
-  it('a closed account is taken; a crypto account is rejected', () => {
-    const { services, expense, account } = accountsSetup();
+  it('a closed account is taken', () => {
+    const { expense, account } = accountsSetup();
     const closed = account({ status: 'closed' });
     expect(expense({ account_id: closed.id }).account_id).toBe(closed.id);
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    const spot = account({ institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    const stored = expense();
-    const rejected = {
-      ok: false,
-      issues: [{ field: 'account_id', message: 'Expenses are not kept for crypto accounts' }],
-    };
-    expect(services.expenses.update(stored.id, { account_id: spot.id })).toEqual(rejected);
-    expect(
-      services.expenses.create({
-        date: '2026-03-10',
-        original_amount: 1,
-        original_currency: 'EUR',
-        category_id: stored.category_id,
-        account_id: spot.id,
-      }),
-    ).toEqual(rejected);
   });
 
   it('a record on an account with a currency is in that currency; a multi-currency account takes any', () => {
@@ -93,17 +76,8 @@ describe('the account of a record', () => {
     });
   });
 
-  it('each of the five tables takes an account, lists its columns, and rejects a crypto account under its name', () => {
+  it('each of the five tables takes an account and lists its columns', () => {
     const { services, add, account } = accountsSetup();
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    const spot = account({ institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    const names = {
-      expenses: 'Expenses',
-      incomes: 'Incomes',
-      dividends: 'Dividends',
-      commissions: 'Commissions',
-      taxes: 'Taxes',
-    };
     for (const table of TABLES) {
       const record = add[table]() as { id: number; broker_id?: number };
       // The account of a dividend is one of its broker.
@@ -116,13 +90,6 @@ describe('the account of a record', () => {
       expect(service.list().items.find((row) => row.id === record.id)).toMatchObject({
         account_id: main.id,
         account_name: main.name,
-      });
-      // A dividend also says that the account is not one of its broker.
-      const rejected = service.update(record.id, { account_id: spot.id }) as { ok: boolean; issues?: object[] };
-      expect(rejected.ok, table).toBe(false);
-      expect(rejected.issues?.[0], table).toEqual({
-        field: 'account_id',
-        message: `${names[table]} are not kept for crypto accounts`,
       });
     }
   });

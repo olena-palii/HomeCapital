@@ -35,7 +35,7 @@ describe('TransferService fields', () => {
   it('a type other than transfer, atm, fx is rejected', () => {
     const { services, black } = setup();
     expect(issuesOf(services.transfers.create({ ...sent(black.id), type: 'wire' }))).toEqual([
-      ['type', 'Invalid type: wire. Expected format: transfer | atm | fx | crypto'],
+      ['type', 'Invalid type: wire. Expected format: transfer | atm | fx'],
     ]);
   });
 
@@ -129,25 +129,20 @@ describe('TransferService fields', () => {
   });
 });
 
-describe('TransferService: the decimals of an amount', () => {
-  it('an amount takes 8 decimals and is rejected with more', () => {
+describe('TransferService: the amount and the currency of a side', () => {
+  it('two amounts that differ after the second decimal are the same in an import', () => {
     const { services, black } = setup();
-    expect(addTransfer(services, sent(black.id, { sent_amount: 0.12345678 })).sent_amount).toBe(0.12345678);
-    expect(issuesOf(services.transfers.create(sent(black.id, { sent_amount: 0.123456789 })))).toEqual([
-      ['sent_amount', 'Sent amount must have 8 decimals or less'],
-    ]);
-    expect(issuesOf(services.transfers.create(received(black.id, { received_amount: 1.000000001 })))).toEqual([
-      ['received_amount', 'Received amount must have 8 decimals or less'],
-    ]);
+    addTransfer(services, sent(black.id, { sent_amount: 10.5 }));
+    const header = ['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'];
+    const result = services.transfers.import([header, ['Monobank', 'Black', '2026-03-10', '10.501', 'EUR']]);
+    expect([result.imported, result.duplicates]).toEqual([0, 1]);
   });
 
-  it('two amounts that differ in the eighth decimal are not the same in an import', () => {
+  it('the code of a crypto currency is not a currency of a side', () => {
     const { services, black } = setup();
-    addTransfer(services, sent(black.id, { sent_amount: 0.00000001 }));
-    const header = ['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'];
-    const result = services.transfers.import([header, ['Monobank', 'Black', '2026-03-10', '0.00000002', 'EUR']]);
-    expect([result.imported, result.duplicates]).toEqual([1, 0]);
-    const again = services.transfers.import([header, ['Monobank', 'Black', '2026-03-10', '0.00000001', 'EUR']]);
-    expect([again.imported, again.duplicates]).toEqual([0, 1]);
+    unwrap(services.cryptoCurrencies.create({ code: 'USDT', name: 'Tether' }));
+    expect(issuesOf(services.transfers.create(sent(black.id, { sent_currency: 'USDT' })))).toEqual([
+      ['sent_currency', 'Invalid sent_currency: USDT. Expected format: USD'],
+    ]);
   });
 });

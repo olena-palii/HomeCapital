@@ -16,6 +16,9 @@ import {
   investments,
   investmentsConverted,
   investmentsView,
+  cryptoInvestments,
+  cryptoInvestmentsConverted,
+  cryptoInvestmentsView,
   expenses,
   expensesConverted,
   expensesView,
@@ -63,6 +66,7 @@ import { BalanceService } from './balances';
 import { AccountBalanceService } from './account-balances';
 import { CapitalReportService } from './capital-reports';
 import { CryptoCurrencyService, CryptoCurrencyStore } from './crypto-currencies';
+import { CryptoInvestmentService } from './crypto-investments';
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
 import { ExpenseReportService } from './expense-reports';
@@ -133,7 +137,6 @@ export function createServices(
     currencyService,
     now,
   );
-  institutionService.addRecordsSource('exchange', (id) => accountService.hasCrypto(id));
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
   const incomeCategoryService = new IncomeCategoryService(
     new DrizzleRepository(db, incomeCategories),
@@ -190,6 +193,20 @@ export function createServices(
   stockPriceService.setRecords(investmentService);
   investmentService.onWritten(() => stockPriceService.syncIfNeeded());
   institutionService.addRecordsSource('broker', (id) => investmentService.hasBroker(id));
+  const cryptoInvestmentRepo = new DrizzleRepository(db, cryptoInvestments);
+  const cryptoInvestmentService = new CryptoInvestmentService(
+    cryptoInvestmentRepo,
+    new DrizzleReadRepository(db, cryptoInvestmentsView),
+    new DrizzleRepository(db, cryptoInvestmentsConverted),
+    institutionService,
+    cryptoCurrencyService,
+    rateService,
+    currencyService,
+    now,
+  );
+  rateService.addRecordsSource(cryptoInvestmentService);
+  institutionService.addRecordsSource('exchange', (id) => cryptoInvestmentService.hasExchange(id));
+  cryptoCurrencyService.setQuantitiesSource((date) => cryptoInvestmentService.quantitiesAt(date));
   const countryService = new CatalogService(new DrizzleRepository(db, countries));
   const taxRepo = new DrizzleRepository(db, taxes);
   const taxService = new TaxService(
@@ -249,7 +266,6 @@ export function createServices(
     accountService,
     rateService,
     currencyService,
-    cryptoCurrencyService,
     now,
   );
   const transferService = new TransferService(
@@ -263,16 +279,11 @@ export function createServices(
     transferSideService,
     accountService,
     currencyService,
-    cryptoCurrencyService,
     rateService,
     transact,
     now,
   );
   rateService.addRecordsSource(transferSideService);
-  cryptoCurrencyService.setTransfersSource(
-    (code) => transferService.countOfCurrency(code),
-    (date) => transferService.cryptoQuantities(date),
-  );
   accountService.setTransfersSource((id) => transferService.countOf(id));
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
@@ -283,9 +294,11 @@ export function createServices(
       incomes: incomeService,
       transfers: transferService,
       investments: investmentService,
+      crypto_investments: cryptoInvestmentService,
       dividends: dividendService,
       incomeCategories: incomeCategoryService,
       stocks: stockService,
+      cryptoCurrencies: cryptoCurrencyService,
       accounts: accountService,
       rates: rateService,
     },
@@ -361,6 +374,7 @@ export function createServices(
       incomes: incomeService,
       dividends: dividendService,
       investments: investmentService,
+      cryptoInvestments: cryptoInvestmentService,
       taxes: taxService,
       commissions: commissionService,
       balances: balanceService,
@@ -402,6 +416,7 @@ export function createServices(
     incomes: incomeService,
     dividends: dividendService,
     investments: investmentService,
+    cryptoInvestments: cryptoInvestmentService,
     taxes: taxService,
     commissions: commissionService,
     balances: balanceService,
@@ -412,7 +427,17 @@ export function createServices(
     accountBalances: accountBalanceService,
     portfolio: portfolioService,
     years: new YearService(
-      [expenseRepo, incomeRepo, dividendRepo, investmentRepo, taxRepo, commissionRepo, balanceRepo, transferSideRepo],
+      [
+        expenseRepo,
+        incomeRepo,
+        dividendRepo,
+        investmentRepo,
+        cryptoInvestmentRepo,
+        taxRepo,
+        commissionRepo,
+        balanceRepo,
+        transferSideRepo,
+      ],
       now,
       [taxRepo],
     ),

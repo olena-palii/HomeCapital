@@ -53,8 +53,6 @@ export class Converter {
     private readonly source: Repository<ConvertibleRow, unknown>,
     private readonly rates: StoredRates,
     private readonly defaults: () => string[],
-    /** The codes whose amounts are never converted: a source row in one of them has no converted row. */
-    private readonly unconverted: () => readonly string[] = () => [],
   ) {}
 
   /**
@@ -64,14 +62,11 @@ export class Converter {
    */
   refresh(rows: ConvertibleRow[]): RateChange[] {
     const currencies = this.defaults();
-    const kept = new Set(this.unconverted());
     const rates = this.rates.storedRates(rows.length * currencies.length > BULK_SIZE);
     const lacking: RateChange[] = [];
     for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
       const part = rows.slice(i, i + CHUNK_SIZE);
-      const converted = part
-        .filter((row) => !kept.has(row.original_currency))
-        .flatMap((row) => currencies.map((currency) => this.convert(rates, row, currency)));
+      const converted = part.flatMap((row) => currencies.map((currency) => this.convert(rates, row, currency)));
       // Every converted row of these source rows goes, so rows in currencies that are no longer default go too. Then
       // the rows are written anew: `replace` rather than `insert`, since nothing is left to conflict and `insert`
       // would look up its unique key first.
@@ -91,8 +86,7 @@ export class Converter {
    */
   onDefaultAdded(code: string): void {
     const covered = new Set(this.converted.find({ currency: code }).map((r) => r.source_id));
-    const kept = new Set(this.unconverted());
-    const missing = this.source.find({}).filter((r) => !covered.has(r.id) && !kept.has(r.original_currency));
+    const missing = this.source.find({}).filter((r) => !covered.has(r.id));
     const rates = this.rates.storedRates(missing.length > BULK_SIZE);
     this.converted.replace(missing.map((row) => this.convert(rates, row, code)));
   }

@@ -41,6 +41,8 @@ npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
 - [Dividends](docs/dividends.md) — record dividends by broker and stock.
 - [Stocks](docs/stocks.md) — the stocks records name, with their asset class and currency.
 - [Stock Prices](docs/stock-prices.md) — daily closes of the stocks with investments, stored locally and fetched when missing.
+- [Crypto Investments](docs/crypto-investments.md) — record buys and sales of crypto currencies by crypto exchange, with their proceeds.
+- [Crypto Currencies](docs/crypto-currencies.md) — the crypto currencies crypto investments name, with the quantity of each.
 - [Banks & Brokers](docs/institutions.md) — banks and brokers with the built-in Cash; records point at them.
 - [Taxes](docs/taxes.md) — record taxes by country and type.
 - [Commissions](docs/commissions.md) — record fees by type.

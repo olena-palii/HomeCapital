@@ -2,18 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { accountsSetup, unwrap } from './helpers';
 
 describe('batch update of the account of records', () => {
-  it('sets an account on the selected records and an empty value clears it; a crypto account changes nothing', () => {
+  it('sets an account on the selected records and an empty value clears it', () => {
     const { services, expense, account } = accountsSetup();
     const main = account();
     const [a, b] = [expense(), expense()];
     expect(unwrap(services.expenses.batchUpdate([a.id, b.id], { account_id: main.id }))).toEqual({ updated: 2 });
-    expect(services.expenses.get(a.id)?.account_id).toBe(main.id);
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    const spot = account({ institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    expect(services.expenses.batchUpdate([a.id, b.id], { account_id: spot.id })).toEqual({
-      ok: false,
-      issues: [{ field: 'account_id', message: 'Expenses are not kept for crypto accounts' }],
-    });
     expect(services.expenses.get(a.id)?.account_id).toBe(main.id);
     expect(unwrap(services.expenses.batchUpdate([a.id, b.id], { account_id: null }))).toEqual({ updated: 2 });
     expect(services.expenses.get(b.id)?.account_id).toBeNull();

@@ -141,7 +141,8 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   // A download changes the statuses only, so the open details panel follows it too.
   reloadUnderDetails: true,
   columns: [
-    { id: 'ticker', header: 'Ticker', kind: 'text', sortable: true },
+    // The table has room for Ticker only; the details and the dialog give the full name.
+    { id: 'ticker', header: 'Ticker', detailLabel: 'Ticker Symbol', kind: 'text', sortable: true },
     // A grey badge with the icon of the class; a stock without an asset class has an empty cell.
     {
       id: 'asset_class',
@@ -202,9 +203,9 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   fields: [
     {
       id: 'ticker',
-      label: 'Ticker',
+      label: 'Ticker Symbol',
       defaultValue: '',
-      render: (control) => <TextInput label="Ticker" required placeholder="AAPL" {...control} />,
+      render: (control) => <TextInput label="Ticker Symbol" required placeholder="AAPL" {...control} />,
     },
     {
       id: 'sync_symbol',

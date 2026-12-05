@@ -5,6 +5,7 @@ import {
   Building2,
   ChartCandlestick,
   ChartLine,
+  ChartNoAxesCombined,
   CircleDollarSign,
   Coins,
   FileText,
@@ -36,6 +37,7 @@ export type PageId =
   | 'data/balances'
   | 'data/transfers'
   | 'data/investments'
+  | 'data/crypto-investments'
   | 'data/dividends'
   | 'data/stocks'
   | 'data/currencies'
@@ -104,12 +106,15 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       ],
     },
     {
-      title: 'Rates',
+      title: 'Crypto',
       items: [
-        dataItem('data/currencies', 'Currencies', Coins),
+        dataItem('data/crypto-investments', 'Crypto Investments', ChartNoAxesCombined),
         dataItem('data/crypto-currencies', 'Crypto Currencies', Bitcoin),
-        dataItem('data/rates', 'Rates', ArrowLeftRight),
       ],
+    },
+    {
+      title: 'Rates',
+      items: [dataItem('data/currencies', 'Currencies', Coins), dataItem('data/rates', 'Rates', ArrowLeftRight)],
     },
     {
       title: 'Fees',

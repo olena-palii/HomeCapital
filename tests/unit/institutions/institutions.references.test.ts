@@ -190,15 +190,25 @@ describe('InstitutionService with commissions', () => {
 });
 
 describe('InstitutionService: the kind of a crypto exchange', () => {
-  it('a crypto exchange with a crypto account stays a crypto exchange; without one its kind changes', () => {
+  it('a crypto exchange with crypto investments stays a crypto exchange; without them its kind changes', () => {
     const services = newServices();
     const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
     const bybit = unwrap(services.institutions.create({ name: 'Bybit', kind: 'exchange' }));
-    unwrap(services.accounts.create({ institution_id: binance.id, name: 'Spot', type: 'crypto' }));
+    unwrap(
+      services.cryptoInvestments.create({
+        date: '2026-03-10',
+        exchange_id: binance.id,
+        asset: 'USDT',
+        operation: 'buy',
+        quantity: 100,
+        price: 1,
+        original_currency: 'EUR',
+      }),
+    );
     unwrap(services.accounts.create({ institution_id: bybit.id, name: 'Euro', currency: 'EUR' }));
     expect(services.institutions.update(binance.id, { kind: 'bank' })).toEqual({
       ok: false,
-      issues: [{ message: 'Binance has crypto accounts, so it must stay a crypto exchange.' }],
+      issues: [{ message: 'Binance has crypto investments, so it must stay a crypto exchange.' }],
     });
     expect(unwrap(services.institutions.update(bybit.id, { kind: 'bank' })).kind).toBe('bank');
   });

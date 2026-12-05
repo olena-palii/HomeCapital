@@ -120,6 +120,19 @@ const kinds: Kind[] = [
     ),
   },
   {
+    name: 'Text field with described suggestions',
+    value: 'USDT',
+    error: 'Asset is required',
+    // Click the field to see each code with its name.
+    render: (props) => (
+      <ComboInput
+        {...props}
+        placeholder="USDT"
+        suggestions={[{ value: 'BTC', description: 'Bitcoin' }, { value: 'USDT', description: 'Tether' }, 'SOL']}
+      />
+    ),
+  },
+  {
     name: 'Text area',
     value: 'Weekly shop at the market and the supermarket',
     error: 'Description must be 500 characters or less',

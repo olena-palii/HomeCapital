@@ -6,9 +6,12 @@ import { FieldFrame } from './FieldFrame';
 import { textField } from './field-styles';
 import type { TextInputProps } from './TextInput';
 
+/** A value to offer, with a muted description after it, such as the name of a code; typing finds it by either. */
+export type ComboSuggestion = { value: string; description?: string };
+
 export type ComboInputProps = TextInputProps & {
   /** Values to offer while typing, such as the names already stored; any other text can be typed too. */
-  suggestions: readonly string[];
+  suggestions: readonly (string | ComboSuggestion)[];
 };
 
 /**
@@ -37,7 +40,11 @@ export function ComboInput({
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const text = typed ? value.trim().toLowerCase() : '';
-  const shown = suggestions.filter((suggestion) => suggestion.toLowerCase().includes(text));
+  const shown = suggestions
+    .map((suggestion) => (typeof suggestion === 'string' ? { value: suggestion } : suggestion))
+    .filter((suggestion) =>
+      [suggestion.value, suggestion.description].some((part) => part?.toLowerCase().includes(text)),
+    );
   const openList = () => {
     if (open) return;
     setOpen(true);
@@ -94,7 +101,7 @@ export function ComboInput({
                 } else if (event.key === 'ArrowUp' && listed) {
                   setHighlight(Math.max((highlight ?? 0) - 1, 0));
                 } else if (event.key === 'Enter' && listed && highlight !== undefined && shown[highlight]) {
-                  pick(shown[highlight]);
+                  pick(shown[highlight].value);
                 } else return;
                 event.preventDefault();
               }}
@@ -117,23 +124,29 @@ export function ComboInput({
               <ul id={listId} role="listbox" aria-label={label ?? name} className="max-h-64 overflow-y-auto">
                 {shown.map((suggestion, index) => (
                   <li
-                    key={suggestion}
+                    key={suggestion.value}
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === highlight}
+                    aria-label={[suggestion.value, suggestion.description].filter(Boolean).join(' ')}
                     data-highlighted={index === highlight ? '' : undefined}
                     onMouseMove={() => setHighlight(index)}
                     // Picked before the field loses the focus, which would close the list.
                     onMouseDown={(event) => {
                       event.preventDefault();
-                      pick(suggestion);
+                      pick(suggestion.value);
                     }}
                     className={classes(
-                      'font-body cursor-pointer px-3 py-2 text-text select-none',
+                      'font-body flex cursor-pointer items-baseline gap-2 px-3 py-2 text-text select-none',
                       'data-[highlighted]:bg-surface-muted',
                     )}
                   >
-                    {suggestion}
+                    <span>{suggestion.value}</span>
+                    {suggestion.description && (
+                      <span className="font-caption truncate font-normal text-text-muted">
+                        {suggestion.description}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

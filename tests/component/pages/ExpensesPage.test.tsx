@@ -1293,7 +1293,7 @@ const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice
   ...fields,
 });
 
-/** The accounts as the backend orders them: the active ones, then the closed one; Spot is a crypto account. */
+/** The accounts as the backend orders them: the active ones, then the closed one. */
 const accountChoices = () =>
   Promise.resolve([
     account(11),
@@ -1307,15 +1307,6 @@ const accountChoices = () =>
       last_four: null,
     }),
     account(13, { name: 'Old', label: 'Monobank - Old', type: 'account', last_four: null, status: 'closed' }),
-    account(14, {
-      institution_id: 3,
-      institution_name: 'Binance',
-      institution_kind: 'exchange',
-      name: 'Spot',
-      label: 'Binance - Spot',
-      type: 'crypto',
-      last_four: null,
-    }),
   ]);
 
 /** An expense on the card Black of Monobank, as `expenses.list` answers it. */

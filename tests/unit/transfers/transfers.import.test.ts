@@ -53,33 +53,6 @@ describe('TransferService.import', () => {
     expect(services.transfers.list().items[0].origin).toBe('imported');
   });
 
-  it('an exported crypto transfer imports back as the same transfer', () => {
-    const services = newServices();
-    unwrap(services.cryptoCurrencies.create({ code: 'BTC', name: 'Bitcoin' }));
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    const euro = addAccount(services, { institution_id: binance.id, name: 'Euro' });
-    const spot = addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    addTransfer(services, {
-      type: 'crypto',
-      ...sent(euro.id, { sent_amount: 970.25 }),
-      ...received(spot.id, { received_amount: 0.01234567, received_currency: 'BTC' }),
-    });
-    const before = sidesOf(services.transfers.list().items[0]);
-    const exported = unwrap(services.transfers.export({}, COLUMNS));
-    const cells = Object.fromEntries(exported[0].map((column, i) => [column, exported[1][i]]));
-    expect(cells).toMatchObject({
-      type: 'crypto',
-      to_account_type: 'Crypto',
-      to_account: 'Spot',
-      received_amount: '0.01234567',
-      received_currency: 'BTC',
-    });
-    unwrap(services.transfers.batchDelete({}));
-    const result = services.transfers.import(exported);
-    expect([result.imported, result.failed]).toEqual([1, 0]);
-    expect(sidesOf(services.transfers.list().items[0])).toEqual(before);
-  });
-
   it('a row has a side when any cell of that side is not blank, and the side then needs its account and values', () => {
     const { services, black } = setup();
     const result = services.transfers.import(
@@ -199,7 +172,7 @@ describe('TransferService.import', () => {
     expect(errors(result)).toEqual([
       'CZK Account is selected',
       'Received date cannot be before the sent date',
-      'Invalid type: wire. Expected format: transfer | atm | fx | crypto',
+      'Invalid type: wire. Expected format: transfer | atm | fx',
     ]);
     // A row without a type is an FX for two currencies; one that names the wrong type fails.
     const typed = services.transfers.import([

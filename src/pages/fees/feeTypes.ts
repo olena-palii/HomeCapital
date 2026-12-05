@@ -56,6 +56,7 @@ export const recordTables: { value: FeeRecordTable; label: string; noun: string 
   { value: 'incomes', label: 'Incomes', noun: 'Income' },
   { value: 'transfers', label: 'Transfers', noun: 'Transfer' },
   { value: 'investments', label: 'Investments', noun: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investments', noun: 'Crypto Investment' },
   { value: 'dividends', label: 'Dividends', noun: 'Dividend' },
 ];
 

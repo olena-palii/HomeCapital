@@ -11,7 +11,7 @@ export const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 /**
  * Every service on one in-memory DB without online rates or prices; today is 2026-03-15 unless told otherwise. It has the bank Monobank
  * with the account Black, the broker IBKR with its money account Main, the account Wallet of Cash, the exchange
- * Binance with its money account Euro and its crypto account Spot and the crypto currency BTC, the income category Salary, and the expense
+ * Binance with its money account Euro, the income category Salary, and the expense
  * category Food. Every record is in EUR on 2025-06-10 unless told otherwise; the stock VT trades in EUR.
  */
 export function capitalSetup(now: () => Date = () => NOW) {
@@ -23,8 +23,6 @@ export function capitalSetup(now: () => Date = () => NOW) {
   const main = unwrap(services.accounts.create({ institution_id: ibkr.id, name: 'Main' }));
   const wallet = unwrap(services.accounts.create({ institution_id: CASH_INSTITUTION_ID, name: 'Wallet' }));
   const euro = unwrap(services.accounts.create({ institution_id: binance.id, name: 'Euro' }));
-  const spot = unwrap(services.accounts.create({ institution_id: binance.id, name: 'Spot', type: 'crypto' }));
-  unwrap(services.cryptoCurrencies.create({ code: 'BTC', name: 'Bitcoin' }));
   const salary = unwrap(services.incomeCategories.create({ name: 'Salary' }));
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const values = { date: '2025-06-10', original_currency: 'EUR' };
@@ -82,19 +80,17 @@ export function capitalSetup(now: () => Date = () => NOW) {
         ...input,
       }),
     );
-  /** Buys BTC with EUR of the Binance account Euro into Spot. */
-  const buyCrypto = (sent: number, received: number, date = '2025-06-10') =>
+  /** Buys BTC at Binance: a crypto investment, which is not part of the capital. */
+  const buyCrypto = (proceeds: number, quantity: number, date = '2025-06-10') =>
     unwrap(
-      services.transfers.create({
-        type: 'crypto',
-        from_account_id: euro.id,
-        sent_date: date,
-        sent_amount: sent,
-        sent_currency: 'EUR',
-        to_account_id: spot.id,
-        received_date: date,
-        received_amount: received,
-        received_currency: 'BTC',
+      services.cryptoInvestments.create({
+        date,
+        exchange_id: binance.id,
+        asset: 'BTC',
+        operation: 'buy',
+        quantity,
+        price: proceeds / quantity,
+        original_currency: 'EUR',
       }),
     );
   return {

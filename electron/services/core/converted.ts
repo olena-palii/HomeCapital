@@ -218,24 +218,12 @@ export abstract class ConvertedService<
     now?: () => Date,
   ) {
     super(repository, now);
-    this.converter = new Converter(
-      convertedRepository,
-      repository as Repository<ConvertibleRow, unknown>,
-      rates,
-      () => defaultCurrencies.defaultCodes(),
-      () => this.unconvertedCodes(),
+    this.converter = new Converter(convertedRepository, repository as Repository<ConvertibleRow, unknown>, rates, () =>
+      defaultCurrencies.defaultCodes(),
     );
     rates.onRatesChanged((changes) => this.converter.onRatesChanged(changes));
     defaultCurrencies.onDefaultAdded((code) => this.converter.onDefaultAdded(code));
     defaultCurrencies.onDefaultsChanged(() => this.converter.onDefaultsChanged());
-  }
-
-  /**
-   * The codes whose amounts are never converted: none, unless a table holds what has no rate.
-   * @returns the codes.
-   */
-  protected unconvertedCodes(): readonly string[] {
-    return [];
   }
 
   /**

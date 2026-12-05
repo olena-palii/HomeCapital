@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.0] - 2026-12-05 - Crypto Investments
+
+### Added
+
+- Crypto Investments page: buys and sales of crypto currencies at a crypto exchange.
+- Crypto section in the menu with Crypto Investments and Crypto Currencies.
+- Commissions and taxes can be linked to a crypto investment.
+
+### Changed
+
+- Crypto currency quantities come from crypto investments.
+- The name of a crypto currency is optional.
+- Text fields with suggestions can show a description after each suggestion.
+- Stocks name the ticker Ticker Symbol in the dialog and the details.
+- Transfer amounts are compared to cents again.
+
+### Removed
+
+- Crypto accounts and crypto transfers.
+
 ## [0.65.0] - 2026-12-04 - Appearance Settings
 
 ### Added

@@ -9,6 +9,8 @@ import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable } from './fee
 import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
 import type { InvestmentService } from './investments';
+import type { CryptoInvestmentService } from './crypto-investments';
+import type { CryptoCurrencyService } from './crypto-currencies';
 import type { RateService } from './rates';
 import { EXTERNAL } from './record-accounts';
 import type { StockService } from './stocks';
@@ -107,9 +109,11 @@ export type FeeServices = {
   incomes: IncomeService;
   transfers: TransferService;
   investments: InvestmentService;
+  crypto_investments: CryptoInvestmentService;
   dividends: DividendService;
   incomeCategories: IncomeCategoryService;
   stocks: StockService;
+  cryptoCurrencies: CryptoCurrencyService;
   accounts: AccountService;
   rates: RateService;
 };
@@ -677,20 +681,26 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    * Links the fees of an imported folder by the rows of a link file.
    * @param kind - commissions or taxes.
    * @param data - the link file, header first.
-   * @param ids - what each data row of each imported file was stored as, by the name of its table.
+   * @param ids - what each data row of each imported file was stored as, by the name of its table in the files of all
+   *   data.
    * @returns how many links were made, and how many were not: a row that was not stored, a row number of no row,
-   * and a table that is not one of the four.
+   * and a table that is not one of the five.
    */
   importLinks(
     kind: FeeKind,
     data: string[][],
-    ids: Partial<Record<FeeKind | FeeRecordTable, (number | null)[]>>,
+    ids: Partial<Record<string, (number | null)[]>>,
   ): { linked: number; failed: number } {
     const [header = [], ...rows] = data;
     const cell = (row: string[], column: string) => (row[header.indexOf(column)] ?? '').trim();
-    /** The id a row of a file was stored as; undefined for a number of no row and for a row that was not stored. */
+    /**
+     * The id a row of a file was stored as; undefined for a number of no row and for a row that was not stored. The
+     * files of all data name their tables in camel case: `crypto_investments` is `cryptoInvestments`.
+     */
     const stored = (table: FeeKind | FeeRecordTable, text: string) =>
-      /^\d+$/.test(text) ? (ids[table]?.[Number(text) - 1] ?? undefined) : undefined;
+      /^\d+$/.test(text)
+        ? (ids[table.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())]?.[Number(text) - 1] ?? undefined)
+        : undefined;
     let linked = 0;
     for (const row of rows) {
       const table = cell(row, 'record') as FeeRecordTable;
@@ -823,7 +833,16 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
 
   /** A record and the amounts a tax is matched with; null for an id of no record. */
   private describe(table: FeeRecordTable, id: number, accountLabels: () => Map<number, string>): Described | null {
-    const { incomes, transfers, investments, dividends, incomeCategories, stocks } = this.services;
+    const {
+      incomes,
+      transfers,
+      investments,
+      crypto_investments: cryptoInvestments,
+      dividends,
+      incomeCategories,
+      stocks,
+      cryptoCurrencies,
+    } = this.services;
     const one = (row: { date: string; original_amount: number; original_currency: string }): Part[] => [
       { date: row.date, amount: row.original_amount, currency: row.original_currency },
     ];
@@ -850,6 +869,12 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       if (!row) return null;
       const operation = row.operation === 'buy' ? 'Buy' : 'Sell';
       return single(`${stocks.get(row.stock_id)?.ticker ?? ''} ${operation}`.trim(), row);
+    }
+    if (table === 'crypto_investments') {
+      const row = cryptoInvestments.get(id);
+      if (!row) return null;
+      const operation = row.operation === 'buy' ? 'Buy' : 'Sell';
+      return single(`${cryptoCurrencies.get(row.asset_id)?.code ?? ''} ${operation}`.trim(), row);
     }
     const row = transfers.get(id);
     if (!row) return null;
@@ -878,7 +903,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
    * @param transfer - the transfer.
    * @param charged - the commissions and the taxes linked to the transfer.
    * @param rates - the stored rates; read one by one by default.
-   * @returns the item; null for a transfer with one side, a crypto transfer, a pair or an External charge without a
+   * @returns the item; null for a transfer with one side, a pair or an External charge without a
    * stored rate, and a difference of nothing.
    */
   private hiddenFee(
@@ -887,7 +912,7 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
     rates: RateLookup = this.services.rates.storedRates(false),
   ): FeeItem | null {
     const [sent, received] = [sideOf(transfer, 'sent'), sideOf(transfer, 'received')];
-    if (!sent || !received || transfer.type === 'crypto') return null;
+    if (!sent || !received) return null;
     const stored = rates.rate(sent.currency, received.currency, sent.date);
     if (!stored) return null;
     // What an External charge took has a line of its own: it did not vanish.

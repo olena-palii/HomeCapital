@@ -13,6 +13,7 @@ export type { CurrencySyncStatus, RateSummary, SyncStatus } from './rates';
 export * from './expenses';
 export * from './dividends';
 export * from './investments';
+export * from './crypto-investments';
 export * from './expense-reports';
 export * from './income-reports';
 export * from './tax-fee-reports';

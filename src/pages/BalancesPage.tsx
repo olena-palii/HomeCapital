@@ -11,7 +11,6 @@ import { AccountFilterGroups } from './accounts/accountFilters';
 import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
 import { accountImportControls, accountParts } from './accounts/accountImport';
 import { accountOption } from './accounts/accountOption';
-import { holdsMoney, moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Balances. */
 type BalanceFilter = AccountFilter;
@@ -91,7 +90,7 @@ const balancesConfig = () =>
     ],
     choices: {
       // A crypto account has no balances: it is offered nowhere on the page.
-      accounts: () => window.api.accounts.choices().then((accounts) => accounts.filter(holdsMoney)),
+      accounts: () => window.api.accounts.choices(),
       usedAccounts: () => window.api.balances.options('account_id'),
     },
     filters: {
@@ -102,7 +101,7 @@ const balancesConfig = () =>
         account_id: account_id.map(Number),
       }),
       render: (value, onChange, { choices }) => (
-        <AccountFilterGroups value={value} onChange={onChange} choices={choices} types={moneyTypeOptions} />
+        <AccountFilterGroups value={value} onChange={onChange} choices={choices} />
       ),
     },
     own: {
@@ -171,7 +170,7 @@ const balancesConfig = () =>
       labels: accountParts,
       // A file may name the account as the table does; the Accounts page calls the last four digits Number.
       aliases: { account: ['Account'], last_four: ['Number'] },
-      controls: accountImportControls(undefined, moneyTypeOptions),
+      controls: accountImportControls(),
     },
   });
 

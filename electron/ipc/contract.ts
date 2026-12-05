@@ -29,6 +29,7 @@ export const methods = {
   incomes: [...crud, 'originalCurrencies', 'options'],
   dividends: [...crud, 'originalCurrencies', 'options'],
   investments: [...crud, 'originalCurrencies', 'options'],
+  cryptoInvestments: [...crud, 'originalCurrencies', 'options'],
   taxes: [...crud, 'originalCurrencies', 'options'],
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
@@ -37,7 +38,7 @@ export const methods = {
   refunds: ['of', 'candidates', 'link', 'unlink'],
   countries: ['list'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
-  cryptoCurrencies: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'],
+  cryptoCurrencies: ['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations', 'choices'],
   rates: [...crud, 'currencies', 'syncStatus', 'syncAll', 'resync', 'summary'],
   years: ['list'],
   expenseReports: [

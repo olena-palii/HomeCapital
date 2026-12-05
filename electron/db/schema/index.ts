@@ -17,6 +17,7 @@ export * from './incomeCategories';
 export * from './incomes';
 export * from './dividends';
 export * from './investments';
+export * from './cryptoInvestments';
 export * from './taxes';
 export * from './commissions';
 export * from './balances';

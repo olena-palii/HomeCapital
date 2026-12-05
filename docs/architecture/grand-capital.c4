@@ -242,7 +242,7 @@ model {
           description 'accounts, record-accounts: accounts, and the optional account of a record'
         }
         records = logic 'Records' {
-          description 'expenses, incomes with income-categories, dividends, investments, taxes and commissions with fee-links and withheld-fees, balances, transfers with transfer-sides'
+          description 'expenses, incomes with income-categories, dividends, investments, crypto-investments, taxes and commissions with fee-links and withheld-fees, balances, transfers with transfer-sides'
         }
         links = logic 'Links across records' {
           description 'fees, refunds: the fees of a record and the original of a refund, across the tables of records'
@@ -264,7 +264,7 @@ model {
 
         market -[imports]-> reference 'stocks'
         accounts -[imports]-> reference 'institutions'
-        records -[imports]-> reference 'institutions, stocks, categories'
+        records -[imports]-> reference 'institutions, stocks, crypto-currencies, categories'
         records -[imports]-> accounts 'the account of a record'
         records -[types]-> market 'RateService type; passed in'
         links -[imports]-> records 'taxes, fee-links; the other records as types'

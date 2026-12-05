@@ -136,4 +136,27 @@ describe('ComboInput', () => {
     await expect.element(input).toHaveValue('bank');
     await expect.element(input).toHaveFocus();
   });
+
+  it('a suggestion with a description shows it after the value, is found by either, and a pick sets the value', async () => {
+    const onChange = vi.fn();
+    const screen = await render(
+      <ComboInput
+        label="Asset"
+        value=""
+        onChange={onChange}
+        suggestions={[{ value: 'BTC', description: 'Bitcoin' }, { value: 'USDT', description: 'Tether' }, 'SOL']}
+      />,
+    );
+    const input = screen.getByRole('combobox', { name: 'Asset' });
+    await input.click();
+    expect(
+      screen
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['BTCBitcoin', 'USDTTether', 'SOL']);
+    await input.fill('teth');
+    await screen.getByRole('option', { name: 'USDT Tether' }).click();
+    expect(onChange).toHaveBeenLastCalledWith('USDT');
+  });
 });

@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { cryptoSetup } from './helpers';
 
-const IN_USE = 'Crypto currencies with transfers cannot be deleted.';
+const IN_USE = 'Crypto currencies with crypto investments cannot be deleted.';
 
-describe('CryptoCurrencyService: a crypto currency with transfers', () => {
+describe('CryptoCurrencyService: a crypto currency with crypto investments', () => {
   it('is kept on delete, alone and among several', () => {
-    const { services, btc, usdt, euro, spot, transfer } = cryptoSetup();
-    transfer({ from: euro, sent: [90, 'EUR'], to: spot, received: [100, 'USDT'] });
+    const { services, btc, usdt, trade } = cryptoSetup();
+    trade('USDT', 'buy', 100);
     expect(services.cryptoCurrencies.delete(usdt.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
     const result = unwrap(services.cryptoCurrencies.batchDelete([btc.id, usdt.id]));
     expect(result.deleted).toBe(1);
@@ -15,22 +15,20 @@ describe('CryptoCurrencyService: a crypto currency with transfers', () => {
     expect(services.cryptoCurrencies.list().items.map((crypto) => crypto.code)).toEqual(['USDT']);
   });
 
-  it('lists its transfers among its related records, a transfer with it on both sides once', () => {
-    const { services, btc, usdt, euro, spot, wallet, transfer } = cryptoSetup();
+  it('lists its crypto investments among its related records', () => {
+    const { services, usdt, trade } = cryptoSetup();
     expect(services.cryptoCurrencies.relations(usdt.id)).toEqual([]);
-    transfer({ from: euro, sent: [90, 'EUR'], to: spot, received: [100, 'USDT'] });
-    transfer({ from: spot, sent: [100, 'USDT'], to: wallet, received: [99, 'USDT'] });
-    transfer({ from: wallet, sent: [99, 'USDT'], to: wallet, received: [0.001, 'BTC'] });
-    expect(services.cryptoCurrencies.relations(usdt.id)).toEqual([{ table: 'transfers', count: 3, currencies: [] }]);
-    expect(services.cryptoCurrencies.relations(btc.id)).toEqual([{ table: 'transfers', count: 1, currencies: [] }]);
+    trade('USDT', 'buy', 100);
+    trade('USDT', 'sell', 100, '2026-03-11');
+    expect(services.cryptoCurrencies.relations(usdt.id)).toMatchObject([{ table: 'crypto_investments', count: 2 }]);
   });
 
   it('keeps its code, and takes another name', () => {
-    const { services, btc, usdt, euro, spot, transfer } = cryptoSetup();
-    transfer({ from: euro, sent: [90, 'EUR'], to: spot, received: [100, 'USDT'] });
+    const { services, btc, usdt, trade } = cryptoSetup();
+    trade('USDT', 'buy', 100);
     expect(services.cryptoCurrencies.update(usdt.id, { code: 'USDC' })).toEqual({
       ok: false,
-      issues: [{ field: 'code', message: 'USDT has transfers' }],
+      issues: [{ field: 'code', message: 'USDT has crypto investments' }],
     });
     expect(unwrap(services.cryptoCurrencies.update(usdt.id, { code: 'usdt', name: 'Tether USD' }))).toMatchObject({
       code: 'USDT',
@@ -39,11 +37,11 @@ describe('CryptoCurrencyService: a crypto currency with transfers', () => {
     expect(unwrap(services.cryptoCurrencies.update(btc.id, { code: 'WBTC' })).code).toBe('WBTC');
   });
 
-  it('a listed crypto currency says how many transfers have it', () => {
-    const { services, euro, spot, transfer } = cryptoSetup();
-    transfer({ from: euro, sent: [90, 'EUR'], to: spot, received: [100, 'USDT'] });
-    transfer({ from: spot, sent: [100, 'USDT'], to: euro, received: [95, 'EUR'] });
-    expect(services.cryptoCurrencies.list().items.map((crypto) => [crypto.code, crypto.transfers])).toEqual([
+  it('a listed crypto currency says how many crypto investments have it', () => {
+    const { services, trade } = cryptoSetup();
+    trade('USDT', 'buy', 100);
+    trade('USDT', 'sell', 100);
+    expect(services.cryptoCurrencies.list().items.map((crypto) => [crypto.code, crypto.crypto_investments])).toEqual([
       ['BTC', 0],
       ['USDT', 2],
     ]);

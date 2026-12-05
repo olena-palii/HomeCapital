@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Bitcoin, CreditCard } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
 import type { AccountDto, InstitutionDto } from '@services';
 import { classes } from '../../styles/classes';
 import { accountParts } from './accounts';
@@ -10,15 +10,9 @@ export function CardIcon() {
   return <CreditCard role="img" aria-label="Card" className="size-4 shrink-0 text-text-muted" />;
 }
 
-/** The mark of a crypto account before its name. */
-export function CryptoIcon() {
-  return <Bitcoin role="img" aria-label="Crypto" className="size-4 shrink-0 text-text-muted" />;
-}
-
-/** The mark before the name of an account that is not a plain account: a card, or a crypto account. */
+/** The mark before the name of an account that is not a plain account: a card. */
 export function AccountTypeIcon({ type }: { type?: AccountDto['type'] }) {
-  if (type === 'card') return <CardIcon />;
-  return type === 'crypto' ? <CryptoIcon /> : null;
+  return type === 'card' ? <CardIcon /> : null;
 }
 
 export type AccountLabelProps = {
@@ -40,7 +34,7 @@ export type AccountLabelProps = {
 
 /**
  * An account as a table and a dropdown list show it: the parts of `accountParts`, 8px apart, with the kind icon
- * before the institution and an icon before the name of a card or a crypto account; the currency and the number are muted
+ * before the institution and an icon before the name of a card; the currency and the number are muted
  * (user-interface.md 5.7). The texts stand on one baseline, which is the baseline of the whole name, so a text after
  * it lines up; the icons are centered on the line.
  */
@@ -78,7 +72,7 @@ export function AccountLabel({
                 <KindIcon kind={institutionKind} />
               </span>
             )}
-            {kind === 'name' && (type === 'card' || type === 'crypto') && (
+            {kind === 'name' && type === 'card' && (
               <span className={icon}>
                 <AccountTypeIcon type={type} />
               </span>

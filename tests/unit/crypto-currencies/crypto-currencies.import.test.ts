@@ -19,9 +19,9 @@ describe('CryptoCurrencyService: import and export', () => {
     ]);
   });
 
-  it('asks an import file for the code and the name only', () => {
+  it('asks an import file for the code, and optionally the name', () => {
     const { cryptoCurrencies } = newServices();
-    expect(cryptoCurrencies.describe().importFields).toEqual({ required: ['code', 'name'], optional: [] });
+    expect(cryptoCurrencies.describe().importFields).toEqual({ required: ['code'], optional: ['name'] });
   });
 
   it('exports the code, the name, and the quantity, and imports the file back', () => {

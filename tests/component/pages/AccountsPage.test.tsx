@@ -108,31 +108,6 @@ describe('Accounts page', () => {
   });
 });
 
-describe('Accounts page: crypto accounts', () => {
-  it('the table marks a crypto account by its icon before the name', async () => {
-    installApi({
-      list: listStub([
-        account(1),
-        account(2, {
-          institution_id: 2,
-          institution_name: 'Binance',
-          institution_kind: 'exchange',
-          name: 'Spot',
-          type: 'crypto',
-        }),
-      ]),
-    });
-    const screen = await render(<AccountsPage />);
-    const table = screen.getByRole('table', { name: 'Accounts' });
-    const spot = table.getByRole('row').filter({ hasText: 'Spot' });
-    await expect.element(spot.getByRole('img', { name: 'Crypto', exact: true })).toBeVisible();
-    await expect.element(spot.getByRole('img', { name: 'Crypto Exchange' })).toBeVisible();
-    expect(
-      table.getByRole('row').filter({ hasText: 'Black' }).getByRole('img', { name: 'Crypto', exact: true }).query(),
-    ).toBeNull();
-  });
-});
-
 describe('Accounts page Add', () => {
   it('opens with Multi-currency, Account, and Active chosen, takes four digits only, and saves the chosen values', async () => {
     const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
@@ -170,7 +145,7 @@ describe('Accounts page Add', () => {
     });
   });
 
-  it('Type stands after Institution and before Name; a crypto exchange offers Crypto, which sets Currency to Multi-currency and disables it', async () => {
+  it('Type stands after Institution and before Name, and offers Account and Card', async () => {
     const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ create });
     const screen = await render(<AccountsPage />);
@@ -196,45 +171,17 @@ describe('Accounts page Add', () => {
     await currency.click();
     await screen.getByRole('option', { name: /^USD/ }).click();
 
-    // A crypto exchange also has crypto accounts, which hold any crypto currency.
-    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
-    await screen.getByRole('option', { name: 'Binance' }).click();
-    expect(types()).toEqual(['Account', 'Card', 'Crypto']);
-    await expect.element(currency).toBeEnabled();
-    await dialog.getByRole('radio', { name: 'Crypto' }).click();
-    await expect.element(currency).toHaveTextContent('Multi-currency');
-    await expect.element(currency).toBeDisabled();
-    await expect.element(dialog.getByRole('textbox', { name: 'Last Four Digits' })).toBeVisible();
-    await expect.element(dialog.getByRole('radio', { name: 'Active' })).toBeChecked();
-
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Spot');
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Main');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
-      institution_id: 2,
-      name: 'Spot',
-      currency: null,
-      type: 'crypto',
+      institution_id: 1,
+      name: 'Main',
+      currency: 'USD',
+      type: 'account',
       last_four: null,
       status: 'active',
     });
-  });
-
-  it('a crypto account moved to an institution that is not a crypto exchange becomes an account', async () => {
-    installApi({});
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
-    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
-    await screen.getByRole('option', { name: 'Binance' }).click();
-    await dialog.getByRole('radio', { name: 'Crypto' }).click();
-
-    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
-    await screen.getByRole('option', { name: 'Monobank' }).click();
-
-    await expect.element(dialog.getByRole('radio', { name: 'Account' })).toBeChecked();
-    expect(dialog.getByRole('radio', { name: 'Crypto' }).query()).toBeNull();
-    await expect.element(dialog.getByRole('combobox', { name: 'Currency *' })).toBeEnabled();
   });
 
   it('shows no Type and Last Four Digits for Cash', async () => {

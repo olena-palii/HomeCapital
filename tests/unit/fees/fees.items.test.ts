@@ -59,4 +59,21 @@ describe('FeeService: the fees of a record', () => {
       hidden: false,
     });
   });
+
+  it('a fee linked to a crypto investment lists it as its record: the code and the operation, the date and the proceeds', () => {
+    const { services, cryptoInvestment, commission } = feesSetup();
+    const bought = cryptoInvestment({ description: 'Top up' });
+    const fee = commission();
+    unwrap(services.fees.link('commissions', [fee.id], 'crypto_investments', bought.id));
+
+    expect(services.commissions.list({ linked: true }).items.map((row) => row.record)).toEqual([
+      {
+        table: 'crypto_investments',
+        id: bought.id,
+        label: 'USDT Buy',
+        parts: [{ date: '2026-03-10', amount: 100, currency: 'EUR' }],
+        description: 'Top up',
+      },
+    ]);
+  });
 });

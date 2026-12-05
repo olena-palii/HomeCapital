@@ -21,6 +21,7 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   income_id: null,
   transfer_id: null,
   investment_id: null,
+  crypto_investment_id: null,
   dividend_id: null,
   record: null,
   investment: false,
@@ -961,6 +962,41 @@ describe('Commissions page record of a commission', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ linked: false });
     await group.getByRole('radio', { name: 'All' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]?.linked).toBeUndefined();
+  });
+  it('For names a crypto investment by its asset and operation', async () => {
+    const onCrypto = {
+      table: 'crypto_investments' as const,
+      id: 9,
+      label: 'USDT Buy',
+      parts: [{ date: '2025-03-10', amount: 100, currency: 'EUR' }],
+    };
+    installApi({
+      commissions: {
+        list: listStub([commission(1, { crypto_investment_id: 9, record: onCrypto, description: 'Exchange fee' })]),
+      },
+    });
+    const { panel } = await openDetails('Exchange fee');
+    const forSection = panel.getByRole('region', { name: 'Commission For' });
+    await expect.element(forSection.getByText('USDT Buy')).toBeVisible();
+    expect(forSection.element().textContent).toContain('Crypto InvestmentUSDT Buy');
+    await browser.viewport(414, 896);
+  });
+
+  it('the chooser offers Crypto Investments after Investments', async () => {
+    const records = vi.fn<Api['fees']['records']>(() => Promise.resolve({ ok: true, data: [] }));
+    installApi({ commissions: { list: listStub([free()]) }, fees: { records } });
+    const { screen, panel } = await openDetails('Free one');
+    await panel
+      .getByRole('region', { name: 'Commission For' })
+      .getByRole('button', { name: 'Link', exact: true })
+      .click();
+    const tabs = screen
+      .getByRole('dialog', { name: 'Link Transaction' })
+      .getByRole('radio')
+      .elements()
+      .map((tab) => tab.textContent);
+    expect(tabs).toEqual(['Incomes', 'Transfers', 'Investments', 'Crypto Investments', 'Dividends']);
+    await browser.viewport(414, 896);
   });
 });
 

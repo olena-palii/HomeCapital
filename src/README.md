@@ -23,6 +23,7 @@ src/
       currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency
       SyncButtons.tsx      # Sync rates and Sync prices (user-interface.md 5.3, 5.4)
       options.ts           # option helpers of filters and fields
+      operations.ts        # the operations of a trade on Investments and Crypto Investments, and a number as typed
     accounts/            # accounts and institutions as other pages show and pick them: labels, options, filters, parts in a file
       recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in a file; a page places them
     fees/                # the links of fees and records

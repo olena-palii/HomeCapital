@@ -131,14 +131,14 @@ describe('Stocks page Add', () => {
     const currency = dialog.getByRole('combobox', { name: 'Trading Currency' });
     await expect.element(assetClass).toHaveTextContent('None');
     await expect.element(currency).toHaveTextContent('None');
-    await dialog.getByRole('textbox', { name: 'Ticker *' }).fill('vt');
+    await dialog.getByRole('textbox', { name: 'Ticker Symbol *' }).fill('vt');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect
       .poll(() => create.mock.lastCall?.[0])
       .toEqual({ ticker: 'vt', sync_symbol: null, asset_class: null, currency: null, description: null });
 
     await screen.getByRole('button', { name: 'Add' }).click();
-    await dialog.getByRole('textbox', { name: 'Ticker *' }).fill('BNDX');
+    await dialog.getByRole('textbox', { name: 'Ticker Symbol *' }).fill('BNDX');
     await assetClass.click();
     expect(
       screen
@@ -222,7 +222,7 @@ describe('Stocks page details', () => {
     const panel = screen.getByRole('complementary', { name: 'Stock Details' });
     await expect.element(panel.getByRole('button', { name: '4 dividends (USD)' })).toBeVisible();
     expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
-      'Ticker',
+      'Ticker Symbol',
       'Sync Symbol',
       'Asset Class',
       'Trading Currency',
@@ -255,12 +255,12 @@ describe('Stocks page sync symbol', () => {
     const panel = screen.getByRole('complementary', { name: 'Stock Details' });
     await expect.element(panel.getByText('WEBN.DE')).toBeVisible();
     const terms = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
-    expect(terms.slice(0, 2)).toEqual(['Ticker', 'Sync Symbol']);
+    expect(terms.slice(0, 2)).toEqual(['Ticker Symbol', 'Sync Symbol']);
   });
 });
 
 describe('Stocks page Edit sync symbol', () => {
-  it('Sync Symbol stands after Ticker with its info, and Save sends it', async () => {
+  it('Sync Symbol stands after Ticker Symbol with its info, and Save sends it', async () => {
     const update = vi.fn<Api['stocks']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ list: listStub([stock(7, { ticker: 'WEBN' })]), update });
     const screen = await render(<StocksPage />);
@@ -268,7 +268,7 @@ describe('Stocks page Edit sync symbol', () => {
     const dialog = screen.getByRole('dialog', { name: 'Edit Stock' });
 
     const labels = [...dialog.element().querySelectorAll('label')].map((label) => label.textContent);
-    expect(labels.slice(0, 2)).toEqual(['Ticker *', 'Sync Symbol']);
+    expect(labels.slice(0, 2)).toEqual(['Ticker Symbol *', 'Sync Symbol']);
     const field = dialog.getByRole('textbox', { name: 'Sync Symbol' });
     await expect
       .element(field)
@@ -316,10 +316,10 @@ describe('Stocks page import', () => {
 
       const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
       await expect.element(column('Trading Currency')).toHaveTextContent(header);
-      await expect.element(column('Ticker')).toHaveTextContent('Symbol');
+      await expect.element(column('Ticker Symbol')).toHaveTextContent('Symbol');
       await expect.element(column('Asset Class')).toHaveTextContent('Asset Class');
       await expect.element(column('Description')).toHaveTextContent('Description');
-      await expect.element(wizard.getByText('Ticker *', { exact: true })).toBeVisible();
+      await expect.element(wizard.getByText('Ticker Symbol *', { exact: true })).toBeVisible();
     },
   );
 });

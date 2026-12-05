@@ -25,6 +25,11 @@ const targets: Record<string, RelationTarget> = {
   },
   dividends: { noun: 'dividend', page: 'data/dividends', filter: (id) => ({ broker_id: [String(id)] }) },
   investments: { noun: 'investment', page: 'data/investments', filter: (id) => ({ broker_id: [String(id)] }) },
+  crypto_investments: {
+    noun: 'crypto investment',
+    page: 'data/crypto-investments',
+    filter: (id) => ({ exchange_id: [String(id)] }),
+  },
   expenses: { noun: 'expense', page: 'data/expenses', filter: (id) => ({ category_id: [String(id)] }) },
   incomes: { noun: 'income', page: 'data/incomes', filter: (id) => ({ category_id: [String(id)] }) },
   // Only an account has taxes among its related records.

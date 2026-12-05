@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { cryptoSetup } from '../crypto-currencies/helpers';
 import { feesSetup, received, sent } from './helpers';
 
 describe('FeeService: the hidden fee of a transfer', () => {
@@ -40,7 +39,7 @@ describe('FeeService: the hidden fee of a transfer', () => {
     expect(hidden(better.id)).toEqual([-18]);
   });
 
-  it('there is none without a stored rate, with one side, for a crypto transfer, and for a difference of nothing', () => {
+  it('there is none without a stored rate, with one side, and for a difference of nothing', () => {
     const { services, black, white, transfer, feesOf } = feesSetup();
     const noRate = transfer({ received_currency: 'GBP', received_amount: 80 });
     expect(feesOf('transfers', noRate.id)).toEqual([]);
@@ -49,21 +48,6 @@ describe('FeeService: the hidden fee of a transfer', () => {
     expect(feesOf('transfers', sentOnly.id)).toEqual([]);
     expect(feesOf('transfers', receivedOnly.id)).toEqual([]);
     expect(feesOf('transfers', transfer().id)).toEqual([]);
-    const crypto = cryptoSetup();
-    const bought = crypto.transfer({
-      from: crypto.euro,
-      sent: [900, 'EUR'],
-      to: crypto.spot,
-      received: [1000, 'USDT'],
-    });
-    const moved = crypto.transfer({
-      from: crypto.spot,
-      sent: [0.01, 'BTC'],
-      to: crypto.wallet,
-      received: [0.0099, 'BTC'],
-    });
-    expect(unwrap(crypto.services.fees.of('transfers', bought.id)).items).toEqual([]);
-    expect(unwrap(crypto.services.fees.of('transfers', moved.id)).items).toEqual([]);
   });
 
   it('is lowered by the External fees linked to the transfer: what they took did not vanish', () => {

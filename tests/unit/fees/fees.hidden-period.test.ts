@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { cryptoSetup } from '../crypto-currencies/helpers';
 import { feesSetup, received, sent } from './helpers';
 
 const MARCH = { from: '2026-03-01', to: '2026-03-31' };
@@ -50,7 +49,7 @@ describe('FeeService.transferHiddenFees', () => {
     });
   });
 
-  it('a transfer that received more than the rate gives, one with a difference of nothing, one with one side, and a crypto transfer are left out', () => {
+  it('a transfer that received more than the rate gives, one with a difference of nothing, and one with one side are left out', () => {
     const { services, black, white, transfer } = feesSetup();
     unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'EUR', to_currency: 'USD', rate: 1.05 }));
     transfer({ sent_amount: 1000, received_amount: 1068, received_currency: 'USD' });
@@ -58,9 +57,6 @@ describe('FeeService.transferHiddenFees', () => {
     unwrap(services.transfers.create(sent(black.id, { sent_amount: 50 })));
     unwrap(services.transfers.create(received(white.id, { received_amount: 50 })));
     expect(services.fees.transferHiddenFees(MARCH, 'EUR').items).toEqual([]);
-    const crypto = cryptoSetup();
-    crypto.transfer({ from: crypto.spot, sent: [1000, 'USDT'], to: crypto.wallet, received: [999, 'USDT'] });
-    expect(crypto.services.fees.transferHiddenFees(MARCH, 'EUR').items).toEqual([]);
   });
 
   it('an External charge linked to a transfer lowers its hidden fee, and a transfer sent before the period and received in it counts', () => {

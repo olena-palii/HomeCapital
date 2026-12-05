@@ -30,7 +30,6 @@ import {
 } from './accounts/recordAccount';
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
-import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Taxes; MultiSelect and ToggleGroup take strings. */
 type TaxFilter = RecordAccountFilter & {
@@ -207,7 +206,6 @@ const taxesConfig = () =>
               value={value}
               onChange={onChange}
               choices={choices}
-              types={moneyTypeOptions}
               unknown={unknownAccountOption}
               external={externalAccountOption}
             />

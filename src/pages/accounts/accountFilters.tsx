@@ -1,9 +1,8 @@
 import { SearchMultiSelect, ToggleGroup } from '../../components/base';
-import type { SearchOption, SelectOption } from '../../components/base';
+import type { SearchOption } from '../../components/base';
 import { FilterGroup } from '../../components/data';
 import { accountOption } from './accountOption';
 import { accountTypeOptions } from './accounts';
-import type { AccountType } from './accounts';
 import { institutionsByName, kindIcons } from './institutions';
 import { keptAccounts, offeredAccounts } from './offeredAccounts';
 import type { AccountChoices, AccountFilter } from './offeredAccounts';
@@ -26,8 +25,6 @@ export type AccountFilterGroupsProps<TFilter extends AccountFilter> = {
   value: TFilter;
   onChange: (value: TFilter) => void;
   choices: Partial<AccountChoices>;
-  /** The types Account Type offers, for a page whose records are not on accounts of every type; every type else. */
-  types?: SelectOption<AccountType>[];
   /** False on a page with an institution filter of its own: no Institutions group here. */
   institutions?: boolean;
   /** An option of Accounts before the accounts, for the records without one: Unknown. */
@@ -44,7 +41,6 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
   value,
   onChange,
   choices,
-  types = accountTypeOptions,
   institutions = true,
   unknown,
   external,
@@ -71,7 +67,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           type="multiple"
           value={value.account_type}
           onChange={(account_type) => narrow({ institution_id: value.institution_id, account_type })}
-          options={types}
+          options={accountTypeOptions}
         />
       </FilterGroup>
       <FilterGroup title="Accounts" changed={value.account_id.length > 0}>

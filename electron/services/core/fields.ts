@@ -553,36 +553,6 @@ export class CurrencyCodeField extends Field {
   }
 }
 
-/**
- * Code of what a side of a transfer is in: a currency of the catalog or a crypto currency. 2 to 10 letters and
- * digits, stored uppercase; which of the two lists the code belongs to is for the service to check.
- * Filters by any of the given codes, case-insensitive.
- */
-export class AnyCurrencyCodeField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
-  declare readonly filterInput: string[];
-
-  /** @param name - field name used in error messages. */
-  constructor(name: string) {
-    const schema = z
-      .string()
-      .min(1, { error: errorRequired(name), abort: true })
-      .regex(/^[A-Z0-9]{2,10}$/, { error: (i) => errorFormat(name, i.input, 'USD') });
-    const mandatory = z.preprocess(parseCurrencyCodeMandatory, schema);
-    const optional = z.preprocess(parseCurrencyCodeOptional, schema.optional());
-    super(mandatory, optional);
-  }
-
-  exportFormat(value: unknown): string {
-    return typeof value === 'string' ? value : '';
-  }
-
-  toRepoOneOf(input: string[] | undefined): string[] | undefined {
-    const codes = input?.map((code) => code.trim().toUpperCase()).filter(Boolean);
-    return codes && codes.length > 0 ? codes : undefined;
-  }
-}
-
 /** Code of a catalog row (country, broker): trimmed and upper-cased; a code not in the catalog is rejected. */
 export class CatalogCodeField extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key. */

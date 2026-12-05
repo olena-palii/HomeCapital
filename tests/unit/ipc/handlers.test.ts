@@ -117,9 +117,10 @@ describe('registerHandlers', () => {
         ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(
           (m) => `institutions:${m}`,
         ),
-        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations'].map(
+        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations', 'choices'].map(
           (m) => `cryptoCurrencies:${m}`,
         ),
+        ...[...crud, 'originalCurrencies', 'options'].map((m) => `cryptoInvestments:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `accounts:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `stocks:${m}`),
         ...[...crud, 'options', 'syncStatus', 'sync', 'resync'].map((m) => `stockPrices:${m}`),

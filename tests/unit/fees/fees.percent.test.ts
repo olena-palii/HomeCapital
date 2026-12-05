@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { cryptoSetup } from '../crypto-currencies/helpers';
 import { feesSetup, received } from './helpers';
 
 /** Services with the rates of USD into EUR: 0.5 on 2026-03-10 and 0.25 on 2026-03-12. */
@@ -82,7 +81,7 @@ describe('FeeService: the percent of the fees of a record', () => {
     expect(percent('incomes', paid.id)).toBeCloseTo(-2, 10);
   });
 
-  it('is none without a currency or a fee, without a rate for a fee or the record, for a crypto transfer, and for a record of nothing', () => {
+  it('is none without a currency or a fee, without a rate for a fee or the record, and for a record of nothing', () => {
     const { services, income, commission, percent } = percentSetup();
     const paid = income();
     expect(percent('incomes', paid.id)).toBeNull();
@@ -100,18 +99,6 @@ describe('FeeService: the percent of the fees of a record', () => {
     const nothing = income({ original_amount: 0 });
     unwrap(services.fees.link('commissions', [commission().id], 'incomes', nothing.id));
     expect(percent('incomes', nothing.id)).toBeNull();
-    const crypto = cryptoSetup();
-    const bought = crypto.transfer({
-      from: crypto.spot,
-      sent: [1000, 'USDT'],
-      to: crypto.euro,
-      received: [900, 'EUR'],
-    });
-    const fee = unwrap(
-      crypto.services.commissions.create({ date: '2026-03-10', original_amount: 1, original_currency: 'EUR' }),
-    );
-    unwrap(crypto.services.fees.link('commissions', [fee.id], 'transfers', bought.id));
-    expect(unwrap(crypto.services.fees.of('transfers', bought.id, 'EUR')).percent).toBeNull();
   });
 
   it('of an income is against the amount plus its External fees', () => {

@@ -35,7 +35,6 @@ import {
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { keptAccounts } from './accounts/offeredAccounts';
-import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Commissions. */
 type CommissionFilter = RecordAccountFilter & {
@@ -251,7 +250,6 @@ const commissionsConfig = () =>
             value={value}
             onChange={onChange}
             choices={choices}
-            types={moneyTypeOptions}
             institutions={false}
             unknown={unknownAccountOption}
             external={externalAccountOption}

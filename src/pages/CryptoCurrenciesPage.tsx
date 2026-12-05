@@ -13,8 +13,8 @@ type NoFilter = Record<string, never>;
 /** What the list is asked for besides the sort and the page: the year whose end the quantities are of. */
 type YearQuery = { year?: number };
 
-/** What `create` and `update` take: the code and the name. */
-const sent = ({ code, name }: CryptoCurrencyValues) => ({ code, name });
+/** What `create` and `update` take: the code and the name, none when left empty. */
+const sent = ({ code, name }: CryptoCurrencyValues) => ({ code, name: name.trim() ? name : null });
 
 const config: DataPageConfig<
   CryptoCurrencyListRow,
@@ -31,7 +31,7 @@ const config: DataPageConfig<
   columns: [
     { id: 'code', header: 'Code', kind: 'text', sortable: true },
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
-    // What the crypto accounts held at the end of the year: two to eight decimals, as much as the quantity has.
+    // What was bought less what was sold up to the end of the year: two to eight decimals, as much as it has.
     {
       id: 'quantity',
       header: 'Quantity',
@@ -44,8 +44,8 @@ const config: DataPageConfig<
   defaultSort: { column: 'code', order: 'asc' },
   details: {
     relations: (id) => window.api.cryptoCurrencies.relations(id),
-    // The transfers of a crypto currency are those in it, on either side.
-    relationFilters: { transfers: (_, row) => ({ currencies: [row.code] }) },
+    // The crypto investments of a crypto currency are those of its code.
+    relationFilters: { crypto_investments: (_, row) => ({ asset: [row.code] }) },
     order: ['code', 'name', 'quantity'],
   },
   recordName: 'crypto currency',
@@ -55,7 +55,7 @@ const config: DataPageConfig<
       id: 'code',
       label: 'Code',
       defaultValue: '',
-      // The transfers hold the code as text, so a crypto currency they have keeps it.
+      // A crypto currency that crypto investments have keeps its code.
       render: ({ values, disabled, ...control }) => (
         <TextInput label="Code" required placeholder="USDT" {...control} disabled={disabled || values.locked} />
       ),
@@ -64,10 +64,10 @@ const config: DataPageConfig<
       id: 'name',
       label: 'Name',
       defaultValue: '',
-      render: (control) => <TextInput label="Name" required placeholder="Tether" {...control} />,
+      render: (control) => <TextInput label="Name" placeholder="Tether" {...control} />,
     },
   ],
-  valuesOf: (row) => ({ code: row.code, name: row.name, locked: row.transfers > 0 }),
+  valuesOf: (row) => ({ code: row.code, name: row.name ?? '', locked: row.crypto_investments > 0 }),
   create: (values) => window.api.cryptoCurrencies.create(sent(values)) as Promise<Result<CryptoCurrencyListRow>>,
   update: (id, values) =>
     window.api.cryptoCurrencies.update(id, sent(values)) as Promise<Result<CryptoCurrencyListRow>>,
@@ -79,8 +79,8 @@ const config: DataPageConfig<
   fileName: 'crypto-currencies',
   export: (selection, columns) => window.api.cryptoCurrencies.export(selection as never, columns as never),
   import: {
-    required: ['code', 'name'],
-    optional: [],
+    required: ['code'],
+    optional: ['name'],
     run: (rows, columns) => window.api.cryptoCurrencies.import(rows, { columns: columns }),
   },
 };
@@ -90,7 +90,7 @@ export type CryptoCurrenciesPageProps = {
   scope?: DataScope;
 };
 
-/** Rates → Crypto Currencies (user-interface.md 5.17). */
+/** Crypto → Crypto Currencies (user-interface.md 5.17). */
 export function CryptoCurrenciesPage({ scope }: CryptoCurrenciesPageProps) {
   return <DataPage config={config} scope={scope} />;
 }

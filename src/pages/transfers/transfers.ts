@@ -1,5 +1,5 @@
 import type { AccountChoice, TransferDto, TransferListRow } from '@services';
-import { formatAmount, formatQuantity } from '../../format/formatters';
+import { formatAmount } from '../../format/formatters';
 
 /** The types a transfer can have. */
 export type TransferType = TransferDto['type'];
@@ -67,28 +67,16 @@ export function transferInput(values: Partial<TransferValues>): Record<string, u
   return input;
 }
 
-/** Whether a side is in a crypto currency: its account is a crypto account. */
-export const onCrypto = (account: Pick<AccountChoice, 'type'> | null | undefined) => account?.type === 'crypto';
-
-/**
- * The amount of a side with the code of its currency: `2,500.00 CZK`, or the quantity of a crypto currency,
- * `0.00123456 BTC`; nothing for a side that does not exist.
- * @param crypto - whether the side is in a crypto currency.
- */
-export function sideAmount(
-  amount: number | null | undefined,
-  currency: string | null | undefined,
-  crypto = false,
-): string | null {
-  const shown = amount == null ? null : crypto ? formatQuantity(amount) : formatAmount(amount);
-  return shown === null ? null : `${shown} ${currency ?? ''}`.trim();
+/** The amount of a side with the code of its currency: `2,500.00 CZK`; nothing for a side that does not exist. */
+export function sideAmount(amount: number | null | undefined, currency: string | null | undefined): string | null {
+  return amount == null ? null : `${formatAmount(amount)} ${currency ?? ''}`.trim();
 }
 
 /** The amount of the only side of a candidate, with the code of its currency: `2,500.00 CZK`. */
 export function candidateAmount(candidate: TransferListRow): string {
   return (
-    sideAmount(candidate.sent_amount, candidate.sent_currency, onCrypto(candidate.from)) ??
-    sideAmount(candidate.received_amount, candidate.received_currency, onCrypto(candidate.to)) ??
+    sideAmount(candidate.sent_amount, candidate.sent_currency) ??
+    sideAmount(candidate.received_amount, candidate.received_currency) ??
     ''
   );
 }

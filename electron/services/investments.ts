@@ -1,14 +1,6 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type {
-  AssetClass,
-  FilterOptions,
-  InvestmentOperation,
-  investments,
-  ReadRepository,
-  Repository,
-  SortSpec,
-} from '@db';
+import type { AssetClass, FilterOptions, investments, ReadRepository, Repository, SortSpec } from '@db';
 import { investmentOperations } from '@db';
 import {
   ConvertedService,
@@ -28,7 +20,6 @@ import type {
   FieldsOf,
   FilterDtoOf,
   Issue,
-  ListSummary,
   Result,
   TableSelection,
   UpdateResult,
@@ -39,6 +30,8 @@ import { STOCK_LABEL } from './stocks';
 import type { StockService } from './stocks';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
+import { byAsset, proceeds, proceedsOf, tradeSummary, unconvertedTradeSummary } from './trades';
+import type { TradeSummary } from './trades';
 
 /** The most decimals of a quantity and of a price. */
 const DECIMALS = 6;
@@ -98,7 +91,7 @@ export type InvestmentListRow = InvestmentDto & ConvertedColumns & InvestmentLis
 export type InvestmentWithStock = InvestmentDto & { stock: string };
 
 /** The totals of the matching investments: of the buys and of the sales, each counting its own investments. */
-export type InvestmentSummary = { buy: ListSummary; sell: ListSummary };
+export type InvestmentSummary = TradeSummary;
 
 /** The base service, for the types of its methods. */
 type BaseService = ConvertedService<InvestmentDto, InvestmentInsert, Fields, never, InvestmentSummary>;
@@ -123,15 +116,6 @@ type BaseList = ReturnType<BaseService['list']>;
 type InvestmentListResult = Omit<BaseList, 'items'> & {
   items: (BaseList['items'][number] & Partial<InvestmentListColumns>)[];
 };
-
-/**
- * The proceeds of an investment: quantity × price, rounded to cents.
- * @param quantity - number of shares.
- * @param price - price of one share.
- */
-function proceeds(quantity: number, price: number): number {
-  return Math.round(quantity * price * 100) / 100;
-}
 
 /** Buys and sales of stocks at a broker; the original amount is the proceeds, computed and never entered. */
 export class InvestmentService extends ConvertedService<
@@ -244,11 +228,7 @@ export class InvestmentService extends ConvertedService<
     return this.stocks.withStock(rest, (resolved) => {
       const stored = super.get(id);
       if (!stored) return this.tickerOf(super.update(id, resolved));
-      const quantity = resolved.quantity ?? stored.quantity;
-      const price = resolved.price ?? stored.price;
-      const computed =
-        typeof quantity === 'number' && typeof price === 'number' ? { original_amount: proceeds(quantity, price) } : {};
-      return this.tickerOf(super.update(id, { ...resolved, ...computed }));
+      return this.tickerOf(super.update(id, { ...resolved, ...proceedsOf(resolved, stored) }));
     });
   }
 
@@ -276,30 +256,12 @@ export class InvestmentService extends ConvertedService<
 
   /** The buys and the sales are summed apart, each with the investments it counts. */
   protected override summary(filter: FilterOptions<InvestmentDto & ConvertedColumns>): InvestmentSummary {
-    const currency = String(filter.filter?.currency);
-    const part = (operation: InvestmentOperation): ListSummary => {
-      const totals = this.readRepository.totals({
-        ...filter,
-        filter: { ...filter.filter, operation },
-        column: 'amount',
-      });
-      return { totalAmount: totals.sum, currency, unconverted: totals.count - totals.filled, count: totals.count };
-    };
-    return { buy: part('buy'), sell: part('sell') };
+    return tradeSummary(this.readRepository, filter);
   }
 
   /** In a currency the investments are not converted into, every matching buy and sale is unconverted. */
   protected override unconvertedSummary(filter: InvestmentFilter, currency: string): InvestmentSummary {
-    const repo = this.toRepoFilter(filter);
-    const part = (operation: InvestmentOperation): ListSummary => {
-      const { count } = this.repository.totals({
-        ...repo,
-        filter: { ...repo.filter, operation },
-        column: 'original_amount',
-      });
-      return { totalAmount: 0, currency, unconverted: count, count };
-    };
-    return { buy: part('buy'), sell: part('sell') };
+    return unconvertedTradeSummary(this.repository, this.toRepoFilter(filter), currency);
   }
 
   /** An investment is made through a broker, for a stock whose ticker has the format. */
@@ -324,26 +286,14 @@ export class InvestmentService extends ConvertedService<
    */
   protected override toRepoFilter(filter: InvestmentFilter) {
     const options = super.toRepoFilter(filter);
-    const oneOf = [...(options.oneOf ?? [])];
-    const tickers = (filter?.stock ?? []).filter((ticker) => typeof ticker === 'string' && ticker.trim());
-    if (tickers.length > 0) {
-      const ids = this.stocks.idsOf(tickers);
-      // No stock has any of the tickers: no investment matches.
-      oneOf.push({ column: 'stock_id' as const, values: ids.length > 0 ? ids : [-1] });
-    }
-    const { search } = options;
-    if (search) {
-      const stockIds = this.stocks.idsMatching(search.term);
-      const found = [
-        ...this.repository.export({ selection: { search }, sort: [] }),
-        ...(stockIds.length > 0
-          ? this.repository.export({ selection: { oneOf: [{ column: 'stock_id', values: stockIds }] }, sort: [] })
-          : []),
-      ];
-      // No investment matches: no id does.
-      oneOf.push({ column: 'id' as const, values: found.length > 0 ? [...new Set(found.map((row) => row.id))] : [-1] });
-    }
-    return { ...options, search: undefined, oneOf: oneOf.length > 0 ? oneOf : undefined };
+    return byAsset(
+      options,
+      this.repository,
+      'stock_id',
+      filter?.stock,
+      (labels) => this.stocks.idsOf(labels),
+      (term) => this.stocks.idsMatching(term),
+    );
   }
 
   /**

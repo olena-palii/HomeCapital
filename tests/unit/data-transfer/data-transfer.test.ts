@@ -52,13 +52,14 @@ describe('DataTransferService.exportAll', () => {
         incomeCategories: 3,
         cryptoCurrencies: 1,
         institutions: 3,
-        accounts: 4,
+        accounts: 3,
         stocks: 2,
         stockPrices: 3,
         expenses: 2,
         incomes: 1,
         dividends: 1,
         investments: 2,
+        cryptoInvestments: 1,
         taxes: 1,
         commissions: 1,
         balances: 1,
@@ -225,6 +226,10 @@ describe('DataTransferService.importAll', () => {
     );
     unwrap(source.fees.link('commissions', [trade], 'investments', one(source.investments)[0]));
     unwrap(source.fees.link('commissions', [cash.id], 'transfers', one(source.transfers)[1]));
+    const exchange = unwrap(
+      source.commissions.create({ date: '2026-03-14', original_amount: 0.1, original_currency: 'EUR' }),
+    );
+    unwrap(source.fees.link('commissions', [exchange.id], 'crypto_investments', one(source.cryptoInvestments)[0]));
     unwrap(source.fees.link('taxes', one(source.taxes), 'incomes', one(source.incomes)[0]));
     await source.dataTransfer.exportAll();
 
@@ -232,6 +237,7 @@ describe('DataTransferService.importAll', () => {
       ['commission_row', 'record', 'record_row'],
       ['1', 'investments', '1'],
       ['2', 'transfers', '2'],
+      ['3', 'crypto_investments', '1'],
     ]);
     expect(readCsv(first, 'refs_taxes.csv')).toEqual([
       ['tax_row', 'record', 'record_row'],
@@ -243,7 +249,7 @@ describe('DataTransferService.importAll', () => {
     const services = newDataTransferServices(first, () => folder);
     const result = unwrap(await services.dataTransfer.importAll());
     expect(result).toMatchObject({
-      links: { commissions: { linked: 2, failed: 0 }, taxes: { linked: 1, failed: 0 } },
+      links: { commissions: { linked: 3, failed: 0 }, taxes: { linked: 1, failed: 0 } },
     });
     expect(result).not.toHaveProperty('tables.commissions.ids');
     const records = services.commissions
@@ -251,7 +257,8 @@ describe('DataTransferService.importAll', () => {
       .items.map((row) => [row.record?.table, row.record?.label]);
     expect(records).toEqual([
       ['investments', 'AAPL Buy'],
-      ['transfers', 'Binance - Euro -> Binance - Spot'],
+      ['transfers', 'Binance - Euro -> Monobank - Black •• 1234'],
+      ['crypto_investments', 'USDT Buy'],
     ]);
     folder = second;
     await services.dataTransfer.exportAll();
@@ -510,11 +517,14 @@ describe('DataTransferService.replaceAll', () => {
         .list({})
         .items.map((a) => `${a.name}:${a.type}`)
         .sort(),
-    ).toEqual(['Black:card', 'Euro:account', 'Main:account', 'Spot:crypto']);
+    ).toEqual(['Black:card', 'Euro:account', 'Main:account']);
     expect(services.cryptoCurrencies.list({}).items.map((c) => [c.code, c.quantity])).toEqual([['USDT', 102.12345678]]);
     expect(
-      services.transfers.list({ type: ['crypto'] }).items.map((t) => [t.sent_amount, t.received_currency]),
-    ).toEqual([[95.5, 'USDT']]);
+      services.cryptoInvestments.list({}).items.map((c) => [c.exchange, c.asset, c.price, c.original_amount]),
+    ).toEqual([['Binance', 'USDT', 0.93, 94.97]]);
+    expect(services.transfers.list({ type: ['fx'] }).items.map((t) => [t.sent_amount, t.received_currency])).toEqual([
+      [95.5, 'UAH'],
+    ]);
     expect(services.incomeCategories.list({}).items.map((c) => c.name)).toEqual(['Gift', 'Salary']);
     expect(services.expenses.list({}).total).toBe(2);
     expect(services.incomes.list({}).items.map((i) => i.description)).toEqual(['March']);

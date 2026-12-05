@@ -8,12 +8,18 @@ import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
 /** A listed crypto currency. */
-const crypto = (id: number, code: string, name: string, quantity = 0, transfers = 0): CryptoCurrencyListRow => ({
+const crypto = (
+  id: number,
+  code: string,
+  name: string | null,
+  quantity = 0,
+  cryptoInvestments = 0,
+): CryptoCurrencyListRow => ({
   id,
   code,
   name,
   quantity,
-  transfers,
+  crypto_investments: cryptoInvestments,
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
@@ -77,7 +83,7 @@ describe('Crypto Currencies page', () => {
     await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 
-  it('Add sends the code and the name', async () => {
+  it('Add sends the code and the name, and the name may be left empty', async () => {
     const create = vi.fn<Api['cryptoCurrencies']['create']>(() =>
       Promise.resolve({ ok: true as const, data: crypto(4, 'SOL', 'Solana') }),
     );
@@ -87,14 +93,21 @@ describe('Crypto Currencies page', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Crypto Currency' });
     await dialog.getByRole('textbox', { name: 'Code *' }).fill('sol');
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Solana');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Solana');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({ code: 'sol', name: 'Solana' });
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const second = screen.getByRole('dialog', { name: 'Add Crypto Currency' });
+    await second.getByRole('textbox', { name: 'Code *' }).fill('pepe');
+    await second.getByRole('button', { name: 'Save' }).click();
+    await expect.element(second).not.toBeInTheDocument();
+    expect(create).toHaveBeenLastCalledWith({ code: 'pepe', name: null });
   });
 
-  it('Edit shows the code disabled for a crypto currency with transfers, and sends the name', async () => {
+  it('Edit shows the code disabled for a crypto currency with crypto investments, and sends the name', async () => {
     await page.viewport(1280, 800);
     const update = vi.fn<Api['cryptoCurrencies']['update']>(() =>
       Promise.resolve({ ok: true as const, data: crypto(3, 'USDT', 'Tether USD', 1250.5) }),
@@ -110,12 +123,12 @@ describe('Crypto Currencies page', () => {
       .click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Crypto Currency' });
     await expect.element(dialog.getByRole('textbox', { name: 'Code *' })).toBeDisabled();
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Tether USD');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Tether USD');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     expect(update).toHaveBeenCalledWith(3, { code: 'USDT', name: 'Tether USD' });
 
-    // A crypto currency without transfers takes another code.
+    // A crypto currency without crypto investments takes another code.
     await table.getByText('Ethereum').click();
     await screen
       .getByRole('complementary', { name: 'Crypto Currency Details' })
@@ -127,9 +140,9 @@ describe('Crypto Currencies page', () => {
     await page.viewport(414, 896);
   });
 
-  it('the details show the quantity and link to the transfers of the crypto currency', async () => {
+  it('the details show the quantity and link to the crypto investments of the crypto currency', async () => {
     await page.viewport(1280, 800);
-    const relations = vi.fn(() => Promise.resolve([{ table: 'transfers', count: 12, currencies: [] }]));
+    const relations = vi.fn(() => Promise.resolve([{ table: 'crypto_investments', count: 12, currencies: [] }]));
     installApi({ list: listStub(rows), relations });
     const open = vi.fn();
     const screen = await render(
@@ -140,7 +153,7 @@ describe('Crypto Currencies page', () => {
 
     await screen.getByRole('table', { name: 'Crypto Currencies' }).getByText('Tether').click();
     const panel = screen.getByRole('complementary', { name: 'Crypto Currency Details' });
-    await expect.element(panel.getByRole('button', { name: '12 transfers' })).toBeVisible();
+    await expect.element(panel.getByRole('button', { name: '12 crypto investments' })).toBeVisible();
     const terms = [...panel.element().querySelectorAll('dt')].map((dt) => [
       dt.textContent,
       dt.nextElementSibling?.textContent,
@@ -150,8 +163,8 @@ describe('Crypto Currencies page', () => {
       ['Name', 'Tether'],
       ['Quantity', '1,250.50'],
     ]);
-    await panel.getByRole('button', { name: '12 transfers' }).click();
-    expect(open.mock.calls).toEqual([[{ page: 'data/transfers', filters: { currencies: ['USDT'] } }]]);
+    await panel.getByRole('button', { name: '12 crypto investments' }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/crypto-investments', filters: { asset: ['USDT'] } }]]);
     await page.viewport(414, 896);
   });
 });

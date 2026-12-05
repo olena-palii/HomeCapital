@@ -68,36 +68,4 @@ describe('AccountService import and export', () => {
     expect([result.imported, result.failed]).toEqual([3, 0]);
     expect(services.accounts.list({ sortBy: 'id' }).items.map((a) => a.currency)).toEqual([null, null, 'USD']);
   });
-
-  it('export writes the type Crypto, and import reads a crypto account back on a crypto exchange only', () => {
-    const services = newServices();
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    addBank(services, 'Monobank');
-    addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    const columns = ['institution', 'name', 'type', 'currency'] as AccountField[];
-    const file = unwrap(services.accounts.export({}, columns));
-    expect(file).toEqual([columns, ['Binance', 'Spot', 'Crypto', 'Multi-currency']]);
-
-    const result = services.accounts.import([
-      columns,
-      ['Binance', 'Earn', 'crypto', ''],
-      ['Monobank', 'Coins', 'Crypto', ''],
-      ['Binance', 'Tether', 'Crypto', 'EUR'],
-    ]);
-    expect([result.imported, result.failed]).toEqual([1, 2]);
-    expect(result.failedRows.map((row) => row[row.length - 1])).toEqual([
-      'Error',
-      'A crypto account needs a crypto exchange',
-      'A crypto account is multi-currency',
-    ]);
-    expect(services.accounts.list({ search: 'Earn' }).items.map((a) => a.type)).toEqual(['crypto']);
-  });
-
-  it('the lookup of an import finds a crypto account by its type', () => {
-    const services = newServices();
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    addAccount(services, { institution_id: binance.id, name: 'Euro', currency: 'EUR' });
-    const spot = addAccount(services, { institution_id: binance.id, name: 'Spot', type: 'crypto' });
-    expect(unwrap(services.accounts.lookup({ institution: 'Binance', type: 'Crypto' })).id).toBe(spot.id);
-  });
 });

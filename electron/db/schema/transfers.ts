@@ -17,8 +17,6 @@ export const transfers = baseTable('transfers', {
 export const transferSides = convertibleTable(
   'transfer_sides',
   {
-    /** A code of the catalog, or of a crypto currency on a crypto account: the service checks which. */
-    original_currency: text('original_currency').notNull(),
     transfer_id: integer('transfer_id')
       .notNull()
       .references(() => transfers.id, { onDelete: 'cascade' }),
@@ -67,7 +65,7 @@ export const transfersFlatView = sqliteView('transfers_flat', flatColumns).as(
 
 /**
  * Transfers with their two sides, once per default currency, with both converted amounts; a side that is not
- * converted, as one in a crypto currency, has none.
+ * converted has none.
  */
 export const transfersView = sqliteView('transfers_list', {
   ...flatColumns,

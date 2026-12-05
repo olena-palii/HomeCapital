@@ -17,6 +17,7 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   income_id: null,
   transfer_id: null,
   investment_id: null,
+  crypto_investment_id: null,
   dividend_id: null,
   record: null,
   withheld: false,

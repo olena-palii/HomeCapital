@@ -50,8 +50,7 @@ Batch update, batch delete, and export pick _which_ expenses they act on in the 
 An expense, an income, a tax, a commission, and a dividend may say which account the money left or reached. The
 account is one of [Accounts](accounts.md) and is optional: a record without one has the account Unknown.
 
-- [ ] A closed account is taken as an active one. A [crypto account](accounts.md#crypto-accounts) is rejected with
-      `Expenses are not kept for crypto accounts`, with the name of the table.
+- [ ] A closed account is taken as an active one.
 - [ ] A record on an account with a currency is in that currency; another currency is rejected with
       `UAH Account is selected`, and an update that leaves it so also under the account, with
       `UAH Original Currency must be set`. A multi-currency account takes any currency.

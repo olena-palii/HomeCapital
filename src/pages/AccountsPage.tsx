@@ -10,7 +10,6 @@ import {
   accountStatusOptions,
   accountTypeIcons,
   accountTypeOptions,
-  moneyTypeOptions,
   MULTI_CURRENCY,
   MULTI_CURRENCY_LABEL,
   multiCurrencyOption,
@@ -48,10 +47,6 @@ type AccountChoices = {
 
 /** The value of Cash, whose accounts have no type and no number. */
 const CASH = '0';
-
-/** The kind of the institution a form has chosen; none before the institutions load, and for no institution. */
-const kindOf = (institutions: InstitutionDto[] | undefined, id: string) =>
-  institutions?.find((institution) => String(institution.id) === id)?.kind;
 
 /** The color of the dot of each status. */
 const statusColors: Record<AccountStatus, string> = {
@@ -214,17 +209,12 @@ const config: DataPageConfig<
       id: 'institution_id',
       label: 'Institution',
       defaultValue: '',
-      render: ({ value, values, onChange, setValues, error, disabled }, { choices }) => (
+      render: ({ value, onChange, error, disabled }, { choices }) => (
         <SearchSelect
           label="Institution"
           required
           value={value || undefined}
-          // Only a crypto exchange has crypto accounts: on any other institution a crypto account is an account.
-          onChange={(institution_id) =>
-            values.type === 'crypto' && kindOf(choices.institutions, institution_id) !== 'exchange'
-              ? setValues({ institution_id, type: 'account' })
-              : onChange(institution_id)
-          }
+          onChange={onChange}
           error={error}
           disabled={disabled}
           options={(choices.institutions ?? []).map((institution) => institutionOption(institution))}
@@ -238,21 +228,18 @@ const config: DataPageConfig<
       label: 'Type',
       defaultValue: 'account',
       // An account of Cash has no type and no number: Add and Edit leave the field out. Bulk Update shows it with
-      // Account chosen and nothing to change, as that is the type the accounts of Cash get. Crypto is a type of the
-      // accounts of a crypto exchange only; a crypto account holds any crypto currency, so it is multi-currency.
-      render: ({ value, values, setValues, mode }, { choices }) => {
+      // Account chosen and nothing to change, as that is the type the accounts of Cash get.
+      render: ({ value, values, onChange, mode }) => {
         const cash = values.institution_id === CASH;
         if (cash && mode !== 'bulk') return null;
-        const exchange = kindOf(choices.institutions, values.institution_id) === 'exchange';
-        const options = exchange || (mode === 'bulk' && !cash) ? accountTypeOptions : moneyTypeOptions;
         return (
           <ToggleGroup
             type="single"
             label="Type"
             required
             value={cash ? 'account' : value}
-            onChange={(type) => setValues(type === 'crypto' ? { type, currency: MULTI_CURRENCY } : { type })}
-            options={cash ? options.map((option) => ({ ...option, disabled: true })) : options}
+            onChange={onChange}
+            options={cash ? accountTypeOptions.map((option) => ({ ...option, disabled: true })) : accountTypeOptions}
           />
         );
       },
@@ -270,14 +257,14 @@ const config: DataPageConfig<
       label: 'Currency',
       defaultValue: MULTI_CURRENCY,
       // Multi-currency first, then every currency, searched by its code or name.
-      render: ({ value, values, onChange, error, disabled }, { choices }) => (
+      render: ({ value, onChange, error, disabled }, { choices }) => (
         <SearchSelect
           label="Currency"
           required
           value={value}
           onChange={onChange}
           error={error}
-          disabled={disabled || values.type === 'crypto'}
+          disabled={disabled}
           options={[
             multiCurrencyOption,
             ...(choices.currencies ?? []).map(({ code, name }) => ({ value: code, label: code, description: name })),

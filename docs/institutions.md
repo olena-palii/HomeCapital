@@ -25,7 +25,8 @@ Accounts belong to an institution, and dividends and investments point at their 
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
 - [ ] The kind is `bank`, `broker`, or `exchange`, a crypto exchange. Any other value is rejected with
       `Invalid kind: <value>. Expected format: bank | broker | exchange`.
-- [ ] A crypto exchange is the only kind whose accounts can be [crypto accounts](accounts.md#crypto-accounts).
+- [ ] A crypto exchange is where [crypto investments](crypto-investments.md) are made. Like a bank, it has accounts
+      and cards of money.
 - [ ] The code is up to 10 characters, stored in capitals without surrounding spaces, and unique ignoring case when
       set: `ibkr` is stored as `IBKR`, and a second `Ibkr` is a "Duplicate entry". A broker
       without a code is rejected with `Code is required`.
@@ -60,8 +61,8 @@ Batch delete and export pick their institutions as described in the
       code: `IBKR has dividends, investments, or broker commissions, so it must stay a broker.`
 - [ ] A bank that ATM or Banking commissions point at cannot become a broker; the reason names it:
       `Monobank has ATM or banking commissions, so it must stay a bank.`
-- [ ] A crypto exchange with a crypto account cannot become a bank or a broker; the reason names it:
-      `Binance has crypto accounts, so it must stay a crypto exchange.`
+- [ ] A crypto exchange that crypto investments point at cannot become a bank or a broker; the reason names it:
+      `Binance has crypto investments, so it must stay a crypto exchange.`
 - [ ] An institution that records point at is kept when deleted, with the reason above.
 
 ---

@@ -22,7 +22,6 @@ import {
 } from './accounts/recordAccount';
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
-import { moneyTypeOptions } from './accounts/accounts';
 import { formatAmount, formatNumber } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { yesNoAll } from './shared/options';
@@ -116,13 +115,7 @@ const incomesConfig = () =>
       }),
       render: (value, onChange, { choices }) => (
         <>
-          <AccountFilterGroups
-            value={value}
-            onChange={onChange}
-            choices={choices}
-            types={moneyTypeOptions}
-            unknown={unknownAccountOption}
-          />
+          <AccountFilterGroups value={value} onChange={onChange} choices={choices} unknown={unknownAccountOption} />
           <FilterGroup title="Categories" changed={value.category_id.length > 0}>
             <MultiSelect
               value={value.category_id}

@@ -24,7 +24,6 @@ import {
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { keptAccounts } from './accounts/offeredAccounts';
-import { moneyTypeOptions } from './accounts/accounts';
 
 /** The own filters of Dividends. */
 type DividendFilter = Omit<RecordAccountFilter, 'institution_id'> & { broker_id: string[]; stock: string[] };
@@ -158,7 +157,6 @@ const dividendsConfig = () =>
               }}
               onChange={({ account_type, account_id }) => onChange({ ...value, account_type, account_id })}
               choices={choices}
-              types={moneyTypeOptions}
               institutions={false}
               unknown={unknownAccountOption}
             />

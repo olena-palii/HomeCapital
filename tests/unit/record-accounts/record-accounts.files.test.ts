@@ -44,22 +44,16 @@ describe('the account of a record in files', () => {
     expect(services.accounts.list().total).toBe(services.accounts.choices().length);
   });
 
-  it('a row in another currency than its account, or on a crypto account, fails with the reason', () => {
+  it('a row in another currency than its account fails with the reason', () => {
     const { services, account } = accountsSetup();
     account({ name: 'Hryvnia', currency: 'UAH' });
-    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
-    account({ institution_id: binance.id, name: 'Spot', type: 'crypto' });
     const result = services.expenses.import([
       HEADER,
       ['2026-03-10', '', '', 'Hryvnia', '', '1', 'EUR'],
-      ['2026-03-10', 'Binance', '', 'Spot', '', '2', 'EUR'],
       ['2026-03-10', '', '', 'Hryvnia', '', '3', 'UAH'],
     ]);
-    expect(result).toMatchObject({ imported: 1, failed: 2 });
-    expect(result.failedRows.slice(1).map((row) => row[row.length - 1])).toEqual([
-      'UAH Account is selected',
-      'Expenses are not kept for crypto accounts',
-    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 1 });
+    expect(result.failedRows.slice(1).map((row) => row[row.length - 1])).toEqual(['UAH Account is selected']);
   });
 
   it('a row that names an account is a duplicate only of a record on that account; a row that names none, of any', () => {

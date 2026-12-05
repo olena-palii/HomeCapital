@@ -96,4 +96,15 @@ describe('CommissionService investment of a commission linked to a dividend or a
     unwrap(services.commissions.batchUpdate([broker.id], { investment: false }));
     expect(services.commissions.get(broker.id)?.investment).toBe(true);
   });
+
+  it('a commission linked to a crypto investment keeps the investment value it was sent with', () => {
+    const { services, cryptoInvestment, commission } = feesSetup();
+    const bought = cryptoInvestment();
+    const plain = commission({ crypto_investment_id: bought.id });
+    const marked = commission({ investment: true, crypto_investment_id: bought.id });
+    expect([plain.investment, marked.investment]).toEqual([false, true]);
+    const linked = commission();
+    unwrap(services.fees.link('commissions', [linked.id], 'crypto_investments', bought.id));
+    expect(services.commissions.get(linked.id)?.investment).toBe(false);
+  });
 });

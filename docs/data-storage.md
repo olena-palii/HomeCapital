@@ -165,7 +165,8 @@ of one file dialog per table.
 
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `crypto-currencies.csv`,
       `institutions.csv`, `accounts.csv`, `stocks.csv`, `stock_prices.csv`, `expenses.csv`, `incomes.csv`,
-      `dividends.csv`, `investments.csv`, `taxes.csv`, `commissions.csv`, `balances.csv`, and `transfers.csv`.
+      `dividends.csv`, `investments.csv`, `crypto-investments.csv`, `taxes.csv`, `commissions.csv`, `balances.csv`,
+      and `transfers.csv`.
 - [ ] The folder also gets `refs_commissions.csv` and `refs_taxes.csv`: which record each commission and each tax
       is linked to, by the row numbers of both in their files ([Fees](fees.md#all-data)), and `refs_refunds.csv`:
       which record each refund gives back ([Refunds](refunds.md#all-data)). Import reads them after

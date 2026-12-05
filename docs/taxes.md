@@ -43,8 +43,8 @@ here.
 - [ ] The year is the year the tax was paid for: a whole number from 1999 to the current year, or none. A year outside
       that range is rejected. A tax with no year is for the year of its date; that year is its tax year, and a tax with a
       year has that year as its tax year, whatever its date. Every listed tax has its tax year.
-- [ ] A withholding tax may be linked to the income, transfer, investment, or dividend it was withheld from, one at
-      most; see [Fees](fees.md#linking). Any other tax is linked to nothing: linking one is rejected with
+- [ ] A withholding tax may be linked to the income, transfer, investment, crypto investment, or dividend it was
+      withheld from, one at most; see [Fees](fees.md#linking). Any other tax is linked to nothing: linking one is rejected with
       `Only a withholding tax is linked to a record`, and a tax that stops being a withholding tax loses its record. The list filters the taxes with a record, or without one, and each listed tax carries
       its record. A file, an import, and a batch update neither read nor write the link.
 - [ ] Every tax records its source: entered or imported, as for expenses.
@@ -223,8 +223,8 @@ paid for them.
   - [ ] The taxes for that tax year that are not withholding taxes, of every type, by the year they are for and not
         by their date, returns with their sign, are shared among the categories by what is left to pay of each. A
         category takes no more than what is left of it, and what is above everything left does not count.
-  - [ ] A tax linked to a dividend, an investment, or a transfer, and a withholding tax linked to nothing, are not
-        part of it.
+  - [ ] A tax linked to a dividend, an investment, a crypto investment, or a transfer, and a withholding tax linked
+        to nothing, are not part of it.
 - [ ] What is due is the expected taxes less what was paid. The categories add up to the totals.
 - [ ] From May 1 of the year after the tax year, the year is settled and nothing is due: rates and amounts are
       approximate, so a small difference does not stay due forever.

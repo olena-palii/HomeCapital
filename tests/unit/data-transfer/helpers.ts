@@ -64,6 +64,7 @@ export const FILES = [
   'incomes.csv',
   'dividends.csv',
   'investments.csv',
+  'crypto-investments.csv',
   'taxes.csv',
   'commissions.csv',
   'balances.csv',
@@ -105,7 +106,6 @@ export const DATA: Record<string, string[][]> = {
     ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
     ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
     ['Binance', 'Euro', 'EUR', 'Account', '', 'Active'],
-    ['Binance', 'Spot', 'Multi-currency', 'Crypto', '', 'Active'],
     ['IBKR', 'Main', 'USD', 'Account', '', 'Active'],
   ],
   'stocks.csv': [
@@ -145,6 +145,10 @@ export const DATA: Record<string, string[][]> = {
     ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
     ['2026-03-04', 'IBKR', 'AAPL', 'buy', '2', '150.5', 'USD', 'First'],
     ['2026-03-07', 'IBKR', 'BNDX', 'sell', '0.5', '50', 'EUR', ''],
+  ],
+  'crypto-investments.csv': [
+    ['date', 'exchange', 'asset', 'operation', 'quantity', 'price', 'original_currency', 'description'],
+    ['2026-03-14', 'Binance', 'USDT', 'buy', '102.12345678', '0.93', 'EUR', 'Bought'],
   ],
   'taxes.csv': [
     [
@@ -198,8 +202,8 @@ export const DATA: Record<string, string[][]> = {
       ...['', '', '', '', '', '', '', ''],
     ],
     [
-      ...['crypto', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
-      ...['Binance', 'Crypto', 'Spot', '', '2026-03-14', '102.12345678', 'USDT', 'Bought'],
+      ...['fx', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
+      ...['Monobank', 'Card', 'Black', '1234', '2026-03-14', '4300', 'UAH', 'Exchanged'],
     ],
   ],
 };
@@ -219,6 +223,7 @@ export function fill(services: Services): void {
     ['incomes.csv', services.incomes],
     ['dividends.csv', services.dividends],
     ['investments.csv', services.investments],
+    ['crypto-investments.csv', services.cryptoInvestments],
     ['taxes.csv', services.taxes],
     ['commissions.csv', services.commissions],
     ['balances.csv', services.balances],

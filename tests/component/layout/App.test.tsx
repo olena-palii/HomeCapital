@@ -50,22 +50,39 @@ describe('application window', () => {
     await expect.element(header.getByRole('button', { name: 'Hide menu' })).toBeVisible();
   });
 
-  it('Crypto Currencies is in the menu after Currencies and opens its page', async () => {
+  it('CRYPTO, after INVESTMENTS, shows Crypto Investments and Crypto Currencies, and each opens its page', async () => {
+    const empty = () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 });
     installShellApi({
-      cryptoCurrencies: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }) },
+      cryptoCurrencies: { list: empty, choices: () => Promise.resolve([]) },
+      cryptoInvestments: {
+        list: empty,
+        originalCurrencies: () => Promise.resolve([]),
+        options: () => Promise.resolve([]),
+      },
+      institutions: { choices: () => Promise.resolve([]) },
     });
     const screen = await render(<App />);
+    const sections = screen
+      .getByRole('navigation')
+      .getByRole('region')
+      .elements()
+      .map((section) => document.getElementById(section.getAttribute('aria-labelledby') ?? '')?.textContent);
+    expect(sections.slice(sections.indexOf('Investments'), sections.indexOf('Investments') + 2)).toEqual([
+      'Investments',
+      'Crypto',
+    ]);
     const items = screen
-      .getByRole('region', { name: 'Rates' })
+      .getByRole('region', { name: 'Crypto' })
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items.slice(0, 2)).toEqual(['Currencies', 'Crypto Currencies']);
+    expect(items).toEqual(['Crypto Investments', 'Crypto Currencies']);
 
-    await menuItem(screen, 'Rates', 'Crypto Currencies').click();
-
+    await menuItem(screen, 'Crypto', 'Crypto Currencies').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Crypto Currencies');
-    await expect.element(menuItem(screen, 'Rates', 'Crypto Currencies')).toHaveAttribute('aria-current', 'page');
+    await menuItem(screen, 'Crypto', 'Crypto Investments').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Crypto Investments');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Crypto Investments' })).toBeVisible();
   });
 
   it('clicking a menu item opens its page and marks it as the current one', async () => {
@@ -2598,6 +2615,7 @@ describe('Reports → Taxes & Fees', () => {
       transfer_id: null,
       income_id: null,
       investment_id: null,
+      crypto_investment_id: null,
       dividend_id: null,
       record: null,
       account_id: null,
@@ -2964,6 +2982,7 @@ describe('Investments Report navigation and Back to Investments Report', () => {
       transfer_id: null,
       income_id: null,
       investment_id: null,
+      crypto_investment_id: null,
       dividend_id: null,
       record: null,
       description: 'Trade fee',

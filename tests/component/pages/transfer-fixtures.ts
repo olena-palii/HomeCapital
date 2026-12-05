@@ -25,22 +25,6 @@ export const BLACK = account(1, 'Black');
 export const WHITE = account(2, 'White', { type: 'card', last_four: '1234' });
 export const KORUNA = account(3, 'Koruna', { currency: 'CZK' });
 export const WALLET = account(4, 'Wallet', { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash' });
-const BINANCE = { institution_id: 5, institution_name: 'Binance', institution_kind: 'exchange' as const };
-/** The account of money of the crypto exchange Binance. */
-export const EURO = account(5, 'Euro', { ...BINANCE, label: 'Binance - Euro' });
-/** The crypto account of the crypto exchange Binance. */
-export const SPOT = account(6, 'Spot', { ...BINANCE, label: 'Binance - Spot', type: 'crypto' });
-/** The crypto account of the crypto exchange Ledger. */
-export const LEDGER = account(7, 'Vault', {
-  institution_id: 6,
-  institution_name: 'Ledger',
-  institution_kind: 'exchange',
-  label: 'Ledger - Vault',
-  type: 'crypto',
-});
-/** The accounts with those of crypto exchanges after them. */
-export const CRYPTO_ACCOUNTS = [WALLET, BLACK, WHITE, KORUNA, EURO, SPOT, LEDGER];
-
 /** In the order `accounts.choices()` gives them: Cash first. */
 export const ACCOUNTS = [WALLET, BLACK, WHITE, KORUNA];
 
@@ -75,26 +59,6 @@ export const transfer = (id: number, fields: Partial<TransferRow> = {}): Transfe
   origin: 'manual',
   ...fields,
 });
-
-/** A stored purchase: 95 EUR sent from Euro of Binance, 0.00123456 BTC received on Spot, which is not converted. */
-export const purchase = (id: number, fields: Partial<TransferRow> = {}): TransferRow =>
-  transfer(id, {
-    type: 'crypto',
-    from_account_id: EURO.id,
-    from_account: EURO.label,
-    from: EURO,
-    sent_amount: 95,
-    sent_converted: 95,
-    sent_description: 'Bought',
-    to_account_id: SPOT.id,
-    to_account: SPOT.label,
-    to: SPOT,
-    received_amount: 0.00123456,
-    received_currency: 'BTC',
-    received_converted: null,
-    received_rate_match: null,
-    ...fields,
-  });
 
 /** The columns of a side that does not exist. */
 const NO_INCOMING = {

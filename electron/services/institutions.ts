@@ -62,7 +62,7 @@ export const errorBrokerCode = 'Code is required';
 const KIND_KEPT = {
   bank: (label: string) => `${label} has ATM or banking commissions, so it must stay a bank.`,
   broker: (label: string) => `${label} has dividends, investments, or broker commissions, so it must stay a broker.`,
-  exchange: (label: string) => `${label} has crypto accounts, so it must stay a crypto exchange.`,
+  exchange: (label: string) => `${label} has crypto investments, so it must stay a crypto exchange.`,
 };
 
 /** A kind that records can need their institution to keep. */

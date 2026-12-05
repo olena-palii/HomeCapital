@@ -25,7 +25,6 @@ import {
 } from './accounts/recordAccount';
 import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } from './accounts/recordAccount';
 import { AccountFilterGroups } from './accounts/accountFilters';
-import { moneyTypeOptions } from './accounts/accounts';
 import { categoryIcon } from './shared/category-icons';
 
 /** The own filters of Expenses; Select and MultiSelect take strings. */
@@ -133,13 +132,7 @@ const expensesConfig = () =>
       }),
       render: (value, onChange, { choices }) => (
         <>
-          <AccountFilterGroups
-            value={value}
-            onChange={onChange}
-            choices={choices}
-            types={moneyTypeOptions}
-            unknown={unknownAccountOption}
-          />
+          <AccountFilterGroups value={value} onChange={onChange} choices={choices} unknown={unknownAccountOption} />
           <FilterGroup title="Categories" changed={value.category_id.length > 0}>
             <MultiSelect
               value={value.category_id}
