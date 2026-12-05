@@ -377,7 +377,7 @@ describe('DataPage short headers', () => {
     ).toEqual(['Orig. Name']);
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(() => saveCsv.mock.lastCall?.[1][0]).toEqual(['Original Name']);
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Original Name' })).toBeChecked();
   });
 
@@ -441,13 +441,51 @@ describe('DataPage short headers', () => {
         .map((header) => header.textContent);
 
     expect(headers()).toEqual(['Title']);
-    await screen.getByRole('button', { name: 'Title' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await expect.element(screen.getByRole('menuitemcheckbox', { name: 'Kind' })).not.toBeChecked();
     await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
     await userEvent.keyboard('{Escape}');
 
     await expect.poll(headers).toEqual(['Title', 'Kind']);
     await expect.element(table.getByText('fruit')).toBeVisible();
+  });
+});
+
+describe('DataPage Columns trigger', () => {
+  it('names the choice Default columns, All columns, or the count, and its X shows the default columns again', async () => {
+    const config = testConfig({
+      columns: [
+        { id: 'name', header: 'Title', kind: 'text' },
+        { id: 'size', header: 'Size', kind: 'text', value: () => 'L' },
+        { id: 'kind', header: 'Kind', kind: 'text', hidden: true, value: () => 'fruit' },
+      ],
+    });
+    const screen = await render(<DataPage config={config} />);
+    const table = screen.getByRole('table', { name: 'Things' });
+    await expect.element(table.getByText('Apple')).toBeVisible();
+    const headers = () =>
+      table
+        .getByRole('columnheader')
+        .elements()
+        .map((header) => header.textContent);
+    const reset = screen.getByRole('button', { name: 'Reset to default columns' });
+
+    await expect.element(reset).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('button', { name: 'All columns' })).toBeVisible();
+
+    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('menuitemcheckbox', { name: 'Title' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('button', { name: '2 selected' })).toBeVisible();
+    await expect.poll(headers).toEqual(['Size', 'Kind']);
+
+    await reset.click();
+    await expect.poll(headers).toEqual(['Title', 'Size']);
+    await expect.element(screen.getByRole('button', { name: 'Default columns' })).toBeVisible();
+    await expect.element(reset).not.toBeInTheDocument();
   });
 });
 
@@ -465,7 +503,7 @@ describe('DataPage without filters', () => {
     const screen = await render(<DataPage config={testConfig({ list, filters: undefined })} />);
 
     await expect.element(screen.getByText('Apple')).toBeVisible();
-    await expect.element(screen.getByRole('button', { name: 'All columns' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Default columns' })).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
     expect(list.mock.lastCall?.[0]).not.toHaveProperty('kind');
   });
@@ -524,7 +562,7 @@ describe('DataPage total', () => {
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Things' })).toBeVisible();
     for (const name of ['Add', 'Import CSV', 'Export CSV'])
       await expect.element(screen.getByRole('button', { name })).toBeEnabled();
-    for (const name of ['Filters', 'All columns'])
+    for (const name of ['Filters', 'Default columns'])
       await expect.element(screen.getByRole('button', { name })).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeVisible();
     // Hidden elements are out of the accessibility tree, so they are found by their text and tag.
@@ -1070,7 +1108,7 @@ describe('DataPage original amounts', () => {
     await expect.element(table.getByText('12.50')).toBeVisible();
     const look = async () => {
       const header = table.getByRole('columnheader', { name: 'Amount' }).element();
-      await screen.getByRole('button', { name: 'All columns' }).click();
+      await screen.getByRole('button', { name: 'Default columns' }).click();
       const options = screen
         .getByRole('menuitemcheckbox')
         .elements()
@@ -1161,7 +1199,7 @@ describe('DataPage sorting and column visibility', () => {
     const table = screen.getByRole('table', { name: 'Things' });
     await expect.element(table.getByText('Apple')).toBeVisible();
 
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Name' }).click();
     await expect
       .element(table.getByRole('columnheader', { name: 'Name', includeHidden: true }))
@@ -1378,7 +1416,7 @@ describe('DataPage export edge cases', () => {
     const saveCsv = savedStub();
     installFakeApi({ files: { saveCsv } });
     const screen = await render(<DataPage config={twoColConfig({ export: exportRows })} />);
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
     await userEvent.keyboard('{Escape}');
 
@@ -1394,7 +1432,7 @@ describe('DataPage export edge cases', () => {
     const exportButton = screen.getByRole('button', { name: 'Export CSV' });
     await expect.element(exportButton).toBeEnabled();
 
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Name' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Kind' }).click();
     await userEvent.keyboard('{Escape}');

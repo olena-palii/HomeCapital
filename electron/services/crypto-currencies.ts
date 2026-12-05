@@ -122,6 +122,10 @@ export class CryptoCurrencyStore implements Repository<CryptoCurrencyDto, Crypto
     return this.view.totals(options);
   }
 
+  filled(options: FilterOptions<CryptoCurrencyDto>): CryptoCurrencyField[] {
+    return this.view.filled(options);
+  }
+
   min<K extends CryptoCurrencyField>(column: K): CryptoCurrencyDto[K] | null {
     return this.view.min(column);
   }

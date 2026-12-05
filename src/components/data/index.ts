@@ -18,7 +18,7 @@ export type { CannotDeleteDialogProps, ConfirmDeleteDialogProps } from './Delete
 export { ResyncDialog } from './ResyncDialog';
 export type { ResyncDialogProps } from './ResyncDialog';
 export { ImportWizard } from './import/ImportWizard';
-export type { ImportSetup, ImportWizardProps } from './import/ImportWizard';
+export type { ImportMore, ImportSetup, ImportWizardProps } from './import/ImportWizard';
 export { StepIndicator } from './import/StepIndicator';
 export type { StepIndicatorProps, StepState } from './import/StepIndicator';
 export { UploadStep } from './import/UploadStep';
@@ -28,7 +28,7 @@ export type { MapStepProps, ValueControl, WizardField } from './import/MapStep';
 export { FilterStep } from './import/FilterStep';
 export type { FilterStepProps } from './import/FilterStep';
 export { ConfirmStep } from './import/ConfirmStep';
-export type { ConfirmStepProps } from './import/ConfirmStep';
+export type { ConfirmField, ConfirmStepProps } from './import/ConfirmStep';
 export { RunningStep } from './import/RunningStep';
 export type { RunningStepProps } from './import/RunningStep';
 export { FailedStep, ResultStep } from './import/ResultStep';
@@ -36,7 +36,10 @@ export type {
   DownloadKind,
   DownloadOutcome,
   FailedStepProps,
+  ImportCount,
+  ImportDownload,
   ImportOutcome,
+  ImportQuestion,
   NotSaved,
   ResultStepProps,
 } from './import/ResultStep';

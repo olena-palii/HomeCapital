@@ -34,9 +34,13 @@ import { countOf } from '../../format/formatters';
 import { CellContent } from '../../components/data/table-cells';
 import { relationLabel, relationPage, usePageLinks } from './relations';
 import { PageTitle } from '../shared/PageTitle';
+import { CurrencyValueSelect } from '../shared/CurrencyValueSelect';
 import type { PageBack } from '../shared/PageTitle';
 import { useDataPage } from './useDataPage';
 import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
+
+/** True for the key of a currency field: `currency`, or one that ends in `_currency`. */
+const isCurrencyKey = (key: string) => key === 'currency' || key.endsWith('_currency');
 
 export type DataPageProps<
   TRow extends { id: number },
@@ -376,6 +380,15 @@ export function DataPage<
     const own = config.import.controls?.[key];
     if (own) return own(context);
     const field = config.fields.find((candidate) => candidate.id === key);
+    // A currency the dialog does not have is picked from every currency, not typed.
+    if (!field && isCurrencyKey(key))
+      return {
+        start: '',
+        render: ({ value, onChange }) => (
+          <CurrencyValueSelect label={config.import.labels?.[key] ?? key} value={value as string} onChange={onChange} />
+        ),
+        text: (value) => (typeof value === 'string' ? value : ''),
+      };
     if (!field) return undefined;
     const cell = config.import.cells?.[key];
     return {
@@ -411,6 +424,7 @@ export function DataPage<
     control: valueControl(key),
     // The amount of a record: the wizard offers what to do with the sign of its column.
     amount: key === (config.import.amount ?? 'original_amount') || undefined,
+    handOnly: config.import.handOnly?.includes(key) || undefined,
   }));
 
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
@@ -537,6 +551,9 @@ export function DataPage<
       .catch(() => undefined);
   };
 
+  // Absent on a page whose records come only from an import and are never edited.
+  const { create, update } = config;
+
   return (
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
     <div className="relative flex min-h-full flex-col">
@@ -547,9 +564,11 @@ export function DataPage<
           actions={
             <>
               {actions}
-              <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
-                Add
-              </Button>
+              {config.create && (
+                <Button variant="primary" icon={Plus} size="fit" onClick={() => setOpen({ kind: 'add' })}>
+                  Add
+                </Button>
+              )}
               <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
                 Import CSV
               </Button>
@@ -596,7 +615,20 @@ export function DataPage<
           toolbar={{
             search: state.search,
             onSearchChange: state.setSearch,
-            columns: { all: config.columns, hidden: state.hidden, onChange: state.setHidden },
+            columns: {
+              all: config.columns,
+              hidden: state.hidden,
+              onChange: state.chooseColumns,
+              defaults: { hidden: state.defaultHidden, onReset: state.showDefaultColumns },
+              withData: state.columnsWithData,
+              presets: config.filledColumns && [
+                {
+                  label: 'Columns with data',
+                  checked: state.columnsWithData,
+                  onSelect: () => state.setColumnsWithData(!state.columnsWithData),
+                },
+              ],
+            },
             filters: config.filters && {
               content: config.filters.render(state.filters, state.setFilters, context),
               changed: state.filtersChanged,
@@ -643,7 +675,7 @@ export function DataPage<
                   }
                 : undefined
             }
-            onEdit={(row) => setOpen({ kind: 'edit', row })}
+            onEdit={config.update && ((row) => setOpen({ kind: 'edit', row }))}
             onDelete={(row) => askDelete(row)}
             onRowClick={(row) => setDetailsId(row.id)}
             activeId={shownId}
@@ -718,7 +750,7 @@ export function DataPage<
                 onEdit: () => setOpen({ kind: 'section', row: detailsRow }),
               }
             }
-            onEdit={() => setOpen({ kind: 'edit', row: detailsRow })}
+            onEdit={config.update && (() => setOpen({ kind: 'edit', row: detailsRow }))}
             onDelete={() => askDelete(detailsRow)}
             onClose={() => {
               setDetailsId(null);
@@ -740,11 +772,12 @@ export function DataPage<
             if (saved) written();
           })}
         {open?.kind === 'add' &&
+          create &&
           (config.dialog?.({
             mode: 'add',
             initial: defaults,
             page: context,
-            onSave: (values) => save(() => config.create(values)),
+            onSave: (values) => save(() => create(values)),
             onClose: close,
           }) ?? (
             <RecordDialog
@@ -753,7 +786,7 @@ export function DataPage<
               fields={config.fields}
               page={context}
               initial={defaults}
-              onSave={(values) => save(() => config.create(values))}
+              onSave={(values) => save(() => create(values))}
               onClose={close}
             />
           ))}
@@ -806,7 +839,9 @@ export function DataPage<
             fields={importFields}
             oneOf={config.import.oneOf}
             modes={config.import.modes}
-            onImport={(rows, columns) => config.import.run(rows, columns).finally(afterImport)}
+            onImport={(rows, columns, more) => config.import.run(rows, columns, more).finally(afterImport)}
+            confirmFields={config.import.confirmFields}
+            confirmValues={config.import.confirmValues}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
             remembered={lastImport}
             onRemember={setLastImport}
@@ -855,11 +890,12 @@ export function DataPage<
           </AlertDialog>
         )}
         {open?.kind === 'edit' &&
+          update &&
           (config.dialog?.({
             mode: 'edit',
             initial: valuesOf(open.row),
             page: context,
-            onSave: (values) => save(() => config.update(open.row.id, values)),
+            onSave: (values) => save(() => update(open.row.id, values)),
             onClose: close,
           }) ?? (
             <RecordDialog
@@ -868,7 +904,7 @@ export function DataPage<
               fields={config.fields}
               page={context}
               initial={valuesOf(open.row)}
-              onSave={(values) => save(() => config.update(open.row.id, values))}
+              onSave={(values) => save(() => update(open.row.id, values))}
               onClose={close}
             />
           ))}

@@ -25,3 +25,17 @@ describe('component gallery', () => {
     },
   );
 });
+
+describe('import wizard page of the gallery', () => {
+  it('shows the wizard with a question, with the dates of Confirm, and with more lines of the result', async () => {
+    const screen = await render(<Gallery initialPage="dialogs/import" />);
+
+    await expect.element(screen.getByText('Confirm: with a question of the import')).toBeVisible();
+    await expect.element(screen.getByText('3 account numbers match no account of Monobank')).toBeVisible();
+    await expect.element(screen.getByText('Confirm: with the dates of a statement')).toBeVisible();
+    await expect.element(screen.getByRole('textbox', { name: 'Period From' })).toHaveValue('2026-03-01');
+    await expect.element(screen.getByText('2 records updated')).toBeVisible();
+    await expect.element(screen.getByText('1 record changed')).toBeVisible();
+    await expect.element(screen.getByText('0 accounts created')).not.toBeInTheDocument();
+  });
+});

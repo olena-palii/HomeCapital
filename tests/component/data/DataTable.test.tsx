@@ -313,6 +313,28 @@ describe('DataTable', () => {
     expect(grid.getBoundingClientRect().right - date.right).toBeGreaterThan(250);
   });
 
+  it('the sortable headers of every kind stand on one line', async () => {
+    type Record = { id: number; date: string; name: string; amount: number; note: string };
+    const screen = await render(
+      table<Record>({
+        columns: [
+          { id: 'date', header: 'Date', kind: 'date', sortable: true },
+          { id: 'name', header: 'Name', kind: 'text', sortable: true },
+          { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
+          { id: 'note', header: 'Note', kind: 'longText', sortable: true },
+        ],
+        rows: [{ id: 1, date: '2026-11-19', name: 'Food', amount: 5, note: 'Rent' }],
+      }),
+    );
+
+    const top = (name: string) =>
+      screen
+        .getByRole('button', { name: new RegExp(`^${name}$`, 'i') })
+        .element()
+        .getBoundingClientRect().top;
+    expect(['Name', 'Amount', 'Note'].map(top)).toEqual(Array(3).fill(top('Date')));
+  });
+
   it('a longText column is 240px wide whatever its text; a longer text is cut at that width with a tooltip', async () => {
     type Note = { id: number; note: string };
     const long = 'Weekly shop at the market and the supermarket on the way home from work';

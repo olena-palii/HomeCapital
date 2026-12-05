@@ -128,7 +128,7 @@ function SortButton<TRow>({
       type="button"
       onClick={onClick}
       className={classes(
-        'inline-flex cursor-pointer items-center gap-1 rounded-sm uppercase hover:text-text',
+        'inline-flex cursor-pointer items-center gap-1 rounded-sm align-middle uppercase hover:text-text',
         focusRing,
       )}
     >

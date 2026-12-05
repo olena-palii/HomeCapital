@@ -17,6 +17,7 @@ type RelationTarget = {
 const targets: Record<string, RelationTarget> = {
   balances: { noun: 'balance', page: 'data/balances', filter: (id) => ({ account_id: [String(id)] }) },
   transfers: { noun: 'transfer', page: 'data/transfers', filter: (id) => ({ account_id: [String(id)] }) },
+  transactions: { noun: 'transaction', page: 'data/transactions', filter: (id) => ({ account_id: [String(id)] }) },
   accounts: { noun: 'account', page: 'data/accounts', filter: (id) => ({ institution_id: [String(id)] }) },
   commissions: {
     noun: 'commission',

@@ -20,6 +20,7 @@ import { IncomesPage } from './pages/IncomesPage';
 import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
+import { TransactionsPage } from './pages/TransactionsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { CashFlowReportPage } from './pages/CashFlowReportPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
@@ -75,6 +76,7 @@ const yearPages: PageId[] = [
   'data/crypto-investments',
   'data/balances',
   'data/transfers',
+  'data/transactions',
 ];
 
 /**
@@ -576,6 +578,18 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/transactions' && scope) {
+    return (
+      <TransactionsPage
+        scope={scope}
+        onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();

@@ -17,6 +17,7 @@ import {
   Repeat2,
   Receipt,
   Scale,
+  ScrollText,
   Tag,
   TrendingUp,
   Wallet,
@@ -48,6 +49,7 @@ export type PageId =
   | 'data/commissions'
   | 'data/accounts'
   | 'data/institutions'
+  | 'data/transactions'
   | 'reports/cash-flow'
   | 'reports/expenses'
   | 'reports/incomes'
@@ -75,6 +77,10 @@ const dataItem = (id: PageId, label: string, icon: LucideIcon): MenuItem => ({ i
 
 export const menu: Record<MenuTab, MenuSection[]> = {
   data: [
+    {
+      title: 'Statements',
+      items: [dataItem('data/transactions', 'Transactions', ScrollText)],
+    },
     {
       title: 'Expenses',
       items: [dataItem('data/expenses', 'Expenses', Receipt), dataItem('data/categories', 'Categories', Tag)],
@@ -141,7 +147,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
 };
 
 /** The page the app opens on. */
-export const startPage: PageId = 'data/expenses';
+export const startPage: PageId = 'data/transactions';
 
 /**
  * The menu item of a page.

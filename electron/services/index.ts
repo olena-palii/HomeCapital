@@ -33,6 +33,8 @@ export * from './refunds';
 export * from './record-accounts';
 export * from './balances';
 export * from './transfers';
+export * from './statements';
+export * from './transactions';
 export * from './years';
 export * from './files';
 export * from './data-transfer';

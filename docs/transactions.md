@@ -1,0 +1,209 @@
+# Transactions
+
+## Purpose
+
+Keep every operation of a bank or broker statement as the institution wrote it, on its account, so the history of an
+account can be checked against what the institution says, and browse them in one place in one chosen currency.
+
+## Capabilities
+
+- [Statement import](#statement-import) — load a statement file of an institution into its accounts
+- [Duplicates and changed operations](#duplicates-and-changed-operations) — what a file loaded again does
+- [Statements](#statements) — the imported periods of each account
+- [List and browse](#list-and-browse) — sort, filter, search, paginate, with money in and money out
+- [Batch delete](#batch-delete) — delete many transactions in one call
+- [Export and import of all data](#export-and-import-of-all-data) — transactions and statements in the folder of all
+  data
+
+## Global rules
+
+- [ ] A transaction comes only from an import: it cannot be added, edited, or changed in bulk.
+- [ ] A transaction has an account, a date, an original amount with its sign (below zero is money out), and an
+      original currency; the time and every value the file gives about the operation are optional.
+- [ ] A value the app takes from the file as the institution wrote it is kept as written: the description, the
+      operation id, the reference, the status, the transaction type, the direction, the counterparty and its
+      account, the amount and currency of the purchase or payment, the exchange rate, the balance after, the
+      category, the commission with its currency, type (OUR, SHA), and description, the amount and currency the counterparty sent
+      with the external commission taken on the way, and the asset, quantity, and price of a trade.
+- [ ] A transaction of an account with a currency is in that currency; another currency fails its row with
+      `EUR Account is selected`. A multi-currency account takes any currency.
+- [ ] A transaction is in a currency of the catalog.
+- [ ] A closed account takes transactions like an active one.
+- [ ] Every transaction is kept converted into each default currency, as for
+      [expenses](expenses.md#shared-concept-converted-amount).
+- [ ] The years of transactions are in the [year list](years.md).
+- [ ] An account that transactions point at cannot be deleted, does not move to another institution, and takes no
+      currency its transactions are not in, as described in [Accounts](accounts.md).
+
+---
+
+### Statement import
+
+**Purpose.** Load every operation of a statement file of an institution, in one step, into the right accounts.
+
+**Workflow — success.**
+
+1. User picks the institution, and either the one account of the file or the column that holds the account number of
+   each row.
+2. User says which file column holds the date, the amount, and any other value (see [Import formats](import.md)).
+3. The app fills the period of the statement with the dates of the first and the last operation; the user may widen
+   it.
+4. The app stores the operations, and reports how many were imported, skipped as duplicates, updated, changed, and
+   failed, and how many accounts it created.
+
+**Workflow — unknown account numbers.**
+
+1. Some account numbers of the file end with last four digits no account of the institution has.
+2. The app stores nothing and names the column and the numbers.
+3. User confirms, and the app creates an account for each number and imports the file again; or cancels.
+
+**Rules.**
+
+- [ ] The date and the amount are required; the currency is optional.
+- [ ] A row without a currency takes the currency of its account; on a multi-currency account it fails with
+      `Currency is required`.
+- [ ] An account given for the whole file must be an account of the institution, active or closed; otherwise the
+      import is rejected and nothing is stored.
+- [ ] An import with neither an account for the whole file nor a column of account numbers is rejected with
+      `An account or an account number column is required`.
+- [ ] By account number, a row goes to the account of the institution whose last four digits end the number:
+      `**** 1234`, `U***1234`, and `UA21...1234` all match `1234`.
+- [ ] A number with fewer than four digits fails its row with `Account number needs four digits`; a number two
+      accounts of the institution end with fails its rows with `Several accounts end with 1234`.
+- [ ] A created account is named `Imported`, has the last four digits of its number, the type account, and the
+      status active, and the currency its rows share, or none (multi-currency) when they do not share one.
+- [ ] An account is created only for a number with at least one row stored on it; a number whose rows all fail
+      gets none.
+- [ ] The time is read from its own column, or else from a date cell that has a time (`24.12.2025 17:44:31`), and is
+      kept as `17:44:31`; a date without a time keeps no time.
+- [ ] A cell of the time column must be a time alone (`17:44`, `2:05 PM`); any other cell, a date with a time
+      included, fails its row.
+- [ ] A counterparty amount or a commission may be written with its currency (`3762,00 USD`).
+- [ ] A currency written in such a cell is one of the catalog; any other fails its row with
+      `Unsupported currency: FEE`.
+- [ ] An external commission is kept as the file writes it, as text: `20,00 USD, 0,00 USD`.
+- [ ] An amount of the purchase or payment, or a counterparty amount, needs its currency; without one the row
+      fails.
+- [ ] A commission without a currency is kept without one and shown in the currency of the transaction; a
+      commission currency without a commission fails its row.
+- [ ] The asset, quantity, and price are read from the file of any institution.
+- [ ] A period side that is not a `YYYY-MM-DD` date rejects the import with `Period must be YYYY-MM-DD dates`, and a
+      start after the end with `Statement To must not be before Statement From`.
+- [ ] A period that leaves an operation of the file outside rejects the import with
+      `Period must include every transaction of the file`.
+- [ ] A row that fails is reported with its reason under the header of the file; the other rows are stored.
+- [ ] The import is all or nothing beyond its failed rows: when it is rejected, neither its transactions, its
+      statements, nor the accounts it created are kept.
+
+---
+
+### Duplicates and changed operations
+
+**Purpose.** Let the user load overlapping statements without storing an operation twice, and keep an operation up
+to date when the institution changed it.
+
+**Workflow.**
+
+1. User imports a statement that covers days already imported.
+2. The app skips the operations already stored, writes the new status of those whose status changed, writes
+   the new values of those the institution changed, and fills the values the stored ones lacked.
+3. The app reports the counts and offers the changed rows as a table.
+
+**Rules.**
+
+- [ ] A row with an operation id is the stored transaction of the same account, id, and currency: the same values
+      are a duplicate; another status, values the stored transaction lacks, or both are written and counted as
+      updated; any other change writes the values that differ and is counted as changed. Only changed rows are
+      offered as the table of changed rows.
+- [ ] Only the values a row gives are compared and written: a file with fewer columns erases no stored value.
+- [ ] Two rows of one file with the same operation id, account, and currency are counted as rows without an id, and
+      so is a row whose operation id, account, and currency several stored transactions share.
+- [ ] A row without an operation id is a duplicate of a stored transaction with the same account, date, amount,
+      currency, and description, and the same time when both have one. Equal rows are counted: with two stored and
+      three in the file, one is added.
+- [ ] The reference, the status, and the direction never make a row without an id new.
+- [ ] A row without an id whose stored transaction lacks values it gives, and has every other value it gives, fills
+      those values and is counted as updated; one with any value other than a stored one is a duplicate and fills
+      nothing.
+
+---
+
+### Statements
+
+**Purpose.** Record which periods of each account were imported.
+
+**Workflow.**
+
+1. User imports a statement file.
+2. The app records, for each account with an operation in the file, the period and the file name.
+
+**Rules.**
+
+- [ ] A period side left out is the date of the first or the last operation of the file.
+- [ ] An account whose operations were all duplicates still gets the statement.
+- [ ] No statement is recorded when one of the account already covers the whole period.
+- [ ] Deleting transactions leaves the statements; deleting an account deletes its statements.
+
+---
+
+### List and browse
+
+**Purpose.** Let the user find and review the transactions of every account, in one chosen currency.
+
+**Workflow.**
+
+1. User picks a default currency and a year, and browses transactions, newest first.
+2. User filters by institution, account type, account, flow, original amount, original currency, and status.
+3. User searches for an operation id or a counterparty account.
+4. The app shows money in and money out.
+
+**Rules.**
+
+- [ ] Converted amounts, the date range, and pagination work as for [expenses](expenses.md#list-and-browse).
+- [ ] Listing returns transactions by date, then by time, newest first; a transaction without a time comes after
+      those of its day with one.
+- [ ] Every transaction comes with its account and the institution of the account, as for
+      [balances](balances.md#list-and-browse).
+- [ ] Flow Money In shows the transactions with an amount of 0 or more, Money Out those below zero.
+- [ ] The statuses to filter by are those of every stored transaction, each once.
+- [ ] The original amount filter keeps transactions whose original amount, without its minus, is between the two
+      bounds, as for [expenses](expenses.md#list-and-browse).
+- [ ] Search is a partial, case-insensitive match on every text value of a transaction and the name of the
+      institution, the name, and the last four digits of its account.
+- [ ] With a currency chosen, the response includes money in, money out (as an amount of 0 or more), and net, each with
+      the number of its transactions and of those unconverted; money in has those of 0 or more, money out those below
+      zero, and net both.
+
+---
+
+### Batch delete
+
+**Purpose.** Let the user delete many transactions in one call.
+
+**Workflow.**
+
+1. User selects transactions, or a filter.
+2. The app deletes them and reports how many were deleted.
+
+**Rules.**
+
+- [ ] Selection follows the [selection model of expenses](expenses.md#shared-concept-selection-model).
+- [ ] The statements of the accounts stay.
+
+---
+
+### Export and import of all data
+
+**Purpose.** Keep transactions and statements in the folder of all data, so a database can be rebuilt from it.
+
+**Workflow.**
+
+1. User exports all data: the folder gets `statements.csv` and `transactions.csv`.
+2. User imports the folder into another database.
+
+**Rules.**
+
+- [ ] A file names the account as Balances does: institution, account type, account name, and last four digits.
+- [ ] The import of `transactions.csv` follows the duplicate rules above, creates no account, and records no
+      statement; importing the same file twice adds nothing the second time.
+- [ ] A statement equal to a stored one in every value is a duplicate.

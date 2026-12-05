@@ -414,6 +414,7 @@ describe('ImportWizard', () => {
         ['Vat', 'taxes', 'fees', 'taxes'],
       ],
       { Name: 'name', 'Type (2)': 'type', Target: 'target' },
+      { fileName: 'categories.csv', values: {} },
     ]);
   });
 
@@ -1353,6 +1354,7 @@ describe('ImportWizard', () => {
         ['2026-01-05', '20', 'Card', 'Paid'],
       ],
       { Date: 'date', Amount: 'amount', 'Kind (2)': 'kind' },
+      { fileName: 'statement.csv', values: {} },
     ]);
   });
 
@@ -1426,5 +1428,146 @@ describe('ImportWizard', () => {
     const value = filter.getByRole('button', { name: 'Choose values' });
     expect(top(value)).toBeGreaterThan(top(filter.getByRole('combobox', { name: 'Column' })));
     expect(value.element().getBoundingClientRect().width).toBeGreaterThan(100);
+  });
+
+  it('an outcome with a question returns to Confirm with it; the confirming button imports again with the answer, the other closes it', async () => {
+    const question = {
+      title: '2 account numbers match no account',
+      lines: ['Card: **** 9999, **** 8888', 'Create an account for each of them?'],
+      confirm: 'Create accounts',
+      cancel: 'Cancel',
+      answer: 'create',
+    };
+    const onImport = vi.fn((_rows: string[][], _columns: Record<string, string>, more: { answer?: string }) =>
+      Promise.resolve(more.answer ? importResult({ imported: 2 }) : { ...importResult(), question }),
+    );
+    const screen = await render(wizard({ onImport }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+
+    await importFile(dialog);
+
+    const box = await messageBox(dialog, '2 account numbers match no account');
+    expect(box.textContent).toContain('Card: **** 9999, **** 8888');
+    expect(box.textContent).toContain('Create an account for each of them?');
+    expect(steps(dialog.element()).find((step) => step.current)?.name).toBe('4Confirm');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog.getByText('2 account numbers match no account')).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('button', { name: 'Import' })).toBeVisible();
+    expect(onImport).toHaveBeenCalledTimes(1);
+
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await dialog.getByRole('button', { name: 'Create accounts' }).click();
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
+    expect(onImport).toHaveBeenCalledTimes(3);
+    expect(onImport.mock.calls[2][2]).toEqual({ fileName: 'categories.csv', values: {}, answer: 'create' });
+  });
+
+  it('the fields of Confirm stand side by side, each as wide as its content', async () => {
+    // The size the app window opens at, so the dialog has the width it has in the app.
+    await page.viewport(1280, 800);
+    try {
+      const screen = await render(
+        wizard({
+          fields: moneyFields,
+          confirmFields: [
+            { key: 'from', label: 'Statement From' },
+            { key: 'to', label: 'Statement To' },
+          ],
+          confirmValues: () => Promise.resolve({ from: '2026-01-01', to: '2026-01-03' }),
+        }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+      await openFilter(dialog);
+      await dialog.getByRole('button', { name: 'Next' }).click();
+
+      const from = dialog.getByRole('textbox', { name: 'Statement From' });
+      const to = dialog.getByRole('textbox', { name: 'Statement To' });
+      await expect.element(to).toBeVisible();
+      const fromBox = from.element().getBoundingClientRect();
+      const toBox = to.element().getBoundingClientRect();
+      expect(toBox.top).toBe(fromBox.top);
+      // Only the calendar button of the first field and the gap of the row stand between them.
+      expect(toBox.left - fromBox.right).toBeLessThan(80);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  it('the dates of Confirm start with what the page gives for the rows, and go to the import', async () => {
+    const confirmValues = vi.fn(() => Promise.resolve({ from: '2026-01-01', to: '2026-01-03' }));
+    const onImport = vi.fn(() => Promise.resolve(importResult({ imported: 3 })));
+    const screen = await render(
+      wizard({
+        fields: moneyFields,
+        onImport,
+        confirmFields: [
+          { key: 'from', label: 'Period From' },
+          { key: 'to', label: 'Period To' },
+        ],
+        confirmValues,
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await openFilter(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(dialog.getByRole('textbox', { name: 'Period From' })).toHaveValue('2026-01-01');
+    await expect.element(dialog.getByRole('textbox', { name: 'Period To' })).toHaveValue('2026-01-03');
+    expect(confirmValues.mock.calls[0]).toEqual([
+      [
+        ['Date', 'Amount', 'Kind'],
+        ['2026-01-01', '-125.50', 'Card'],
+        ['2026-01-02', '300', 'Transfer'],
+        ['2026-01-03', '-7', 'Fee'],
+      ],
+      { Date: 'date', Amount: 'amount', Kind: 'kind' },
+    ]);
+    await dialog.getByRole('textbox', { name: 'Period To' }).fill('2026-01-31');
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
+    expect((onImport.mock.calls[0] as unknown[])[2]).toEqual({
+      fileName: 'statement.csv',
+      values: { from: '2026-01-01', to: '2026-01-31' },
+    });
+  });
+
+  it('a field set by hand only offers no column of the file', async () => {
+    const screen = await render(
+      wizard({ fields: [...fields, { key: 'institution', label: 'Institution', required: true, handOnly: true }] }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+    await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(categoriesCsv));
+
+    await dialog.getByRole('combobox', { name: 'Column for Institution' }).click();
+    expect(optionNames()).toEqual(['Do not import', 'Set a value']);
+  });
+
+  it('shows a count of the result only above 0, and an extra download saves its rows', async () => {
+    const changedRows = [['Name'], ['Food']];
+    const onImport = vi.fn(() =>
+      Promise.resolve({
+        ...importResult({ imported: 1 }),
+        counts: [
+          { count: 2, noun: 'record', verb: 'updated' },
+          { count: 0, noun: 'account', verb: 'created' },
+        ],
+        downloads: [
+          { kind: 'changed', label: 'Changed Rows', rows: changedRows },
+          { kind: 'empty', label: 'Nothing', rows: [] },
+        ],
+      }),
+    );
+    const onDownload = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const screen = await render(wizard({ onImport, onDownload }));
+    const dialog = screen.getByRole('dialog', { name: 'Import from CSV' });
+
+    await importFile(dialog);
+
+    const box = await messageBox(dialog, 'Import Successful!');
+    expect(box.textContent).toContain('2 records updated');
+    expect(box.textContent).not.toContain('created');
+    await expect.element(dialog.getByRole('button', { name: 'Download Nothing' })).not.toBeInTheDocument();
+    await dialog.getByRole('button', { name: 'Download Changed Rows' }).click();
+    expect(onDownload).toHaveBeenCalledWith('changed', changedRows);
   });
 });

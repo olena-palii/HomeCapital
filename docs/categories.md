@@ -37,7 +37,7 @@ reassign the expenses first.`
 - [ ] The icon is one of a fixed list of category icons, each the name of a
       Lucide icon (`shopping-cart`, `utensils`, `house`, ...); any other value is
       rejected with `Invalid icon: <value>. Expected format: one of the category
-    icons`.
+  icons`.
 - [ ] A new installation comes with preloaded default categories (see
       [Seed data](data-storage.md#seed-data)).
 

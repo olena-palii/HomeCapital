@@ -55,6 +55,10 @@ export interface ImportResult {
   numberFormat: NumberFormat;
   /** Rows import added to the services `ForeignIdField`s point at, by column (e.g. `{ category: 2 }`). */
   created: Record<string, number>;
+  /** Only from a service whose write tells changed rows: stored rows the file gave other values. */
+  changed?: number;
+  /** With `changed`: the file's header, then each changed row as in the file, in file order; empty when none. */
+  changedRows?: string[][];
   /**
    * Only when asked with `rowIds`: for each data row of the file, in file order, the id of the record it was stored
    * as; null for a failed row, a duplicate, and a row written over a stored one.
@@ -85,6 +89,8 @@ export type WriteCounts<TRow, TInsert = unknown> = {
   updated: number;
   duplicates: TInsert[];
   rows: TRow[];
+  /** Given rows written over stored rows they changed; only from a write that tells them, and among `rows`' sources. */
+  changed?: TInsert[];
 };
 export type ServiceDescription = {
   batchFields: string[];
@@ -201,6 +207,16 @@ export abstract class ReadService<
       size,
     });
     return { ...result, items: this.foreignFields.addLabels(result.items) };
+  }
+
+  /**
+   * The columns with a value in at least one row that the filters and the search of `list` match, whatever the
+   * page: "Columns with data" shows only them.
+   * @param options - filter DTO and search, as `list` takes them.
+   * @returns the stored columns, in column order.
+   */
+  filledColumns(options: ListOptions<FilterDtoOf<TFields>, TRow> = {}): string[] {
+    return this.repository.filled(this.toRepoFilter(options)) as string[];
   }
 
   /**
@@ -755,7 +771,8 @@ export abstract class ImportService<
     errors.sort((a, b) => a.index - b.index);
 
     const { fresh, taken } = this.splitTakenUnique(validDtos);
-    const { rows, duplicates, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
+    const { rows, duplicates, changed, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
+    const changedIndexes = (changed ?? []).map((row) => fileIndex.get(row) as number).sort((a, b) => a - b);
     const duplicateIndexes = [...taken, ...duplicates].map((row) => fileIndex.get(row) as number).sort((a, b) => a - b);
     if (rows.length > 0) this.afterWrite(rows);
 
@@ -771,6 +788,9 @@ export abstract class ImportService<
       failedRows: errorTable(header, rawRows, errors),
       ...formats,
       created: Object.fromEntries(Object.entries(created).map(([column, labels]) => [column, labels.length])),
+      ...(changed
+        ? { changed: changedIndexes.length, changedRows: duplicateTable(header, rawRows, changedIndexes) }
+        : {}),
       ...(opts.rowIds ? { ids: storedIds(rawRows.length, fresh, duplicates, rows, fileIndex) } : {}),
     };
   }
@@ -900,17 +920,25 @@ export abstract class ImportService<
   }
 }
 
+/** A cell of a dash alone, which some files write for no value: a hyphen, a figure, en, em, or horizontal dash, or a minus. */
+const DASH_ONLY = /^[-\u2012\u2013\u2014\u2015\u2212]$/;
+
 /**
  * Converts a row from an array to an object by field key.
  * @example
- * toRecord(['date', 'amount', 'category'], ['2026-10-01', ' 12.50 ', 'Groceries']);
- * // => { date: '2026-10-01', amount: '12.50', category: 'Groceries' }
+ * toRecord(['date', 'amount', 'category'], ['2026-10-01', ' 12.50 ', '—']);
+ * // => { date: '2026-10-01', amount: '12.50', category: '' }
  * @param keys - field key of each file column.
  * @param rawRow - file row.
- * @returns the trimmed cells by field key; empty for a missing cell.
+ * @returns the trimmed cells by field key; empty for a missing cell and for a dash alone.
  */
 function toRecord(keys: string[], rawRow: string[]): Record<string, string> {
-  return Object.fromEntries(keys.map((key, i) => [key, (rawRow[i] ?? '').trim()]));
+  return Object.fromEntries(
+    keys.map((key, i) => {
+      const cell = (rawRow[i] ?? '').trim();
+      return [key, DASH_ONLY.test(cell) ? '' : cell];
+    }),
+  );
 }
 
 /**

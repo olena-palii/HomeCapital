@@ -178,3 +178,42 @@ describe('AccountService with related records of the five tables', () => {
     expect(unwrap(services.accounts.update(white.id, { institution_id: ibkr.id })).institution_id).toBe(ibkr.id);
   });
 });
+
+describe('AccountService with related transactions', () => {
+  /** Services with the account Black of Monobank, which has transactions in USD and EUR. */
+  function withTransactions() {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const privat = addBank(services, 'Privatbank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
+    unwrap(
+      services.transactions.importStatement(
+        [
+          ['date', 'original_amount', 'original_currency'],
+          ['2026-03-01', '-5', 'USD'],
+          ['2026-03-02', '7', 'EUR'],
+        ],
+        { institution_id: mono.id, account_id: black.id, file_name: 'black.csv' },
+      ),
+    );
+    return { services, black, privat };
+  }
+
+  it('lists the transactions with their currencies among the related records', () => {
+    const { services, black } = withTransactions();
+    expect(services.accounts.relations(black.id)).toEqual([
+      { table: 'transactions', count: 2, currencies: ['EUR', 'USD'] },
+    ]);
+  });
+
+  it('is not deleted, does not move to another institution, and takes no currency its transactions are not in', () => {
+    const { services, black, privat } = withTransactions();
+    expect(services.accounts.delete(black.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+    expect(services.accounts.update(black.id, { institution_id: privat.id }).ok).toBe(false);
+    expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual({
+      ok: false,
+      issues: [{ field: 'currency', message: 'Account has records in other currencies' }],
+    });
+    expect(services.accounts.get(black.id)).toMatchObject({ currency: null, institution_id: black.institution_id });
+  });
+});

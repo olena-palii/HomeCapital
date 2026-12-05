@@ -1,5 +1,6 @@
 import type { AccountStatus, AccountType, FilterOptions, InstitutionKind, Origin, SortSpec } from '@db';
-import { capitalize, ConvertedService, Field, ForeignIdField } from './core';
+import { z } from 'zod';
+import { capitalize, ConvertedService, errorNotFound, Field, ForeignIdField } from './core';
 import type {
   ConvertibleRow,
   CreateInputOf,
@@ -137,6 +138,179 @@ export const currencyToSet = (currency: string): Issue => ({
   field: 'account_id',
   message: `${currency} Original Currency must be set`,
 });
+
+/**
+ * Limits the rows of a filter to the accounts of the given institutions and types.
+ * @param options - repository filter of rows with an `account_id`.
+ * @param accounts - the accounts.
+ * @param match - the institutions and types; none of either is no limit.
+ * @returns the filter.
+ */
+export function accountTypeAndInstitution<TRow>(
+  options: FilterOptions<TRow>,
+  accounts: AccountService,
+  match: { institutionIds?: number[]; types?: string[] },
+): FilterOptions<TRow> {
+  if (!match.institutionIds?.length && !match.types?.length) return options;
+  const ids = accounts.idsMatching(match);
+  const column = 'account_id' as keyof TRow;
+  return { ...options, oneOf: [...(options.oneOf ?? []), { column, values: ids.length > 0 ? ids : NO_IDS }] };
+}
+
+/**
+ * Search of rows with an account also finds a row by the name of the institution of its account, the name of the
+ * account, and its last four digits.
+ * @param options - repository filter of rows with an `account_id`.
+ * @param accounts - the accounts.
+ * @returns the filter.
+ */
+export function accountSearch<TRow>(options: FilterOptions<TRow>, accounts: AccountService): FilterOptions<TRow> {
+  if (!options.search) return options;
+  const ids = accounts.idsMatching({ term: options.search.term });
+  if (ids.length === 0) return options;
+  const column = 'account_id' as keyof TRow;
+  return {
+    ...options,
+    search: { ...options.search, orOneOf: [...(options.search.orOneOf ?? []), { column, values: ids }] },
+  };
+}
+
+/**
+ * Sorting by account orders rows by institution name, then account name, then last four digits.
+ * @param sort - the sort chain.
+ * @param accounts - the accounts.
+ * @returns the chain.
+ */
+export function sortByAccount<TRow>(sort: SortSpec<TRow>[], accounts: AccountService): SortSpec<TRow>[] {
+  if (!sort.some((spec) => spec.column === 'account_id')) return sort;
+  const rank = accounts.rank();
+  return sort.map((spec) => (spec.column === 'account_id' ? { ...spec, rank } : spec));
+}
+
+/**
+ * Formats a column of an export file that names the account of a row.
+ * @param column - a column of `ACCOUNT_COLUMNS`.
+ * @param accounts - the accounts.
+ * @returns the formatter of its cell.
+ */
+export function accountColumnFormatter(
+  column: AccountColumn,
+  accounts: AccountService,
+): (row: Record<string, unknown>) => string {
+  const byId = new Map(accounts.choices().map((account) => [account.id, account]));
+  const read = ACCOUNT_COLUMNS[column];
+  return (row) => {
+    const account = byId.get(row.account_id as number);
+    return account ? read(account) : '';
+  };
+}
+
+/** Header of the column an import adds to its file: the id of the account of each row, or why it has none. */
+export const ACCOUNT_ID_CELL = '\u0000account-id';
+
+/** Starts the added cell of a row whose account was not found; the reason follows. */
+const NO_ACCOUNT_ID = '\u0000no-account-id:';
+
+/**
+ * The cell of the account of a row that has none.
+ * @param reason - why it has none.
+ */
+export function noAccountCell(reason: string): string {
+  return NO_ACCOUNT_ID + reason;
+}
+
+/**
+ * The required account of a row, an id. An import file names it by the column `ACCOUNT_ID_CELL` its service adds,
+ * whose cell is the id or why the row has no account (`accountCellIssue`).
+ */
+export class AccountIdCellField extends Field {
+  /** Type-only: value accepted by the filter DTO under this field's key. */
+  declare readonly filterInput: number[];
+
+  constructor() {
+    const id = z.number().int().positive();
+    super(id, id.optional(), z.string(), z.string().optional());
+  }
+
+  exportFormat(value: unknown): string {
+    return typeof value === 'number' ? String(value) : '';
+  }
+
+  toRepoOneOf(input: number[] | undefined): number[] | undefined {
+    return input && input.length > 0 ? input : undefined;
+  }
+}
+
+/**
+ * Why the cell of an `AccountIdCellField` names no account.
+ * @param cell - the parsed cell: an id as text, or a reason.
+ * @param find - the account of an id; none for an id of no account.
+ * @returns the account, or the issue.
+ */
+export function accountOfCell(cell: unknown, find: (id: number) => AccountDto | null): Result<AccountDto> {
+  const fail = (message: string): Result<never> => ({ ok: false, issues: [{ field: 'account_id', message }] });
+  if (typeof cell === 'string' && cell.startsWith(NO_ACCOUNT_ID)) return fail(cell.slice(NO_ACCOUNT_ID.length));
+  const account = find(Number(cell));
+  return account ? { ok: true, data: account } : fail(errorNotFound(Number(cell)));
+}
+
+/**
+ * Adds to an import file the column `ACCOUNT_ID_CELL`: the account its institution, type, name, and last four
+ * digits name, as Balances writes them, or why none is found. The file's own account columns are not read further.
+ * @param data - the file, header first.
+ * @param columns - the column mapping of the import; without one, a column goes by its header.
+ * @param accounts - the accounts.
+ * @returns the file with the column, and the mapping that reads it.
+ */
+export function withAccountIdCells(
+  data: string[][],
+  columns: Partial<Record<string, string>> | undefined,
+  accounts: AccountService,
+): { data: string[][]; columns: Record<string, string> } {
+  const [header = [], ...rows] = data;
+  const keys = header.map((h) => (columns ? (columns[h] ?? '') : h));
+  const cell = (row: string[], key: AccountColumn) => row[keys.indexOf(key)] ?? '';
+  // A file names an account on many rows: each account it names is looked up once.
+  const lookups = new Map<string, ReturnType<AccountService['lookup']>>();
+  const withAccount = [
+    [...header, ACCOUNT_ID_CELL],
+    ...rows.map((row) => {
+      const criteria = {
+        institution: cell(row, 'institution'),
+        type: cell(row, 'account_type'),
+        name: cell(row, 'account'),
+        last_four: cell(row, 'last_four'),
+      };
+      const key = JSON.stringify(criteria);
+      const found = lookups.get(key) ?? accounts.lookup(criteria);
+      lookups.set(key, found);
+      return [
+        ...header.map((_, i) => row[i] ?? ''),
+        found.ok ? String(found.data.id) : noAccountCell(found.issues[0].message),
+      ];
+    }),
+  ];
+  const named = Object.keys(ACCOUNT_COLUMNS);
+  const mapped = Object.fromEntries(header.map((h, i) => [h, named.includes(keys[i]) ? '' : keys[i]]));
+  return { data: withAccount, columns: { ...mapped, [ACCOUNT_ID_CELL]: 'account_id' } };
+}
+
+/**
+ * The tables of an import result without the columns its service added to the file, which come after the file's
+ * own columns and before the `Error` column of the failed rows.
+ * @param result - the result.
+ * @param width - the number of columns of the file.
+ * @param added - the number of added columns.
+ */
+export function withoutAddedColumns<R extends ImportResult>(result: R, width: number, added: number): R {
+  const drop = (table: string[][]) => table.map((cells) => cells.slice(0, width));
+  return {
+    ...result,
+    duplicateRows: drop(result.duplicateRows),
+    failedRows: result.failedRows.map((cells) => [...cells.slice(0, width), ...cells.slice(width + added)]),
+    ...(result.changedRows ? { changedRows: drop(result.changedRows) } : {}),
+  };
+}
 
 type AccountRow = ConvertibleRow & { account_id: number | null };
 
@@ -316,25 +490,15 @@ export abstract class AccountRecordService<
     ];
     if (apart.length > 0) anyOf.push([...apart, { oneOf: [{ column, values: ids }] }]);
     else if (ids.length > 0 || outside) oneOf.push({ column, values: ids.length > 0 ? ids : NO_IDS });
-    if (institutionIds?.length || types?.length) {
-      const matching = this.accounts.idsMatching({ institutionIds, types });
-      oneOf.push({ column, values: matching.length > 0 ? matching : NO_IDS });
-    }
     const filtered = {
       ...options,
       oneOf: oneOf.length > 0 ? oneOf : undefined,
       anyOf: anyOf.length > 0 ? anyOf : undefined,
     };
-    if (!options.search) return filtered;
-    const accountIds = this.accounts.idsMatching({ term: options.search.term });
-    if (accountIds.length === 0) return filtered;
-    return {
-      ...filtered,
-      search: {
-        ...options.search,
-        orOneOf: [...(options.search.orOneOf ?? []), { column, values: accountIds }],
-      },
-    };
+    return accountSearch(
+      accountTypeAndInstitution(filtered, this.accounts, { institutionIds, types: types ?? [] }),
+      this.accounts,
+    );
   }
 
   /**
@@ -441,11 +605,6 @@ export abstract class AccountRecordService<
   /** The columns of an export file that name the account of a record. */
   protected override formatField(column: string): (row: Record<string, unknown>) => string {
     if (!this.accountColumns.includes(column as AccountColumn)) return super.formatField(column);
-    const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
-    const read = ACCOUNT_COLUMNS[column as AccountColumn];
-    return (row) => {
-      const account = byId.get(row.account_id as number);
-      return account ? read(account) : '';
-    };
+    return accountColumnFormatter(column as AccountColumn, this.accounts);
   }
 }

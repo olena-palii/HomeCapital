@@ -155,6 +155,20 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
   }
 
   /**
+   * The columns with a value in at least one matching row, counted in one pass.
+   * @param options - filter.
+   * @returns the columns, in column order.
+   */
+  filled(options: FilterOptions<InferSelectModel<T>>): (keyof InferSelectModel<T>)[] {
+    if (this.columns.length === 0) return [];
+    const counts = Object.fromEntries(
+      this.columns.map((key) => [key, count(this.dbColumns[key as string] as SQLiteColumn)]),
+    );
+    const [row] = this.db.select(counts).from(this.dbTable).where(this.query.whereFromFilter(options)).all();
+    return this.columns.filter((key) => (row as Record<string, number>)[key as string] > 0);
+  }
+
+  /**
    * Smallest value of a column.
    * @param column - column to read.
    * @returns the smallest value, or `null` when there are no rows.

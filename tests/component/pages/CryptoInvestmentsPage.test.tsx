@@ -135,7 +135,7 @@ describe('Crypto Investments page', () => {
       'Description',
     ]);
 
-    await screen.getByRole('button', { name: '8 selected' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Exchange' }).click();
     await userEvent.keyboard('{Escape}');
     await expect.element(table.getByText('Binance')).toBeVisible();

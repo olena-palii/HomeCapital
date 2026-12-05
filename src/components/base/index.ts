@@ -15,7 +15,7 @@ export type { SearchOption, SearchSelectProps } from './SearchSelect';
 export { SearchMultiSelect } from './SearchMultiSelect';
 export type { SearchMultiOption, SearchMultiSelectProps } from './SearchMultiSelect';
 export { MultiSelect } from './MultiSelect';
-export type { MultiSelectOption, MultiSelectProps } from './MultiSelect';
+export type { MultiSelectOption, MultiSelectPreset, MultiSelectProps } from './MultiSelect';
 export { Checkbox } from './Checkbox';
 export type { CheckboxProps } from './Checkbox';
 export type { CheckedState } from './CheckboxBox';

@@ -140,6 +140,8 @@ export type ImportMode = {
    * value set by hand.
    */
   needs: FieldGroup[][];
+  /** What Map asks while the mapping is not complete, in place of "Please map: account, date". */
+  message?: string;
   /** Pairs of fields whose columns and values set by hand Swap exchanges; a mode without them has no Swap. */
   swap?: [string, string][];
 };

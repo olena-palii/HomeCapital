@@ -15,7 +15,7 @@ import {
   StepIndicator,
   UploadStep,
 } from '../../components/data';
-import type { StepState, WizardField } from '../../components/data';
+import type { ConfirmField, ImportOutcome, ImportQuestion, StepState, WizardField } from '../../components/data';
 import { Section } from '../chrome';
 
 const fields = [
@@ -89,6 +89,49 @@ const base: ImportResult = {
 const imported: ImportResult = { ...base, imported: 12 };
 const withDuplicates: ImportResult = { ...base, imported: 10, duplicates: 2, duplicateRows: [['Name'], ['Food']] };
 const withErrors: ImportResult = { ...base, imported: 9, duplicates: 1, failed: 2, failedRows: [['Name', 'Error']] };
+
+/** A statement import that also updated and changed stored operations, and created accounts. */
+const withExtras: ImportResult & ImportOutcome = {
+  ...base,
+  imported: 8,
+  counts: [
+    { count: 2, noun: 'record', verb: 'updated' },
+    { count: 1, noun: 'record', verb: 'changed' },
+    { count: 0, noun: 'account', verb: 'created' },
+  ],
+  downloads: [{ kind: 'changed', label: 'Changed Rows', rows: [['Date'], ['2026-03-01']] }],
+};
+
+/** The question of a statement whose account numbers match no account. */
+const question: ImportQuestion = {
+  title: '3 account numbers match no account of Monobank',
+  lines: ['Card: **** 9999, **** 8888, UA..7777', 'Create an account for each of them?'],
+  confirm: 'Create accounts',
+  cancel: 'Cancel',
+  answer: 'create',
+};
+
+/** The period of a statement, on Confirm. */
+const periodFields: ConfirmField[] = [
+  { key: 'from', label: 'Period From' },
+  { key: 'to', label: 'Period To' },
+];
+
+/** Confirm with the period of a statement; the dates can be changed. */
+function PeriodExample() {
+  const [values, setValues] = useState<Record<string, string>>({ from: '2026-03-01', to: '2026-03-09' });
+  return (
+    <ConfirmStep
+      fields={fields}
+      rows={sample.rows.slice(0, 3)}
+      total={2}
+      mapping={sampleMapping}
+      extraFields={periodFields}
+      values={values}
+      onValuesChange={setValues}
+    />
+  );
+}
 
 type Outcome = 'success' | 'duplicates' | 'errors' | 'failed';
 
@@ -363,6 +406,18 @@ export function ImportWizardPage() {
             <Screen title="Confirm: 5 rows of 7">
               <ConfirmStep fields={fields} rows={sample.rows} total={7} mapping={sampleMapping} />
             </Screen>
+            <Screen title="Confirm: with the dates of a statement">
+              <PeriodExample />
+            </Screen>
+            <Screen title="Confirm: with a question of the import">
+              <ConfirmStep
+                fields={fields}
+                rows={sample.rows.slice(0, 3)}
+                total={2}
+                mapping={sampleMapping}
+                question={question}
+              />
+            </Screen>
           </div>
           <div className="flex flex-wrap items-start gap-6">
             <Screen title="Importing">
@@ -372,6 +427,9 @@ export function ImportWizardPage() {
           <div className="flex flex-wrap items-start gap-6">
             <Screen title="Imported, with duplicates">
               <ResultStep result={withDuplicates} notSaved={null} />
+            </Screen>
+            <Screen title="Imported, with more lines and a download of its own">
+              <ResultStep result={withExtras} notSaved={null} />
             </Screen>
             <Screen title="Imported, with rows filtered out">
               <ResultStep result={imported} filteredOut={4} notSaved={null} />

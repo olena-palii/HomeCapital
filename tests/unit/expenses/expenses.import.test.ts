@@ -16,6 +16,19 @@ describe('ExpenseService.import', () => {
     expect(row).toMatchObject({ original_amount: 80, amount: 3600, origin: 'imported' });
   });
 
+  it('reads a cell of a dash alone as no value, in any column of any table', () => {
+    const services = newExpenseServices();
+    categoryId(services, 'Food');
+    const result = services.expenses.import([
+      [...HEADER, 'description'],
+      ['2026-03-10', '5', 'EUR', 'Food', '—'],
+      ['2026-03-11', '-', 'EUR', 'Food', 'Lunch'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 1 });
+    expect(result.failedRows[1]).toEqual(['2026-03-11', '-', 'EUR', 'Food', 'Lunch', 'Original amount is required']);
+    expect(services.expenses.list({}).items[0].description).toBeNull();
+  });
+
   it('matches category names by matchKey', () => {
     const services = newExpenseServices();
     const coffee = categoryId(services, 'Coffee');

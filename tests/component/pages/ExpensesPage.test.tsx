@@ -160,7 +160,7 @@ describe('Expenses page amount columns', () => {
     const table = screen.getByRole('table', { name: 'Expenses' });
     await expect.element(table.getByText('Lunch')).toBeVisible();
 
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     const options = screen
       .getByRole('menuitemcheckbox')
       .elements()

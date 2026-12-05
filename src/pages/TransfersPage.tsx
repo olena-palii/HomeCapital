@@ -605,8 +605,9 @@ function transfersConfig(today: string): Config {
       />
     ),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
-    create: (values) => window.api.transfers.create(transferInput(values)) as ReturnType<Config['create']>,
-    update: (id, values) => window.api.transfers.update(id, transferInput(values)) as ReturnType<Config['update']>,
+    create: (values) => window.api.transfers.create(transferInput(values)) as ReturnType<NonNullable<Config['create']>>,
+    update: (id, values) =>
+      window.api.transfers.update(id, transferInput(values)) as ReturnType<NonNullable<Config['update']>>,
     bulk: [{ field: 'type' }, { field: 'from_account_id' }, { field: 'to_account_id' }],
     bulkRejected: 'the change breaks a rule of a transfer, or the transfer has no such side.',
     batchUpdate: (selection, patch) => window.api.transfers.batchUpdate(selection as never, transferInput(patch)),

@@ -92,6 +92,24 @@ describe('IPC logging', () => {
     expect(line).not.toContain('Food');
   });
 
+  it('logs a statement import like an import, with its counts and the accounts it created, and no dates read', async () => {
+    const ipc = newIpc();
+    const file = [
+      ['date', 'account_number', 'original_amount', 'original_currency'],
+      ['2026-03-01', '**** 9999', '-5', 'EUR'],
+    ];
+    const bank = unwrap(ipc.services.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const options = { institution_id: bank.id, file_name: 'mono.csv', unknownAccounts: 'create' };
+    await ipc.call('transactions:statementDates', file);
+    await ipc.call('transactions:importStatement', file, options);
+    const lines = logLines().filter((l) => l.includes('transactions:'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[INFO\] transactions:importStatement args=rows=1 header=\["date",/);
+    expect(lines[0]).toContain('imported=1');
+    expect(lines[0]).toContain('accountsCreated=1');
+    expect(lines[0]).not.toContain('9999');
+  });
+
   it('logs an id selection as the number of ids', async () => {
     const ipc = newIpc();
     const ids = ['A', 'B', 'C'].map((name) => unwrap(ipc.services.categories.create({ name })).id);

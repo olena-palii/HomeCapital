@@ -1,0 +1,332 @@
+import { describe, it, expect } from 'vitest';
+import { addAccount, addBank, HEADER, importInto, picked, row, setup, stored, errorOf } from './helpers';
+import { unwrap } from '../helpers';
+
+describe('TransactionService.importStatement', () => {
+  it('stores the rows on the account with the signed amount, the currency, and the bank values', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_status', 'bank_counterparty', 'bank_balance_after'];
+    const result = importInto(services, mono.id, black.id, [
+      header,
+      [...row({ original_amount: '-12.50', bank_transaction_id: 'T1' }), 'Done', 'Cafe', '87.5'],
+      [...row({ date: '2026-03-11', original_amount: '100', bank_description: 'Salary' }), '', '', ''],
+    ]);
+    expect([result.imported, result.failed, result.duplicates]).toEqual([2, 0, 0]);
+    expect(stored(services)).toEqual([
+      expect.objectContaining({
+        date: '2026-03-10',
+        original_amount: -12.5,
+        original_currency: 'EUR',
+        account_id: black.id,
+        bank_description: 'Coffee',
+        bank_transaction_id: 'T1',
+        bank_status: 'Done',
+        bank_counterparty: 'Cafe',
+        bank_balance_after: 87.5,
+        time: null,
+        institution_id: mono.id,
+        institution_name: 'Monobank',
+        account_name: 'Black',
+        account_type: 'card',
+        last_four: '1234',
+        account_currency: 'EUR',
+        account_status: 'active',
+      }),
+      expect.objectContaining({
+        date: '2026-03-11',
+        original_amount: 100,
+        bank_description: 'Salary',
+        bank_transaction_id: null,
+        bank_status: null,
+      }),
+    ]);
+  });
+
+  it('an account of another institution or an id of no account rejects the import; a closed account is taken', () => {
+    const { services, mono, black } = setup();
+    const privat = addBank(services, 'Privatbank');
+    const other = addAccount(services, { institution_id: privat.id, name: 'Gold' });
+    const file = [HEADER, row()];
+    const options = { institution_id: mono.id, file_name: 'statement.csv' };
+    const wrong = services.transactions.importStatement(file, { ...options, account_id: other.id });
+    expect(wrong.ok ? 'ok' : wrong.issues.map((issue) => issue.field)).toEqual(['account_id']);
+    const missing = services.transactions.importStatement(file, { ...options, account_id: 999 });
+    expect(missing.ok ? 'ok' : missing.issues.map((issue) => issue.field)).toEqual(['account_id']);
+    expect(stored(services)).toEqual([]);
+    unwrap(services.accounts.update(black.id, { status: 'closed' }));
+    expect(importInto(services, mono.id, black.id, file).imported).toBe(1);
+  });
+
+  it('a row without a currency takes the one of its account; on a multi-currency account it fails', () => {
+    const { services, mono, black, main } = setup();
+    const onCard = importInto(services, mono.id, black.id, [HEADER, row({ original_currency: '' })]);
+    expect([onCard.imported, onCard.failed]).toEqual([1, 0]);
+    const onMain = importInto(services, mono.id, main.id, [HEADER, row({ original_currency: '' })]);
+    expect([onMain.imported, onMain.failed]).toEqual([0, 1]);
+    expect(errorOf(onMain.failedRows, 1)).toBe('Currency is required');
+    const other = importInto(services, mono.id, black.id, [HEADER, row({ original_currency: 'USD' })]);
+    expect([other.imported, other.failed]).toEqual([0, 1]);
+    expect(errorOf(other.failedRows, 1)).toBe('EUR Account is selected');
+    expect(picked(services, ['account_id', 'original_currency'])).toEqual([
+      { account_id: black.id, original_currency: 'EUR' },
+    ]);
+  });
+
+  it('keeps the asset, quantity, and price from the file of any institution', () => {
+    const { services, mono, main } = setup();
+    const ibkr = unwrap(services.institutions.create({ name: 'IBKR', kind: 'broker', code: 'IBKR' }));
+    const brokerage = addAccount(services, { institution_id: ibkr.id, name: 'Margin', currency: 'EUR' });
+    const header = [...HEADER, 'bank_asset', 'bank_quantity', 'bank_price'];
+    importInto(services, ibkr.id, brokerage.id, [header, [...row({ original_amount: '-200' }), 'VWCE', '2', '100']]);
+    importInto(services, mono.id, main.id, [header, [...row({ original_amount: '-50' }), 'USDT', '50', '1']]);
+    expect(picked(services, ['account_id', 'bank_asset', 'bank_quantity', 'bank_price'])).toEqual([
+      { account_id: brokerage.id, bank_asset: 'VWCE', bank_quantity: 2, bank_price: 100 },
+      { account_id: main.id, bank_asset: 'USDT', bank_quantity: 50, bank_price: 1 },
+    ]);
+  });
+
+  it('takes the time from its own column, or else from a date cell with a time', () => {
+    const { services, mono, black } = setup();
+    importInto(services, mono.id, black.id, [
+      [...HEADER, 'time'],
+      [...row(), '9:05 PM'],
+    ]);
+    importInto(services, mono.id, black.id, [HEADER, row({ date: '10.03.2026 17:44:31' })], {
+      dateFormat: 'DD.MM.YYYY',
+    });
+    importInto(services, mono.id, black.id, [HEADER, row({ date: '2026-03-09' })]);
+    expect(picked(services, ['date', 'time'])).toEqual([
+      { date: '2026-03-10', time: '21:05:00' },
+      { date: '2026-03-10', time: '17:44:31' },
+      { date: '2026-03-09', time: null },
+    ]);
+  });
+
+  it('a time column takes only a time alone; another cell fails its row', () => {
+    const { services, mono, black } = setup();
+    const result = importInto(services, mono.id, black.id, [
+      [...HEADER, 'time'],
+      [...row(), 'not-a-time 12:30'],
+      [...row({ bank_description: 'Tea' }), '24.12.2025 17:44:31'],
+      [...row({ bank_description: 'Cake' }), '12:30'],
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 2]);
+    expect(errorOf(result.failedRows, 1)).toBe('Invalid time: not-a-time 12:30. Cannot recognize the time format');
+    expect(errorOf(result.failedRows, 2)).toBe('Invalid time: 24.12.2025 17:44:31. Cannot recognize the time format');
+    expect(picked(services, ['bank_description', 'time'])).toEqual([{ bank_description: 'Cake', time: '12:30:00' }]);
+  });
+
+  it('reads the counterparty amount with its currency, keeps the external commission as written; an amount needs its currency', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_counterparty_amount', 'bank_external_commission', 'bank_original_amount'];
+    const result = importInto(
+      services,
+      mono.id,
+      black.id,
+      [
+        header,
+        [...row({ original_amount: '-3500,00' }), '3762,00 USD', '17,67 USD, 4,06 USD', ''],
+        [...row({ original_amount: '-10,00', bank_description: 'Book' }), '', '', '-11,00'],
+      ],
+      { numberFormat: { decimal: ',', group: '' } },
+    );
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(errorOf(result.failedRows, 1)).toBe('Bank original currency must be set with Bank original amount');
+    expect(
+      picked(services, ['bank_counterparty_amount', 'bank_counterparty_currency', 'bank_external_commission']),
+    ).toEqual([
+      {
+        bank_counterparty_amount: 3762,
+        bank_counterparty_currency: 'USD',
+        bank_external_commission: '17,67 USD, 4,06 USD',
+      },
+    ]);
+  });
+
+  it('a counterparty amount takes no currency from the external commission; without its own the row fails', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_counterparty_amount', 'bank_external_commission'];
+    const result = importInto(services, mono.id, black.id, [
+      header,
+      [...row(), '100 USD', '5 EUR'],
+      [...row({ bank_description: 'Tea' }), '100', '5 USD'],
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(errorOf(result.failedRows, 1)).toBe('Bank counterparty currency must be set with Bank counterparty amount');
+    expect(
+      picked(services, ['bank_counterparty_amount', 'bank_counterparty_currency', 'bank_external_commission']),
+    ).toEqual([
+      { bank_counterparty_amount: 100, bank_counterparty_currency: 'USD', bank_external_commission: '5 EUR' },
+    ]);
+  });
+
+  it('an empty counterparty amount cell with a counterparty currency fails its row with the reason', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_counterparty_amount', 'bank_counterparty_currency'];
+    const result = importInto(services, mono.id, black.id, [
+      header,
+      [...row(), '', 'USD'],
+      [...row({ bank_description: 'Tea' }), ' ', 'USD'],
+    ]);
+    expect([result.imported, result.failed]).toEqual([0, 2]);
+    expect(errorOf(result.failedRows, 1)).toBe('Bank counterparty amount must be set with Bank counterparty currency');
+    expect(errorOf(result.failedRows, 2)).toBe('Bank counterparty amount must be set with Bank counterparty currency');
+  });
+
+  it('stores an empty or blank text cell as no value', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_reference', 'bank_status', 'bank_category', 'bank_counterparty'];
+    importInto(services, mono.id, black.id, [header, [...row({ bank_description: ' ' }), '', '   ', '\t', '']]);
+    expect(
+      picked(services, ['bank_description', 'bank_transaction_id', 'bank_reference', 'bank_status', 'bank_category']),
+    ).toEqual([
+      {
+        bank_description: null,
+        bank_transaction_id: null,
+        bank_reference: null,
+        bank_status: null,
+        bank_category: null,
+      },
+    ]);
+    expect(services.transactions.list({ size: 10 }).items[0].bank_counterparty).toBeNull();
+  });
+
+  it('reads a cell of a dash alone as no value, in any column', () => {
+    const { services, mono, black } = setup();
+    const header = [
+      ...HEADER,
+      'bank_exchange_rate',
+      'bank_commission_amount',
+      'bank_external_commission',
+      'bank_status',
+    ];
+    const result = importInto(services, mono.id, black.id, [
+      header,
+      [...row({ bank_transaction_id: '—' }), '—', '-', '–', ' − '],
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 0]);
+    expect(
+      picked(services, [
+        'bank_transaction_id',
+        'bank_exchange_rate',
+        'bank_commission_amount',
+        'bank_external_commission',
+        'bank_status',
+      ]),
+    ).toEqual([
+      {
+        bank_transaction_id: null,
+        bank_exchange_rate: null,
+        bank_commission_amount: null,
+        bank_external_commission: null,
+        bank_status: null,
+      },
+    ]);
+  });
+
+  it('fails a row whose amount cell writes a currency the catalog does not have', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_counterparty_amount', 'bank_commission_amount'];
+    const result = importInto(services, mono.id, black.id, [
+      header,
+      [...row({ bank_description: 'Fee word' }), '10.00 FEE', ''],
+      [...row({ bank_description: 'Commission' }), '', '5 XYZ'],
+      [...row({ bank_description: 'Known' }), '100 USD', '1 EUR'],
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 2]);
+    expect(errorOf(result.failedRows, 1)).toBe('Unsupported currency: FEE');
+    expect(errorOf(result.failedRows, 2)).toBe('Unsupported currency: XYZ');
+    expect(picked(services, ['bank_description', 'bank_counterparty_currency', 'bank_commission_currency'])).toEqual([
+      { bank_description: 'Known', bank_counterparty_currency: 'USD', bank_commission_currency: 'EUR' },
+    ]);
+  });
+
+  it('keeps the variable, constant, and specific symbols as written, with their leading zeros', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_variable_symbol', 'bank_constant_symbol', 'bank_specific_symbol'];
+    importInto(services, mono.id, black.id, [header, [...row(), '0012026', '0308', '77']]);
+    expect(picked(services, ['bank_variable_symbol', 'bank_constant_symbol', 'bank_specific_symbol'])).toEqual([
+      { bank_variable_symbol: '0012026', bank_constant_symbol: '0308', bank_specific_symbol: '77' },
+    ]);
+  });
+
+  it('keeps the exchange rate, the transaction type, and the commission description and type as written', () => {
+    const { services, mono, black } = setup();
+    const header = [
+      ...HEADER,
+      'bank_exchange_rate',
+      'bank_transaction_type',
+      'bank_commission_description',
+      'bank_commission_type',
+    ];
+    importInto(services, mono.id, black.id, [header, [...row(), '41.25', 'Top-up', 'Card fee', 'OUR']]);
+    expect(
+      picked(services, [
+        'bank_exchange_rate',
+        'bank_transaction_type',
+        'bank_commission_description',
+        'bank_commission_type',
+      ]),
+    ).toEqual([
+      {
+        bank_exchange_rate: 41.25,
+        bank_transaction_type: 'Top-up',
+        bank_commission_description: 'Card fee',
+        bank_commission_type: 'OUR',
+      },
+    ]);
+  });
+
+  it('reads the commission with the currency of its cell or column, and leaves the currency empty when none is given', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_commission_amount', 'bank_commission_currency'];
+    const result = importInto(
+      services,
+      mono.id,
+      black.id,
+      [
+        header,
+        [...row({ bank_description: 'Cell' }), '5,00 USD', ''],
+        [...row({ bank_description: 'Column' }), '2,50', 'EUR'],
+        [...row({ bank_description: 'None' }), '1,00', ''],
+        [...row({ bank_description: 'Currency only' }), '', 'EUR'],
+      ],
+      { numberFormat: { decimal: ',', group: '' } },
+    );
+    expect([result.imported, result.failed]).toEqual([3, 1]);
+    expect(errorOf(result.failedRows, 1)).toBe('Bank commission amount must be set with Bank commission currency');
+    expect(picked(services, ['bank_description', 'bank_commission_amount', 'bank_commission_currency'])).toEqual([
+      { bank_description: 'Cell', bank_commission_amount: 5, bank_commission_currency: 'USD' },
+      { bank_description: 'Column', bank_commission_amount: 2.5, bank_commission_currency: 'EUR' },
+      { bank_description: 'None', bank_commission_amount: 1, bank_commission_currency: null },
+    ]);
+  });
+
+  it('reports a failed row with its reason under the header of the file and stores the valid ones', () => {
+    const { services, mono, black } = setup();
+    const header = ['Date', 'Amount', 'Note'];
+    const result = importInto(
+      services,
+      mono.id,
+      black.id,
+      [header, ['2026-03-10', '5', 'ok'], ['2026-03-11', 'abc', 'bad']],
+      { columns: { Date: 'date', Amount: 'original_amount', Note: 'bank_description' } },
+    );
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(result.failedRows).toEqual([
+      ['Date', 'Amount', 'Note', 'Error'],
+      ['2026-03-11', 'abc', 'bad', 'Invalid original_amount: abc. Cannot recognize the number format'],
+    ]);
+    expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'ok' }]);
+  });
+
+  it('keeps an external commission without a counterparty amount', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_counterparty_amount', 'bank_external_commission'];
+    const result = importInto(services, mono.id, black.id, [header, [...row(), '', '20,00 USD, 0,00 USD, 0,00 USD']]);
+    expect([result.imported, result.failed]).toEqual([1, 0]);
+    expect(picked(services, ['bank_counterparty_amount', 'bank_external_commission'])).toEqual([
+      { bank_counterparty_amount: null, bank_external_commission: '20,00 USD, 0,00 USD, 0,00 USD' },
+    ]);
+  });
+});

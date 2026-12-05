@@ -45,6 +45,10 @@ import {
   taxes,
   taxesConverted,
   taxesView,
+  statements,
+  transactions,
+  transactionsConverted,
+  transactionsView,
 } from '@db';
 import type { DrizzleDB } from '@db';
 import { ClientError } from './clients';
@@ -69,6 +73,8 @@ import { CryptoCurrencyService, CryptoCurrencyStore } from './crypto-currencies'
 import { CryptoInvestmentService } from './crypto-investments';
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
+import { StatementService } from './statements';
+import { TransactionService } from './transactions';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeReportService } from './income-reports';
 import { TaxFeeReportService } from './tax-fee-reports';
@@ -285,6 +291,21 @@ export function createServices(
   );
   rateService.addRecordsSource(transferSideService);
   accountService.setTransfersSource((id) => transferService.countOf(id));
+  const statementService = new StatementService(new DrizzleRepository(db, statements), accountService, now);
+  const transactionRepo = new DrizzleRepository(db, transactions);
+  const transactionService = new TransactionService(
+    transactionRepo,
+    new DrizzleReadRepository(db, transactionsView),
+    new DrizzleRepository(db, transactionsConverted),
+    accountService,
+    institutionService,
+    statementService,
+    rateService,
+    currencyService,
+    transact,
+    now,
+  );
+  rateService.addRecordsSource(transactionService);
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   const feeService = new FeeService(
@@ -379,6 +400,8 @@ export function createServices(
       commissions: commissionService,
       balances: balanceService,
       transfers: transferService,
+      statements: statementService,
+      transactions: transactionService,
     },
     feeService,
     refundService,
@@ -421,6 +444,8 @@ export function createServices(
     commissions: commissionService,
     balances: balanceService,
     transfers: transferService,
+    statements: statementService,
+    transactions: transactionService,
     fees: feeService,
     refunds: refundService,
     taxesDue: taxesDueService,
@@ -437,6 +462,7 @@ export function createServices(
         commissionRepo,
         balanceRepo,
         transferSideRepo,
+        transactionRepo,
       ],
       now,
       [taxRepo],

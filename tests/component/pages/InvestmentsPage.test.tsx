@@ -157,7 +157,7 @@ describe('Investments page', () => {
     expect(badgeIcon('Buy')).not.toBeNull();
 
     // Broker and Asset Class are shown once ticked in Columns.
-    await screen.getByRole('button', { name: '8 selected' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Broker' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Asset Class' }).click();
     await userEvent.keyboard('{Escape}');

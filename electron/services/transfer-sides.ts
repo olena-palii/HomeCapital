@@ -210,6 +210,10 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
     return this.flat.totals(options);
   }
 
+  filled(options: FilterOptions<TransferRow>): (keyof TransferRow)[] {
+    return this.flat.filled(options);
+  }
+
   min<K extends keyof TransferRow>(column: K): TransferRow[K] | null {
     return this.flat.min(column);
   }

@@ -16,7 +16,7 @@ cash. Balances point at the account they were taken from.
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
-- [Related records](#related-records) — the balances, transfers, and records that point at an account
+- [Related records](#related-records) — the balances, transfers, transactions, and records that point at an account
 
 ## Global rules
 
@@ -63,9 +63,10 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] Sending an empty currency or last four digits in an update clears it.
 - [ ] An account with related records in other currencies cannot take one currency:
       `Account has records in other currencies`, or `Card has records in other currencies` for a card. It can take
-      the currency all its related records have: its balances, its sides of transfers, and its expenses, incomes,
-      taxes, commissions, and dividends.
+      the currency all its related records have: its balances, its sides of transfers, its
+      [transactions](transactions.md), and its expenses, incomes, taxes, commissions, and dividends.
 - [ ] An account that balances point at is kept when deleted, with the reason above.
+- [ ] Deleting an account deletes the [statements](transactions.md#statements) of it.
 
 ---
 
@@ -211,7 +212,7 @@ adding one.
 **Rules.**
 
 - [ ] The related records of an account are its balances, its [transfers](transfers.md), and the
-      [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md), and
+      [transactions](transactions.md), [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md), and
       [dividends](dividends.md) on it, in this order, each: how many, and their original currencies A→Z; for
       transfers, the currencies of the sides the account is on. A transfer counts once, also when the account is on
       both of its sides.

@@ -190,12 +190,12 @@ describe('readCsv header row', () => {
     expect(readCsv(utf8(statement), { headerRow: 9 }).rows).toEqual([]);
   });
 
-  it('the header row is the first of the top 20 rows with as many cells as most rows of the file; row 1 when none has', () => {
+  it('the header row is the first of the top 50 rows with as many cells as most rows of the file; row 1 when none has', () => {
     const table = (rows: number) => Array.from({ length: rows }, (_, i) => `d${i},1,x`);
     const summary = (rows: number) => Array.from({ length: rows }, (_, i) => `Note ${i}`);
 
-    expect(readCsv(utf8([...summary(19), 'Date,Amount,Kind', ...table(30)].join('\n'))).settings.headerRow).toBe(20);
-    expect(readCsv(utf8([...summary(20), 'Date,Amount,Kind', ...table(30)].join('\n'))).settings.headerRow).toBe(1);
+    expect(readCsv(utf8([...summary(49), 'Date,Amount,Kind', ...table(60)].join('\n'))).settings.headerRow).toBe(50);
+    expect(readCsv(utf8([...summary(50), 'Date,Amount,Kind', ...table(60)].join('\n'))).settings.headerRow).toBe(1);
     // A summary as wide as the table cannot be told from it: the first such row heads the table.
     expect(readCsv(utf8(['A,B,C', 'Date,Amount,Kind', ...table(3)].join('\n'))).settings.headerRow).toBe(1);
   });
@@ -206,10 +206,24 @@ describe('readCsv header row', () => {
     expect(settings.headerRow).toBe(3);
   });
 
-  it('gives 20 top rows at most', () => {
-    const lines = Array.from({ length: 30 }, (_, i) => `d${i},1`);
+  it('skips summary rows padded with empty cells: the header has more than half of its cells filled', () => {
+    const padded = ['Client: Test,,,', 'Period: 2026,,,', ',,,', 'Date,Amount,Kind,Note', '2026-01-01,5,Card,x'];
+    const table = Array.from({ length: 5 }, (_, i) => `2026-01-0${i + 2},${i},Card,x`);
 
-    expect(readCsv(utf8(`Date,Amount\n${lines.join('\n')}`)).lead).toHaveLength(20);
+    expect(readCsv(utf8([...padded, ...table].join('\n'))).settings.headerRow).toBe(4);
+  });
+
+  it('finds the header of a table whose last column is mostly empty', () => {
+    const summary = ['Owner', 'Period'];
+    const table = Array.from({ length: 5 }, (_, i) => `2026-01-0${i + 1},${i},`);
+
+    expect(readCsv(utf8([...summary, 'Date,Amount,Note', ...table].join('\n'))).settings.headerRow).toBe(3);
+  });
+
+  it('gives 50 top rows at most', () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `d${i},1`);
+
+    expect(readCsv(utf8(`Date,Amount\n${lines.join('\n')}`)).lead).toHaveLength(50);
   });
 
   it('detects the separator below summary rows that another separator splits', () => {

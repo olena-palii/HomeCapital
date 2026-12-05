@@ -21,6 +21,7 @@ describe('registerHandlers', () => {
       'import',
       'export',
       'describe',
+      'filledColumns',
     ];
     expect(newIpc().channels.sort()).toEqual(
       [
@@ -114,12 +115,30 @@ describe('registerHandlers', () => {
         ...['cashFlow', 'capital'].map((m) => `comparisonReports:${m}`),
         'files:saveCsv',
         'countries:list',
-        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'choices', 'relations'].map(
-          (m) => `institutions:${m}`,
-        ),
-        ...['list', 'create', 'update', 'batchDelete', 'import', 'export', 'describe', 'relations', 'choices'].map(
-          (m) => `cryptoCurrencies:${m}`,
-        ),
+        ...[
+          'list',
+          'create',
+          'update',
+          'batchDelete',
+          'import',
+          'export',
+          'describe',
+          'filledColumns',
+          'choices',
+          'relations',
+        ].map((m) => `institutions:${m}`),
+        ...[
+          'list',
+          'create',
+          'update',
+          'batchDelete',
+          'import',
+          'export',
+          'describe',
+          'filledColumns',
+          'relations',
+          'choices',
+        ].map((m) => `cryptoCurrencies:${m}`),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `cryptoInvestments:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `accounts:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `stocks:${m}`),
@@ -127,9 +146,27 @@ describe('registerHandlers', () => {
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         ...['of', 'candidates', 'records', 'link', 'unlink', 'counts'].map((m) => `fees:${m}`),
         ...['of', 'candidates', 'link', 'unlink'].map((m) => `refunds:${m}`),
+        ...[
+          'list',
+          'importStatement',
+          'statementDates',
+          'export',
+          'batchDelete',
+          'describe',
+          'filledColumns',
+          'options',
+          'originalCurrencies',
+        ].map((m) => `transactions:${m}`),
         'files:savePng',
       ].sort(),
     );
+  });
+
+  it('the renderer cannot create, update, or batch update transactions', () => {
+    const channels = newIpc().channels;
+    for (const method of ['create', 'update', 'batchUpdate', 'import'])
+      expect(channels).not.toContain(`transactions:${method}`);
+    expect(channels).toContain('transactions:importStatement');
   });
 
   it('countries:list returns the catalog', async () => {

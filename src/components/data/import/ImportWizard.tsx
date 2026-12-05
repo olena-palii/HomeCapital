@@ -28,10 +28,14 @@ import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
 import { FilterStep } from './FilterStep';
 import { ConfirmStep } from './ConfirmStep';
+import type { ConfirmField } from './ConfirmStep';
 import { FailedStep, ResultStep } from './ResultStep';
-import type { DownloadKind, DownloadOutcome, ImportOutcome, NotSaved } from './ResultStep';
+import type { DownloadKind, DownloadOutcome, ImportOutcome, ImportQuestion, NotSaved } from './ResultStep';
 import { RunningStep } from './RunningStep';
 import type { StepState } from './StepIndicator';
+
+/** What an import gets besides its rows: the name of the file, the dates of Confirm, and an answer to a question. */
+export type ImportMore = { fileName: string; values: Record<string, string>; answer?: string };
 
 /** How an import was set: the columns of its file, and what its Map and Filter steps held. */
 export type ImportSetup = {
@@ -57,9 +61,18 @@ export type ImportWizardProps = {
   modes?: ImportMode[];
   /**
    * Imports the rows with the backend mapping header -> field key. A field with a value set by hand comes as a column
-   * of its own after the columns of the file, with that value in every row.
+   * of its own after the columns of the file, with that value in every row. `more` holds the name of the file, the
+   * dates of Confirm by key, and the answer to the question of the outcome before, when the import runs again after
+   * it.
    */
-  onImport: (rows: string[][], columns: Record<string, string>) => Promise<ImportOutcome>;
+  onImport: (rows: string[][], columns: Record<string, string>, more: ImportMore) => Promise<ImportOutcome>;
+  /** Dates of the Confirm step that go with the import, such as the period of a statement; none by default. */
+  confirmFields?: ConfirmField[];
+  /**
+   * What the dates of Confirm start with, for the rows to import as `onImport` would get them; asked each time
+   * Confirm opens from Filter.
+   */
+  confirmValues?: (rows: string[][], columns: Record<string, string>) => Promise<Record<string, string>>;
   /** Saves the duplicates or the errors table; the page picks the file name. */
   onDownload: (kind: DownloadKind, rows: string[][]) => Promise<DownloadOutcome>;
   onClose: () => void;
@@ -95,6 +108,10 @@ type Step =
       mode?: string;
       /** Next was clicked with no row to import. */
       noRows: boolean;
+      /** What the dates of Confirm hold, by key. */
+      values?: Record<string, string>;
+      /** The question the last import asked; Confirm shows it until it is answered. */
+      question?: ImportQuestion;
     }
   | { kind: 'running'; fileName: string; rowCount: number }
   | { kind: 'result'; result: ImportOutcome; /** The rows of the file the Filter step left out. */ filteredOut: number }
@@ -128,6 +145,8 @@ export function ImportWizard({
   remembered,
   onRemember,
   file,
+  confirmFields,
+  confirmValues,
 }: ImportWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -145,9 +164,11 @@ export function ImportWizard({
       remembered !== undefined &&
       remembered.header.length === header.length &&
       remembered.header.every((name, index) => name === header[index]);
-    const picked = modes && pickMode(header, fields, modes);
+    // A field set only by hand takes no column, even one named after it.
+    const columnFields = fields.filter((field) => !field.handOnly);
+    const picked = modes && pickMode(header, columnFields, modes);
     const scratch = {
-      mapping: picked ? picked.mapping : autoMap(header, fields),
+      mapping: picked ? picked.mapping : autoMap(header, columnFields),
       fixed: {},
       held: {},
       sign: 'as-is' as const,
@@ -193,18 +214,35 @@ export function ImportWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the file given when the wizard opens
   }, []);
 
-  const run = async (step: Extract<Step, { rows: string[][] }>, { rows, kept, total }: Filtered) => {
+  const run = async (step: Extract<Step, { rows: string[][] }>, { rows, kept, total }: Filtered, answer?: string) => {
     const { file, mapping, fixed, held, sign, filters, mode } = step;
     const input = importInput(rows, mapping, fields, fixed);
     onRemember?.({ header: step.rows[0], mapping, fixed, held, sign, filters, mode });
     setStep({ kind: 'running', fileName: file.name, rowCount: kept });
+    const more = { fileName: file.name, values: step.values ?? {}, ...(answer === undefined ? {} : { answer }) };
     // A quick import still shows its screen for a moment, so it does not flash.
-    const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns), wait(minimumRunning)]);
+    const [outcome] = await Promise.allSettled([onImport(input.rows, input.columns, more), wait(minimumRunning)]);
+    if (outcome.status === 'fulfilled' && outcome.value.question)
+      return setStep({ ...step, kind: 'confirm', question: outcome.value.question });
     setStep(
       outcome.status === 'fulfilled'
         ? { kind: 'result', result: outcome.value, filteredOut: total - kept }
         : { kind: 'failed', message: messageOf(outcome.reason) },
     );
+  };
+
+  /** Opens Confirm from Filter; its dates start with what the page gives for the rows to import. */
+  const confirm = (step: Extract<Step, { rows: string[][] }>, { rows }: Filtered) => {
+    const opened = { ...step, kind: 'confirm' as const, question: undefined, values: step.values ?? {} };
+    setStep(opened);
+    if (!confirmValues) return;
+    const input = importInput(rows, step.mapping, fields, step.fixed);
+    void confirmValues(input.rows, input.columns)
+      .then((values) =>
+        // Only while Confirm is still open on these rows: the user may have gone back by now.
+        setStep((current) => (current === opened ? { ...opened, values } : current)),
+      )
+      .catch(() => undefined);
   };
 
   // The rows the Filter step lets through, with the sign of the amount handled: read once per change of what
@@ -227,8 +265,12 @@ export function ImportWizard({
 
   /** Saves a table of the result; a failure names the file that was not saved and why, a cancel shows nothing. */
   const download = async (kind: DownloadKind, result: ImportOutcome) => {
+    const extra = result.downloads?.find((table) => table.kind === kind);
     try {
-      const saved = await onDownload(kind, kind === 'duplicates' ? result.duplicateRows : result.failedRows);
+      const saved = await onDownload(
+        kind,
+        extra ? extra.rows : kind === 'duplicates' ? result.duplicateRows : result.failedRows,
+      );
       setNotSaved(saved.ok ? null : { kind, reason: saved.issues.map((issue) => issue.message).join('\n') });
     } catch (error) {
       setNotSaved({ kind, reason: messageOf(error) });
@@ -280,6 +322,10 @@ export function ImportWizard({
               total={step.rows.length - 1}
               mapping={step.mapping}
               fixed={step.fixed}
+              extraFields={confirmFields}
+              values={step.values}
+              onValuesChange={(values) => setStep({ ...step, values })}
+              question={step.question}
             />
           )}
           {step.kind === 'running' && <RunningStep fileName={step.fileName} rowCount={step.rowCount} />}
@@ -324,13 +370,23 @@ export function ImportWizard({
             </Button>
             <Button
               variant="primary"
-              onClick={() => setStep(passing.kept === 0 ? { ...step, noRows: true } : { ...step, kind: 'confirm' })}
+              onClick={() => (passing.kept === 0 ? setStep({ ...step, noRows: true }) : confirm(step, passing))}
             >
               Next
             </Button>
           </>
         )}
-        {step.kind === 'confirm' && (
+        {step.kind === 'confirm' && step.question && (
+          <>
+            <Button variant="secondary" onClick={() => setStep({ ...step, question: undefined })}>
+              {step.question.cancel}
+            </Button>
+            <Button variant="primary" onClick={() => void run(step, passing, step.question?.answer)}>
+              {step.question.confirm}
+            </Button>
+          </>
+        )}
+        {step.kind === 'confirm' && !step.question && (
           <>
             <Button variant="secondary" onClick={() => setStep({ ...step, kind: 'filter' })}>
               Back
@@ -345,6 +401,19 @@ export function ImportWizard({
             Download Duplicates
           </Button>
         )}
+        {step.kind === 'result' &&
+          (step.result.downloads ?? [])
+            .filter((table) => table.rows.length > 0)
+            .map((table) => (
+              <Button
+                key={table.kind}
+                variant="secondary"
+                icon={Download}
+                onClick={() => void download(table.kind, step.result)}
+              >
+                {`Download ${table.label}`}
+              </Button>
+            ))}
         {step.kind === 'result' && step.result.failed > 0 && (
           <Button variant="secondary" icon={Download} onClick={() => void download('errors', step.result)}>
             Download Errors

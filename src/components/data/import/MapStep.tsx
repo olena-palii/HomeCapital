@@ -40,19 +40,22 @@ export type ValueControl = {
   start: unknown;
   /**
    * The control. Its own label is not shown: the row names it.
-   * @param control - what it holds, and `values`: what the controls of the other fields with a value hold.
+   * @param control - what it holds, `values`: what the controls of the other fields with a value hold, and `mode`:
+   * the key of the mode Map shows, in a wizard with modes.
    * @returns the control; nothing when the field has none now, which shows a text field.
    */
   render: (control: {
     value: unknown;
     onChange: (value: unknown) => void;
     values: Record<string, unknown>;
+    mode?: string;
   }) => ReactNode;
   /**
    * What the control holds as a cell of the file.
    * @param values - what the controls of the other fields with a value hold: a control may show a value they decide.
+   * @param mode - the key of the mode Map shows, in a wizard with modes: a control may show a value it decides.
    */
-  text: (value: unknown, values: Record<string, unknown>) => string;
+  text: (value: unknown, values: Record<string, unknown>, mode?: string) => string;
 };
 
 /** A field of the wizard: a text field takes its value set by hand unless it has a control. */
@@ -60,6 +63,8 @@ export type WizardField = ImportField & {
   control?: ValueControl;
   /** The amount of the record: the Filter step offers what to do with the sign of its column. */
   amount?: true;
+  /** The field takes only a value set by hand, never a column, such as the institution of a statement. */
+  handOnly?: true;
 };
 
 export type MapStepProps = {
@@ -138,7 +143,7 @@ export function MapStep({
           const control = fields.find((field) => field.key === key)?.control;
           if (!control || !(key in nextHeld)) return [key, text];
           const { [key]: value, ...others } = nextHeld;
-          return [key, control.text(value, others)];
+          return [key, control.text(value, others, nextMode ?? modeKey)];
         }),
       ),
       nextHeld,
@@ -168,7 +173,7 @@ export function MapStep({
       const control = fields.find((field) => field.key === key)?.control;
       // A control starts with its start value, which is a value already; a text field starts blank.
       const start = heldValue ?? control?.start ?? '';
-      const text = value ?? (control ? control.text(start, nextHeld) : '');
+      const text = value ?? (control ? control.text(start, nextHeld, modeKey) : '');
       return change(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
     }
     if (source !== skip) nextMapping[Number(source)] = key;
@@ -182,7 +187,12 @@ export function MapStep({
   /** The input of a value set by hand: the control of the field, or a text field when it has or shows none. */
   const valueInput = (field: WizardField) => {
     const { [field.key]: value, ...others } = held;
-    const control = field.control?.render({ value, onChange: (next) => setValue(field, next), values: others });
+    const control = field.control?.render({
+      value,
+      onChange: (next) => setValue(field, next),
+      values: others,
+      mode: modeKey,
+    });
     if (control === null || control === undefined || control === false)
       return (
         <TextInput
@@ -215,7 +225,7 @@ export function MapStep({
                 options={[
                   { value: skip, label: 'Do not import' },
                   { value: fixedValue, label: 'Set a value' },
-                  ...header.map((column, index) => {
+                  ...(field.handOnly ? [] : header).map((column, index) => {
                     // A column goes into one field: the one it is mapped to keeps it, the others cannot pick it.
                     const other = mapping[index] !== undefined && mapping[index] !== field.key;
                     return {
@@ -282,7 +292,9 @@ export function MapStep({
         </MessageBox>
       )}
       {missingNeeded.length > 0 && (
-        <MessageBox kind={checked ? 'error' : 'warning'}>{`Please map: ${missingNeeded.join(', ')}`}</MessageBox>
+        <MessageBox kind={checked ? 'error' : 'warning'}>
+          {mode?.message ?? `Please map: ${missingNeeded.join(', ')}`}
+        </MessageBox>
       )}
       {missingOf.map((group) => (
         <MessageBox key={group.name} kind={checked ? 'error' : 'warning'}>

@@ -48,7 +48,7 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
 
 /**
  * Fake `window.api` with what the app frame loads at start: the years 2023 to 2025, the default currencies EUR, USD,
- * and UAH, all synced and the only currencies; and no categories, expenses, and rates, for the Categories, Expenses, and Rates pages and the Expenses report. `stubs` replace any of these methods or add others.
+ * and UAH, all synced and the only currencies; and no categories, expenses, transactions, and rates, for the Categories, Expenses, Transactions, and Rates pages and the Expenses report. `stubs` replace any of these methods or add others.
  */
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
@@ -106,8 +106,26 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
         ]),
       ...stubs.categories,
     },
-    // The Account field and filters of Expenses load the accounts.
+    // The Account field and filters of Expenses and Transactions load the accounts.
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
+    // The Institution filter of Transactions, the page the app opens on.
+    institutions: { choices: () => Promise.resolve([]), ...stubs.institutions },
+    transactions: {
+      list: () => {
+        const none = { totalAmount: 0, currency: 'EUR', unconverted: 0, count: 0 };
+        return Promise.resolve({
+          items: [],
+          total: 0,
+          totalPages: 0,
+          page: 1,
+          size: 10,
+          summary: { in: none, out: none, net: none },
+        });
+      },
+      originalCurrencies: () => Promise.resolve([]),
+      options: () => Promise.resolve([]),
+      ...stubs.transactions,
+    },
     expenses: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       originalCurrencies: () => Promise.resolve([]),

@@ -65,6 +65,55 @@ export function readDate(value: string, format: string): string | undefined {
 }
 
 /**
+ * A time: hours and minutes, optional seconds with a fraction, AM or PM, and a time zone, which is read as written
+ * and not applied.
+ */
+const TIME = String.raw`(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?(?: ?([AaPp])[Mm])?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?$`;
+const TIME_ALONE = new RegExp(`^${TIME}`);
+const TIME_AFTER_DATE = new RegExp(`[ T]${TIME}`);
+
+/**
+ * Reads a cell that is a time as a whole.
+ * @example
+ * readTime('2:05 PM'); // => '14:05:00'
+ * readTime('17:44:31.250+02:00'); // => '17:44:31'
+ * readTime('24.12.2025 17:44:31'); // => undefined
+ * @param value - trimmed cell value.
+ * @returns the time as `HH:mm:ss`, or undefined when the cell is not a time.
+ */
+export function readTime(value: string): string | undefined {
+  return timeOf(TIME_ALONE.exec(value.trim()));
+}
+
+/**
+ * Reads the time after a date and a space or `T`.
+ * @example
+ * readTimeAfterDate('24.12.2025 17:44:31'); // => '17:44:31'
+ * readTimeAfterDate('2025-12-24T17:44:31.250Z'); // => '17:44:31'
+ * readTimeAfterDate('2025-12-24'); // => undefined
+ * @param value - trimmed cell value of a date.
+ * @returns the time as `HH:mm:ss`, or undefined when the cell has none.
+ */
+export function readTimeAfterDate(value: string): string | undefined {
+  return timeOf(TIME_AFTER_DATE.exec(value.trim()));
+}
+
+/** The time of a match of `TIME` as `HH:mm:ss`, or undefined when there is no match or it is out of range. */
+function timeOf(match: RegExpExecArray | null): string | undefined {
+  if (!match) return undefined;
+  const [, h, m, s = '0', half] = match;
+  let hours = Number(h);
+  const [minutes, seconds] = [Number(m), Number(s)];
+  if (half) {
+    if (hours < 1 || hours > 12) return undefined;
+    hours = (hours % 12) + (half.toLowerCase() === 'p' ? 12 : 0);
+  }
+  if (hours > 23 || minutes > 59 || seconds > 59) return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+/**
  * Reads a number written in `format`: an optional leading minus (`-` or U+2212), digits, and an optional decimal part.
  * When the format groups, the digits are either groups of exactly 3 after the first 1-3, or not grouped at all. A
  * space group also matches no-break spaces.

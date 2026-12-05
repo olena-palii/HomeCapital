@@ -16,6 +16,15 @@ function add(services: ExpenseServices, input: Record<string, unknown>) {
 }
 
 describe('ExpenseService.list without conversion', () => {
+  it('gives the columns with a value in at least one expense the filters match, as every service does', () => {
+    const services = newExpenseServices();
+    add(services, { description: 'Lunch' });
+    add(services, { original_currency: 'USD' });
+    expect(services.expenses.filledColumns({})).toContain('description');
+    expect(services.expenses.filledColumns({ original_currency: ['USD'] })).not.toContain('description');
+    expect(services.expenses.filledColumns({ search: 'Lunch' })).toContain('description');
+  });
+
   it('adds the category name next to category_id', () => {
     const services = newExpenseServices();
     const food = categoryId(services, 'Food');

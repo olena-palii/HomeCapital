@@ -53,6 +53,8 @@ describe('DataTransferService.exportAll', () => {
         cryptoCurrencies: 1,
         institutions: 3,
         accounts: 3,
+        statements: 1,
+        transactions: 2,
         stocks: 2,
         stockPrices: 3,
         expenses: 2,
@@ -181,6 +183,42 @@ describe('DataTransferService.importAll', () => {
       expect(readCsv(second, file), file).toEqual(readCsv(first, file));
       expect(readCsv(second, file), file).toEqual(DATA[file]);
     }
+  });
+
+  it('gives the transactions back on the same accounts and the statements as they were, adding none', async () => {
+    const first = newFolder();
+    const source = newDataTransferServices(first);
+    fill(source);
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(first);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({
+      tables: { statements: { imported: 1, failed: 0 }, transactions: { imported: 2, failed: 0 } },
+    });
+    const black = services.accounts.choices().find((account) => account.name === 'Black');
+    expect(services.transactions.list().items.map((item) => [item.account_id, item.bank_description])).toEqual([
+      [black?.id, 'Coffee'],
+      [black?.id, 'Coffee'],
+    ]);
+    expect(unwrap(services.statements.export({}, ['account', 'file_name', 'period_from', 'period_to']))).toEqual([
+      ['account', 'file_name', 'period_from', 'period_to'],
+      ['Black', 'march.csv', '2026-03-01', '2026-03-31'],
+    ]);
+  });
+
+  it('adds nothing when the exported transactions are imported again', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    const file = unwrap(
+      services.transactions.export({ sortBy: 'id', sortOrder: 'asc' }, [...DATA['transactions.csv'][0]] as never[]),
+    );
+
+    const again = services.transactions.import(file);
+
+    expect([again.imported, again.duplicates, again.updated, again.changed, again.failed]).toEqual([0, 2, 0, 0, 0]);
+    expect(services.transactions.list().total).toBe(2);
   });
 
   it('gives External taxes and commissions back as External', async () => {

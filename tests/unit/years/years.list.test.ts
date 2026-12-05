@@ -88,6 +88,22 @@ describe('YearService.list', () => {
     expect(years(services)).toEqual([2021, 2022, 2023, 2024, 2025]);
   });
 
+  it('lists a year that only transactions have', () => {
+    const { services, spend } = withExpenses();
+    spend('2025-05-10');
+    const account = unwrap(services.accounts.create({ institution_id: 0, name: 'Wallet' }));
+    unwrap(
+      services.transactions.importStatement(
+        [
+          ['date', 'original_amount', 'original_currency'],
+          ['2022-07-01', '-5', 'EUR'],
+        ],
+        { institution_id: 0, account_id: account.id, file_name: 'wallet.csv' },
+      ),
+    );
+    expect(years(services)).toEqual([2022, 2023, 2024, 2025]);
+  });
+
   it('does not extend the list to the current year', () => {
     const { services, spend } = withExpenses();
     spend('2024-03-01');

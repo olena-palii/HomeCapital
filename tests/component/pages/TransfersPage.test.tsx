@@ -171,7 +171,7 @@ describe('Transfers page', () => {
     await expect.poll(headers).toEqual(['Type', ...BOTH]);
     expect(list.mock.lastCall?.[0]).not.toHaveProperty('has');
     // A column hidden in Columns stays hidden whatever Show hides and shows.
-    await screen.getByRole('button', { name: 'All columns' }).click();
+    await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Sent Description' }).click();
     await userEvent.keyboard('{Escape}');
     await show.getByRole('radio', { name: 'Received' }).click();

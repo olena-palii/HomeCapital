@@ -1,0 +1,111 @@
+import { sql } from 'drizzle-orm';
+import { check, index, integer, real, sqliteView, text } from 'drizzle-orm/sqlite-core';
+import { accounts } from './accounts';
+import { accountStatuses, accountTypes, institutionKinds, origins } from './enums';
+import { RATE_MATCHES, convertibleTable, convertedTable } from './baseConverted';
+
+/**
+ * The columns of a transaction besides its date, amount, currency, and account. Every value the app takes from the
+ * file as the institution wrote it has the prefix `bank_`.
+ */
+const transactionColumns = () => ({
+  /** `HH:mm:ss`; null when the file has no time. */
+  time: text('time'),
+  bank_description: text('bank_description'),
+  bank_transaction_id: text('bank_transaction_id'),
+  /** The payment symbols of a Czech bank: variabilní, konstantní, and specifický, as written, leading zeros kept. */
+  bank_variable_symbol: text('bank_variable_symbol'),
+  bank_constant_symbol: text('bank_constant_symbol'),
+  bank_specific_symbol: text('bank_specific_symbol'),
+  bank_reference: text('bank_reference'),
+  bank_status: text('bank_status'),
+  bank_direction: text('bank_direction'),
+  /** The type the bank gives the operation: deposit, tax, top-up. */
+  bank_transaction_type: text('bank_transaction_type'),
+  bank_counterparty: text('bank_counterparty'),
+  bank_counterparty_account: text('bank_counterparty_account'),
+  /** The amount in the currency of the purchase or the payment, signed. */
+  bank_original_amount: real('bank_original_amount'),
+  bank_original_currency: text('bank_original_currency'),
+  /** The rate the bank converted at, as it wrote it. */
+  bank_exchange_rate: real('bank_exchange_rate'),
+  bank_balance_after: real('bank_balance_after'),
+  bank_category: text('bank_category'),
+  /** The commission the bank took, as written. */
+  bank_commission_amount: real('bank_commission_amount'),
+  /** Null when the file gives none: the commission is then in the currency of the transaction. */
+  bank_commission_currency: text('bank_commission_currency'),
+  /** Who pays the fees of a payment, as written: OUR, SHA, or BEN. */
+  bank_commission_type: text('bank_commission_type'),
+  bank_commission_description: text('bank_commission_description'),
+  bank_counterparty_amount: real('bank_counterparty_amount'),
+  bank_counterparty_currency: text('bank_counterparty_currency'),
+  /** What the banks on the way took, as the file writes it: `20,00 USD, 0,00 USD`. */
+  bank_external_commission: text('bank_external_commission'),
+  bank_asset: text('bank_asset'),
+  bank_quantity: real('bank_quantity'),
+  bank_price: real('bank_price'),
+});
+
+/**
+ * One movement of money on an account, as an imported statement has it: evidence, never edited. The amount is
+ * signed: below zero is money out.
+ */
+export const transactions = convertibleTable(
+  'transactions',
+  {
+    /** A code of the catalog. */
+    original_currency: text('original_currency').notNull(),
+    account_id: integer('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    ...transactionColumns(),
+  },
+  (t) => [
+    index('transactions_account_bank_id').on(t.account_id, t.bank_transaction_id),
+    index('transactions_account_date').on(t.account_id, t.date),
+    check(
+      'transactions_bank_original',
+      sql`(${t.bank_original_amount} is null) = (${t.bank_original_currency} is null)`,
+    ),
+    check(
+      'transactions_bank_counterparty',
+      sql`(${t.bank_counterparty_amount} is null) = (${t.bank_counterparty_currency} is null)`,
+    ),
+    check(
+      'transactions_bank_commission',
+      sql`${t.bank_commission_currency} is null or ${t.bank_commission_amount} is not null`,
+    ),
+  ],
+);
+
+export const transactionsConverted = convertedTable(transactions, 'transactions_converted');
+
+/**
+ * Transactions once per default currency, with the converted amount, the account, and its institution. A
+ * transaction that is not converted, as one in a crypto currency, has no amount.
+ */
+export const transactionsView = sqliteView('transactions_list', {
+  id: integer('id').notNull(),
+  created_at: integer('created_at').notNull(),
+  updated_at: integer('updated_at'),
+  origin: text('origin', { enum: origins }).notNull(),
+  date: text('date').notNull(),
+  original_amount: real('original_amount').notNull(),
+  original_currency: text('original_currency').notNull(),
+  account_id: integer('account_id').notNull(),
+  ...transactionColumns(),
+  currency: text('currency').notNull(),
+  amount: real('amount'),
+  rate_match: text('rate_match', { enum: RATE_MATCHES }),
+  institution_id: integer('institution_id').notNull(),
+  institution_name: text('institution_name').notNull(),
+  institution_kind: text('institution_kind', { enum: institutionKinds }).notNull(),
+  account_name: text('account_name').notNull(),
+  account_type: text('account_type', { enum: accountTypes }).notNull(),
+  last_four: text('last_four'),
+  account_currency: text('account_currency'),
+  account_status: text('account_status', { enum: accountStatuses }).notNull(),
+}).as(
+  sql`select t.*, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.type as account_type, a.last_four as last_four, a.currency as account_currency, a.status as account_status from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency`,
+);

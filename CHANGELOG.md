@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.67.0] - 2026-12-05 - Transactions
+
+### Added
+
+- Statement import that stores every operation of a bank, broker, or crypto exchange file on its account.
+- Transactions page to browse imported operations with money in and money out.
+- Statements that record which periods of each account were imported.
+- Transactions and statements in the export and import of all data.
+- Columns with data on Transactions: shows only the columns filled in the matching transactions.
+
+### Changed
+
+- The app opens on Transactions instead of Expenses.
+- CSV import finds the header row within the top 50 rows of a file.
+- CSV import reads a cell of a dash alone as an empty value.
+- A currency set by hand in CSV import is picked from a dropdown of every currency.
+- The Columns dropdown names the chosen columns and resets them to the default ones.
+
 ## [0.66.0] - 2026-12-05 - Crypto Investments
 
 ### Added

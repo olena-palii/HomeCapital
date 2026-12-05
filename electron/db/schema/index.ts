@@ -22,3 +22,5 @@ export * from './taxes';
 export * from './commissions';
 export * from './balances';
 export * from './transfers';
+export * from './statements';
+export * from './transactions';

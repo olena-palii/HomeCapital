@@ -12,6 +12,12 @@ import { shown } from '../wait';
 const menuItem = (screen: Awaited<ReturnType<typeof render>>, section: string, item: string) =>
   screen.getByRole('region', { name: section }).getByRole('button', { name: item });
 
+/** Opens Data → Expenses from the menu: the app opens on Transactions. */
+const openExpenses = async (screen: Awaited<ReturnType<typeof render>>) => {
+  await menuItem(screen, 'Expenses', 'Expenses').click();
+  await expect.element(screen.getByRole('main').getByRole('table', { name: 'Expenses' })).toBeVisible();
+};
+
 /** Title of the page the working area shows. */
 const pageTitle = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('main').getByRole('heading', { level: 1 });
@@ -30,16 +36,16 @@ describe('application window', () => {
     installShellApi();
   });
 
-  it('the app opens on Data → Expenses', async () => {
+  it('the app opens on Data → Transactions', async () => {
     const screen = await render(<App />);
 
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
     await expect
-      .element(screen.getByRole('region', { name: 'Expenses' }).getByRole('button', { name: 'Expenses' }))
+      .element(screen.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }))
       .toHaveAttribute('aria-current', 'page');
     const main = screen.getByRole('main');
-    await expect.element(main.getByRole('heading', { level: 1 })).toHaveTextContent('Expenses');
-    await expect.element(main.getByRole('table', { name: 'Expenses' })).toBeVisible();
+    await expect.element(main.getByRole('heading', { level: 1 })).toHaveTextContent('Transactions');
+    await expect.element(main.getByRole('table', { name: 'Transactions' })).toBeVisible();
   });
 
   it('the header shows the app title and the sidebar toggle', async () => {
@@ -48,6 +54,33 @@ describe('application window', () => {
     const header = screen.getByRole('banner');
     await expect.element(header.getByText('Grand Capital')).toBeVisible();
     await expect.element(header.getByRole('button', { name: 'Hide menu' })).toBeVisible();
+  });
+
+  it('the Statements section stands above Expenses with Transactions, which opens its page', async () => {
+    const list = vi.fn(() =>
+      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10, summary: undefined }),
+    );
+    installShellApi({
+      institutions: { choices: () => Promise.resolve([]) },
+      transactions: {
+        list,
+        originalCurrencies: () => Promise.resolve([]),
+        options: () => Promise.resolve([]),
+      },
+    });
+    const screen = await render(<App />);
+    const sections = screen
+      .getByRole('tabpanel')
+      .getByRole('region')
+      .elements()
+      .map((region) => region.getAttribute('aria-label') ?? region.querySelector('h2, h3, p')?.textContent);
+    expect(sections.indexOf('Statements')).toBe(sections.indexOf('Expenses') - 1);
+
+    await menuItem(screen, 'Statements', 'Transactions').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Transactions');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Transactions' })).toBeVisible();
+    expect(list).toHaveBeenCalled();
   });
 
   it('CRYPTO, after INVESTMENTS, shows Crypto Investments and Crypto Currencies, and each opens its page', async () => {
@@ -211,6 +244,7 @@ describe('application window', () => {
 
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
     const screen = await render(<App />);
+    await openExpenses(screen);
 
     await screen.getByRole('tab', { name: 'Reports' }).click();
 
@@ -489,8 +523,9 @@ describe('application window', () => {
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
     expect(ringOffset()).toBe('-2px');
 
+    // The first item of the menu, in the Statements section above Expenses.
     await userEvent.tab();
-    await expect.element(menuItem(screen, 'Expenses', 'Expenses')).toHaveFocus();
+    await expect.element(menuItem(screen, 'Statements', 'Transactions')).toHaveFocus();
     expect(ringOffset()).toBe('-2px');
   });
 });
@@ -599,6 +634,7 @@ describe('year and currency selection', () => {
     );
     installShellApi({ expenseReports: { summary } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 
@@ -655,6 +691,7 @@ describe('year and currency selection', () => {
       cashFlowReports: { summary: cashFlow },
     });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
     await screen.getByRole('tab', { name: 'Reports' }).click();
@@ -711,6 +748,7 @@ describe('year and currency selection', () => {
     );
     installShellApi({ comparisonReports: { cashFlow } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 
@@ -1508,6 +1546,7 @@ describe('Data → Expenses', () => {
     installShellApi({ expenses: { list } });
 
     const screen = await render(<App />);
+    await openExpenses(screen);
 
     await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
     expect(list).toHaveBeenLastCalledWith(
@@ -1521,6 +1560,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
 
     await screen.getByRole('combobox', { name: 'Year' }).click();
@@ -1544,6 +1584,7 @@ describe('Data → Expenses', () => {
     const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installShellApi({ years: { list: years }, expenses: { create } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
     // The form asks for the account to be chosen by hand.
@@ -1570,6 +1611,7 @@ describe('Data → Expenses', () => {
     const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installShellApi({ rates: { syncStatus }, expenses: { create } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     await expect.element(syncBadge(screen)).toHaveAccessibleName('Missing rates');
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
@@ -1594,6 +1636,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     await expect.element(screen.getByText('1,250.00 €')).toBeVisible();
 
     await screen.getByRole('combobox', { name: 'Currency' }).click();
@@ -1631,6 +1674,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const table = screen.getByRole('table', { name: 'Expenses' });
     await expect.element(table.getByText('300.00')).toBeVisible();
     await expect.element(table.getByText('UAH')).toBeVisible();
@@ -1950,6 +1994,7 @@ describe('Reports → Expenses deep-linking', () => {
       expenseReports: { summary },
     });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const back = screen.getByRole('button', { name: 'Back to Expenses Report' });
 
     // Opened from the menu, Data → Expenses has no way back
@@ -3272,6 +3317,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     );
     capitalReportStubs({ capitalReports: { summary } });
     const screen = await render(<App />);
+    await openExpenses(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 

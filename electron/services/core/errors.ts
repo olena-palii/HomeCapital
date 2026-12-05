@@ -14,7 +14,7 @@ export function errorFormat(name: string, value: unknown, expectedFormat: string
   return `Invalid ${name}: ${String(value).trim()}. Expected format: ${expectedFormat}`;
 }
 
-export function errorUnrecognized(name: string, value: unknown, kind: 'date' | 'number'): string {
+export function errorUnrecognized(name: string, value: unknown, kind: 'date' | 'number' | 'time'): string {
   return `Invalid ${name}: ${String(value).trim()}. Cannot recognize the ${kind} format`;
 }
 

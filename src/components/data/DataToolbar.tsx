@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Filter } from 'lucide-react';
 import { Button, MultiSelect, SearchField } from '../base';
+import type { MultiSelectPreset } from '../base';
 import type { Column, Selection } from './types';
 import { FilterPanel } from './FilterPanel';
 import { SelectionBar } from './SelectionBar';
@@ -20,6 +21,15 @@ export type DataToolbarProps<TRow> = {
       /** Ids of the columns not shown, the same list as `DataTable.hidden`. */
       hidden: string[];
       onChange: (hidden: string[]) => void;
+      /** Rows above the columns that set them all, such as Columns with data. */
+      presets?: readonly MultiSelectPreset[];
+      /**
+       * The ids of the columns the page opens without, and how to show its columns again. With them the trigger
+       * names the default choice Default columns, and an X in it resets any other.
+       */
+      defaults?: { hidden: string[]; onReset: () => void };
+      /** While Columns with data is on, the trigger names it so. */
+      withData?: boolean;
     };
     /** The Filters button and the filter panel; without it, neither. */
     filters?: {
@@ -147,15 +157,36 @@ function FiltersButton({
 }
 
 /** The Columns dropdown: a ticked column is shown; the page keeps the unticked ones, as the table takes them. */
-function ColumnsSelect<TRow>({ all, hidden, onChange }: NonNullable<DataToolbarProps<TRow>['toolbar']['columns']>) {
+function ColumnsSelect<TRow>({
+  all,
+  hidden,
+  onChange,
+  presets,
+  defaults,
+  withData,
+}: NonNullable<DataToolbarProps<TRow>['toolbar']['columns']>) {
   const ids = all.map((column) => column.id);
+  const isDefault =
+    defaults !== undefined &&
+    hidden.length === defaults.hidden.length &&
+    defaults.hidden.every((id) => hidden.includes(id));
+  // Columns with data first, then Default columns; otherwise what is chosen, as any multi-select names it.
+  const text = withData ? 'Columns with data' : isDefault ? 'Default columns' : undefined;
   return (
     <MultiSelect
+      label={defaults && { text, labels: ['Default columns', ...(presets ? ['Columns with data'] : [])] }}
+      clear={
+        defaults && {
+          label: 'Reset to default columns',
+          onClear: isDefault && !withData ? undefined : defaults.onReset,
+        }
+      }
       value={ids.filter((id) => !hidden.includes(id))}
       onChange={(shown) => onChange(ids.filter((id) => !shown.includes(id)))}
       options={all.map((column) => ({ value: column.id, label: column.header }))}
       placeholder="Columns"
       allLabel="All columns"
+      presets={presets}
       className="shrink-0"
     />
   );

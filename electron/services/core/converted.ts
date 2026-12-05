@@ -435,7 +435,7 @@ export abstract class ConvertedService<
   protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow, TInsert> {
     void onDuplicate;
     if (rows.length === 0) return { imported: 0, updated: 0, duplicates: [], rows: [] };
-    const fresh = this.freshRows(rows);
+    const { fresh } = this.pairWithStored(rows);
     const kept = new Set(fresh);
     const { inserted } = this.repository.insert(fresh);
     return {
@@ -447,11 +447,12 @@ export abstract class ConvertedService<
   }
 
   /**
-   * Drops imported rows already stored, counting rows of the same `duplicateKey` values.
+   * Pairs imported rows with the stored records they copy, counting rows of the same `duplicateKey` values: each
+   * stored record is the copy of one imported row at most.
    * @param rows - non-empty validated rows in file order.
-   * @returns rows not yet stored, in file order.
+   * @returns the rows not yet stored, and each other row with its stored record, both in file order.
    */
-  private freshRows(rows: TInsert[]): TInsert[] {
+  protected pairWithStored(rows: TInsert[]): { fresh: TInsert[]; stored: [TInsert, TRow][] } {
     const dates = rows.map((r) => (r as { date: string }).date).sort();
     const stored = this.repository.export({
       selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
@@ -459,13 +460,15 @@ export abstract class ConvertedService<
     });
     const left = new Map<string, TRow[]>();
     for (const row of stored) left.set(this.signature(row), [...(left.get(this.signature(row)) ?? []), row]);
-    return rows.filter((row) => {
+    const fresh: TInsert[] = [];
+    const pairs: [TInsert, TRow][] = [];
+    for (const row of rows) {
       const same = left.get(this.signature(row)) ?? [];
       const at = same.findIndex((other) => this.sameRecord(row, other));
-      if (at < 0) return true;
-      same.splice(at, 1);
-      return false;
-    });
+      if (at < 0) fresh.push(row);
+      else pairs.push([row, same.splice(at, 1)[0]]);
+    }
+    return { fresh, stored: pairs };
   }
 
   /**

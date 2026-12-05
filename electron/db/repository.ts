@@ -177,6 +177,8 @@ export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
   sum<K extends keyof TRow>(options: SumOptions<TRow, K>): SumRow<TRow, K>[];
   /** Sum of one column over all matching rows, with the row counts. */
   totals(options: FilterOptions<TRow> & { column: keyof TRow }): Totals;
+  /** The columns with a value in at least one matching row, in column order. */
+  filled(options: FilterOptions<TRow>): TColumn[];
   /** Smallest value of a column; `null` when there are no rows. */
   min<K extends keyof TRow>(column: K): TRow[K] | null;
   /** Largest value of a column; `null` when there are no rows. */

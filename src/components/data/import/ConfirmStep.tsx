@@ -1,10 +1,16 @@
 import { fixedFields } from '../../../csv';
-import type { FixedValues, ImportField, Mapping } from '../../../csv';
+import type { FixedValues, Mapping } from '../../../csv';
+import { DateField, FormRow, MessageBox } from '../../base';
+import type { WizardField } from './MapStep';
 import { PreviewTable } from './PreviewTable';
+import type { ImportQuestion } from './ResultStep';
 import { RowCount } from './RowCount';
 
+/** A date of the Confirm step that goes with the import, such as the start of the period of a statement. */
+export type ConfirmField = { key: string; label: string };
+
 export type ConfirmStepProps = {
-  fields: ImportField[];
+  fields: WizardField[];
   /** The rows to import, header first: those of the file the Filter step lets through. */
   rows: string[][];
   /** The data rows of the file. */
@@ -12,26 +18,68 @@ export type ConfirmStepProps = {
   mapping: Mapping;
   /** The values set by hand, by field. */
   fixed?: FixedValues;
+  /** The dates that go with the import, above the preview; none by default. */
+  extraFields?: ConfirmField[];
+  /** What the dates hold, by key. */
+  values?: Record<string, string>;
+  onValuesChange?: (values: Record<string, string>) => void;
+  /** The question the import asked, above the dates; its buttons are in the footer. */
+  question?: ImportQuestion;
 };
 
-/** Step 4: the first 5 rows to import of the fields with a column or a value set by hand, in field order. */
-export function ConfirmStep({ fields, rows, total, mapping, fixed = {} }: ConfirmStepProps) {
+/**
+ * Step 4: the first 5 rows to import of the fields with a column or a value set by hand, in field order; a field set
+ * only by hand, such as the institution of a statement, is left out.
+ */
+export function ConfirmStep({
+  fields,
+  rows,
+  total,
+  mapping,
+  fixed = {},
+  extraFields = [],
+  values = {},
+  onValuesChange,
+  question,
+}: ConfirmStepProps) {
   const indexOf = new Map(Object.entries(mapping).map(([index, key]) => [key, Number(index)]));
   const valueOf = new Map(fixedFields(fixed, fields).map(({ field, value }) => [field.key, value]));
-  const shown = fields.filter((field) => indexOf.has(field.key) || valueOf.has(field.key));
+  const shown = fields.filter((field) => !field.handOnly && (indexOf.has(field.key) || valueOf.has(field.key)));
   /** The cell of a field in a row: of its column, or the value set by hand. */
-  const cell = (row: string[], field: ImportField) => {
+  const cell = (row: string[], field: WizardField) => {
     const index = indexOf.get(field.key);
     return index === undefined ? (valueOf.get(field.key) ?? '') : (row[index] ?? '');
   };
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-subheading text-heading">Data Preview (first 5 rows)</h3>
-      <PreviewTable
-        columns={shown.map((field) => field.label)}
-        rows={rows.slice(1, 6).map((row) => shown.map((field) => cell(row, field)))}
-      />
-      <RowCount kept={rows.length - 1} total={total} />
+    <div className="flex flex-col gap-4">
+      {question && (
+        <MessageBox kind="warning" title={question.title}>
+          {question.lines.map((line, index) => (
+            <p key={index}>{line}</p>
+          ))}
+        </MessageBox>
+      )}
+      {extraFields.length > 0 && (
+        // Side by side, each as wide as its field, so the dates of one period read together.
+        <FormRow tracks={extraFields.map(() => 'max-content')}>
+          {extraFields.map((field) => (
+            <DateField
+              key={field.key}
+              label={field.label}
+              value={values[field.key] ?? ''}
+              onChange={(value) => onValuesChange?.({ ...values, [field.key]: value })}
+            />
+          ))}
+        </FormRow>
+      )}
+      <div className="flex flex-col gap-2">
+        <h3 className="font-subheading text-heading">Data Preview (first 5 rows)</h3>
+        <PreviewTable
+          columns={shown.map((field) => field.label)}
+          rows={rows.slice(1, 6).map((row) => shown.map((field) => cell(row, field)))}
+        />
+        <RowCount kept={rows.length - 1} total={total} />
+      </div>
     </div>
   );
 }

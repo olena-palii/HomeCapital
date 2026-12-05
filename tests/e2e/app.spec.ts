@@ -78,3 +78,47 @@ test('a price added on the Stock Prices page is listed with its stock', async ({
   await expect(table.getByText('VT', { exact: true })).toBeVisible();
   await expect(table.getByText('Entered')).toBeVisible();
 });
+
+test('a statement imported through the wizard lists its transactions on the Transactions page', async ({
+  window: page,
+}) => {
+  // The card the statement is of: Black of the bank Monobank.
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Monobank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    await window.api.accounts.create({ institution_id: bank.data.id, name: 'Black', currency: 'EUR', type: 'card' });
+  });
+  // The app opens on Transactions before the card exists: open it again from another page, as after adding a card.
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Import from CSV' });
+  await wizard.getByLabel('CSV file').setInputFiles({
+    name: 'march.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date,Amount,Description\n2026-03-01,-4.50,Coffee shop\n2026-03-04,1200,Salary March\n'),
+  });
+  /** Sets a value by hand for a field of Map: picks the option of its control. */
+  const setValue = async (field: string, option: RegExp | string) => {
+    await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
+    await page.getByRole('option', { name: 'Set a value' }).click();
+    await wizard
+      .getByRole('group', { name: `Value for ${field}` })
+      .getByRole('combobox', { name: field })
+      .click();
+    await page.getByRole('option', { name: option }).click();
+  };
+  await setValue('Institution', 'Monobank');
+  await setValue('Account', /Black/);
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await expect(wizard.getByRole('textbox', { name: 'Statement From' })).toHaveValue('2026-03-01');
+  await wizard.getByRole('button', { name: 'Import' }).click();
+
+  await expect(wizard.getByText('Import Successful!')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+  // The page shows the year of the header: the transactions are of 2026.
+  const table = page.getByRole('table', { name: 'Transactions' });
+  await expect(table.getByText('Coffee shop')).toBeVisible();
+  await expect(table.getByText('Salary March')).toBeVisible();
+});

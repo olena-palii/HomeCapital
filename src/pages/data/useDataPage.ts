@@ -5,6 +5,9 @@ import { noSelection } from '../../components/data';
 import type {
   BulkField,
   Column,
+  ConfirmField,
+  ImportMore,
+  ImportOutcome,
   Detail,
   FormFields,
   PageContext,
@@ -58,6 +61,11 @@ export type ListConfig<
   defaultSort?: Sort;
   /** The columns, for the field the backend sorts each by. */
   columns?: Column<TRow>[];
+  /**
+   * The backend's stored columns with a value in at least one record the filter and search match, such as
+   * `window.api.transactions.filledColumns`. With it, Columns offers Columns with data.
+   */
+  filledColumns?: (query: TQuery & { search: string }) => Promise<string[]>;
   filters?: {
     /** The filters the page opens with; without them, the request carries none. */
     defaults: TFilter;
@@ -198,8 +206,10 @@ export type DataPageConfig<
     onSave: (values: TValues) => Promise<SaveErrors | null>;
     onClose: () => void;
   }) => ReactNode;
-  create: (values: TValues) => Promise<Result<TRow>>;
-  update: (id: number, values: TValues) => Promise<Result<TRow>>;
+  /** Adds a record; without it, no Add button: the records come only from an import. */
+  create?: (values: TValues) => Promise<Result<TRow>>;
+  /** Changes a record; without it, no Edit button in the table or the details panel: records are never edited. */
+  update?: (id: number, values: TValues) => Promise<Result<TRow>>;
   /** Fields of Bulk Update; without them or without `batchUpdate`, no Update button. */
   bulk?: BulkField<TValues, TChoices>[];
   /** Changes the selected rows; left out by a page whose rows are not changed in bulk. */
@@ -259,8 +269,17 @@ export type DataPageConfig<
     >;
     /** The controls of the values set by hand of the fields that are not fields of the dialog. */
     controls?: Partial<Record<keyof TValues & string, (page: PageContext<TChoices>) => ValueControl>>;
-    /** Imports the rows with the mapping file header -> field key. */
-    run: (rows: string[][], columns: Record<string, string>) => Promise<ImportResult>;
+    /**
+     * Imports the rows with the mapping file header -> field key. `more` holds the name of the file, and the dates of
+     * Confirm and the answer to the question of the outcome before, for a page whose import has them.
+     */
+    run: (rows: string[][], columns: Record<string, string>, more: ImportMore) => Promise<ImportResult & ImportOutcome>;
+    /** The fields that take only a value set by hand, never a column of the file. */
+    handOnly?: (keyof TValues & string)[];
+    /** Dates of the Confirm step that go with the import, such as the period of a statement. */
+    confirmFields?: ConfirmField[];
+    /** What the dates of Confirm start with, for the rows to import. */
+    confirmValues?: (rows: string[][], columns: Record<string, string>) => Promise<Record<string, string>>;
   };
 };
 
@@ -286,6 +305,16 @@ export type DataPageState<
   /** Ids of the columns not shown. */
   hidden: string[];
   setHidden: (hidden: string[]) => void;
+  /** Shows these columns, chosen by hand: Columns with data goes off. */
+  chooseColumns: (hidden: string[]) => void;
+  /** The ids of the columns the page opens without. */
+  defaultHidden: string[];
+  /** Shows the columns the page opens with: Columns with data goes off. */
+  showDefaultColumns: () => void;
+  /** Whether Columns with data is on: the columns the page opens with and those with a value in a matching record. */
+  columnsWithData: boolean;
+  /** Switches Columns with data on or off; off keeps the columns shown. */
+  setColumnsWithData: (on: boolean) => void;
   search: string;
   /** Searches for this text, from page 1. */
   setSearch: (search: string) => void;
@@ -382,9 +411,12 @@ export function useDataPage<
   const setSort = (next: Sort | undefined) => setSorted(next && { ...next, field: fieldOf(next.column) });
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(defaultPageSize);
-  const [hidden, setHidden] = useState<string[]>(() =>
-    (config.columns ?? []).filter((column) => column.hidden).map((column) => column.id),
+  const defaultHidden = useMemo(
+    () => (config.columns ?? []).filter((column) => column.hidden).map((column) => column.id),
+    [config.columns],
   );
+  const [hidden, setHidden] = useState<string[]>(defaultHidden);
+  const [columnsWithData, setColumnsWithData] = useState(false);
   const [selection, setSelection] = useState<Selection>(noSelection);
   // Counts writes: a new value makes a new request object, so the rows load again.
   const [writes, setWrites] = useState(0);
@@ -446,6 +478,33 @@ export function useDataPage<
     return { ...backend, search, ...sortBy };
   }, [query, filters, stableScope, search, sorted]);
 
+  // Columns with data: the columns the page opens with, and the others with a value in a record the filters and the
+  // search match. Not the sort or the page: moving between pages keeps the columns.
+  const { filledColumns } = config;
+  const backendQuery = useMemo(
+    () => ({ ...(query ? query(filters, stableScope) : (filters as unknown as TQuery)), search }),
+    [query, filters, stableScope, search],
+  );
+  useEffect(() => {
+    if (!columnsWithData || !filledColumns) return;
+    let latest = true;
+    filledColumns(backendQuery).then(
+      (stored) => {
+        if (!latest) return;
+        const filled = new Set(stored);
+        const isFilled = (column: Column<TRow>) =>
+          [column.id, column.original?.id, column.sortBy].some((key) => key !== undefined && filled.has(key));
+        setHidden((columns ?? []).filter((column) => column.hidden && !isFilled(column)).map((column) => column.id));
+      },
+      // The main process logs the error; the columns shown stay.
+      () => {},
+    );
+    return () => {
+      latest = false;
+    };
+    // `writes`: a write may fill or empty a column.
+  }, [columnsWithData, filledColumns, backendQuery, columns, writes]);
+
   const request = useMemo<ListRequest<TRow, TQuery>>(
     () => ({ ...matching, page, size }),
     // `writes` is not sent: a new object alone loads the rows again.
@@ -493,6 +552,17 @@ export function useDataPage<
     },
     hidden,
     setHidden,
+    chooseColumns: (next) => {
+      setColumnsWithData(false);
+      setHidden(next);
+    },
+    defaultHidden,
+    showDefaultColumns: () => {
+      setColumnsWithData(false);
+      setHidden(defaultHidden);
+    },
+    columnsWithData,
+    setColumnsWithData,
     search,
     setSearch: (next) => {
       setSearchText(next);
