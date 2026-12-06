@@ -1,10 +1,7 @@
 import { methods } from '@ipc/contract';
 import type { Api } from '@ipc/contract';
 
-type Services = Omit<
-  Api,
-  'onDataChanged' | 'onSyncChanged' | 'onPriceSyncChanged' | 'onPricesChanged' | 'setThemeSource' | 'platform'
->;
+type Services = Omit<Api, 'onDataChanged' | 'onSyncChanged' | 'onPriceSyncChanged' | 'onPricesChanged' | 'platform'>;
 
 /** Methods a test gives the fake: any subset of any service. */
 export type ApiStubs = { [N in keyof Services]?: Partial<Services[N]> };
@@ -67,7 +64,6 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
     onSyncChanged: syncChanged.subscribe,
     onPriceSyncChanged: priceSyncChanged.subscribe,
     onPricesChanged: pricesChanged.subscribe,
-    setThemeSource: () => {},
     platform: 'test',
   };
 

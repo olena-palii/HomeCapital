@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, screen } from 'electron';
-import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, screen } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import dayjs from 'dayjs';
@@ -9,7 +9,6 @@ import { loadSeeds } from '@db/seed';
 import { createServices, startServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
 import { forwardEvents, registerHandlers } from '@ipc';
-import { SET_THEME_SOURCE } from '@ipc/contract';
 import { setAppMenu } from './menu';
 import { initLog, log } from '@logger';
 
@@ -50,7 +49,7 @@ function isAppPage(url: string): boolean {
  * @param event - the IPC call.
  * @returns true for the app's page.
  */
-function isTrusted(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+function isTrusted(event: IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url;
   return url !== undefined && isAppPage(url);
 }
@@ -153,12 +152,6 @@ void app.whenReady().then(async () => {
     return;
   }
   log.info(`Database ${result.newDatabaseCreated ? 'created' : 'found'} at ${dbPath}`);
-  ipcMain.on(SET_THEME_SOURCE, (event, source: unknown) => {
-    if (!isTrusted(event)) return;
-    if (source === 'system' || source === 'light' || source === 'dark') {
-      nativeTheme.themeSource = source;
-    }
-  });
   const send = (channel: string) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel);

@@ -135,9 +135,6 @@ type Methods = typeof methods;
 export type ServiceName = keyof Methods;
 export type MethodName = Methods[ServiceName][number];
 
-/** Native OS theme source that Electron's `nativeTheme.themeSource` accepts. */
-export type NativeThemeSource = 'system' | 'light' | 'dark';
-
 /** What the preload exposes as `window.api`. */
 export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> } & {
   /** Calls `cb` whenever rates written in the background may have changed converted amounts; returns unsubscribe. */
@@ -148,14 +145,9 @@ export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> 
   onPriceSyncChanged(cb: () => void): () => void;
   /** Calls `cb` whenever prices written in the background changed the stored prices; returns unsubscribe. */
   onPricesChanged(cb: () => void): () => void;
-  /** Syncs Electron's `nativeTheme.themeSource` with the app's appearance mode. */
-  setThemeSource(source: NativeThemeSource): void;
   /** The host operating system (`process.platform`), used for platform-specific window chrome. */
   readonly platform: string;
 };
-
-/** Event sent to the main process when the renderer's appearance mode changes. */
-export const SET_THEME_SOURCE = 'set-theme-source';
 
 /** Event sent to the renderer when rates written in the background may have changed converted amounts. */
 export const DATA_CHANGED = 'data-changed';

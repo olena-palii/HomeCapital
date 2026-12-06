@@ -23,10 +23,6 @@ export type HeaderProps = {
 export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrencies }: HeaderProps) {
   const { ready, currencies, currency, setCurrency, sync, converted, setConverted } = selection;
   const { appearance, setAppearance } = useAppearance();
-  // Sync Electron's nativeTheme (titlebar, OS file dialogs, context menus) with the chosen mode.
-  useEffect(() => {
-    window.api?.setThemeSource?.(appearance.mode);
-  }, [appearance.mode]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const isMac = window.api?.platform === 'darwin';
   return (
