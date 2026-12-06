@@ -1,0 +1,386 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page as browser, userEvent } from 'vitest/browser';
+import type { Api } from '@ipc/contract';
+import { StatementsPage } from '../../../src/pages/StatementsPage';
+import { PageLinksContext } from '../../../src/pages/data/relations';
+import { installFakeApi } from '../fake-api';
+import type { ApiStubs } from '../fake-api';
+import { shown } from '../wait';
+
+type StatementRow = Awaited<ReturnType<Api['statementImports']['list']>>['items'][number];
+type StatementDetails = NonNullable<Awaited<ReturnType<Api['statementImports']['get']>>>;
+type InstitutionChoice = Awaited<ReturnType<Api['institutions']['choices']>>[number];
+
+/** The time of an import: 2026-03-31 18:40 local. */
+const IMPORTED = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
+
+/** An import of march.csv of Monobank for the card Black, which created 3 transactions and changed 1. */
+const statement = (id: number, fields: Partial<StatementRow> = {}): StatementRow => ({
+  id,
+  created_at: IMPORTED,
+  updated_at: null,
+  origin: 'imported',
+  imported_at: IMPORTED,
+  file_name: 'march.csv',
+  institution_id: 1,
+  institution_name: 'Monobank',
+  accounts: 1,
+  one_account_id: 4,
+  account: 'Monobank - Black •• 1234',
+  period_from: '2026-03-01',
+  period_to: '2026-03-31',
+  created: 3,
+  updated: 0,
+  changed: 1,
+  ...fields,
+});
+
+const institution = (id: number, name: string): InstitutionChoice => ({
+  id,
+  name,
+  kind: 'bank',
+  code: null,
+  created_at: 0,
+  updated_at: null,
+  origin: 'manual',
+});
+
+/** The details of an import of two accounts. */
+const details = (row: StatementRow): StatementDetails => ({
+  ...row,
+  accounts: 2,
+  account: null,
+  statements: [
+    {
+      id: 11,
+      account_id: 4,
+      account: 'Monobank - Black •• 1234',
+      period_from: '2026-03-01',
+      period_to: '2026-03-31',
+      created: 2,
+      updated: 0,
+      changed: 1,
+    },
+    {
+      id: 12,
+      account_id: 5,
+      account: 'Monobank - White •• 5678',
+      period_from: '2026-03-05',
+      period_to: '2026-03-31',
+      created: 1,
+      updated: 0,
+      changed: 0,
+    },
+  ],
+});
+
+const listOf = (items: StatementRow[]) =>
+  vi.fn<Api['statementImports']['list']>(() =>
+    Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
+  );
+
+/** Sets `window.api` with one import, two institutions, and these stubs. */
+const installApi = (stubs: ApiStubs = {}) =>
+  installFakeApi({
+    ...stubs,
+    institutions: { choices: () => Promise.resolve([institution(1, 'Monobank'), institution(2, 'Wise')]) },
+    statementImports: {
+      list: listOf([statement(1)]),
+      relations: () =>
+        Promise.resolve([
+          { table: 'transactions', operation: 'created', count: 3, currencies: [] },
+          { table: 'transactions', operation: 'changed', count: 1, currencies: [] },
+        ]),
+      get: (id: number) => Promise.resolve(details(statement(id))),
+      ...stubs.statementImports,
+    },
+  });
+
+/** The page for 2026. */
+const page = () => (
+  <StatementsPage scope={{ year: 2026, currency: 'EUR', currencySymbol: '€', converted: true }} onWrite={() => {}} />
+);
+
+/** Opens the details of the import of march.csv. */
+async function openDetails(screen: Awaited<ReturnType<typeof render>>) {
+  await screen.getByRole('table', { name: 'Statements' }).getByText('march.csv').click();
+  return screen.getByRole('complementary', { name: 'Statement Details' });
+}
+
+describe('Statements page', () => {
+  it('shows one row per import with its columns, and the counts as plain numbers', async () => {
+    installApi({
+      statementImports: {
+        list: listOf([
+          statement(1),
+          statement(2, { file_name: 'all.csv', accounts: 3, account: null, one_account_id: null }),
+        ]),
+      },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Statements' });
+    await expect.element(table.getByText('march.csv')).toBeVisible();
+
+    const rows = table
+      .getByRole('row')
+      .elements()
+      .slice(1)
+      .map((row) => [...row.querySelectorAll('td')].slice(1, 10).map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      [
+        '2026-03-31 18:40',
+        'march.csv',
+        'Monobank',
+        'Monobank - Black •• 1234',
+        '2026-03-01',
+        '2026-03-31',
+        '3',
+        '0',
+        '1',
+      ],
+      ['2026-03-31 18:40', 'all.csv', 'Monobank', '3 accounts', '2026-03-01', '2026-03-31', '3', '0', '1'],
+    ]);
+    expect(table.getByRole('button', { name: '3' }).elements()).toHaveLength(0);
+    expect(table.getByRole('link').elements()).toHaveLength(0);
+  });
+
+  it('the year of the header and the institution filter the list, and the search looks in file names', async () => {
+    const list = listOf([statement(1)]);
+    installApi({ statementImports: { list } });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Statements' }).getByText('march.csv')).toBeVisible();
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ period: { from: '2026-01-01', to: '2026-12-31' }, institution_id: [] }),
+    );
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('combobox', { name: 'Institutions' }).click();
+    await browser.getByRole('option', { name: 'Wise' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [2] });
+
+    await screen.getByRole('textbox', { name: 'Search' }).fill('april');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'april', institution_id: [2] });
+  });
+
+  it('the details show the accounts of the file, each with its period and counts', async () => {
+    installApi();
+    const screen = await render(page());
+    const panel = await openDetails(screen);
+    const accounts = panel.getByRole('region', { name: 'Accounts' });
+    await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
+    expect(
+      accounts
+        .getByRole('listitem')
+        .elements()
+        .map((item) => [...item.querySelectorAll('[data-part]')].map((part) => part.textContent)),
+    ).toEqual([
+      ['Monobank - Black •• 1234', '2026-03-01 - 2026-03-31', '2 created, 0 updated, 1 changed'],
+      ['Monobank - White •• 5678', '2026-03-05 - 2026-03-31', '1 created, 0 updated, 0 changed'],
+    ]);
+  });
+
+  it('the details open with the accounts of the statement', async () => {
+    let answer: (loaded: StatementDetails) => void = () => {};
+    installApi({
+      statementImports: {
+        get: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Statements' }).getByText('march.csv').click();
+    const panel = screen.getByRole('complementary', { name: 'Statement Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+
+    answer(details(statement(1)));
+    await expect.element(panel).toBeVisible();
+    expect(panel.getByRole('region', { name: 'Accounts' }).getByRole('listitem').elements()).toHaveLength(2);
+  });
+
+  it('the accounts of a statement stay until the accounts of the next one opened load', async () => {
+    let answerApril: (details: StatementDetails) => void = () => {};
+    installApi({
+      statementImports: {
+        list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
+        get: (id: number) =>
+          id === 1
+            ? Promise.resolve(details(statement(1)))
+            : new Promise((resolve) => {
+                answerApril = resolve;
+              }),
+      },
+    });
+    const screen = await render(page());
+    const panel = await openDetails(screen);
+    const accounts = panel.getByRole('region', { name: 'Accounts' });
+    await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
+    const april = details(statement(2));
+    answerApril({ ...april, statements: [{ ...april.statements[0], account: 'Wise - EUR' }] });
+    await expect.element(accounts.getByText('Wise - EUR')).toBeVisible();
+    expect(accounts.getByText('Monobank - White •• 5678').elements()).toHaveLength(0);
+  });
+
+  it('the related records of a statement stay until those of the next one opened load', async () => {
+    let answerApril: (relations: Awaited<ReturnType<Api['statementImports']['relations']>>) => void = () => {};
+    installApi({
+      statementImports: {
+        list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
+        relations: (id: number) =>
+          id === 1
+            ? Promise.resolve([{ table: 'transactions', operation: 'created', count: 3, currencies: [] }])
+            : new Promise((resolve) => {
+                answerApril = resolve;
+              }),
+      },
+    });
+    const screen = await render(page());
+    const panel = await openDetails(screen);
+    const related = panel.getByRole('region', { name: 'Related Records' });
+    await expect.element(related.getByRole('button', { name: '3 transactions created' })).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(panel.getByText('april.csv').first()).toBeVisible();
+    await expect.element(related.getByRole('button', { name: '3 transactions created' })).toBeVisible();
+    answerApril([{ table: 'transactions', operation: 'created', count: 5, currencies: [] }]);
+    await expect.element(related.getByRole('button', { name: '5 transactions created' })).toBeVisible();
+  });
+
+  it('Edit period and the related records of the statement before do nothing until those of the next one load', async () => {
+    let answerAccounts: (loaded: StatementDetails) => void = () => {};
+    let answerRelations: (relations: Awaited<ReturnType<Api['statementImports']['relations']>>) => void = () => {};
+    installApi({
+      statementImports: {
+        list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
+        get: (id: number) =>
+          id === 1
+            ? Promise.resolve(details(statement(1)))
+            : new Promise((resolve) => {
+                answerAccounts = resolve;
+              }),
+        relations: (id: number) =>
+          id === 1
+            ? Promise.resolve([{ table: 'transactions', operation: 'created', count: 3, currencies: [] }])
+            : new Promise((resolve) => {
+                answerRelations = resolve;
+              }),
+      },
+    });
+    const open = vi.fn();
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    const panel = await openDetails(screen);
+    await expect.element(panel.getByRole('button', { name: '3 transactions created' })).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(panel.getByText('april.csv').first()).toBeVisible();
+    await panel.getByRole('button', { name: 'Edit period' }).first().click();
+    await panel.getByRole('button', { name: '3 transactions created' }).click();
+    expect(screen.getByRole('dialog', { name: 'Edit Period' }).elements()).toHaveLength(0);
+    expect(open).not.toHaveBeenCalled();
+
+    answerAccounts(details(statement(2)));
+    answerRelations([{ table: 'transactions', operation: 'created', count: 5, currencies: [] }]);
+    await panel.getByRole('button', { name: '5 transactions created' }).click();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('Edit period of an account saves the new period, and shows the issue of a rejected one', async () => {
+    const updatePeriod = vi
+      .fn<Api['statementImports']['updatePeriod']>()
+      .mockResolvedValueOnce({
+        ok: false,
+        issues: [{ field: 'period', message: 'Period must include every transaction the statement created' }],
+      })
+      .mockResolvedValueOnce({ ok: true, data: details(statement(1)) });
+    installApi({ statementImports: { updatePeriod } });
+    const screen = await render(page());
+    const panel = await openDetails(screen);
+    await panel.getByRole('button', { name: 'Edit period' }).first().click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Period' });
+    const from = dialog.getByRole('textbox', { name: /^Statement From/ });
+    await from.fill('2026-03-15');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog.getByText('Period must include every transaction the statement created')).toBeVisible();
+
+    await from.fill('2026-02-15');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(updatePeriod.mock.calls.map(([id, period]) => [id, period])).toEqual([
+      [11, { from: '2026-03-15', to: '2026-03-31' }],
+      [11, { from: '2026-02-15', to: '2026-03-31' }],
+    ]);
+  });
+
+  it('Related Records open Transactions with the import and the operation in its filters', async () => {
+    installApi();
+    const open = vi.fn();
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    const panel = await openDetails(screen);
+    await panel.getByRole('button', { name: '3 transactions created' }).click();
+    await panel.getByRole('button', { name: '1 transaction changed' }).click();
+    expect(open.mock.calls.map(([target]: unknown[]) => target)).toEqual([
+      { page: 'data/transactions', filters: { statement_import_id: ['1'], operation: ['created'] } },
+      { page: 'data/transactions', filters: { statement_import_id: ['1'], operation: ['changed'] } },
+    ]);
+  });
+
+  it('Delete asks with the three counts and deletes on confirm', async () => {
+    const batchDelete = vi.fn<Api['statementImports']['batchDelete']>(() =>
+      Promise.resolve({ ok: true, data: { deleted: 1, failed: 0, errors: [], created: 3, undone: 1, kept: 2 } }),
+    );
+    const undoCounts = vi.fn<Api['statementImports']['undoCounts']>(() =>
+      Promise.resolve({ created: 3, undone: 1, kept: 2 }),
+    );
+    installApi({
+      statementImports: {
+        batchDelete,
+        undoCounts,
+        list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
+      },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Statements' });
+    await table.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+    const dialog = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect
+      .element(dialog.getByText(/^3 transactions they created will be deleted/))
+      .toHaveTextContent(
+        '3 transactions they created will be deleted, 1 value they wrote will go back to what it was before, and 2 values written again later will stay.',
+      );
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(undoCounts).toHaveBeenCalledWith([1]);
+    expect(batchDelete).toHaveBeenCalledWith([1]);
+  });
+
+  it('a filter set by a link is shown and is cleared by Clear filters', async () => {
+    const list = listOf([]);
+    installApi({ statementImports: { list } });
+    const screen = await render(
+      <PageLinksContext value={{ open: vi.fn(), filters: { account_id: ['4'] } }}>{page()}</PageLinksContext>,
+    );
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [4] });
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+
+    await (await shown(screen.getByRole('button', { name: 'Clear search and filters' }))).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('account_id');
+    await expect.element(screen.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+  });
+
+  it('the page has no Add and no Import', async () => {
+    installApi();
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Statements' }).getByText('march.csv')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add' }).elements()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Import CSV' }).elements()).toHaveLength(0);
+  });
+});

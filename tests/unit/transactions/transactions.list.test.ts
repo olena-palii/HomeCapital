@@ -65,13 +65,13 @@ describe('TransactionService.list', () => {
     expect(listed(services, { search: 'Gold' })).toEqual(['Dividend']);
   });
 
-  it('sums and counts money in, money out, and net in the chosen currency', () => {
+  it('the summary of the list has money in and money out and no net', () => {
     const { services, mono, black } = withTransactions();
     addRate(services, '2026-03-10', 'USD', 'EUR', 0.5);
     importInto(services, mono.id, black.id, [HEADER, row({ bank_description: 'Zero', original_amount: '0' })]);
     const result = services.transactions.list({ currency: 'EUR', size: 100 });
     const part = (totalAmount: number, count: number) => ({ totalAmount, currency: 'EUR', unconverted: 0, count });
-    expect(result.summary).toEqual({ in: part(110, 3), out: part(55, 3), net: part(55, 6) });
+    expect(result.summary).toEqual({ in: part(110, 3), out: part(55, 3) });
     expect(result.total).toBe(6);
   });
 

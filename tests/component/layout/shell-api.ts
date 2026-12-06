@@ -119,13 +119,14 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
           totalPages: 0,
           page: 1,
           size: 10,
-          summary: { in: none, out: none, net: none },
+          summary: { in: none, out: none },
         });
       },
       originalCurrencies: () => Promise.resolve([]),
       options: () => Promise.resolve([]),
       ...stubs.transactions,
     },
+    statementImports: { choices: () => Promise.resolve([]), ...stubs.statementImports },
     expenses: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       originalCurrencies: () => Promise.resolve([]),

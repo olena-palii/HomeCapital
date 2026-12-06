@@ -1,10 +1,17 @@
 import { useMemo } from 'react';
-import type { InstitutionDto, Result, StatementImportOptions, StatementImportResult } from '@services';
+import type {
+  InstitutionDto,
+  Result,
+  StatementImportOptions,
+  StatementImportResult,
+  StatementOperation,
+  TransactionHistoryEntry,
+} from '@services';
 import { SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
-import type { Column, ImportMore, ImportOutcome, ValueControl } from '../components/data';
+import type { Column, HistoryEntry, ImportMore, ImportOutcome, ValueControl } from '../components/data';
 import type { ImportMode } from '../csv';
-import { formatAmount, formatDate, formatRate } from '../format/formatters';
+import { formatAmount, formatDate, formatDateTime, formatRate } from '../format/formatters';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import { dateRange } from './data/records';
@@ -31,6 +38,10 @@ type TransactionFilter = AccountFilter & {
   original_amount: AmountRangeText;
   original_currency: string[];
   bank_status: string[];
+  /** The statement imports that wrote the transactions; set by the filter Statement or by a link of Statements. */
+  statement_import_id: string[];
+  /** Read only with a statement: the transactions it wrote so. */
+  operation: StatementOperation[];
 };
 
 /** The lists of the page: the accounts with those of the transactions, the institutions, and the stored values. */
@@ -38,6 +49,7 @@ type TransactionChoices = AccountChoices & {
   institutions: InstitutionDto[];
   originalCurrencies: string[];
   statuses: string[];
+  statementImports: { id: number; file_name: string; imported_at: number }[];
 };
 
 /** The import fields set by hand: the institution and the account, as ids. */
@@ -46,6 +58,12 @@ type TransactionValues = { institution_id: string; account_id: string };
 const flowOptions: { value: Flow; label: string }[] = [
   { value: 'in', label: 'Money In' },
   { value: 'out', label: 'Money Out' },
+];
+
+const operationOptions: { value: StatementOperation; label: string }[] = [
+  { value: 'created', label: 'Created' },
+  { value: 'updated', label: 'Updated' },
+  { value: 'changed', label: 'Changed' },
 ];
 
 /** The answer to the question of unknown account numbers that creates an account for each. */
@@ -194,6 +212,38 @@ const columns: Column<TransactionRow>[] = [
   textColumn('bank_counterparty_account', 'Counterparty Account'),
   textColumn('bank_external_commission', 'External Commission'),
 ];
+
+/** A value an import wrote, as the column of its field shows it; an empty value as an em dash. */
+function historyValue(field: string, value: unknown): string {
+  if (isEmpty(value)) return '—';
+  if (typeof value === 'string') return value;
+  if (typeof value !== 'number') return JSON.stringify(value);
+  const column = columns.find((candidate) => candidate.id === field || candidate.original?.id === field);
+  return column?.kind === 'rate' ? formatRate(value) : formatAmount(value);
+}
+
+const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
+
+/** The name of a field in the history: the header of its column, the amount and the currency as entered. */
+function historyField(field: string): string {
+  const column = columns.find((candidate) => candidate.id === field || candidate.original?.id === field);
+  return column?.original?.id === field ? column.original.header : (column?.header ?? field);
+}
+
+/** The writes of a transaction as the History section of its details shows them. */
+function historyOf(entries: TransactionHistoryEntry[]): HistoryEntry[] {
+  return entries.map((entry) => ({
+    key: String(entry.statement_import_id),
+    title: entry.file_name,
+    time: formatDateTime(entry.imported_at),
+    operation: operationOptions.find((option) => option.value === entry.operation)?.label ?? entry.operation,
+    changes: entry.changes.map((change) => ({
+      field: historyField(change.field),
+      before: isEmpty(change.before) ? null : historyValue(change.field, change.before),
+      after: historyValue(change.field, change.after),
+    })),
+  }));
+}
 
 /** The names of the import fields, as the wizard lists them. */
 const importLabels: Record<string, string> = {
@@ -392,7 +442,17 @@ const transactionsConfig = (): DataPageConfig<
   // Columns with data: the page has many columns, and a statement fills only some of them.
   filledColumns: (query) => window.api.transactions.filledColumns(query),
   query: (
-    { institution_id, account_type, account_id, original_amount, original_currency, flow, bank_status },
+    {
+      institution_id,
+      account_type,
+      account_id,
+      original_amount,
+      original_currency,
+      flow,
+      bank_status,
+      statement_import_id,
+      operation,
+    },
     scope,
   ) => ({
     ...dateRange(scope?.year, 'all'),
@@ -404,6 +464,8 @@ const transactionsConfig = (): DataPageConfig<
     original_currency,
     flow,
     bank_status,
+    statement_import_id: statement_import_id.map(Number),
+    operation,
   }),
   defaultSort: { column: 'date', order: 'desc' },
   columns,
@@ -413,6 +475,7 @@ const transactionsConfig = (): DataPageConfig<
     institutions: () => window.api.institutions.choices(),
     originalCurrencies: () => window.api.transactions.originalCurrencies(),
     statuses: () => window.api.transactions.options('bank_status'),
+    statementImports: () => window.api.statementImports.choices(),
   },
   filters: {
     defaults: {
@@ -423,6 +486,8 @@ const transactionsConfig = (): DataPageConfig<
       original_amount: { from: '', to: '' },
       original_currency: [],
       bank_status: [],
+      statement_import_id: [],
+      operation: [],
     },
     render: (value, onChange, { choices }) => (
       <>
@@ -467,8 +532,48 @@ const transactionsConfig = (): DataPageConfig<
             />
           </FilterGroup>
         )}
+        {choices.statementImports && choices.statementImports.length > 0 && (
+          <FilterGroup title="Statement" changed={value.statement_import_id.length > 0}>
+            <SearchMultiSelect
+              aria-label="Statement"
+              value={value.statement_import_id}
+              // Without a statement the operation means nothing: it goes with it.
+              onChange={(statement_import_id) =>
+                onChange({
+                  ...value,
+                  statement_import_id,
+                  operation: statement_import_id.length > 0 ? value.operation : [],
+                })
+              }
+              options={choices.statementImports.map((statement) => ({
+                value: String(statement.id),
+                label: statement.file_name,
+                // The date and the time one under another, so a long file name has more room.
+                aside: formatDateTime(statement.imported_at).split(' '),
+              }))}
+              placeholder="All statements"
+              allLabel="All statements"
+              searchPlaceholder="Search statement..."
+            />
+          </FilterGroup>
+        )}
+        {value.statement_import_id.length > 0 && (
+          <FilterGroup title="Operation" changed={value.operation.length > 0}>
+            <ToggleGroup
+              type="multiple"
+              value={value.operation}
+              onChange={(operation) => onChange({ ...value, operation })}
+              options={operationOptions}
+            />
+          </FilterGroup>
+        )}
       </>
     ),
+  },
+  details: {
+    relations: (id) => window.api.transactions.relations(id),
+    relationFilters: { statement_imports: (id) => ({ transaction_id: [String(id)] }) },
+    history: async (id) => historyOf(await window.api.transactions.history(id)),
   },
   rowName: (row) => `${formatDate(row.date)} ${formatAmount(row.original_amount)} ${row.original_currency}`,
   // A transaction is never edited: the page has no Add, Edit, or Bulk Update, and no fields of a dialog.

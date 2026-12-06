@@ -18,6 +18,9 @@ const openExpenses = async (screen: Awaited<ReturnType<typeof render>>) => {
   await expect.element(screen.getByRole('main').getByRole('table', { name: 'Expenses' })).toBeVisible();
 };
 
+/** The answer of a list with no rows. */
+const emptyList = () => ({ items: [], total: 0, totalPages: 0, page: 1, size: 10 });
+
 /** Title of the page the working area shows. */
 const pageTitle = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('main').getByRole('heading', { level: 1 });
@@ -81,6 +84,17 @@ describe('application window', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Transactions');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Transactions' })).toBeVisible();
     expect(list).toHaveBeenCalled();
+  });
+
+  it('the menu has Statements after Transactions in the section Statements', async () => {
+    const screen = await render(<App />);
+    expect(
+      screen
+        .getByRole('region', { name: 'Statements' })
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['Transactions', 'Statements']);
   });
 
   it('CRYPTO, after INVESTMENTS, shows Crypto Investments and Crypto Currencies, and each opens its page', async () => {
@@ -647,6 +661,48 @@ describe('year and currency selection', () => {
     answer();
     await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
     await expect.element(table).not.toBeInTheDocument();
+  });
+
+  it('a data page opened from a data page keeps the page left in sight until its first rows arrive', async () => {
+    let answer!: () => void;
+    const list = vi.fn<Api['categories']['list']>(
+      () => new Promise((resolve) => (answer = () => resolve(emptyList()))),
+    );
+    installShellApi({ categories: { list } });
+    const screen = await render(<App />);
+    await openExpenses(screen);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+
+    await menuItem(screen, 'Expenses', 'Categories').click();
+
+    await expect.poll(() => list).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(table).toBeVisible();
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+    await expect.element(table).not.toBeInTheDocument();
+  });
+
+  it('a data page opened from a report keeps the report in sight until its first rows arrive', async () => {
+    let answer!: () => void;
+    const list = vi.fn<Api['expenses']['list']>(() => Promise.resolve(emptyList()));
+    installShellApi({ expenses: { list } });
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    await menuItem(screen, 'Reports', 'Expenses').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+
+    list.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(emptyList()))));
+    await screen.getByRole('tab', { name: 'Data' }).click();
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(pageTitle(screen).element().textContent).toBe('Expenses Report');
+    answer();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+    expect(pageTitle(screen).element().textContent).toBe('Expenses');
   });
 
   it('a click on the menu item of the open report does nothing, and the next report keeps it in sight until it has loaded', async () => {

@@ -6,6 +6,7 @@ import type {
   Origin,
   RateMatch,
   ReadRepository,
+  Relation,
   Repository,
   SortSpec,
   transactions,
@@ -68,7 +69,13 @@ import type { InstitutionService } from './institutions';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 import { errorPeriodOrder } from './statements';
-import type { StatementService } from './statements';
+import type {
+  StatementChanges,
+  StatementHistoryEntry,
+  StatementOperation,
+  StatementService,
+  StatementWrite,
+} from './statements';
 
 export type TransactionDto = InferSelectModel<typeof transactions>;
 export type TransactionInsert = InferInsertModel<typeof transactions>;
@@ -92,6 +99,9 @@ function readableName(key: string): string {
   const text = key.replace(/_/g, ' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** An id no transaction has: a filter that matches nothing. */
+const NO_IDS = [0];
 
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -230,13 +240,17 @@ export type TransactionFilters = {
   account_type?: AccountType[];
   /** By the sign of the amount: `in` is 0 or more, `out` below 0. */
   flow?: ('in' | 'out')[];
+  /** The transactions these statement imports wrote. */
+  statement_import_id?: number[];
+  /** Read only with `statement_import_id`: only the transactions written that way. */
+  operation?: StatementOperation[];
 };
 
 /**
- * What `list` answers as its summary, in the chosen currency: money in, money out as a positive amount, and net, each
+ * What `list` answers as its summary, in the chosen currency: money in, and money out as a positive amount, each
  * counting its own transactions.
  */
-export type TransactionSummary = { in: ListSummary; out: ListSummary; net: ListSummary };
+export type TransactionSummary = { in: ListSummary; out: ListSummary };
 
 /** A listed transaction in a chosen currency: one that is not converted has no rate. */
 export type TransactionListRow = TransactionDto &
@@ -264,8 +278,15 @@ export type StatementImportResult = ImportResult & {
   /** The file's header, then each such row; empty when none. */
   changedRows: string[][];
   accountsCreated: number;
+  /** The statement import the file was stored as; null when no row of the file was read. */
+  statement_import_id: number | null;
   /** Set when nothing was stored because numbers match no account: the file column and its distinct values in file order. */
   unknownAccounts?: { column: string; values: string[] };
+};
+
+/** One import that wrote a transaction, with each field it wrote before and after; none for `created`. */
+export type TransactionHistoryEntry = Omit<StatementHistoryEntry, 'changes'> & {
+  changes: { field: TransactionField; before: unknown; after: unknown }[];
 };
 
 /** The dates `statementDates` reads from a file. */
@@ -330,6 +351,8 @@ export class TransactionService extends ConvertedService<
 
   /** The rows the running write was given: the rows of the file that were read. */
   private readRows: TransactionInsert[] = [];
+  /** What the running write did to each transaction it created, updated, or changed, with its account. */
+  private writtenRows: (StatementWrite & { account_id: number })[] = [];
 
   constructor(
     repository: Repository<TransactionDto, TransactionInsert>,
@@ -492,6 +515,7 @@ export class TransactionService extends ConvertedService<
       unknown.clear();
       let result: ReturnType<TransactionService['importRows']>;
       let read: TransactionInsert[];
+      let written: (StatementWrite & { account_id: number })[];
       try {
         result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
           ...options,
@@ -503,7 +527,9 @@ export class TransactionService extends ConvertedService<
       } finally {
         // Read and cleared also when the import throws, so the next one never starts with these rows.
         read = this.readRows;
+        written = this.writtenRows;
         this.readRows = [];
+        this.writtenRows = [];
       }
       // An account is kept only for a number with a row stored on it; one whose rows all failed is taken back.
       const used = new Set(read.map((row) => row.account_id));
@@ -519,13 +545,31 @@ export class TransactionService extends ConvertedService<
       };
       if (dates.length > 0 && (period.from > dates[0] || period.to < dates[dates.length - 1]))
         return { ok: false, issues: [PERIOD_ISSUE] };
-      if (dates.length > 0)
-        for (const accountId of new Set(read.map((row) => row.account_id)))
-          this.statements.record(accountId, period, options.file_name);
+      // A file with a read row is a statement import, with a statement of each account it has rows of.
+      const statementImportId =
+        dates.length > 0
+          ? this.statements.record({
+              file_name: options.file_name,
+              institution_id: institution.id,
+              statements: [...new Set(read.map((row) => row.account_id))].map((accountId) => ({
+                account_id: accountId,
+                period,
+                writes: written
+                  .filter((write) => write.account_id === accountId)
+                  .map(({ transaction_id, operation, changes }) => ({ transaction_id, operation, changes })),
+              })),
+            })
+          : null;
       const tables = withoutAddedColumns(result, header.length, added.length);
       return {
         ok: true,
-        data: { ...tables, changed: result.changed ?? 0, changedRows: tables.changedRows ?? [], accountsCreated },
+        data: {
+          ...tables,
+          changed: result.changed ?? 0,
+          changedRows: tables.changedRows ?? [],
+          accountsCreated,
+          statement_import_id: statementImportId,
+        },
       };
     });
   }
@@ -595,6 +639,7 @@ export class TransactionService extends ConvertedService<
       return withoutAddedColumns(super.importRows(file.data, { ...opts, columns: file.columns }), header.length, 1);
     } finally {
       this.readRows = [];
+      this.writtenRows = [];
     }
   }
 
@@ -711,6 +756,8 @@ export class TransactionService extends ConvertedService<
     const changed: TransactionInsert[] = [];
     /** What each given row was written as. */
     const writtenAs = new Map<TransactionInsert, TransactionDto>();
+    /** What was done to the transaction of each written row: none for a created one. */
+    const operations = new Map<TransactionInsert, StatementWrite>();
     let updated = 0;
     for (const row of withId) {
       const stored = storedByKey.get(keyOf(row));
@@ -730,16 +777,24 @@ export class TransactionService extends ConvertedService<
       writtenAs.set(row, this.repository.update([stored.id], values).updated[0]);
       // A new status or values the transaction lacked only fill it; another stored value is a change by the bank.
       const kept = stored as Record<string, unknown>;
-      if (differs.every((key) => key === 'bank_status' || kept[key] === null || kept[key] === undefined)) updated += 1;
+      const fills = differs.every((key) => key === 'bank_status' || kept[key] === null || kept[key] === undefined);
+      if (fills) updated += 1;
       else changed.push(row);
+      operations.set(row, {
+        transaction_id: stored.id,
+        operation: fills ? 'updated' : 'changed',
+        changes: changesOf(differs, stored, values),
+      });
     }
     const inserted = fresh.length > 0 ? this.repository.insert(fresh).inserted : [];
     fresh.forEach((row, index) => writtenAs.set(row, inserted[index]));
     void onDuplicate;
     // A row without an id is the stored transaction it copies; one that only adds values that transaction lacks
-    // fills them, one with any other value is a duplicate.
+    // fills them, one with any other value is a duplicate. Rows of one file are never copies of each other: no such
+    // row pairs with a transaction another row of the file created or updated.
+    const writtenByFile = new Set([...writtenAs.values()].map((dto) => dto.id));
     const { fresh: plainFresh, stored: copies } =
-      plain.length > 0 ? this.pairWithStored(plain) : { fresh: [], stored: [] };
+      plain.length > 0 ? this.pairWithStored(plain, writtenByFile) : { fresh: [], stored: [] };
     const plainDuplicates: TransactionInsert[] = [];
     for (const [row, stored] of copies) {
       const differs = this.differing(row, stored);
@@ -752,10 +807,21 @@ export class TransactionService extends ConvertedService<
         differs.map((key) => [key, (row as Record<string, unknown>)[key]]),
       ) as Partial<TransactionInsert>;
       writtenAs.set(row, this.repository.update([stored.id], values).updated[0]);
+      operations.set(row, {
+        transaction_id: stored.id,
+        operation: 'updated',
+        changes: changesOf(differs, stored, values),
+      });
       updated += 1;
     }
     const plainInserted = plainFresh.length > 0 ? this.repository.insert(plainFresh).inserted : [];
     plainFresh.forEach((row, index) => writtenAs.set(row, plainInserted[index]));
+    this.writtenRows = rows.flatMap((row) => {
+      const dto = writtenAs.get(row);
+      if (!dto) return [];
+      const write = operations.get(row) ?? { transaction_id: dto.id, operation: 'created' as const, changes: null };
+      return [{ ...write, account_id: dto.account_id }];
+    });
     return {
       imported: inserted.length + plainInserted.length,
       updated,
@@ -792,6 +858,34 @@ export class TransactionService extends ConvertedService<
     return imported.time == null || stored.time == null || imported.time === stored.time;
   }
 
+  /**
+   * The imports that wrote a transaction, newest first, each with the fields it wrote before and after.
+   * @param id - the transaction.
+   */
+  history(id: number): TransactionHistoryEntry[] {
+    return this.statements.historyOf(id) as TransactionHistoryEntry[];
+  }
+
+  /**
+   * Writes values of transactions back as the undo of an import does: as a change by an import, so their
+   * converted amounts are worked out again.
+   * @param values - the values of each transaction by its id.
+   */
+  revert(values: Map<number, Partial<TransactionInsert>>): void {
+    const written: TransactionDto[] = [];
+    for (const [id, patch] of values) written.push(...this.repository.update([id], patch).updated);
+    if (written.length > 0) this.afterWrite(written);
+  }
+
+  /**
+   * The statement imports that wrote a transaction, with their number.
+   * @param id - the transaction.
+   */
+  override relations(id: number): Relation[] {
+    const count = new Set(this.statements.historyOf(id).map((entry) => entry.statement_import_id)).size;
+    return [...super.relations(id), ...(count > 0 ? [{ table: 'statement_imports', count, currencies: [] }] : [])];
+  }
+
   /** Lists transactions; each row also has its account and the institution of that account. */
   override list(options: TransactionListOptions = {}): TransactionListResult {
     const result = super.list(options);
@@ -820,11 +914,22 @@ export class TransactionService extends ConvertedService<
    * @param filter - service filter DTO.
    */
   protected override toRepoFilter(filter: FilterDtoOf<Fields> & TransactionFilters): FilterOptions<TransactionDto> {
-    const { flow, institution_id: institutionIds, account_type: types, ...own } = filter ?? {};
+    const {
+      flow,
+      institution_id: institutionIds,
+      account_type: types,
+      statement_import_id: importIds,
+      operation: operations,
+      ...own
+    } = filter ?? {};
     const options = accountTypeAndInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, {
       institutionIds,
       types,
     });
+    if (importIds?.length) {
+      const ids = this.statements.transactionIdsOf(importIds, operations);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
     const directions = new Set(flow ?? []);
     const ranges = [...(options.ranges ?? [])];
     if (directions.size === 1)
@@ -837,7 +942,7 @@ export class TransactionService extends ConvertedService<
     return sortByAccount(super.toRepoSort(sortBy, sortOrder), this.accounts);
   }
 
-  /** Money in, money out, and net of the matching transactions in the chosen currency. */
+  /** Money in and money out of the matching transactions in the chosen currency. */
   protected override summary(filter: FilterOptions<TransactionDto & ConvertedColumns>): TransactionSummary {
     const currency = String(filter.filter?.currency);
     const part = (range: { gte: number } | { lt: number }, sign: number): ListSummary & { count: number } => {
@@ -851,18 +956,7 @@ export class TransactionService extends ConvertedService<
         count: totals.count,
       };
     };
-    const moneyIn = part({ gte: 0 }, 1);
-    const moneyOut = part({ lt: 0 }, -1);
-    return {
-      in: moneyIn,
-      out: moneyOut,
-      net: {
-        totalAmount: moneyIn.totalAmount - moneyOut.totalAmount,
-        currency,
-        unconverted: moneyIn.unconverted + moneyOut.unconverted,
-        count: moneyIn.count + moneyOut.count,
-      },
-    };
+    return { in: part({ gte: 0 }, 1), out: part({ lt: 0 }, -1) };
   }
 
   protected override unconvertedSummary(
@@ -872,7 +966,7 @@ export class TransactionService extends ConvertedService<
   ): TransactionSummary {
     void filter;
     const none = { totalAmount: 0, currency, unconverted: count };
-    return { in: none, out: none, net: none };
+    return { in: none, out: none };
   }
 
   /** The columns of an export file that name the account of a transaction. */
@@ -880,6 +974,18 @@ export class TransactionService extends ConvertedService<
     if (!FILE_ACCOUNT_COLUMNS.includes(column as AccountColumn)) return super.formatField(column);
     return accountColumnFormatter(column as AccountColumn, this.accounts);
   }
+}
+
+/**
+ * Each written field of a transaction with its value before and after.
+ * @param keys - the written fields.
+ * @param stored - the transaction before.
+ * @param values - the written values.
+ */
+function changesOf(keys: string[], stored: TransactionDto, values: Partial<TransactionInsert>): StatementChanges {
+  const before = stored as Record<string, unknown>;
+  const after = values as Record<string, unknown>;
+  return Object.fromEntries(keys.map((key) => [key, [before[key] ?? null, after[key]]]));
 }
 
 /** The result of an import that stored nothing. */
@@ -897,5 +1003,6 @@ function emptyResult(dateFormat: string, numberFormat: Formats['numberFormat']):
     changed: 0,
     changedRows: [],
     accountsCreated: 0,
+    statement_import_id: null,
   };
 }

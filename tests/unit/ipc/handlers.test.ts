@@ -160,6 +160,8 @@ describe('registerHandlers', () => {
         ...['of', 'candidates', 'link', 'unlink'].map((m) => `refunds:${m}`),
         ...[
           'list',
+          'history',
+          'relations',
           'importStatement',
           'statementDates',
           'export',
@@ -169,6 +171,9 @@ describe('registerHandlers', () => {
           'options',
           'originalCurrencies',
         ].map((m) => `transactions:${m}`),
+        ...['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'].map(
+          (m) => `statementImports:${m}`,
+        ),
         'files:savePng',
       ].sort(),
     );

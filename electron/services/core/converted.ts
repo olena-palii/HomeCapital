@@ -451,14 +451,20 @@ export abstract class ConvertedService<
    * Pairs imported rows with the stored records they copy, counting rows of the same `duplicateKey` values: each
    * stored record is the copy of one imported row at most.
    * @param rows - non-empty validated rows in file order.
+   * @param skip - the ids of stored records no row pairs with, such as those other rows of the same file wrote.
    * @returns the rows not yet stored, and each other row with its stored record, both in file order.
    */
-  protected pairWithStored(rows: TInsert[]): { fresh: TInsert[]; stored: [TInsert, TRow][] } {
+  protected pairWithStored(
+    rows: TInsert[],
+    skip: ReadonlySet<number> = new Set(),
+  ): { fresh: TInsert[]; stored: [TInsert, TRow][] } {
     const dates = rows.map((r) => (r as { date: string }).date).sort();
-    const stored = this.repository.export({
-      selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
-      sort: [],
-    });
+    const stored = this.repository
+      .export({
+        selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
+        sort: [],
+      })
+      .filter((row) => !skip.has(row.id));
     const left = new Map<string, TRow[]>();
     for (const row of stored) left.set(this.signature(row), [...(left.get(this.signature(row)) ?? []), row]);
     const fresh: TInsert[] = [];

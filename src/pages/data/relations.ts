@@ -35,14 +35,28 @@ const targets: Record<string, RelationTarget> = {
   incomes: { noun: 'income', page: 'data/incomes', filter: (id) => ({ category_id: [String(id)] }) },
   // Only an account has taxes among its related records.
   taxes: { noun: 'tax', page: 'data/taxes', filter: (id) => ({ account_id: [String(id)] }) },
+  statement_imports: { noun: 'statement', page: 'data/statements', filter: (id) => ({ account_id: [String(id)] }) },
 };
+
+/** What a related-records link may say besides its table: the operation of the transactions of a statement import. */
+type RelationWithOperation = Relation & { operation?: string };
+
+/**
+ * What tells the links of a record apart: the table, and the operation of a table listed once per operation.
+ * @param relation - the relation.
+ */
+export function relationKey(relation: RelationWithOperation): string {
+  return relation.operation ? `${relation.table}-${relation.operation}` : relation.table;
+}
 
 /**
  * A relation as its link names it.
- * @returns the count with its noun, then the original currencies: "13 balances (UAH, USD)", "2 accounts".
+ * @returns the count with its noun, then the operation or the original currencies: "13 balances (UAH, USD)",
+ *   "2 accounts", "3 transactions created".
  */
-export function relationLabel(relation: Relation): string {
+export function relationLabel(relation: RelationWithOperation): string {
   const records = countOf(relation.count, targets[relation.table]?.noun ?? relation.table);
+  if (relation.operation) return `${records} ${relation.operation}`;
   return relation.currencies.length > 0 ? `${records} (${relation.currencies.join(', ')})` : records;
 }
 

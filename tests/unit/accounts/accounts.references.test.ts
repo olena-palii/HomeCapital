@@ -201,9 +201,11 @@ describe('AccountService with related transactions', () => {
 
   it('lists the transactions with their currencies among the related records', () => {
     const { services, black } = withTransactions();
-    expect(services.accounts.relations(black.id)).toEqual([
-      { table: 'transactions', count: 2, currencies: ['EUR', 'USD'] },
-    ]);
+    expect(services.accounts.relations(black.id)[0]).toEqual({
+      table: 'transactions',
+      count: 2,
+      currencies: ['EUR', 'USD'],
+    });
   });
 
   it('is not deleted, does not move to another institution, and takes no currency its transactions are not in', () => {
@@ -215,5 +217,61 @@ describe('AccountService with related transactions', () => {
       issues: [{ field: 'currency', message: 'Account has records in other currencies' }],
     });
     expect(services.accounts.get(black.id)).toMatchObject({ currency: null, institution_id: black.institution_id });
+  });
+});
+
+describe('AccountService with related statement imports', () => {
+  /** Services with the accounts Black and White of Monobank, and what imports a file of rows of the given accounts. */
+  function withImports() {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1111' });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White', last_four: '2222' });
+    const importOf = (...numbers: string[]) =>
+      unwrap(
+        services.transactions.importStatement(
+          [
+            ['date', 'account_number', 'original_amount', 'original_currency'],
+            ...numbers.map((n) => ['2026-03-01', n, '1', 'EUR']),
+          ],
+          { institution_id: mono.id, file_name: 'statement.csv' },
+        ),
+      ).statement_import_id as number;
+    /** Deletes the transactions of an account and then the account. */
+    const deleteAccount = (accountId: number) => {
+      unwrap(services.transactions.batchDelete({ account_id: [accountId] }));
+      unwrap(services.accounts.delete(accountId));
+    };
+    return { services, black, white, importOf, deleteAccount };
+  }
+
+  it('relations of an account count the imports that have a statement of it', () => {
+    const { services, black, importOf } = withImports();
+    importOf('1111');
+    importOf('1111', '2222');
+    expect(services.accounts.relations(black.id)).toEqual([
+      { table: 'transactions', count: 1, currencies: ['EUR'] },
+      { table: 'statement_imports', count: 2, currencies: [] },
+    ]);
+  });
+
+  it('deleting the accounts of an import deletes the import left without statements', () => {
+    const { services, black, white, importOf, deleteAccount } = withImports();
+    importOf('1111', '2222');
+    deleteAccount(black.id);
+    deleteAccount(white.id);
+    expect(services.statementImports.list().total).toBe(0);
+  });
+
+  it('an import with a statement of another account stays when one of its accounts is deleted', () => {
+    const { services, black, white, importOf, deleteAccount } = withImports();
+    const id = importOf('1111', '2222');
+    deleteAccount(black.id);
+    expect(services.statementImports.list().items.map((item) => [item.id, item.accounts])).toEqual([[id, 1]]);
+    expect(services.accounts.relations(white.id)).toContainEqual({
+      table: 'statement_imports',
+      count: 1,
+      currencies: [],
+    });
   });
 });

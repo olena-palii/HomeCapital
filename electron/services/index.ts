@@ -34,6 +34,7 @@ export * from './record-accounts';
 export * from './balances';
 export * from './transfers';
 export * from './statements';
+export * from './statement-imports';
 export * from './transactions';
 export * from './years';
 export * from './files';

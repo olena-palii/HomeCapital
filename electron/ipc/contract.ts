@@ -46,9 +46,11 @@ export const methods = {
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
   transfers: [...crud, 'originalCurrencies', 'options', 'candidates', 'merge', 'split'],
-  // A transaction comes only from an import; statements have no page in this release.
+  // A transaction comes only from an import, and a statement import only from the import of a statement.
   transactions: [
     'list',
+    'history',
+    'relations',
     'importStatement',
     'statementDates',
     'export',
@@ -59,6 +61,7 @@ export const methods = {
     'originalCurrencies',
   ],
   statements: [],
+  statementImports: ['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'],
   fees: ['of', 'candidates', 'records', 'link', 'unlink', 'counts'],
   refunds: ['of', 'candidates', 'link', 'unlink'],
   countries: ['list'],

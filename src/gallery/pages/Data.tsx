@@ -613,6 +613,35 @@ export function DetailsPanelPage() {
             />
           </div>
         </Example>
+        <Example title="Details panel with the history of a record">
+          <div className="relative h-140 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Transaction Details"
+              details={[
+                { label: 'Date', value: <span className="font-numeric">2026-03-10</span> },
+                { label: 'Amount', value: <span className="font-numeric">-11.00</span> },
+                { label: 'Currency', value: 'EUR' },
+                { label: 'Description', value: 'Coffee' },
+              ]}
+              relations={[{ key: 'statement_imports', label: '2 statements', onOpen: ignore }]}
+              history={[
+                {
+                  key: '2',
+                  title: 'monobank-april.csv',
+                  time: '2026-04-02 09:15',
+                  operation: 'Changed',
+                  changes: [
+                    { field: 'Amount', before: '-10.00', after: '-11.00' },
+                    { field: 'Bank Category', before: null, after: '5411' },
+                  ],
+                },
+                { key: '1', title: 'monobank-march.csv', time: '2026-03-31 18:40', operation: 'Created', changes: [] },
+              ]}
+              onDelete={ignore}
+              onClose={ignore}
+            />
+          </div>
+        </Example>
         <Example title="Details panel with the fees of a record">
           <div className="relative h-160 transform-gpu overflow-hidden rounded-lg border border-border">
             <DetailsPanel

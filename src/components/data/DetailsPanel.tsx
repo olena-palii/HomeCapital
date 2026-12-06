@@ -32,6 +32,23 @@ export type DetailsSection = {
   onEdit: () => void;
 };
 
+/** A value an import wrote, as the page names and shows it: before and after; no before when it set an empty value. */
+export type HistoryChange = { field: string; before: string | null; after: string };
+
+/** One write of the record, such as an import that changed a transaction. */
+export type HistoryEntry = {
+  /** Unique among the entries. */
+  key: string;
+  /** What wrote the record, such as the name of the file. */
+  title: string;
+  /** When, as the page shows it. */
+  time: string;
+  /** What it did, such as "Changed". */
+  operation: string;
+  /** The values it wrote; none for a record it created. */
+  changes: HistoryChange[];
+};
+
 export type DetailsPanelProps = {
   /** Such as "Account Details". */
   title: string;
@@ -51,8 +68,12 @@ export type DetailsPanelProps = {
   section?: DetailsSection;
   /** A button of the record's own between Edit and Delete, for a record without such a section. */
   action?: DetailsAction;
+  /** The writes of the record, newest first; no section without any. */
+  history?: HistoryEntry[];
   /** Sections of the record's own at the end of the panel, drawn by the page: the fees of a record. */
   children?: ReactNode;
+  /** Keeps the panel unseen while its sections load ([usePanelReveal](./panelLoad.ts)). */
+  waiting?: boolean;
   /** Opens the Edit dialog of the record; without it, no Edit button. */
   onEdit?: () => void;
   /** Asks to delete the record; without it, no Delete button. */
@@ -75,7 +96,9 @@ export function DetailsPanel({
   relations,
   section,
   action,
+  history,
   children,
+  waiting = false,
   onEdit,
   onDelete,
   onClose,
@@ -96,7 +119,10 @@ export function DetailsPanel({
       ref={ref}
       aria-label={title}
       // Under the 56px header; above the sticky cells of the table, under dialogs and lists.
-      className="fixed top-14 right-0 bottom-0 z-30 flex w-(--details-width) flex-col border-l border-border bg-surface-elevated shadow-lg"
+      className={classes(
+        'fixed top-14 right-0 bottom-0 z-30 flex w-(--details-width) flex-col border-l border-border bg-surface-elevated shadow-lg',
+        waiting && 'invisible',
+      )}
     >
       <div className="flex items-center justify-between gap-2 px-5 py-4">
         <span className="flex min-w-0 items-center gap-2">
@@ -168,9 +194,47 @@ export function DetailsPanel({
             )}
           </section>
         )}
+        {history && history.length > 0 && <HistorySection entries={history} />}
         {children}
       </div>
     </aside>
+  );
+}
+
+/** The writes of the record, newest first: each with what wrote it, when, what it did, and the values it wrote. */
+function HistorySection({ entries }: { entries: HistoryEntry[] }) {
+  return (
+    <section aria-label="History" className="flex flex-col gap-2 border-t border-border p-5">
+      <h3 className="font-overline text-text-muted uppercase">History</h3>
+      <ul className="flex flex-col gap-3">
+        {entries.map((entry) => (
+          <li key={entry.key} className="flex flex-col gap-0.5">
+            <span className="flex min-w-0 items-baseline justify-between gap-2">
+              <span data-part className="truncate text-text">
+                {entry.title}
+              </span>
+              <span data-part className="font-numeric font-caption whitespace-nowrap text-text-muted">
+                {entry.time}
+              </span>
+            </span>
+            <span data-part className="font-caption text-text-muted">
+              {entry.operation}
+            </span>
+            {entry.changes.length > 0 && (
+              <ul className="flex flex-col">
+                {entry.changes.map((change) => (
+                  <li key={change.field} className="font-caption break-words text-text">
+                    {change.before === null
+                      ? `${change.field} => ${change.after}`
+                      : `${change.field}: ${change.before} => ${change.after}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

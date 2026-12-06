@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { ImportResult, Result } from '@services';
+import type { ImportResult, Relation, Result } from '@services';
 import { TextInput } from '../../../src/components/base';
 import { installFakeApi } from '../fake-api';
 import { DataPage } from '../../../src/pages/data/DataPage';
 import { PageLinksContext } from '../../../src/pages/data/relations';
+import { usePanelLoad } from '../../../src/components/data';
 import type { Column } from '../../../src/components/data';
 import type { DataPageConfig, DataScope, ListPage } from '../../../src/pages/data/useDataPage';
 import { shown } from '../wait';
@@ -1701,6 +1702,116 @@ describe('DataPage details panel', () => {
 
     await panel.getByRole('button', { name: 'Close' }).click();
     await expect.element(panel).not.toBeInTheDocument();
+  });
+
+  it('a panel opened from closed waits for the relations of its row, so it opens with them', async () => {
+    let answer: (list: Relation[]) => void = () => {};
+    const waiting = {
+      title: 'Thing Details',
+      relations: () => new Promise<Relation[]>((resolve) => (answer = resolve)),
+    };
+    const screen = await render(
+      <DataPage config={testConfig({ list: listStub([row(1, 'Apple')]), columns, details: waiting })} />,
+    );
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+
+    answer([{ table: 'balances', count: 13, currencies: [] }]);
+    await expect.element(panel).toBeVisible();
+    expect(panel.getByRole('button', { name: '13 balances' }).elements()).toHaveLength(1);
+  });
+
+  it('a panel opened from closed waits for the lines of the section of the page', async () => {
+    let answer: (lines: { label: string; value: string }[]) => void = () => {};
+    const waiting = {
+      title: 'Thing Details',
+      section: {
+        title: 'Taxes',
+        emptyText: 'No taxes',
+        load: () => new Promise<{ label: string; value: string }[]>((resolve) => (answer = resolve)),
+        dialog: () => null,
+      },
+    };
+    const screen = await render(
+      <DataPage config={testConfig({ list: listStub([row(1, 'Apple')]), columns, details: waiting })} />,
+    );
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+
+    answer([{ label: '2025', value: '19.5%' }]);
+    await expect.element(panel).toBeVisible();
+    expect(panel.getByText('19.5%').elements()).toHaveLength(1);
+  });
+
+  it('a section of the page that loads by itself is waited for when the panel opens, and keeps what it shows until that of the next row loads', async () => {
+    const answers = new Map<number, (text: string) => void>();
+    const note = (id: number) => new Promise<string>((resolve) => answers.set(id, resolve));
+    function Notes({ id }: { id: number }) {
+      const { data } = usePanelLoad(id, () => note(id));
+      return (
+        <section aria-label="Notes">
+          <p>{data}</p>
+        </section>
+      );
+    }
+    const own = { title: 'Thing Details', extra: (r: Row) => <Notes id={r.id} /> };
+    const screen = await render(
+      <DataPage config={testConfig({ list: listStub([row(1, 'Apple'), row(2, 'Pear')]), columns, details: own })} />,
+    );
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+    answers.get(1)?.('Note of Apple');
+    await expect.element(panel.getByText('Note of Apple')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(panel.getByText('Pear', { exact: true })).toBeVisible();
+    expect(panel.getByText('Note of Apple').elements()).toHaveLength(1);
+    answers.get(2)?.('Note of Pear');
+    await expect.element(panel.getByText('Note of Pear')).toBeVisible();
+  });
+
+  it('a panel that moves to another row before it opens waits for the relations of that row', async () => {
+    const answers = new Map<number, (list: Relation[]) => void>();
+    const waiting = {
+      title: 'Thing Details',
+      relations: (id: number) => new Promise<Relation[]>((resolve) => answers.set(id, resolve)),
+    };
+    const screen = await render(
+      <DataPage
+        config={testConfig({ list: listStub([row(1, 'Apple'), row(2, 'Pear')]), columns, details: waiting })}
+      />,
+    );
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(() => answers.has(2)).toBe(true);
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(panel.elements()).toHaveLength(0);
+
+    answers.get(2)?.([{ table: 'balances', count: 2, currencies: [] }]);
+    await expect.element(panel.getByRole('button', { name: '2 balances' })).toBeVisible();
+  });
+
+  it('a panel whose relations take longer than 300 ms opens without them', async () => {
+    const waiting = { title: 'Thing Details', relations: () => new Promise<Relation[]>(() => {}) };
+    const screen = await render(
+      <DataPage config={testConfig({ list: listStub([row(1, 'Apple')]), columns, details: waiting })} />,
+    );
+
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel).toBeVisible();
+    await expect.element(panel.getByRole('heading', { name: 'Related Records' })).toBeVisible();
   });
 
   it('a column can show something else in the panel than in its cell, or stay out of the panel for a row', async () => {

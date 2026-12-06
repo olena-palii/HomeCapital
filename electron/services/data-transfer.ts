@@ -32,6 +32,9 @@ export const DATA_TRANSFER_TABLES = [
 
 export type DataTransferTable = (typeof DATA_TRANSFER_TABLES)[number];
 
+/** Tables Export All writes and Import All does not read: a statement import comes only from an import of a file. */
+const EXPORT_ONLY_TABLES: readonly DataTransferTable[] = ['statements'];
+
 /** File of each table inside the folder. */
 export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   rates: 'rates.csv',
@@ -143,7 +146,8 @@ export class DataTransferService {
   /**
    * Asks for a folder, then imports its files, in table order, through the import of each table. Stored rows are
    * kept; duplicates follow the rule of each table. A missing file is skipped; failed rows do not stop the others.
-   * Files of links in the folder are ignored, so no fee or refund is linked.
+   * Files of links in the folder are ignored, so no fee or refund is linked. `statements.csv` is not read: the
+   * transactions it stores have no statement import and no history.
    * @returns the folder and the import result of every table that has a file, `{ opened: false }` when the user
    *   canceled, or an issue when a file cannot be read or the folder has none of the files.
    */
@@ -189,7 +193,7 @@ export class DataTransferService {
         return { ok: false, issues: [{ message: `Cannot read ${file}: ${messageOf(error)}` }] };
       }
     };
-    for (const table of DATA_TRANSFER_TABLES) {
+    for (const table of DATA_TRANSFER_TABLES.filter((name) => !EXPORT_ONLY_TABLES.includes(name))) {
       const rows = await read(DATA_TRANSFER_FILES[table]);
       if (!rows.ok) return rows;
       if (rows.data) data.tables[table] = rows.data;
@@ -208,8 +212,9 @@ export class DataTransferService {
   }
 
   /**
-   * Every row of a table with the columns its import reads, oldest first, so an import stores them in this order. The
-   * headers are in title case: `Original Amount` for `original_amount`.
+   * Every row of a table with the columns its import reads, oldest first, so an import stores them in this order; a
+   * table Import All does not read with every column of its export. The headers are in title case: `Original Amount`
+   * for `original_amount`.
    */
   private exportTable(table: DataTransferTable): Result<string[][]> {
     const source = this.sources[table];
@@ -217,7 +222,7 @@ export class DataTransferService {
     const readable = new Set([...importFields.required, ...importFields.optional]);
     const exported = source.export(
       { sortBy: 'id', sortOrder: 'asc' },
-      exportColumns.filter((column) => readable.has(column)),
+      EXPORT_ONLY_TABLES.includes(table) ? exportColumns : exportColumns.filter((column) => readable.has(column)),
     );
     if (!exported.ok) return exported;
     const [header, ...rows] = exported.data;

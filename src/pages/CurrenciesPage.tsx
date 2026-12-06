@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import { ArrowDown, ArrowUp, CircleAlert, RefreshCw } from 'lucide-react';
 import type { Api } from '@ipc/contract';
@@ -16,7 +16,15 @@ import {
 } from '../components/base';
 import { formatDate, formatNumber } from '../format/formatters';
 import { classes } from '../styles/classes';
-import { DataTable, DataToolbar, DetailsPanel, Pagination, ResyncDialog } from '../components/data';
+import {
+  DataTable,
+  DataToolbar,
+  DetailsPanel,
+  Pagination,
+  ResyncDialog,
+  usePanelLoad,
+  usePanelReveal,
+} from '../components/data';
 import type { Column, Detail } from '../components/data';
 import { CellContent } from '../components/data/table-cells';
 import { PageTitle } from './shared/PageTitle';
@@ -214,20 +222,16 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
     state.setPage(next);
     setOpenFirst(true);
   };
-  /** The stored rates of the currency of the panel; loaded when it opens and whenever the sync status changes. */
-  const [rates, setRates] = useState<{ code: string; summary: RateSummary }>();
-  useEffect(() => {
-    if (detailsCode === undefined) return;
-    let current = true;
-    void window.api.rates
-      .summary(detailsCode)
-      .then((summary) => current && setRates({ code: detailsCode, summary }))
-      // A failed load keeps the values empty; the next change of the sync status asks again.
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [detailsCode, sync]);
+  // The stored rates of the currency of the panel, loaded when it opens and whenever the sync status changes; the panel
+  // opens with them and keeps those of the currency before until they load. A failed load leaves the values empty; the
+  // next change of the sync status asks again.
+  const { loads: panelLoads, shown: panelShown } = usePanelReveal(detailsId !== undefined);
+  const { data: rates } = usePanelLoad<RateSummary | undefined>(
+    detailsId,
+    () => (detailsCode === undefined ? Promise.resolve(undefined) : window.api.rates.summary(detailsCode)),
+    [detailsCode, sync],
+    panelLoads,
+  );
   /** True while Resync Rates of the currency of the panel is open. */
   const [resyncing, setResyncing] = useState(false);
   /** Calls the backend, then shows what is stored, whatever the result; no row moves before the answer. */
@@ -276,7 +280,7 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
         onPageStep={stepPage}
       />
       {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
-      <div className={classes(detailsRow && 'pr-(--details-width)')}>
+      <div className={classes(panelShown && 'pr-(--details-width)')}>
         <Pagination
           page={state.page}
           pageSize={state.pageSize}
@@ -287,8 +291,9 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
       </div>
       {detailsRow && (
         <DetailsPanel
+          waiting={!panelShown}
           title="Currency Details"
-          details={currencyDetails(detailsRow, sync, rates?.code === detailsRow.code ? rates.summary : undefined)}
+          details={currencyDetails(detailsRow, sync, rates)}
           relations={null}
           action={{ label: 'Resync', icon: RefreshCw, onClick: () => setResyncing(true) }}
           onClose={() => {

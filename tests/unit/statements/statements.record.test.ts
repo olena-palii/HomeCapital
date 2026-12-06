@@ -3,9 +3,17 @@ import { unwrap } from '../helpers';
 import { HEADER, importInto, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
-/** The stored statements: last four digits of the account, file name, and period. */
+/** The stored statements: last four digits of the account, file name of the import, and period. */
 function statementsOf(services: Services) {
-  return unwrap(services.statements.export({}, ['last_four', 'file_name', 'period_from', 'period_to'])).slice(1);
+  const lastFour = new Map(services.accounts.choices().map((account) => [account.id, account.last_four]));
+  return services.statements
+    .list({ size: 100 })
+    .items.map((statement) => [
+      lastFour.get(statement.account_id),
+      services.statementImports.get(statement.import_id)?.file_name,
+      statement.period_from,
+      statement.period_to,
+    ]);
 }
 
 describe('StatementService: the statements of an import', () => {
@@ -59,22 +67,6 @@ describe('StatementService: the statements of an import', () => {
       ['4321', 'all.csv', '2026-03-01', '2026-03-03'],
     ]);
     expect(third.last_four).toBe('4321');
-  });
-
-  it('stores no statement when one of the account covers the whole period, and a new one for a wider period', () => {
-    const { services, mono, black } = setup();
-    const march = { from: '2026-03-01', to: '2026-03-31' };
-    importInto(services, mono.id, black.id, [HEADER, row()], { file_name: 'march.csv', period: march });
-    importInto(services, mono.id, black.id, [HEADER, row()], {
-      file_name: 'again.csv',
-      period: { from: '2026-03-05', to: '2026-03-20' },
-    });
-    expect(statementsOf(services)).toEqual([['1234', 'march.csv', '2026-03-01', '2026-03-31']]);
-    importInto(services, mono.id, black.id, [HEADER, row()], {
-      file_name: 'q1.csv',
-      period: { from: '2026-01-01', to: '2026-03-31' },
-    });
-    expect(statementsOf(services).map((statement) => statement[1])).toEqual(['march.csv', 'q1.csv']);
   });
 
   it('deleting transactions leaves the statements; deleting an account without transactions deletes its statements', () => {

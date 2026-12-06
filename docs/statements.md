@@ -1,0 +1,151 @@
+# Statements
+
+## Purpose
+
+Keep a record of every statement file imported into [transactions](transactions.md): which transactions it created,
+filled, or changed, and what they held before, so a bad file can be undone, a change by the bank is seen later, and
+a transaction has a history.
+
+## Capabilities
+
+- [Recording an import](#recording-an-import) — what an imported file leaves behind
+- [List and browse](#list-and-browse) — one row per imported file, with its accounts, period, and counts
+- [Period of a statement](#period-of-a-statement) — change the period of one account of a file
+- [Delete and undo](#delete-and-undo) — deleting a statement undoes what it wrote
+- [History of a transaction](#history-of-a-transaction) — the statements that wrote a transaction
+- [Export and all data](#export-and-all-data) — statements in an exported file and in the folder of all data
+
+## Global rules
+
+- [ ] A **statement** is one file imported into transactions; it holds a **period** of each account it has rows of.
+- [ ] What a statement did to a transaction is one **operation**: **created**; **updated**, when it filled values the
+      transaction lacked or wrote a new status; or **changed**, when it wrote another value than the stored one.
+- [ ] A statement comes only from the import of a file on Transactions: it cannot be added or imported on its own,
+      and only the period of its accounts can be edited.
+- [ ] Transactions stay as the institutions wrote them: only an import and the undo of an import write them.
+
+---
+
+### Recording an import
+
+**Purpose.** Remember what each imported file did.
+
+**Workflow.**
+
+1. User imports a statement file on Transactions.
+2. The app stores the statement with the file name, the institution, the time of the import, a period for each account
+   it has rows of, and what it did to each transaction.
+
+**Rules.**
+
+- [ ] A file with at least one row read is stored as a statement; a file whose rows all fail stores none.
+- [ ] Each account the file has rows of gets the period of the import, also when an earlier statement covers it and
+      also when its rows were all duplicates.
+- [ ] Each transaction the file created, updated, or changed gets one operation; a duplicate gets none.
+- [ ] An updated or changed transaction keeps each value the file wrote, with the value before and after.
+- [ ] A transaction has one created operation and one more per later statement that wrote it.
+- [ ] The result of an import names the statement it stored.
+
+---
+
+### List and browse
+
+**Purpose.** See every imported file in one place and find what it did.
+
+**Workflow.**
+
+1. User opens Statements → Statements: one row per file, newest first.
+2. User filters by the year of the header and by institution, and searches by file name.
+3. User opens a row: the details show each account of the file with its period and its counts.
+4. User opens the transactions a statement created, updated, or changed from Related Records.
+
+**Rules.**
+
+- [ ] A row has the time of the import, the file name, the institution, the account of a file with one account or how
+      many accounts a file with several has, the period from the earliest start to the latest end of its accounts, and
+      how many transactions it created, updated, and changed.
+- [ ] A year keeps the statements whose period has a day in it.
+- [ ] Related Records list the transactions of a statement once per operation that has any, with their count, and
+      open Transactions filtered by the statement and the operation.
+- [ ] The Related Records of an account and of a transaction open Statements with the statements of that account or
+      that wrote that transaction; such a filter has no control in the filter panel, and Reset or Clear search and
+      filters clears it.
+
+---
+
+### Period of a statement
+
+**Purpose.** Correct the period of one account of a file, such as a statement that covers a whole month.
+
+**Workflow — success.**
+
+1. User opens Edit period of an account in the details of a statement and sets Statement From and Statement To.
+2. The app saves the period; the period of the statement follows it.
+
+**Workflow — failure.**
+
+1. The period ends before it starts, or leaves out a transaction the statement created.
+2. The app keeps the period and shows the reason in the dialog.
+
+**Rules.**
+
+- [ ] A period that ends before it starts is rejected with `Statement To must not be before Statement From`.
+- [ ] A period that leaves out a transaction the statement created is rejected with
+      `Period must include every transaction the statement created`; a transaction it only updated or changed does
+      not hold the period.
+
+---
+
+### Delete and undo
+
+**Purpose.** Take back a file imported by mistake, or one the bank sent again with errors.
+
+**Workflow.**
+
+1. User selects statements and deletes them.
+2. The app asks, naming how many transactions will be deleted, how many values will go back, and how many will stay.
+3. On confirm, the app undoes the statements and deletes them with their periods.
+
+**Rules.**
+
+- [ ] A transaction a statement created is deleted, also when a later statement filled or changed it.
+- [ ] A value a statement wrote goes back to the value before when it still holds the value the statement wrote; a
+      value filled by the statement goes back to empty.
+- [ ] A value a later statement wrote again stays, and is counted as kept.
+- [ ] An amount that goes back is converted again.
+- [ ] Several statements are undone from the newest to the oldest, so a value two of them wrote goes back through
+      both.
+- [ ] The transactions of other statements stay as they are.
+- [ ] A delete that cannot be done, such as a currency that would go back to empty while its amount stays, changes
+      nothing and shows why.
+- [ ] A statement whose accounts are all deleted is deleted with the last of them, with no undo.
+
+---
+
+### History of a transaction
+
+**Purpose.** See how a transaction got its values.
+
+**Workflow.**
+
+1. User opens a transaction on Transactions.
+2. The details show its history, newest first: each statement with its file name, time, and operation, and each value
+   it wrote as `Amount: 10.00 => 11.00`, or as `Bank Category => 5411` when it was empty before.
+
+**Rules.**
+
+- [ ] A transaction imported before statements were recorded, or by Import All Data, has no history.
+- [ ] Its Related Records count the statements that wrote it.
+
+---
+
+### Export and all data
+
+**Purpose.** Keep a list of the imported files outside the app.
+
+**Rules.**
+
+- [ ] Export CSV of the page and `statements.csv` of Export All Data have the time of the import, the file name, the
+      institution, the accounts, the period, and the counts, one row per statement.
+- [ ] Import All Data does not read `statements.csv`: the transactions it stores have no statement and no history.
+- [ ] Remove All Data deletes the statements with the transactions, with no undo.

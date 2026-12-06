@@ -56,6 +56,7 @@ export function DropdownsPage() {
   const [currency, setCurrency] = useState<Currency | undefined>('EUR');
   const [empty, setEmpty] = useState<Currency | undefined>(undefined);
   const [visible, setVisible] = useState<Column[]>(['date', 'amount']);
+  const [imports, setImports] = useState<string[]>([]);
   const [category, setCategory] = useState<'food' | 'home' | undefined>('home');
   const [assetClass, setAssetClass] = useState<(typeof assetClasses)[number]['value']>('bonds');
   const [searched, setSearched] = useState<string | undefined>('EUR');
@@ -140,6 +141,25 @@ export function DropdownsPage() {
           placeholder="All currencies"
           allLabel="All currencies"
           searchPlaceholder="Search currency..."
+        />
+      </Example>
+      <Example title="Multiple choice with search, options with a time at the right">
+        <SearchMultiSelect
+          aria-label="Statements with times"
+          value={imports}
+          onChange={setImports}
+          options={[
+            { value: '3', label: 'monobank-april.csv', aside: ['2026-04-02', '09:15'] },
+            {
+              value: '2',
+              label: 'wise-statement-of-every-account-for-the-whole-first-quarter-of-2026-with-pending-payments.csv',
+              aside: ['2026-03-31', '18:40'],
+            },
+            { value: '1', label: 'monobank-march.csv', aside: ['2026-03-31', '18:32'] },
+          ]}
+          placeholder="All statements"
+          allLabel="All statements"
+          searchPlaceholder="Search statement..."
         />
       </Example>
       <Example title="Multiple choice with search, options with icons">

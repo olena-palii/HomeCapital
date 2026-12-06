@@ -2,6 +2,8 @@
 export const formatConfigs = {
   /** Day.js pattern. */
   date: 'YYYY-MM-DD',
+  /** Day.js pattern of a time, such as the time of an import. */
+  dateTime: 'YYYY-MM-DD HH:mm',
   decimalSeparator: '.',
   groupSeparator: ',',
   amountDecimals: 2,

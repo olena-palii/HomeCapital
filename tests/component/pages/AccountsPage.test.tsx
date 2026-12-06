@@ -343,6 +343,22 @@ describe('Accounts page import', () => {
     );
   });
 
+  it('the details of an account link to its statements', async () => {
+    const relations = () => Promise.resolve([{ table: 'statement_imports', count: 2, currencies: [] }]);
+    installApi({ list: listStub([account(4)]), relations });
+    const open = vi.fn<(target: { page: string; filters: Record<string, unknown> }) => void>();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <AccountsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    await panel.getByRole('button', { name: '2 statements' }).click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/statements', filters: { account_id: ['4'] } });
+  });
+
   it('a click on a row opens Account Details with every column, and its balances link asks for Balances of the account', async () => {
     const relations = vi.fn(() => Promise.resolve([{ table: 'balances', count: 13, currencies: ['UAH', 'USD'] }]));
     installApi({ list: listStub([account(4, { type: 'card', last_four: '1234' })]), relations });

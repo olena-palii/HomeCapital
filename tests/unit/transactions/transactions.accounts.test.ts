@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { unwrap } from '../helpers';
 import { addAccount, importInto, picked, setup } from './helpers';
 
 const HEADER = ['date', 'account_number', 'original_amount', 'original_currency'];
@@ -64,7 +63,7 @@ describe('TransactionService.importStatement: the accounts of a file', () => {
       0, 0, 0, 0, 0,
     ]);
     expect(picked(services, ['account_id'])).toEqual([]);
-    expect(unwrap(services.statements.export({}, ['file_name']))).toEqual([['file_name']]);
+    expect(services.statementImports.list().total).toBe(0);
     expect(services.accounts.list().total).toBe(2);
   });
 

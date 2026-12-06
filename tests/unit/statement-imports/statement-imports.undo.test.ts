@@ -1,0 +1,185 @@
+import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
+import { HEADER, addRate, importInto, picked, row, setup } from '../transactions/helpers';
+import type { Services } from '../transactions/helpers';
+
+/** Header with a status and a category. */
+const FULL = [...HEADER, 'bank_status', 'bank_category'];
+const full = (values: Partial<Record<string, string>> = {}) => [
+  ...row(values),
+  values.bank_status ?? 'Done',
+  values.bank_category ?? '',
+];
+
+/** Imports one file of rows into Black and answers the id of its statement import. */
+function importRows(services: Services, ids: { mono: number; black: number }, rows: string[][], header = FULL): number {
+  return importInto(services, ids.mono, ids.black, [header, ...rows]).statement_import_id as number;
+}
+
+/** The counts a delete answers: the transactions deleted and the fields that went back or stayed. */
+function undo(services: Services, ids: number[]) {
+  const { created, undone, kept } = unwrap(services.statementImports.batchDelete(ids));
+  return { created, undone, kept };
+}
+
+describe('StatementImportService.batchDelete: the undo of an import', () => {
+  it('deleting an import deletes the transactions it created, the import, and its statements', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1' }),
+      full({ bank_transaction_id: 'T2' }),
+    ]);
+    expect(unwrap(services.statementImports.batchDelete([second]))).toMatchObject({
+      deleted: 1,
+      created: 1,
+      undone: 0,
+      kept: 0,
+    });
+    expect(picked(services, ['bank_transaction_id'])).toEqual([{ bank_transaction_id: 'T1' }]);
+    expect(services.statementImports.list().total).toBe(1);
+    expect(services.statements.list().items.every((statement) => statement.import_id !== second)).toBe(true);
+  });
+
+  it('a created transaction is deleted also when a later import filled or changed it', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    const first = importRows(services, ids, [full({ bank_transaction_id: 'T1' }), full({ bank_transaction_id: 'T2' })]);
+    importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', bank_category: 'Food' }),
+      full({ bank_transaction_id: 'T2', original_amount: '12' }),
+    ]);
+    expect(undo(services, [first])).toEqual({ created: 2, undone: 0, kept: 0 });
+    expect(services.transactions.list().total).toBe(0);
+  });
+
+  it('a field the import wrote goes back to the value before', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Pending', bank_category: 'Food' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', bank_category: 'Cafe', original_amount: '11' }),
+    ]);
+    expect(undo(services, [second])).toEqual({ created: 0, undone: 3, kept: 0 });
+    expect(picked(services, ['original_amount', 'bank_status', 'bank_category'])).toEqual([
+      { original_amount: 10, bank_status: 'Pending', bank_category: 'Food' },
+    ]);
+  });
+
+  it('a field a later import wrote again stays, and is counted as kept', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Pending' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', bank_status: 'Booked', original_amount: '11' }),
+    ]);
+    importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Done', original_amount: '11' })]);
+    expect(undo(services, [second])).toEqual({ created: 0, undone: 1, kept: 1 });
+    expect(picked(services, ['original_amount', 'bank_status'])).toEqual([
+      { original_amount: 10, bank_status: 'Done' },
+    ]);
+  });
+
+  it('a field the import filled goes back to empty', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    const second = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_category: 'Food' })]);
+    expect(undo(services, [second])).toEqual({ created: 0, undone: 1, kept: 0 });
+    expect(picked(services, ['bank_category'])).toEqual([{ bank_category: null }]);
+  });
+
+  it('an amount that goes back is converted again', () => {
+    const { services, mono, main } = setup();
+    addRate(services, '2026-03-10', 'USD', 'EUR', 0.5);
+    const ids = { mono: mono.id, black: main.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1', original_currency: 'USD' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', original_currency: 'USD', original_amount: '30' }),
+    ]);
+    const inEur = () =>
+      services.transactions
+        .list({ currency: 'EUR' })
+        .items.map(({ original_amount, amount }) => [original_amount, amount]);
+    expect(inEur()).toEqual([[30, 15]]);
+    undo(services, [second]);
+    expect(inEur()).toEqual([[10, 5]]);
+  });
+
+  it('undoCounts answers what a delete would do and changes nothing', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', bank_category: 'Food' }),
+      full({ bank_transaction_id: 'T2' }),
+    ]);
+    expect(services.statementImports.undoCounts([second])).toEqual({ created: 1, undone: 1, kept: 0 });
+    expect(services.statementImports.list().total).toBe(2);
+    expect(picked(services, ['bank_transaction_id', 'bank_category'])).toEqual([
+      { bank_transaction_id: 'T1', bank_category: 'Food' },
+      { bank_transaction_id: 'T2', bank_category: null },
+    ]);
+  });
+
+  it('several imports are undone newest first: a field two of them wrote goes back through both', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Pending' })]);
+    const second = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Booked' })]);
+    const third = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_status: 'Done' })]);
+    expect(undo(services, [second, third])).toEqual({ created: 0, undone: 2, kept: 0 });
+    expect(picked(services, ['bank_status'])).toEqual([{ bank_status: 'Pending' }]);
+  });
+
+  it('the transactions of other imports stay as they are', () => {
+    const { services, mono, black, main } = setup();
+    importRows(services, { mono: mono.id, black: main.id }, [
+      full({ bank_transaction_id: 'M1', bank_category: 'Rent' }),
+    ]);
+    const ids = { mono: mono.id, black: black.id };
+    const own = importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    undo(services, [own]);
+    expect(picked(services, ['bank_transaction_id', 'bank_category'])).toEqual([
+      { bank_transaction_id: 'M1', bank_category: 'Rent' },
+    ]);
+  });
+
+  it('a failed delete changes nothing', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    const header = [...FULL, 'bank_original_amount', 'bank_original_currency'];
+    importRows(services, ids, [[...full({ bank_transaction_id: 'T1' }), '', '']], header);
+    const filled = importRows(services, ids, [[...full({ bank_transaction_id: 'T1' }), '20', 'USD']], header);
+    importRows(services, ids, [[...full({ bank_transaction_id: 'T1' }), '21', 'USD']], header);
+    // The currency would go back to empty while the amount another import wrote stays.
+    const result = services.statementImports.batchDelete([filled]);
+    expect(result.ok).toBe(false);
+    expect(services.statementImports.list().total).toBe(3);
+    expect(picked(services, ['bank_original_amount', 'bank_original_currency'])).toEqual([
+      { bank_original_amount: 21, bank_original_currency: 'USD' },
+    ]);
+  });
+
+  it('the fields a later import wrote on a transaction an earlier one of the selection created are not counted', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    const first = importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    const second = importRows(services, ids, [
+      full({ bank_transaction_id: 'T1', bank_category: 'Food', original_amount: '11' }),
+    ]);
+    expect(services.statementImports.undoCounts([first, second])).toEqual({ created: 1, undone: 0, kept: 0 });
+    expect(undo(services, [first, second])).toEqual({ created: 1, undone: 0, kept: 0 });
+    expect(services.transactions.list().total).toBe(0);
+  });
+
+  it('an import given twice is undone once', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
+    const second = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_category: 'Food' })]);
+    expect(services.statementImports.undoCounts([second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
+    expect(undo(services, [second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
+  });
+});

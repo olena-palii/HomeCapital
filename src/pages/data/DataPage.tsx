@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, Download, Plus, SquarePen, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { AlertDialog, Button, RefreshPill, Spinner, TotalCard, useLoadingIndicator } from '../../components/base';
@@ -12,9 +12,12 @@ import {
   DetailsPanel,
   ImportWizard,
   Pagination,
+  PanelLoadsContext,
   RecordDialog,
   noSelection,
   selectedCount,
+  usePanelLoad,
+  usePanelReveal,
 } from '../../components/data';
 import type {
   CellValue,
@@ -29,10 +32,11 @@ import type {
   ValueControl,
   WizardField,
 } from '../../components/data';
-import type { BatchDeleteResult, ListSummary, Relation, Result } from '@services';
+import type { BatchDeleteResult, ListSummary, Result } from '@services';
 import { countOf } from '../../format/formatters';
 import { CellContent } from '../../components/data/table-cells';
-import { relationLabel, relationPage, usePageLinks } from './relations';
+import { ReportShownContext } from '../../components/reports/report-shown';
+import { relationKey, relationLabel, relationPage, usePageLinks } from './relations';
 import { PageTitle } from '../shared/PageTitle';
 import { CurrencyValueSelect } from '../shared/CurrencyValueSelect';
 import type { PageBack } from '../shared/PageTitle';
@@ -255,6 +259,11 @@ export function DataPage<
   const answered = state.answer !== undefined || state.error;
   const opening = useLoadingIndicator(!answered);
   const hidden = !answered && 'invisible';
+  // The app keeps the page left in sight until this one has its first rows, or shows its spinner.
+  const onShown = useContext(ReportShownContext);
+  useEffect(() => {
+    if (answered || opening) onShown();
+  }, [answered, opening, onShown]);
   const close = () => setOpen(null);
   // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
   const [detailsId, setDetailsId] = useState<number | null>(null);
@@ -281,33 +290,32 @@ export function DataPage<
     state.setPage(next);
     setOpenFirst(true);
   };
-  const [relations, setRelations] = useState<{ id: number; list: Relation[] }>();
+  // Every section of the panel loads through the panel, which opens once they are loaded and keeps what each showed
+  // until that of the next row loads (user-interface.md 4.1, Details Panel). The panel stays open, and its record
+  // stays the one loaded for, while Left or Right loads another page of rows.
+  const panelId = detailsId ?? undefined;
+  const { loads: panelLoads, shown: panelShown } = usePanelReveal(panelId !== undefined);
   const loadRelations = config.details?.relations;
-  useEffect(() => {
-    if (shownId === undefined || !loadRelations) return;
-    let current = true;
-    void loadRelations(shownId)
-      .then((list) => current && setRelations({ id: shownId, list }))
-      .catch(() => current && setRelations({ id: shownId, list: [] }));
-    return () => {
-      current = false;
-    };
-  }, [shownId, loadRelations, state.answer]);
-  // The lines of the page's own section of the panel, loaded like the relations.
-  const [sectionLines, setSectionLines] = useState<{ id: number; lines: Detail[] }>();
+  const { data: relations, loaded: relationsLoaded } = usePanelLoad(
+    loadRelations && panelId,
+    () => (loadRelations && panelId !== undefined ? loadRelations(panelId).catch(() => []) : Promise.resolve([])),
+    [state.answer],
+    panelLoads,
+  );
+  const loadHistory = config.details?.history;
+  const { data: history } = usePanelLoad(
+    loadHistory && panelId,
+    () => (loadHistory && panelId !== undefined ? loadHistory(panelId).catch(() => []) : Promise.resolve([])),
+    [state.answer],
+    panelLoads,
+  );
   const loadSection = config.details?.section?.load;
-  useEffect(() => {
-    if (!detailsRow || !loadSection) return;
-    let current = true;
-    const { id } = detailsRow;
-    void loadSection(detailsRow)
-      .then((lines) => current && setSectionLines({ id, lines }))
-      .catch(() => current && setSectionLines({ id, lines: [] }));
-    return () => {
-      current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the row by its id: a new answer brings a new object
-  }, [shownId, loadSection, state.answer]);
+  const { data: sectionLines } = usePanelLoad(
+    loadSection && panelId,
+    () => (loadSection && detailsRow ? loadSection(detailsRow).catch(() => []) : Promise.resolve([])),
+    [state.answer],
+    panelLoads,
+  );
   // The values Add opens with, from the choices loaded by now.
   const defaults = Object.fromEntries(
     config.fields.map((field) => [field.id, field.initialValue?.(state.choices) ?? field.defaultValue]),
@@ -377,7 +385,7 @@ export function DataPage<
    * of the dialog. A dialog field sees the other fields that have a value set by hand, and sets only its own value.
    */
   const valueControl = (key: keyof TValues & string): ValueControl | undefined => {
-    const own = config.import.controls?.[key];
+    const own = config.import?.controls?.[key];
     if (own) return own(context);
     const field = config.fields.find((candidate) => candidate.id === key);
     // A currency the dialog does not have is picked from every currency, not typed.
@@ -385,12 +393,16 @@ export function DataPage<
       return {
         start: '',
         render: ({ value, onChange }) => (
-          <CurrencyValueSelect label={config.import.labels?.[key] ?? key} value={value as string} onChange={onChange} />
+          <CurrencyValueSelect
+            label={config.import?.labels?.[key] ?? key}
+            value={value as string}
+            onChange={onChange}
+          />
         ),
         text: (value) => (typeof value === 'string' ? value : ''),
       };
     if (!field) return undefined;
-    const cell = config.import.cells?.[key];
+    const cell = config.import?.cells?.[key];
     return {
       start: field.initialValue?.(context.choices) ?? field.defaultValue,
       render: ({ value, onChange, values }) =>
@@ -414,17 +426,17 @@ export function DataPage<
 
   /** The wizard's fields: the required, then the optional ones, with their import labels or those of the dialog. */
   const importFields: WizardField[] = [
-    ...config.import.required.map((key) => ({ key, required: true })),
-    ...config.import.optional.map((key) => ({ key, required: false })),
+    ...(config.import?.required ?? []).map((key) => ({ key, required: true })),
+    ...(config.import?.optional ?? []).map((key) => ({ key, required: false })),
   ].map(({ key, required }) => ({
     key,
     required,
-    label: config.import.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
-    aliases: config.import.aliases?.[key],
+    label: config.import?.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
+    aliases: config.import?.aliases?.[key],
     control: valueControl(key),
     // The amount of a record: the wizard offers what to do with the sign of its column.
-    amount: key === (config.import.amount ?? 'original_amount') || undefined,
-    handOnly: config.import.handOnly?.includes(key) || undefined,
+    amount: key === (config.import?.amount ?? 'original_amount') || undefined,
+    handOnly: config.import?.handOnly?.includes(key) || undefined,
   }));
 
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
@@ -569,9 +581,11 @@ export function DataPage<
                   Add
                 </Button>
               )}
-              <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
-                Import CSV
-              </Button>
+              {config.import && (
+                <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
+                  Import CSV
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 icon={Download}
@@ -682,7 +696,7 @@ export function DataPage<
             onPageStep={stepPage}
           />
           {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
-          <div className={classes(detailsRow && 'pr-(--details-width)')}>
+          <div className={classes(panelShown && 'pr-(--details-width)')}>
             <Pagination
               page={state.page}
               pageSize={state.pageSize}
@@ -693,73 +707,81 @@ export function DataPage<
           </div>
         </div>
         {detailsRow && (
-          <DetailsPanel
-            title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
-            details={detailColumns.flatMap(({ column, field }): (Detail | DetailDivider)[] => {
-              // A value whose field the dialog does not show for this record is left out.
-              if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
-              const after = (column.detailAfter ?? [])
-                .map(({ label, value }) => ({ label: label(detailsRow), value: value(detailsRow) }))
-                .filter((detail) => detail.value !== null);
-              if (column.detailRows)
-                return [
-                  ...column.detailRows.flatMap((line): (Detail | DetailDivider)[] => {
-                    if ('divider' in line) return line.divider(detailsRow) ? [{ divider: true as const }] : [];
-                    const shown = line.value(detailsRow);
-                    // A value that is not set is the empty value of the panel; `null` leaves the row out.
-                    return shown === null
-                      ? []
-                      : [{ label: line.label, value: shown === '' ? noValue : shown, longText: line.longText }];
-                  }),
-                  ...after,
-                ];
-              const value = detailValue(column, detailsRow);
-              const label = column.rowLabel?.(detailsRow) ?? column.detailLabel ?? column.header;
-              return value === null ? after : [{ label, value, longText: column.kind === 'longText' }, ...after];
-            })}
-            relations={
-              !loadRelations
-                ? null
-                : relations?.id === detailsRow.id
-                  ? relations.list.map((relation) => ({
-                      key: relation.table,
-                      label: relationLabel(relation),
-                      onOpen: () => {
-                        const target = relationPage(relation.table, detailsRow.id);
-                        const own = config.details?.relationFilters?.[relation.table];
-                        if (target) links.open(own ? { ...target, filters: own(detailsRow.id, detailsRow) } : target);
-                      },
-                    }))
-                  : undefined
-            }
-            badge={config.details?.badge?.(detailsRow)}
-            action={
-              config.details?.action && !config.details.action.hidden?.(detailsRow)
-                ? {
-                    label: config.details.action.label(detailsRow),
-                    icon: config.details.action.icon(detailsRow),
-                    onClick: () => setOpen({ kind: 'action', row: detailsRow }),
-                  }
-                : undefined
-            }
-            section={
-              config.details?.section && {
-                title: config.details.section.title,
-                emptyText: config.details.section.emptyText,
-                lines: sectionLines?.id === detailsRow.id ? sectionLines.lines : undefined,
-                onEdit: () => setOpen({ kind: 'section', row: detailsRow }),
+          <PanelLoadsContext value={panelLoads}>
+            <DetailsPanel
+              waiting={!panelShown}
+              title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
+              details={detailColumns.flatMap(({ column, field }): (Detail | DetailDivider)[] => {
+                // A value whose field the dialog does not show for this record is left out.
+                if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
+                const after = (column.detailAfter ?? [])
+                  .map(({ label, value }) => ({ label: label(detailsRow), value: value(detailsRow) }))
+                  .filter((detail) => detail.value !== null);
+                if (column.detailRows)
+                  return [
+                    ...column.detailRows.flatMap((line): (Detail | DetailDivider)[] => {
+                      if ('divider' in line) return line.divider(detailsRow) ? [{ divider: true as const }] : [];
+                      const shown = line.value(detailsRow);
+                      // A value that is not set is the empty value of the panel; `null` leaves the row out.
+                      return shown === null
+                        ? []
+                        : [{ label: line.label, value: shown === '' ? noValue : shown, longText: line.longText }];
+                    }),
+                    ...after,
+                  ];
+                const value = detailValue(column, detailsRow);
+                const label = column.rowLabel?.(detailsRow) ?? column.detailLabel ?? column.header;
+                return value === null ? after : [{ label, value, longText: column.kind === 'longText' }, ...after];
+              })}
+              relations={
+                !loadRelations
+                  ? null
+                  : relations
+                    ? relations.map((relation) => ({
+                        // A table may be listed once per operation: the transactions an import created, updated, ...
+                        key: relationKey(relation),
+                        label: relationLabel(relation),
+                        onOpen: () => {
+                          // The links of the row before open nothing while those of this one load.
+                          if (!relationsLoaded) return;
+                          const target = relationPage(relation.table, detailsRow.id);
+                          const own = config.details?.relationFilters?.[relation.table];
+                          if (target)
+                            links.open(own ? { ...target, filters: own(detailsRow.id, detailsRow, relation) } : target);
+                        },
+                      }))
+                    : undefined
               }
-            }
-            onEdit={config.update && (() => setOpen({ kind: 'edit', row: detailsRow }))}
-            onDelete={() => askDelete(detailsRow)}
-            onClose={() => {
-              setDetailsId(null);
-              // A panel closed while the page asked for loads stays closed.
-              setOpenFirst(false);
-            }}
-          >
-            {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written })}
-          </DetailsPanel>
+              badge={config.details?.badge?.(detailsRow)}
+              action={
+                config.details?.action && !config.details.action.hidden?.(detailsRow)
+                  ? {
+                      label: config.details.action.label(detailsRow),
+                      icon: config.details.action.icon(detailsRow),
+                      onClick: () => setOpen({ kind: 'action', row: detailsRow }),
+                    }
+                  : undefined
+              }
+              section={
+                config.details?.section && {
+                  title: config.details.section.title,
+                  emptyText: config.details.section.emptyText,
+                  lines: sectionLines,
+                  onEdit: () => setOpen({ kind: 'section', row: detailsRow }),
+                }
+              }
+              history={history}
+              onEdit={config.update && (() => setOpen({ kind: 'edit', row: detailsRow }))}
+              onDelete={() => askDelete(detailsRow)}
+              onClose={() => {
+                setDetailsId(null);
+                // A panel closed while the page asked for loads stays closed.
+                setOpenFirst(false);
+              }}
+            >
+              {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written })}
+            </DetailsPanel>
+          </PanelLoadsContext>
         )}
         {open?.kind === 'action' &&
           config.details?.action?.dialog(open.row, (saved) => {
@@ -833,13 +855,15 @@ export function DataPage<
             <p className="whitespace-pre-line">{open.message}</p>
           </AlertDialog>
         )}
-        {open?.kind === 'import' && (
+        {open?.kind === 'import' && config.import && (
           <ImportWizard
             recordName={config.recordName}
             fields={importFields}
             oneOf={config.import.oneOf}
             modes={config.import.modes}
-            onImport={(rows, columns, more) => config.import.run(rows, columns, more).finally(afterImport)}
+            onImport={(rows, columns, more) =>
+              (config.import as NonNullable<typeof config.import>).run(rows, columns, more).finally(afterImport)
+            }
             confirmFields={config.import.confirmFields}
             confirmValues={config.import.confirmValues}
             onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}

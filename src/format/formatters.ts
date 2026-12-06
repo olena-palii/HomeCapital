@@ -178,6 +178,14 @@ export function formatDate(isoDate: string): string {
 }
 
 /**
+ * A time as shown to the user, in the `formatConfigs.dateTime` pattern of the local time.
+ * @param seconds - seconds since the epoch, as the backend stores a time.
+ */
+export function formatDateTime(seconds: number): string {
+  return dayjs(seconds * 1000).format(formatConfigs.dateTime);
+}
+
+/**
  * Word in the form that agrees with a count, without the count: `is` / `are`, `record` / `records`.
  * @param word - the word in the singular.
  * @param count - the number it agrees with.

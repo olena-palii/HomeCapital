@@ -21,6 +21,7 @@ import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
 import { TransactionsPage } from './pages/TransactionsPage';
+import { StatementsPage } from './pages/StatementsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { CashFlowReportPage } from './pages/CashFlowReportPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
@@ -77,6 +78,7 @@ const yearPages: PageId[] = [
   'data/balances',
   'data/transfers',
   'data/transactions',
+  'data/statements',
 ];
 
 /**
@@ -99,9 +101,9 @@ const keptHidden = 'pointer-events-none invisible fixed top-0 left-0 h-0 w-full 
 type Mounted = { key: string; element: ReactNode; hidden: boolean };
 
 /**
- * The pages that were in sight when a report was opened, shown as they were until the report has shown its sections,
- * so the working area does not go blank while the report loads. `waitingFor` is the key the report is mounted under:
- * only its signal lets the pages left go.
+ * The pages that were in sight when a report or a data page was opened, shown as they were until it has shown its data,
+ * so the working area does not go blank while it loads. `waitingFor` is the key the page is mounted under: only its
+ * signal lets the pages left go.
  */
 type Leaving = { page: PageId; mounted: Mounted[]; waitingFor: string };
 
@@ -110,6 +112,11 @@ const leavingAtMost = 1000;
 
 function isReport(id: PageId): boolean {
   return isKeptReport(id) || id === 'reports/cash-flow' || id === 'comparison/years';
+}
+
+/** The pages that say when they have shown their data: the reports, and every data page but Currencies. */
+function saysShown(id: PageId): boolean {
+  return isReport(id) || (id.startsWith('data/') && id !== 'data/currencies');
 }
 
 /** The application window of user-interface.md 3.1. */
@@ -330,8 +337,8 @@ function App() {
     });
   }
 
-  // A report opened anew keeps the pages left in sight, as they were rendered, until it has shown its sections. A report
-  // already mounted, such as one Back returns to, is shown at once.
+  // A report or a data page opened anew keeps the pages left in sight, as they were rendered, until it has shown its
+  // data. A page already mounted, such as one Back returns to, is shown at once.
   /* eslint-disable react-hooks/refs -- the last commit is read on a page change only */
   if (leavingFrom !== page) {
     setLeavingFrom(page);
@@ -341,7 +348,7 @@ function App() {
     const fresh = mountedNow.find(({ key, hidden }) => !hidden && !before.mounted.some((m) => m.key === key));
     const inSight = before.mounted.filter(({ hidden }) => !hidden);
     setLeaving(
-      isReport(page) && fresh && inSight.length > 0
+      saysShown(page) && fresh && inSight.length > 0
         ? { page: before.page, mounted: inSight, waitingFor: fresh.key }
         : null,
     );
@@ -591,6 +598,18 @@ function Page({
         scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/statements' && scope) {
+    return (
+      <StatementsPage
+        scope={scope}
+        onWrite={() => {
+          // A delete may remove the last transactions of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}

@@ -174,7 +174,25 @@ const IN_USE = 'Accounts with related records cannot be deleted.';
 export const errorInstitutionInUse = 'Accounts with related records cannot change the institution';
 
 /** The tables that point at an account, in the order its related records are listed. */
-const RELATION_ORDER = ['balances', 'transfers', 'expenses', 'incomes', 'taxes', 'commissions', 'dividends'];
+const RELATION_ORDER = [
+  'balances',
+  'transfers',
+  'expenses',
+  'incomes',
+  'taxes',
+  'commissions',
+  'dividends',
+  'transactions',
+  'statement_imports',
+];
+
+/** What accounts ask of the statement imports, which register themselves. */
+export type StatementImportsSource = {
+  /** The number of imports with a statement of the account. */
+  countOf: (accountId: number) => number;
+  /** Deletes the imports left without statements. */
+  removeEmpty: () => void;
+};
 
 /**
  * Accounts: where the money of one institution is held. An account of Cash has only a name, a currency, and a
@@ -189,6 +207,7 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   ];
   private readonly currencyCodes: string[];
   private transferCount?: (accountId: number) => number;
+  private statementImports?: StatementImportsSource;
 
   /**
    * @param repository - storage of accounts.
@@ -252,13 +271,31 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   }
 
   /**
+   * Registers the statement imports, so an account counts those with a statement of it among its related records,
+   * and an import left without statements goes with the last of its accounts.
+   * @param source - the count of the imports of an account, and the removal of imports without statements.
+   */
+  setStatementImportsSource(source: StatementImportsSource): void {
+    this.statementImports = source;
+  }
+
+  /** Imports left without statements by the deleted accounts are deleted. */
+  protected override afterDelete(rows: AccountDto[]): void {
+    void rows;
+    this.statementImports?.removeEmpty();
+  }
+
+  /**
    * The sides of transfers that point at an account are listed as its transfers, each transfer once; each side once
    * while the transfers are not registered. Balances come first, then transfers, then the tables of records.
    */
   override relations(id: number): Relation[] {
     const place = (table: string) => (RELATION_ORDER.indexOf(table) + 1 || RELATION_ORDER.length + 1) - 1;
-    return super
-      .relations(id)
+    const imports = this.statementImports?.countOf(id) ?? 0;
+    return [
+      ...super.relations(id),
+      ...(imports > 0 ? [{ table: 'statement_imports', count: imports, currencies: [] }] : []),
+    ]
       .map((relation) =>
         relation.table === 'transfer_sides'
           ? { ...relation, table: 'transfers', count: this.transferCount?.(id) ?? relation.count }

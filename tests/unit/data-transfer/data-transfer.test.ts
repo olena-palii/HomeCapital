@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DATA_TRANSFER_TABLES as TABLES } from '@services';
 import { unwrap } from '../helpers';
+import type { Services } from '@services';
 import {
   DATA,
   FILES,
@@ -15,6 +16,21 @@ import {
   readCsv,
   writeCsv,
 } from './helpers';
+
+/** Imports a statement file of the account Black of Monobank with one row, and answers its statement import. */
+function importBlackStatement(services: Services, transactionId: string): number {
+  const mono = services.institutions.choices().find((institution) => institution.name === 'Monobank');
+  const black = services.accounts.choices().find((account) => account.name === 'Black');
+  return unwrap(
+    services.transactions.importStatement(
+      [
+        ['date', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'],
+        ['2026-03-12', '-40', 'UAH', 'Taxi', transactionId],
+      ],
+      { institution_id: mono?.id as number, account_id: black?.id, file_name: `${transactionId}.csv` },
+    ),
+  ).statement_import_id as number;
+}
 
 describe('DataTransferService.exportAll', () => {
   it('writes categories.csv with the stored categories into the chosen folder, with headers in title case', async () => {
@@ -57,7 +73,7 @@ describe('DataTransferService.exportAll', () => {
         cryptoCurrencies: 1,
         institutions: 3,
         accounts: 3,
-        statements: 1,
+        statements: 0,
         transactions: 2,
         stocks: 2,
         stockPrices: 3,
@@ -146,6 +162,32 @@ describe('DataTransferService.exportAll', () => {
       issues: [{ message: expect.stringMatching(/^Cannot write accounts\.csv: /) as string }],
     });
   });
+
+  it('writes statements.csv with one row per import', async () => {
+    const folder = newFolder();
+    const services = newDataTransferServices(folder);
+    fill(services);
+    importBlackStatement(services, 'S1');
+    importBlackStatement(services, 'S2');
+
+    unwrap(await services.dataTransfer.exportAll());
+
+    expect(readCsv(folder, 'statements.csv')).toEqual([
+      [
+        'Imported At',
+        'File Name',
+        'Institution',
+        'Accounts',
+        'Period From',
+        'Period To',
+        'Created',
+        'Updated',
+        'Changed',
+      ],
+      ['2026-03-15 12:00', 'S1.csv', 'Monobank', 'Monobank - Black •• 1234', '2026-03-12', '2026-03-12', '1', '0', '0'],
+      ['2026-03-15 12:00', 'S2.csv', 'Monobank', 'Monobank - Black •• 1234', '2026-03-12', '2026-03-12', '1', '0', '0'],
+    ]);
+  });
 });
 
 describe('DataTransferService.importAll', () => {
@@ -181,7 +223,9 @@ describe('DataTransferService.importAll', () => {
     await services.dataTransfer.exportAll();
 
     expect(result).toMatchObject({
-      tables: Object.fromEntries(TABLES.map((table) => [table, { failed: 0, duplicates: 0 }])),
+      tables: Object.fromEntries(
+        TABLES.filter((table) => table !== 'statements').map((table) => [table, { failed: 0, duplicates: 0 }]),
+      ),
     });
     for (const file of FILES) {
       expect(readCsv(second, file), file).toEqual(readCsv(first, file));
@@ -189,7 +233,7 @@ describe('DataTransferService.importAll', () => {
     }
   });
 
-  it('gives the transactions back on the same accounts and the statements as they were, adding none', async () => {
+  it('gives the transactions back on the same accounts, adding none', async () => {
     const first = newFolder();
     const source = newDataTransferServices(first);
     fill(source);
@@ -199,16 +243,12 @@ describe('DataTransferService.importAll', () => {
     const result = unwrap(await services.dataTransfer.importAll());
 
     expect(result).toMatchObject({
-      tables: { statements: { imported: 1, failed: 0 }, transactions: { imported: 2, failed: 0 } },
+      tables: { transactions: { imported: 2, failed: 0 } },
     });
     const black = services.accounts.choices().find((account) => account.name === 'Black');
     expect(services.transactions.list().items.map((item) => [item.account_id, item.bank_description])).toEqual([
       [black?.id, 'Coffee'],
       [black?.id, 'Coffee'],
-    ]);
-    expect(unwrap(services.statements.export({}, ['account', 'file_name', 'period_from', 'period_to']))).toEqual([
-      ['account', 'file_name', 'period_from', 'period_to'],
-      ['Black', 'march.csv', '2026-03-01', '2026-03-31'],
     ]);
   });
 
@@ -223,6 +263,22 @@ describe('DataTransferService.importAll', () => {
 
     expect([again.imported, again.duplicates, again.updated, again.changed, again.failed]).toEqual([0, 2, 0, 0, 0]);
     expect(services.transactions.list().total).toBe(2);
+  });
+
+  it('does not read statements.csv, and its transactions have no import', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    fill(source);
+    importBlackStatement(source, 'S1');
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result.opened && Object.keys(result.tables)).not.toContain('statements');
+    expect(services.statementImports.list().total).toBe(0);
+    const taxi = services.transactions.list({ search: 'Taxi' }).items[0];
+    expect(services.transactions.history(taxi.id)).toEqual([]);
   });
 
   it('gives External taxes and commissions back as External', async () => {
@@ -359,7 +415,9 @@ describe('DataTransferService.importAll', () => {
 
     const result = unwrap(await services.dataTransfer.importAll());
 
-    expect(result.opened && Object.keys(result.tables)).toEqual(TABLES.filter((table) => table !== 'rates'));
+    expect(result.opened && Object.keys(result.tables)).toEqual(
+      TABLES.filter((table) => table !== 'rates' && table !== 'statements'),
+    );
     expect(services.rates.list({}).total).toBe(0);
     expect(services.expenses.list({}).total).toBe(2);
   });
@@ -430,6 +488,18 @@ describe('DataTransferService.removeAll', () => {
 
     const result = unwrap(await services.dataTransfer.exportAll());
     expect(result).toEqual({ saved: true, path: folder, rows: Object.fromEntries(TABLES.map((table) => [table, 0])) });
+  });
+
+  it('deletes the imports and keeps no transaction of them', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    importBlackStatement(services, 'S1');
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.statementImports.list().total).toBe(0);
+    expect(services.statements.list().total).toBe(0);
+    expect(services.transactions.list().total).toBe(0);
   });
 
   it('keeps the built-in Cash institution and the Unknown categories', () => {

@@ -113,8 +113,8 @@ const question: ImportQuestion = {
 
 /** The period of a statement, on Confirm. */
 const periodFields: ConfirmField[] = [
-  { key: 'from', label: 'Period From' },
-  { key: 'to', label: 'Period To' },
+  { key: 'from', label: 'Statement From' },
+  { key: 'to', label: 'Statement To' },
 ];
 
 /** Confirm with the period of a statement; the dates can be changed. */

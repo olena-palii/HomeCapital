@@ -7,6 +7,7 @@ import { TransactionsPage } from '../../../src/pages/TransactionsPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
 import { shown } from '../wait';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 
 type TransactionRow = Awaited<ReturnType<Api['transactions']['list']>>['items'][number];
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
@@ -75,7 +76,7 @@ const listStub = (items: TransactionRow[] = [transaction(1)]) =>
       totalPages: 1,
       page: 1,
       size: 10,
-      summary: { in: part(100), out: part(40), net: part(60) },
+      summary: { in: part(100), out: part(40) },
     }),
   );
 
@@ -162,6 +163,7 @@ const importResult = (counts: Partial<StatementImportResult> = {}): StatementImp
   changed: 0,
   changedRows: [],
   accountsCreated: 0,
+  statement_import_id: 1,
   ...counts,
 });
 
@@ -176,8 +178,11 @@ const installApi = (stubs: ApiStubs = {}) =>
       list: listStub(),
       originalCurrencies: () => Promise.resolve(['EUR']),
       options: (column: string) => Promise.resolve(column === 'bank_status' ? ['Done', 'Pending'] : ['1']),
+      relations: () => Promise.resolve([]),
+      history: () => Promise.resolve([]),
       ...stubs.transactions,
     },
+    statementImports: { choices: () => Promise.resolve([]), ...stubs.statementImports },
   });
 
 /** The page for 2025 in EUR. */
@@ -416,6 +421,145 @@ describe('Transactions page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ flow: ['out'], bank_status: ['Pending'] });
   });
 
+  it('the filter Statement lists the imports newest first with the date and the time on the right', async () => {
+    const list = listStub();
+    const april = new Date(2025, 3, 2, 9, 15).getTime() / 1000;
+    const march = new Date(2025, 2, 31, 18, 40).getTime() / 1000;
+    installApi({
+      transactions: { list },
+      statementImports: {
+        choices: () =>
+          Promise.resolve([
+            { id: 2, file_name: 'april.csv', imported_at: april },
+            { id: 1, file_name: 'march.csv', imported_at: march },
+          ]),
+      },
+    });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen
+      .getByRole('region', { name: 'Filters' })
+      .getByRole('group', { name: 'Statement' })
+      .getByRole('combobox')
+      .click();
+    expect(optionNames().slice(1)).toEqual(['april.csv2025-04-0209:15', 'march.csv2025-03-3118:40']);
+    await browser.getByRole('option', { name: /march\.csv/ }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ statement_import_id: [1] });
+  });
+
+  it('the filter Operation is shown only with a statement chosen', async () => {
+    const list = listStub();
+    installApi({
+      transactions: { list },
+      statementImports: {
+        choices: () =>
+          Promise.resolve([
+            { id: 1, file_name: 'march.csv', imported_at: new Date(2026, 2, 31, 18, 40).getTime() / 1000 },
+          ]),
+      },
+    });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee')).toBeVisible();
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+    await expect.element(panel.getByRole('group', { name: 'Statement' })).toBeVisible();
+    expect(panel.getByRole('group', { name: 'Operation' }).elements()).toHaveLength(0);
+
+    await panel.getByRole('group', { name: 'Statement' }).getByRole('combobox').click();
+    const option = browser.getByRole('option', { name: /march\.csv/ });
+    const [date, time] = ['2026-03-31', '18:40'].map((text) =>
+      option.getByText(text).element().getBoundingClientRect(),
+    );
+    expect(time.top).toBeGreaterThanOrEqual(date.bottom - 1);
+    await option.click();
+    await userEvent.keyboard('{Escape}');
+    const operation = panel.getByRole('group', { name: 'Operation' });
+    await operation.getByRole('button', { name: 'Changed' }).click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({ statement_import_id: [1], operation: ['changed'] });
+  });
+
+  it('the details of a transaction show its history and the link to its statements', async () => {
+    const imported = new Date(2025, 3, 2, 9, 15).getTime() / 1000;
+    installApi({
+      transactions: {
+        relations: () => Promise.resolve([{ table: 'statement_imports', count: 2, currencies: [] }]),
+        history: () =>
+          Promise.resolve([
+            {
+              statement_import_id: 2,
+              file_name: 'april.csv',
+              imported_at: imported,
+              operation: 'changed' as const,
+              changes: [
+                { field: 'original_amount' as const, before: -10, after: -12.5 },
+                { field: 'bank_category' as const, before: null, after: '5411' },
+              ],
+            },
+            {
+              statement_import_id: 1,
+              file_name: 'march.csv',
+              imported_at: imported,
+              operation: 'created' as const,
+              changes: [],
+            },
+          ]),
+      },
+    });
+    const open = vi.fn();
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    await screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee').click();
+    const panel = screen.getByRole('complementary', { name: 'Transaction Details' });
+
+    const history = panel.getByRole('region', { name: 'History' });
+    await expect.element(history.getByText('april.csv')).toBeVisible();
+    expect(history.getByText('Changed').elements()).toHaveLength(1);
+    expect(history.getByText('Created').elements()).toHaveLength(1);
+    await expect.element(history.getByText('Amount: -10.00 => -12.50')).toBeVisible();
+    await expect.element(history.getByText('Bank Category => 5411')).toBeVisible();
+    await panel.getByRole('button', { name: '2 statements' }).click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/statements', filters: { transaction_id: ['1'] } });
+  });
+
+  it('the history of a transaction stays until the history of the next one opened loads', async () => {
+    const entry = (file_name: string) => ({
+      statement_import_id: 1,
+      file_name,
+      imported_at: 0,
+      operation: 'created' as const,
+      changes: [],
+    });
+    let answerTea: (entries: ReturnType<typeof entry>[]) => void = () => {};
+    installApi({
+      transactions: {
+        list: listStub([transaction(1), transaction(2, { bank_description: 'Tea' })]),
+        history: (id: number) =>
+          id === 1
+            ? Promise.resolve([entry('march.csv')])
+            : new Promise((resolve) => {
+                answerTea = resolve;
+              }),
+      },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    await table.getByText('Coffee').click();
+    const history = screen.getByRole('complementary', { name: 'Transaction Details' }).getByRole('region', {
+      name: 'History',
+    });
+    await expect.element(history.getByText('march.csv')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(history.getByText('march.csv')).toBeVisible();
+    answerTea([entry('april.csv')]);
+    await expect.element(history.getByText('april.csv')).toBeVisible();
+    expect(history.getByText('march.csv').elements()).toHaveLength(0);
+  });
+
   it('the totals show Money In and Money Out of the summary, and no Net', async () => {
     installApi();
     const screen = await render(page());
@@ -441,7 +585,7 @@ describe('Transactions page', () => {
             totalPages: 1,
             page: 1,
             size: 10,
-            summary: { in: count(100, 2), out: count(40, 3), net: count(60, 5) },
+            summary: { in: count(100, 2), out: count(40, 3) },
           }),
       },
     });

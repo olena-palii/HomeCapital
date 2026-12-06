@@ -46,6 +46,9 @@ import {
   taxesConverted,
   taxesView,
   statements,
+  statementImports,
+  statementImportsView,
+  statementTransactions,
   transactions,
   transactionsConverted,
   transactionsView,
@@ -74,6 +77,7 @@ import { CryptoInvestmentService } from './crypto-investments';
 import { TransferService } from './transfers';
 import { TransferSideService, TransferStore } from './transfer-sides';
 import { StatementService } from './statements';
+import { StatementImportService, StatementImportStore } from './statement-imports';
 import { TransactionService } from './transactions';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeReportService } from './income-reports';
@@ -293,7 +297,13 @@ export function createServices(
   );
   rateService.addRecordsSource(transferSideService);
   accountService.setTransfersSource((id) => transferService.countOf(id));
-  const statementService = new StatementService(new DrizzleRepository(db, statements), accountService, now);
+  const statementImportRepo = new DrizzleRepository(db, statementImports);
+  const statementService = new StatementService(
+    new DrizzleRepository(db, statements),
+    statementImportRepo,
+    new DrizzleRepository(db, statementTransactions),
+    now,
+  );
   const transactionRepo = new DrizzleRepository(db, transactions);
   const transactionService = new TransactionService(
     transactionRepo,
@@ -308,6 +318,18 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(transactionService);
+  const statementImportService = new StatementImportService(
+    new StatementImportStore(statementImportRepo, new DrizzleReadRepository(db, statementImportsView)),
+    accountService,
+    statementService,
+    transactionService,
+    transact,
+    now,
+  );
+  accountService.setStatementImportsSource({
+    countOf: (accountId) => statementService.importIdsOf({ accountIds: [accountId] }).length,
+    removeEmpty: () => statementImportService.removeEmpty(),
+  });
   // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   const feeService = new FeeService(
@@ -402,7 +424,7 @@ export function createServices(
       commissions: commissionService,
       balances: balanceService,
       transfers: transferService,
-      statements: statementService,
+      statements: statementImportService,
       transactions: transactionService,
     },
     chooseFolder,
@@ -446,6 +468,7 @@ export function createServices(
     balances: balanceService,
     transfers: transferService,
     statements: statementService,
+    statementImports: statementImportService,
     transactions: transactionService,
     fees: feeService,
     refunds: refundService,

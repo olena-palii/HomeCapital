@@ -130,8 +130,17 @@ export const DATA: Record<string, string[][]> = {
     ['IBKR', 'Main', 'USD', 'Account', '', 'Active'],
   ],
   'statements.csv': [
-    ['institution', 'account_type', 'account', 'last_four', 'file_name', 'period_from', 'period_to'],
-    ['Monobank', 'Card', 'Black', '1234', 'march.csv', '2026-03-01', '2026-03-31'],
+    [
+      'imported_at',
+      'file_name',
+      'institution',
+      'accounts',
+      'period_from',
+      'period_to',
+      'created',
+      'updated',
+      'changed',
+    ],
   ],
   'transactions.csv': [
     [
@@ -269,7 +278,6 @@ export function fill(services: Services): void {
     ['crypto-currencies.csv', services.cryptoCurrencies],
     ['institutions.csv', services.institutions],
     ['accounts.csv', services.accounts],
-    ['statements.csv', services.statements],
     ['transactions.csv', services.transactions],
     ['stocks.csv', services.stocks],
     ['stock_prices.csv', services.stockPrices],

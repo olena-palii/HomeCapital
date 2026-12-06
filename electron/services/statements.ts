@@ -1,174 +1,241 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { Origin, Repository, SortSpec, statements } from '@db';
-import { DateField, ImportService, StringField } from './core';
 import type {
-  DuplicatePolicy,
-  FieldsOf,
-  ImportOptions,
-  ImportResult,
-  Issue,
-  FilterDtoOf,
-  Result,
-  ServiceDescription,
-  TableSelection,
-  WriteCounts,
-} from './core';
-import {
-  AccountIdCellField,
-  accountColumnFormatter,
-  accountOfCell,
-  withAccountIdCells,
-  withoutAddedColumns,
-} from './record-accounts';
-import type { AccountColumn } from './record-accounts';
-import type { AccountService } from './accounts';
+  Repository,
+  SortSpec,
+  StatementOperation,
+  statementImports,
+  statements,
+  statementTransactions,
+} from '@db';
+import { DateField, ReadService, RecordIdField } from './core';
+import type { FieldsOf } from './core';
 
 export type StatementDto = InferSelectModel<typeof statements>;
 export type StatementInsert = InferInsertModel<typeof statements>;
+export type StatementImportTableDto = InferSelectModel<typeof statementImports>;
+export type StatementImportTableInsert = InferInsertModel<typeof statementImports>;
+export type StatementTransactionDto = InferSelectModel<typeof statementTransactions>;
+export type StatementTransactionInsert = InferInsertModel<typeof statementTransactions>;
+export type { StatementOperation };
 
 /** A period of a statement: both days as `YYYY-MM-DD`. */
 export type StatementPeriod = { from: string; to: string };
 
+/** Each field an import wrote, with its value before and after: `{ bank_category: [null, '5411'] }`. */
+export type StatementChanges = Record<string, [unknown, unknown]>;
+
+/** What an import did to one transaction. */
+export type StatementWrite = {
+  transaction_id: number;
+  operation: StatementOperation;
+  /** None for `created`. */
+  changes: StatementChanges | null;
+};
+
+/** A statement import as the import of transactions records it. */
+export type StatementImportRecord = {
+  file_name: string;
+  institution_id: number;
+  statements: { account_id: number; period: StatementPeriod; writes: StatementWrite[] }[];
+};
+
+/** One import that wrote a transaction, with what it wrote. */
+export type StatementHistoryEntry = {
+  statement_import_id: number;
+  file_name: string;
+  imported_at: number;
+  operation: StatementOperation;
+  /** Empty for `created`. */
+  changes: { field: string; before: unknown; after: unknown }[];
+};
+
+/** A statement of an import with the counts of the transactions it created, updated, and changed. */
+export type StatementWithCounts = {
+  id: number;
+  account_id: number;
+  period_from: string;
+  period_to: string;
+  created: number;
+  updated: number;
+  changed: number;
+};
+
 const fields = (now: () => Date) =>
   ({
-    account_id: new AccountIdCellField(),
-    file_name: new StringField('file_name'),
+    import_id: new RecordIdField('import_id'),
+    account_id: new RecordIdField('account_id'),
     period_from: new DateField('period_from', now),
     period_to: new DateField('period_to', now),
   }) as const satisfies FieldsOf<StatementDto>;
 
 type Fields = ReturnType<typeof fields>;
 
-/** The columns of a file that name the account of a statement, as Balances writes them. */
-const ACCOUNT_FILE_COLUMNS: readonly AccountColumn[] = ['institution', 'account_type', 'account', 'last_four'];
-
-/** Columns `export` accepts, in file order. */
-const EXPORT_COLUMNS = [...ACCOUNT_FILE_COLUMNS, 'file_name', 'period_from', 'period_to'];
-
 /** Why a period ends before it starts. */
 export const errorPeriodOrder = 'Statement To must not be before Statement From';
 
 /**
- * Statements: the periods of accounts that were imported. Written only by a statement import of transactions and
- * by the import of all data; no transaction points at one.
+ * Statements: the periods of the accounts of each statement import, with what the import did to each transaction.
+ * Written only by the statement import of transactions.
  */
-export class StatementService extends ImportService<StatementDto, StatementInsert, Fields> {
+export class StatementService extends ReadService<StatementDto, StatementInsert, Fields> {
   protected fields: Fields;
-  protected searchColumns: (keyof StatementDto)[] = ['file_name'];
+  protected searchColumns: (keyof StatementDto)[] = [];
   protected defaultSort: SortSpec<StatementDto>[] = [{ column: 'id', order: 'asc' }];
-
-  protected get batchFields(): string[] {
-    return [];
-  }
-
-  protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
-  }
 
   constructor(
     repository: Repository<StatementDto, StatementInsert>,
-    private readonly accounts: AccountService,
-    now?: () => Date,
+    private readonly imports: Repository<StatementImportTableDto, StatementImportTableInsert>,
+    private readonly writes: Repository<StatementTransactionDto, StatementTransactionInsert>,
+    private readonly now: () => Date = () => new Date(),
   ) {
-    super(repository, now);
+    super(repository);
     this.fields = fields(this.now);
   }
 
   /**
-   * Adds a statement of an account, unless one of that account already covers the whole period.
-   * @param accountId - the account.
-   * @param period - the period of the statement.
-   * @param fileName - the name of the imported file.
+   * Stores a statement import with a statement of each of its accounts and what it did to each transaction.
+   * @param record - the file, its institution, and the statements with their writes.
+   * @returns the id of the statement import.
    */
-  record(accountId: number, period: StatementPeriod, fileName: string): void {
-    const covered = this.repository
-      .find({ account_id: accountId })
-      .some((statement) => statement.period_from <= period.from && statement.period_to >= period.to);
-    if (covered) return;
-    this.repository.insert([
+  record(record: StatementImportRecord): number {
+    const [stored] = this.imports.insert([
       {
-        account_id: accountId,
-        file_name: fileName,
-        period_from: period.from,
-        period_to: period.to,
+        file_name: record.file_name,
+        institution_id: record.institution_id,
+        created_at: Math.floor(this.now().getTime() / 1000),
         origin: 'imported',
       },
-    ]);
-  }
-
-  /** What callers may send: a file names the account as Balances does. */
-  override describe(): ServiceDescription {
-    const description = super.describe();
-    const { required, optional } = description.importFields;
-    return {
-      ...description,
-      importFields: {
-        required: required.filter((field) => field !== 'account_id'),
-        optional: [...ACCOUNT_FILE_COLUMNS, ...optional],
-      },
-    };
-  }
-
-  /** The account of a row is found, and its period does not end before it starts. */
-  protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const account = accountOfCell(row.account_id, (id) => this.accounts.get(id));
-    const issues = account.ok ? [] : account.issues;
-    if (typeof row.period_from === 'string' && typeof row.period_to === 'string' && row.period_to < row.period_from)
-      issues.push({ field: 'period_to', message: errorPeriodOrder });
-    return issues;
-  }
-
-  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    return { ...row, account_id: Number(row.account_id) };
-  }
-
-  /** A file names the account of a statement as Balances does. */
-  protected override importRows(
-    data: string[][],
-    opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
-  ): ImportResult {
-    const [header = []] = data;
-    const file = withAccountIdCells(data, opts.columns, this.accounts);
-    return withoutAddedColumns(super.importRows(file.data, { ...opts, columns: file.columns }), header.length, 1);
-  }
-
-  /** A statement equal to a stored one in every value is a duplicate. */
-  protected override write(
-    rows: StatementInsert[],
-    onDuplicate: DuplicatePolicy,
-  ): WriteCounts<StatementDto, StatementInsert> {
-    void onDuplicate;
-    const keyOf = (row: StatementInsert | StatementDto) =>
-      JSON.stringify([row.account_id, row.file_name, row.period_from, row.period_to]);
-    const seen = new Set(this.repository.find({}).map(keyOf));
-    const fresh: StatementInsert[] = [];
-    const duplicates: StatementInsert[] = [];
-    for (const row of rows) {
-      if (seen.has(keyOf(row))) duplicates.push(row);
-      else {
-        seen.add(keyOf(row));
-        fresh.push(row);
-      }
+    ]).inserted;
+    for (const statement of record.statements) {
+      const [added] = this.repository.insert([
+        {
+          import_id: stored.id,
+          account_id: statement.account_id,
+          period_from: statement.period.from,
+          period_to: statement.period.to,
+          origin: 'imported',
+        },
+      ]).inserted;
+      if (statement.writes.length > 0)
+        this.writes.insert(
+          statement.writes.map((write) => ({ ...write, statement_id: added.id, origin: 'imported' as const })),
+        );
     }
-    const { inserted } = this.repository.insert(fresh);
-    return { imported: inserted.length, updated: 0, duplicates, rows: inserted };
+    return stored.id;
   }
 
   /**
-   * Exports the selected statements; a file names the account as Balances does.
-   * @param selection - explicit id list, or filter DTO with optional `excludeIds` and sort.
-   * @param columns - ordered columns of `describe().exportColumns`.
+   * The imports that wrote a transaction, newest first, each with what it wrote.
+   * @param transactionId - the transaction.
    */
-  override export(
-    selection: TableSelection<FilterDtoOf<Fields>, StatementDto>,
-    columns: (keyof StatementDto | AccountColumn)[],
-  ): Result<string[][]> {
-    return super.export(selection, columns as (keyof StatementDto)[]);
+  historyOf(transactionId: number): StatementHistoryEntry[] {
+    return this.writes
+      .find({ transaction_id: transactionId })
+      .map((write) => {
+        const [statement] = this.repository.find({ id: write.statement_id });
+        const [stored] = this.imports.find({ id: statement.import_id });
+        return {
+          statement_import_id: stored.id,
+          file_name: stored.file_name,
+          imported_at: stored.created_at,
+          operation: write.operation,
+          changes: Object.entries(write.changes ?? {}).map(([field, [before, after]]) => ({ field, before, after })),
+        };
+      })
+      .sort((a, b) => b.statement_import_id - a.statement_import_id);
   }
 
-  /** The columns of an export file that name the account of a statement. */
-  protected override formatField(column: string): (row: Record<string, unknown>) => string {
-    if (!ACCOUNT_FILE_COLUMNS.includes(column as AccountColumn)) return super.formatField(column);
-    return accountColumnFormatter(column as AccountColumn, this.accounts);
+  /**
+   * The imports that have a statement of any of the accounts, or that wrote any of the transactions.
+   * @param by - account ids, transaction ids, or both; each list that is not empty narrows the answer.
+   * @returns the ids of the imports.
+   */
+  importIdsOf(by: { accountIds?: number[]; transactionIds?: number[] }): number[] {
+    let statements = this.repository.find({});
+    if (by.accountIds?.length) {
+      const accounts = new Set(by.accountIds);
+      statements = statements.filter((statement) => accounts.has(statement.account_id));
+    }
+    if (by.transactionIds?.length) {
+      const writes = this.writes.export({
+        selection: { oneOf: [{ column: 'transaction_id', values: by.transactionIds }] },
+        sort: [],
+      });
+      const ids = new Set(writes.map((write) => write.statement_id));
+      statements = statements.filter((statement) => ids.has(statement.id));
+    }
+    return [...new Set(statements.map((statement) => statement.import_id))];
+  }
+
+  /**
+   * The statements of an import, oldest first, each with the counts of what it wrote.
+   * @param importId - the statement import.
+   */
+  statementsOf(importId: number): StatementWithCounts[] {
+    return this.repository.find({ import_id: importId }).map((statement) => {
+      const counts = { created: 0, updated: 0, changed: 0 };
+      for (const write of this.writes.find({ statement_id: statement.id })) counts[write.operation] += 1;
+      return {
+        id: statement.id,
+        account_id: statement.account_id,
+        period_from: statement.period_from,
+        period_to: statement.period_to,
+        ...counts,
+      };
+    });
+  }
+
+  /**
+   * The transactions the imports wrote.
+   * @param importIds - the statement imports.
+   * @param operations - only those written so; all when not given.
+   * @returns the ids of the transactions.
+   */
+  transactionIdsOf(importIds: number[], operations?: StatementOperation[]): number[] {
+    const statementIds = this.repository
+      .export({ selection: { oneOf: [{ column: 'import_id', values: importIds }] }, sort: [] })
+      .map((statement) => statement.id);
+    if (statementIds.length === 0) return [];
+    const writes = this.writes.export({
+      selection: {
+        oneOf: [
+          { column: 'statement_id', values: statementIds },
+          ...(operations?.length ? [{ column: 'operation' as const, values: operations }] : []),
+        ],
+      },
+      sort: [],
+    });
+    return [...new Set(writes.map((write) => write.transaction_id))];
+  }
+
+  /**
+   * The transactions a statement created.
+   * @param statementId - the statement.
+   * @returns their ids.
+   */
+  createdBy(statementId: number): number[] {
+    return this.writes.find({ statement_id: statementId, operation: 'created' }).map((write) => write.transaction_id);
+  }
+
+  /**
+   * Writes the period of a statement; checks nothing.
+   * @param statementId - the statement.
+   * @param period - its new period.
+   */
+  setPeriod(statementId: number, period: StatementPeriod): void {
+    this.repository.update([statementId], { period_from: period.from, period_to: period.to });
+  }
+
+  /**
+   * What an import wrote, through all its statements.
+   * @param importId - the statement import.
+   * @returns each transaction it created, updated, or changed, with the fields it wrote.
+   */
+  writesOf(importId: number): StatementWrite[] {
+    const statementIds = this.repository.find({ import_id: importId }).map((statement) => statement.id);
+    if (statementIds.length === 0) return [];
+    return this.writes
+      .export({ selection: { oneOf: [{ column: 'statement_id', values: statementIds }] }, sort: [] })
+      .map(({ transaction_id, operation, changes }) => ({ transaction_id, operation, changes }));
   }
 }

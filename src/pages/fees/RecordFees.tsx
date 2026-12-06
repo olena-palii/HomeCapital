@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FeeItem, FeeRecordTable, RecordFees as Fees } from '@services';
-import { FeeChooser, FeesSection } from '../../components/data';
+import { FeeChooser, FeesSection, usePanelLoad } from '../../components/data';
 import type { FeeChoice, FeeLine } from '../../components/data';
 import { formatAmount } from '../../format/formatters';
 import { feeKinds, feeTypeLabel } from './feeTypes';
@@ -44,26 +44,21 @@ export type RecordFeesProps = {
  * commissions or taxes its buttons open, and the confirmation of removing one. Adding and removing write at once.
  */
 export function RecordFees({ table, id, noun, currency, version }: RecordFeesProps) {
-  const [fees, setFees] = useState<{ id: number; data: Fees }>();
   // Counts the writes of the section itself, each of which loads the fees again.
   const [written, setWritten] = useState(0);
   const [adding, setAdding] = useState<FeeKind | null>(null);
   const [removing, setRemoving] = useState<FeeItem | null>(null);
-  useEffect(() => {
-    let current = true;
-    const none = { items: [], percent: null };
-    void Promise.resolve()
-      .then(() => window.api.fees.of(table, id, currency))
-      .then((result) => current && setFees({ id, data: result.ok ? result.data : none }))
-      .catch(() => current && setFees({ id, data: none }));
-    return () => {
-      current = false;
-    };
-  }, [table, id, currency, version, written]);
   // The fees of the record before stay while those of this one load, so the section never empties and fills again
   // and its buttons do not move. Until they are loaded nothing is removed through them.
-  const shown = fees?.data;
-  const loaded = fees?.id === id;
+  const { data: shown, loaded } = usePanelLoad(id, async (): Promise<Fees> => {
+    const none = { items: [], percent: null };
+    try {
+      const result = await window.api.fees.of(table, id, currency);
+      return result.ok ? result.data : none;
+    } catch {
+      return none;
+    }
+  }, [table, currency, version, written]);
 
   /** Unlinks a fee of the record; resolves to why it failed, or to `null` when done. */
   const unlink = async (item: FeeItem): Promise<string | null> => {

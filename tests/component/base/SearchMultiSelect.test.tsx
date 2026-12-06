@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { Landmark } from 'lucide-react';
 import { SearchMultiSelect } from '../../../src/components/base';
+import { shownTooltip } from '../tooltip';
 
 type Code = 'EUR' | 'USD' | 'PLN';
 
@@ -155,6 +156,98 @@ describe('SearchMultiSelect', () => {
     expect(withIcon.element().querySelector('svg.lucide-landmark')).not.toBeNull();
     const withContent = screen.getByRole('option', { name: 'Monobank - Black Closed' });
     await expect.element(withContent).toHaveTextContent('Black of MonobankClosed');
+  });
+
+  it('an option shows its aside at the right end of its row', async () => {
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Statements"
+        value={[]}
+        onChange={() => {}}
+        options={[
+          { value: '2', label: 'april.csv', aside: '2026-04-02 09:15' },
+          { value: '1', label: 'a-much-longer-name-of-march.csv', aside: '2026-03-31 18:40' },
+        ]}
+        placeholder="All statements"
+        allLabel="All statements"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Statements' }).click();
+
+    const asides = ['2026-04-02 09:15', '2026-03-31 18:40'].map((text) => screen.getByText(text));
+    await expect.element(asides[0]).toBeVisible();
+    const [first, second] = asides.map((aside) => aside.element().getBoundingClientRect());
+    const row = screen.getByRole('option', { name: /april/ }).element().getBoundingClientRect();
+    expect(first.right).toBeCloseTo(second.right, 0);
+    expect(row.right - first.right).toBeLessThanOrEqual(16);
+  });
+
+  it('a long label takes at most 2 lines, cut with "...", and shows whole in a tooltip', async () => {
+    const long = 'monobank black card statement for the whole first quarter of 2026 with every pending payment.csv';
+    const unbroken = 'monobank_black_card_statement_for_the_whole_first_quarter_of_2026.csv';
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Statements"
+        value={[]}
+        onChange={() => {}}
+        options={[
+          { value: '1', label: 'april.csv' },
+          { value: '2', label: long },
+          { value: '3', label: unbroken },
+        ]}
+        placeholder="All statements"
+        allLabel="All statements"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Statements' }).click();
+
+    const height = (label: string) => screen.getByText(label).element().getBoundingClientRect().height;
+    await expect.element(screen.getByText('april.csv')).toBeVisible();
+    expect(height(long)).toBeCloseTo(height('april.csv') * 2, 0);
+    expect(height(unbroken)).toBeLessThanOrEqual(height('april.csv') * 2 + 1);
+    for (const label of [long, unbroken]) {
+      const option = screen.getByRole('option', { name: label }).element();
+      expect(option.scrollWidth).toBeLessThanOrEqual(option.clientWidth);
+    }
+
+    await screen.getByText(long).hover();
+    await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
+  });
+
+  it('an aside of two lines shows one under the other at the right end of its row', async () => {
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Statements"
+        value={[]}
+        onChange={() => {}}
+        options={[{ value: '1', label: 'march.csv', aside: ['2026-03-31', '18:40'] }]}
+        placeholder="All statements"
+        allLabel="All statements"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Statements' }).click();
+
+    await expect.element(screen.getByText('18:40')).toBeVisible();
+    const [date, time] = ['2026-03-31', '18:40'].map((text) =>
+      screen.getByText(text).element().getBoundingClientRect(),
+    );
+    expect(time.top).toBeGreaterThanOrEqual(date.bottom - 1);
+    expect(time.right).toBeCloseTo(date.right, 0);
+  });
+
+  it('an aside may have two lines that read the same', async () => {
+    const screen = await render(
+      <SearchMultiSelect
+        aria-label="Statements"
+        value={[]}
+        onChange={() => {}}
+        options={[{ value: '1', label: 'march.csv', aside: ['Pending', 'Pending'] }]}
+        placeholder="All statements"
+        allLabel="All statements"
+      />,
+    );
+    await screen.getByRole('combobox', { name: 'Statements' }).click();
+    await expect.element(screen.getByText('Pending').nth(1)).toBeVisible();
   });
 
   it('a search that matches nothing shows "No matches"', async () => {

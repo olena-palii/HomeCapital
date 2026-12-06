@@ -1,4 +1,6 @@
 export { DataTable } from './DataTable';
+export { PanelLoadsContext, panelWaitMs, usePanelLoad, usePanelReveal } from './panelLoad';
+export type { PanelLoads } from './panelLoad';
 export type { DataTableProps } from './DataTable';
 export type { CellValue, Column, ColumnKind, Selection, Sort } from './types';
 export { noSelection, selectedCount } from './selection';
@@ -50,6 +52,8 @@ export type {
   DetailsAction,
   DetailsPanelProps,
   DetailsSection,
+  HistoryChange,
+  HistoryEntry,
   RelationLink,
 } from './DetailsPanel';
 export { useSave } from './useSave';

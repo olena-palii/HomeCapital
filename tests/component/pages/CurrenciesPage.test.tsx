@@ -814,6 +814,28 @@ describe('Currency Details', () => {
   const lines = (panel: Element) =>
     [...panel.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
 
+  it('Currency Details open with the rates of the currency, and keep them until those of the next currency load', async () => {
+    const answers = new Map<string, (summary: Summary) => void>();
+    const summary = vi.fn<Api['rates']['summary']>((code) => new Promise((resolve) => answers.set(code, resolve)));
+    installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP')]) }, rates: { summary } });
+    const screen = await render(
+      <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'synced' })} onDefaultsChanged={() => {}} />,
+    );
+
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+    answers.get('EUR')?.({ count: 4321, first: '2021-01-01', last: '2026-03-14' });
+    await expect.element(panel.getByText('4,321')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(panel.getByText('GBP name')).toBeVisible();
+    expect(panel.getByText('4,321').elements()).toHaveLength(1);
+    answers.get('GBP')?.({ count: 12, first: '2025-01-01', last: '2026-03-14' });
+    await expect.element(panel.getByText('12', { exact: true })).toBeVisible();
+  });
+
   it('a click on a row opens Currency Details with the values of the currency and its rates, without Edit, Delete, and Related Records', async () => {
     const summary = summaryStub();
     installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP')]) }, rates: { summary } });

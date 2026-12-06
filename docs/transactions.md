@@ -9,11 +9,10 @@ account can be checked against what the institution says, and browse them in one
 
 - [Statement import](#statement-import) — load a statement file of an institution into its accounts
 - [Duplicates and changed operations](#duplicates-and-changed-operations) — what a file loaded again does
-- [Statements](#statements) — the imported periods of each account
+- [Statements](#statements) — what each imported file did, its periods, and its undo
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, with money in and money out
 - [Batch delete](#batch-delete) — delete many transactions in one call
-- [Export and import of all data](#export-and-import-of-all-data) — transactions and statements in the folder of all
-  data
+- [Export and import of all data](#export-and-import-of-all-data) — transactions in the folder of all data
 
 ## Global rules
 
@@ -93,7 +92,7 @@ account can be checked against what the institution says, and browse them in one
       `Period must include every transaction of the file`.
 - [ ] A row that fails is reported with its reason under the header of the file; the other rows are stored.
 - [ ] The import is all or nothing beyond its failed rows: when it is rejected, neither its transactions, its
-      statements, nor the accounts it created are kept.
+      statement, nor the accounts it created are kept.
 
 ---
 
@@ -130,19 +129,19 @@ to date when the institution changed it.
 
 ### Statements
 
-**Purpose.** Record which periods of each account were imported.
+**Purpose.** Record what each imported file did, so it can be checked and undone.
 
 **Workflow.**
 
 1. User imports a statement file.
-2. The app records, for each account with an operation in the file, the period and the file name.
+2. The app records it as a statement with the period of each account it has rows of and what it did to each
+   transaction, as described in [Statements](statements.md).
 
 **Rules.**
 
 - [ ] A period side left out is the date of the first or the last operation of the file.
-- [ ] An account whose operations were all duplicates still gets the statement.
-- [ ] No statement is recorded when one of the account already covers the whole period.
-- [ ] Deleting transactions leaves the statements; deleting an account deletes its statements.
+- [ ] Deleting transactions leaves the statements; deleting an account deletes its periods, and a statement left
+      without any is deleted.
 
 ---
 
@@ -153,7 +152,8 @@ to date when the institution changed it.
 **Workflow.**
 
 1. User picks a default currency and a year, and browses transactions, newest first.
-2. User filters by institution, account type, account, flow, original amount, original currency, and status.
+2. User filters by institution, account type, account, flow, original amount, original currency, status, statement,
+   and operation.
 3. User searches for an operation id or a counterparty account.
 4. The app shows money in and money out.
 
@@ -170,9 +170,14 @@ to date when the institution changed it.
       bounds, as for [expenses](expenses.md#list-and-browse).
 - [ ] Search is a partial, case-insensitive match on every text value of a transaction and the name of the
       institution, the name, and the last four digits of its account.
-- [ ] With a currency chosen, the response includes money in, money out (as an amount of 0 or more), and net, each with
-      the number of its transactions and of those unconverted; money in has those of 0 or more, money out those below
-      zero, and net both.
+- [ ] The statement filter keeps the transactions the chosen statements created, updated, or changed; the operation
+      filter keeps those written that way, and is read only with a statement chosen.
+- [ ] The statements to filter by are listed newest first, each with the time of its import.
+- [ ] With a currency chosen, the response includes money in and money out (as an amount of 0 or more), each with the
+      number of its transactions and of those unconverted; money in has those of 0 or more, money out those below
+      zero.
+- [ ] The details of a transaction show its [history](statements.md#history-of-a-transaction) and link to the
+      statements that wrote it.
 
 ---
 
@@ -194,11 +199,12 @@ to date when the institution changed it.
 
 ### Export and import of all data
 
-**Purpose.** Keep transactions and statements in the folder of all data, so a database can be rebuilt from it.
+**Purpose.** Keep transactions in the folder of all data, so a database can be rebuilt from it.
 
 **Workflow.**
 
-1. User exports all data: the folder gets `statements.csv` and `transactions.csv`.
+1. User exports all data: the folder gets `transactions.csv`, and `statements.csv` with the
+   [statements](statements.md#export-and-all-data).
 2. User imports the folder into another database.
 
 **Rules.**
@@ -206,4 +212,4 @@ to date when the institution changed it.
 - [ ] A file names the account as Balances does: institution, account type, account name, and last four digits.
 - [ ] The import of `transactions.csv` follows the duplicate rules above, creates no account, and records no
       statement; importing the same file twice adds nothing the second time.
-- [ ] A statement equal to a stored one in every value is a duplicate.
+- [ ] `statements.csv` is not read.

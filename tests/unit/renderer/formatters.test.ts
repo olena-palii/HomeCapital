@@ -8,6 +8,7 @@ import {
   formatAmount,
   formatCompactAmount,
   formatDate,
+  formatDateTime,
   formatPercent,
   formatSignedAmount,
   formatSignedCompactAmount,
@@ -79,6 +80,13 @@ describe('formatDate', () => {
   it('shows a stored date in the display date pattern', () => {
     expect(formatDate('2026-11-17')).toBe('2026-11-17');
     expect(formatDate('2026-01-05')).toBe('2026-01-05');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('shows a time in seconds as the local date and the hours and minutes', () => {
+    const seconds = new Date(2026, 2, 5, 9, 7, 45).getTime() / 1000;
+    expect(formatDateTime(seconds)).toBe('2026-03-05 09:07');
   });
 });
 

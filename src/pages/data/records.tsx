@@ -714,14 +714,16 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
         original_currency: ['Currency', 'CCY'],
         ...spec.import.aliases,
       } as Partial<Record<keyof Values & string, string[]>>,
-      cells: spec.import.cells as DataPageConfig<
-        RowOf<TApi>,
-        CommonFilter & TOwnFilter,
-        Values,
-        PageOf<TApi>,
-        object,
-        CommonChoices & TOwnChoices
-      >['import']['cells'],
+      cells: spec.import.cells as NonNullable<
+        DataPageConfig<
+          RowOf<TApi>,
+          CommonFilter & TOwnFilter,
+          Values,
+          PageOf<TApi>,
+          object,
+          CommonChoices & TOwnChoices
+        >['import']
+      >['cells'],
       controls: spec.import.controls as Partial<
         Record<keyof Values & string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>
       >,

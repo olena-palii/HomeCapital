@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { RecordRefunds, RefundCandidate, RefundTable } from '@services';
-import { FeesSection, ForSection, RecordChooser } from '../../components/data';
+import { FeesSection, ForSection, RecordChooser, usePanelLoad } from '../../components/data';
 import type { FeeLine, RecordChoice } from '../../components/data';
 import { formatAmount } from '../../format/formatters';
 import { feeTypeLabel } from '../fees/feeTypes';
@@ -80,25 +80,20 @@ export type RefundLinksProps = {
 export function RefundLinks({ table, row, names, version, onWritten }: RefundLinksProps) {
   const { id } = row;
   const { name, plural, noun } = names;
-  const [links, setLinks] = useState<{ id: number; data: RecordRefunds }>();
   const [linking, setLinking] = useState(false);
   /** What is being unlinked: the original of this refund, or one of the refunds of this record. */
   const [removing, setRemoving] = useState<{ refundId: number; text: string; from: string } | null>(null);
-  useEffect(() => {
-    let current = true;
-    const none = { original: null, items: [], percent: null };
-    void Promise.resolve()
-      .then(() => window.api.refunds.of(table, id))
-      .then((result) => current && setLinks({ id, data: result.ok ? result.data : none }))
-      .catch(() => current && setLinks({ id, data: none }));
-    return () => {
-      current = false;
-    };
-  }, [table, id, version]);
   // The links of the record before stay while those of this one load, so the sections never empty and fill again
   // and what is under them does not move. Until they are loaded nothing is unlinked through them.
-  const shown = links?.data;
-  const loaded = links?.id === id;
+  const { data: shown, loaded } = usePanelLoad(id, async (): Promise<RecordRefunds> => {
+    const none = { original: null, items: [], percent: null };
+    try {
+      const result = await window.api.refunds.of(table, id);
+      return result.ok ? result.data : none;
+    } catch {
+      return none;
+    }
+  }, [table, version]);
   const isRefund = row.original_amount < 0;
 
   /** Unlinks a refund; resolves to why it failed, or to `null` when done. */

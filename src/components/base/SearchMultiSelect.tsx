@@ -19,6 +19,11 @@ export type SearchMultiOption<V extends string> = {
   label: string;
   /** Shown after the label in the list only, such as a currency's name; never in the trigger. */
   description?: string;
+  /**
+   * Shown at the right end of its row in the list only, such as the time of an import; never in the trigger. Several
+   * texts stand one under another, such as the date and the time.
+   */
+  aside?: string | readonly string[];
 } & OptionMark;
 
 export type SearchMultiSelectProps<V extends string> = {
@@ -177,12 +182,20 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
                     <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />
                   )}
                   {option.content === undefined ? (
-                    <span>{option.label}</span>
+                    <OptionLabel label={option.label} />
                   ) : (
                     <OptionContent label={option.label} content={option.content} />
                   )}
                   {option.description && (
                     <span className="font-caption truncate text-text-muted">{option.description}</span>
+                  )}
+                  {option.aside && (
+                    <span className="font-numeric font-caption ml-auto flex shrink-0 flex-col items-end pl-2 whitespace-nowrap text-text-muted">
+                      {(typeof option.aside === 'string' ? [option.aside] : option.aside).map((line, index) => (
+                        // The lines by their place: two of them may read the same.
+                        <span key={index}>{line}</span>
+                      ))}
+                    </span>
                   )}
                 </li>
               );
@@ -191,5 +204,18 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** The label of an option in the list: at most 2 lines, cut with "..." and then shown whole in a tooltip. */
+function OptionLabel({ label }: { label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const cut = useIsTextCut(ref, label);
+  return (
+    <Tooltip content={label} disabled={!cut}>
+      <span ref={ref} className="line-clamp-2 min-w-0 break-words">
+        {label}
+      </span>
+    </Tooltip>
   );
 }

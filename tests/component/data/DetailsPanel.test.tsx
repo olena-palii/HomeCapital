@@ -309,4 +309,58 @@ describe('DetailsPanel', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('shows each history entry with its file name, time, and operation', async () => {
+    const screen = await render(
+      panel({
+        history: [
+          { key: '2', title: 'april.csv', time: '2026-04-02 09:15', operation: 'Changed', changes: [] },
+          { key: '1', title: 'march.csv', time: '2026-03-31 18:40', operation: 'Created', changes: [] },
+        ],
+      }),
+    );
+    const history = screen.getByRole('region', { name: 'History' });
+    await expect.element(history.getByRole('heading', { name: 'History' })).toBeVisible();
+    expect(
+      history
+        .getByRole('listitem')
+        .elements()
+        .map((item) => [...item.querySelectorAll('[data-part]')].map((part) => part.textContent)),
+    ).toEqual([
+      ['april.csv', '2026-04-02 09:15', 'Changed'],
+      ['march.csv', '2026-03-31 18:40', 'Created'],
+    ]);
+  });
+
+  it('shows each written field as its name with the value before and after', async () => {
+    const screen = await render(
+      panel({
+        history: [
+          {
+            key: '2',
+            title: 'april.csv',
+            time: '2026-04-02 09:15',
+            operation: 'Changed',
+            changes: [
+              { field: 'Amount', before: '10.00', after: '11.00' },
+              { field: 'Bank Category', before: null, after: '5411' },
+            ],
+          },
+        ],
+      }),
+    );
+    const entry = screen.getByRole('region', { name: 'History' }).getByRole('listitem');
+    expect(
+      entry
+        .getByRole('listitem')
+        .elements()
+        .map((line) => line.textContent),
+    ).toEqual(['Amount: 10.00 => 11.00', 'Bank Category => 5411']);
+  });
+
+  it('shows no history section without entries', async () => {
+    const screen = await render(panel({ history: [] }));
+    await expect.element(screen.getByRole('heading', { name: 'Account Details' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'History' }).elements()).toHaveLength(0);
+  });
 });

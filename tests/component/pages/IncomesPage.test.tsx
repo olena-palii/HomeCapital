@@ -364,6 +364,31 @@ describe('Incomes page fees', () => {
   });
 });
 
+describe('Incomes page details loading', () => {
+  it('the details open once the fees and the refunds of the income are loaded', async () => {
+    let answerFees: (fees: Awaited<ReturnType<Api['fees']['of']>>) => void = () => {};
+    let answerRefunds: (refunds: Awaited<ReturnType<Api['refunds']['of']>>) => void = () => {};
+    installApi({
+      fees: { of: () => new Promise((resolve) => (answerFees = resolve)) },
+      refunds: { of: () => new Promise((resolve) => (answerRefunds = resolve)) },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('row').filter({ hasText: 'March pay' }).getByText('2025-03-10').click();
+    const panel = screen.getByRole('complementary', { name: 'Income Details' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.elements()).toHaveLength(0);
+
+    answerFees({ ok: true, data: { items: [], percent: null } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(panel.elements()).toHaveLength(0);
+
+    answerRefunds({ ok: true, data: { original: null, items: [], percent: null } });
+    await expect.element(panel).toBeVisible();
+    await expect.element(panel.getByRole('region', { name: 'Fees' })).toBeVisible();
+  });
+});
+
 describe('Incomes page reversal', () => {
   it('names a record with an amount below zero Reversal: the checkbox of Add and the filter', async () => {
     installApi();

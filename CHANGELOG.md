@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.0] - 2026-12-06 - Statement Imports
+
+### Added
+
+- Every statement import is recorded with what it created, updated, or changed.
+- Statements page listing imported files with their accounts, periods, and counts.
+- Deleting a statement undoes its import.
+- Editing the period of an account of a statement.
+- History of a transaction in its details, with each value before and after.
+- Statement and Operation filters on Transactions.
+
+### Changed
+
+- Export All writes statements from the Statements page; Import All no longer reads them.
+- Details panels open with all their sections loaded and keep them while moving between records.
+- Data pages keep the page left in sight until their first rows arrive.
+
 ## [0.69.1] - 2026-12-06 - System Theme for Native Dialogs
 
 ### Fixed

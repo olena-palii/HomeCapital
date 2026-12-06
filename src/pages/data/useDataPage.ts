@@ -10,6 +10,7 @@ import type {
   ImportOutcome,
   Detail,
   FormFields,
+  HistoryEntry,
   PageContext,
   SaveErrors,
   Selection,
@@ -143,7 +144,7 @@ export type DataPageConfig<
      * The filters a related-records link opens the page of a table with, when they are not the usual ones of that
      * table: the dividends of an income category are filtered by the category, not by a broker.
      */
-    relationFilters?: Record<string, (id: number, row: TRow) => Record<string, unknown>>;
+    relationFilters?: Record<string, (id: number, row: TRow, relation: Relation) => Record<string, unknown>>;
     /** Ids of the columns in the order the panel lists them, when it is not the order of the dialog fields. */
     order?: string[];
     /** What stands after the title of the panel for a row, such as a status badge: Linked for a transfer. */
@@ -173,10 +174,13 @@ export type DataPageConfig<
       /** The dialog that edits the lines of a row; it calls `onClose(true)` after a save, which loads the rows again. */
       dialog: (row: TRow, onClose: (saved: boolean) => void) => ReactNode;
     };
+    /** The writes of a row, newest first, for the History section; loaded like the relations. */
+    history?: (id: number) => Promise<HistoryEntry[]>;
     /**
      * Sections of the record's own at the end of the panel, which load and write by themselves: the fees of a
-     * record. `answer` is the last answer of the list, new after every load, so a section reads its lines again;
-     * `written` loads the rows again after a write of the section that changes them.
+     * record. They load through `usePanelLoad`, so the panel opens with them. `answer` is the last answer of the list,
+     * new after every load, so a section reads its lines again; `written` loads the rows again after a write of the
+     * section that changes them.
      */
     extra?: (row: TRow, page: { scope: DataScope | undefined; answer: unknown; written: () => void }) => ReactNode;
   };
@@ -242,8 +246,8 @@ export type DataPageConfig<
    */
   fileWithoutYear?: boolean;
   export: (selection: TableSelection<TQuery, TRow>, columns: string[]) => Promise<Result<string[][]>>;
-  /** The fields of the import wizard and the backend's import. */
-  import: {
+  /** The fields of the import wizard and the backend's import; without them, no Import CSV: nothing is imported here. */
+  import?: {
     /** Field keys in the standard order of the wizard; labels come from `labels`, then from `fields`. */
     required: (keyof TValues & string)[];
     optional: (keyof TValues & string)[];

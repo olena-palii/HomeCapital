@@ -31,6 +31,10 @@ export type StockStatus = (typeof stockStatuses)[number];
 export const origins = ['manual', 'fetched', 'imported', 'preloaded'] as const;
 export type Origin = (typeof origins)[number];
 
+/** What an import did to a transaction: `updated` filled values or wrote a new status, `changed` wrote another value. */
+export const statementOperations = ['created', 'updated', 'changed'] as const;
+export type StatementOperation = (typeof statementOperations)[number];
+
 export const investmentOperations = ['buy', 'sell'] as const;
 export type InvestmentOperation = (typeof investmentOperations)[number];
 

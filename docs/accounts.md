@@ -66,7 +66,8 @@ Batch update, batch delete, and export pick their accounts as described in the
       the currency all its related records have: its balances, its sides of transfers, its
       [transactions](transactions.md), and its expenses, incomes, taxes, commissions, and dividends.
 - [ ] An account that balances point at is kept when deleted, with the reason above.
-- [ ] Deleting an account deletes the [statements](transactions.md#statements) of it.
+- [ ] Deleting an account deletes its periods of [statements](statements.md); a statement left without any is
+      deleted.
 
 ---
 
@@ -215,6 +216,6 @@ adding one.
       [transactions](transactions.md), [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md), and
       [dividends](dividends.md) on it, in this order, each: how many, and their original currencies A→Z; for
       transfers, the currencies of the sides the account is on. A transfer counts once, also when the account is on
-      both of its sides.
+      both of its sides. Then the [statements](statements.md) with a period of the account, how many.
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an account nothing points at, or an unknown id, has no related records.

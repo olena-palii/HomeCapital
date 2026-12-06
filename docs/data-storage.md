@@ -252,7 +252,8 @@ instead of one file dialog per table.
 - [ ] Links are not part of the folder: an imported fee is linked to no record and an imported refund to no
       original ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)). Other files of the folder are ignored.
 - [ ] A file has every column the import of its table reads; converted amounts and columns the import cannot read
-      are left out. Rows are in the order they were added.
+      are left out. Rows are in the order they were added. `statements.csv` has the columns of the page Statements,
+      and Import All Data does not read it ([Statements](statements.md#export-and-all-data)).
 - [ ] The headers are the column names in title case, such as `Original Amount`. Import reads a header in any
       case, with spaces or underscores, so `original_amount` reads too.
 - [ ] A value of a fixed list is written with a capital first letter (`Transfer`, `Atm`, `Buy`, `Equities`); the
