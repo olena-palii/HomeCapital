@@ -1,4 +1,5 @@
 import type { ColumnConditions, FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
+import { log } from '@logger';
 import { ImportService } from './service';
 import type { DuplicatePolicy, ListOptions, TableSelection, UpdateResult, WriteCounts } from './service';
 import { errorNotFound } from './errors';
@@ -808,7 +809,10 @@ export abstract class ConvertedService<
     this.followRefunds(rows);
     if (this.keepsConverted) return;
     const lacking = this.converter.refresh(rows);
-    if (lacking.length > 0) void this.rates.ensure(lacking);
+    if (lacking.length > 0) {
+      // In the background: a download that fails, also one answered after the database closed, is only logged.
+      this.rates.ensure(lacking).catch((err: unknown) => log.error(`Rates download failed: ${String(err)}`));
+    }
   }
 
   /** Whether the write that goes on leaves the converted amounts as they are. */

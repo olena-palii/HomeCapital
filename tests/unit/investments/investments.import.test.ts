@@ -47,7 +47,7 @@ describe('InvestmentService export', () => {
 
     expect(unwrap(services.investments.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
-      ['2026-03-10', 'IBKR', 'VT', 'buy', '10', '10', '5', '100', 'USD', '50', 'EUR', 'equities', 'Monthly'],
+      ['2026-03-10', 'IBKR', 'VT', 'Buy', '10', '10', '5', '100', 'USD', '50', 'EUR', 'Equities', 'Monthly'],
     ]);
   });
 });

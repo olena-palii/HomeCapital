@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unwrap } from '../unit/helpers';
+import { importedIds, linkFees } from './stored';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
 
@@ -70,72 +71,52 @@ describe('Shared report calculations on 10 years of data', () => {
         n % 5 === 0 ? 'EUR' : 'USD',
       ]),
     ]);
-    /** Links the imported commissions to their records, and checks every link was made. */
-    const link = (rows: string[][], ids: Parameters<typeof services.fees.importLinks>[2]) =>
-      expect(services.fees.importLinks('commissions', rows, ids)).toMatchObject({ failed: 0 });
     const categories = ['Salary', 'Rent', 'Bonus', 'Interest'];
     incomeCategories.import([['name'], ...categories.map((name) => [name])]);
     for (const category of incomeCategories.list({ size: 10 }).items)
       unwrap(incomeCategories.setTaxes(category.id, [{ year: 2016, tax_rate: 5 + category.id }]));
-    const incomeIds = incomes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'category'],
-        ...Array.from({ length: INCOMES }, (_, n) => [
-          dayOf(n, INCOMES),
-          String(1000 + (n % 500)),
-          CURRENCIES[n % 4],
-          categories[n % 4],
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
+    const incomeIds = importedIds(incomes, [
+      ['date', 'original_amount', 'original_currency', 'category'],
+      ...Array.from({ length: INCOMES }, (_, n) => [
+        dayOf(n, INCOMES),
+        String(1000 + (n % 500)),
+        CURRENCIES[n % 4],
+        categories[n % 4],
+      ]),
+    ]);
     // An External fee on every fourth income.
-    const externalIds = commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'external'],
-        ...Array.from({ length: EXTERNAL_FEES }, (_, n) => [
-          dayOf(n * 4, INCOMES),
-          '5',
-          CURRENCIES[(n * 4) % 4],
-          'true',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    link(
-      [
-        ['commission_row', 'record', 'record_row'],
-        ...Array.from({ length: EXTERNAL_FEES }, (_, n) => [String(n + 1), 'incomes', String(n * 4 + 1)]),
-      ],
-      { commissions: externalIds, incomes: incomeIds },
+    const externalIds = importedIds(commissions, [
+      ['date', 'original_amount', 'original_currency', 'external'],
+      ...Array.from({ length: EXTERNAL_FEES }, (_, n) => [dayOf(n * 4, INCOMES), '5', CURRENCIES[(n * 4) % 4], 'true']),
+    ]);
+    linkFees(
+      services.fees,
+      'commissions',
+      Array.from({ length: EXTERNAL_FEES }, (_, n) => [externalIds[n + 1 - 1], 'incomes', incomeIds[n * 4 + 1 - 1]]),
     );
     // Transfers from EUR to USD that lose a little, every second one with a fee.
-    const transferIds = services.transfers.import(
+    const transferIds = importedIds(services.transfers, [
       [
-        [
-          ...['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'],
-          ...['to_institution', 'to_account', 'received_date', 'received_amount', 'received_currency'],
-        ],
-        ...Array.from({ length: TRANSFERS }, (_, n) => {
-          const date = dayOf(n, TRANSFERS);
-          return ['Monobank', 'Black', date, '100', 'EUR', 'Monobank', 'White', date, String(109 - (n % 3)), 'USD'];
-        }),
+        ...['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'],
+        ...['to_institution', 'to_account', 'received_date', 'received_amount', 'received_currency'],
       ],
-      { rowIds: true },
-    ).ids;
-    const transferFeeIds = commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency'],
-        ...Array.from({ length: TRANSFERS / 2 }, (_, n) => [dayOf(n * 2, TRANSFERS), '1', 'EUR']),
-      ],
-      { rowIds: true },
-    ).ids;
-    link(
-      [
-        ['commission_row', 'record', 'record_row'],
-        ...Array.from({ length: TRANSFERS / 2 }, (_, n) => [String(n + 1), 'transfers', String(n * 2 + 1)]),
-      ],
-      { commissions: transferFeeIds, transfers: transferIds },
+      ...Array.from({ length: TRANSFERS }, (_, n) => {
+        const date = dayOf(n, TRANSFERS);
+        return ['Monobank', 'Black', date, '100', 'EUR', 'Monobank', 'White', date, String(109 - (n % 3)), 'USD'];
+      }),
+    ]);
+    const transferFeeIds = importedIds(commissions, [
+      ['date', 'original_amount', 'original_currency'],
+      ...Array.from({ length: TRANSFERS / 2 }, (_, n) => [dayOf(n * 2, TRANSFERS), '1', 'EUR']),
+    ]);
+    linkFees(
+      services.fees,
+      'commissions',
+      Array.from({ length: TRANSFERS / 2 }, (_, n) => [
+        transferFeeIds[n + 1 - 1],
+        'transfers',
+        transferIds[n * 2 + 1 - 1],
+      ]),
     );
     taxes.import([
       ['date', 'original_amount', 'original_currency', 'type'],

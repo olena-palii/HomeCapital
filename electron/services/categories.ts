@@ -6,7 +6,7 @@ import type { FieldsOf } from './core';
 
 /** The icon of a category of expenses or of incomes: one of the category icons, `tag` when none is given. */
 export function categoryIconField() {
-  return new EnumField('icon', categoryIcons, 'one of the category icons').default(defaultCategoryIcon);
+  return new EnumField('icon', categoryIcons, 'one of the category icons').verbatim().default(defaultCategoryIcon);
 }
 
 const fields = {

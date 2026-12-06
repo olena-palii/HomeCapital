@@ -16,12 +16,12 @@ describe('TransferService.export', () => {
     expect(unwrap(services.transfers.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
       [
-        ...['atm', 'Monobank', 'Card', 'Dollar', '1234', '2026-03-10', '30', 'USD', 'cash'],
+        ...['Atm', 'Monobank', 'Card', 'Dollar', '1234', '2026-03-10', '30', 'USD', 'cash'],
         ...['Cash', 'Account', 'Wallet', '', '2026-03-11', '28', 'EUR', 'in hand'],
         ...['15', '28', 'EUR'],
       ],
       [
-        ...['transfer', '', '', '', '', '', '', '', ''],
+        ...['Transfer', '', '', '', '', '', '', '', ''],
         ...['Monobank', 'Card', 'Dollar', '1234', '2026-03-09', '100', 'EUR', ''],
         ...['', '100', 'EUR'],
       ],
@@ -29,6 +29,14 @@ describe('TransferService.export', () => {
     // Without a currency the converted columns are empty.
     const plain = unwrap(services.transfers.export({}, ['sent_amount', 'sent_converted', 'currency']));
     expect(plain[1]).toEqual(['30', '', '']);
+  });
+
+  it('a transfer is exported with type Transfer and Fx', () => {
+    const { services, black, white } = setup();
+    addTransfer(services, { type: 'transfer', ...sent(black.id, { sent_date: '2026-03-02' }) });
+    addTransfer(services, { type: 'fx', ...received(white.id, { received_date: '2026-03-01' }) });
+    const types = unwrap(services.transfers.export({ sortBy: 'type', sortOrder: 'asc' }, ['type'])).slice(1);
+    expect(types).toEqual([['Fx'], ['Transfer']]);
   });
 
   it('sorted by a converted amount puts a side without one last, and without a currency falls back to the default sort', () => {

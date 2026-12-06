@@ -1,12 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { RATES_HISTORY_START } from '../../electron/config';
 import { newExpenseServices } from '../unit/expenses/helpers';
 import type { ExpenseServices } from '../unit/expenses/helpers';
 import { FakeRatesClient, days } from '../unit/rates/helpers';
 
-/** Today is 2031-01-01, so the history from 2021-01-01 to yesterday is 10 years. */
+/** Today is 2031-01-01; an expense on every day from 2021-01-01 makes the history to yesterday 10 years. */
 const NOW = new Date(2031, 0, 1, 12, 0, 0);
-const HISTORY = days(RATES_HISTORY_START, '2030-12-31');
+const HISTORY = days('2021-01-01', '2030-12-31');
 /** Added to the 4 migration defaults (EUR, USD, UAH, CZK): 10 default currencies, 90 directed pairs. */
 const EXTRA_DEFAULTS = ['GBP', 'PLN', 'CHF', 'JPY', 'CAD', 'SEK'];
 const PAIRS = 10 * 9;

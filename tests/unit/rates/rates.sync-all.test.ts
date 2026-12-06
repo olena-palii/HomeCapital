@@ -112,22 +112,11 @@ describe('RateService.syncAll', () => {
 });
 
 describe('RateService.syncAll with records', () => {
-  it('fetches the default pairs from the earliest record when it is before the history start', async () => {
-    const client = new FakeRatesClient();
-    const services = newExpenseServices(() => SYNC_NOW, client);
-    unwrap(
-      services.expenses.create({
-        date: '2020-12-30',
-        original_amount: 1,
-        original_currency: 'EUR',
-        category_id: categoryId(services),
-      }),
-    );
-    await services.rates.syncAll();
-    const ranges = new Set(client.calls.filter((c) => c.quotes.length === 1).map((c) => `${c.from}..${c.to}`));
-    expect(ranges).toEqual(new Set(['2020-12-30..2021-01-10']));
-    expect(services.rates.syncStatus().currencies.find((c) => c.code === 'EUR')?.status).toBe('synced');
-  });
+  /** An expense in EUR on 2021-01-05: the default pairs need rates from 2021-01-01. */
+  function addRecord(services: ReturnType<typeof newExpenseServices>) {
+    const record = { date: '2021-01-05', original_amount: 1, original_currency: 'EUR' };
+    unwrap(services.expenses.create({ ...record, category_id: categoryId(services) }));
+  }
 
   it('also fetches the rates records in non-default currencies lack, one request per default currency', async () => {
     const client = new FakeRatesClient();
@@ -151,6 +140,7 @@ describe('RateService.syncAll with records', () => {
   it('a currency becoming default starts a sync in the background that fetches its pairs', async () => {
     const client = new FakeRatesClient();
     const services = newExpenseServices(() => SYNC_NOW, client);
+    addRecord(services);
     await services.rates.syncAll();
     client.calls = [];
     const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
@@ -164,6 +154,7 @@ describe('RateService.syncAll with records', () => {
   it('a currency becoming default while a sync runs is fetched by that same sync', async () => {
     const client = new HeldClient();
     const services = newExpenseServices(() => SYNC_NOW, client);
+    addRecord(services);
     const running = services.rates.syncAll();
     const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
     services.currencies.favorite(gbp.id);

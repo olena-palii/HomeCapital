@@ -6,8 +6,8 @@ import { unwrap } from '../helpers';
 import {
   DATA,
   FILES,
-  LINK_FILES,
   dataFolder,
+  exported,
   filesOf,
   fill,
   newFolder,
@@ -17,7 +17,7 @@ import {
 } from './helpers';
 
 describe('DataTransferService.exportAll', () => {
-  it('writes categories.csv with the stored categories into the chosen folder', async () => {
+  it('writes categories.csv with the stored categories into the chosen folder, with headers in title case', async () => {
     const folder = newFolder();
     const services = newDataTransferServices(folder);
     services.categories.import([
@@ -29,20 +29,24 @@ describe('DataTransferService.exportAll', () => {
     unwrap(await services.dataTransfer.exportAll());
 
     expect(readCsv(folder, 'categories.csv')).toEqual([
-      ['name', 'mandatory', 'regular', 'color', 'icon'],
+      ['Name', 'Mandatory', 'Regular', 'Color', 'Icon'],
       ['Food', 'Yes', 'No', '#6fd2cf', 'pizza'],
       ['Taxes', 'Yes', 'Yes', '#a6a6a4', 'tag'],
     ]);
   });
 
-  it('writes a file for every table, and reports the folder and the number of rows per table', async () => {
+  it('writes a file for every table and no link files, and reports the folder and the number of rows per table', async () => {
     const folder = newFolder();
     const services = newDataTransferServices(folder);
     fill(services);
+    const [commission] = services.commissions.list({}).items;
+    unwrap(
+      services.fees.link('commissions', [commission.id], 'investments', services.investments.list({}).items[0].id),
+    );
 
     const result = unwrap(await services.dataTransfer.exportAll());
 
-    expect(filesOf(folder)).toEqual([...FILES, ...LINK_FILES].sort());
+    expect(filesOf(folder)).toEqual([...FILES].sort());
     expect(result).toEqual({
       saved: true,
       path: folder,
@@ -78,22 +82,22 @@ describe('DataTransferService.exportAll', () => {
     await services.dataTransfer.exportAll();
 
     expect(readCsv(folder, 'expenses.csv')[0]).toEqual([
-      'date',
-      'institution',
-      'account_type',
-      'account',
-      'last_four',
-      'original_amount',
-      'original_currency',
-      'category',
-      'mandatory',
-      'regular',
-      'subscription',
-      'description',
+      'Date',
+      'Institution',
+      'Account Type',
+      'Account',
+      'Last Four',
+      'Original Amount',
+      'Original Currency',
+      'Category',
+      'Mandatory',
+      'Regular',
+      'Subscription',
+      'Description',
     ]);
-    expect(readCsv(folder, 'rates.csv')[0]).toEqual(['date', 'from_currency', 'to_currency', 'rate']);
-    expect(readCsv(folder, 'institutions.csv')[0]).toEqual(['code', 'name', 'kind']);
-    expect(readCsv(folder, 'stock_prices.csv')).toEqual(DATA['stock_prices.csv']);
+    expect(readCsv(folder, 'rates.csv')[0]).toEqual(['Date', 'From Currency', 'To Currency', 'Rate']);
+    expect(readCsv(folder, 'institutions.csv')[0]).toEqual(['Code', 'Name', 'Kind']);
+    expect(readCsv(folder, 'stock_prices.csv')).toEqual(exported(DATA['stock_prices.csv']));
   });
 
   it('writes a header-only file for an empty table', async () => {
@@ -104,8 +108,8 @@ describe('DataTransferService.exportAll', () => {
 
     expect(readCsv(folder, 'taxes.csv')).toEqual([
       [
-        ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
-        ...['original_currency', 'country', 'type', 'withheld', 'year', 'description'],
+        ...['Date', 'Institution', 'Account Type', 'Account', 'Last Four', 'External', 'Original Amount'],
+        ...['Original Currency', 'Country', 'Type', 'Withheld', 'Year', 'Description'],
       ],
     ]);
     expect(result).toMatchObject({ rows: { taxes: 0 } });
@@ -119,7 +123,7 @@ describe('DataTransferService.exportAll', () => {
 
     await services.dataTransfer.exportAll();
 
-    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['name', 'mandatory', 'regular', 'color', 'icon']);
+    expect(readCsv(folder, 'categories.csv')[0]).toEqual(['Name', 'Mandatory', 'Regular', 'Color', 'Icon']);
     expect(readFileSync(path.join(folder, 'notes.txt'), 'utf8')).toBe('mine');
   });
 
@@ -181,7 +185,7 @@ describe('DataTransferService.importAll', () => {
     });
     for (const file of FILES) {
       expect(readCsv(second, file), file).toEqual(readCsv(first, file));
-      expect(readCsv(second, file), file).toEqual(DATA[file]);
+      expect(readCsv(second, file), file).toEqual(exported(DATA[file]));
     }
   });
 
@@ -252,116 +256,53 @@ describe('DataTransferService.importAll', () => {
     expect(services.taxes.list().items).toMatchObject([{ original_amount: -80, type: 'social' }]);
   });
 
-  it('writes the links of the fees by the row numbers of both ends, and an import into an empty database makes them again', async () => {
-    const first = newFolder();
-    const source = newDataTransferServices(first);
-    fill(source);
-    const one = (service: { list(options: object): { items: { id: number }[] } }) =>
-      service.list({ sortBy: 'id', sortOrder: 'asc', size: 100 }).items.map((row) => row.id);
-    const [trade] = one(source.commissions);
-    const cash = unwrap(
-      source.commissions.create({ date: '2026-03-13', original_amount: 20, original_currency: 'UAH', type: 'atm' }),
-    );
-    unwrap(source.fees.link('commissions', [trade], 'investments', one(source.investments)[0]));
-    unwrap(source.fees.link('commissions', [cash.id], 'transfers', one(source.transfers)[1]));
-    const exchange = unwrap(
-      source.commissions.create({ date: '2026-03-14', original_amount: 0.1, original_currency: 'EUR' }),
-    );
-    unwrap(source.fees.link('commissions', [exchange.id], 'crypto_investments', one(source.cryptoInvestments)[0]));
-    unwrap(source.fees.link('taxes', one(source.taxes), 'incomes', one(source.incomes)[0]));
-    await source.dataTransfer.exportAll();
-
-    expect(readCsv(first, 'refs_commissions.csv')).toEqual([
-      ['commission_row', 'record', 'record_row'],
-      ['1', 'investments', '1'],
-      ['2', 'transfers', '2'],
-      ['3', 'crypto_investments', '1'],
-    ]);
-    expect(readCsv(first, 'refs_taxes.csv')).toEqual([
-      ['tax_row', 'record', 'record_row'],
-      ['1', 'incomes', '1'],
-    ]);
-
-    const second = newFolder();
-    let folder = first;
-    const services = newDataTransferServices(first, () => folder);
-    const result = unwrap(await services.dataTransfer.importAll());
-    expect(result).toMatchObject({
-      links: { commissions: { linked: 3, failed: 0 }, taxes: { linked: 1, failed: 0 } },
-    });
-    expect(result).not.toHaveProperty('tables.commissions.ids');
-    const records = services.commissions
-      .list({ sortBy: 'id', sortOrder: 'asc' })
-      .items.map((row) => [row.record?.table, row.record?.label]);
-    expect(records).toEqual([
-      ['investments', 'AAPL Buy'],
-      ['transfers', 'Binance - Euro -> Monobank - Black •• 1234'],
-      ['crypto_investments', 'USDT Buy'],
-    ]);
-    folder = second;
-    await services.dataTransfer.exportAll();
-    for (const file of LINK_FILES) expect(readCsv(second, file), file).toEqual(readCsv(first, file));
-  });
-
-  it('writes the links of refunds by the row numbers of both ends, an import into an empty database makes them again, and a link of no stored row is counted as failed', async () => {
-    const first = newFolder();
-    const source = newDataTransferServices(first);
-    const tax = (original_amount: number) =>
-      unwrap(source.taxes.create({ date: '2026-03-10', original_amount, original_currency: 'EUR', type: 'social' }));
-    const [paid, back] = [tax(100), tax(-30)];
-    tax(-5);
-    unwrap(source.refunds.link('taxes', back.id, paid.id));
-    await source.dataTransfer.exportAll();
-
-    expect(readCsv(first, 'refs_refunds.csv')).toEqual([
-      ['table', 'refund_row', 'original_row'],
-      ['taxes', '2', '1'],
-    ]);
-
-    writeCsv(first, 'refs_refunds.csv', [
-      ...readCsv(first, 'refs_refunds.csv'),
-      ['taxes', '3', '9'],
-      ['transfers', '1', '1'],
-    ]);
-    const services = newDataTransferServices(first);
-    const result = unwrap(await services.dataTransfer.importAll());
-
-    expect(result).toMatchObject({ links: { refunds: { linked: 1, failed: 2 } } });
-    expect(services.taxes.list({ sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.refund_of_id)).toEqual([
-      null,
-      1,
-      null,
-    ]);
-  });
-
-  it('a link that names no stored row or no table of records is counted as failed, and the others are made', async () => {
+  it('an import ignores link files of the folder and reports no links', async () => {
     const folder = dataFolder();
     writeCsv(folder, 'refs_commissions.csv', [
       ['commission_row', 'record', 'record_row'],
-      ['1', 'investments', '2'],
-      ['1', 'stocks', '1'],
-      ['5', 'investments', '1'],
-      ['1', 'investments', '9'],
-      ['', 'investments', '1'],
+      ['1', 'investments', '1'],
     ]);
-    // The second investment of the folder fails, so its row is not stored.
-    const investments = DATA['investments.csv'];
     writeCsv(folder, 'refs_taxes.csv', [
       ['tax_row', 'record', 'record_row'],
-      ['1', 'investments', '2'],
-      ['1', 'investments', '3'],
+      ['1', 'incomes', '1'],
     ]);
-    writeCsv(folder, 'investments.csv', [...investments, ['2026-03-08', 'IBKR', 'AAPL', 'hold', '1', '1', 'USD', '']]);
+    writeCsv(folder, 'refs_refunds.csv', [
+      ['table', 'refund_row', 'original_row'],
+      ['taxes', '1', '1'],
+    ]);
     const services = newDataTransferServices(folder);
 
     const result = unwrap(await services.dataTransfer.importAll());
 
-    expect(result).toMatchObject({
-      tables: { investments: { imported: 2, failed: 1 } },
-      links: { commissions: { linked: 1, failed: 4 }, taxes: { linked: 1, failed: 1 } },
-    });
-    expect(services.commissions.list().items[0].record).toMatchObject({ table: 'investments', label: 'BNDX Sell' });
-    expect(services.taxes.list().items[0].record).toMatchObject({ table: 'investments', label: 'BNDX Sell' });
+    expect(result).not.toHaveProperty('links');
+    expect(result).toMatchObject({ tables: { commissions: { imported: 1, failed: 0 }, taxes: { imported: 1 } } });
+    expect(services.commissions.list().items.map((row) => row.record)).toEqual([null]);
+    expect(services.taxes.list().items.map((row) => row.record)).toEqual([null]);
+  });
+
+  it('fees and refunds of an exported folder are imported without their links', async () => {
+    const first = newFolder();
+    const source = newDataTransferServices(first);
+    fill(source);
+    const id = (service: { list(options: object): { items: { id: number }[] } }) =>
+      service.list({ sortBy: 'id', sortOrder: 'asc' }).items[0].id;
+    unwrap(source.fees.link('commissions', [id(source.commissions)], 'investments', id(source.investments)));
+    const paid = unwrap(
+      source.expenses.create({ date: '2026-03-12', original_amount: 30, original_currency: 'EUR', category_id: 0 }),
+    );
+    const back = unwrap(
+      source.expenses.create({ date: '2026-03-13', original_amount: -10, original_currency: 'EUR', category_id: 0 }),
+    );
+    unwrap(source.refunds.link('expenses', back.id, paid.id));
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(first);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ tables: { commissions: { imported: 1, failed: 0 }, expenses: { failed: 0 } } });
+    expect(services.commissions.list().items.map((row) => row.record)).toEqual([null]);
+    const refunds = services.expenses.list({ size: 100 }).items.filter((row) => row.original_amount < 0);
+    expect(refunds.map((row) => [row.original_amount, row.refund_of_id])).toEqual([[-10, null]]);
   });
 
   it('imports the accounts of several banks without a code, with their currency, type, digits, and status', async () => {
@@ -406,9 +347,9 @@ describe('DataTransferService.importAll', () => {
         balances: { imported: 3, failed: 0, duplicates: 0, created: {} },
       },
     });
-    expect(readCsv(second, 'institutions.csv')).toEqual(institutions);
-    expect(readCsv(second, 'accounts.csv')).toEqual(accounts);
-    expect(readCsv(second, 'balances.csv')).toEqual(balances);
+    expect(readCsv(second, 'institutions.csv')).toEqual(exported(institutions));
+    expect(readCsv(second, 'accounts.csv')).toEqual(exported(accounts));
+    expect(readCsv(second, 'balances.csv')).toEqual(exported(balances));
   });
 
   it('skips a table whose file is missing and gives it no entry in the result', async () => {
@@ -479,213 +420,77 @@ describe('DataTransferService.importAll', () => {
   });
 });
 
-describe('DataTransferService.replaceAll', () => {
-  /** Services that already store rows the folder does not have. */
-  function withOtherRows(folder: string) {
-    const services = newDataTransferServices(folder);
-    services.rates.import([
-      ['date', 'from_currency', 'to_currency', 'rate'],
-      ['2026-01-05', 'PLN', 'UAH', '10.5'],
-    ]);
-    services.categories.import([['name'], ['Old category']]);
-    services.incomeCategories.import([['name'], ['Old income']]);
-    services.institutions.import([
-      ['name', 'kind'],
-      ['Old bank', 'bank'],
-    ]);
-    services.institutions.import([
-      ['name', 'code', 'kind'],
-      ['Old broker', 'OLD', 'broker'],
-    ]);
-    services.investments.import([
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
-      ['2026-01-05', 'OLD', 'OLD', 'buy', '1', '1', 'USD'],
-    ]);
-    services.accounts.import([
-      ['institution', 'name'],
-      ['Old bank', 'Old account'],
-    ]);
-    services.stocks.import([['ticker'], ['OLD']]);
-    services.stockPrices.import([
-      ['date', 'stock', 'close'],
-      ['2026-01-05', 'OLD', '1'],
-    ]);
-    const record = [
-      ['date', 'original_amount', 'original_currency'],
-      ['2026-01-05', '10', 'UAH'],
-    ];
-    services.expenses.import([
-      [...record[0], 'category'],
-      [...record[1], 'Old category'],
-    ]);
-    services.incomes.import(record);
-    services.taxes.import(record);
-    services.commissions.import(record);
-    services.balances.import([
-      [...record[0], 'institution', 'account'],
-      [...record[1], 'Old bank', 'Old account'],
-    ]);
-    return services;
-  }
-
-  it('deletes the stored rows of every table and imports the folder', async () => {
-    const folder = dataFolder();
-    const services = withOtherRows(folder);
-
-    const result = unwrap(await services.dataTransfer.replaceAll());
-    expect(result).toMatchObject({
-      opened: true,
-      path: folder,
-      tables: Object.fromEntries(TABLES.map((table) => [table, { failed: 0, duplicates: 0 }])),
-    });
-    expect(
-      services.categories
-        .list({})
-        .items.map((c) => c.name)
-        .sort(),
-    ).toEqual(['Food', 'Taxes']);
-    expect(
-      services.institutions
-        .list({})
-        .items.map((i) => i.name)
-        .sort(),
-    ).toEqual(['Binance', 'Interactive Brokers', 'Monobank']);
-    expect(
-      services.accounts
-        .list({})
-        .items.map((a) => `${a.name}:${a.type}`)
-        .sort(),
-    ).toEqual(['Black:card', 'Euro:account', 'Main:account']);
-    expect(services.cryptoCurrencies.list({}).items.map((c) => [c.code, c.quantity])).toEqual([['USDT', 102.12345678]]);
-    expect(
-      services.cryptoInvestments.list({}).items.map((c) => [c.exchange, c.asset, c.price, c.original_amount]),
-    ).toEqual([['Binance', 'USDT', 0.93, 94.97]]);
-    expect(services.transfers.list({ type: ['fx'] }).items.map((t) => [t.sent_amount, t.received_currency])).toEqual([
-      [95.5, 'UAH'],
-    ]);
-    expect(services.incomeCategories.list({}).items.map((c) => c.name)).toEqual(['Gift', 'Salary']);
-    expect(services.expenses.list({}).total).toBe(2);
-    expect(services.incomes.list({}).items.map((i) => i.description)).toEqual(['March']);
-    expect(services.taxes.list({}).items.map((t) => t.description)).toEqual(['Q4']);
-    expect(services.commissions.list({}).items.map((c) => c.description)).toEqual(['Trade']);
-    expect(services.balances.list({}).items.map((b) => b.original_amount)).toEqual([5000]);
-    expect(services.dividends.list({}).total).toBe(1);
-    expect(
-      services.investments
-        .list({ sortBy: 'date', sortOrder: 'asc' })
-        .items.map((i) => [i.stock, i.operation, i.quantity, i.price, i.original_amount, i.description]),
-    ).toEqual([
-      ['AAPL', 'buy', 2, 150.5, 301, 'First'],
-      ['BNDX', 'sell', 0.5, 50, 25, null],
-    ]);
-    expect(services.stocks.list({}).items.map((s) => [s.ticker, s.asset_class])).toEqual([
-      ['AAPL', 'equities'],
-      ['BNDX', null],
-    ]);
-    expect(
-      services.stockPrices
-        .list({ sortBy: 'close', sortOrder: 'asc' })
-        .items.map((p) => [p.date, p.stock, p.close, p.origin]),
-    ).toEqual([
-      ['2026-03-10', 'BNDX', 49.16, 'imported'],
-      ['2026-03-10', 'AAPL', 150.5, 'imported'],
-      ['2026-03-11', 'AAPL', 151, 'imported'],
-    ]);
-  });
-
-  it('deletes the stored prices also when the folder has no stock_prices.csv: they go with their stocks', async () => {
-    const folder = dataFolder();
-    rmSync(path.join(folder, 'stock_prices.csv'));
-    const services = withOtherRows(folder);
-
-    unwrap(await services.dataTransfer.replaceAll());
-
-    expect(services.stockPrices.list({}).total).toBe(0);
-  });
-
-  it('keeps the stored rates when the folder has no rates.csv, and replaces them when it has', async () => {
-    const folder = dataFolder();
-    const services = withOtherRows(folder);
-
-    unwrap(await services.dataTransfer.replaceAll());
-    expect(
-      services.rates
-        .list({})
-        .items.map((r) => r.from_currency)
-        .sort(),
-    ).toEqual(['EUR', 'USD']);
-
-    services.rates.import([
-      ['date', 'from_currency', 'to_currency', 'rate'],
-      ['2026-01-05', 'PLN', 'UAH', '10.5'],
-    ]);
-    rmSync(path.join(folder, 'rates.csv'));
-    unwrap(await services.dataTransfer.replaceAll());
-    expect(
-      services.rates
-        .list({})
-        .items.map((r) => r.from_currency)
-        .sort(),
-    ).toEqual(['EUR', 'PLN', 'USD']);
-    expect(services.expenses.list({}).total).toBe(2);
-  });
-
-  it('keeps the built-in Unknown categories', async () => {
-    const folder = dataFolder();
-    const services = withOtherRows(folder);
-
-    unwrap(await services.dataTransfer.replaceAll());
-
-    // The expense of the file without a category is kept in Unknown, id 0.
-    expect(services.expenses.list({}).items.map((e) => e.category_id)).toContain(0);
-    expect(
-      services.incomes.import([
-        ['date', 'original_amount', 'original_currency'],
-        ['2026-01-06', '1', 'UAH'],
-      ]).failed,
-    ).toBe(0);
-  });
-
-  it('deletes nothing when a file of the folder cannot be read', async () => {
-    const folder = dataFolder();
-    rmSync(path.join(folder, 'taxes.csv'));
-    // A folder of the same name cannot be read as a file.
-    mkdirSync(path.join(folder, 'taxes.csv'));
-    const services = withOtherRows(folder);
-
-    const result = await services.dataTransfer.replaceAll();
-
-    expect(result).toEqual({
-      ok: false,
-      issues: [{ message: expect.stringMatching(/^Cannot read taxes\.csv: /) as string }],
-    });
-    expect(services.categories.list({}).items.map((c) => c.name)).toEqual(['Old category']);
-    expect(services.taxes.list({}).total).toBe(1);
-    expect(services.accounts.list({}).items.map((a) => a.name)).toEqual(['Old account']);
-  });
-
-  it('with a folder that has none of the files, deletes the stored rows of every table but rates', async () => {
+describe('DataTransferService.removeAll', () => {
+  it('deletes the stored rows of every table, rates included', async () => {
     const folder = newFolder();
-    const services = withOtherRows(folder);
+    const services = newDataTransferServices(folder);
+    fill(services);
 
-    const result = unwrap(await services.dataTransfer.replaceAll());
+    unwrap(services.dataTransfer.removeAll());
 
-    expect(result).toEqual({ opened: true, path: folder, tables: {}, links: {} });
-    expect(services.categories.list({}).total).toBe(0);
-    expect(services.institutions.list({}).items.map((i) => i.name)).not.toContain('Old bank');
-    expect(services.accounts.list({}).total).toBe(0);
-    expect(services.stocks.list({}).total).toBe(0);
-    expect(services.expenses.list({}).total).toBe(0);
-    expect(services.taxes.list({}).total).toBe(0);
-    expect(services.balances.list({}).total).toBe(0);
-    expect(services.rates.list({}).total).toBe(1);
+    const result = unwrap(await services.dataTransfer.exportAll());
+    expect(result).toEqual({ saved: true, path: folder, rows: Object.fromEntries(TABLES.map((table) => [table, 0])) });
   });
 
-  it('answers opened false and deletes nothing when the folder dialog is canceled', async () => {
+  it('keeps the built-in Cash institution and the Unknown categories', () => {
     const services = newDataTransferServices(null);
-    services.categories.import([['name'], ['Old category']]);
+    fill(services);
 
-    expect(await services.dataTransfer.replaceAll()).toEqual({ ok: true, data: { opened: false } });
-    expect(services.categories.list({}).total).toBe(1);
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.institutions.get(0)).toMatchObject({ name: 'Cash' });
+    expect(services.categories.get(0)).toMatchObject({ name: 'Unknown' });
+    expect(services.incomeCategories.get(0)).toMatchObject({ name: 'Unknown' });
+  });
+
+  it('keeps the currencies and which of them are default', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
+    services.currencies.favorite(gbp.id);
+    const currencies = () => services.currencies.list({ size: 1000 }).items.map((c) => [c.code, c.default]);
+    const before = currencies();
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(currencies()).toEqual(before);
+    expect(before).toContainEqual(['GBP', true]);
+  });
+
+  it('takes a snapshot before it deletes', () => {
+    const seen: number[] = [];
+    const services = newDataTransferServices(null, undefined, () => seen.push(services.expenses.list({}).total));
+    fill(services);
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(seen).toEqual([2]);
+    expect(services.expenses.list({}).total).toBe(0);
+  });
+
+  it('deletes nothing when the snapshot fails', () => {
+    const services = newDataTransferServices(null, undefined, () => {
+      throw new Error('disk full');
+    });
+    fill(services);
+
+    expect(services.dataTransfer.removeAll()).toEqual({
+      ok: false,
+      issues: [{ message: 'The snapshot failed: disk full' }],
+    });
+    expect(services.expenses.list({}).total).toBe(2);
+    expect(services.rates.list({}).total).toBe(2);
+  });
+
+  it('adds no seed data: every table is empty after it', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.rates.list({}).total).toBe(0);
+    expect(services.categories.list({}).items.map((c) => c.name)).toEqual([]);
+    expect(services.incomeCategories.list({}).items.map((c) => c.name)).toEqual([]);
+    expect(services.institutions.list({}).items.map((i) => i.name)).toEqual([]);
   });
 });

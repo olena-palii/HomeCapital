@@ -13,16 +13,19 @@ export type Handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: 
  * @param handle - registers a handler for a channel.
  * @param services - services the handlers call.
  * @param isTrusted - whether a call comes from the app's own page.
+ * @returns the channels registered, so they can be removed before handlers of other services are registered.
  */
 export function registerHandlers(
   handle: Handle,
   services: Services,
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
-): void {
+): string[] {
+  const channels: string[] = [];
   for (const [name, names] of Object.entries(methods) as [ServiceName, readonly string[]][]) {
     const service = services[name] as unknown as Record<string, (...args: unknown[]) => unknown>;
     for (const method of names) {
       const channel = `${name}:${method}`;
+      channels.push(channel);
       handle(channel, async (event, ...args) => {
         if (!isTrusted(event)) throw new Error('Untrusted IPC sender');
         try {
@@ -36,6 +39,7 @@ export function registerHandlers(
       });
     }
   }
+  return channels;
 }
 
 /** Methods excluded from the call log: reads the renderer makes on its own, not user actions. Errors are still logged. */

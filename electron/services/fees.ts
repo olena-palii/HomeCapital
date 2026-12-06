@@ -4,8 +4,8 @@ import type { DateRange, Issue, RateLookup, Result, UnconvertedSummary } from '.
 import type { AccountService } from './accounts';
 import type { CommissionListRow, CommissionService } from './commissions';
 import type { DividendService } from './dividends';
-import { errorNotWithheld, FEE_RECORD_COLUMNS, FEE_RECORD_TABLES, linkOf } from './fee-links';
-import type { FeeLink, FeeRecord, FeeRecordsSource, FeeRecordTable } from './fee-links';
+import { errorNotWithheld, FEE_RECORD_COLUMNS, FEE_RECORD_TABLES } from './fee-links';
+import type { FeeRecord, FeeRecordsSource, FeeRecordTable } from './fee-links';
 import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
 import type { InvestmentService } from './investments';
@@ -20,9 +20,6 @@ import type { TransferDto, TransferFeesSource, TransferService } from './transfe
 /** The two kinds of fees, by the name of their service. */
 export type FeeKind = 'commissions' | 'taxes';
 const FEE_KINDS: FeeKind[] = ['commissions', 'taxes'];
-
-/** The column of a link file that holds the row of the fee. */
-const LINK_COLUMNS: Record<FeeKind, string> = { commissions: 'commission_row', taxes: 'tax_row' };
 
 /** What a record was charged: a commission, a tax, or the hidden fee of a transfer. */
 export type FeeItem = {
@@ -651,65 +648,6 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
       commissions: this.services.commissions.list(filter).total,
       taxes: this.services.taxes.list(filter).total,
     };
-  }
-
-  /**
-   * The links of the fees of one kind, as the file of all data has them: the row of the fee, the table of its
-   * record, and the row of the record. A row number is the place of a row among all rows of its table by id, from
-   * 1, as the export of all data writes them.
-   * @param kind - commissions or taxes.
-   * @returns the header and a row per linked fee, in the order of the fees.
-   */
-  exportLinks(kind: FeeKind): string[][] {
-    const rowOf = (ids: number[]) => new Map([...ids].sort((a, b) => a - b).map((id, index) => [id, index + 1]));
-    const feeRows = rowOf(this.services[kind].selectedIds({}));
-    const recordRows = new Map<FeeRecordTable, Map<number, number>>();
-    const linked = (this.services[kind] as Lister<FeeRow & FeeLink>).list({ size: ALL }).items;
-    const rows = linked
-      .sort((a, b) => a.id - b.id)
-      .flatMap((fee) => {
-        const link = linkOf(fee);
-        if (!link) return [];
-        if (!recordRows.has(link.table)) recordRows.set(link.table, rowOf(this.services[link.table].selectedIds({})));
-        const row = recordRows.get(link.table)?.get(link.id);
-        return row === undefined ? [] : [[String(feeRows.get(fee.id)), link.table, String(row)]];
-      });
-    return [[LINK_COLUMNS[kind], 'record', 'record_row'], ...rows];
-  }
-
-  /**
-   * Links the fees of an imported folder by the rows of a link file.
-   * @param kind - commissions or taxes.
-   * @param data - the link file, header first.
-   * @param ids - what each data row of each imported file was stored as, by the name of its table in the files of all
-   *   data.
-   * @returns how many links were made, and how many were not: a row that was not stored, a row number of no row,
-   * and a table that is not one of the five.
-   */
-  importLinks(
-    kind: FeeKind,
-    data: string[][],
-    ids: Partial<Record<string, (number | null)[]>>,
-  ): { linked: number; failed: number } {
-    const [header = [], ...rows] = data;
-    const cell = (row: string[], column: string) => (row[header.indexOf(column)] ?? '').trim();
-    /**
-     * The id a row of a file was stored as; undefined for a number of no row and for a row that was not stored. The
-     * files of all data name their tables in camel case: `crypto_investments` is `cryptoInvestments`.
-     */
-    const stored = (table: FeeKind | FeeRecordTable, text: string) =>
-      /^\d+$/.test(text)
-        ? (ids[table.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())]?.[Number(text) - 1] ?? undefined)
-        : undefined;
-    let linked = 0;
-    for (const row of rows) {
-      const table = cell(row, 'record') as FeeRecordTable;
-      const feeId = stored(kind, cell(row, LINK_COLUMNS[kind]));
-      const id = FEE_RECORD_TABLES.includes(table) ? stored(table, cell(row, 'record_row')) : undefined;
-      if (feeId === undefined || id === undefined || !this.takesRecord(kind, feeId)) continue;
-      linked += this.services[kind].setRecord([feeId], { table, id });
-    }
-    return { linked, failed: rows.length - linked };
   }
 
   /** Two transfers became one: the fees of the dropped one go to the kept one. */

@@ -12,7 +12,7 @@ type Services = ReturnType<typeof createServices>;
 
 const HEADER = ['date', 'from_currency', 'to_currency', 'rate'];
 
-/** Every service on one in-memory DB; today is 2021-01-11, so the history is 2021-01-01..2021-01-10. */
+/** Every service on one in-memory DB; today is 2021-01-11, so with a record of 2021 the history is 2021-01-01..2021-01-10. */
 const newServices = (client: FakeRatesClient) => createServices(memoryDb(), client, () => SYNC_NOW);
 
 /** Waits for a sync started in the background to end. */
@@ -25,8 +25,16 @@ const ratesOf = (services: Services, code: string) =>
 /** The requests as `BASE-QUOTE from..to`, sorted. */
 const asked = (calls: FetchCall[]) => calls.map((c) => `${c.base}-${c.quotes.join(',')} ${c.from}..${c.to}`).sort();
 
-/** The default pairs synced at 1.5, with an entered USD to EUR rate and an imported GBP to EUR rate. */
+/** Adds an expense in EUR on 2021-01-05, so the default pairs need rates from 2021-01-01. */
+async function addRecord(services: Services): Promise<void> {
+  const category_id = unwrap(services.categories.create({ name: 'Food' })).id;
+  unwrap(services.expenses.create({ date: '2021-01-05', original_amount: 1, original_currency: 'EUR', category_id }));
+  await settled(services);
+}
+
+/** A record of 2021, the default pairs synced at 1.5, an entered USD to EUR rate, and an imported GBP to EUR rate. */
 async function synced(services: Services): Promise<void> {
+  await addRecord(services);
   await services.rates.syncAll();
   unwrap(services.rates.create({ date: '2021-01-05', from_currency: 'USD', to_currency: 'EUR', rate: 0.8 }));
   services.rates.import([HEADER, ['2021-01-06', 'GBP', 'EUR', '1.1']]);
@@ -193,6 +201,8 @@ describe('RateService resync', () => {
       return undefined;
     };
 
+    // The record starts a sync of the default pairs.
+    await addRecord(services);
     await services.rates.syncAll();
     await settled(services);
 

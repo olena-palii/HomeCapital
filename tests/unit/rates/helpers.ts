@@ -2,12 +2,16 @@ import { RateService, CurrencyService } from '@services';
 import { isOnline } from '@services/clients/network';
 import { ClientError } from '@services/clients/errors';
 import type { FetchedRate, RatesClient } from '@services/clients/rates/client';
+import type { RecordsSource } from '@services/core/converted';
 import { memoryDb, DrizzleRepository, rates, rateSyncs, currencies } from '@db';
 
 /** Fixed "now" for rate tests: today is 2026-03-15, yesterday is 2026-03-14. */
 export const NOW = new Date(2026, 2, 15, 12, 0, 0);
 
-/** Clock for sync tests: today is 2021-01-11, so the history 2021-01-01..2021-01-10 is 10 days. */
+/**
+ * Clock for sync tests: today is 2021-01-11, so with the records of `RECORDS_FROM` the history 2021-01-01..2021-01-10
+ * is 10 days.
+ */
 export const SYNC_NOW = new Date(2021, 0, 11, 12, 0, 0);
 
 export type FetchCall = { base: string; quotes: string[]; from: string; to: string };
@@ -64,6 +68,18 @@ export function days(from: string, to: string): string[] {
   return out;
 }
 
+/** The earliest record of the rate services of `newRateService`: the default pairs need rates from 2021-01-01. */
+export const RECORDS_FROM = '2021-01-05';
+
+/**
+ * Records that start on `date` and need no rate of another currency.
+ * @param date - the earliest record date.
+ * @returns a records source for `RateService.addRecordsSource`.
+ */
+export function recordsFrom(date: string): RecordsSource {
+  return { earliestDate: () => date, rateMatches: () => [], lackingRates: () => [] };
+}
+
 export function newRateService(now: () => Date = () => NOW, client: RatesClient = new FakeRatesClient()): RateService {
   return newRateServiceWithCurrencies(now, client).service;
 }
@@ -82,6 +98,7 @@ export function newRateServiceWithCurrencies(
     client,
     now,
   );
+  service.addRecordsSource(recordsFrom(RECORDS_FROM));
   return { service, currencies: new CurrencyService(currencyRepo) };
 }
 

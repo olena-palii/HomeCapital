@@ -1,6 +1,6 @@
 /**
  * Generates electron/db/seed/rates.csv: every directed pair of the seeded default currencies,
- * from RATES_HISTORY_START to --end (inclusive), fetched from Frankfurter with the app's own sync.
+ * from SEED_START to --end (inclusive), fetched from Frankfurter with the app's own sync.
  *
  * Usage: npm run seed:rates -- --end 2025-12-31
  */
@@ -11,6 +11,8 @@ import { RateService } from '@services';
 import { FrankfurterClient } from '@services/clients';
 
 const OUT = 'electron/db/seed/rates.csv';
+/** First day of the seeded rates. */
+const SEED_START = '2021-01-01';
 
 function argEnd(): string {
   const i = process.argv.indexOf('--end');
@@ -31,6 +33,8 @@ async function main() {
     new FrankfurterClient(),
     () => dayAfterEnd,
   );
+  // The default pairs are synced from the year of the earliest record: one that starts on the seed start.
+  service.addRecordsSource({ earliestDate: () => SEED_START, rateMatches: () => [], lackingRates: () => [] });
   const result = await service.syncAll();
   if (!result.ok || result.data.failed.length > 0) {
     throw new Error(`Sync failed: ${JSON.stringify(result)}`);

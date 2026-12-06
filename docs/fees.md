@@ -18,7 +18,7 @@ the taxes charged on it, and for a transfer the money that was lost in the excha
 - [Percent](#percent) — the fees against the amount of the record
 - [Candidates](#candidates) — the fees a record may have, and the records a fee may be of
 - [Transfers that are merged and split](#transfers-that-are-merged-and-split) — where the fees go
-- [All data](#all-data) — the links in an exported folder
+- [All data](#all-data) — fees in an exported folder
 
 ## Global rules
 
@@ -306,11 +306,5 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 
 **Rules.**
 
-- [ ] An exported folder has `refs_commissions.csv` with the columns `commission_row`, `record`, `record_row`, and
-      `refs_taxes.csv` with `tax_row`, `record`, `record_row`: a row per linked fee.
-- [ ] A row number is the place of a row among the data rows of its file, from 1. `record` is the table of the
-      record: `incomes`, `transfers`, `investments`, `crypto_investments`, or `dividends`.
-- [ ] An import reads the two files after every table and links the records the rows became.
-- [ ] A link whose row was not stored (it failed, or was a duplicate), or that names no row or no table, is not made
-      and is counted as failed; the others are made.
-- [ ] Importing an exported folder into an empty database gives the same links.
+- [ ] The export of all data writes the commissions and the taxes without their links to records, and the import of
+      all data links none: a fee imported this way is linked to no record.

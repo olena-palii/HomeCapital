@@ -43,8 +43,9 @@ offline.
       answer; anything else in it is ignored. An answer in an unexpected
       format counts as a failed request (see
       [Online requests](online-requests.md)).
-- [ ] Rate history is kept complete from the history start date (currently
-      `2021-01-01`).
+- [ ] Rate history of the default currencies is kept complete from 1 January
+      of the year of the earliest record. Without any record, no rate of a
+      default currency is downloaded.
 - [ ] A new installation comes with preloaded rates (see
       [Seed data](data-storage.md#seed-data)).
 
@@ -124,8 +125,15 @@ whatever is missing in one go.
 
 **Rules.**
 
-- [ ] The period runs from the history start date, or from the earliest
-      record when it is earlier, to yesterday.
+- [ ] The period runs from 1 January of the year of the earliest record to
+      yesterday. A record of an earlier year moves the start to 1 January of
+      that year.
+- [ ] Without any record there is no period: a sync downloads no rate of a
+      default pair, and every default currency is synced. The same holds while
+      the period has not begun: on 1 January, with records of that day only.
+- [ ] Stored rates of days before the period stay, whether preloaded,
+      imported, entered, or downloaded earlier; deleting every record keeps
+      the stored rates.
 - [ ] A pair is complete when it has a rate in its direction for every day
       of the period, or when it has any rate in either direction and the
       source was asked for every day of the period.

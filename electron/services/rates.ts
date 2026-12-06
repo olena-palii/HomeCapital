@@ -2,7 +2,6 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { origins } from '@db';
 import type { currencies, FilterOptions, ListResult, Origin, RateMatch, rates, Repository, SortSpec } from '@db';
-import { RATES_HISTORY_START } from '../config';
 import { log } from '@logger';
 import { OFFLINE_MESSAGE, isOnline } from './clients';
 import type { FetchedRate, RatesClient } from './clients';
@@ -422,13 +421,14 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
-   * First day rates are needed for: the history start, or the earliest record when it is earlier.
-   * @returns calendar date `YYYY-MM-DD`.
+   * First day the default pairs need rates for: 1 January of the year of the earliest record.
+   * @returns calendar date `YYYY-MM-DD`, or null when there is no record.
    */
-  private periodStart(): string {
-    return this.records
+  private periodStart(): string | null {
+    const earliest = this.records
       .map((r) => r.earliestDate())
-      .reduce<string>((min, d) => (d !== null && d < min ? d : min), RATES_HISTORY_START);
+      .reduce<string | null>((min, d) => (d !== null && (min === null || d < min) ? d : min), null);
+    return earliest === null ? null : `${earliest.slice(0, 4)}-01-01`;
   }
 
   /**
@@ -483,6 +483,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    */
   private defaultStatus(code: string, others: string[], yesterday: string): CurrencySyncStatus {
     const start = this.periodStart();
+    // No record, or only records of today: no day of the period has passed.
+    if (start === null || start > yesterday) return 'synced';
     if (others.every((to) => this.pairComplete(code, to, yesterday, start))) return 'synced';
     return others.some((to) => !this.hasAnyRate(code, to)) ? 'missing' : 'outdated';
   }
@@ -572,6 +574,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       for (;;) {
         const yesterday = addDays(this.today(), -1);
         const start = this.periodStart();
+        if (start === null || start > yesterday) break;
         const pairs = this.pairsToSync(yesterday, start).filter(({ from, to }) => !tried.has(`${from}:${to}`));
         if (pairs.length === 0) break;
         const fresh = [...new Set(pairs.flatMap(({ from, to }) => [from, to]))].filter((c) => !syncing.has(c));
@@ -706,7 +709,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
    * @param start - first day of the history.
    * @returns the latest complete date, or null when the pair has no rows, starts late, or has a hole.
    */
-  private pairLastSyncDate(from: string, to: string, yesterday: string, start = RATES_HISTORY_START): string | null {
+  private pairLastSyncDate(from: string, to: string, yesterday: string, start: string): string | null {
     const { items, total } = this.repository.list({
       filter: { from_currency: from, to_currency: to },
       ranges: [{ column: 'date', gte: start, lte: yesterday }],

@@ -74,23 +74,6 @@ describe('RateService.syncStatus', () => {
     expect(status(service, 'EUR')?.status).toBe('outdated');
   });
 
-  it('the period starts at the earliest record when it is before the history start', () => {
-    const services = newExpenseServices(() => SYNC_NOW);
-    seedPairs(services.rates, EUR_PAIRS, days('2021-01-01', '2021-01-10'));
-    expect(status(services.rates, 'EUR')?.status).toBe('synced');
-    unwrap(
-      services.expenses.create({
-        date: '2020-12-30',
-        original_amount: 1,
-        original_currency: 'EUR',
-        category_id: categoryId(services),
-      }),
-    );
-    expect(status(services.rates, 'EUR')?.status).toBe('outdated');
-    seedPairs(services.rates, EUR_PAIRS, ['2020-12-30', '2020-12-31']);
-    expect(status(services.rates, 'EUR')?.status).toBe('synced');
-  });
-
   it('noRates is true for a default currency without any rate to another default, false once one is stored', () => {
     const service = newRateService(() => SYNC_NOW);
     expect(status(service, 'CZK')?.noRates).toBe(true);

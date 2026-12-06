@@ -147,7 +147,7 @@ currency.
       `original_amount`, `original_currency`, `amount`, `currency`, `asset_class`, and `description`. An empty column
       list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `broker` is the code of the broker, or its name when it has no code; `stock` is the ticker; `asset_class` is the
-      current asset class of the stock.
+      current asset class of the stock, with a capital first letter (`Equities`).
 - [ ] `amount`, `currency`, `converted_price`, and `asset_class` are filled when a default currency was chosen;
       `amount` and `converted_price` are empty when there is no rate.
 - [ ] An exported file can be imported back as is.

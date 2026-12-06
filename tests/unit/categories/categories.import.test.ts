@@ -379,3 +379,21 @@ describe('CategoryService.import — icon', () => {
     expect(iconOf(service, 'Rent')).toBe('house');
   });
 });
+
+describe('CategoryService.import — headers', () => {
+  it('reads a header in any case and with spaces around it, and reports failed rows with the header of the file', () => {
+    const service = newService();
+
+    const result = service.import([
+      ['Name', 'MANDATORY', 'regular ', 'Color', 'Icon'],
+      ['Food', 'Yes', 'No', '#6fd2cf', 'pizza'],
+      ['Rent', 'Yes', 'Yes', '#a6a6a4', 'spaceship'],
+    ]);
+
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(service.list({}).items.map((c) => [c.name, c.mandatory, c.regular, c.icon])).toEqual([
+      ['Food', true, false, 'pizza'],
+    ]);
+    expect(result.failedRows[0]).toEqual(['Name', 'MANDATORY', 'regular ', 'Color', 'Icon', 'Error']);
+  });
+});

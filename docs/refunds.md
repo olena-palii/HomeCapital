@@ -13,7 +13,7 @@ classified as that record is, so reports stay clean without sorting every refund
 - [Mirroring](#mirroring) — a linked refund is classified as its original
 - [Refunds of a record](#refunds-of-a-record) — what a record gave back, and how much of it
 - [Candidates](#candidates) — the records a refund may give back
-- [All data](#all-data) — the links in an exported folder
+- [All data](#all-data) — refunds in an exported folder
 
 ## Global rules
 
@@ -152,12 +152,9 @@ really spent or received.
 
 ### All data
 
-**Purpose.** Keep the links when all data is exported and imported.
+**Purpose.** Keep the refunds when all data is exported and imported.
 
 **Rules.**
 
-- [ ] The export of all data writes `refs_refunds.csv`: the table, the row of the refund, and the row of its original,
-      by the row numbers of both in the file of that table.
-- [ ] The import reads it after every table and after the links of the fees, and links what it names. A row that was
-      not stored, a row number of no row, a table without refunds, and a pair that may not be linked are counted as
-      failed.
+- [ ] The export of all data writes a refund with its amount below zero and without the link to its original, and
+      the import of all data links none: a refund imported this way is linked to no original.

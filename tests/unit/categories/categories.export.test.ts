@@ -196,7 +196,7 @@ describe('CategoryService.export — columns', () => {
 });
 
 describe('CategoryService.export — icon', () => {
-  it('writes the icon key', () => {
+  it('a category is exported with its icon as stored', () => {
     const service = newService();
     const { id } = unwrap(service.create({ name: 'Groceries', icon: 'shopping-cart' }));
     expect(unwrap(service.export([id], ['name', 'icon']))).toEqual([

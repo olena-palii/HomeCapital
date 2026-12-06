@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unwrap } from '../unit/helpers';
+import { importedIds, linkFees } from './stored';
+import type { FeeRecordTable } from '@services';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
 
@@ -50,72 +52,58 @@ describe('Income reports on 10 years of data', () => {
       .list({ size: 10 })
       .items.filter((c) => c.name !== 'Gifts' && c.name !== 'Prizes'))
       unwrap(incomeCategories.setTaxes(category.id, [{ year: 2016, tax_rate: 5 + category.id }]));
-    const incomeIds = incomes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'category', 'passive'],
-        ...Array.from({ length: INCOMES }, (_, n) => [
-          dayOf(n, INCOMES),
-          String(1000 + (n % 500)),
-          CURRENCIES[n % 4],
-          CATEGORIES[n % 6],
-          n % 3 === 0 ? 'true' : 'false',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    const dividendIds = dividends.import(
-      [
-        ['date', 'broker', 'stock', 'original_amount', 'original_currency'],
-        ...Array.from({ length: DIVIDENDS }, (_, n) => [
-          dayOf(n, DIVIDENDS),
-          'IBKR',
-          STOCKS[n % 50],
-          String(10 + (n % 90)),
-          n % 5 === 0 ? 'EUR' : 'USD',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
+    const incomeIds = importedIds(incomes, [
+      ['date', 'original_amount', 'original_currency', 'category', 'passive'],
+      ...Array.from({ length: INCOMES }, (_, n) => [
+        dayOf(n, INCOMES),
+        String(1000 + (n % 500)),
+        CURRENCIES[n % 4],
+        CATEGORIES[n % 6],
+        n % 3 === 0 ? 'true' : 'false',
+      ]),
+    ]);
+    const dividendIds = importedIds(dividends, [
+      ['date', 'broker', 'stock', 'original_amount', 'original_currency'],
+      ...Array.from({ length: DIVIDENDS }, (_, n) => [
+        dayOf(n, DIVIDENDS),
+        'IBKR',
+        STOCKS[n % 50],
+        String(10 + (n % 90)),
+        n % 5 === 0 ? 'EUR' : 'USD',
+      ]),
+    ]);
     /** The record of the `n`-th fee: every fourth income, then every dividend. */
     const recordOf = (n: number): [string, string, string] =>
       n < (FEES * 4) / 5
         ? ['incomes', String(n * 5 + 1), dayOf(n * 5, INCOMES)]
         : ['dividends', String(n - (FEES * 4) / 5 + 1), dayOf(n - (FEES * 4) / 5, DIVIDENDS)];
     const linkIds = { incomes: incomeIds, dividends: dividendIds };
-    const externalIds = commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'external'],
-        ...Array.from({ length: FEES }, (_, n) => [recordOf(n)[2], '5', 'EUR', 'true']),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'commissions',
-        [
-          ['commission_row', 'record', 'record_row'],
-          ...Array.from({ length: FEES }, (_, n) => [String(n + 1), recordOf(n)[0], recordOf(n)[1]]),
-        ],
-        { commissions: externalIds, ...linkIds },
-      ),
-    ).toMatchObject({ failed: 0 });
-    const taxIds = taxes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'withheld'],
-        ...Array.from({ length: FEES }, (_, n) => [recordOf(n)[2], '50', 'EUR', 'true']),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'taxes',
-        [
-          ['tax_row', 'record', 'record_row'],
-          ...Array.from({ length: FEES }, (_, n) => [String(n + 1), recordOf(n)[0], recordOf(n)[1]]),
-        ],
-        { taxes: taxIds, ...linkIds },
-      ),
-    ).toMatchObject({ failed: 0 });
+    const externalIds = importedIds(commissions, [
+      ['date', 'original_amount', 'original_currency', 'external'],
+      ...Array.from({ length: FEES }, (_, n) => [recordOf(n)[2], '5', 'EUR', 'true']),
+    ]);
+    linkFees(
+      fees,
+      'commissions',
+      Array.from({ length: FEES }, (_, n) => [
+        externalIds[n + 1 - 1],
+        recordOf(n)[0] as FeeRecordTable,
+        linkIds[recordOf(n)[0] as keyof typeof linkIds][Number(recordOf(n)[1]) - 1],
+      ]),
+    );
+    const taxIds = importedIds(taxes, [
+      ['date', 'original_amount', 'original_currency', 'withheld'],
+      ...Array.from({ length: FEES }, (_, n) => [recordOf(n)[2], '50', 'EUR', 'true']),
+    ]);
+    linkFees(
+      fees,
+      'taxes',
+      Array.from({ length: FEES }, (_, n) => [
+        taxIds[n + 1 - 1],
+        recordOf(n)[0] as FeeRecordTable,
+        linkIds[recordOf(n)[0] as keyof typeof linkIds][Number(recordOf(n)[1]) - 1],
+      ]),
+    );
   }, 600_000);
 
   it('summary of a year answers quickly', () => {

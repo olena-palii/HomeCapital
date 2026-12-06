@@ -177,7 +177,7 @@ chosen currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
       `withheld`, `institution`, `account_type`, `account`, `last_four`, `external`, and `description`. `account_type`,
       `account`, and `last_four` name the account of the institution; `withheld` and `external` are `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `type` is written as stored (`atm`, `banking`, `broker`, `unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
+- [ ] `type` is written with a capital first letter (`Atm`, `Banking`, `Broker`, `Unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, `investment`, `withheld`,

@@ -58,7 +58,7 @@ describe('TaxService tax returns', () => {
     const columns = ['original_amount', 'type', 'amount'] as const;
     expect(
       unwrap(taxes.export({ currency: 'EUR', sortBy: 'original_amount', sortOrder: 'asc' }, [...columns])),
-    ).toEqual([[...columns], ['-80', 'social', '-40'], ['-7.5', 'unknown', '-3.75']]);
+    ).toEqual([[...columns], ['-80', 'Social', '-40'], ['-7.5', 'Unknown', '-3.75']]);
   });
 
   it('an import of a return and a payment that differ only in sign adds both', () => {

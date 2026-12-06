@@ -212,21 +212,4 @@ describe('TransactionService.importStatement: duplicates and changed operations'
       { original_amount: 13 },
     ]);
   });
-
-  it('with rowIds, each row of the file gets the id of the transaction it was stored as', () => {
-    const { services, mono, main } = setup();
-    const result = importInto(
-      services,
-      mono.id,
-      main.id,
-      [HEADER, row({ bank_description: 'Plain' }), row({ bank_description: 'With id', bank_transaction_id: 'T1' })],
-      { rowIds: true },
-    );
-    const ids = services.transactions
-      .list({ size: 10, sortBy: 'id', sortOrder: 'asc' })
-      .items.map((item) => [item.id, item.bank_description]);
-    expect(result.ids).toEqual(
-      ['Plain', 'With id'].map((description) => ids.find(([, text]) => text === description)?.[0]),
-    );
-  });
 });

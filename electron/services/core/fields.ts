@@ -289,7 +289,7 @@ export class EnumField<T extends string> extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: T[];
   readonly values: readonly T[];
-  private capital = false;
+  private asStored = false;
 
   /**
    * @param name - field name in error messages.
@@ -315,15 +315,16 @@ export class EnumField<T extends string> extends Field {
     return textMatchKey(value);
   }
 
-  /** Makes export write a value with a capital letter, such as `Card` for `card`; import reads either. */
-  capitalized(): this {
-    this.capital = true;
+  /** Makes export write a value as stored, such as `shopping-cart`, in place of a capital first letter. */
+  verbatim(): this {
+    this.asStored = true;
     return this;
   }
 
+  /** Writes the value with a capital first letter, such as `Card` for `card`; import reads any case. */
   exportFormat(value: unknown): string {
     if (typeof value !== 'string') return '';
-    return this.capital ? capitalize(value) : value;
+    return this.asStored ? value : capitalize(value);
   }
 
   toRepoOneOf(input: T[] | undefined): T[] | undefined {

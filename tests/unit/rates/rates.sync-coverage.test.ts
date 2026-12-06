@@ -118,15 +118,17 @@ describe('RateService sync coverage of default pairs', () => {
   it('a record before the period start makes a sync ask covered pairs only for the days before their coverage', async () => {
     const client = workingDays();
     const services = newExpenseServices(() => SYNC_NOW, client);
+    const category_id = categoryId(services);
+    unwrap(services.expenses.create({ date: '2021-01-05', original_amount: 1, original_currency: 'EUR', category_id }));
+    await vi.waitFor(() => expect(services.rates.syncStatus().syncing).toBe(false));
     await services.rates.syncAll();
 
     client.calls = [];
-    const record = { date: '2020-12-30', original_amount: 1, original_currency: 'EUR' };
-    unwrap(services.expenses.create({ ...record, category_id: categoryId(services) }));
+    unwrap(services.expenses.create({ date: '2020-12-30', original_amount: 1, original_currency: 'EUR', category_id }));
     await vi.waitFor(() => expect(services.rates.syncStatus().syncing).toBe(false));
     await services.rates.syncAll();
     expect(client.calls).toHaveLength(12);
-    expect(new Set(client.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2020-12-30..2020-12-31']));
+    expect(new Set(client.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2020-01-01..2020-12-31']));
     expect(status(services.rates, 'EUR')).toBe('synced');
   });
 

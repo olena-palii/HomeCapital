@@ -1,269 +1,202 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { runMigrations, defaultCreateBackup } from '@db';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { runMigrations } from '@db';
+import { ADD_COLUMN, BAD, INIT, tempFolder } from './files';
+import type { Step } from './files';
 
-let tmpDir: string;
-const dbPath = () => path.join(tmpDir, 'data.db');
-const backupPath = () => dbPath() + '.backup';
+const temp = tempFolder();
+const { dbPath, snapshotsFolder, at, snapshots } = temp;
+const makeMigrationsFolder = temp.migrationsFolder;
 
-beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'migrator-'));
-});
-afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-});
-
-type Step = { tag: string; sql: string };
-
-function makeMigrationsFolder(name: string, steps: Step[]): string {
-  const folder = path.join(tmpDir, name);
-  fs.mkdirSync(path.join(folder, 'meta'), { recursive: true });
-  // Deterministic `when` per tag so the same migration has the same timestamp across folders —
-  // Drizzle's migrate() skips entries whose `when` is ≤ the last applied `created_at`.
-  const entries = steps.map((s, idx) => ({
-    idx,
-    version: '6',
-    when: 1_700_000_000_000 + idx,
-    tag: s.tag,
-    breakpoints: true,
-  }));
-  fs.writeFileSync(
-    path.join(folder, 'meta/_journal.json'),
-    JSON.stringify({ version: '7', dialect: 'sqlite', entries }),
-  );
-  for (const s of steps) fs.writeFileSync(path.join(folder, `${s.tag}.sql`), s.sql);
-  return folder;
+/** Applies the migrations as a version of before `__app_migrations` did: Drizzle alone, on the database itself. */
+function migrateWithoutNames(migrationsFolder: string) {
+  const sqlite = new Database(dbPath());
+  migrate(drizzle(sqlite), { migrationsFolder });
+  sqlite.close();
 }
 
-const INIT: Step = { tag: '0000_init', sql: 'CREATE TABLE items (id INTEGER PRIMARY KEY)' };
-const ADD_COLUMN: Step = { tag: '0001_add_column', sql: 'ALTER TABLE items ADD COLUMN name TEXT' };
-const BAD: Step = { tag: '0002_bad', sql: 'THIS IS NOT SQL' };
+/** Adds a row to the table `items` of the database. */
+function insertItem(id: number) {
+  const db = new Database(dbPath());
+  db.prepare('INSERT INTO items (id) VALUES (?)').run(id);
+  db.close();
+}
+
+/** Rows of the table `items` of the database. */
+function rows() {
+  const db = new Database(dbPath());
+  try {
+    return db.prepare('SELECT * FROM items').all();
+  } finally {
+    db.close();
+  }
+}
+
+/** Columns of the table `items` of the database. */
+function columns() {
+  const db = new Database(dbPath());
+  try {
+    return (db.prepare('PRAGMA table_info(items)').all() as { name: string }[]).map((c) => c.name);
+  } finally {
+    db.close();
+  }
+}
+
+const OTHER: Step = { tag: '0001_other', sql: 'CREATE TABLE other (id INTEGER)', when: 1_700_000_000_005 };
 const AFTER_BAD: Step = { tag: '0003_after_bad', sql: 'CREATE TABLE never_created (id INTEGER)' };
 
 describe('runMigrations', () => {
-  it('creates the DB and applies all migrations on first run', () => {
+  it('creates the database and applies all migrations on first run, with no snapshot', () => {
     const folder = makeMigrationsFolder('v1', [INIT]);
 
-    const result = runMigrations(dbPath(), folder);
+    const result = runMigrations(at(folder));
 
-    expect(result).toEqual({
-      success: true,
-      message: 'Migration succeeded',
-      newDatabaseCreated: true,
-      databaseMigrationApplied: true,
-      databaseRestored: false,
-    });
-    expect(fs.existsSync(dbPath())).toBe(true);
-    expect(fs.existsSync(backupPath())).toBe(false);
-
+    expect(result).toEqual({ success: true, newDatabaseCreated: true, databaseMigrationApplied: true });
     const db = new Database(dbPath());
-    const rows = db.prepare('SELECT hash FROM __drizzle_migrations').all();
-    expect(rows).toHaveLength(1);
+    expect(db.prepare('SELECT created_at FROM __drizzle_migrations').all()).toEqual([
+      { created_at: 1_700_000_000_000 },
+    ]);
     db.close();
+    expect(snapshots()).toEqual([]);
   });
 
-  it('is idempotent and clears any stale backup when no migrations are pending', () => {
-    const folder = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), folder);
-    fs.writeFileSync(backupPath(), 'stale backup content');
-
-    const result = runMigrations(dbPath(), folder);
-
-    expect(result).toEqual({
-      success: true,
-      message: 'Migration succeeded',
-      newDatabaseCreated: false,
-      databaseMigrationApplied: false,
-      databaseRestored: false,
-    });
-    expect(fs.existsSync(backupPath())).toBe(false);
-  });
-
-  it('applies only newly-bundled migrations and cleans up the backup on success', () => {
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
-    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN]);
-
-    const result = runMigrations(dbPath(), v2);
-
-    expect(result).toEqual({
-      success: true,
-      message: 'Migration succeeded',
-      newDatabaseCreated: false,
-      databaseMigrationApplied: true,
-      databaseRestored: false,
-    });
-    expect(fs.existsSync(backupPath())).toBe(false);
-
-    const db = new Database(dbPath());
-    const cols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[];
-    expect(cols.map((c) => c.name).sort()).toEqual(['id', 'name']);
-    db.close();
-  });
-
-  it('rolls back earlier successful migrations and never runs later ones when one fails', () => {
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
-    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN, BAD, AFTER_BAD]);
-
-    const result = runMigrations(dbPath(), v2);
-
-    expect(result.success).toBe(false);
-    expect(fs.existsSync(backupPath())).toBe(false);
-
-    const db = new Database(dbPath());
-    const cols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[];
-    expect(cols.map((c) => c.name)).toEqual(['id']); // ADD_COLUMN was rolled back
-    expect(() => db.prepare('SELECT * FROM never_created').all()).toThrow(); // AFTER_BAD never ran
-    const applied = db.prepare('SELECT hash FROM __drizzle_migrations').all();
-    expect(applied).toHaveLength(1);
-    db.close();
-  });
-
-  it('reports backup failure and leaves the DB untouched', () => {
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
+  it('applies pending migrations and keeps the database of before as a snapshot', () => {
+    runMigrations(at(makeMigrationsFolder('v1', [INIT])));
+    insertItem(42);
     const before = fs.readFileSync(dbPath());
-    const v2 = makeMigrationsFolder('v2', [INIT, ADD_COLUMN]);
 
-    const result = runMigrations(dbPath(), v2, {
-      createBackup: () => {
-        throw new Error('disk full');
-      },
-    });
+    const result = runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
 
-    expect(result).toEqual({ success: false, message: 'Backup failed. Error: disk full' });
+    expect(result).toEqual({ success: true, newDatabaseCreated: false, databaseMigrationApplied: true });
+    expect(columns()).toEqual(['id', 'name']);
+    expect(rows()).toEqual([{ id: 42, name: null }]);
+    expect(snapshots()).toHaveLength(1);
+    expect(fs.readFileSync(path.join(snapshotsFolder(), snapshots()[0]))).toEqual(before);
+  });
+
+  it('makes no snapshot when no migration is pending', () => {
+    const folder = makeMigrationsFolder('v1', [INIT]);
+    runMigrations(at(folder));
+
+    const result = runMigrations(at(folder));
+
+    expect(result).toEqual({ success: true, newDatabaseCreated: false, databaseMigrationApplied: false });
+    expect(snapshots()).toEqual([]);
+  });
+
+  it('copies nothing when no migration is pending and every migration is named', () => {
+    const folder = makeMigrationsFolder('v1', [INIT]);
+    runMigrations(at(folder));
+    // A folder that takes no new file: a copy of the database would fail.
+    fs.chmodSync(temp.dir, 0o500);
+    try {
+      expect(runMigrations(at(folder))).toEqual({
+        success: true,
+        newDatabaseCreated: false,
+        databaseMigrationApplied: false,
+      });
+    } finally {
+      fs.chmodSync(temp.dir, 0o700);
+    }
+  });
+
+  it('a failed migration leaves the database file as it was and makes no snapshot', () => {
+    runMigrations(at(makeMigrationsFolder('v1', [INIT])));
+    insertItem(42);
+    const before = fs.readFileSync(dbPath());
+
+    const result = runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN, BAD, AFTER_BAD])));
+
+    expect(result.success).toBe(false);
+    expect(result.success ? '' : result.message).toMatch(/^A migration failed: .+\.$/);
     expect(fs.readFileSync(dbPath())).toEqual(before);
-    expect(fs.existsSync(backupPath())).toBe(false);
+    expect(snapshots()).toEqual([]);
+    expect(fs.readdirSync(temp.dir).filter((f) => f.startsWith('data.db'))).toEqual(['data.db']);
   });
 
-  it('reports both errors and keeps the backup when restore fails', () => {
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
-    const v2 = makeMigrationsFolder('v2', [INIT, BAD]);
+  it('fails without running anything when the database has a migration the folder does not have, and names it', () => {
+    runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
+    const before = fs.readFileSync(dbPath());
 
-    const result = runMigrations(dbPath(), v2, {
-      restoreBackup: () => {
-        throw new Error('disk full');
-      },
-    });
-
-    expect(result.success).toBe(false);
-    expect(result.message).toContain('Restore also failed: disk full');
-    expect(result.message).toContain(`Backup at ${backupPath()}`);
-    expect(fs.existsSync(backupPath())).toBe(true); // kept for next-launch recovery
-  });
-
-  it('deletes the partially-written DB when first-run migration fails', () => {
-    const folder = makeMigrationsFolder('v1', [INIT, BAD]);
-    expect(fs.existsSync(dbPath())).toBe(false);
-
-    const result = runMigrations(dbPath(), folder);
-
-    expect(result.success).toBe(false);
-    expect(fs.existsSync(dbPath())).toBe(false);
-    expect(fs.existsSync(backupPath())).toBe(false);
-  });
-
-  it('uses a backup left by a prior failed-restore run instead of overwriting it', () => {
-    // Step 1: seed data.db with INIT + one row.
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
-    const seed = new Database(dbPath());
-    seed.exec('INSERT INTO items (id) VALUES (42)');
-    seed.close();
-    const pristine = fs.readFileSync(dbPath());
-
-    // Step 2: first attempt — failing migration + failing restore leaves a backup.
-    const v2 = makeMigrationsFolder('v2', [INIT, BAD]);
-    const firstResult = runMigrations(dbPath(), v2, {
-      restoreBackup: () => {
-        throw new Error('disk full');
-      },
-    });
-    expect(firstResult.success).toBe(false);
-    expect(fs.existsSync(backupPath())).toBe(true);
-
-    // Simulate the corruption that motivated keeping the backup.
-    fs.writeFileSync(dbPath(), 'corrupt');
-
-    // Step 3: user reopens the app — second attempt with real defaults.
-    // The existing backup must not be overwritten, and a failing migration
-    // must restore from it, yielding pristine state.
-    const secondResult = runMigrations(dbPath(), v2);
-
-    expect(secondResult.success).toBe(false);
-    expect(fs.readFileSync(dbPath())).toEqual(pristine);
-    expect(fs.existsSync(backupPath())).toBe(false); // restore succeeded, backup cleaned up
-  });
-
-  it('restores from an existing backup when the DB file is missing', () => {
-    // Seed data.db with INIT + one row, then snapshot it.
-    const v1 = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), v1);
-    const seed = new Database(dbPath());
-    seed.exec('INSERT INTO items (id) VALUES (42)');
-    seed.close();
-    const pristine = fs.readFileSync(dbPath());
-    fs.copyFileSync(dbPath(), backupPath());
-
-    // Simulate the DB being removed (user reset, OS/sync tool, etc.) while the
-    // backup remains. The next launch must recover instead of silently starting fresh.
-    fs.rmSync(dbPath());
-
-    const result = runMigrations(dbPath(), v1);
+    const result = runMigrations(at(makeMigrationsFolder('other', [INIT, OTHER])));
 
     expect(result).toEqual({
-      success: true,
-      message: 'Migration succeeded',
-      newDatabaseCreated: false,
-      databaseMigrationApplied: false,
-      databaseRestored: true,
+      success: false,
+      message: 'It has a migration this version does not have: 0001_add_column.',
     });
-    expect(fs.readFileSync(dbPath())).toEqual(pristine);
-    expect(fs.existsSync(backupPath())).toBe(false);
-  });
-});
-
-describe('runMigrations created flag', () => {
-  it('reports created for a new database file and not for an existing one', () => {
-    const folder = makeMigrationsFolder('v1', [INIT]);
-    expect(runMigrations(dbPath(), folder)).toMatchObject({ success: true, newDatabaseCreated: true });
-    expect(runMigrations(dbPath(), folder)).toMatchObject({ success: true, newDatabaseCreated: false });
+    expect(fs.readFileSync(dbPath())).toEqual(before);
+    expect(snapshots()).toEqual([]);
   });
 
-  it('reports not created when the DB file is restored from a backup', () => {
-    const folder = makeMigrationsFolder('v1', [INIT]);
-    runMigrations(dbPath(), folder);
-    fs.copyFileSync(dbPath(), backupPath());
+  it('fails when a recorded migration was replaced by one of an earlier time in the folder', () => {
+    const recorded = { ...ADD_COLUMN, when: 1_700_000_000_010 };
+    runMigrations(at(makeMigrationsFolder('v2', [INIT, recorded])));
+
+    const replaced = { ...OTHER, when: 1_700_000_000_005 };
+    const next = { ...AFTER_BAD, tag: '0002_next', when: 1_700_000_000_020 };
+    const result = runMigrations(at(makeMigrationsFolder('v3', [INIT, replaced, next])));
+
+    expect(result).toEqual({
+      success: false,
+      message: 'It has a migration this version does not have: 0001_add_column.',
+    });
+  });
+
+  it('records the name of every applied migration, also of the ones applied before the table existed', () => {
+    migrateWithoutNames(makeMigrationsFolder('old', [INIT]));
+    runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
+
+    expect(runMigrations(at(makeMigrationsFolder('empty', [])))).toEqual({
+      success: false,
+      message: 'It has a migration this version does not have: 0000_init.',
+    });
+    expect(runMigrations(at(makeMigrationsFolder('v1', [INIT])))).toEqual({
+      success: false,
+      message: 'It has a migration this version does not have: 0001_add_column.',
+    });
+  });
+
+  it('names by its date a migration that has no recorded name', () => {
+    const dated = { ...ADD_COLUMN, when: new Date(2026, 11, 5, 14, 2).getTime() };
+    migrateWithoutNames(makeMigrationsFolder('newer', [INIT, dated]));
+
+    expect(runMigrations(at(makeMigrationsFolder('v1', [INIT])))).toEqual({
+      success: false,
+      message: 'It has a migration this version does not have: 05.12.2026 14:02.',
+    });
+  });
+
+  it('fails with the reason when the database file cannot be read', () => {
+    fs.writeFileSync(dbPath(), 'not a database at all, just some text that is long enough to have a header');
+
+    const result = runMigrations(at(makeMigrationsFolder('v1', [INIT])));
+
+    expect(result).toEqual({ success: false, message: 'This file cannot be read: file is not a database.' });
+    expect(fs.readFileSync(dbPath(), 'utf-8')).toMatch(/^not a database/);
+  });
+
+  it('creates a new database when the file is missing and snapshots exist', () => {
+    runMigrations(at(makeMigrationsFolder('v1', [INIT])));
+    runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
+    const kept = snapshots();
     fs.rmSync(dbPath());
-    expect(runMigrations(dbPath(), folder)).toMatchObject({ success: true, newDatabaseCreated: false });
-  });
-});
 
-describe('defaultCreateBackup', () => {
-  it('preserves an existing backup rather than overwriting it', () => {
-    const src = path.join(tmpDir, 'src.db');
-    const dest = path.join(tmpDir, 'src.db.backup');
-    fs.writeFileSync(src, 'new content');
-    fs.writeFileSync(dest, 'existing backup');
+    const result = runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
 
-    defaultCreateBackup(src, dest);
-
-    expect(fs.readFileSync(dest, 'utf-8')).toBe('existing backup');
+    expect(result).toEqual({ success: true, newDatabaseCreated: true, databaseMigrationApplied: true });
+    expect(rows()).toEqual([]);
+    expect(snapshots()).toEqual(kept);
   });
 
-  it('copies src to dest when dest does not exist', () => {
-    const src = path.join(tmpDir, 'src.db');
-    const dest = path.join(tmpDir, 'src.db.backup');
-    fs.writeFileSync(src, 'content');
+  it('a failed migration on first run leaves no database file', () => {
+    const result = runMigrations(at(makeMigrationsFolder('v1', [INIT, BAD])));
 
-    defaultCreateBackup(src, dest);
-
-    expect(fs.readFileSync(dest, 'utf-8')).toBe('content');
+    expect(result.success).toBe(false);
+    expect(fs.readdirSync(temp.dir).filter((f) => f.startsWith('data.db'))).toEqual([]);
   });
 });
 
@@ -277,7 +210,7 @@ describe('app migrations', () => {
     };
     const last = journal.entries.findIndex((e) => e.tag === lastTag);
     const entries = journal.entries.slice(0, last + 1);
-    const folder = path.join(tmpDir, 'older');
+    const folder = path.join(temp.dir, 'older');
     fs.mkdirSync(path.join(folder, 'meta'), { recursive: true });
     fs.writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));
     for (const e of entries) fs.copyFileSync(path.join(appFolder, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
@@ -285,7 +218,7 @@ describe('app migrations', () => {
   }
 
   it('a new database has every country, the institution Cash, and the income category Unknown, all preloaded', () => {
-    runMigrations(dbPath(), appFolder);
+    runMigrations(at(appFolder));
     const db = new Database(dbPath());
     const countries = db.prepare('SELECT code, name, origin FROM countries').all() as {
       code: string;
@@ -305,7 +238,7 @@ describe('app migrations', () => {
   });
 
   it('a new database has the investments table, its converted amounts, and its list view, all empty', () => {
-    runMigrations(dbPath(), appFolder);
+    runMigrations(at(appFolder));
     const db = new Database(dbPath());
     for (const table of ['investments', 'investments_converted', 'investments_list'])
       expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
@@ -313,7 +246,7 @@ describe('app migrations', () => {
   });
 
   it('a new database has the stock prices, the days asked for them, and the status of a stock', () => {
-    runMigrations(dbPath(), appFolder);
+    runMigrations(at(appFolder));
     const db = new Database(dbPath());
     for (const table of ['stock_prices', 'stock_price_syncs'])
       expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
@@ -323,7 +256,7 @@ describe('app migrations', () => {
   });
 
   it('a database of the previous version keeps its categories and loses only their type', () => {
-    runMigrations(dbPath(), appMigrationsUpTo('0008_rate_syncs'));
+    runMigrations(at(appMigrationsUpTo('0008_rate_syncs')));
     const old = new Database(dbPath());
     old
       .prepare(
@@ -332,7 +265,7 @@ describe('app migrations', () => {
       .run();
     old.close();
 
-    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+    expect(runMigrations(at(appFolder)).success).toBe(true);
 
     const db = new Database(dbPath());
     const columns = (db.prepare('PRAGMA table_info(categories)').all() as { name: string }[]).map((c) => c.name);
@@ -347,7 +280,7 @@ describe('app migrations', () => {
   });
 
   it('a database of the previous version keeps its taxes and commissions with their converted amounts: other becomes unknown, investment becomes broker; the categories stay', () => {
-    runMigrations(dbPath(), appMigrationsUpTo('0012_expense_subscription'));
+    runMigrations(at(appMigrationsUpTo('0012_expense_subscription')));
     const old = new Database(dbPath());
     const insert = (table: string, type: string) =>
       old
@@ -366,7 +299,7 @@ describe('app migrations', () => {
         .run();
     old.close();
 
-    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+    expect(runMigrations(at(appFolder)).success).toBe(true);
 
     const db = new Database(dbPath());
     expect(db.prepare('SELECT type, investment FROM commissions ORDER BY id').all()).toEqual([
@@ -385,7 +318,7 @@ describe('app migrations', () => {
   });
 
   it('a database of the previous version gets a stock per ticker of its dividends, and every dividend points at its stock', () => {
-    runMigrations(dbPath(), appMigrationsUpTo('0015_dividend_category'));
+    runMigrations(at(appMigrationsUpTo('0015_dividend_category')));
     const old = new Database(dbPath());
     old.prepare("INSERT INTO institutions (name, code, kind) VALUES ('Interactive Brokers', 'IBKR', 'broker')").run();
     for (const [date, stock] of [
@@ -405,7 +338,7 @@ describe('app migrations', () => {
       .run();
     old.close();
 
-    expect(runMigrations(dbPath(), appFolder).success).toBe(true);
+    expect(runMigrations(at(appFolder)).success).toBe(true);
 
     const db = new Database(dbPath());
     expect(db.prepare('SELECT ticker, asset_class, currency FROM stocks ORDER BY ticker').all()).toEqual([

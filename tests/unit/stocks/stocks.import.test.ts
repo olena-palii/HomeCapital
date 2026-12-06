@@ -3,7 +3,7 @@ import { unwrap } from '../helpers';
 import { newServices } from './helpers';
 
 describe('StockService.export', () => {
-  it('writes ticker, asset_class, and currency as stored, with empty cells for none', () => {
+  it('writes ticker and currency as stored, the asset class with a capital first letter, and empty cells for none', () => {
     const { stocks } = newServices();
     unwrap(stocks.create({ ticker: 'VT', asset_class: 'equities', currency: 'USD' }));
     unwrap(stocks.create({ ticker: 'BNDX' }));
@@ -11,7 +11,7 @@ describe('StockService.export', () => {
     expect(unwrap(stocks.export({}, ['ticker', 'asset_class', 'currency']))).toEqual([
       ['ticker', 'asset_class', 'currency'],
       ['BNDX', '', ''],
-      ['VT', 'equities', 'USD'],
+      ['VT', 'Equities', 'USD'],
     ]);
   });
 });
@@ -53,8 +53,8 @@ describe('StockService.import', () => {
     const file = unwrap(source.export({}, [...columns]));
     expect(file).toEqual([
       ['ticker', 'asset_class', 'currency', 'description', 'sync_symbol'],
-      ['O', 'reit', '', '', ''],
-      ['VT', 'equities', 'USD', 'World, all caps', ''],
+      ['O', 'Reit', '', '', ''],
+      ['VT', 'Equities', 'USD', 'World, all caps', ''],
       ['WEBN', '', '', '', 'WEBN.DE'],
     ]);
 

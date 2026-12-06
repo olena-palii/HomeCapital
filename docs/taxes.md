@@ -154,8 +154,8 @@ currency.
       also carries the list's currency.
 - [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `withheld`, `year`,
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` and `external` are `Yes` or `No`; `type` is written as stored (`tax`, `social`, `medical`,
-      `military`, `unknown`).
+- [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` and `external` are `Yes` or `No`; `type` is written with a capital first letter (`Tax`, `Social`,
+      `Medical`, `Military`, `Unknown`).
 - [ ] A return is written with its minus, in the original and in the converted amount.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `withheld`, and
       `description` can be imported back as is.

@@ -88,9 +88,6 @@ const ALL = Number.MAX_SAFE_INTEGER;
 const CANDIDATES_READ = 1000;
 const CANDIDATES_LIMIT = 100;
 
-/** The columns of the file of the links of refunds: the table, the row of the refund, the row of its original. */
-const LINK_HEADER = ['table', 'refund_row', 'original_row'];
-
 /** Amounts are compared to the cent. */
 const cents = (amount: number) => Math.round(amount * 100);
 
@@ -232,49 +229,6 @@ export class RefundService {
       .slice(0, CANDIDATES_LIMIT);
     const described = this.described(table, kept);
     return { ok: true, data: kept.map((row, index) => ({ ...described[index], remainder: left(row) })) };
-  }
-
-  /**
-   * The links of the refunds of every table, as the file of all data has them: the table, the row of the refund,
-   * and the row of its original. A row number is the place of a row among all rows of its table by id, from 1.
-   * @returns the header and a row per linked refund, table by table, in the order of the refunds.
-   */
-  exportLinks(): string[][] {
-    const links = REFUND_TABLES.flatMap((table) => {
-      const rows = this.rows(table);
-      const refunds = rows.list({ linked: true, refund: true, sortBy: 'id', sortOrder: 'asc', size: ALL }).items;
-      if (refunds.length === 0) return [];
-      const rowOf = new Map([...rows.selectedIds({})].sort((a, b) => a - b).map((id, index) => [id, index + 1]));
-      return refunds.flatMap((refund) => {
-        const original = refund.refund_of_id === null ? undefined : rowOf.get(refund.refund_of_id);
-        return original === undefined ? [] : [[table, String(rowOf.get(refund.id)), String(original)]];
-      });
-    });
-    return [LINK_HEADER, ...links];
-  }
-
-  /**
-   * Links the refunds of an imported folder by the rows of the link file.
-   * @param data - the link file, header first.
-   * @param ids - what each data row of each imported file was stored as, by the name of its table.
-   * @returns how many links were made, and how many were not: a row that was not stored, a row number of no row,
-   * a table without refunds, and a pair that is not a refund and a record it may give back.
-   */
-  importLinks(data: string[][], ids: Partial<Record<string, (number | null)[]>>): { linked: number; failed: number } {
-    const [header = [], ...rows] = data;
-    const cell = (row: string[], column: string) => (row[header.indexOf(column)] ?? '').trim();
-    const stored = (table: string, text: string) =>
-      /^\d+$/.test(text) ? (ids[table]?.[Number(text) - 1] ?? undefined) : undefined;
-    let linked = 0;
-    for (const row of rows) {
-      const table = cell(row, 'table') as RefundTable;
-      if (!REFUND_TABLES.includes(table)) continue;
-      const refundId = stored(table, cell(row, 'refund_row'));
-      const originalId = stored(table, cell(row, 'original_row'));
-      if (refundId === undefined || originalId === undefined) continue;
-      if (this.link(table, refundId, originalId).ok) linked += 1;
-    }
-    return { linked, failed: rows.length - linked };
   }
 
   /**

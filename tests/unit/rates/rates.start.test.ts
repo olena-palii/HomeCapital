@@ -38,6 +38,16 @@ describe('startServices', () => {
   it('fetches the days of the default pairs that passed since the last sync', async () => {
     const db = memoryDb();
     const before = createServices(db, new FakeRatesClient(), () => new Date(2021, 0, 6, 12));
+    const category = unwrap(before.categories.create({ name: 'Food' })).id;
+    unwrap(
+      before.expenses.create({
+        date: '2021-01-05',
+        original_amount: 1,
+        original_currency: 'EUR',
+        category_id: category,
+      }),
+    );
+    await vi.waitFor(() => expect(before.rates.syncStatus().syncing).toBe(false));
     await before.rates.syncAll();
 
     const after = createServices(db, new FakeRatesClient(), now);

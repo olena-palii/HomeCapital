@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unwrap } from '../unit/helpers';
+import { importedIds, linkFees } from './stored';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
 
@@ -57,19 +58,16 @@ describe('Cash flow reports on 10 years of data', () => {
     stocks.import([['ticker', 'currency'], ...STOCKS.map((ticker) => [ticker, 'USD'])]);
     services.incomeCategories.import([['name'], ...INCOME_CATEGORIES.map((name) => [name])]);
     services.categories.import([['name'], ...EXPENSE_CATEGORIES.map((name) => [name])]);
-    const incomeIds = incomes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'category', 'passive'],
-        ...Array.from({ length: INCOMES }, (_, n) => [
-          dayOf(n, INCOMES),
-          String(1000 + (n % 500)),
-          CURRENCIES[n % 4],
-          INCOME_CATEGORIES[n % 4],
-          n % 3 === 0 ? 'true' : 'false',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
+    const incomeIds = importedIds(incomes, [
+      ['date', 'original_amount', 'original_currency', 'category', 'passive'],
+      ...Array.from({ length: INCOMES }, (_, n) => [
+        dayOf(n, INCOMES),
+        String(1000 + (n % 500)),
+        CURRENCIES[n % 4],
+        INCOME_CATEGORIES[n % 4],
+        n % 3 === 0 ? 'true' : 'false',
+      ]),
+    ]);
     dividends.import([
       ['date', 'broker', 'stock', 'original_amount', 'original_currency'],
       ...Array.from({ length: DIVIDENDS }, (_, n) => [
@@ -95,49 +93,37 @@ describe('Cash flow reports on 10 years of data', () => {
     ).toMatchObject({ failed: 0 });
     /** The income the `n`-th linked fee goes with: every eighth one, on its day. */
     const incomeOf = (n: number) => ({ row: String(n * 8 + 1), date: dayOf(n * 8, INCOMES) });
-    const taxIds = taxes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'withheld', 'external'],
-        ...Array.from({ length: TAXES }, (_, n) =>
-          n < LINKED
-            ? [incomeOf(n).date, '50', 'EUR', 'true', n % 2 === 0 ? 'true' : 'false']
-            : [dayOf(n, TAXES), String(n % 50 === 0 ? -20 : 50 + (n % 300)), CURRENCIES[n % 4], 'false', 'false'],
-        ),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'taxes',
-        [
-          ['tax_row', 'record', 'record_row'],
-          ...Array.from({ length: LINKED }, (_, n) => [String(n + 1), 'incomes', incomeOf(n).row]),
-        ],
-        { taxes: taxIds, incomes: incomeIds },
+    const taxIds = importedIds(taxes, [
+      ['date', 'original_amount', 'original_currency', 'withheld', 'external'],
+      ...Array.from({ length: TAXES }, (_, n) =>
+        n < LINKED
+          ? [incomeOf(n).date, '50', 'EUR', 'true', n % 2 === 0 ? 'true' : 'false']
+          : [dayOf(n, TAXES), String(n % 50 === 0 ? -20 : 50 + (n % 300)), CURRENCIES[n % 4], 'false', 'false'],
       ),
-    ).toMatchObject({ failed: 0 });
-    const commissionIds = commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'type', 'institution', 'account', 'external', 'investment'],
-        ...Array.from({ length: COMMISSIONS }, (_, n) => {
-          if (n < LINKED) return [incomeOf(n).date, '5', 'EUR', 'banking', '', '', 'true', 'false'];
-          const row = [dayOf(n, COMMISSIONS), String(n % 40 === 0 ? -1 : 1 + (n % 20)), 'EUR'];
-          if (n % 3 === 0) return [...row, 'broker', 'IBKR', '', 'false', 'true'];
-          return [...row, 'banking', 'Monobank', 'Black', 'false', 'false'];
-        }),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'commissions',
-        [
-          ['commission_row', 'record', 'record_row'],
-          ...Array.from({ length: LINKED }, (_, n) => [String(n + 1), 'incomes', incomeOf(n).row]),
-        ],
-        { commissions: commissionIds, incomes: incomeIds },
-      ),
-    ).toMatchObject({ failed: 0 });
+    ]);
+    linkFees(
+      fees,
+      'taxes',
+      Array.from({ length: LINKED }, (_, n) => [taxIds[n + 1 - 1], 'incomes', incomeIds[Number(incomeOf(n).row) - 1]]),
+    );
+    const commissionIds = importedIds(commissions, [
+      ['date', 'original_amount', 'original_currency', 'type', 'institution', 'account', 'external', 'investment'],
+      ...Array.from({ length: COMMISSIONS }, (_, n) => {
+        if (n < LINKED) return [incomeOf(n).date, '5', 'EUR', 'banking', '', '', 'true', 'false'];
+        const row = [dayOf(n, COMMISSIONS), String(n % 40 === 0 ? -1 : 1 + (n % 20)), 'EUR'];
+        if (n % 3 === 0) return [...row, 'broker', 'IBKR', '', 'false', 'true'];
+        return [...row, 'banking', 'Monobank', 'Black', 'false', 'false'];
+      }),
+    ]);
+    linkFees(
+      fees,
+      'commissions',
+      Array.from({ length: LINKED }, (_, n) => [
+        commissionIds[n + 1 - 1],
+        'incomes',
+        incomeIds[Number(incomeOf(n).row) - 1],
+      ]),
+    );
     // Transfers from EUR to USD that lose a little.
     transfers.import([
       [

@@ -28,7 +28,7 @@ describe('CryptoInvestmentService export', () => {
 
     expect(exported).toEqual([
       COLUMNS,
-      ['2026-03-10', 'Binance', 'USDT', 'buy', '0.5', '2', '4', '1', 'EUR', '2', 'USD', 'Top up'],
+      ['2026-03-10', 'Binance', 'USDT', 'Buy', '0.5', '2', '4', '1', 'EUR', '2', 'USD', 'Top up'],
     ]);
     const other = newCryptoServices();
     expect(other.cryptoInvestments.import(exported)).toMatchObject({ imported: 1, failed: 0 });

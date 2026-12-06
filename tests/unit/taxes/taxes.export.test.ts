@@ -21,7 +21,7 @@ describe('TaxService.export', () => {
     );
     expect(unwrap(taxes.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
-      ['2026-03-10', '80', 'UA', 'social', '40'],
+      ['2026-03-10', '80', 'UA', 'Social', '40'],
     ]);
   });
 });

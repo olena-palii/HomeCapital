@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpenseDto, Result } from '@services';
 import { unwrap } from '../helpers';
-import { newIpc } from './helpers';
+import { registerHandlers } from '@ipc/handlers';
+import { newIpc, newServices } from './helpers';
 
 describe('registerHandlers', () => {
   it('categories:list returns the same result as the service', async () => {
     const ipc = newIpc();
     ipc.services.categories.create({ name: 'Food' });
     expect(await ipc.call('categories:list', { size: 10 })).toEqual(ipc.services.categories.list({ size: 10 }));
+  });
+
+  it('returns every channel it registered, so they can be removed', () => {
+    const registered: string[] = [];
+    const returned = registerHandlers(
+      (channel) => registered.push(channel),
+      newServices(),
+      () => true,
+    );
+    expect(returned).toEqual(registered);
+    expect(returned.length).toBeGreaterThan(0);
   });
 
   it('registers one channel per allowed method, named service:method', () => {

@@ -3,7 +3,6 @@ import path from 'node:path';
 import Papa from 'papaparse';
 import { DEFAULT_FORMATS } from './core';
 import type { ImportOptions, ImportResult, Result, ServiceDescription, Transact } from './core';
-import type { FeeKind } from './fees';
 
 /** Asks for a folder; `null` when the user cancels. Main passes the system folder dialog; tests pass a fake. */
 export type ChooseFolder = () => Promise<string | null>;
@@ -56,37 +55,6 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   transfers: 'transfers.csv',
 };
 
-/** A file of links inside the folder: the links of a kind of fee, or the links of the refunds of every table. */
-export type DataTransferLink = FeeKind | 'refunds';
-
-/**
- * The files of links inside the folder, by row numbers: which record each fee was charged on, and which record each
- * refund gives back.
- */
-export const DATA_TRANSFER_LINK_FILES: Record<DataTransferLink, string> = {
-  commissions: 'refs_commissions.csv',
-  taxes: 'refs_taxes.csv',
-  refunds: 'refs_refunds.csv',
-};
-
-const LINK_KINDS: FeeKind[] = ['commissions', 'taxes'];
-const LINK_FILES = Object.keys(DATA_TRANSFER_LINK_FILES) as DataTransferLink[];
-
-/** How many links of fees an import made, and how many it could not make. */
-export type LinkCounts = { linked: number; failed: number };
-
-/** What the transfer needs from the service of the fees: their links as a file and back. */
-export interface DataTransferLinks {
-  exportLinks(kind: FeeKind): string[][];
-  importLinks(kind: FeeKind, data: string[][], ids: Partial<Record<string, (number | null)[]>>): LinkCounts;
-}
-
-/** What the transfer needs from the service of the refunds: their links as a file and back. */
-export interface DataTransferRefunds {
-  exportLinks(): string[][];
-  importLinks(data: string[][], ids: Partial<Record<string, (number | null)[]>>): LinkCounts;
-}
-
 /** What the transfer needs from the service of a table. */
 export interface DataTransferSource {
   describe(): ServiceDescription;
@@ -106,15 +74,22 @@ export type ImportAllResult =
       opened: true;
       path: string;
       tables: Partial<Record<DataTransferTable, ImportResult>>;
-      /** The links of the fees and of the refunds, for each link file the folder has. */
-      links: Partial<Record<DataTransferLink, LinkCounts>>;
     };
 
-/** Rows of the files found in a folder, header first: those of the tables, and those of the links. */
-type FolderData = {
-  tables: Partial<Record<DataTransferTable, string[][]>>;
-  links: Partial<Record<DataTransferLink, string[][]>>;
-};
+/** Rows of the files of the tables found in a folder, header first. */
+type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>> };
+
+/**
+ * A column name in title case.
+ * @param column - the name of a column, such as `original_amount`.
+ * @returns the header of the column in a file of all data, such as `Original Amount`.
+ */
+function titleCase(column: string): string {
+  return column
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
 
 /** Whether a caught error says the file does not exist. */
 function isMissing(error: unknown): boolean {
@@ -130,16 +105,15 @@ function messageOf(error: unknown): string {
 export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
-    private readonly links: DataTransferLinks,
-    private readonly refunds: DataTransferRefunds,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
+    private readonly takeSnapshot: () => void,
   ) {}
 
   /**
    * Asks for a folder, then writes one CSV file per table into it: the columns the import of the table reads, rows
-   * in the order they were added, then the files of the links of fees and of refunds. A file of the same name is overwritten;
-   * other files are left alone.
+   * in the order they were added. Links of fees and of refunds are not written. A file of the same name is
+   * overwritten; other files are left alone.
    * @returns the folder and the number of rows per table, `{ saved: false }` when the user canceled, or an issue
    *   that names the file that could not be written.
    */
@@ -163,19 +137,13 @@ export class DataTransferService {
       if (!written.ok) return written;
       rows[table] = exported.data.length - 1;
     }
-    for (const kind of LINK_KINDS) {
-      const written = await write(DATA_TRANSFER_LINK_FILES[kind], this.links.exportLinks(kind));
-      if (!written.ok) return written;
-    }
-    const written = await write(DATA_TRANSFER_LINK_FILES.refunds, this.refunds.exportLinks());
-    if (!written.ok) return written;
     return { ok: true, data: { saved: true, path: folder, rows } };
   }
 
   /**
-   * Asks for a folder, then imports its files, in table order, through the import of each table, then links the
-   * fees by the link files. Stored rows are kept; duplicates follow the rule of each table. A missing file is
-   * skipped; failed rows do not stop the others.
+   * Asks for a folder, then imports its files, in table order, through the import of each table. Stored rows are
+   * kept; duplicates follow the rule of each table. A missing file is skipped; failed rows do not stop the others.
+   * Files of links in the folder are ignored, so no fee or refund is linked.
    * @returns the folder and the import result of every table that has a file, `{ opened: false }` when the user
    *   canceled, or an issue when a file cannot be read or the folder has none of the files.
    */
@@ -191,29 +159,26 @@ export class DataTransferService {
   }
 
   /**
-   * Asks for a folder, deletes the stored rows, then imports the folder as `importAll` does. Rates are deleted only
-   * when the folder has their file; built-in rows stay. The files are read first, and the delete and the import are
-   * one transaction, so a folder that cannot be read deletes nothing. A folder with none of the files only deletes.
-   * @returns the same as `importAll`.
+   * Takes a snapshot of the database, then deletes every row of every table `exportAll` writes, rates included, in
+   * one transaction. Built-in rows stay: the institution Cash and the Unknown category of each category table.
+   * @returns ok, or an issue when the snapshot failed; then nothing is deleted.
    */
-  async replaceAll(): Promise<Result<ImportAllResult>> {
-    const folder = await this.chooseFolder();
-    if (folder === null) return { ok: true, data: { opened: false } };
-    const read = await this.readFolder(folder);
-    if (!read.ok) return read;
-    const imported = this.transact(() => {
+  removeAll(): Result<void> {
+    try {
+      this.takeSnapshot();
+    } catch (error) {
+      return { ok: false, issues: [{ message: `The snapshot failed: ${messageOf(error)}` }] };
+    }
+    this.transact(() => {
       // Reverse order: a table is emptied before the tables it points at.
-      for (const table of [...DATA_TRANSFER_TABLES].reverse()) {
-        if (table !== 'rates' || read.data.tables.rates) this.sources[table].batchDelete({});
-      }
-      return this.importTables(read.data);
+      for (const table of [...DATA_TRANSFER_TABLES].reverse()) this.sources[table].batchDelete({});
     });
-    return { ok: true, data: { opened: true, path: folder, ...imported } };
+    return { ok: true, data: undefined };
   }
 
   /** Reads the files of the tables that the folder has; files are written in the default formats, with a byte order mark. */
   private async readFolder(folder: string): Promise<Result<FolderData>> {
-    const data: FolderData = { tables: {}, links: {} };
+    const data: FolderData = { tables: {} };
     /** The rows of a file; null for a file the folder does not have. */
     const read = async (file: string): Promise<Result<string[][] | null>> => {
       try {
@@ -229,48 +194,33 @@ export class DataTransferService {
       if (!rows.ok) return rows;
       if (rows.data) data.tables[table] = rows.data;
     }
-    for (const kind of LINK_FILES) {
-      const rows = await read(DATA_TRANSFER_LINK_FILES[kind]);
-      if (!rows.ok) return rows;
-      if (rows.data) data.links[kind] = rows.data;
-    }
     return { ok: true, data };
   }
 
-  /**
-   * Imports the read files in table order, then links the fees and the refunds by what each row of the files was
-   * stored as. The fees first: a linked refund of a fee is charged on the record of its original.
-   */
-  private importTables(data: FolderData): {
-    tables: Partial<Record<DataTransferTable, ImportResult>>;
-    links: Partial<Record<DataTransferLink, LinkCounts>>;
-  } {
+  /** Imports the read files in table order. */
+  private importTables(data: FolderData): { tables: Partial<Record<DataTransferTable, ImportResult>> } {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
-    const ids: Partial<Record<string, (number | null)[]>> = {};
     for (const table of DATA_TRANSFER_TABLES) {
       const rows = data.tables[table];
-      if (!rows) continue;
-      const { ids: stored, ...result } = this.sources[table].import(rows, { ...DEFAULT_FORMATS, rowIds: true });
-      tables[table] = result;
-      ids[table] = stored;
+      if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
     }
-    const links: Partial<Record<DataTransferLink, LinkCounts>> = {};
-    for (const kind of LINK_KINDS) {
-      const rows = data.links[kind];
-      if (rows) links[kind] = this.links.importLinks(kind, rows, ids);
-    }
-    if (data.links.refunds) links.refunds = this.refunds.importLinks(data.links.refunds, ids);
-    return { tables, links };
+    return { tables };
   }
 
-  /** Every row of a table with the columns its import reads, oldest first, so an import stores them in this order. */
+  /**
+   * Every row of a table with the columns its import reads, oldest first, so an import stores them in this order. The
+   * headers are in title case: `Original Amount` for `original_amount`.
+   */
   private exportTable(table: DataTransferTable): Result<string[][]> {
     const source = this.sources[table];
     const { exportColumns, importFields } = source.describe();
     const readable = new Set([...importFields.required, ...importFields.optional]);
-    return source.export(
+    const exported = source.export(
       { sortBy: 'id', sortOrder: 'asc' },
       exportColumns.filter((column) => readable.has(column)),
     );
+    if (!exported.ok) return exported;
+    const [header, ...rows] = exported.data;
+    return { ok: true, data: [header.map(titleCase), ...rows] };
   }
 }

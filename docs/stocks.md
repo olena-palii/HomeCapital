@@ -117,8 +117,8 @@ Batch update, batch delete, and export pick their stocks as described in the
 
 **Rules.**
 
-- [ ] Columns can be `ticker`, `sync_symbol`, `asset_class`, `currency`, and `description`, written as stored; a value that is not
-      set is an empty cell.
+- [ ] Columns can be `ticker`, `sync_symbol`, `asset_class`, `currency`, and `description`, written as stored, except
+      `asset_class` with a capital first letter (`Equities`); a value that is not set is an empty cell.
 - [ ] The file is saved as `stocks-{today}.csv`.
 - [ ] An export can be imported back as is.
 

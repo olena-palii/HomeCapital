@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.0] - 2026-12-06 - Backup
+
+### Added
+
+- Create Backup and Restore Backup of the database file in the File menu.
+- Snapshots of the database before a migration, a restore, and Remove All Data.
+- Restore dialog at launch when the database cannot be updated to this version.
+- Remove All Data in the File menu.
+
+### Changed
+
+- Migrations run on a copy of the database and refuse unknown recorded migrations.
+- Default currency rates are downloaded only from the year of the earliest record.
+- Exported values of fixed lists start with a capital letter.
+- Export All Data and Import All Data no longer carry links of fees and refunds.
+- Export All Data writes headers in title case; imports read headers in any case.
+
+### Removed
+
+- Import and Replace All Data.
+- Recovery from the `data.db.backup` file at launch.
+
 ## [0.67.0] - 2026-12-05 - Transactions
 
 ### Added

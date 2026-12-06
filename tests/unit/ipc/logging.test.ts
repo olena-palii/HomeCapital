@@ -151,7 +151,10 @@ describe('IPC logging', () => {
     const ipc = newIpc();
     const gbp = ipc.services.currencies.list({ search: 'GBP' }).items[0];
     await ipc.call('currencies:favorite', gbp.id);
-    expect(logLines()).toEqual([`[INFO] currencies:favorite args=[${gbp.id}] -> ok`]);
+    // The sync the call starts logs on its own.
+    expect(logLines().filter((line) => !line.includes('Rates sync'))).toEqual([
+      `[INFO] currencies:favorite args=[${gbp.id}] -> ok`,
+    ]);
   });
 
   it('logs export as a user action, with the number of rows of the file', async () => {

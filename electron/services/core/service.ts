@@ -59,11 +59,6 @@ export interface ImportResult {
   changed?: number;
   /** With `changed`: the file's header, then each changed row as in the file, in file order; empty when none. */
   changedRows?: string[][];
-  /**
-   * Only when asked with `rowIds`: for each data row of the file, in file order, the id of the record it was stored
-   * as; null for a failed row, a duplicate, and a row written over a stored one.
-   */
-  ids?: (number | null)[];
 }
 
 export interface ImportOptions {
@@ -76,8 +71,6 @@ export interface ImportOptions {
   dateFormat?: string;
   /** Number format of number cells; default `.` decimals without grouping. */
   numberFormat?: NumberFormat;
-  /** Whether the result has `ids`: what each data row was stored as. For a caller that links the stored rows. */
-  rowIds?: boolean;
 }
 
 export type Status = { ok: true } | { ok: false; issues: Issue[] };
@@ -111,33 +104,6 @@ export type UpdateResult = { updated: number; following?: number; otherCurrency?
  */
 function manualPatch(patch: Record<string, unknown>): Record<string, unknown> {
   return Object.keys(patch).length > 0 ? { ...patch, origin: 'manual' } : patch;
-}
-
-/**
- * The id each data row of an imported file was stored as.
- * @param count - number of data rows of the file.
- * @param fresh - the rows given to the write, in file order.
- * @param duplicates - those of them the write skipped.
- * @param written - the rows the write stored, in the order of the rows it did not skip.
- * @param fileIndex - the place of each given row in the file.
- * @returns an id per data row; null for a row that was not stored, and for every row when the write did not store
- * one row per row it kept, as a write over stored rows does.
- */
-function storedIds(
-  count: number,
-  fresh: unknown[],
-  duplicates: unknown[],
-  written: { id: number }[],
-  fileIndex: Map<unknown, number>,
-): (number | null)[] {
-  const ids = new Array<number | null>(count).fill(null);
-  const skipped = new Set(duplicates);
-  const kept = fresh.filter((row) => !skipped.has(row));
-  if (kept.length !== written.length) return ids;
-  kept.forEach((row, index) => {
-    ids[fileIndex.get(row) as number] = written[index].id;
-  });
-  return ids;
 }
 
 /** Failure of a write that would duplicate a stored row. */
@@ -688,10 +654,17 @@ export abstract class ImportService<
    * Imports a user-supplied CSV-shaped table. Rows get `origin = 'imported'`; existing keys follow `onDuplicate`.
    * @param data - rows where the first row is the header and the rest are data rows; cell values are trimmed.
    * @param options - column mapping and formats of the file's date and number cells; a format left out is guessed.
+   *   Without a mapping, a header is read in any case and with spaces for underscores: `Original Amount`.
    * @returns counts of inserted, updated, duplicate, and failed rows; `duplicateRows` is a CSV-shaped table of the rows skipped as duplicates; `failedRows` is a CSV-shaped table of failed rows with an appended `Error` column, empty when nothing failed; the formats the file was read with.
    */
   import(data: string[][], options: ImportOptions = {}): ImportResult {
-    const result = this.importRows(data, { ...options, onDuplicate: this.onDuplicate, origin: 'imported' });
+    // Without a mapping a column goes by its header, read in any case and with spaces for underscores.
+    const [fileHeader = [], ...rows] = data;
+    const read = options.columns ? data : [fileHeader.map(headerKey), ...rows];
+    const result = withFileHeader(
+      this.importRows(read, { ...options, onDuplicate: this.onDuplicate, origin: 'imported' }),
+      fileHeader,
+    );
     const how = (passed: unknown) => (passed === undefined ? 'guessed' : 'passed');
     const { decimal, group } = result.numberFormat;
     log.info(
@@ -743,7 +716,6 @@ export abstract class ImportService<
         failedRows: [],
         ...formats,
         created: {},
-        ...(opts.rowIds ? { ids: [] } : {}),
       };
     const schema = this.importSchema(formats);
 
@@ -791,7 +763,6 @@ export abstract class ImportService<
       ...(changed
         ? { changed: changedIndexes.length, changedRows: duplicateTable(header, rawRows, changedIndexes) }
         : {}),
-      ...(opts.rowIds ? { ids: storedIds(rawRows.length, fresh, duplicates, rows, fileIndex) } : {}),
     };
   }
 
@@ -973,4 +944,30 @@ function duplicateTable(header: string[], rawRows: string[][], indexes: number[]
 function plainCell(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') return String(value);
   return '';
+}
+
+/**
+ * The key a header of a file stands for: trimmed, in lower case, with underscores for spaces.
+ * @param header - a header of a file, such as `Original Amount`.
+ * @returns the key, such as `original_amount`.
+ */
+function headerKey(header: string): string {
+  return header.trim().toLowerCase().replace(/\s+/g, '_');
+}
+
+/**
+ * An import result whose tables of rows start with the header of the file, as the file has it.
+ * @param result - the result of an import of the file with its header read as keys.
+ * @param fileHeader - the header of the file.
+ * @returns the result with the header of the file in place of the keys.
+ */
+function withFileHeader(result: ImportResult, fileHeader: string[]): ImportResult {
+  const restore = (table: string[][]) =>
+    table.length === 0 ? table : [[...fileHeader, ...table[0].slice(fileHeader.length)], ...table.slice(1)];
+  return {
+    ...result,
+    duplicateRows: restore(result.duplicateRows),
+    failedRows: restore(result.failedRows),
+    ...(result.changedRows ? { changedRows: restore(result.changedRows) } : {}),
+  };
 }

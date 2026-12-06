@@ -10,7 +10,10 @@ SQLite via `better-sqlite3` wrapped with Drizzle ORM. Production DB path: `app.g
 electron/
   db/
     connection.ts         # openDb, memoryDb — drizzle-wrapped SQLite connection factory
-    migrator.ts           # runMigrations — backup → migrate → restore on failure
+    migrator.ts           # runMigrations — check the recorded migrations, migrate a copy, swap it in; __app_migrations
+    snapshots.ts          # takeSnapshot, listSnapshots — copies of the database kept before it changes, 5 at most
+    backup.ts             # checkBackup, createBackup, restoreBackup — a backup file of the database and its restore
+    launch.ts             # launchDatabase — bring the database to the running version, or ask what to restore
     repository.ts         # ReadRepository and Repository interfaces + shared types
     drizzle.ts            # DrizzleReadRepository, DrizzleRepository — generic Drizzle-backed implementations
     query.ts              # Query — WHERE and ORDER BY clauses over the columns of a table or view
@@ -46,14 +49,14 @@ electron/
     stock-prices.ts       # StockPriceService — daily closes of the stocks, their sync from the online source, and the price status of a stock
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
-    data-transfer.ts      # DataTransferService: every table to a folder of CSV files and back, for the File menu, with the links of the fees
-    fees.ts               # FeeService — the fees of a record with the hidden fee of a transfer and the percent, linking from both ends, and the link files of all data
+    data-transfer.ts      # DataTransferService: every table to a folder of CSV files and back, and Remove All Data, for the File menu
+    fees.ts               # FeeService — the fees of a record with the hidden fee of a transfer and the percent, and linking from both ends
     fee-links.ts          # the link of a commission or a tax to its record: fields, rule, filter, and the listed record
     withheld-fees.ts      # WithheldFeeService — AccountRecordService of a commission or a tax: only a fee withheld from a payment takes a record, an External fee is always withheld, and losing it unlinks
     record-accounts.ts    # AccountRecordService — ConvertedService of a table whose records have an optional account: its rules, list columns, filters, sort, search, and file columns; the account helpers transactions and statements share
     transactions.ts       # TransactionService — the operations of imported statements: the statement import with the account of a row, the duplicate and changed-operation rules, and the list
     statements.ts         # StatementService — the imported periods of each account, recorded by the statement import
-    refunds.ts            # RefundService — the link of a refund to its original across the five tables with refunds: both ends of it, the candidates, and the link file of all data
+    refunds.ts            # RefundService — the link of a refund to its original across the five tables with refunds: both ends of it and the candidates
     core/
       index.ts            # barrel re-exports only
       service.ts          # ReadService / CrudService / ImportService — generic list, CRUD, import, seed, export over Repository
@@ -89,7 +92,7 @@ electron/
     events.ts             # forwardEvents — main-to-renderer events (data-changed after rates change)
   config.ts               # values intended to become user settings
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
-  menu.ts                 # setAppMenu: native app menu with File -> export and import of all data, Help -> Open Logs Folder
+  menu.ts                 # setAppMenu: native app menu with File -> export, import, and removal of all data, backups, Help -> Open Logs Folder
   main.ts                 # wires logging, crash handlers, DB, services, IPC handlers and events, BrowserWindow
   preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged
 ```
@@ -107,7 +110,11 @@ electron/
 
 ## Boundaries
 
-- `runMigrations` (called from `main.ts` at startup) backs up the DB, delegates to Drizzle's `migrate()`, and restores from backup on failure. Auto-restores if a corrupt DB sits next to a backup. On failure the app shows a native error dialog and refuses to launch.
+- `launchDatabase` (called from `main.ts` at startup) runs `runMigrations` and, on a problem, asks through the `ask` that `main.ts` passes (a system message box) what to restore, until a restore succeeds or the choice is to quit. `db/` never imports `electron`: the message box and the file dialogs stay in `main.ts` and `menu.ts`.
+- Nothing changes the database file in place when it can fail. `runMigrations` and `restoreBackup` work on a copy and swap it in on success; the database of before goes into the snapshots folder. `createBackup` and the snapshot of a running app use `VACUUM INTO` on a connection of their own; a launch moves the file, because nothing has it open.
+- `runMigrations` checks the migrations recorded in `__drizzle_migrations` against the journal before it runs anything: their `created_at` values, in order, must equal the first `when` values of the journal. It writes the name of every recorded migration into `__app_migrations` (`created_at`, `tag`), which it creates itself, outside the schema; a refusal names a migration from there, or by its date.
+- A migration merged into main is never changed or replaced; a branch may regenerate its own until it is merged.
+- Services never import `electron` or the database files: `DataTransferService.removeAll` gets `takeSnapshot` through `createServices`.
 - Adding a domain: define the table via `baseTable('<domain>', { ...extra columns })` in `db/schema/<domain>.ts`, re-export from the barrel, then run `npm run db:generate`.
 - `ReadRepository<TRow, TColumn>` (`db/repository.ts`: `find`, `list`, `export`, and the aggregates `sum`, `totals`, `min`, `max`, `years`) is implemented by `DrizzleReadRepository<T extends ReadSource>` (`db/drizzle.ts`) over a table or a view. `Repository<TRow, TInsert, TColumn>` extends it with writes and is implemented by `DrizzleRepository<T extends TableSource>`, which extends `DrizzleReadRepository` and takes tables only. A view gets a `DrizzleReadRepository`. Row/insert types are inferred from the table — no hand-written `*Db` interfaces, no per-domain subclasses. Joins live in SQL views, never in the repository.
 - Fields (`services/core/fields.ts`) only describe a value: validation, parsing of imported cells, export format, and `matchKey`. They never read or write data; lookups in other tables (does the id exist, which row has this label, adding a missing row) happen in services. A `ForeignIdField` may hold the service it points at and the label field of that service, as part of its description only: it never calls that service. Every lookup through it lives in `ForeignFields` (`services/core/foreign-fields.ts`): id checks in create and update, labels in `list` and `export`, label to id in import. Text the user types is a `StringField` and sorts alphanumerically, numbers by value (the SQL function `sort_key`, registered in `openDb`); codes, enums, and dates use their own fields and sort as stored.
@@ -126,7 +133,7 @@ electron/
 - Every convertible table is passed to `YearService` and added to `RateService` as a records source (`addRecordsSource`) in `createServices`, so a new convertible domain joins the year list, the sync status, and the sync without changing other services.
 - Boolean columns use `integer({ mode: 'boolean' })` — no manual 0/1 conversion.
 - `origin` (`manual | fetched | imported | preloaded`) is set only by the system: `create` / `update` / `batchUpdate` → `manual`, `import` → `imported`, `seed` → `preloaded`, fetched data from third-party sources → `fetched`. It is never user input.
-- User-editable default data (categories, rates) ships as a first-launch seed (`db/seed/<domain>.csv`, loaded by `main.ts` only when `runMigrations` reports `newDatabaseCreated`, i.e. this launch created the DB file), never as a migration. Fixed catalogs every install needs (currencies, the built-in Unknown category) stay in migrations. A schema or import change that breaks a seed file must update it in the same change; `npm run test:seed` catches it.
+- User-editable default data (categories, rates) ships as a first-launch seed (`db/seed/<domain>.csv`, loaded by `main.ts` only when `launchDatabase` reports `newDatabaseCreated`, i.e. this launch created the DB file; a restore and Remove All Data load none), never as a migration. Fixed catalogs every install needs (currencies, the built-in Unknown category) stay in migrations. A schema or import change that breaks a seed file must update it in the same change; `npm run test:seed` catches it.
 - Every third-party HTTP call goes through `httpRequest`, which runs it in the app-wide queue of its server origin, and an injected client interface (`clients/`). Clients never create queues. Unit tests use a fake client and never hit the network; each real client has one tiny contract test in `tests/contract/` (`npm run test:contract`).
 - `config.ts` holds only values intended to become user settings. Internal constants (URLs, timeouts, retry waits) are named constants in the module that uses them.
 - `DrizzleRepository` batches large row sets in chunks of 500 so imports stay under SQLite's expression-depth (1000) and variable (32766) limits: `insert` and `upsert` each run inside one transaction; the key lookups of `insert` and `upsert` run per chunk.

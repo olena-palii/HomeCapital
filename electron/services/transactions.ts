@@ -760,7 +760,7 @@ export class TransactionService extends ConvertedService<
       imported: inserted.length + plainInserted.length,
       updated,
       duplicates: [...duplicates, ...plainDuplicates],
-      // In the order of the given rows, as the ids of an import with `rowIds` read them.
+      // In the order of the given rows.
       rows: rows.flatMap((row) => {
         const dto = writtenAs.get(row);
         return dto ? [dto] : [];

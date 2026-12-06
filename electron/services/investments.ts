@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { AssetClass, FilterOptions, investments, ReadRepository, Repository, SortSpec } from '@db';
-import { investmentOperations } from '@db';
+import { assetClasses, investmentOperations } from '@db';
 import {
   ConvertedService,
   EnumField,
@@ -76,6 +76,9 @@ const EXPORT_COLUMNS = [
   'description',
 ] as const;
 
+/** The asset class of the stock of an investment, as the export writes it. */
+const ASSET_CLASS = new EnumField('asset_class', assetClasses);
+
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
 
@@ -143,6 +146,12 @@ export class InvestmentService extends ConvertedService<
   }
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
+  }
+
+  /** The asset class of the stock is written as the Stocks page writes it: `Equities`. */
+  protected override formatField(column: string): (row: Record<string, unknown>) => string {
+    if (column === 'asset_class') return (row) => ASSET_CLASS.exportFormat(row.asset_class);
+    return super.formatField(column);
   }
   protected defaultSort: SortSpec<InvestmentDto>[] = [
     { column: 'date', order: 'desc' },

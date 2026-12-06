@@ -49,7 +49,9 @@ around.
       with its location.
 - [ ] Startup records either that schema changes were applied or that
       there were none to apply.
-- [ ] A database restored from a backup at startup is recorded.
+- [ ] A launch that cannot update the database is recorded as a warning
+      with the reason; a database restored at startup is recorded with the
+      file it was restored from.
 - [ ] Each seed file that loads is recorded with its counts; rows rejected
       by validation are recorded as a warning; a seed file that fails to
       load is recorded as an error with technical details.

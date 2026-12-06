@@ -42,7 +42,7 @@ class InstitutionCodeField extends Field {
 const fields = {
   name: new StringField('name', 100).unique(),
   code: new InstitutionCodeField('code', 10).nullable().unique(),
-  kind: new EnumField<InstitutionKind>('kind', ['bank', 'broker', 'exchange']).capitalized(),
+  kind: new EnumField<InstitutionKind>('kind', ['bank', 'broker', 'exchange']),
 } as const satisfies FieldsOf<InstitutionDto>;
 
 type Fields = typeof fields;

@@ -20,8 +20,8 @@ describe('CommissionService.export', () => {
     addCommission(services, { date: '2026-03-11', original_amount: 5.5 });
     expect(unwrap(services.commissions.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
-      ['2026-03-11', '5.5', 'EUR', '5.5', 'EUR', 'unknown', ''],
-      ['2026-03-10', '10', 'EUR', '10', 'EUR', 'atm', 'Cash'],
+      ['2026-03-11', '5.5', 'EUR', '5.5', 'EUR', 'Unknown', ''],
+      ['2026-03-10', '10', 'EUR', '10', 'EUR', 'Atm', 'Cash'],
     ]);
   });
 
@@ -56,33 +56,6 @@ describe('CommissionService.export', () => {
     expect(services.commissions.get(linked.id)).toMatchObject({ income_id: income.id, description: 'Fee' });
   });
 
-  it('an import asked for row ids answers the id each data row was stored as, and none for a failed or a duplicate row', () => {
-    const services = newCommissionServices();
-    const stored = addCommission(services, { original_amount: 7 });
-    const result = services.commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency'],
-        ['2026-03-11', '4', 'EUR'],
-        ['2026-03-11', 'much', 'EUR'],
-        ['2026-03-10', '7', 'EUR'],
-        ['2026-03-12', '5', 'EUR'],
-      ],
-      { rowIds: true },
-    );
-    const byAmount = new Map(services.commissions.list().items.map((row) => [row.original_amount, row.id]));
-    expect(result.ids).toEqual([byAmount.get(4), null, null, byAmount.get(5)]);
-    expect(byAmount.get(7)).toBe(stored.id);
-    expect(
-      services.commissions.import([['date', 'original_amount', 'original_currency']], { rowIds: true }).ids,
-    ).toEqual([]);
-    expect(
-      services.commissions.import([
-        ['date', 'original_amount', 'original_currency'],
-        ['2026-03-13', '6', 'EUR'],
-      ]),
-    ).not.toHaveProperty('ids');
-  });
-
   it('writes the account next to the institution, and the file is imported back as is', () => {
     const services = newCommissionServices();
     const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
@@ -104,8 +77,8 @@ describe('CommissionService.export', () => {
     const file = unwrap(services.commissions.export({ sortBy: 'id', sortOrder: 'asc' }, columns as CommissionField[]));
     expect(file).toEqual([
       columns,
-      ['2026-03-10', '10', 'EUR', 'banking', 'Monobank', 'Card', 'Black', '1234'],
-      ['2026-03-10', '3', 'EUR', 'banking', 'Monobank', '', '', ''],
+      ['2026-03-10', '10', 'EUR', 'Banking', 'Monobank', 'Card', 'Black', '1234'],
+      ['2026-03-10', '3', 'EUR', 'Banking', 'Monobank', '', '', ''],
     ]);
     unwrap(services.commissions.batchDelete({}));
     expect(services.commissions.import(file)).toMatchObject({ imported: 2, failed: 0 });

@@ -2,8 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain, net, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { openDb } from '@db';
-import { runMigrations } from '@db/migrator';
+import dayjs from 'dayjs';
+import { createBackup, launchDatabase, openDb, restoreBackup, takeSnapshot } from '@db';
+import type { DatabasePaths, LaunchChoice, LaunchProblem } from '@db';
 import { loadSeeds } from '@db/seed';
 import { createServices, startServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
@@ -126,7 +127,7 @@ app.on('activate', () => {
   }
 });
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   if (DEV_ICON) app.dock?.setIcon(DEV_ICON);
   const logsPath = app.getPath('logs');
   initLog(logsPath);
@@ -135,47 +136,93 @@ void app.whenReady().then(() => {
   );
   setOnlineCheck(() => !app.commandLine.hasSwitch('offline') && net.isOnline());
   const dbPath = path.join(app.getPath('userData'), 'data.db');
-  const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
-  const result = runMigrations(dbPath, migrationsFolder);
-  if (!result.success) {
-    log.error(`Migration failed: ${result.message}`);
-    dialog.showErrorBox('Migration failed', result.message);
+  const paths: DatabasePaths = {
+    dbPath,
+    migrationsFolder: path.join(app.getAppPath(), 'electron/db/migrations'),
+    snapshotsFolder: path.join(app.getPath('userData'), 'snapshots'),
+  };
+  const result = await launchDatabase(paths, (problem) => askLaunch(problem, paths.snapshotsFolder));
+  if (!result.ready) {
+    log.info('Quit: the database was not updated');
     app.quit();
     return;
   }
-  if (result.databaseRestored) log.info('Database restored from backup');
   log.info(`Database ${result.newDatabaseCreated ? 'created' : 'found'} at ${dbPath}`);
-  log.info(result.databaseMigrationApplied ? 'Migrations applied' : 'No new migrations');
-  const db = openDb(dbPath);
-  app.on('will-quit', () => db.close());
-  const services = createServices(
-    db,
-    new FrankfurterClient(),
-    undefined,
-    chooseSavePath,
-    chooseFolder,
-    new YahooClient(),
-  );
-  if (result.newDatabaseCreated) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
-  else log.info('Seeds skipped: database already existed');
-  registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
-  forwardEvents(services, (channel) => {
+  const send = (channel: string) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel);
     }
-  });
-  setAppMenu(logsPath, {
-    dataTransfer: services.dataTransfer,
-    canReplace: !app.isPackaged,
-    // Every page may show imported rows, so the windows load again.
-    onDataChanged: () => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.reload();
-      }
-    },
-  });
+  };
+  // Every page may show other rows, so the windows load again.
+  const reloadWindows = () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.reload();
+    }
+  };
+  let db = openDb(dbPath);
+  app.on('will-quit', () => db.close());
+  let channels: string[] = [];
+
+  /**
+   * Builds the services on the open database and connects them: IPC handlers, events, the File menu, and the first
+   * syncs, which run in the background.
+   * @param seed - whether this launch created the database, so its seed data is loaded.
+   */
+  const start = (seed: boolean): void => {
+    const services = createServices(
+      db,
+      new FrankfurterClient(),
+      undefined,
+      chooseSavePath,
+      chooseFolder,
+      new YahooClient(),
+      () => {
+        const snapshot = takeSnapshot(paths);
+        log.info(`Snapshot taken: ${snapshot.path}`);
+      },
+    );
+    if (seed) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
+    else log.info('Seeds skipped: database already existed');
+    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
+    forwardEvents(services, send);
+    setAppMenu(logsPath, {
+      dataTransfer: services.dataTransfer,
+      backup: {
+        snapshotsFolder: paths.snapshotsFolder,
+        backupName: () => `grand-capital-${dayjs().format('YYYY-MM-DD')}-${app.getVersion()}.db`,
+        create: (destPath) => createBackup(dbPath, destPath),
+        // The connection is closed right before the swap; a swap that fails leaves the database in its place, and
+        // the app works on it again.
+        restore: (file) => {
+          let closed = false;
+          try {
+            return restoreBackup(file, paths, () => {
+              db.close();
+              closed = true;
+            });
+          } catch (err) {
+            if (closed) reopen();
+            throw err;
+          }
+        },
+        reopen,
+      },
+      onDataChanged: reloadWindows,
+    });
+    // A download of the services of a database that was swapped out fails on its closed connection: only logged.
+    startServices(services).catch((err: unknown) => log.error(`Start sync failed: ${String(err)}`));
+  };
+
+  /** Works on the restored database without starting the app again: new services, handlers, and pages. */
+  const reopen = (): void => {
+    for (const channel of channels) ipcMain.removeHandler(channel);
+    db = openDb(dbPath);
+    start(false);
+    reloadWindows();
+  };
+
+  start(result.newDatabaseCreated);
   createWindow();
-  void startServices(services);
 });
 
 /**
@@ -202,4 +249,47 @@ async function chooseFolder(): Promise<string | null> {
     ? await dialog.showOpenDialog(win, options)
     : await dialog.showOpenDialog(options);
   return canceled || filePaths.length === 0 ? null : filePaths[0];
+}
+
+/** `05.12.2026 14:02`: the time of a snapshot as the launch box shows it. */
+const SNAPSHOT_TIME = 'DD.MM.YYYY HH:mm';
+
+/**
+ * Asks with a system message box what to do about a database this version cannot use. Choose a File... opens the
+ * file dialog in the snapshots folder; cancelling it shows the box again.
+ * @param problem - why the database cannot be used, the last snapshot that fits, and why a chosen file was refused.
+ * @param snapshotsFolder - folder the file dialog opens in.
+ * @returns the choice.
+ */
+async function askLaunch(problem: LaunchProblem, snapshotsFolder: string): Promise<LaunchChoice> {
+  log.warn(`Database cannot be updated: ${problem.reason}${problem.refused ? ` Refused: ${problem.refused}` : ''}`);
+  const { lastSnapshot } = problem;
+  const choices = lastSnapshot ? (['last', 'file', 'quit'] as const) : (['file', 'quit'] as const);
+  const labels = { last: 'Restore Last', file: 'Choose a File...', quit: 'Quit' };
+  const restore = lastSnapshot
+    ? [
+        `The last snapshot was made on ${dayjs(lastSnapshot.madeAt).format(SNAPSHOT_TIME)}.`,
+        'Restore it, or choose an earlier snapshot or a backup file.',
+        'The current database is kept as a snapshot.',
+      ].join('\n')
+    : 'No snapshot fits this version. Choose a backup file.';
+  const detail = [...(problem.refused ? [problem.refused] : []), problem.reason, restore].join('\n\n');
+  for (;;) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message: 'The database cannot be updated to this version',
+      detail,
+      buttons: choices.map((choice) => labels[choice]),
+      defaultId: 0,
+      cancelId: choices.length - 1,
+    });
+    const choice = choices[response];
+    if (choice !== 'file') return { kind: choice };
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      defaultPath: snapshotsFolder,
+      properties: ['openFile'],
+      filters: [{ name: 'Database', extensions: ['db'] }],
+    });
+    if (!canceled && filePaths.length > 0) return { kind: 'file', path: filePaths[0] };
+  }
 }

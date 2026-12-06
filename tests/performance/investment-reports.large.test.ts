@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unwrap } from '../unit/helpers';
+import { importedIds, linkFees } from './stored';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
 
@@ -64,61 +65,47 @@ describe('Investment reports on 10 years of data', () => {
       ...TRADING_DAYS.flatMap((date, d) => STOCKS.map((stock, s) => [date, stock, String(50 + s + (d % 100) / 10)])),
     ]);
     // Per stock and broker, three buys of 2 for each sale of 1: positions only grow.
-    const investmentIds = investments.import(
-      [
-        ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
-        ...Array.from({ length: INVESTMENTS }, (_, n) => [
-          dayOf(n, INVESTMENTS),
-          BROKERS[n % 3],
-          STOCKS[n % 50],
-          Math.floor(n / 150) % 4 === 3 ? 'sell' : 'buy',
-          Math.floor(n / 150) % 4 === 3 ? '1' : '2',
-          String(50 + (n % 50)),
-          n % 5 === 0 ? 'EUR' : 'USD',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    const dividendIds = dividends.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'broker', 'stock'],
-        ...Array.from({ length: DIVIDENDS }, (_, n) => [
-          dayOf(n, DIVIDENDS),
-          String(5 + (n % 40)),
-          n % 3 === 0 ? 'EUR' : 'USD',
-          BROKERS[n % 3],
-          STOCKS[(n * 7) % 50],
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    const tradeCommissionIds = commissions.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'type', 'investment'],
-        ...Array.from({ length: TRADE_COMMISSIONS }, (_, n) => [
-          dayOf(Math.floor((n * INVESTMENTS) / TRADE_COMMISSIONS), INVESTMENTS),
-          '1',
-          'EUR',
-          'unknown',
-          'true',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'commissions',
-        [
-          ['commission_row', 'record', 'record_row'],
-          ...Array.from({ length: TRADE_COMMISSIONS }, (_, n) => [
-            String(n + 1),
-            'investments',
-            String(Math.floor((n * INVESTMENTS) / TRADE_COMMISSIONS) + 1),
-          ]),
-        ],
-        { commissions: tradeCommissionIds, investments: investmentIds },
-      ),
-    ).toMatchObject({ failed: 0 });
+    const investmentIds = importedIds(investments, [
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ...Array.from({ length: INVESTMENTS }, (_, n) => [
+        dayOf(n, INVESTMENTS),
+        BROKERS[n % 3],
+        STOCKS[n % 50],
+        Math.floor(n / 150) % 4 === 3 ? 'sell' : 'buy',
+        Math.floor(n / 150) % 4 === 3 ? '1' : '2',
+        String(50 + (n % 50)),
+        n % 5 === 0 ? 'EUR' : 'USD',
+      ]),
+    ]);
+    const dividendIds = importedIds(dividends, [
+      ['date', 'original_amount', 'original_currency', 'broker', 'stock'],
+      ...Array.from({ length: DIVIDENDS }, (_, n) => [
+        dayOf(n, DIVIDENDS),
+        String(5 + (n % 40)),
+        n % 3 === 0 ? 'EUR' : 'USD',
+        BROKERS[n % 3],
+        STOCKS[(n * 7) % 50],
+      ]),
+    ]);
+    const tradeCommissionIds = importedIds(commissions, [
+      ['date', 'original_amount', 'original_currency', 'type', 'investment'],
+      ...Array.from({ length: TRADE_COMMISSIONS }, (_, n) => [
+        dayOf(Math.floor((n * INVESTMENTS) / TRADE_COMMISSIONS), INVESTMENTS),
+        '1',
+        'EUR',
+        'unknown',
+        'true',
+      ]),
+    ]);
+    linkFees(
+      fees,
+      'commissions',
+      Array.from({ length: TRADE_COMMISSIONS }, (_, n) => [
+        tradeCommissionIds[n + 1 - 1],
+        'investments',
+        investmentIds[Math.floor((n * INVESTMENTS) / TRADE_COMMISSIONS) + 1 - 1],
+      ]),
+    );
     commissions.import([
       ['date', 'original_amount', 'original_currency', 'type', 'institution', 'investment'],
       ...Array.from({ length: SERVICE_COMMISSIONS }, (_, n) => [
@@ -130,49 +117,37 @@ describe('Investment reports on 10 years of data', () => {
         'true',
       ]),
     ]);
-    const dividendTaxIds = taxes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'withheld'],
-        ...Array.from({ length: DIVIDEND_TAXES }, (_, n) => [
-          dayOf(Math.floor((n * DIVIDENDS) / DIVIDEND_TAXES), DIVIDENDS),
-          '1.5',
-          'EUR',
-          'true',
-        ]),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'taxes',
-        [
-          ['tax_row', 'record', 'record_row'],
-          ...Array.from({ length: DIVIDEND_TAXES }, (_, n) => [
-            String(n + 1),
-            'dividends',
-            String(Math.floor((n * DIVIDENDS) / DIVIDEND_TAXES) + 1),
-          ]),
-        ],
-        { taxes: dividendTaxIds, dividends: dividendIds },
-      ),
-    ).toMatchObject({ failed: 0 });
-    const tradeTaxIds = taxes.import(
-      [
-        ['date', 'original_amount', 'original_currency', 'withheld'],
-        ...Array.from({ length: TRADE_TAXES }, (_, n) => [dayOf(n * 10, INVESTMENTS), '0.5', 'EUR', 'true']),
-      ],
-      { rowIds: true },
-    ).ids;
-    expect(
-      fees.importLinks(
-        'taxes',
-        [
-          ['tax_row', 'record', 'record_row'],
-          ...Array.from({ length: TRADE_TAXES }, (_, n) => [String(n + 1), 'investments', String(n * 10 + 1)]),
-        ],
-        { taxes: tradeTaxIds, investments: investmentIds },
-      ),
-    ).toMatchObject({ failed: 0 });
+    const dividendTaxIds = importedIds(taxes, [
+      ['date', 'original_amount', 'original_currency', 'withheld'],
+      ...Array.from({ length: DIVIDEND_TAXES }, (_, n) => [
+        dayOf(Math.floor((n * DIVIDENDS) / DIVIDEND_TAXES), DIVIDENDS),
+        '1.5',
+        'EUR',
+        'true',
+      ]),
+    ]);
+    linkFees(
+      fees,
+      'taxes',
+      Array.from({ length: DIVIDEND_TAXES }, (_, n) => [
+        dividendTaxIds[n + 1 - 1],
+        'dividends',
+        dividendIds[Math.floor((n * DIVIDENDS) / DIVIDEND_TAXES) + 1 - 1],
+      ]),
+    );
+    const tradeTaxIds = importedIds(taxes, [
+      ['date', 'original_amount', 'original_currency', 'withheld'],
+      ...Array.from({ length: TRADE_TAXES }, (_, n) => [dayOf(n * 10, INVESTMENTS), '0.5', 'EUR', 'true']),
+    ]);
+    linkFees(
+      fees,
+      'taxes',
+      Array.from({ length: TRADE_TAXES }, (_, n) => [
+        tradeTaxIds[n + 1 - 1],
+        'investments',
+        investmentIds[n * 10 + 1 - 1],
+      ]),
+    );
   }, 600_000);
 
   it('summary of a year answers quickly', () => {

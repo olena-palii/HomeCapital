@@ -107,9 +107,9 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
     institution_id: institutionIdField('institution_id', institutions),
     name: new StringField('name', 20),
     currency: new AccountCurrencyField('currency', currencyCodes).nullable(),
-    type: new EnumField('type', accountTypes).capitalized().default('account'),
+    type: new EnumField('type', accountTypes).default('account'),
     last_four: new LastFourField().nullable(),
-    status: new EnumField('status', accountStatuses).capitalized().default('active'),
+    status: new EnumField('status', accountStatuses).default('active'),
   }) as const satisfies FieldsOf<AccountDto>;
 
 type Fields = ReturnType<typeof fields>;

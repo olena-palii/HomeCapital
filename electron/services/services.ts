@@ -108,6 +108,7 @@ const NO_PRICES: StockPricesClient = {
  * @param chooseSavePath - asks where to save a file; by default the user always cancels, for tests and seeds.
  * @param chooseFolder - asks for a folder of data files; by default the user always cancels, for tests and seeds.
  * @param pricesClient - online source of stock prices; by default none can be reached, for tests and seeds.
+ * @param takeSnapshot - keeps the database as a snapshot before Remove All Data; by default does nothing, for tests and seeds.
  * @returns the services by name.
  */
 export function createServices(
@@ -117,6 +118,7 @@ export function createServices(
   chooseSavePath: ChooseSavePath = () => Promise.resolve(null),
   chooseFolder: ChooseFolder = () => Promise.resolve(null),
   pricesClient: StockPricesClient = NO_PRICES,
+  takeSnapshot: () => void = () => {},
 ) {
   const transact: Transact = (work) => db.transaction(() => work());
   const currencyRepo = new DrizzleRepository(db, currencies);
@@ -403,10 +405,9 @@ export function createServices(
       statements: statementService,
       transactions: transactionService,
     },
-    feeService,
-    refundService,
     chooseFolder,
     transact,
+    takeSnapshot,
   );
   const cashFlowReportService = new CashFlowReportService(
     incomeReportService,

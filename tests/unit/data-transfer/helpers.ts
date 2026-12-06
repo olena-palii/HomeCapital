@@ -16,14 +16,21 @@ export function newFolder(): string {
  * Every service on a new in-memory DB, with today at `NOW`, no rates online, and a folder dialog that answers `folder`.
  * @param folder - what the folder dialog answers; `null` is a canceled dialog.
  * @param choose - the folder dialog, when its answer changes during the test.
+ * @param takeSnapshot - what Remove All Data calls to keep the database as a snapshot; does nothing by default.
  */
-export function newDataTransferServices(folder: string | null, choose: () => string | null = () => folder): Services {
+export function newDataTransferServices(
+  folder: string | null,
+  choose: () => string | null = () => folder,
+  takeSnapshot: () => void = () => {},
+): Services {
   return createServices(
     memoryDb(),
     new FakeRatesClient(() => undefined),
     () => NOW,
     undefined,
     () => Promise.resolve(choose()),
+    undefined,
+    takeSnapshot,
   );
 }
 
@@ -73,8 +80,20 @@ export const FILES = [
   'transfers.csv',
 ];
 
-/** The files of the links of fees, written after the tables. */
-export const LINK_FILES = ['refs_commissions.csv', 'refs_taxes.csv', 'refs_refunds.csv'];
+/**
+ * Rows of a table as Export All writes them: the header in title case, `Original Amount` for `original_amount`.
+ * @param rows - the rows, header first, with the field names as the header.
+ * @returns the same rows with the header in title case.
+ */
+export function exported([header, ...rows]: string[][]): string[][] {
+  const titled = header.map((column) =>
+    column
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' '),
+  );
+  return [titled, ...rows];
+}
 
 /** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
 export const DATA: Record<string, string[][]> = {
@@ -143,7 +162,7 @@ export const DATA: Record<string, string[][]> = {
   ],
   'stocks.csv': [
     ['ticker', 'asset_class', 'currency', 'description', 'sync_symbol'],
-    ['AAPL', 'equities', 'USD', 'Apple', ''],
+    ['AAPL', 'Equities', 'USD', 'Apple', ''],
     ['BNDX', '', '', '', 'BNDX.MX'],
   ],
   'stock_prices.csv': [
@@ -176,26 +195,26 @@ export const DATA: Record<string, string[][]> = {
   ],
   'investments.csv': [
     ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
-    ['2026-03-04', 'IBKR', 'AAPL', 'buy', '2', '150.5', 'USD', 'First'],
-    ['2026-03-07', 'IBKR', 'BNDX', 'sell', '0.5', '50', 'EUR', ''],
+    ['2026-03-04', 'IBKR', 'AAPL', 'Buy', '2', '150.5', 'USD', 'First'],
+    ['2026-03-07', 'IBKR', 'BNDX', 'Sell', '0.5', '50', 'EUR', ''],
   ],
   'crypto-investments.csv': [
     ['date', 'exchange', 'asset', 'operation', 'quantity', 'price', 'original_currency', 'description'],
-    ['2026-03-14', 'Binance', 'USDT', 'buy', '102.12345678', '0.93', 'EUR', 'Bought'],
+    ['2026-03-14', 'Binance', 'USDT', 'Buy', '102.12345678', '0.93', 'EUR', 'Bought'],
   ],
   'taxes.csv': [
     [
       ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
       ...['original_currency', 'country', 'type', 'withheld', 'year', 'description'],
     ],
-    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'tax', 'Yes', '2025', 'Q4'],
+    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'Tax', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
     [
       ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'withheld', 'institution'],
       ...['account_type', 'account', 'last_four', 'external', 'description'],
     ],
-    ['2026-03-06', '1', 'USD', 'broker', 'Yes', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
+    ['2026-03-06', '1', 'USD', 'Broker', 'Yes', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
   ],
   'balances.csv': [
     [
@@ -231,11 +250,11 @@ export const DATA: Record<string, string[][]> = {
       'received_description',
     ],
     [
-      ...['atm', 'Monobank', 'Card', 'Black', '1234', '2026-03-13', '2000', 'UAH', 'Cash'],
+      ...['Atm', 'Monobank', 'Card', 'Black', '1234', '2026-03-13', '2000', 'UAH', 'Cash'],
       ...['', '', '', '', '', '', '', ''],
     ],
     [
-      ...['fx', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
+      ...['Fx', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
       ...['Monobank', 'Card', 'Black', '1234', '2026-03-14', '4300', 'UAH', 'Exchanged'],
     ],
   ],
