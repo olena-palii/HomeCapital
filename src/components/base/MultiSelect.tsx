@@ -151,8 +151,7 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
           align="start"
           sideOffset={popupSpacing.listOffset}
           collisionPadding={popupSpacing.windowPadding}
-          // The room of a scroll bar is kept, so a long list does not squeeze its option names (Firefox, Safari).
-          className="z-50 max-h-64 max-w-120 min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto [scrollbar-gutter:stable] rounded-md border border-border bg-surface shadow-lg"
+          className="z-50 max-h-64 max-w-120 min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-md border border-border bg-surface-elevated shadow-lg"
         >
           {props.presets && props.presets.length > 0 && (
             <>
@@ -198,7 +197,7 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
 function PresetRow({ preset }: { preset: MultiSelectPreset }) {
   const rowClass = classes(
     'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text outline-none select-none',
-    'data-[highlighted]:bg-surface-muted',
+    'data-[highlighted]:bg-surface-subtle',
   );
   if (preset.checked === undefined)
     return (
@@ -255,7 +254,7 @@ function MenuCheckbox({
       aria-label={content === undefined ? undefined : [label, description].filter(Boolean).join(' ')}
       className={classes(
         'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text break-words outline-none select-none',
-        'data-[highlighted]:bg-surface-muted data-[disabled]:pointer-events-none data-[disabled]:text-text-faint',
+        'data-[highlighted]:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:text-text-faint',
         emphasized && 'bg-surface-muted',
       )}
     >

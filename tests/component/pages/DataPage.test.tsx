@@ -1760,7 +1760,7 @@ describe('DataPage details panel', () => {
     await expect.element(panel.getByText('#16a34a')).toBeVisible();
     const value = (label: string) => panel.getByText(label, { exact: true }).element().nextElementSibling!;
     expect([value('Note').textContent, value('Blank').textContent]).toEqual(['\u2014', '\u2014']);
-    expect(getComputedStyle(value('Note').firstElementChild!.firstElementChild!).color).toBe('rgb(156, 163, 175)');
+    expect(getComputedStyle(value('Note').firstElementChild!.firstElementChild!).color).toBe('rgb(136, 144, 156)');
     expect(value('Color').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('#16a34a');
     // The code of a color is written as in the Add / Edit dialog.
     const code = getComputedStyle(panel.getByText('#16a34a').element());

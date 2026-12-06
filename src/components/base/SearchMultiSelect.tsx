@@ -38,7 +38,7 @@ export type SearchMultiSelectProps<V extends string> = {
 
 /** One row of the list: a checkbox, the label, and the description. */
 const optionRow =
-  'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text select-none hover:bg-surface-muted';
+  'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text select-none hover:bg-surface-subtle';
 
 function selectedLabel(count: number): string {
   return `${formatNumber(count, 0)} selected`;
@@ -122,7 +122,7 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
           align="start"
           sideOffset={popupSpacing.listOffset}
           collisionPadding={popupSpacing.windowPadding}
-          className="z-50 max-w-80 min-w-(--radix-popover-trigger-width) rounded-md border border-border bg-surface shadow-lg"
+          className="z-50 max-w-80 min-w-(--radix-popover-trigger-width) rounded-md border border-border bg-surface-elevated shadow-lg"
         >
           <div className="border-b border-border p-2">
             <input
@@ -141,7 +141,7 @@ export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProp
             role="listbox"
             aria-multiselectable
             aria-label={props['aria-label']}
-            className="max-h-64 overflow-y-auto [scrollbar-gutter:stable]"
+            className="max-h-64 overflow-y-auto"
           >
             {/* Only over the whole list: with a search, it would choose options that are not shown. */}
             {text === '' && (

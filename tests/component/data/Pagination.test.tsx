@@ -77,7 +77,7 @@ describe('Pagination', () => {
       '"JetBrains Mono"',
       '"JetBrains Mono"',
       '"JetBrains Mono"',
-      'rgb(107, 114, 128)',
+      'rgb(100, 108, 120)',
       '14px',
     ]);
     const height = (element: Element) => element.getBoundingClientRect().height;

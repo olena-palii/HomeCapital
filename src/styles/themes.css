@@ -1,36 +1,23 @@
 /*
- * The themes other than Snow and Night (docs/design/user-interface.md 1.1), set by styles/theme.ts as data-theme-name.
- * A theme sits on top of the light or the dark one of index.css (data-theme), so a role not listed here keeps that
- * value.
+ * Named themes (docs/design/user-interface.md 1.1), set by styles/theme.ts as data-theme + data-theme-name.
+ * Each theme sits on top of the light or dark semantic base of index.css (accent, link, danger, success, warning, info),
+ * so a theme only declares its neutral scale, elevation, focus ring, and optional overlay tint.
  */
 
-/* Shared by the light themes; their status colors are those of index.css. */
-:root[data-theme-name='paper'],
-:root[data-theme-name='mist'],
-:root[data-theme-name='sage'] {
-  --color-overlay: rgb(20 18 16 / 45%);
-  --color-on-primary: #ffffff;
-  --color-on-action: #ffffff;
-}
+/* --- Light themes ------------------------------------------------------------------------ */
 
-/* Shared by the dark themes; their warning and soft status colors are those of index.css. */
-:root[data-theme-name='ink'],
-:root[data-theme-name='dusk'],
-:root[data-theme-name='moss'] {
-  --color-overlay: rgb(0 0 0 / 55%);
-}
-
-/* Paper: warm off-white with brown-gray text. */
-:root[data-theme-name='paper'] {
+/* Paper: warm off-white with brown-gray text (default light theme). */
+:root[data-theme='light'][data-theme-name='paper'] {
   --color-surface: #fcfbf8;
   --color-surface-muted: #f6f4ef;
   --color-surface-subtle: #eeebe4;
+  --color-surface-elevated: #ffffff;
   --color-neutral-halo: #eeebe4;
   --color-border: #e3dfd6;
   --color-border-strong: #cfc9bd;
   --color-border-hover: #b3ac9e;
-  --color-text-faint: #9c958a;
-  --color-text-muted: #6f695f;
+  --color-text-faint: #918a7f;
+  --color-text-muted: #6c665c;
   --color-text-secondary: #524d45;
   --color-text: #3d3933;
   --color-primary-hover: #45403a;
@@ -39,19 +26,268 @@
   --color-action: #2f2b26;
   --color-heading: #1f1c18;
   --color-ink: #2f2b26;
+  --color-overlay: rgb(20 18 16 / 45%);
   --color-focus: #4a8f93;
 }
 
+/* Snow: pure white with neutral cool gray text. */
+:root[data-theme='light'][data-theme-name='snow'] {
+  --color-surface: #ffffff;
+  --color-surface-muted: #f9fafb;
+  --color-surface-subtle: #f3f4f6;
+  --color-surface-elevated: #ffffff;
+  --color-neutral-halo: #f3f4f6;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
+  --color-border-hover: #b4bbc5;
+  --color-text-faint: #88909c;
+  --color-text-muted: #646c78;
+  --color-text-secondary: #4b5563;
+  --color-text: #374151;
+  --color-primary-hover: #374151;
+  --color-primary: #1f2937;
+  --color-action-hover: #374151;
+  --color-action: #1f2937;
+  --color-heading: #111827;
+  --color-ink: #1f2937;
+  --color-overlay: rgb(0 0 0 / 50%);
+  --color-focus: #3b82f6;
+}
+
+/* Stone: true neutral soft light with achromatic grays (0% saturation). */
+:root[data-theme='light'][data-theme-name='stone'] {
+  --color-surface: #f8f8f8;
+  --color-surface-muted: #f0f0f0;
+  --color-surface-subtle: #e7e7e7;
+  --color-surface-elevated: #ffffff;
+  --color-neutral-halo: #e7e7e7;
+  --color-border: #dcdcdc;
+  --color-border-strong: #c6c6c6;
+  --color-border-hover: #a8a8a8;
+  --color-text-faint: #8a8a8a;
+  --color-text-muted: #666666;
+  --color-text-secondary: #4a4a4a;
+  --color-text: #333333;
+  --color-primary-hover: #404040;
+  --color-primary: #262626;
+  --color-action-hover: #404040;
+  --color-action: #262626;
+  --color-heading: #171717;
+  --color-ink: #262626;
+  --color-overlay: rgb(0 0 0 / 45%);
+  --color-focus: #3b82f6;
+}
+
+/* Linen: warm low-glare cream for comfortable daytime reading. */
+:root[data-theme='light'][data-theme-name='linen'] {
+  --color-surface: #f6f1e7;
+  --color-surface-muted: #ede6d8;
+  --color-surface-subtle: #e3dac8;
+  --color-surface-elevated: #faf7f1;
+  --color-neutral-halo: #e3dac8;
+  --color-border: #d8cebb;
+  --color-border-strong: #c2b59e;
+  --color-border-hover: #a4967e;
+  --color-text-faint: #877c69;
+  --color-text-muted: #635a4b;
+  --color-text-secondary: #4a4337;
+  --color-text: #363027;
+  --color-primary-hover: #453d32;
+  --color-primary: #2f2920;
+  --color-action-hover: #453d32;
+  --color-action: #2f2920;
+  --color-heading: #1e1a14;
+  --color-ink: #2f2920;
+  --color-overlay: rgb(24 20 14 / 45%);
+  --color-focus: #3e8287;
+  --semantic-c-scale: 0.96;
+}
+
+/* Mist: cool blue-gray with navy buttons. */
+:root[data-theme='light'][data-theme-name='mist'] {
+  --color-surface: #fbfcfd;
+  --color-surface-muted: #f3f5f8;
+  --color-surface-subtle: #e9edf2;
+  --color-surface-elevated: #ffffff;
+  --color-neutral-halo: #e9edf2;
+  --color-border: #dde3ea;
+  --color-border-strong: #c5ced9;
+  --color-border-hover: #a6b1bf;
+  --color-text-faint: #8490a1;
+  --color-text-muted: #5f6b7c;
+  --color-text-secondary: #445062;
+  --color-text: #333e4f;
+  --color-primary-hover: #364a63;
+  --color-primary: #27374d;
+  --color-action-hover: #364a63;
+  --color-action: #27374d;
+  --color-heading: #17212f;
+  --color-ink: #27374d;
+  --color-overlay: rgb(20 18 16 / 45%);
+  --color-focus: #6b80c9;
+}
+
+/* Sage: green-gray with forest buttons. */
+:root[data-theme='light'][data-theme-name='sage'] {
+  --color-surface: #fafbf9;
+  --color-surface-muted: #f2f5f1;
+  --color-surface-subtle: #e8ece7;
+  --color-surface-elevated: #ffffff;
+  --color-neutral-halo: #e8ece7;
+  --color-border: #dbe1da;
+  --color-border-strong: #c3ccc2;
+  --color-border-hover: #a3aea2;
+  --color-text-faint: #859185;
+  --color-text-muted: #5e6a5f;
+  --color-text-secondary: #455047;
+  --color-text: #353f37;
+  --color-primary-hover: #3b4d42;
+  --color-primary: #2b3a31;
+  --color-action-hover: #3b4d42;
+  --color-action: #2b3a31;
+  --color-heading: #18211b;
+  --color-ink: #2b3a31;
+  --color-overlay: rgb(20 18 16 / 45%);
+  --color-focus: #9b72a8;
+}
+
+/* Heather: soft muted lavender-gray with deep plum-slate buttons. */
+:root[data-theme='light'][data-theme-name='heather'] {
+  --color-surface: #fbfafc;
+  --color-surface-muted: #f3f1f7;
+  --color-surface-subtle: #eae6f0;
+  --color-surface-elevated: #ffffff;
+  --color-neutral-halo: #eae6f0;
+  --color-border: #dfd9e8;
+  --color-border-strong: #c8bfd6;
+  --color-border-hover: #aba0bd;
+  --color-text-faint: #8b8299;
+  --color-text-muted: #655c73;
+  --color-text-secondary: #4b4357;
+  --color-text: #383142;
+  --color-primary-hover: #453b54;
+  --color-primary: #31293d;
+  --color-action-hover: #453b54;
+  --color-action: #31293d;
+  --color-heading: #1e1826;
+  --color-ink: #31293d;
+  --color-overlay: rgb(20 16 26 / 45%);
+  --color-focus: #7c6bc4;
+}
+
+/* --- Dark themes ------------------------------------------------------------------------- */
+
+/* Night: medium-dark grays with a slight cool zinc tint. */
+:root[data-theme='dark'][data-theme-name='night'] {
+  --color-surface: #1f1f22;
+  --color-surface-muted: #26262a;
+  --color-surface-subtle: #323238;
+  --color-surface-elevated: #252529;
+  --color-neutral-halo: rgb(113 113 122 / 30%);
+  --color-border: #3f3f46;
+  --color-border-strong: #52525b;
+  --color-border-hover: #71717a;
+  --color-text-faint: #7d7d87;
+  --color-text-muted: #a1a1aa;
+  --color-text-secondary: #d4d4d8;
+  --color-text: #e4e4e7;
+  --color-primary-hover: #71717a;
+  --color-primary: #52525b;
+  --color-action-hover: #e6e6ea;
+  --color-action: #d6d6dc;
+  --color-on-action: #18181b;
+  --color-heading: #fafafa;
+  --color-ink: #e4e4e7;
+  --color-focus: #60a5fa;
+}
+
+/* Graphite: true neutral medium-dark with achromatic grays (0% saturation). */
+:root[data-theme='dark'][data-theme-name='graphite'] {
+  --color-surface: #1c1c1c;
+  --color-surface-muted: #242424;
+  --color-surface-subtle: #303030;
+  --color-surface-elevated: #222222;
+  --color-neutral-halo: rgb(120 120 120 / 30%);
+  --color-border: #3a3a3a;
+  --color-border-strong: #505050;
+  --color-border-hover: #6e6e6e;
+  --color-text-faint: #7a7a7a;
+  --color-text-muted: #a3a3a3;
+  --color-text-secondary: #d4d4d4;
+  --color-text: #e5e5e5;
+  --color-primary-hover: #6e6e6e;
+  --color-primary: #505050;
+  --color-action-hover: #eaeaea;
+  --color-action: #dadada;
+  --color-on-action: #171717;
+  --color-heading: #fafafa;
+  --color-ink: #e5e5e5;
+  --color-focus: #60a5fa;
+}
+
+/* Obsidian: deep neutral dark for high-contrast / OLED viewing (0% saturation). */
+:root[data-theme='dark'][data-theme-name='obsidian'] {
+  --color-surface: #111111;
+  --color-surface-muted: #191919;
+  --color-surface-subtle: #262626;
+  --color-surface-elevated: #181818;
+  --color-neutral-halo: rgb(115 115 115 / 30%);
+  --color-border: #303030;
+  --color-border-strong: #474747;
+  --color-border-hover: #666666;
+  --color-text-faint: #737373;
+  --color-text-muted: #9e9e9e;
+  --color-text-secondary: #cfcfcf;
+  --color-text: #e4e4e4;
+  --color-primary-hover: #666666;
+  --color-primary: #474747;
+  --color-action-hover: #e8e8e8;
+  --color-action: #d8d8d8;
+  --color-on-action: #111111;
+  --color-heading: #f5f5f5;
+  --color-ink: #e4e4e4;
+  --color-focus: #60a5fa;
+  --semantic-l-shift: -0.025;
+  --semantic-c-scale: 0.9;
+}
+
+/* Ash: soft, dim neutral dark for lower-contrast daytime use (0% saturation, default dark theme). */
+:root[data-theme='dark'][data-theme-name='ash'] {
+  --color-surface: #272727;
+  --color-surface-muted: #2f2f2f;
+  --color-surface-subtle: #3b3b3b;
+  --color-surface-elevated: #2d2d2d;
+  --color-neutral-halo: rgb(133 133 133 / 30%);
+  --color-border: #474747;
+  --color-border-strong: #5c5c5c;
+  --color-border-hover: #757575;
+  --color-text-faint: #8a8a8a;
+  --color-text-muted: #b0b0b0;
+  --color-text-secondary: #d9d9d9;
+  --color-text: #e8e8e8;
+  --color-primary-hover: #737373;
+  --color-primary: #595959;
+  --color-action-hover: #efefef;
+  --color-action: #dfdfdf;
+  --color-on-action: #1c1c1c;
+  --color-heading: #fafafa;
+  --color-ink: #e8e8e8;
+  --color-focus: #75b3fc;
+  --semantic-l-shift: 0.01;
+  --semantic-c-scale: 0.94;
+}
+
 /* Ink: the dark pair of Paper, a warm charcoal. */
-:root[data-theme-name='ink'] {
+:root[data-theme='dark'][data-theme-name='ink'] {
   --color-surface: #1d1b19;
   --color-surface-muted: #242220;
-  --color-surface-subtle: #2c2a27;
+  --color-surface-subtle: #322f2b;
+  --color-surface-elevated: #24211e;
   --color-neutral-halo: rgb(122 116 108 / 30%);
   --color-border: #3b3834;
   --color-border-strong: #4e4a45;
   --color-border-hover: #6b665f;
-  --color-text-faint: #7a746c;
+  --color-text-faint: #7c766e;
   --color-text-muted: #a39d94;
   --color-text-secondary: #cfc9c0;
   --color-text: #e2ddd5;
@@ -63,52 +299,20 @@
   --color-heading: #f5f1ea;
   --color-ink: #e2ddd5;
   --color-focus: #6fb6b9;
-
-  /* The button colors of Night, a little calmer against the tint of this theme. */
-  --color-accent: #4a74cc;
-  --color-accent-strong: #4266b5;
-
-  --color-danger-light: #d97671;
-  --color-danger: #c94f4a;
-  --color-danger-strong: #aa443f;
-
-  --color-success-light: #48ba75;
-  --color-success: #32985b;
-  --color-success-strong: #287b4b;
-}
-
-/* Mist: cool blue-gray with navy buttons. */
-:root[data-theme-name='mist'] {
-  --color-surface: #fbfcfd;
-  --color-surface-muted: #f3f5f8;
-  --color-surface-subtle: #e9edf2;
-  --color-neutral-halo: #e9edf2;
-  --color-border: #dde3ea;
-  --color-border-strong: #c5ced9;
-  --color-border-hover: #a6b1bf;
-  --color-text-faint: #8d98a8;
-  --color-text-muted: #5f6b7c;
-  --color-text-secondary: #445062;
-  --color-text: #333e4f;
-  --color-primary-hover: #364a63;
-  --color-primary: #27374d;
-  --color-action-hover: #364a63;
-  --color-action: #27374d;
-  --color-heading: #17212f;
-  --color-ink: #27374d;
-  --color-focus: #6b80c9;
+  --semantic-c-scale: 0.92;
 }
 
 /* Dusk: the dark pair of Mist, a deep blue-gray. */
-:root[data-theme-name='dusk'] {
+:root[data-theme='dark'][data-theme-name='dusk'] {
   --color-surface: #181c24;
   --color-surface-muted: #1e232d;
-  --color-surface-subtle: #262c38;
+  --color-surface-subtle: #2b3240;
+  --color-surface-elevated: #1e232e;
   --color-neutral-halo: rgb(109 119 137 / 30%);
   --color-border: #353d4b;
   --color-border-strong: #485163;
   --color-border-hover: #657086;
-  --color-text-faint: #6d7789;
+  --color-text-faint: #758094;
   --color-text-muted: #98a2b3;
   --color-text-secondary: #c8cfda;
   --color-text: #dde2ea;
@@ -120,52 +324,20 @@
   --color-heading: #f3f5f9;
   --color-ink: #dde2ea;
   --color-focus: #8fa2e3;
-
-  /* The button colors of Night, a little calmer against the tint of this theme. */
-  --color-accent: #4a74cc;
-  --color-accent-strong: #4266b5;
-
-  --color-danger-light: #d37571;
-  --color-danger: #c2504c;
-  --color-danger-strong: #a24642;
-
-  --color-success-light: #4ab473;
-  --color-success: #35915a;
-  --color-success-strong: #2b764a;
-}
-
-/* Sage: green-gray with forest buttons. */
-:root[data-theme-name='sage'] {
-  --color-surface: #fafbf9;
-  --color-surface-muted: #f2f5f1;
-  --color-surface-subtle: #e8ece7;
-  --color-neutral-halo: #e8ece7;
-  --color-border: #dbe1da;
-  --color-border-strong: #c3ccc2;
-  --color-border-hover: #a3aea2;
-  --color-text-faint: #8a958a;
-  --color-text-muted: #5e6a5f;
-  --color-text-secondary: #455047;
-  --color-text: #353f37;
-  --color-primary-hover: #3b4d42;
-  --color-primary: #2b3a31;
-  --color-action-hover: #3b4d42;
-  --color-action: #2b3a31;
-  --color-heading: #18211b;
-  --color-ink: #2b3a31;
-  --color-focus: #9670a0;
+  --semantic-c-scale: 0.92;
 }
 
 /* Moss: the dark pair of Sage, a deep green-gray. */
-:root[data-theme-name='moss'] {
+:root[data-theme='dark'][data-theme-name='moss'] {
   --color-surface: #171b18;
   --color-surface-muted: #1d221e;
-  --color-surface-subtle: #252b26;
+  --color-surface-subtle: #2a312b;
+  --color-surface-elevated: #1d231e;
   --color-neutral-halo: rgb(108 119 109 / 30%);
   --color-border: #343c35;
   --color-border-strong: #475048;
   --color-border-hover: #636e64;
-  --color-text-faint: #6c776d;
+  --color-text-faint: #748075;
   --color-text-muted: #97a298;
   --color-text-secondary: #c7cfc8;
   --color-text: #dce2dc;
@@ -177,16 +349,5 @@
   --color-heading: #f2f5f2;
   --color-ink: #dce2dc;
   --color-focus: #bb9cc0;
-
-  /* The button colors of Night, a little calmer against the tint of this theme. */
-  --color-accent: #4975d0;
-  --color-accent-strong: #4066b9;
-
-  --color-danger-light: #d37470;
-  --color-danger: #c34f4b;
-  --color-danger-strong: #a24542;
-
-  --color-success-light: #48bb75;
-  --color-success: #31995b;
-  --color-success-strong: #287c4b;
+  --semantic-c-scale: 0.92;
 }

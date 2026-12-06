@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { CircleAlert } from 'lucide-react';
@@ -31,13 +32,13 @@ describe('EmptyState', () => {
 
     expect(look(screen, 'No data found', 'lucide-inbox')).toEqual({
       icon: true,
-      iconColor: 'rgb(156, 163, 175)',
-      textColor: 'rgb(107, 114, 128)',
+      iconColor: 'rgb(136, 144, 156)',
+      textColor: 'rgb(100, 108, 120)',
     });
     expect(look(screen, 'Could not load the records', 'lucide-circle-alert')).toEqual({
       icon: true,
-      iconColor: 'rgb(218, 57, 51)',
-      textColor: 'rgb(218, 57, 51)',
+      iconColor: tokenColor('danger'),
+      textColor: tokenColor('danger'),
     });
   });
 });

@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SyncBadge } from '../../../src/components/base/SyncBadge';
@@ -34,14 +35,14 @@ describe('SyncBadge', () => {
     ]).toEqual([
       ['rgba(0, 0, 0, 0)', true, 'spin'],
       ['rgba(0, 0, 0, 0)', true, 'none'],
-      ['rgb(254, 243, 199)', true, 'none'],
-      ['rgb(218, 57, 51)', true, 'none'],
+      [tokenColor('warning-soft'), true, 'none'],
+      [tokenColor('danger'), true, 'none'],
     ]);
 
     const synced = screen.getByText('Synced rates').element();
     expect([getComputedStyle(synced.querySelector('svg')!).color, getComputedStyle(synced).color]).toEqual([
-      'rgb(43, 176, 96)',
-      'rgb(107, 114, 128)',
+      tokenColor('success'),
+      'rgb(100, 108, 120)',
     ]);
   });
 

@@ -321,9 +321,9 @@ describe('application window', () => {
     // Read from the page itself: an open dialog hides the header from roles.
     const headerBackground = () => getComputedStyle(document.querySelector('header')!).backgroundColor;
     const paper = 'rgb(252, 251, 248)';
-    const night = 'rgb(31, 31, 34)';
+    const ash = 'rgb(39, 39, 39)';
 
-    it('Theme Dark shows the app in Night and Theme Light in Paper, the themes chosen by default', async () => {
+    it('Theme Dark shows the app in Ash and Theme Light in Paper, the themes chosen by default', async () => {
       localStorage.setItem('theme', 'light');
       const screen = await render(<App />);
       expect(headerBackground()).toBe(paper);
@@ -331,10 +331,10 @@ describe('application window', () => {
       const settings = await openSettings(screen);
       const appearance = settings.getByRole('region', { name: 'General' });
       await expect.element(lightTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Paper');
-      await expect.element(darkTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Night');
+      await expect.element(darkTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Ash');
 
       await appearance.getByRole('radio', { name: 'Dark' }).click();
-      expect(headerBackground()).toBe(night);
+      expect(headerBackground()).toBe(ash);
 
       await appearance.getByRole('radio', { name: 'Light' }).click();
       expect(headerBackground()).toBe(paper);
@@ -376,7 +376,7 @@ describe('application window', () => {
 
       const settings = await openSettings(screen);
       await settings.getByRole('radio', { name: 'Dark' }).click();
-      expect(fill()).toBe('rgb(228, 228, 231)');
+      expect(fill()).toBe('rgb(232, 232, 232)');
     });
 
     it('the chosen appearance is kept: the app opened again shows it', async () => {
@@ -434,7 +434,7 @@ describe('application window', () => {
     it('without a chosen theme the app follows the system: Paper when it is light, Night when it is dark', async () => {
       const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const screen = await render(<App />);
-      expect(headerBackground()).toBe(dark ? night : paper);
+      expect(headerBackground()).toBe(dark ? ash : paper);
 
       const settings = await openSettings(screen);
       await expect.element(settings.getByRole('radio', { name: 'System' })).toBeChecked();

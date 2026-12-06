@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -259,7 +260,7 @@ describe('Button success', () => {
 
     await button.hover();
 
-    expect(resting).toEqual(['rgb(43, 176, 96)', 'rgb(255, 255, 255)']);
-    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(34, 143, 80)');
+    expect(resting).toEqual([tokenColor('success'), 'rgb(255, 255, 255)']);
+    expect(getComputedStyle(button.element()).backgroundColor).toBe(tokenColor('success-strong'));
   });
 });

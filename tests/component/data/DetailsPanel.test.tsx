@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
@@ -234,7 +235,7 @@ describe('DetailsPanel', () => {
     const screen = await render(panel());
     const none = screen.getByText('No relations');
     await expect.element(none).toBeVisible();
-    expect(getComputedStyle(none.element()).color).toBe('rgb(156, 163, 175)');
+    expect(getComputedStyle(none.element()).color).toBe('rgb(136, 144, 156)');
     expect(screen.getByRole('button', { name: 'Edit' }).elements()).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Delete' }).elements()).toHaveLength(0);
 
@@ -257,7 +258,7 @@ describe('DetailsPanel', () => {
     expect([onEdit, onDelete, onOpen, onClose].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 0]);
     // Delete is a danger button, after Edit.
     expect(getComputedStyle(screen.getByRole('button', { name: 'Delete' }).element()).backgroundColor).toBe(
-      'rgb(218, 57, 51)',
+      tokenColor('danger'),
     );
 
     await screen.getByRole('button', { name: 'Close' }).click();

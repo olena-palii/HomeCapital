@@ -30,8 +30,9 @@ export function Tooltip({ content, children, disabled }: TooltipProps) {
         <RadixTooltip.Trigger
           asChild
           // Focus that Tab did not move, such as the focus a closed dialog gives back to its button, shows nothing.
+          // Skip when disabled so wrapping interactive controls (such as Select.Item) never blocks their own onFocus.
           onFocus={(event) => {
-            if (!tabbing) event.preventDefault();
+            if (!disabled && !tabbing) event.preventDefault();
           }}
         >
           {children}

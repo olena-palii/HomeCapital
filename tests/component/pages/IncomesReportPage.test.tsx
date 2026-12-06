@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { toPng } from 'html-to-image';
@@ -354,7 +355,7 @@ describe('IncomesReportPage', () => {
     await expect.element(screen.getByText('100,000.00 €').first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
     const upIcon = screen.container.querySelector('svg.lucide-arrow-up')!;
-    expect(getComputedStyle(upIcon).color).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(upIcon).color).toBe(tokenColor('success'));
 
     await expect.element(screen.getByText('Monthly Average')).toBeVisible();
     await expect.element(screen.getByText('÷ 10 mo.')).toBeVisible();

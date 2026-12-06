@@ -119,7 +119,7 @@ export function ComboInput({
               onInteractOutside={(event) => {
                 if (event.target === inputRef.current) event.preventDefault();
               }}
-              className="z-50 max-w-80 min-w-(--radix-popper-anchor-width) rounded-md border border-border bg-surface shadow-lg"
+              className="z-50 max-w-80 min-w-(--radix-popper-anchor-width) rounded-md border border-border bg-surface-elevated shadow-lg"
             >
               <ul id={listId} role="listbox" aria-label={label ?? name} className="max-h-64 overflow-y-auto">
                 {shown.map((suggestion, index) => (
@@ -138,7 +138,7 @@ export function ComboInput({
                     }}
                     className={classes(
                       'font-body flex cursor-pointer items-baseline gap-2 px-3 py-2 text-text select-none',
-                      'data-[highlighted]:bg-surface-muted',
+                      'data-[highlighted]:bg-surface-subtle',
                     )}
                   >
                     <span>{suggestion.value}</span>

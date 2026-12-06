@@ -158,7 +158,7 @@ export function IconField<T extends string>({
               sideOffset={popupSpacing.listOffset}
               collisionPadding={popupSpacing.windowPadding}
               // Never taller than the room the window leaves; the grid scrolls inside.
-              className="z-50 flex max-h-(--radix-popover-content-available-height) w-110 flex-col rounded-md border border-border bg-surface p-2 shadow-lg"
+              className="z-50 flex max-h-(--radix-popover-content-available-height) w-110 flex-col rounded-md border border-border bg-surface-elevated p-2 shadow-lg"
             >
               <input
                 type="text"
@@ -193,7 +193,7 @@ export function IconField<T extends string>({
                       onClick={() => jumpTo(group.name)}
                       className={classes(
                         'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary',
-                        'hover:bg-surface-muted aria-[current=true]:bg-surface-subtle aria-[current=true]:text-text',
+                        'hover:bg-surface-subtle aria-[current=true]:bg-border aria-[current=true]:text-text',
                         'disabled:pointer-events-none disabled:opacity-50',
                         focusRing,
                       )}
@@ -253,7 +253,7 @@ function IconSection<T extends string>({
               onClick={() => onPick(choice.value)}
               className={classes(
                 'inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-md text-text-secondary',
-                'hover:bg-surface-muted aria-pressed:bg-surface-subtle aria-pressed:text-text',
+                'hover:bg-surface-subtle aria-pressed:bg-border aria-pressed:text-text',
                 focusRing,
               )}
             >

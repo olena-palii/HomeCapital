@@ -4,12 +4,84 @@
 /** The two kinds of theme: each named theme is one or the other. */
 export type Theme = 'light' | 'dark';
 
-/** Which kind of theme the app shows: that of the system, or always one of the two. */
-export type ThemeMode = 'system' | Theme;
+export const themeModes = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const;
 
-export type LightTheme = 'paper' | 'snow' | 'mist' | 'sage';
-export type DarkTheme = 'night' | 'ink' | 'dusk' | 'moss';
-export type ChartPalette = 'balanced' | 'soft' | 'pastel' | 'vivid';
+/** Which kind of theme the app shows: that of the system, or always one of the two. */
+export type ThemeMode = (typeof themeModes)[number]['value'];
+
+/** Three representative preview colors for a theme: surface, muted surface, and action/accent. */
+export type ThemeSwatch = readonly [string, string, string];
+
+/** The light themes, the default one first. */
+export const lightThemes = [
+  { value: 'paper', label: 'Paper', swatch: ['#fcfbf8', '#eeebe4', '#2f2b26'] },
+  { value: 'snow', label: 'Snow', swatch: ['#ffffff', '#f3f4f6', '#1f2937'] },
+  { value: 'stone', label: 'Stone', swatch: ['#f8f8f8', '#e7e7e7', '#262626'] },
+  { value: 'linen', label: 'Linen', swatch: ['#f6f1e7', '#e3dac8', '#2f2920'] },
+  { value: 'mist', label: 'Mist', swatch: ['#fbfcfd', '#e9edf2', '#27374d'] },
+  { value: 'sage', label: 'Sage', swatch: ['#fafbf9', '#e8ece7', '#2b3a31'] },
+  { value: 'heather', label: 'Heather', swatch: ['#fbfafc', '#eae6f0', '#31293d'] },
+] as const satisfies readonly { value: string; label: string; swatch: ThemeSwatch }[];
+
+export type LightTheme = (typeof lightThemes)[number]['value'];
+
+/** The dark themes, the default one first. */
+export const darkThemes = [
+  { value: 'ash', label: 'Ash', swatch: ['#272727', '#3b3b3b', '#dfdfdf'] },
+  { value: 'night', label: 'Night', swatch: ['#1f1f22', '#323238', '#d6d6dc'] },
+  { value: 'graphite', label: 'Graphite', swatch: ['#1c1c1c', '#303030', '#dadada'] },
+  { value: 'obsidian', label: 'Obsidian', swatch: ['#111111', '#262626', '#d8d8d8'] },
+  { value: 'ink', label: 'Ink', swatch: ['#1d1b19', '#322f2b', '#d9d2c5'] },
+  { value: 'dusk', label: 'Dusk', swatch: ['#181c24', '#2b3240', '#c8d0e0'] },
+  { value: 'moss', label: 'Moss', swatch: ['#171b18', '#2a312b', '#cbd6cb'] },
+] as const satisfies readonly { value: string; label: string; swatch: ThemeSwatch }[];
+
+export type DarkTheme = (typeof darkThemes)[number]['value'];
+
+/** The chart colors, from most saturated to lightest (Balanced is the default). */
+export const chartPalettes = [
+  {
+    value: 'vivid',
+    label: 'Vivid',
+    swatch: ['#2563eb', '#10b981', '#fb923c'],
+    darkSwatch: ['#2563eb', '#10b981', '#fb923c'],
+  },
+  {
+    value: 'balanced',
+    label: 'Balanced',
+    swatch: ['#386ad8', '#28b186', '#f09653'],
+    darkSwatch: ['#4879e0', '#36b88e', '#f29c5c'],
+  },
+  {
+    value: 'soft',
+    label: 'Soft',
+    swatch: ['#4a72c4', '#3fa98a', '#e59a6a'],
+    darkSwatch: ['#6a8fd6', '#5cb89b', '#e8a67c'],
+  },
+  {
+    value: 'pastel',
+    label: 'Pastel',
+    swatch: ['#8fa8dc', '#8fcbb7', '#efc0a2'],
+    darkSwatch: ['#8fa8dc', '#8fcbb7', '#efc0a2'],
+  },
+] as const satisfies readonly { value: string; label: string; swatch: ThemeSwatch; darkSwatch: ThemeSwatch }[];
+
+export type ChartPalette = (typeof chartPalettes)[number]['value'];
+
+/** Chart palette options with swatches matching a light or dark theme. */
+export function chartPaletteOptions(
+  kind: Theme,
+): readonly { value: ChartPalette; label: string; swatch: ThemeSwatch }[] {
+  return chartPalettes.map(({ value, label, swatch, darkSwatch }) => ({
+    value,
+    label,
+    swatch: kind === 'dark' ? darkSwatch : swatch,
+  }));
+}
 
 /** What the Appearance settings choose. */
 export type Appearance = {
@@ -24,40 +96,10 @@ export type Appearance = {
   darkCharts: ChartPalette;
 };
 
-export const themeModes: readonly { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
-
-/** The light themes, the default one first. */
-export const lightThemes: readonly { value: LightTheme; label: string }[] = [
-  { value: 'paper', label: 'Paper' },
-  { value: 'snow', label: 'Snow' },
-  { value: 'mist', label: 'Mist' },
-  { value: 'sage', label: 'Sage' },
-];
-
-/** The dark themes, the default one first. */
-export const darkThemes: readonly { value: DarkTheme; label: string }[] = [
-  { value: 'night', label: 'Night' },
-  { value: 'ink', label: 'Ink' },
-  { value: 'dusk', label: 'Dusk' },
-  { value: 'moss', label: 'Moss' },
-];
-
-/** The chart colors, the default ones first. */
-export const chartPalettes: readonly { value: ChartPalette; label: string }[] = [
-  { value: 'balanced', label: 'Balanced' },
-  { value: 'soft', label: 'Soft' },
-  { value: 'pastel', label: 'Pastel' },
-  { value: 'vivid', label: 'Vivid' },
-];
-
 export const defaultAppearance: Appearance = {
   mode: 'system',
   light: 'paper',
-  dark: 'night',
+  dark: 'ash',
   lightCharts: 'balanced',
   darkCharts: 'balanced',
 };
@@ -76,9 +118,6 @@ const STORAGE_KEYS = {
  * key, to paint the window in that background before the app and its styles load.
  */
 const BACKGROUND_KEYS: Record<Theme, string> = { light: 'light-background', dark: 'dark-background' };
-
-/** The themes whose color roles are those of index.css itself, with no theme of themes.css on top. */
-const BASE_THEMES: readonly string[] = ['snow', 'night'];
 
 /** The stored value of a setting when it is one of its options, else the default. */
 function stored<V extends string>(key: string, options: readonly { value: V }[], fallback: V): V {
@@ -134,8 +173,7 @@ export function applyAppearance(appearance: Appearance): void {
   const named = appearance[theme];
   const root = document.documentElement;
   root.dataset.theme = theme;
-  if (BASE_THEMES.includes(named)) delete root.dataset.themeName;
-  else root.dataset.themeName = named;
+  root.dataset.themeName = named;
   const charts = shownCharts(appearance);
   if (charts === 'vivid') delete root.dataset.charts;
   else root.dataset.charts = charts;

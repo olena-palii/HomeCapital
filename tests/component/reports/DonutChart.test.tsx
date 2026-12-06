@@ -66,19 +66,19 @@ describe('DonutChart', () => {
         dot: 'rgb(37, 99, 235)',
         name: 'Bills rgb(55, 65, 81)',
         amount: '17.3k € rgb(55, 65, 81)',
-        share: '52.0% rgb(107, 114, 128)',
+        share: '52.0% rgb(100, 108, 120)',
       },
       {
         dot: 'rgb(220, 38, 38)',
         name: 'Groceries rgb(55, 65, 81)',
         amount: '7.5k € rgb(55, 65, 81)',
-        share: '22.5% rgb(107, 114, 128)',
+        share: '22.5% rgb(100, 108, 120)',
       },
       {
         dot: 'rgb(234, 88, 12)',
         name: 'Software rgb(55, 65, 81)',
         amount: '701 € rgb(55, 65, 81)',
-        share: '2.1% rgb(107, 114, 128)',
+        share: '2.1% rgb(100, 108, 120)',
       },
     ]);
   });

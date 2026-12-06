@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ResyncDialog } from '../../../src/components/data';
@@ -24,9 +25,9 @@ describe('ResyncDialog', () => {
       .toHaveTextContent('All stored prices of ICOM will be deleted.');
     const icon = [...dialog.element().querySelectorAll('svg')].find((svg) => !svg.closest('button'))!;
     expect(icon.classList.contains('lucide-refresh-cw')).toBe(true);
-    expect(getComputedStyle(icon).color).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(icon).color).toBe(tokenColor('danger'));
     expect(getComputedStyle(dialog.getByRole('button', { name: 'Resync' }).element()).backgroundColor).toBe(
-      'rgb(218, 57, 51)',
+      tokenColor('danger'),
     );
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();

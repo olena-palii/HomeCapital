@@ -22,6 +22,8 @@ export type SelectOption<V extends string> = {
   description?: string;
   /** Shown before the label in the list only, such as the icon of a type. */
   icon?: LucideIcon;
+  /** Shown as three color dots before the label in the list only, such as a theme's preview colors. */
+  swatch?: readonly [string, string, string];
 };
 
 /** How an option of a dropdown list may stand out; `MultiSelect` and `SearchSelect` options take it. */
@@ -66,7 +68,8 @@ export function Select<V extends string>({
   disabled,
   className,
 }: SelectProps<V>) {
-  const label = options.find((option) => option.value === value)?.label ?? placeholder ?? '';
+  const selected = options.find((option) => option.value === value);
+  const label = selected?.label ?? placeholder ?? '';
   const labelRef = useRef<HTMLSpanElement>(null);
   const truncated = useIsTextCut(labelRef, label);
   const candidates = [...(placeholder ? [placeholder] : []), ...options.map((option) => option.label)];
@@ -92,9 +95,12 @@ export function Select<V extends string>({
             >
               {/* Radix shows `placeholder` while there is no value and the children otherwise: the same label in both.
               No asChild: Radix wraps the label in a fragment, which cannot take the props asChild passes. */}
-              <RadixSelect.Value className="flex min-w-0" placeholder={labelElement}>
-                {labelElement}
-              </RadixSelect.Value>
+              <span className="flex min-w-0 items-center gap-2">
+                {selected?.swatch && <SwatchPreview colors={selected.swatch} />}
+                <RadixSelect.Value className="flex min-w-0" placeholder={labelElement}>
+                  {labelElement}
+                </RadixSelect.Value>
+              </span>
               <RadixSelect.Icon className="shrink-0">
                 <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
               </RadixSelect.Icon>
@@ -105,7 +111,7 @@ export function Select<V extends string>({
               position="popper"
               sideOffset={popupSpacing.listOffset}
               collisionPadding={popupSpacing.windowPadding}
-              className="z-50 max-h-64 max-w-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border border-border bg-surface shadow-lg"
+              className="z-50 max-h-64 max-w-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border border-border bg-surface-elevated shadow-lg"
             >
               <RadixSelect.Viewport>
                 {options.length === 0 && (
@@ -121,8 +127,8 @@ export function Select<V extends string>({
                       aria-description={option.description}
                       className={classes(
                         'font-body cursor-pointer px-3 py-2 text-text break-words outline-none select-none',
-                        (option.description || option.icon) && 'flex items-baseline gap-2',
-                        'data-[highlighted]:bg-surface-muted',
+                        (option.description || option.icon || option.swatch) && 'flex items-baseline gap-2',
+                        'data-[highlighted]:bg-surface-subtle',
                         // Not by `data-state`: the tooltip around the option writes its own state there.
                         option.value === value && 'font-bold',
                         // A disabled option keeps pointer events, so its hint shows; Radix does not pick it.
@@ -132,6 +138,7 @@ export function Select<V extends string>({
                       {option.icon && (
                         <option.icon aria-hidden className="size-4 shrink-0 self-center text-text-muted" />
                       )}
+                      {option.swatch && <SwatchPreview colors={option.swatch} />}
                       <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
                       {option.description && (
                         <span className="font-caption font-normal text-text-muted">{option.description}</span>
@@ -145,5 +152,19 @@ export function Select<V extends string>({
         </RadixSelect.Root>
       )}
     </FieldFrame>
+  );
+}
+
+/** Three-stripe color preview chip shown next to a theme option label. */
+function SwatchPreview({ colors }: { colors: readonly [string, string, string] }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex h-4 w-9 shrink-0 self-center overflow-hidden rounded-sm border border-border-strong"
+    >
+      {colors.map((color, index) => (
+        <span key={index} className="h-full flex-1" style={{ backgroundColor: color }} />
+      ))}
+    </span>
   );
 }

@@ -20,17 +20,18 @@
   font-display: block;
 }
 
-/* Color roles of Snow, the light theme the others sit on (docs/design/user-interface.md 1.1). Hex values of the Tailwind v3 palette: its grays here, zinc-like grays in the dark theme below. */
+/* Color roles of the light base (Snow, docs/design/user-interface.md 1.1). Named themes sit on top in themes.css. */
 @theme {
   --color-surface: #ffffff;
   --color-surface-muted: #f9fafb;
   --color-surface-subtle: #f3f4f6;
+  --color-surface-elevated: #ffffff;
   --color-neutral-halo: #f3f4f6;
   --color-border: #e5e7eb;
   --color-border-strong: #d1d5db;
   --color-border-hover: #b4bbc5;
-  --color-text-faint: #9ca3af;
-  --color-text-muted: #6b7280;
+  --color-text-faint: #88909c;
+  --color-text-muted: #646c78;
   --color-text-secondary: #4b5563;
   --color-text: #374151;
   --color-primary-hover: #374151;
@@ -44,39 +45,47 @@
   --color-overlay: rgb(0 0 0 / 50%);
   --color-focus: #3b82f6;
 
-  --color-accent: #3d71e4;
-  --color-accent-strong: #255ad2;
+  /* Semantic button colors: derived via relative oklch so themes can nudge lightness/chroma with two knobs. */
+  --color-accent: oklch(
+    from var(--color-accent-base) calc(l + var(--semantic-l-shift)) calc(c * var(--semantic-c-scale)) h
+  );
+  --color-accent-strong: oklch(from var(--color-accent) calc(l - 0.06) c h);
   /* Text links: one blue in every light theme and one in every dark theme, whatever the accent of the theme is. */
-  --color-link: #3568d4;
-  --color-link-hover: #2a55b8;
+  --color-link: #2e5ec9;
+  --color-link-hover: #224ba8;
 
-  --color-danger-soft: #fee2e2;
-  --color-danger-halo: #fee2e2;
-  --color-danger-border: #fecaca;
-  --color-danger-light: #ee5e59;
-  --color-danger: #da3933;
-  --color-danger-strong: #c12420;
+  /* Message boxes and soft badges: mixed with the theme's surface so they adapt to every light and dark theme. */
+  --color-danger-soft: color-mix(in srgb, var(--color-danger) 11%, var(--color-surface));
+  --color-danger-halo: var(--color-danger-soft);
+  --color-danger-border: color-mix(in srgb, var(--color-danger) 28%, var(--color-surface));
+  --color-danger-light: #c8322c;
+  --color-danger: oklch(
+    from var(--color-danger-base) calc(l + var(--semantic-l-shift)) calc(c * var(--semantic-c-scale)) h
+  );
+  --color-danger-strong: oklch(from var(--color-danger) calc(l - 0.06) c h);
   --color-danger-text: #991b1b;
 
-  --color-success-soft: #dcfce7;
-  --color-success-halo: #dcfce7;
-  --color-success-border: #bbf7d0;
-  --color-success-light: #4dcb7e;
-  --color-success: #2bb060;
-  --color-success-strong: #228f50;
-  --color-success-text: #15803d;
+  --color-success-soft: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  --color-success-halo: var(--color-success-soft);
+  --color-success-border: color-mix(in srgb, var(--color-success) 30%, var(--color-surface));
+  --color-success-light: #43ba72;
+  --color-success: oklch(
+    from var(--color-success-base) calc(l + var(--semantic-l-shift)) calc(c * var(--semantic-c-scale)) h
+  );
+  --color-success-strong: oklch(from var(--color-success) calc(l - 0.06) c h);
+  --color-success-text: #146c35;
 
-  --color-warning-soft: #fef3c7;
-  --color-warning-halo: #fef3c7;
-  --color-warning-border: #fde68a;
+  --color-warning-soft: color-mix(in srgb, var(--color-warning-light) 22%, var(--color-surface));
+  --color-warning-halo: var(--color-warning-soft);
+  --color-warning-border: color-mix(in srgb, var(--color-warning-light) 48%, var(--color-surface));
   --color-warning-light: #fbbf24;
-  --color-warning-medium: #e8a804;
-  --color-warning: #d97706;
+  --color-warning-medium: #e5a300;
+  --color-warning: #b45309;
   --color-warning-text: #78350f;
-  --color-on-warning: #78350f;
+  --color-on-warning: #662c0b;
 
-  --color-info-soft: #dbeafe;
-  --color-info-border: #bfdbfe;
+  --color-info-soft: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  --color-info-border: color-mix(in srgb, var(--color-accent) 28%, var(--color-surface));
   --color-info-text: #1d4ed8;
 
   /* No font family may be named after a text style below (body, title, ...). */
@@ -116,8 +125,15 @@
 @layer base {
   :root {
     color-scheme: light;
+    scrollbar-color: var(--color-border-strong) transparent;
     /* Share of black mixed into the icon of a colored badge, so light colors such as yellow stay visible on white. */
     --badge-icon-shade: 35%;
+    /* Semantic base hues and per-theme adjustment knobs (lightness shift, chroma scale). */
+    --semantic-l-shift: 0;
+    --semantic-c-scale: 1;
+    --color-accent-base: #3b6ee0;
+    --color-danger-base: #d63631;
+    --color-success-base: #1f9d55;
     /* Vivid, the chart colors the others sit on (docs/design/user-interface.md 1.1, Chart Colors). */
     --chart-blue: #2563eb;
     --chart-red: #dc2626;
@@ -140,8 +156,8 @@
     --details-width: clamp(360px, 32vw, 400px);
   }
   /*
-   * Color roles of Night, the dark theme the others sit on (docs/design/user-interface.md 1.1), set by
-   * styles/theme.ts. A role not listed here keeps its light value.
+   * Color roles of the dark base (Night, docs/design/user-interface.md 1.1), set by styles/theme.ts.
+   * Named dark themes sit on top in themes.css; a role not listed here keeps its light value.
    */
   :root[data-theme='dark'] {
     color-scheme: dark;
@@ -149,12 +165,13 @@
 
     --color-surface: #1f1f22;
     --color-surface-muted: #26262a;
-    --color-surface-subtle: #2e2e32;
+    --color-surface-subtle: #323238;
+    --color-surface-elevated: #252529;
     --color-neutral-halo: rgb(113 113 122 / 30%);
     --color-border: #3f3f46;
     --color-border-strong: #52525b;
     --color-border-hover: #71717a;
-    --color-text-faint: #71717a;
+    --color-text-faint: #7d7d87;
     --color-text-muted: #a1a1aa;
     --color-text-secondary: #d4d4d8;
     --color-text: #e4e4e7;
@@ -165,41 +182,38 @@
     --color-on-action: #18181b;
     --color-heading: #fafafa;
     --color-ink: #e4e4e7;
-    --color-overlay: rgb(0 0 0 / 60%);
+    --color-overlay: rgb(0 0 0 / 58%);
     --color-focus: #60a5fa;
 
-    --color-accent: #4876d7;
-    --color-accent-strong: #3c66c2;
-    --color-link: #5b93f2;
-    --color-link-hover: #84aef6;
+    --color-accent-base: #3e6bd0;
+    --color-link: #6ba0f7;
+    --color-link-hover: #93b9fa;
 
-    --color-danger-soft: #3a1614;
-    --color-danger-halo: rgb(207 79 74 / 30%);
-    --color-danger-border: #7d2f28;
-    --color-danger-light: #df7873;
-    --color-danger: #cf4f4a;
-    --color-danger-strong: #b1403d;
+    --color-danger-base: #c6433e;
+    --color-danger-soft: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
+    --color-danger-halo: color-mix(in srgb, var(--color-danger) 30%, transparent);
+    --color-danger-border: color-mix(in srgb, var(--color-danger) 42%, var(--color-surface));
+    --color-danger-light: #e8847f;
     --color-danger-text: #f0aaa3;
 
-    --color-success-soft: #12301f;
-    --color-success-halo: rgb(47 159 92 / 30%);
-    --color-success-border: #2a6345;
-    --color-success-light: #48c077;
-    --color-success: #2f9f5c;
-    --color-success-strong: #26814c;
+    --color-success-base: #218448;
+    --color-success-soft: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
+    --color-success-halo: color-mix(in srgb, var(--color-success) 30%, transparent);
+    --color-success-border: color-mix(in srgb, var(--color-success) 42%, var(--color-surface));
+    --color-success-light: #56c982;
     --color-success-text: #9fd4b5;
 
-    --color-warning-soft: rgb(224 164 54 / 14%);
-    --color-warning-halo: rgb(214 158 56 / 30%);
-    --color-warning-border: rgb(224 164 54 / 35%);
+    --color-warning-soft: color-mix(in srgb, var(--color-warning-light) 14%, var(--color-surface));
+    --color-warning-halo: color-mix(in srgb, var(--color-warning-medium) 30%, transparent);
+    --color-warning-border: color-mix(in srgb, var(--color-warning-light) 36%, var(--color-surface));
     --color-warning-light: #ddad4f;
     --color-warning-medium: #d69e38;
     --color-warning: #cd942f;
     --color-warning-text: #f0d79b;
-    --color-on-warning: #5a3b0c;
+    --color-on-warning: #4a2f08;
 
-    --color-info-soft: #14243d;
-    --color-info-border: #2a4a7d;
+    --color-info-soft: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+    --color-info-border: color-mix(in srgb, var(--color-accent) 42%, var(--color-surface));
     --color-info-text: #a3c0f0;
   }
   body {

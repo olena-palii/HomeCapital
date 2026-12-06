@@ -44,11 +44,11 @@ const calendarClasses = {
   caption_label: 'font-label text-text',
   nav: 'absolute top-0 right-0 flex items-center gap-1',
   button_previous: classes(
-    'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-surface-muted hover:text-text',
+    'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-surface-subtle hover:text-text',
     focusRing,
   ),
   button_next: classes(
-    'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-surface-muted hover:text-text',
+    'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-surface-subtle hover:text-text',
     focusRing,
   ),
   month_grid: 'border-collapse',
@@ -57,7 +57,7 @@ const calendarClasses = {
   week: '',
   day: 'size-8 p-0 text-center',
   day_button: classes(
-    'font-numeric inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-text hover:bg-surface-muted',
+    'font-numeric inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-text hover:bg-surface-subtle',
     focusRing,
   ),
   selected: '[&>button]:bg-primary [&>button]:text-on-primary [&>button]:hover:bg-primary-hover',
@@ -119,7 +119,7 @@ export function DateField({ label, required, error, disabled, 'aria-label': name
                 align="end"
                 sideOffset={popupSpacing.listOffset}
                 collisionPadding={popupSpacing.windowPadding}
-                className="z-50 rounded-md border border-border bg-surface p-3 shadow-lg"
+                className="z-50 rounded-md border border-border bg-surface-elevated p-3 shadow-lg"
               >
                 <DayPicker
                   mode="single"

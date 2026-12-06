@@ -65,7 +65,7 @@ describe('ToggleButton', () => {
     expect([look('Total', 'on'), look('Regular', 'off')]).toEqual([
       { color: 'rgb(55, 65, 81)', background: 'rgb(255, 255, 255)', border: 'rgb(209, 213, 219)', iconOpacity: 1 },
       {
-        color: 'rgb(156, 163, 175)',
+        color: 'rgb(136, 144, 156)',
         background: 'rgb(255, 255, 255)',
         border: 'rgb(209, 213, 219)',
         iconOpacity: 0.35,

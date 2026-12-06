@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { RefreshCw } from 'lucide-react';
@@ -62,9 +63,9 @@ describe('StatusBadge', () => {
     };
 
     expect(kinds.map(look)).toEqual([
-      ['rgb(43, 176, 96)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
-      ['rgb(251, 191, 36)', 'rgb(120, 53, 15)', 'rgb(120, 53, 15)', '0px'],
-      ['rgb(218, 57, 51)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
+      [tokenColor('success'), 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
+      ['rgb(251, 191, 36)', 'rgb(102, 44, 11)', 'rgb(102, 44, 11)', '0px'],
+      [tokenColor('danger'), 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '0px'],
       ['rgb(209, 213, 219)', 'rgb(55, 65, 81)', 'rgb(55, 65, 81)', '0px'],
     ]);
   });
@@ -86,7 +87,12 @@ describe('StatusBadge', () => {
     const colors: string[] = [];
     for (const kind of kinds) colors.push(await hovered(kind));
 
-    expect(colors).toEqual(['rgb(34, 143, 80)', 'rgb(232, 168, 4)', 'rgb(193, 36, 32)', 'rgb(180, 187, 197)']);
+    expect(colors).toEqual([
+      tokenColor('success-strong'),
+      'rgb(229, 163, 0)',
+      tokenColor('danger-strong'),
+      'rgb(180, 187, 197)',
+    ]);
   });
 
   it('spinning turns the icon; without it the icon stands still', async () => {
@@ -180,9 +186,9 @@ describe('StatusBadge', () => {
       ];
     };
 
-    expect(dotOf('Synced')).toEqual(['rgb(220, 252, 231)', 'rgb(43, 176, 96)', 'rgb(107, 114, 128)', 14, 6]);
-    expect(dotOf('Outdated')).toEqual(['rgb(254, 243, 199)', 'rgb(232, 168, 4)', 'rgb(107, 114, 128)', 14, 6]);
-    expect(dotOf('Missing')).toEqual(['rgb(254, 226, 226)', 'rgb(218, 57, 51)', 'rgb(107, 114, 128)', 14, 6]);
+    expect(dotOf('Synced')).toEqual([tokenColor('success-soft'), tokenColor('success'), 'rgb(100, 108, 120)', 14, 6]);
+    expect(dotOf('Outdated')).toEqual([tokenColor('warning-soft'), 'rgb(229, 163, 0)', 'rgb(100, 108, 120)', 14, 6]);
+    expect(dotOf('Missing')).toEqual([tokenColor('danger-soft'), tokenColor('danger'), 'rgb(100, 108, 120)', 14, 6]);
     const syncing = screen.getByText('Syncing...').element();
     expect(getComputedStyle(syncing.querySelector('svg')!).animationName).toBe('spin');
 
@@ -205,9 +211,9 @@ describe('StatusBadge', () => {
     };
 
     expect(kinds.map(look)).toEqual([
-      ['rgb(220, 252, 231)', 'rgb(187, 247, 208)', 'rgb(21, 128, 61)', '1px'],
-      ['rgb(254, 243, 199)', 'rgb(253, 230, 138)', 'rgb(120, 53, 15)', '1px'],
-      ['rgb(254, 226, 226)', 'rgb(254, 202, 202)', 'rgb(153, 27, 27)', '1px'],
+      [tokenColor('success-soft'), tokenColor('success-border'), 'rgb(20, 108, 53)', '1px'],
+      [tokenColor('warning-soft'), tokenColor('warning-border'), 'rgb(120, 53, 15)', '1px'],
+      [tokenColor('danger-soft'), tokenColor('danger-border'), 'rgb(153, 27, 27)', '1px'],
       ['rgb(243, 244, 246)', 'rgb(209, 213, 219)', 'rgb(55, 65, 81)', '1px'],
     ]);
 
@@ -217,7 +223,12 @@ describe('StatusBadge', () => {
       await badge.hover();
       hovered.push(getComputedStyle(badge.element()).backgroundColor);
     }
-    expect(hovered).toEqual(['rgb(187, 247, 208)', 'rgb(253, 230, 138)', 'rgb(254, 202, 202)', 'rgb(229, 231, 235)']);
+    expect(hovered).toEqual([
+      tokenColor('success-border'),
+      tokenColor('warning-border'),
+      tokenColor('danger-border'),
+      'rgb(229, 231, 235)',
+    ]);
   });
 
   it('ghost variant is transparent with muted text and a colored icon, fills on hover, and shrinks to 28px when compact', async () => {
@@ -235,7 +246,7 @@ describe('StatusBadge', () => {
       getComputedStyle(syncedEl.querySelector('svg')!).color,
       getComputedStyle(syncedEl).color,
       syncedEl.getBoundingClientRect().height,
-    ]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(43, 176, 96)', 'rgb(107, 114, 128)', 28]);
+    ]).toEqual(['rgba(0, 0, 0, 0)', tokenColor('success'), 'rgb(100, 108, 120)', 28]);
 
     await synced.hover();
     expect([getComputedStyle(syncedEl).backgroundColor, getComputedStyle(syncedEl).color]).toEqual([

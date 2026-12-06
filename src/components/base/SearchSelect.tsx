@@ -123,7 +123,7 @@ export function SearchSelect({
               align="start"
               sideOffset={popupSpacing.listOffset}
               collisionPadding={popupSpacing.windowPadding}
-              className="z-50 max-w-80 min-w-(--radix-popover-trigger-width) rounded-md border border-border bg-surface shadow-lg"
+              className="z-50 max-w-80 min-w-(--radix-popover-trigger-width) rounded-md border border-border bg-surface-elevated shadow-lg"
             >
               <div className="border-b border-border p-2">
                 <input
@@ -166,7 +166,7 @@ export function SearchSelect({
                     onClick={() => pick(option)}
                     className={classes(
                       'font-body flex cursor-pointer items-baseline gap-2 px-3 py-2 text-text select-none',
-                      'data-[highlighted]:bg-surface-muted aria-selected:font-bold',
+                      'data-[highlighted]:bg-surface-subtle aria-selected:font-bold',
                       option.emphasized && 'bg-surface-muted',
                     )}
                   >

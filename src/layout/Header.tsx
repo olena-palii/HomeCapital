@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Menu, Settings } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
 import { SettingsDialog } from '../components/settings';
+import { classes } from '../styles/classes';
 import { useAppearance } from '../styles/useAppearance';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
@@ -22,10 +23,20 @@ export type HeaderProps = {
 export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrencies }: HeaderProps) {
   const { ready, currencies, currency, setCurrency, sync, converted, setConverted } = selection;
   const { appearance, setAppearance } = useAppearance();
+  // Sync Electron's nativeTheme (titlebar, OS file dialogs, context menus) with the chosen mode.
+  useEffect(() => {
+    window.api?.setThemeSource?.(appearance.mode);
+  }, [appearance.mode]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const isMac = window.api?.platform === 'darwin';
   return (
     // A container, so the title and the sync indicator give up their room as the window narrows.
-    <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface pr-6 pl-3">
+    <header
+      className={classes(
+        '@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface pr-6',
+        isMac ? 'pl-20 select-none [-webkit-app-region:drag] [&_button]:[-webkit-app-region:no-drag]' : 'pl-3',
+      )}
+    >
       <IconButton icon={Menu} label={sidebarOpen ? 'Hide menu' : 'Show menu'} onClick={onToggleSidebar} />
       {/* Below 600px of header the title gives its room to the controls, rather than wrapping. */}
       <span className="font-heading hidden items-center gap-1.5 tracking-tight whitespace-nowrap text-heading @min-[37.5rem]:inline-flex">

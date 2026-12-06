@@ -24,7 +24,7 @@ function Harness({
   );
 }
 
-const dangerLight = 'rgb(238, 94, 89)';
+const dangerLight = 'rgb(200, 50, 44)';
 
 describe('TextInput', () => {
   it('is found by its label, and typing calls onChange with the text', async () => {
@@ -72,7 +72,7 @@ describe('TextInput', () => {
     expect(field.element().parentElement!.children).toHaveLength(2);
     expect(getComputedStyle(field.element()).borderTopColor).toBe('rgb(209, 213, 219)');
     await field.hover();
-    expect(getComputedStyle(field.element()).borderTopColor).toBe('rgb(156, 163, 175)');
+    expect(getComputedStyle(field.element()).borderTopColor).toBe('rgb(136, 144, 156)');
   });
 
   it('a disabled field cannot be typed into, is at 50% opacity, and does not react to hover', async () => {
@@ -148,7 +148,7 @@ describe('TextInput', () => {
     expect(field.getBoundingClientRect().height).toBe(
       screen.getByRole('combobox').element().getBoundingClientRect().height,
     );
-    expect(getComputedStyle(field, '::placeholder').color).toBe('rgb(156, 163, 175)');
+    expect(getComputedStyle(field, '::placeholder').color).toBe('rgb(136, 144, 156)');
     expect([
       style.fontSize,
       style.fontWeight,

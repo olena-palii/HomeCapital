@@ -3,15 +3,18 @@ import { Settings } from 'lucide-react';
 import { IconButton, Select, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
-import { chartPalettes, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
-import type { DarkTheme, LightTheme } from '../styles/theme';
+import { chartPaletteOptions, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
+import type { DarkTheme, LightTheme, ThemeSwatch } from '../styles/theme';
 import { useAppearance } from '../styles/useAppearance';
 import { defaultGalleryPage, findGalleryPage, galleryGroups } from './registry';
 
 type PreviewWidth = 'full' | '720' | '480';
 
 /** Every theme in one list, the light ones first: choosing one shows it, whatever the system is. */
-const themeOptions: { value: LightTheme | DarkTheme; label: string }[] = [...lightThemes, ...darkThemes];
+const themeOptions: { value: LightTheme | DarkTheme; label: string; swatch: ThemeSwatch }[] = [
+  ...lightThemes,
+  ...darkThemes,
+];
 
 const widthOptions: { value: PreviewWidth; label: string }[] = [
   { value: 'full', label: 'Full' },
@@ -94,7 +97,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
                 [shownKind(appearance) === 'dark' ? 'darkCharts' : 'lightCharts']: charts,
               })
             }
-            options={chartPalettes}
+            options={chartPaletteOptions(shownKind(appearance))}
           />
           {/* The settings of the app's header (user-interface.md 3.2). */}
           <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />

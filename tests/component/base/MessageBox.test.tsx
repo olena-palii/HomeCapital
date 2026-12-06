@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { MessageBox } from '../../../src/components/base';
@@ -50,31 +51,31 @@ describe('MessageBox', () => {
 
     expect(kinds.map(look)).toEqual([
       [
-        'rgb(220, 252, 231)',
-        'rgb(187, 247, 208)',
+        tokenColor('success-soft'),
+        tokenColor('success-border'),
         '4px',
-        'rgb(43, 176, 96)',
-        'rgb(43, 176, 96)',
+        tokenColor('success'),
+        tokenColor('success'),
         true,
-        'rgb(21, 128, 61)',
-        'rgb(21, 128, 61)',
+        'rgb(20, 108, 53)',
+        'rgb(20, 108, 53)',
       ],
       [
-        'rgb(254, 243, 199)',
-        'rgb(253, 230, 138)',
+        tokenColor('warning-soft'),
+        tokenColor('warning-border'),
         '4px',
-        'rgb(217, 119, 6)',
-        'rgb(217, 119, 6)',
+        'rgb(180, 83, 9)',
+        'rgb(180, 83, 9)',
         true,
         'rgb(120, 53, 15)',
         'rgb(120, 53, 15)',
       ],
       [
-        'rgb(254, 226, 226)',
-        'rgb(254, 202, 202)',
+        tokenColor('danger-soft'),
+        tokenColor('danger-border'),
         '4px',
-        'rgb(218, 57, 51)',
-        'rgb(218, 57, 51)',
+        tokenColor('danger'),
+        tokenColor('danger'),
         true,
         'rgb(153, 27, 27)',
         'rgb(153, 27, 27)',

@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -46,10 +47,10 @@ describe('AlertDialog', () => {
   });
 
   it.each([
-    ['warning', 'rgb(254, 243, 199)', 'rgb(217, 119, 6)'],
-    ['danger', 'rgb(254, 226, 226)', 'rgb(218, 57, 51)'],
-    ['success', 'rgb(220, 252, 231)', 'rgb(43, 176, 96)'],
-    ['neutral', 'rgb(243, 244, 246)', 'rgb(107, 114, 128)'],
+    ['warning', tokenColor('warning-soft'), 'rgb(180, 83, 9)'],
+    ['danger', tokenColor('danger-soft'), tokenColor('danger')],
+    ['success', tokenColor('success-soft'), tokenColor('success')],
+    ['neutral', 'rgb(243, 244, 246)', 'rgb(100, 108, 120)'],
   ] as const)(
     'a %s alert has a soft circle and an icon in the color of its tone',
     async (tone, circleColor, iconColor) => {

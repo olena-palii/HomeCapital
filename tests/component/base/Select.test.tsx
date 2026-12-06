@@ -178,7 +178,7 @@ describe('Select', () => {
 
     await expect.element(trigger).toHaveAttribute('aria-invalid', 'true');
     await expect.element(trigger).toHaveAccessibleDescription('This field is required');
-    expect(getComputedStyle(trigger.element()).borderTopColor).toBe('rgb(238, 94, 89)');
+    expect(getComputedStyle(trigger.element()).borderTopColor).toBe('rgb(200, 50, 44)');
     expect(trigger.element().getBoundingClientRect().width).toBe(384);
   });
 
@@ -192,6 +192,17 @@ describe('Select', () => {
 
     expect(trigger.getBoundingClientRect().width).toBeLessThan(384);
     expect(trigger.parentElement!.textContent).not.toContain('Currency');
+  });
+
+  it('hovering an option highlights it with surface-subtle', async () => {
+    const screen = await render(<Select aria-label="Currency" value="EUR" onChange={vi.fn()} options={options} />);
+    await screen.getByRole('combobox', { name: 'Currency' }).click();
+
+    const uah = screen.getByRole('option', { name: 'Hryvnia' });
+    await uah.hover();
+
+    await expect.element(uah).toHaveAttribute('data-highlighted', '');
+    expect(getComputedStyle(uah.element()).backgroundColor).toBe('rgb(243, 244, 246)');
   });
 });
 

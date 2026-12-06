@@ -16,8 +16,8 @@ describe('TextButton', () => {
     const hovered = getComputedStyle(button.element()).color;
     await button.click();
 
-    expect(resting).toEqual(['rgb(53, 104, 212)', '14px', '500', 'none']);
-    expect(hovered).toBe('rgb(42, 85, 184)');
+    expect(resting).toEqual(['rgb(46, 94, 201)', '14px', '500', 'none']);
+    expect(hovered).toBe('rgb(34, 75, 168)');
     expect(onClick).toHaveBeenCalledOnce();
   });
 

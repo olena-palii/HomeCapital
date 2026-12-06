@@ -34,7 +34,7 @@ export function Switch({ checked, onChange, label, 'aria-label': name, tooltip, 
         focusRing,
       )}
     >
-      <RadixSwitch.Thumb className="block size-3.5 rounded-full bg-surface shadow-xs transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0.5" />
+      <RadixSwitch.Thumb className="block size-3.5 rounded-full bg-on-primary shadow-xs transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0.5" />
     </RadixSwitch.Root>
   );
 

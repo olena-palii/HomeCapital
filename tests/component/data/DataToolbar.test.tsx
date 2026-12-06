@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -170,7 +171,7 @@ describe('DataToolbar filters', () => {
     /** The accent-colored elements in the Filters button, with their box. */
     const dots = (button: Element) =>
       [...button.querySelectorAll('*')].filter(
-        (element) => getComputedStyle(element).backgroundColor === 'rgb(61, 113, 228)',
+        (element) => getComputedStyle(element).backgroundColor === tokenColor('accent'),
       );
     const screen = await render(toolbar({ filters }));
     const plain = dots(screen.getByRole('button', { name: 'Filters', exact: true }).element());
@@ -238,7 +239,7 @@ describe('DataToolbar filters', () => {
     expect([close.left - resetBox.right, close.height, box.top - close.top, close.bottom - box.bottom]).toEqual([
       8, 28, 4, 4,
     ]);
-    expect([resting, ...hover]).toEqual(['rgb(156, 163, 175)', 'rgb(55, 65, 81)', 'rgba(0, 0, 0, 0)']);
+    expect([resting, ...hover]).toEqual(['rgb(136, 144, 156)', 'rgb(55, 65, 81)', 'rgba(0, 0, 0, 0)']);
     expect(onReset).toHaveBeenCalledOnce();
   });
 
@@ -268,7 +269,7 @@ describe('DataToolbar filters', () => {
       title.element().getBoundingClientRect().bottom;
     const dots = () =>
       [...group.element().querySelectorAll('*')].filter(
-        (el) => getComputedStyle(el).backgroundColor === 'rgb(61, 113, 228)',
+        (el) => getComputedStyle(el).backgroundColor === tokenColor('accent'),
       );
 
     await expect.element(group).toBeVisible();

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Monitor, Moon, Palette, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Dialog, MenuItem, Select, ToggleGroup } from '../base';
-import { chartPalettes, darkThemes, lightThemes, themeModes } from '../../styles/theme';
+import { chartPaletteOptions, darkThemes, lightThemes, themeModes } from '../../styles/theme';
 import type { Appearance, ThemeMode } from '../../styles/theme';
 
 export type SettingsDialogProps = {
@@ -23,6 +23,8 @@ const pages: readonly { id: SettingsPage; label: string; icon: LucideIcon }[] = 
 
 const modeIcons: Record<ThemeMode, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
 const modeOptions = themeModes.map((mode) => ({ ...mode, icon: modeIcons[mode.value] }));
+const lightChartOptions = chartPaletteOptions('light');
+const darkChartOptions = chartPaletteOptions('dark');
 
 /**
  * Application settings of [user-interface.md 3.5](../../../docs/design/user-interface.md#35-settings): a menu of
@@ -72,7 +74,7 @@ export function SettingsDialog({ appearance, onAppearanceChange, onClose }: Sett
                 aria-label="Chart colors"
                 value={appearance.lightCharts}
                 onChange={(lightCharts) => change({ lightCharts })}
-                options={chartPalettes}
+                options={lightChartOptions}
               />
             </SettingsRow>
           </SettingsGroup>
@@ -90,7 +92,7 @@ export function SettingsDialog({ appearance, onAppearanceChange, onClose }: Sett
                 aria-label="Chart colors"
                 value={appearance.darkCharts}
                 onChange={(darkCharts) => change({ darkCharts })}
-                options={chartPalettes}
+                options={darkChartOptions}
               />
             </SettingsRow>
           </SettingsGroup>

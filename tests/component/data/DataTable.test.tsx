@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { useState } from 'react';
 import { Pizza, Shield } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
@@ -241,7 +242,10 @@ describe('DataTable', () => {
 
     const yes = screen.getByRole('img', { name: 'Yes' }).element();
     const no = screen.getByRole('img', { name: 'No' }).element();
-    expect([yes.classList.contains('lucide-check'), getComputedStyle(yes).color]).toEqual([true, 'rgb(43, 176, 96)']);
+    expect([yes.classList.contains('lucide-check'), getComputedStyle(yes).color]).toEqual([
+      true,
+      tokenColor('success'),
+    ]);
     expect([no.classList.contains('lucide-x'), getComputedStyle(no).color]).toEqual([true, 'rgb(209, 213, 219)']);
     const cell = yes.closest('td')!.getBoundingClientRect();
     const icon = yes.getBoundingClientRect();
@@ -923,7 +927,7 @@ describe('DataTable', () => {
     await expect.element(screen.getByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument();
     const icon = text.element().parentElement!.querySelector('svg')!;
     expect(icon.classList.contains('lucide-circle-alert')).toBe(true);
-    expect(getComputedStyle(icon).color).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(icon).color).toBe(tokenColor('danger'));
     await expect.element(screen.getByRole('checkbox', { name: 'Select all rows' })).toBeDisabled();
   });
 

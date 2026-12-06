@@ -96,7 +96,7 @@ export function DetailsPanel({
       ref={ref}
       aria-label={title}
       // Under the 56px header; above the sticky cells of the table, under dialogs and lists.
-      className="fixed top-14 right-0 bottom-0 z-30 flex w-(--details-width) flex-col border-l border-border bg-surface shadow-lg"
+      className="fixed top-14 right-0 bottom-0 z-30 flex w-(--details-width) flex-col border-l border-border bg-surface-elevated shadow-lg"
     >
       <div className="flex items-center justify-between gap-2 px-5 py-4">
         <span className="flex min-w-0 items-center gap-2">

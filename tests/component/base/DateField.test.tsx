@@ -162,6 +162,6 @@ describe('DateField', () => {
     const field = screen.getByRole('textbox', { name: 'Date' });
 
     await expect.element(field).toHaveAttribute('placeholder', 'YYYY-MM-DD');
-    expect(getComputedStyle(field.element(), '::placeholder').color).toBe('rgb(156, 163, 175)');
+    expect(getComputedStyle(field.element(), '::placeholder').color).toBe('rgb(136, 144, 156)');
   });
 });

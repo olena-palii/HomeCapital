@@ -25,18 +25,24 @@ The interface uses a neutral gray base with a few accent colors that carry meani
 
 **Themes.** A theme is a set of values for the same roles, so no screen names a theme. Each theme is light or dark. [Settings](#35-settings) choose whether the app is light, dark, or follows the system, and which light and which dark theme it shows; the choice is kept after the app closes. Native controls, such as scrollbars, follow the theme too. The window opens in the background of its theme: it shows once it has painted that background, so no white window comes before the app.
 
-| Theme | Kind  | Look                                   |
-| ----- | ----- | -------------------------------------- |
-| Paper | Light | Warm off-white, brown-gray text        |
-| Snow  | Light | White, neutral gray text               |
-| Mist  | Light | Cool blue-gray, navy primary           |
-| Sage  | Light | Green-gray, forest primary             |
-| Night | Dark  | Grays with a slight cool tint          |
-| Ink   | Dark  | Warm charcoal: the dark pair of Paper  |
-| Dusk  | Dark  | Deep blue-gray: the dark pair of Mist  |
-| Moss  | Dark  | Deep green-gray: the dark pair of Sage |
+| Theme    | Kind  | Look                                              |
+| -------- | ----- | ------------------------------------------------- |
+| Paper    | Light | Warm off-white, brown-gray text                   |
+| Snow     | Light | White, neutral cool gray text                     |
+| Stone    | Light | True neutral soft light, achromatic grays         |
+| Linen    | Light | Warm low-glare cream                              |
+| Mist     | Light | Cool blue-gray, navy primary                      |
+| Sage     | Light | Green-gray, forest primary                        |
+| Heather  | Light | Muted lavender-gray, deep plum-slate primary      |
+| Night    | Dark  | Medium-dark grays with a slight cool tint         |
+| Graphite | Dark  | True neutral medium-dark, achromatic grays        |
+| Obsidian | Dark  | Deep neutral dark for high-contrast viewing       |
+| Ash      | Dark  | Soft, dim neutral dark for lower-contrast viewing |
+| Ink      | Dark  | Warm charcoal: the dark pair of Paper             |
+| Dusk     | Dark  | Deep blue-gray: the dark pair of Mist             |
+| Moss     | Dark  | Deep green-gray: the dark pair of Sage            |
 
-Paper and Night are the themes chosen by default. The tables below give the values of Snow (Light) and Night (Dark), those of the Tailwind v3 default palette. Every other theme changes the neutrals and `focus`; its values are in `src/styles/themes.css`. The status colors, `accent`, `danger`, `success`, `warning`, and `info` with all their shades, and `link` are the same in every light theme. In every dark theme `link`, `warning`, `info`, and the soft shades (`-soft`, `-border`, `-text`) are the same; Ink, Dusk, and Moss show `accent`, `danger`, and `success` of Night a little calmer, with the same hue, so that they do not glare against the tint of the theme.
+Paper and Ash are the themes chosen by default. The tables below give the values of the light base (Snow) and the dark base (Night) in `src/styles/index.css`. All 14 themes are defined uniformly in `src/styles/themes.css` on top of the light or dark semantic base in `src/styles/index.css`: each theme sets only its neutral scale, elevation (`surface-elevated`), `focus` ring, and (in light themes) `overlay` tint. All semantic and status colors (`accent`, `link`, `danger`, `success`, `warning`, and `info` with all their shades) come from the light or dark base and stay the same across every theme of that kind.
 
 In a dark theme the surfaces are dark and the texts light. `primary` is a gray lighter than the surfaces, so `on-primary` stays white on it and on the accent colors; the primary button is light with dark text (`action`), a step dimmer than white and in the tint of its theme, so it neither glares nor reads as disabled; on hover it turns lighter. Message boxes and soft status badges are a dark shade of their color with light text, the warning ones a see-through yellow over the surface; the halo of a status dot is the color of its dot at 30%, so it shows on the dark surface and the dot stands out in it. Category colors and chart colors are data and stay the same in every theme.
 
@@ -44,60 +50,61 @@ In a dark theme the surfaces are dark and the texts light. `primary` is a gray l
 
 #### Neutrals
 
-| Role             | Light            | Dark             | Where it is used                                                                                               |
-| ---------------- | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `surface`        | `#ffffff`        | `#1f1f22`        | Header bar, working area, tables, dialogs, inputs, secondary buttons                                           |
-| `surface-muted`  | `#f9fafb`        | `#26262a`        | Sidebar, table header row, row hover, filter panel, comparison cards, file card in import                      |
-| `surface-subtle` | `#f3f4f6`        | `#2e2e32`        | Category badges, Total row in report tables, hidden legend buttons                                             |
-| `neutral-halo`   | `#f3f4f6`        | `#71717a` at 30% | Halo of a neutral status dot                                                                                   |
-| `border`         | `#e5e7eb`        | `#3f3f46`        | Borders and dividers, row separators, sidebar item hover, future wizard steps, chart grid                      |
-| `border-strong`  | `#d1d5db`        | `#52525b`        | Input, dropdown, checkbox and secondary button borders; "No" `X` icon; drop area border; neutral status badges |
-| `border-hover`   | `#b4bbc5`        | `#71717a`        | Hover of clickable neutral status badges                                                                       |
-| `text-faint`     | `#9ca3af`        | `#71717a`        | Placeholders, search icon, search clear icon, empty-state icon, "no change" icon, dialog close icon            |
-| `text-muted`     | `#6b7280`        | `#a1a1aa`        | Secondary text, percentages, inactive sidebar tab, axis labels                                                 |
-| `text-secondary` | `#4b5563`        | `#d4d4d8`        | Table header text, header icons, "no change" difference text                                                   |
-| `text`           | `#374151`        | `#e4e4e7`        | Body text, labels, menu items                                                                                  |
-| `primary-hover`  | `#374151`        | `#71717a`        | Hover of a pressed toggle button, of the selected day of a date field, and of the refresh pill button          |
-| `primary`        | `#1f2937`        | `#52525b`        | Active menu item, selected toggles, checked checkboxes, tooltips, current wizard step                          |
-| `action-hover`   | `#374151`        | `#e6e6ea`        | Hover of primary buttons                                                                                       |
-| `action`         | `#1f2937`        | `#d6d6dc`        | Primary buttons, solid row icon buttons                                                                        |
-| `on-action`      | `#ffffff`        | `#18181b`        | Text and icons on `action`                                                                                     |
-| `heading`        | `#111827`        | `#fafafa`        | Titles and headings, active sidebar tab text                                                                   |
-| `ink`            | `#1f2937`        | `#e4e4e7`        | Drawings on the surface: the column of the app mark, the Net Worth line of charts                              |
-| `on-primary`     | `#ffffff`        | same             | Text and icons on dark backgrounds                                                                             |
-| `overlay`        | `#000000` at 50% | `#000000` at 60% | Dimmed background behind dialogs                                                                               |
-| `focus`          | `#3b82f6`        | `#60a5fa`        | Keyboard focus ring: at least 3:1 against the surfaces and `primary` of its theme                              |
+| Role               | Light            | Dark             | Where it is used                                                                                               |
+| ------------------ | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `surface`          | `#ffffff`        | `#1f1f22`        | Header bar, working area, tables, dialogs, inputs, secondary buttons                                           |
+| `surface-muted`    | `#f9fafb`        | `#26262a`        | Sidebar, table header row, row hover, filter panel, comparison cards, file card in import                      |
+| `surface-subtle`   | `#f3f4f6`        | `#2e2e32`        | Category badges, Total row in report tables, hidden legend buttons                                             |
+| `surface-elevated` | `#ffffff`        | `#2a2a2f`        | Details panel, dropdown option lists, popovers, calendar popups                                                |
+| `neutral-halo`     | `#f3f4f6`        | `#71717a` at 30% | Halo of a neutral status dot                                                                                   |
+| `border`           | `#e5e7eb`        | `#3f3f46`        | Borders and dividers, row separators, sidebar item hover, future wizard steps, chart grid                      |
+| `border-strong`    | `#d1d5db`        | `#52525b`        | Input, dropdown, checkbox and secondary button borders; "No" `X` icon; drop area border; neutral status badges |
+| `border-hover`     | `#b4bbc5`        | `#71717a`        | Hover of clickable neutral status badges                                                                       |
+| `text-faint`       | `#88909c`        | `#7d7d87`        | Placeholders, search icon, search clear icon, empty-state icon, "no change" icon, dialog close icon            |
+| `text-muted`       | `#646c78`        | `#a1a1aa`        | Secondary text, percentages, inactive sidebar tab, axis labels                                                 |
+| `text-secondary`   | `#4b5563`        | `#d4d4d8`        | Table header text, header icons, "no change" difference text                                                   |
+| `text`             | `#374151`        | `#e4e4e7`        | Body text, labels, menu items                                                                                  |
+| `primary-hover`    | `#374151`        | `#71717a`        | Hover of a pressed toggle button, of the selected day of a date field, and of the refresh pill button          |
+| `primary`          | `#1f2937`        | `#52525b`        | Active menu item, selected toggles, checked checkboxes, tooltips, current wizard step                          |
+| `action-hover`     | `#374151`        | `#e6e6ea`        | Hover of primary buttons                                                                                       |
+| `action`           | `#1f2937`        | `#d6d6dc`        | Primary buttons, solid row icon buttons                                                                        |
+| `on-action`        | `#ffffff`        | `#18181b`        | Text and icons on `action`                                                                                     |
+| `heading`          | `#111827`        | `#fafafa`        | Titles and headings, active sidebar tab text                                                                   |
+| `ink`              | `#1f2937`        | `#e4e4e7`        | Drawings on the surface: the column of the app mark, the Net Worth line of charts                              |
+| `on-primary`       | `#ffffff`        | same             | Text and icons on dark backgrounds                                                                             |
+| `overlay`          | `#000000` at 50% | `#000000` at 58% | Dimmed background behind dialogs                                                                               |
+| `focus`            | `#3b82f6`        | `#60a5fa`        | Keyboard focus ring: at least 3:1 against the surfaces and `primary` of its theme                              |
 
 #### Accents
 
 | Role             | Light     | Dark             | Where it is used                                                                                                                    |
 | ---------------- | --------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `accent`         | `#3d71e4` | `#4876d7`        | Update button, dot on the Filters button                                                                                            |
-| `accent-strong`  | `#255ad2` | `#3c66c2`        | Update button hover                                                                                                                 |
-| `link`           | `#3568d4` | `#5b93f2`        | Text links: one blue in every light theme and one in every dark theme, whatever the `accent` of the theme is                        |
-| `link-hover`     | `#2a55b8` | `#84aef6`        | Text links on hover: darker in a light theme, lighter in a dark one                                                                 |
+| `accent`         | `#3465d8` | `#3e6bd0`        | Update button, dot on the Filters button                                                                                            |
+| `accent-strong`  | `#2552c2` | `#335bb8`        | Update button hover                                                                                                                 |
+| `link`           | `#2e5ec9` | `#6ba0f7`        | Text links: one blue in every light theme and one in every dark theme, whatever the `accent` of the theme is                        |
+| `link-hover`     | `#224ba8` | `#93b9fa`        | Text links on hover: darker in a light theme, lighter in a dark one                                                                 |
 | `danger-soft`    | `#fee2e2` | `#3a1614`        | Background of error message boxes                                                                                                   |
 | `danger-halo`    | `#fee2e2` | `#cf4f4a` at 30% | Halo of a danger status dot                                                                                                         |
 | `danger-border`  | `#fecaca` | `#7d2f28`        | Border of error message boxes                                                                                                       |
-| `danger-light`   | `#ee5e59` | `#df7873`        | Field validation errors and the border of a field with an error, unfavorable change arrow, unfavorable difference in chart tooltips |
-| `danger`         | `#da3933` | `#cf4f4a`        | Delete button, error icons, failed wizard step, unfavorable change, danger status badges                                            |
-| `danger-strong`  | `#c12420` | `#b1403d`        | Hover of the Delete button and of clickable danger status badges                                                                    |
+| `danger-light`   | `#c8322c` | `#e8847f`        | Field validation errors and the border of a field with an error, unfavorable change arrow, unfavorable difference in chart tooltips |
+| `danger`         | `#bf2b26` | `#c6433e`        | Delete button, error icons, failed wizard step, unfavorable change, danger status badges                                            |
+| `danger-strong`  | `#a3201c` | `#a83531`        | Hover of the Delete button and of clickable danger status badges                                                                    |
 | `danger-text`    | `#991b1b` | `#f0aaa3`        | Title and text of error message boxes and of the failed import result, text of soft danger status badges                            |
 | `success-soft`   | `#dcfce7` | `#12301f`        | Background of success message boxes                                                                                                 |
 | `success-halo`   | `#dcfce7` | `#2f9f5c` at 30% | Halo of a success status dot                                                                                                        |
 | `success-border` | `#bbf7d0` | `#2a6345`        | Border of success message boxes                                                                                                     |
-| `success-light`  | `#4dcb7e` | `#48c077`        | Favorable change arrow, favorable difference in chart tooltips                                                                      |
-| `success`        | `#2bb060` | `#2f9f5c`        | "Yes" `Check` icon, completed wizard steps, success icons, favorable change, success status badges, Sync rates button               |
-| `success-strong` | `#228f50` | `#26814c`        | Hover of clickable success status badges and of the Sync rates button                                                               |
-| `success-text`   | `#15803d` | `#9fd4b5`        | Title and text of success message boxes and of the successful import result, text of soft success status badges                     |
+| `success-light`  | `#39a865` | `#56c982`        | Favorable change arrow, favorable difference in chart tooltips                                                                      |
+| `success`        | `#1e8246` | `#218448`        | "Yes" `Check` icon, completed wizard steps, success icons, favorable change, success status badges, Sync rates button               |
+| `success-strong` | `#176b39` | `#1b6e3c`        | Hover of clickable success status badges and of the Sync rates button                                                               |
+| `success-text`   | `#146c35` | `#9fd4b5`        | Title and text of success message boxes and of the successful import result, text of soft success status badges                     |
 | `warning-soft`   | `#fef3c7` | `#e0a436` at 14% | Background of warning message boxes                                                                                                 |
 | `warning-halo`   | `#fef3c7` | `#d69e38` at 30% | Halo of a warning status dot                                                                                                        |
 | `warning-border` | `#fde68a` | `#e0a436` at 35% | Border of warning message boxes                                                                                                     |
 | `warning-light`  | `#fbbf24` | `#ddad4f`        | Warning status badges                                                                                                               |
-| `warning-medium` | `#e8a804` | `#d69e38`        | Hover of clickable warning status badges                                                                                            |
-| `warning`        | `#d97706` | `#cd942f`        | Warning icons: mapping incomplete, unconverted amounts next to a total                                                              |
+| `warning-medium` | `#e5a300` | `#d69e38`        | Hover of clickable warning status badges                                                                                            |
+| `warning`        | `#b45309` | `#cd942f`        | Warning icons: mapping incomplete, unconverted amounts next to a total                                                              |
 | `warning-text`   | `#78350f` | `#f0d79b`        | Title and text of warning message boxes, text of soft warning status badges                                                         |
-| `on-warning`     | `#78350f` | `#5a3b0c`        | Text and icon of warning status badges                                                                                              |
+| `on-warning`     | `#662c0b` | `#4a2f08`        | Text and icon of warning status badges                                                                                              |
 | `info-soft`      | `#dbeafe` | `#14243d`        | Background of an info badge: the Average badge of a runway scenario                                                                 |
 | `info-border`    | `#bfdbfe` | `#2a4a7d`        | Border of an info badge                                                                                                             |
 | `info-text`      | `#1d4ed8` | `#a3c0f0`        | Text of an info badge                                                                                                               |
@@ -653,10 +660,10 @@ A **group** is a title (Label style, `heading`) above one block: `surface-muted`
 | Group       | Setting      | Control                              | Behavior                                                                                                                                                        |
 | ----------- | ------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General     | Theme        | Toggle group of icons, single choice | System (`Monitor`), Light (`Sun`), or Dark (`Moon`). System (the default) shows the app light or dark as the system is, and follows the system when it changes. |
-| Light theme | Theme        | Single-select dropdown               | The [theme](#11-color-palette) shown while the app is light: Paper (the default), Snow, Mist, Sage.                                                             |
-| Light theme | Chart colors | Single-select dropdown               | The [chart colors](#chart-colors) shown while the app is light: Balanced (the default), Soft, Pastel, Vivid.                                                    |
-| Dark theme  | Theme        | Single-select dropdown               | The theme shown while the app is dark: Night (the default), Ink, Dusk, Moss.                                                                                    |
-| Dark theme  | Chart colors | Single-select dropdown               | The chart colors shown while the app is dark: Balanced (the default), Soft, Pastel, Vivid.                                                                      |
+| Light theme | Theme        | Single-select dropdown               | The [theme](#11-color-palette) shown while the app is light: Paper (the default), Snow, Stone, Linen, Mist, Sage, Heather.                                      |
+| Light theme | Chart colors | Single-select dropdown               | The [chart colors](#chart-colors) shown while the app is light: Vivid, Balanced (the default), Soft, Pastel.                                                    |
+| Dark theme  | Theme        | Single-select dropdown               | The theme shown while the app is dark: Ash (the default), Night, Graphite, Obsidian, Ink, Dusk, Moss.                                                           |
+| Dark theme  | Chart colors | Single-select dropdown               | The chart colors shown while the app is dark: Vivid, Balanced (the default), Soft, Pastel.                                                                      |
 
 A choice in the group of the kind not shown now changes nothing on screen until the app turns to that kind.
 

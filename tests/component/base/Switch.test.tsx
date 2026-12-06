@@ -21,7 +21,7 @@ describe('Switch', () => {
     const box = on.element().getBoundingClientRect();
     expect([box.width, box.height]).toEqual([32, 18]);
     expect([getComputedStyle(on.element()).backgroundColor, getComputedStyle(off.element()).backgroundColor]).toEqual([
-      'rgb(77, 203, 126)',
+      'rgb(67, 186, 114)',
       'rgb(209, 213, 219)',
     ]);
 

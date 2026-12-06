@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ReportSection } from '../../../src/components/reports';
@@ -105,8 +106,8 @@ describe('ReportSection', () => {
     await expect.element(text).toBeVisible();
     const icon = screen.container.querySelector('svg.lucide-circle-alert')!;
     expect({ text: getComputedStyle(text.element()).color, icon: getComputedStyle(icon).color }).toEqual({
-      text: 'rgb(218, 57, 51)',
-      icon: 'rgb(218, 57, 51)',
+      text: tokenColor('danger'),
+      icon: tokenColor('danger'),
     });
     expect(screen.getByText('No data available for 2025').elements()).toHaveLength(0);
     expect(contentHeight(screen.container)).toBe(180);
@@ -210,7 +211,7 @@ describe('ReportSection', () => {
       fontSize: style.fontSize,
       color: style.color,
       below: subtitle.element().getBoundingClientRect().top >= heading.getBoundingClientRect().bottom,
-    }).toEqual({ fontSize: '12px', color: 'rgb(107, 114, 128)', below: true });
+    }).toEqual({ fontSize: '12px', color: 'rgb(100, 108, 120)', below: true });
   });
 
   it('renders controls in the title row next to the export button and excludes them from the capture node', async () => {

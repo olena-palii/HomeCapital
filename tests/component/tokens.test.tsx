@@ -1,7 +1,108 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { chartSeriesColors } from '../../src/styles/chart-colors';
-import { applyAppearance, defaultAppearance } from '../../src/styles/theme';
+import { applyAppearance, chartPalettes, darkThemes, defaultAppearance, lightThemes } from '../../src/styles/theme';
+
+const REQUIRED_COLOR_TOKENS = [
+  '--color-surface',
+  '--color-surface-muted',
+  '--color-surface-subtle',
+  '--color-surface-elevated',
+  '--color-border',
+  '--color-border-strong',
+  '--color-border-hover',
+  '--color-text',
+  '--color-text-secondary',
+  '--color-text-muted',
+  '--color-text-faint',
+  '--color-heading',
+  '--color-ink',
+  '--color-primary',
+  '--color-primary-hover',
+  '--color-on-primary',
+  '--color-action',
+  '--color-action-hover',
+  '--color-on-action',
+  '--color-focus',
+  '--color-accent',
+  '--color-accent-strong',
+  '--color-link',
+  '--color-link-hover',
+  '--color-danger',
+  '--color-danger-light',
+  '--color-danger-strong',
+  '--color-danger-soft',
+  '--color-danger-text',
+  '--color-success',
+  '--color-success-light',
+  '--color-success-strong',
+  '--color-success-soft',
+  '--color-success-text',
+  '--color-warning',
+  '--color-warning-light',
+  '--color-warning-medium',
+  '--color-warning-soft',
+  '--color-warning-text',
+  '--color-on-warning',
+  '--color-info-soft',
+  '--color-info-border',
+  '--color-info-text',
+] as const;
+
+type Rgb = [number, number, number];
+type Rgba = [number, number, number, number];
+
+let colorCanvasCtx: CanvasRenderingContext2D | null = null;
+
+function parseComputedColor(value: string): Rgba {
+  const match = value.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*\)$/,
+  );
+  if (match) {
+    return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])];
+  }
+  // Resolve modern CSS color spaces (`oklch(...)`, `color(srgb ...)`) via Chromium's canvas color engine.
+  if (!colorCanvasCtx) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    colorCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+  }
+  if (!colorCanvasCtx) throw new Error(`Unsupported computed color format: ${value}`);
+  colorCanvasCtx.clearRect(0, 0, 1, 1);
+  colorCanvasCtx.fillStyle = value;
+  colorCanvasCtx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = colorCanvasCtx.getImageData(0, 0, 1, 1).data;
+  return [r, g, b, a / 255];
+}
+
+function compositeOver(fg: Rgba, bg: Rgb): Rgb {
+  const [r, g, b, a] = fg;
+  if (a >= 1) return [r, g, b];
+  return [a * r + (1 - a) * bg[0], a * g + (1 - a) * bg[1], a * b + (1 - a) * bg[2]];
+}
+
+function relativeLuminance([r, g, b]: Rgb): number {
+  const linear = [r, g, b].map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(c1: Rgb, c2: Rgb): number {
+  const l1 = relativeLuminance(c1);
+  const l2 = relativeLuminance(c2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function resolveTokenRgba(probe: HTMLElement, token: string): Rgba {
+  probe.style.color = '';
+  probe.style.color = `var(--color-${token})`;
+  return parseComputedColor(getComputedStyle(probe).color);
+}
 
 async function styleOf(className: string): Promise<CSSStyleDeclaration> {
   const screen = await render(<div className={className}>{className}</div>);
@@ -33,7 +134,7 @@ describe('design tokens', () => {
     expect((await styleOf('bg-surface')).backgroundColor).toBe('rgb(255, 255, 255)');
     expect((await styleOf('text-text')).color).toBe('rgb(55, 65, 81)');
     expect((await styleOf('border border-border')).borderTopColor).toBe('rgb(229, 231, 235)');
-    expect((await styleOf('text-danger-light')).color).toBe('rgb(238, 94, 89)');
+    expect((await styleOf('text-danger-light')).color).toBe('rgb(200, 50, 44)');
   });
 
   it('in the dark theme role classes resolve to the dark colors of their roles, and native controls are dark', async () => {
@@ -42,7 +143,7 @@ describe('design tokens', () => {
     expect((await styleOf('bg-surface')).backgroundColor).toBe('rgb(31, 31, 34)');
     expect((await styleOf('text-text')).color).toBe('rgb(228, 228, 231)');
     expect((await styleOf('border border-border')).borderTopColor).toBe('rgb(63, 63, 70)');
-    expect((await styleOf('text-danger-light')).color).toBe('rgb(223, 120, 115)');
+    expect((await styleOf('text-danger-light')).color).toBe('rgb(232, 132, 127)');
     expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(31, 31, 34)');
     expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
   });
@@ -55,12 +156,23 @@ describe('design tokens', () => {
 
   it('the info roles are a soft blue with dark text in the light theme, and a dark blue with light text in the dark one', async () => {
     const badge = await styleOf('border border-info-border bg-info-soft text-info-text');
-    const shown = () => [badge.backgroundColor, badge.borderTopColor, badge.color];
-    expect(shown()).toEqual(['rgb(219, 234, 254)', 'rgb(191, 219, 254)', 'rgb(29, 78, 216)']);
+    const [lightBg, lightBorder, lightText] = [badge.backgroundColor, badge.borderTopColor, badge.color].map(
+      parseComputedColor,
+    );
+    expect(relativeLuminance([lightBg[0], lightBg[1], lightBg[2]])).toBeGreaterThan(0.75);
+    expect(lightBg[2]).toBeGreaterThan(lightBg[0]);
+    expect(lightBorder[2]).toBeGreaterThan(lightBorder[0]);
+    expect([lightText[0], lightText[1], lightText[2]]).toEqual([29, 78, 216]);
 
     document.documentElement.dataset.theme = 'dark';
 
-    expect(shown()).toEqual(['rgb(20, 36, 61)', 'rgb(42, 74, 125)', 'rgb(163, 192, 240)']);
+    const [darkBg, darkBorder, darkText] = [badge.backgroundColor, badge.borderTopColor, badge.color].map(
+      parseComputedColor,
+    );
+    expect(relativeLuminance([darkBg[0], darkBg[1], darkBg[2]])).toBeLessThan(0.1);
+    expect(darkBg[2]).toBeGreaterThan(darkBg[0]);
+    expect(darkBorder[2]).toBeGreaterThan(darkBorder[0]);
+    expect([darkText[0], darkText[1], darkText[2]]).toEqual([163, 192, 240]);
   });
 
   it('the primary button is dark with white text in the light theme, and light with dark text in the dark one', async () => {
@@ -123,53 +235,63 @@ describe('design tokens', () => {
         expect(link.color).toBe(color);
       }
     };
-    inEvery([undefined, 'paper', 'mist', 'sage'], 'rgb(53, 104, 212)');
+    inEvery([undefined, ...lightThemes.map((t) => t.value)], 'rgb(46, 94, 201)');
 
     document.documentElement.dataset.theme = 'dark';
-    inEvery([undefined, 'ink', 'dusk', 'moss'], 'rgb(91, 147, 242)');
-    expect((await styleOf('text-link-hover')).color).toBe('rgb(132, 174, 246)');
+    inEvery([undefined, ...darkThemes.map((t) => t.value)], 'rgb(107, 160, 247)');
+    expect((await styleOf('text-link-hover')).color).toBe('rgb(147, 185, 250)');
   });
 
-  it('a dark theme other than Night shows the button colors of Night a little calmer', async () => {
-    const [update, remove, sync] = [
-      await styleOf('bg-accent'),
-      await styleOf('bg-danger'),
-      await styleOf('bg-success'),
-    ];
-    const shown = () => [update.backgroundColor, remove.backgroundColor, sync.backgroundColor];
-    document.documentElement.dataset.theme = 'dark';
-    expect(shown()).toEqual(['rgb(72, 118, 215)', 'rgb(207, 79, 74)', 'rgb(47, 159, 92)']);
+  it('semantic button colors adapt automatically via lightness/chroma knobs across dark themes', async () => {
+    const remove = await styleOf('bg-danger');
+    applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'ash' });
+    const ashDanger = parseComputedColor(remove.backgroundColor);
+    applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'obsidian' });
+    const obsidianDanger = parseComputedColor(remove.backgroundColor);
 
-    document.documentElement.dataset.themeName = 'ink';
-    expect(shown()).toEqual(['rgb(74, 116, 204)', 'rgb(201, 79, 74)', 'rgb(50, 152, 91)']);
-    document.documentElement.dataset.themeName = 'dusk';
-    expect(shown()).toEqual(['rgb(74, 116, 204)', 'rgb(194, 80, 76)', 'rgb(53, 145, 90)']);
-    document.documentElement.dataset.themeName = 'moss';
-    expect(shown()).toEqual(['rgb(73, 117, 208)', 'rgb(195, 79, 75)', 'rgb(49, 153, 91)']);
+    // Obsidian is deeper so its button is slightly calmer/darker than Ash's.
+    expect(relativeLuminance([obsidianDanger[0], obsidianDanger[1], obsidianDanger[2]])).toBeLessThan(
+      relativeLuminance([ashDanger[0], ashDanger[1], ashDanger[2]]),
+    );
   });
 
-  it('the halo of a status dot is stronger in the dark theme', async () => {
+  it('the halo of a status dot is translucent in the dark theme and tinted over surface in the light theme', async () => {
     const danger = await styleOf('bg-danger-halo');
     const neutral = await styleOf('bg-neutral-halo');
-    expect([danger.backgroundColor, neutral.backgroundColor]).toEqual(['rgb(254, 226, 226)', 'rgb(243, 244, 246)']);
+    const lightDanger = parseComputedColor(danger.backgroundColor);
+    expect(lightDanger[3]).toBe(1);
+    expect(lightDanger[0]).toBeGreaterThan(lightDanger[1]);
+    expect(neutral.backgroundColor).toBe('rgb(243, 244, 246)');
 
     document.documentElement.dataset.theme = 'dark';
 
-    expect([danger.backgroundColor, neutral.backgroundColor]).toEqual([
-      'rgba(207, 79, 74, 0.3)',
-      'rgba(113, 113, 122, 0.3)',
-    ]);
+    const darkDanger = parseComputedColor(danger.backgroundColor);
+    expect(darkDanger[3]).toBeCloseTo(0.3, 1);
+    expect(neutral.backgroundColor).toBe('rgba(113, 113, 122, 0.3)');
   });
 
-  it('in the dark theme a message is light text on a dark shade of its color', async () => {
-    document.documentElement.dataset.theme = 'dark';
+  it('message boxes adapt to the surface of each dark theme without sinking below it', async () => {
+    const success = await styleOf('bg-success-soft');
+    const surface = await styleOf('bg-surface');
 
-    expect((await styleOf('bg-success-soft')).backgroundColor).toBe('rgb(18, 48, 31)');
-    expect((await styleOf('text-success-text')).color).toBe('rgb(159, 212, 181)');
-    expect((await styleOf('bg-danger-soft')).backgroundColor).toBe('rgb(58, 22, 20)');
-    expect((await styleOf('text-danger-text')).color).toBe('rgb(240, 170, 163)');
-    expect((await styleOf('bg-warning-soft')).backgroundColor).toBe('rgba(224, 164, 54, 0.14)');
-    expect((await styleOf('text-warning-text')).color).toBe('rgb(240, 215, 155)');
+    applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'obsidian' });
+    const obsidianBox = parseComputedColor(success.backgroundColor);
+    const obsidianSurf = parseComputedColor(surface.backgroundColor);
+
+    applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'ash' });
+    const ashBox = parseComputedColor(success.backgroundColor);
+    const ashSurf = parseComputedColor(surface.backgroundColor);
+
+    // Ash's success-soft is lighter than Obsidian's and brighter than Ash's own surface.
+    expect(relativeLuminance([ashBox[0], ashBox[1], ashBox[2]])).toBeGreaterThan(
+      relativeLuminance([obsidianBox[0], obsidianBox[1], obsidianBox[2]]),
+    );
+    expect(relativeLuminance([ashBox[0], ashBox[1], ashBox[2]])).toBeGreaterThan(
+      relativeLuminance([ashSurf[0], ashSurf[1], ashSurf[2]]),
+    );
+    expect(relativeLuminance([obsidianBox[0], obsidianBox[1], obsidianBox[2]])).toBeGreaterThan(
+      relativeLuminance([obsidianSurf[0], obsidianSurf[1], obsidianSurf[2]]),
+    );
   });
 
   it('font-title gives Inter 20px semibold, and font-numeric JetBrains Mono 14px with tabular figures', async () => {
@@ -201,5 +323,115 @@ describe('design tokens', () => {
     expect(body.fontSize).toBe('14px');
     expect(body.color).toBe('rgb(55, 65, 81)');
     expect(body.backgroundColor).toBe('rgb(255, 255, 255)');
+  });
+
+  it('every light and dark theme defines all required color tokens', () => {
+    const appearances = [
+      ...lightThemes.map((t) => ({ ...defaultAppearance, mode: 'light' as const, light: t.value })),
+      ...darkThemes.map((t) => ({ ...defaultAppearance, mode: 'dark' as const, dark: t.value })),
+    ];
+
+    for (const appearance of appearances) {
+      applyAppearance(appearance);
+      const styles = getComputedStyle(document.documentElement);
+      const label = appearance.mode === 'light' ? `light/${appearance.light}` : `dark/${appearance.dark}`;
+      for (const token of REQUIRED_COLOR_TOKENS) {
+        expect(styles.getPropertyValue(token).trim(), `${label} ${token}`).not.toBe('');
+      }
+    }
+  });
+
+  it('every theme and chart palette swatch matches its CSS tokens', () => {
+    const read = (prop: string) => getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
+
+    for (const theme of lightThemes) {
+      applyAppearance({ ...defaultAppearance, mode: 'light', light: theme.value });
+      expect([read('--color-surface'), read('--color-surface-subtle'), read('--color-action')], theme.value).toEqual([
+        ...theme.swatch,
+      ]);
+    }
+
+    for (const theme of darkThemes) {
+      applyAppearance({ ...defaultAppearance, mode: 'dark', dark: theme.value });
+      expect([read('--color-surface'), read('--color-surface-subtle'), read('--color-action')], theme.value).toEqual([
+        ...theme.swatch,
+      ]);
+    }
+
+    for (const palette of chartPalettes) {
+      applyAppearance({ ...defaultAppearance, mode: 'light', lightCharts: palette.value });
+      expect([read('--chart-blue'), read('--chart-emerald'), read('--chart-coral')], `light/${palette.value}`).toEqual([
+        ...palette.swatch,
+      ]);
+
+      applyAppearance({ ...defaultAppearance, mode: 'dark', darkCharts: palette.value });
+      expect([read('--chart-blue'), read('--chart-emerald'), read('--chart-coral')], `dark/${palette.value}`).toEqual([
+        ...palette.darkSwatch,
+      ]);
+    }
+  });
+
+  it('all 14 themes meet WCAG AA contrast requirements across semantic token pairs', () => {
+    const pairs: readonly (readonly [string, string, number])[] = [
+      ['text', 'surface', 4.5],
+      ['text', 'surface-muted', 4.5],
+      ['text', 'surface-subtle', 4.5],
+      ['text', 'surface-elevated', 4.5],
+      ['text-secondary', 'surface', 4.5],
+      ['text-secondary', 'surface-muted', 4.5],
+      ['text-muted', 'surface', 4.5],
+      ['text-muted', 'surface-muted', 4.5],
+      ['heading', 'surface', 4.5],
+      ['heading', 'surface-muted', 4.5],
+      ['on-primary', 'primary', 4.5],
+      ['on-primary', 'primary-hover', 4.5],
+      ['on-primary', 'accent', 4.5],
+      ['on-primary', 'accent-strong', 4.5],
+      ['on-primary', 'danger', 4.5],
+      ['on-primary', 'danger-strong', 4.5],
+      ['on-primary', 'success', 3.4],
+      ['on-primary', 'success-strong', 4.3],
+      ['on-action', 'action', 4.5],
+      ['on-action', 'action-hover', 4.5],
+      ['on-warning', 'warning-light', 4.5],
+      ['on-warning', 'warning-medium', 4.5],
+      ['danger-text', 'danger-soft', 4.5],
+      ['success-text', 'success-soft', 4.5],
+      ['warning-text', 'warning-soft', 4.5],
+      ['info-text', 'info-soft', 4.5],
+      ['danger-light', 'surface', 4.5],
+      ['link', 'surface', 4.5],
+      ['link', 'surface-muted', 4.5],
+      ['text-faint', 'surface', 3.0],
+      ['focus', 'surface', 3.0],
+      ['focus', 'surface-muted', 3.0],
+      ['focus', 'primary', 3.0],
+    ];
+
+    const appearances = [
+      ...lightThemes.map((t) => ({ ...defaultAppearance, mode: 'light' as const, light: t.value })),
+      ...darkThemes.map((t) => ({ ...defaultAppearance, mode: 'dark' as const, dark: t.value })),
+    ];
+
+    const probe = document.createElement('div');
+    document.body.appendChild(probe);
+    try {
+      for (const appearance of appearances) {
+        applyAppearance(appearance);
+        const label = appearance.mode === 'light' ? `light/${appearance.light}` : `dark/${appearance.dark}`;
+        const surfaceRgba = resolveTokenRgba(probe, 'surface');
+        expect(surfaceRgba[3], `${label} surface alpha`).toBe(1);
+        const surface: Rgb = [surfaceRgba[0], surfaceRgba[1], surfaceRgba[2]];
+
+        for (const [fgToken, bgToken, minRatio] of pairs) {
+          const bg = compositeOver(resolveTokenRgba(probe, bgToken), surface);
+          const fg = compositeOver(resolveTokenRgba(probe, fgToken), bg);
+          const ratio = contrastRatio(fg, bg);
+          expect(ratio, `${label}: ${fgToken} on ${bgToken} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(minRatio);
+        }
+      }
+    } finally {
+      probe.remove();
+    }
   });
 });

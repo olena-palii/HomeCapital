@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -8,8 +9,8 @@ import { shownTooltip } from '../tooltip';
 type Row = { name: string; amount: number; share: number; color?: string | null; count?: number };
 
 const text = 'rgb(55, 65, 81)';
-const textFaint = 'rgb(156, 163, 175)';
-const textMuted = 'rgb(107, 114, 128)';
+const textFaint = 'rgb(136, 144, 156)';
+const textMuted = 'rgb(100, 108, 120)';
 const textSecondary = 'rgb(75, 85, 99)';
 const surfaceMuted = 'rgb(249, 250, 251)';
 const surfaceSubtle = 'rgb(243, 244, 246)';
@@ -633,11 +634,11 @@ describe('comparison columns', () => {
 
     const incDiff = screen.getByText('+1,500.00 €');
     await expect.element(incDiff).toBeVisible();
-    expect(getComputedStyle(incDiff.element().closest('td')!).color).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(incDiff.element().closest('td')!).color).toBe(tokenColor('success'));
 
     const expDiff = screen.getByText('+500.00 €');
     await expect.element(expDiff).toBeVisible();
-    expect(getComputedStyle(expDiff.element().closest('td')!).color).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(expDiff.element().closest('td')!).color).toBe(tokenColor('danger'));
 
     const flatDiff = screen.getByText('0.00 €');
     await expect.element(flatDiff).toBeVisible();

@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0] - 2026-12-06 - Neutral Themes
+
+### Added
+
+- Neutral dark themes Ash, Graphite, and Obsidian.
+- Light themes Stone, Linen, and Heather.
+- Color swatch previews in the theme and chart color dropdowns.
+
+### Changed
+
+- Ash is the default dark theme.
+- Chart color dropdowns list Vivid, Balanced, Soft, and Pastel in order, with Balanced still chosen by default.
+- Message boxes, soft badges, and status buttons adapt automatically to the surface and tone of each theme with improved contrast.
+- Dropdowns, popovers, and the details panel stand out on an elevated surface in dark themes.
+- On macOS, the window header integrates seamlessly with the traffic lights and matches the chosen theme's background, and native dialogs and menus follow the chosen light or dark mode.
+
+### Fixed
+
+- The toggle switch knob stays light and clearly visible in dark themes.
+
 ## [0.68.0] - 2026-12-06 - Backup
 
 ### Added

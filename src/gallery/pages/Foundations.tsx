@@ -6,6 +6,7 @@ const surfaceRoles = [
   { name: 'surface', bg: 'bg-surface border border-border' },
   { name: 'surface-muted', bg: 'bg-surface-muted border border-border' },
   { name: 'surface-subtle', bg: 'bg-surface-subtle border border-border' },
+  { name: 'surface-elevated', bg: 'bg-surface-elevated border border-border' },
   { name: 'border', bg: 'bg-border' },
   { name: 'border-strong', bg: 'bg-border-strong' },
   { name: 'border-hover', bg: 'bg-border-hover' },

@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -26,12 +27,12 @@ describe('ConfirmDeleteDialog', () => {
     await expect.element(dialog.getByText('3 selected records')).toBeVisible();
     expect(iconLook(dialog.element(), 'lucide-trash-2')).toEqual({
       icon: true,
-      color: 'rgb(218, 57, 51)',
-      circle: 'rgb(254, 226, 226)',
+      color: tokenColor('danger'),
+      circle: tokenColor('danger-soft'),
     });
     await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
     const remove = dialog.getByRole('button', { name: 'Delete' });
-    expect(getComputedStyle(remove.element()).backgroundColor).toBe('rgb(218, 57, 51)');
+    expect(getComputedStyle(remove.element()).backgroundColor).toBe(tokenColor('danger'));
   });
 
   it('shows a note after the question when it has one', async () => {
@@ -105,8 +106,8 @@ describe('CannotDeleteDialog', () => {
     expect(getComputedStyle(reason).whiteSpace).toBe('pre-line');
     expect(iconLook(dialog.element(), 'lucide-triangle-alert')).toEqual({
       icon: true,
-      color: 'rgb(217, 119, 6)',
-      circle: 'rgb(254, 243, 199)',
+      color: 'rgb(180, 83, 9)',
+      circle: tokenColor('warning-soft'),
     });
 
     await dialog.getByRole('button', { name: 'OK' }).click();

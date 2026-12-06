@@ -1,3 +1,4 @@
+import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -497,7 +498,7 @@ describe('Currencies status', () => {
     const cells = cellsOf(screen, 'EUR').elements();
     expect(cells[headers.length - 1].textContent).toBe('Synced');
     const dot = cells[headers.length - 1].querySelector('span > span > span')!;
-    expect(getComputedStyle(dot).backgroundColor).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(dot).backgroundColor).toBe(tokenColor('success'));
   });
 
   it('shows "Outdated" and "Missing" dot statuses in the colors of their statuses', async () => {
@@ -514,7 +515,7 @@ describe('Currencies status', () => {
       getComputedStyle(screen.getByText(label, { exact: true }).element().querySelector(':scope > span > span')!)
         .backgroundColor;
     await expect.element(screen.getByText('Missing', { exact: true })).toBeVisible();
-    expect([dotColor('Outdated'), dotColor('Missing')]).toEqual(['rgb(232, 168, 4)', 'rgb(218, 57, 51)']);
+    expect([dotColor('Outdated'), dotColor('Missing')]).toEqual(['rgb(229, 163, 0)', tokenColor('danger')]);
   });
 
   it('the tooltip of each status has its lines of 5.3', async () => {
@@ -584,7 +585,7 @@ describe('Currencies status', () => {
     await expect.element(badge).toBeVisible();
     const svg = badge.element().querySelector('svg')!;
     expect([getComputedStyle(badge.element()).color, getComputedStyle(svg).animationName]).toEqual([
-      'rgb(107, 114, 128)',
+      'rgb(100, 108, 120)',
       'spin',
     ]);
     expect(svg.classList).toContain('lucide-refresh-cw');
@@ -685,7 +686,7 @@ describe('Sync rates', () => {
 
     const button = screen.getByRole('button', { name: 'Sync rates' });
     await expect.element(button).toBeEnabled();
-    expect(getComputedStyle(button.element()).backgroundColor).toBe('rgb(43, 176, 96)');
+    expect(getComputedStyle(button.element()).backgroundColor).toBe(tokenColor('success'));
     const title = screen.getByRole('heading', { level: 1 }).element().getBoundingClientRect();
     const search = screen.getByRole('textbox', { name: 'Search' }).element().getBoundingClientRect();
     const box = button.element().getBoundingClientRect();
