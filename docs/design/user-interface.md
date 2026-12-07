@@ -569,6 +569,7 @@ Menu items are grouped under section titles in Overline style. The item for the 
 | ----------- | ------------------ | --------------------- |
 | STATEMENTS  | Transactions       | `ScrollText`          |
 |             | Statements         | `FileStack`           |
+|             | Statement Formats  | `FileCog`             |
 | EXPENSES    | Expenses           | `Receipt`             |
 |             | Categories         | `Tag`                 |
 | EARNINGS    | Incomes            | `Wallet`              |
@@ -1115,6 +1116,21 @@ The backend parses the rows, converts values, and detects duplicates. It returns
   - Both open the system save dialog and write UTF-8 with a byte order mark and commas, like the export ([4.6](#46-csv-export)), whatever separator and encoding the imported file used. If the file cannot be saved, an error message box appears under the result: "Could not save the skipped duplicates" or "Could not save the rows with errors", with the reason the system gave and then "Choose another folder and try again." A canceled save shows nothing.
   - A page may add downloads of its own, before Download Duplicates, each shown only when its table has rows: **Download Changed Rows** on Transactions. A file that cannot be saved names the table: "Could not save the changed rows".
   - **Close** closes the wizard.
+
+#### Statement Wizard
+
+The page Transactions imports through the wizard of statements in place of this wizard; the other pages keep this one. Its title is "Import Statement", and its step indicator reads **1 Upload → 2 Format → 3 Steps → 4 Preview → 5 Result**. A file is read by a statement format: how the files of one kind of one institution are read, as one or more steps. A step is one named reading of the file (its Map and its Filter); a row taken by several steps gives a transaction per step, and a row no step takes is not imported.
+
+- **Upload**: as above.
+- **Format**: one framed block (`surface-muted`, `rounded-lg`) named "Format and account". Its first row: **Format** (dropdown of the stored formats that fit the file, the one used last chosen, and **No format**) with a soft green `found` badge while a stored format is applied; and on the right the institution of the format as text, after the icon of its kind, or with No format the **Institution** dropdown (with the icons of the kinds; "Institution is required" after Next without one). Under them **Account**, the account of the file: **From the rows** first, then the accounts of the institution; a Caption hint under it, "Used for rows that get no account from their step". Then the file settings and "Preview (first 5 rows)" of the table. A format fits a file when every column its steps map and every column they filter by is a header of one of its top 50 rows; headers are compared ignoring case, surrounding spaces, and text in round brackets, so `Amount (EUR)` and `Amount (USD)` are one column.
+- **Steps**: a table of the steps, Step, Account (the step's own account, `From the rows`, or the account of the file with ` (file)`), Rows, and In other steps, with Edit and Delete icon buttons; a click on a row opens its details (Filter, Sign, Set, Columns). A step that names no account while the file has none is marked `Maps no account`. Under the table **Add step** and "Unmatched Rows Preview (first 5 rows)" with **Download** and "25 rows are not taken by any step". Next with no step, or with no row taken, stays with an error.
+- **A step** opens in a view of its own with Map, Filter, and Preview under an indicator of their own; Map names the step ("Step name", `Transactions` for a new one; a new step starts with the columns mapped by the names and the aliases of the fields, as Map above) and shows the fields in the groups of the mode of the institution chosen on Format, with no toggle of modes; another institution regroups the fields and keeps what the steps map. **Done** on Preview returns to Steps.
+- **Preview**: Statement From and Statement To, a preview of every step, and the rows no step takes.
+- **Result**: the outcome as above, and a table "Result by step" (Step, Imported, Updated, Changed, Duplicates, Failed). While a step imported, updated, changed, or matched a duplicate, **Format name** with **Save format** saves the steps as a format; after an import by a stored format that was changed, **Update** replaces it and **Save as new** saves another. A saved format says `Format "Name" saved` or `updated`; the next file of the kind finds it.
+
+#### Format Editor
+
+The editor of a statement format, titled "Add Statement Format" or "Edit Statement Format", with the steps of the wizard of statements without Upload and Result: **Format** (Format name, "Enter format name"; Institution; Account of the file, From the rows first; and **Columns** typed, or a sample file opened with **Open a sample file**), **Steps** (as in the wizard; the counts and the unmatched rows only with a sample file), and **Preview**, whose **Save** stores the format. Save names the issues of the format: "Name is required", "Institution is required", "Add at least one step", `Step "Fees" maps no date`, `Step "Fees" maps no amount`, and, while the format has no account, `Step "Fees" maps no account`; a taken name shows "A format with this name already exists".
 
 ### 4.6 CSV Export
 
@@ -1769,7 +1785,7 @@ The accounts where money is held: accounts and cards of banks, brokers, and cryp
 | Total        | None                                                                         |
 | Export file  | `accounts-{today}.csv`                                                       |
 
-**Columns**: Institution (the kind icon and the name), Type (a [fixed value badge](#fixed-value-badges): Account `WalletMinimal`, Card `CreditCard`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card, as wherever an account is named), Number (`•• 1234`; empty without last four digits), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
+**Columns**: Institution (the kind icon and the name), Type (a [fixed value badge](#fixed-value-badges): Account `WalletMinimal`, Card `CreditCard`; hidden until ticked in Columns), Name (with a `CreditCard` icon before it for a card, as wherever an account is named), Number (`•• 1234`; empty without last four digits), Identifiers (`1234; E-Money`; hidden until ticked in Columns), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
 
 **Filters**: Institutions (multi-select with search, Cash first, each with its kind icon), Account Type (toggle group `Account / Card`, multiple choice), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
 
@@ -1781,6 +1797,7 @@ The accounts where money is held: accounts and cards of banks, brokers, and cryp
 - Type (required; toggle group `Account / Card`; Account). Not shown when the institution is Cash.
 - Name (required, up to 20 characters, "Enter name") and Currency in one row. Currency is the currency dropdown with one more option before the currencies: Multi-currency, with the `Layers` icon on a `surface-muted` row, chosen in a new account.
 - Status (required; toggle group `Active / Closed`; Active) and Last Four Digits (optional; 4 digits, placeholder `1234`; the field takes digits only, four at most; "Last four digits must be 4 digits") in one row: the toggle group is as wide as its buttons, and Last Four Digits takes the room left. Last Four Digits is not shown when the institution is Cash.
+- Identifiers (optional; placeholder `UA21 3223 1300; E-Money`): the values the statements of the institution use for the account besides its last four digits, such as a full number or a name, separated by `;`. The last four digits are always among the identifiers. An identifier another account of the institution has shows `Identifier "E-Money" is used by account "Black"`; two accounts may share their last four digits. Not shown when the institution is Cash.
 
 An account with the same institution, name, and last four digits as another shows "Duplicate entry". A currency that the balances of the account do not have shows the reason under Currency, "Account has records in other currencies", or "Card has records in other currencies" for a card.
 
@@ -1788,9 +1805,9 @@ An account with the same institution, name, and last four digits as another show
 
 **Delete constraints**: "**Cannot delete N account/accounts:** Name1, Name2. Accounts with related records cannot be deleted." An account is named as `Monobank - Black •• 1234`.
 
-**Details panel**: Related records: balances (opens Balances filtered by the account), and statements (opens Statements filtered by the account).
+**Details panel**: Related records: balances (opens Balances filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account).
 
-**CSV import**: Institution and Name required; Currency, Type, Last Four Digits, and Status optional. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency. Last Four Digits may be a full card number or IBAN: its last four digits are kept. A column named Number is read as Last Four Digits.
+**CSV import**: Institution and Name required; Currency, Type, Last Four Digits, Status, and Identifiers optional. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency. Last Four Digits may be a full card number or IBAN: its last four digits are kept. A column named Number is read as Last Four Digits. Identifiers are written and read in one cell, `1234; 9012`.
 
 ### 5.13 Stocks
 
@@ -2044,15 +2061,15 @@ The operations of the bank and broker statements, as the institutions wrote them
 
 **Search** looks at every text value and at the institution name, the account name, and the last four digits.
 
-**CSV import**: Map has the modes **Bank**, **Broker**, and **Crypto** (as on [Transfers](#516-transfers)); a file opens in the one under which the most of its columns are mapped, Bank when as many. Each mode shows every field in one of three sections, each in the order of the columns:
+**CSV import**: **Import CSV** opens the [wizard of statements](#statement-wizard) with the stored [statement formats](#521-statement-formats); a file a stored format fits opens with that format found. Map of a step shows the fields in the groups of the mode of the institution chosen on Format, Bank for a bank, Broker for a broker, Crypto for a crypto exchange, each field in one of three sections, each in the order of the columns:
 
-| Mode   | Institutions     | Main                                                                         | Other             |
-| ------ | ---------------- | ---------------------------------------------------------------------------- | ----------------- |
-| Bank   | Banks            | Date, Time, Amount, Currency, Description                                    | Every other field |
-| Broker | Brokers          | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
-| Crypto | Crypto exchanges | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
+| Mode   | Main                                                                         | Other             |
+| ------ | ---------------------------------------------------------------------------- | ----------------- |
+| Bank   | Date, Time, Amount, Currency, Description                                    | Every other field |
+| Broker | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
+| Crypto | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
 
-The Account section has Institution, required and set by hand only (dropdown with search of the institutions of the mode; its dropdown offers no column of the file), Account, set by hand only from every account of the chosen institution, and Account Number from a column: Account or Account Number, "Please map account through Account or Account Number". Another mode clears an institution it does not offer, and with it the account. Date and Amount required; every other field optional. A column named Stock Ticker Symbol, Ticker, Symbol, or Asset Type is mapped to Asset. A column named MCC is mapped to Bank Category. A column named Variabilní symbol or VS, Konstantní symbol or KS, and Specifický symbol or SS is mapped to Variable Symbol, Constant Symbol, and Specific Symbol. A column named Charges or Charge Bearer is mapped to Commission Type. A column named Balance is mapped to Balance After. Map names Time "Time (if separate)": a time in the date cell is read without it. A file with money out and money in in two columns is imported twice, each time with one of them as Amount, the Amount rule, and a filter. Confirm shows Statement From and Statement To, filled with the dates of the first and the last transaction to import. When account numbers match no account, Confirm asks "N account numbers match no account" with the column and its first 5 numbers, followed by ", ... and N more" when there are others, and "Create an account for each of them?"; **Create accounts** imports again creating them, **Cancel** closes the question. Result adds the lines updated, changed, and accounts created, and **Download Changed Rows**.
+The Account section has Account, set by hand only from the accounts of the institution, and Account Number from a column. The institution is chosen on Format for every step. Date and Amount required; every other field optional. Map names Time "Time (if separate)": a time in the date cell is read without it. The account of a row is the one its step sets, else the account whose identifier its Account Number names ([Accounts](#512-accounts)), else the account of the file; a row left without one fails with "Account is required". Money out and money in in two columns are two steps, each with its filter and its Amount rule. Preview shows Statement From and Statement To, filled with the dates of the first and the last transaction of every step. When account numbers match no account, Preview asks "N account numbers match no account" with the column and its first 5 numbers, followed by ", ... and N more" when there are others, and "Create an account for each of them?"; **Create accounts** imports again creating them, each with the number as its identifier, **Cancel** closes the question. Result adds the lines updated, changed, and accounts created, the counts of each step, and **Download Changed Rows**. The remembered setup of the last import is not used: a saved format takes its place.
 
 ### 5.20 Statements
 
@@ -2079,6 +2096,27 @@ The statement files imported on Transactions, one row per file ([Statements](../
 **Edit Period** dialog: a `text-muted` line naming the account, Statement From and Statement To (date fields, required, in one row), **Cancel** and **Save**. A rejected period stays in the dialog as an error message: "Statement To must not be before Statement From", "Period must include every transaction the statement created". After a save the row and the accounts show the new period.
 
 **Delete**: Confirm Deletion says what the undo does ([4.4](#44-deletion)).
+
+### 5.21 Statement Formats
+
+How the statement files of each institution are read on [Transactions](#519-transactions): one format per kind of file, with its steps. A format is stored and replaced whole.
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Statement format (in texts: "statement format")                              |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Name, A→Z                                                                    |
+| Total        | None                                                                         |
+
+**Title row**: **Add**, then **Import JSON** and **Export JSON** (secondary). Export JSON saves every format as `statement-formats-{today}.json`, the institution and the accounts by name. Import JSON reads such a file: a format of a name that is stored asks "Replace 2 formats?" with the names, and **Replace** replaces them; **Cancel** stores nothing. A file with an institution or an account the database lacks, or with a format the editor would refuse, stores nothing and says why: `Format "Card": Institution "Southbank" is not found`.
+
+**Columns**: Name, Institution, Account (the account of the file, empty while the rows name their accounts), Steps (the number of steps), Last Used (the time of the last import by the format, empty when never used).
+
+**Filters**: Institutions (multi-select with search). **Search** looks at Name.
+
+**Add / Edit dialog**: the [format editor](#format-editor). **Rename** in the details panel changes the name only; a taken name shows "A format with this name already exists" under Name.
+
+**Delete**: a format is deleted with no constraint. An institution or an account with formats is not deleted; their related records count the formats.
 
 ## 6. Report Pages
 

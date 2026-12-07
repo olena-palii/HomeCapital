@@ -1,6 +1,6 @@
 import { Menu, dialog, shell } from 'electron';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
-import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES } from '@services';
+import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES, FORMATS_FILE } from '@services';
 import type { ExportAllResult, ImportAllResult, Result, Services } from '@services';
 import { log } from '@logger';
 
@@ -44,9 +44,12 @@ async function showIssues(title: string, result: { issues: { message: string }[]
  * @returns for example `expenses.csv: 412 exported`.
  */
 export function exportLines(result: Extract<ExportAllResult, { saved: true }>): string[] {
-  return DATA_TRANSFER_TABLES.filter((table) => result.rows[table] !== undefined).map(
-    (table) => `${DATA_TRANSFER_FILES[table]}: ${result.rows[table]} exported`,
-  );
+  return [
+    ...DATA_TRANSFER_TABLES.filter((table) => result.rows[table] !== undefined).map(
+      (table) => `${DATA_TRANSFER_FILES[table]}: ${result.rows[table]} exported`,
+    ),
+    `${FORMATS_FILE}: ${result.formats} exported`,
+  ];
 }
 
 /**
@@ -55,7 +58,7 @@ export function exportLines(result: Extract<ExportAllResult, { saved: true }>): 
  * @returns for example `expenses.csv: 412 imported, 3 duplicates, 0 failed`.
  */
 export function importLines(result: Extract<ImportAllResult, { opened: true }>): string[] {
-  return DATA_TRANSFER_TABLES.flatMap((table) => {
+  const tables = DATA_TRANSFER_TABLES.flatMap((table) => {
     const counts = result.tables[table];
     if (!counts) return [];
     const updated = counts.updated > 0 ? `, ${counts.updated} updated` : '';
@@ -63,6 +66,12 @@ export function importLines(result: Extract<ImportAllResult, { opened: true }>):
       `${DATA_TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
     ];
   });
+  const { formats } = result;
+  if (!formats) return tables;
+  const line = formats.ok
+    ? `${formats.data.imported} imported, ${formats.data.existing.length} skipped`
+    : formats.issues.map((issue) => issue.message).join('; ');
+  return [...tables, `${FORMATS_FILE}: ${line}`];
 }
 
 /** Runs an export and shows its result. */

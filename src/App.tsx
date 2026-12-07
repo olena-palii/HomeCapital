@@ -22,6 +22,7 @@ import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import { StatementsPage } from './pages/StatementsPage';
+import { StatementFormatsPage } from './pages/StatementFormatsPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { CashFlowReportPage } from './pages/CashFlowReportPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
@@ -459,6 +460,7 @@ function Page({
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
+  if (page === 'data/statement-formats') return <StatementFormatsPage />;
   if (page === 'data/stocks') return <StocksPage />;
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;

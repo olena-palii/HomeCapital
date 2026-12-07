@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import { applyFormat, fittingFormats, stepCounts } from '../../../../src/csv';
+import type { FormatStep, StatementFormat, StoredFormat } from '../../../../src/csv';
+
+/** The field keys of the amount and the currency, as the page passes them. */
+const keys = { amount: 'sum', currency: 'ccy' };
+
+/** A step that takes every row, with these columns and nothing else unless given. */
+const step = (columns: Record<string, string>, more: Partial<FormatStep> = {}): FormatStep => ({
+  name: 'Operations',
+  filters: [],
+  columns,
+  fixed: {},
+  sign: 'as-is',
+  ...more,
+});
+
+/** A stored format of one step with these columns. */
+const stored = (columns: Record<string, string>, more: Partial<StoredFormat> = {}): StoredFormat => ({
+  id: 1,
+  name: 'Northbank card',
+  institution_id: 7,
+  header: Object.keys(columns),
+  steps: [step(columns)],
+  last_used_at: null,
+  ...more,
+});
+
+describe('fittingFormats', () => {
+  it('a format fits a file whose header row has every column it assigns', () => {
+    const format = stored({ Date: 'day', Amount: 'sum' });
+    expect(fittingFormats([['Date', 'Amount', 'Note']], [format])).toEqual([{ format, headerRow: 1 }]);
+  });
+
+  it('a format with a column the file lacks does not fit', () => {
+    expect(fittingFormats([['Date', 'Note']], [stored({ Date: 'day', Amount: 'sum' })])).toEqual([]);
+  });
+
+  it('header names are the same ignoring case, surrounding spaces, and text in round brackets', () => {
+    const format = stored({ 'Card currency amount, (USD)': 'sum', Date: 'day' });
+    expect(fittingFormats([[' date ', 'CARD CURRENCY AMOUNT, (UAH)']], [format])).toEqual([{ format, headerRow: 1 }]);
+  });
+
+  it('two headers of one file that differ only in their brackets are compared whole', () => {
+    const format = stored({ 'Amount (2)': 'sum' });
+    expect(fittingFormats([['Amount', 'Amount (2)']], [format])).toEqual([{ format, headerRow: 1 }]);
+    expect(fittingFormats([['Amount', 'Amount (3)']], [format])).toEqual([]);
+  });
+
+  it('the header row is found below other rows, within the top 50', () => {
+    const format = stored({ Date: 'day', Amount: 'sum' });
+    const above = [['Statement of J. Doe'], ['Period', '01.03.2026 - 31.03.2026']];
+    expect(fittingFormats([...above, ['Date', 'Amount']], [format])).toEqual([{ format, headerRow: 3 }]);
+    const deep = [...Array.from({ length: 50 }, () => ['Summary']), ['Date', 'Amount']];
+    expect(fittingFormats(deep, [format])).toEqual([]);
+  });
+
+  it('a header row is compared as the import names its headers: repeats numbered, blanks as Column N', () => {
+    const repeat = stored({ Date: 'day', 'Amount (2)': 'sum' });
+    expect(fittingFormats([['Date', 'Amount', 'amount']], [repeat])).toEqual([{ format: repeat, headerRow: 1 }]);
+    const blank = stored({ Date: 'day', 'Column 2': 'sum' });
+    expect(fittingFormats([['Date', '']], [blank])).toEqual([{ format: blank, headerRow: 1 }]);
+  });
+
+  it('a format fits only a header row that also has every column its steps filter by', () => {
+    const filters = [{ column: 'Kind', condition: 'one-of' as const, values: ['Card'] }];
+    const format = stored({}, { steps: [step({ Date: 'day', Amount: 'sum' }, { filters })] });
+    expect(fittingFormats([['Date', 'Amount']], [format])).toEqual([]);
+    expect(
+      fittingFormats(
+        [
+          ['Date', 'Amount'],
+          ['Date', 'Kind', 'Amount'],
+        ],
+        [format],
+      ),
+    ).toEqual([{ format, headerRow: 2 }]);
+  });
+
+  it('a format with no used column fits no file', () => {
+    expect(fittingFormats([['Date', 'Amount']], [stored({}, { steps: [] })])).toEqual([]);
+    expect(fittingFormats([['Date', 'Amount']], [stored({})])).toEqual([]);
+  });
+
+  it('of several fitting formats the one used last is first', () => {
+    const never = stored({ Date: 'day' }, { id: 1, last_used_at: null });
+    const before = stored({ Date: 'day' }, { id: 2, last_used_at: 100 });
+    const last = stored({ Date: 'day' }, { id: 3, last_used_at: 200 });
+    const ids = fittingFormats([['Date']], [never, before, last]).map(({ format }) => format.id);
+    expect(ids).toEqual([3, 2, 1]);
+  });
+});
+
+/** A file of a card: two purchases, a fee, and a top-up. */
+const card = [
+  ['Date', 'Kind', 'Amount'],
+  ['2026-03-01', 'Card', '-12.50'],
+  ['2026-03-02', 'Fee', '-1.00'],
+  ['2026-03-03', 'Card', '-40.00'],
+  ['2026-03-04', 'Top-up', '100.00'],
+];
+
+/** A format of the card file with these steps. */
+const cardFormat = (steps: FormatStep[]): StatementFormat => ({
+  name: 'Northbank card',
+  institution_id: 7,
+  header: card[0],
+  steps,
+});
+
+describe('applyFormat', () => {
+  it('a step gets the rows that pass its filters, header first', () => {
+    const fees = step(
+      { Date: 'day', Amount: 'sum', Kind: 'kind' },
+      { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
+    );
+    const read = applyFormat(card, cardFormat([fees]), keys);
+    expect(read.steps.map(({ name, rows }) => ({ name, rows }))).toEqual([{ name: 'Fees', rows: [card[0], card[2]] }]);
+  });
+
+  it('a blank cell and a cell of a dash alone pass a filter of the empty value', () => {
+    const file = [
+      ['Date', 'Money out'],
+      ['2026-03-01', ''],
+      ['2026-03-02', ' - '],
+      ['2026-03-03', '5.00'],
+    ];
+    const blank = step({ Date: 'day' }, { filters: [{ column: 'Money out', condition: 'one-of', values: [''] }] });
+    const format = { ...cardFormat([blank]), header: file[0] };
+    expect(applyFormat(file, format, keys).steps[0].rows).toEqual([file[0], file[1], file[2]]);
+  });
+
+  it('a row taken by two steps is in both', () => {
+    const operation = step({ Date: 'day', Amount: 'sum' }, { name: 'Operations' });
+    const fee = step(
+      { Date: 'day' },
+      { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
+    );
+    const [operations, fees] = applyFormat(card, cardFormat([operation, fee]), keys).steps;
+    expect(operations.rows).toContainEqual(card[2]);
+    expect(fees.rows).toContainEqual(card[2]);
+  });
+
+  it('a row no step takes is untaken, and nothing else is left out', () => {
+    const cards = step({ Date: 'day' }, { filters: [{ column: 'Kind', condition: 'one-of', values: ['Card'] }] });
+    const read = applyFormat(card, cardFormat([cards]), keys);
+    expect(Object.keys(read)).toEqual(['steps', 'untaken']);
+    expect(read.untaken).toEqual([card[0], card[2], card[4]]);
+  });
+
+  it('the sign of the amount of a step is handled as in the wizard', () => {
+    const spent = step({ Date: 'day', Amount: 'sum' }, { sign: 'negative' });
+    expect(applyFormat(card, cardFormat([spent]), keys).steps[0].rows).toEqual([
+      card[0],
+      ['2026-03-01', 'Card', '12.50'],
+      ['2026-03-02', 'Fee', '1.00'],
+      ['2026-03-03', 'Card', '40.00'],
+    ]);
+  });
+
+  it('a value set by hand comes as a column of its own with that value in every row', () => {
+    const fees = step(
+      { Date: 'day', Amount: 'sum' },
+      { filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }], fixed: { ccy: 'EUR', note: ' ' } },
+    );
+    const [read] = applyFormat(card, cardFormat([fees]), keys).steps;
+    expect(read.rows).toEqual([
+      [...card[0], 'ccy'],
+      [...card[2], 'EUR'],
+    ]);
+    expect(read.columns).toEqual({ Date: 'day', Amount: 'sum', ccy: 'ccy' });
+  });
+
+  it('a step with no currency takes the code in the brackets of the header of its amount', () => {
+    const operations = step({ Date: 'day', 'Card currency amount, (USD)': 'sum' });
+    const format = { ...cardFormat([operations]), header: ['Date', 'Card currency amount, (USD)'] };
+    const file = [
+      ['Date', 'Card currency amount, (UAH)'],
+      ['2026-03-01', '-250.00'],
+    ];
+    const [read] = applyFormat(file, format, keys).steps;
+    expect(read.rows).toEqual([
+      [...file[0], 'ccy'],
+      [...file[1], 'UAH'],
+    ]);
+    expect(read.columns).toEqual({ Date: 'day', 'Card currency amount, (UAH)': 'sum', ccy: 'ccy' });
+  });
+
+  it('a step that maps or sets a currency keeps it', () => {
+    const file = [
+      ['Date', 'Amount (UAH)', 'Currency'],
+      ['2026-03-01', '-250.00', 'PLN'],
+    ];
+    const format = { ...cardFormat([]), header: file[0] };
+    const mapped = step({ Date: 'day', 'Amount (UAH)': 'sum', Currency: 'ccy' });
+    const set = step({ Date: 'day', 'Amount (UAH)': 'sum' }, { fixed: { ccy: 'EUR' } });
+    const [byColumn, byHand] = applyFormat(file, { ...format, steps: [mapped, set] }, keys).steps;
+    expect(byColumn.rows).toEqual(file);
+    expect(byHand.rows).toEqual([
+      [...file[0], 'ccy'],
+      [...file[1], 'EUR'],
+    ]);
+  });
+});
+
+describe('stepCounts', () => {
+  it('counts the rows each step takes and how many of them another step takes too', () => {
+    const all = step({ Date: 'day', Amount: 'sum' }, { name: 'All' });
+    const fees = step(
+      { Date: 'day' },
+      { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
+    );
+    // The sign rule leaves the top-up out of Spent, so it is not a row Spent takes.
+    const spent = step({ Date: 'day', Amount: 'sum' }, { name: 'Spent', sign: 'negative' });
+    expect(stepCounts(card, cardFormat([all, fees, spent]), keys)).toEqual([
+      { rows: 4, overlap: 3 },
+      { rows: 1, overlap: 1 },
+      { rows: 3, overlap: 3 },
+    ]);
+  });
+});

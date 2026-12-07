@@ -213,3 +213,32 @@ describe('InstitutionService: the kind of a crypto exchange', () => {
     expect(unwrap(services.institutions.update(bybit.id, { kind: 'bank' })).kind).toBe('bank');
   });
 });
+
+describe('InstitutionService with statement formats', () => {
+  it('an institution with formats is not deleted, and relations count them', () => {
+    const services = newServices();
+    const north = unwrap(services.institutions.create({ name: 'Northbank', kind: 'bank' }));
+    const account = unwrap(services.accounts.create({ institution_id: north.id, name: 'Current' }));
+    const format = {
+      institution_id: north.id,
+      account: String(account.id),
+      header: ['Date', 'Amount'],
+      steps: [
+        {
+          name: 'Cards',
+          filters: [],
+          columns: { Date: 'date', Amount: 'original_amount' },
+          fixed: {},
+          sign: 'as-is' as const,
+        },
+      ],
+    };
+    unwrap(services.statementFormats.create({ ...format, name: 'Card' }));
+    unwrap(services.statementFormats.create({ ...format, name: 'Savings' }));
+    expect(services.institutions.relations(north.id)).toEqual([
+      { table: 'accounts', count: 1, currencies: [] },
+      { table: 'statement_formats', count: 2, currencies: [] },
+    ]);
+    expect(services.institutions.delete(north.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
+  });
+});

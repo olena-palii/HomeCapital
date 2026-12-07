@@ -68,4 +68,22 @@ describe('AccountService import and export', () => {
     expect([result.imported, result.failed]).toEqual([3, 0]);
     expect(services.accounts.list({ sortBy: 'id' }).items.map((a) => a.currency)).toEqual([null, null, 'USD']);
   });
+
+  it('export writes identifiers as "1234; 9012", and import reads them', () => {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1234', identifiers: ['9012'] });
+    addAccount(services, { institution_id: mono.id, name: 'White' });
+    const columns = ['institution', 'name', 'last_four', 'identifiers'] as AccountField[];
+    expect(unwrap(services.accounts.export({}, columns))).toEqual([
+      columns,
+      ['Monobank', 'Black', '1234', '1234; 9012'],
+      ['Monobank', 'White', '', ''],
+    ]);
+    const result = services.accounts.import([columns, ['Monobank', 'Gray', '5678', '5678; E-Money ;UA 12']]);
+    expect([result.imported, result.failed]).toEqual([1, 0]);
+    expect(services.accounts.list({ search: 'Gray' }).items.map((account) => account.identifiers)).toEqual([
+      ['5678', 'E-Money', 'UA 12'],
+    ]);
+  });
 });

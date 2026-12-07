@@ -34,7 +34,7 @@ export function readCsv(
  * Headers the backend can map one by one: trimmed, `Column {N}` for an empty one (1-based), and `Name (2)`,
  * `Name (3)` for repeats, ignoring case; a repeat skips a number the file already has as a header.
  */
-function uniqueHeaders(header: string[]): string[] {
+export function uniqueHeaders(header: string[]): string[] {
   const used = new Set<string>();
   return header.map((cell, index) => {
     const name = cell.trim() || `Column ${index + 1}`;

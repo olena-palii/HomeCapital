@@ -59,6 +59,7 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
 /** An account of a broker, as `accounts.choices` answers it. */
 const account = (id: number, institution_id: number, institution_name: string, name: string): AccountChoice => ({
+  identifiers: [],
   id,
   institution_id,
   institution_name,

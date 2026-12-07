@@ -7,6 +7,7 @@ export type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[numb
 export const account = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
+  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,

@@ -38,13 +38,10 @@ import { CellContent } from '../../components/data/table-cells';
 import { ReportShownContext } from '../../components/reports/report-shown';
 import { relationKey, relationLabel, relationPage, usePageLinks } from './relations';
 import { PageTitle } from '../shared/PageTitle';
-import { CurrencyValueSelect } from '../shared/CurrencyValueSelect';
+import { currencyControl, isCurrencyKey } from '../shared/currencyControl';
 import type { PageBack } from '../shared/PageTitle';
 import { useDataPage } from './useDataPage';
 import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
-
-/** True for the key of a currency field: `currency`, or one that ends in `_currency`. */
-const isCurrencyKey = (key: string) => key === 'currency' || key.endsWith('_currency');
 
 export type DataPageProps<
   TRow extends { id: number },
@@ -67,6 +64,8 @@ export type DataPageProps<
   back?: PageBack;
   /** Buttons of the page's own in the title row, before Add: Sync prices of Stocks. */
   actions?: ReactNode;
+  /** Buttons of a page's own file in the title row, after Add, where Import CSV and Export CSV stand. */
+  fileActions?: ReactNode;
 };
 
 /** The value a column shows for a row. */
@@ -217,6 +216,7 @@ export function DataPage<
   initialSort,
   back,
   actions,
+  fileActions,
 }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
   const links = usePageLinks();
   // The filters the page was opened with: its own, or those of a link from another page.
@@ -389,18 +389,7 @@ export function DataPage<
     if (own) return own(context);
     const field = config.fields.find((candidate) => candidate.id === key);
     // A currency the dialog does not have is picked from every currency, not typed.
-    if (!field && isCurrencyKey(key))
-      return {
-        start: '',
-        render: ({ value, onChange }) => (
-          <CurrencyValueSelect
-            label={config.import?.labels?.[key] ?? key}
-            value={value as string}
-            onChange={onChange}
-          />
-        ),
-        text: (value) => (typeof value === 'string' ? value : ''),
-      };
+    if (!field && isCurrencyKey(key)) return currencyControl(config.import?.labels?.[key] ?? key);
     if (!field) return undefined;
     const cell = config.import?.cells?.[key];
     return {
@@ -494,6 +483,7 @@ export function DataPage<
   /** Exports every matching record with the shown columns, headed by their full names, and saves the file. */
   const exportCsv = async () => {
     const fail = (message: string) => setOpen({ kind: 'exportFailed', message });
+    if (!config.export) return;
     try {
       const exported = await config.export(
         state.matching,
@@ -581,22 +571,25 @@ export function DataPage<
                   Add
                 </Button>
               )}
+              {fileActions}
               {config.import && (
                 <Button variant="secondary" icon={Upload} size="wide" onClick={() => setOpen({ kind: 'import' })}>
                   Import CSV
                 </Button>
               )}
-              <Button
-                variant="secondary"
-                icon={Download}
-                size="wide"
-                onClick={() => void exportCsv()}
-                // Nothing to export: no matching records, or no column shown. Before the first answer it looks as usual,
-                // so the title row stays the same while the page opens.
-                disabled={answered && (state.total === 0 || shownColumns.length === 0)}
-              >
-                Export CSV
-              </Button>
+              {config.export && (
+                <Button
+                  variant="secondary"
+                  icon={Download}
+                  size="wide"
+                  onClick={() => void exportCsv()}
+                  // Nothing to export: no matching records, or no column shown. Before the first answer it looks as
+                  // usual, so the title row stays the same while the page opens.
+                  disabled={answered && (state.total === 0 || shownColumns.length === 0)}
+                >
+                  Export CSV
+                </Button>
+              )}
             </>
           }
         />
@@ -855,14 +848,26 @@ export function DataPage<
             <p className="whitespace-pre-line">{open.message}</p>
           </AlertDialog>
         )}
-        {open?.kind === 'import' && config.import && (
+        {open?.kind === 'import' &&
+          config.import?.dialog?.({
+            fields: importFields,
+            choices: state.choices,
+            onImported: afterImport,
+            onDownload: (kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows),
+            onClose: close,
+          })}
+        {open?.kind === 'import' && config.import?.run && (
           <ImportWizard
             recordName={config.recordName}
             fields={importFields}
             oneOf={config.import.oneOf}
             modes={config.import.modes}
             onImport={(rows, columns, more) =>
-              (config.import as NonNullable<typeof config.import>).run(rows, columns, more).finally(afterImport)
+              (config.import?.run as NonNullable<NonNullable<typeof config.import>['run']>)(
+                rows,
+                columns,
+                more,
+              ).finally(afterImport)
             }
             confirmFields={config.import.confirmFields}
             confirmValues={config.import.confirmValues}

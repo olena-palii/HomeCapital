@@ -50,6 +50,7 @@ import type {
   WriteCounts,
 } from './core';
 import type { AccountChoice, AccountDto, AccountService } from './accounts';
+import { identifierKey } from './account-store';
 import {
   ACCOUNT_ID_CELL,
   AccountIdCellField,
@@ -86,7 +87,8 @@ const TIME_CELL = '\u0000time';
 
 export const errorCurrencyRequired = 'Currency is required';
 export const errorAccountNumberDigits = 'Account number needs four digits';
-export const errorAccountOrNumber = 'An account or an account number column is required';
+export const errorAccountRequired = 'Account is required';
+export const errorStepAccountGone = (step: string) => `Step "${step}": the account no longer exists`;
 export const errorSeveralAccounts = (lastFour: string) => `Several accounts end with ${lastFour}`;
 export const errorPeriod = 'Period must include every transaction of the file';
 export const errorPeriodDate = 'Period must be YYYY-MM-DD dates';
@@ -261,27 +263,50 @@ type TransactionList = ConvertedService<TransactionDto, TransactionInsert, Field
 export type TransactionListOptions = NonNullable<Parameters<TransactionList>[0]> & TransactionFilters;
 export type TransactionListResult = ReturnType<TransactionList> & { items: RecordAccountColumns[] };
 
-export type StatementImportOptions = ImportOptions & {
+/** A step of a statement: its rows, header first, and the field each header is read as. */
+export type StatementStep = {
+  name: string;
+  /** The header, then the rows the step takes; values set by hand are columns of the step. */
+  rows: string[][];
+  /** Header -> field key; a header not listed is not read. */
+  columns: Record<string, string>;
+};
+
+export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
   institution_id: number;
-  /** The one account of the file; without it the rows name their account in `account_number`. */
+  /** The account of the file: of the rows whose step sets no account and whose number names none. */
   account_id?: number;
   file_name: string;
   /** The period the statement was made for; a side left out is the earliest or the latest date of the rows. */
   period?: { from?: string; to?: string };
   /** What to do with account numbers no account has. Default `report`. */
   unknownAccounts?: 'report' | 'create';
+  /** The format the statement was read by: its last use is set. */
+  format_id?: number;
+};
+
+/** What one step of a statement import did with its rows. */
+export type StepCounts = {
+  name: string;
+  imported: number;
+  updated: number;
+  changed: number;
+  duplicates: number;
+  failed: number;
 };
 
 export type StatementImportResult = ImportResult & {
   /** Stored operations whose values other than the status the file changed. */
   changed: number;
-  /** The file's header, then each such row; empty when none. */
+  /** The headers of the steps, then each such row; empty when none. */
   changedRows: string[][];
   accountsCreated: number;
   /** The statement import the file was stored as; null when no row of the file was read. */
   statement_import_id: number | null;
   /** Set when nothing was stored because numbers match no account: the file column and its distinct values in file order. */
   unknownAccounts?: { column: string; values: string[] };
+  /** The counts of each step, in the order of the steps. */
+  steps: StepCounts[];
 };
 
 /** One import that wrote a transaction, with each field it wrote before and after; none for `created`. */
@@ -349,6 +374,8 @@ export class TransactionService extends ConvertedService<
     return [...EXPORT_COLUMNS];
   }
 
+  /** The transactions the running statement import wrote so far: never a duplicate of a row of the same import. */
+  private readonly callWritten = new Set<number>();
   /** The rows the running write was given: the rows of the file that were read. */
   private readRows: TransactionInsert[] = [];
   /** What the running write did to each transaction it created, updated, or changed, with its account. */
@@ -376,6 +403,17 @@ export class TransactionService extends ConvertedService<
       now,
     );
     this.fields = fields(this.now, [...this.catalogCodes()]) as Fields;
+  }
+
+  /** Sets the last use of a statement format; the formats service passes it in, as it knows transactions. */
+  private markFormatUsed: (id: number) => void = () => undefined;
+
+  /**
+   * Gives the import what sets the last use of a format.
+   * @param markUsed - sets the last use of the format of this id to now.
+   */
+  setFormatsSource(markUsed: (id: number) => void): void {
+    this.markFormatUsed = markUsed;
   }
 
   /** The codes of the catalog. */
@@ -414,89 +452,111 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * Imports the file of an institution: every row is a transaction of the given account, or of the account of the
-   * institution whose last four digits end its `account_number`. Statements of the read period are added. The
-   * whole import is one database transaction.
-   * @param data - rows where the first row is the header and the rest are data rows.
-   * @param options - the institution, the account, the file name, the period, the column mapping, and the formats.
-   * @returns the counts of the import, or the issue that rejected it.
+   * Imports the file of an institution, read by its steps: every row a step takes is a transaction. The account of a
+   * row is the one its step sets, else the one of the institution its `account_number` names, else the account of
+   * the file. Duplicates are found against the transactions stored before the call: rows of one call are never
+   * duplicates of each other. Statements of the read period are added; the whole import is one database
+   * transaction and one statement import.
+   * @param steps - the steps, each with its rows, header first, and its columns.
+   * @param options - the institution, the account of the file, the file name, the period, the format, and the formats.
+   * @returns the counts of the import and of each step, or the issue that rejected it.
    */
-  importStatement(data: string[][], options: StatementImportOptions): Result<StatementImportResult> {
+  importStatement(steps: StatementStep[], options: StatementImportOptions): Result<StatementImportResult> {
     const institution = this.institutions.get(options.institution_id);
     if (!institution)
       return { ok: false, issues: [{ field: 'institution_id', message: errorNotFound(options.institution_id) }] };
     const ofInstitution = this.accounts.choices().filter((account) => account.institution_id === institution.id);
+    const accountIssue = (id: number): Issue | undefined => {
+      const account = this.accounts.get(id);
+      if (!account) return { field: 'account_id', message: errorNotFound(id) };
+      if (account.institution_id !== institution.id) return { field: 'account_id', message: errorAccountOfInstitution };
+      return undefined;
+    };
     if (options.account_id !== undefined) {
-      const account = this.accounts.get(options.account_id);
-      if (!account) return { ok: false, issues: [{ field: 'account_id', message: errorNotFound(options.account_id) }] };
-      if (account.institution_id !== institution.id)
-        return { ok: false, issues: [{ field: 'account_id', message: errorAccountOfInstitution }] };
+      const issue = accountIssue(options.account_id);
+      if (issue) return { ok: false, issues: [issue] };
     }
     const periodIssue = this.periodIssue(options.period);
     if (periodIssue) return { ok: false, issues: [periodIssue] };
-    const [header = [], ...rows] = data;
-    const columns = options.columns as Record<string, string> | undefined;
-    // With a mapping, a column it leaves out is not read.
-    const keys = header.map((h) => (columns ? (columns[h] ?? '') : h));
-    const numberAt = keys.indexOf('account_number');
-    if (options.account_id === undefined && numberAt < 0)
-      return { ok: false, issues: [{ field: 'account_id', message: errorAccountOrNumber }] };
+    const read = steps.map((step) => {
+      const [header = [], ...rows] = step.rows;
+      // A column the step does not map is not read.
+      const keys = header.map((h) => step.columns[h] ?? '');
+      return { step, header, rows, keys, setAt: keys.indexOf('account_id'), numberAt: keys.indexOf('account_number') };
+    });
+    // An account a step sets is one of the institution, as the account of the file.
+    for (const { step, rows, setAt } of read) {
+      if (setAt < 0) continue;
+      for (const id of new Set(rows.map((row) => (row[setAt] ?? '').trim()).filter(Boolean))) {
+        // An account deleted after the format was saved is named by the step that still sets it.
+        if (!this.accounts.get(Number(id)))
+          return { ok: false, issues: [{ field: 'account_id', message: errorStepAccountGone(step.name) }] };
+        const issue = accountIssue(Number(id));
+        if (issue) return { ok: false, issues: [issue] };
+      }
+    }
 
-    // The account of each row: the given one, or the one its number ends with.
+    // The account of each row: the one its step sets, the one its number ends with, or the account of the file.
     const unknown = new Map<string, string[]>();
-    const accountCell = (row: string[]): string => {
-      if (options.account_id !== undefined) return String(options.account_id);
+    const accountCell = (row: string[], setAt: number, numberAt: number): string => {
+      const set = setAt >= 0 ? (row[setAt] ?? '').trim() : '';
+      if (set) return set;
       const cell = numberAt >= 0 ? (row[numberAt] ?? '').trim() : '';
+      if (!cell)
+        return options.account_id !== undefined ? String(options.account_id) : noAccountCell(errorAccountRequired);
+      // The account that has the cell as an identifier, else the one whose identifier of four digits ends its digits.
+      const named = ofInstitution.filter((account) =>
+        account.identifiers.some((value) => identifierKey(value) === identifierKey(cell)),
+      );
+      if (named.length === 1) return String(named[0].id);
       const digits = cell.replace(/\D/g, '');
       if (digits.length < 4) return noAccountCell(errorAccountNumberDigits);
       const lastFour = digits.slice(-4);
-      const matching = ofInstitution.filter((account) => account.last_four === lastFour);
+      const matching = ofInstitution.filter((account) =>
+        account.identifiers.some((value) => /^\d{4}$/.test(value) && value === lastFour),
+      );
       if (matching.length > 1) return noAccountCell(errorSeveralAccounts(lastFour));
       if (matching.length === 1) return String(matching[0].id);
       unknown.set(lastFour, [...(unknown.get(lastFour) ?? []), cell]);
       return '';
     };
-    rows.forEach(accountCell);
+    for (const { rows, setAt, numberAt } of read) for (const row of rows) accountCell(row, setAt, numberAt);
     const today = this.today();
-    const dateAt = keys.indexOf('date');
     const dateFormat =
       options.dateFormat ??
       guessDateFormat(
-        rows.map((row) => (dateAt >= 0 ? (row[dateAt] ?? '') : '')),
+        read.flatMap(({ rows, keys }) =>
+          rows.map((row) => (keys.includes('date') ? (row[keys.indexOf('date')] ?? '') : '')),
+        ),
         today,
       );
     if (unknown.size > 0 && options.unknownAccounts !== 'create') {
-      const values = [...new Set(rows.map((row) => (row[numberAt] ?? '').trim()))].filter((value) =>
-        [...unknown.values()].some((cells) => cells.includes(value)),
+      const unknownCells = [...unknown.values()].flat();
+      const withUnknown = read.filter(({ rows, numberAt }) =>
+        rows.some((row) => numberAt >= 0 && unknownCells.includes((row[numberAt] ?? '').trim())),
       );
+      const values = [
+        ...new Set(withUnknown.flatMap(({ rows, numberAt }) => rows.map((row) => (row[numberAt] ?? '').trim()))),
+      ].filter((value) => unknownCells.includes(value));
       return {
         ok: true,
         data: {
           ...emptyResult(dateFormat, options.numberFormat ?? DEFAULT_NUMBER_FORMAT),
-          unknownAccounts: { column: header[numberAt], values },
+          unknownAccounts: { column: withUnknown[0].header[withUnknown[0].numberAt], values },
         },
       };
     }
-
-    // A time from its own column, or else from the date cell.
-    const timeFromDate = !keys.includes('time') && dateAt >= 0;
-    const readCells = (row: string[]) => {
-      const cells = header.map((_, i) => row[i] ?? '');
-      const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
-      return [...cells, accountCell(row), ...time];
-    };
-    const mapping = Object.fromEntries(header.map((h, i) => [h, keys[i] === 'account_number' ? '' : keys[i]]));
-    const added = [ACCOUNT_ID_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
-    const addedColumns = { [ACCOUNT_ID_CELL]: 'account_id', ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}) };
 
     return inTransaction(this.transact, () => {
       const createdIds: number[] = [];
       for (const [lastFour, cells] of unknown) {
         const currencies = [
           ...new Set(
-            rows
-              .filter((row) => cells.includes((row[numberAt] ?? '').trim()))
-              .map((row) => (row[keys.indexOf('original_currency')] ?? '').trim().toUpperCase()),
+            read.flatMap(({ rows, keys, numberAt }) =>
+              rows
+                .filter((row) => numberAt >= 0 && cells.includes((row[numberAt] ?? '').trim()))
+                .map((row) => (row[keys.indexOf('original_currency')] ?? '').trim().toUpperCase()),
+            ),
           ),
         ];
         const currency = currencies.length === 1 && this.catalogCodes().has(currencies[0]) ? currencies[0] : undefined;
@@ -504,6 +564,7 @@ export class TransactionService extends ConvertedService<
           institution_id: institution.id,
           name: 'Imported',
           last_four: lastFour,
+          identifiers: [...new Set(cells)],
           type: 'account',
           status: 'active',
           ...(currency ? { currency } : {}),
@@ -513,32 +574,53 @@ export class TransactionService extends ConvertedService<
         createdIds.push(created.data.id);
       }
       unknown.clear();
-      let result: ReturnType<TransactionService['importRows']>;
-      let read: TransactionInsert[];
-      let written: (StatementWrite & { account_id: number })[];
+      const results: ImportResult[] = [];
+      const readRows: TransactionInsert[] = [];
+      const written: (StatementWrite & { account_id: number })[] = [];
       try {
-        result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
-          ...options,
-          dateFormat,
-          columns: { ...mapping, ...addedColumns },
-          onDuplicate: 'skip',
-          origin: 'imported',
-        });
+        for (const { header, rows, keys, setAt, numberAt } of read) {
+          // A time from its own column, or else from the date cell.
+          const dateAt = keys.indexOf('date');
+          const timeFromDate = !keys.includes('time') && dateAt >= 0;
+          const readCells = (row: string[]) => {
+            const cells = header.map((_, i) => row[i] ?? '');
+            const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
+            return [...cells, accountCell(row, setAt, numberAt), ...time];
+          };
+          const mapping = Object.fromEntries(
+            header.map((h, i) => [h, keys[i] === 'account_number' || keys[i] === 'account_id' ? '' : keys[i]]),
+          );
+          const added = [ACCOUNT_ID_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
+          const addedColumns = { [ACCOUNT_ID_CELL]: 'account_id', ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}) };
+          try {
+            const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
+              ...options,
+              dateFormat,
+              columns: { ...mapping, ...addedColumns },
+              onDuplicate: 'skip',
+              origin: 'imported',
+            });
+            results.push(withoutAddedColumns(result, header.length, added.length));
+          } finally {
+            readRows.push(...this.readRows);
+            written.push(...this.writtenRows);
+            for (const write of this.writtenRows) this.callWritten.add(write.transaction_id);
+            this.readRows = [];
+            this.writtenRows = [];
+          }
+        }
       } finally {
-        // Read and cleared also when the import throws, so the next one never starts with these rows.
-        read = this.readRows;
-        written = this.writtenRows;
-        this.readRows = [];
-        this.writtenRows = [];
+        // Cleared also when the import throws, so the next one never starts with these transactions.
+        this.callWritten.clear();
       }
       // An account is kept only for a number with a row stored on it; one whose rows all failed is taken back.
-      const used = new Set(read.map((row) => row.account_id));
+      const used = new Set(readRows.map((row) => row.account_id));
       for (const id of createdIds.filter((created) => !used.has(created))) {
         const removed = this.accounts.delete(id);
         if (!removed.ok) return removed;
       }
       const accountsCreated = createdIds.filter((id) => used.has(id)).length;
-      const dates = read.map((row) => row.date).sort();
+      const dates = readRows.map((row) => row.date).sort();
       const period = {
         from: options.period?.from || dates[0],
         to: options.period?.to || dates[dates.length - 1],
@@ -551,7 +633,7 @@ export class TransactionService extends ConvertedService<
           ? this.statements.record({
               file_name: options.file_name,
               institution_id: institution.id,
-              statements: [...new Set(read.map((row) => row.account_id))].map((accountId) => ({
+              statements: [...new Set(readRows.map((row) => row.account_id))].map((accountId) => ({
                 account_id: accountId,
                 period,
                 writes: written
@@ -560,15 +642,36 @@ export class TransactionService extends ConvertedService<
               })),
             })
           : null;
-      const tables = withoutAddedColumns(result, header.length, added.length);
+      if (options.format_id !== undefined) this.markFormatUsed(options.format_id);
+      const sum = (key: 'imported' | 'updated' | 'duplicates' | 'failed' | 'changed') =>
+        results.reduce((total, result) => total + (result[key] ?? 0), 0);
       return {
         ok: true,
         data: {
-          ...tables,
-          changed: result.changed ?? 0,
-          changedRows: tables.changedRows ?? [],
+          imported: sum('imported'),
+          updated: sum('updated'),
+          duplicates: sum('duplicates'),
+          failed: sum('failed'),
+          duplicateRows: mergeTables(results.map((result) => result.duplicateRows)),
+          failedRows: mergeTables(
+            results.map((result) => result.failedRows),
+            1,
+          ),
+          dateFormat,
+          numberFormat: results[0]?.numberFormat ?? options.numberFormat ?? DEFAULT_NUMBER_FORMAT,
+          created: {},
+          changed: sum('changed'),
+          changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
           accountsCreated,
           statement_import_id: statementImportId,
+          steps: results.map((result, index) => ({
+            name: steps[index].name,
+            imported: result.imported,
+            updated: result.updated,
+            changed: result.changed ?? 0,
+            duplicates: result.duplicates,
+            failed: result.failed,
+          })),
         },
       };
     });
@@ -589,18 +692,19 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * The date format a statement import reads the file with and the earliest and the latest date of its rows.
+   * The date format a statement import reads the steps with and the earliest and the latest date of their rows.
    * Writes nothing.
-   * @param data - rows where the first row is the header and the rest are data rows.
-   * @param options - the column mapping and the date format; a format left out is guessed as the import guesses it.
+   * @param steps - the steps, each with its rows, header first, and its columns.
+   * @param options - the date format; a format left out is guessed as the import guesses it.
    * @returns the format and the dates; `null` when no row has a date that reads.
    */
-  statementDates(data: string[][], options: ImportOptions = {}): StatementDates | null {
-    const [header = [], ...rows] = data;
-    const columns = options.columns as Record<string, string> | undefined;
-    const at = header.findIndex((h) => (columns ? columns[h] : h) === 'date');
-    if (at < 0) return null;
-    const cells = rows.map((row) => (row[at] ?? '').trim());
+  statementDates(steps: StatementStep[], options: { dateFormat?: string } = {}): StatementDates | null {
+    const cells = steps.flatMap((step) => {
+      const [header = [], ...rows] = step.rows;
+      const at = header.findIndex((h) => step.columns[h] === 'date');
+      return at < 0 ? [] : rows.map((row) => (row[at] ?? '').trim());
+    });
+    if (cells.length === 0) return null;
     const dateFormat = options.dateFormat ?? guessDateFormat(cells, this.today());
     const dates = cells
       .map((cell) => (cell ? readDate(cell, dateFormat) : undefined))
@@ -743,6 +847,7 @@ export class TransactionService extends ConvertedService<
         sort: [],
       });
       for (const transaction of stored) {
+        if (this.callWritten.has(transaction.id)) continue;
         storedByKey.set(keyOf(transaction), transaction);
         storedCount.set(keyOf(transaction), (storedCount.get(keyOf(transaction)) ?? 0) + 1);
       }
@@ -792,7 +897,7 @@ export class TransactionService extends ConvertedService<
     // A row without an id is the stored transaction it copies; one that only adds values that transaction lacks
     // fills them, one with any other value is a duplicate. Rows of one file are never copies of each other: no such
     // row pairs with a transaction another row of the file created or updated.
-    const writtenByFile = new Set([...writtenAs.values()].map((dto) => dto.id));
+    const writtenByFile = new Set([...writtenAs.values()].map((dto) => dto.id).concat([...this.callWritten]));
     const { fresh: plainFresh, stored: copies } =
       plain.length > 0 ? this.pairWithStored(plain, writtenByFile) : { fresh: [], stored: [] };
     const plainDuplicates: TransactionInsert[] = [];
@@ -1004,5 +1109,32 @@ function emptyResult(dateFormat: string, numberFormat: Formats['numberFormat']):
     changedRows: [],
     accountsCreated: 0,
     statement_import_id: null,
+    steps: [],
   };
+}
+
+/**
+ * The tables of several steps as one: the headers of the steps, each once in the order they come, then the rows of
+ * every step, each cell under its header.
+ * @param tables - a table per step, header first; an empty one has no rows.
+ * @param trailing - columns at the end of every table that stay at the end, such as the reason of a failed row.
+ */
+function mergeTables(tables: string[][][], trailing = 0): string[][] {
+  const filled = tables.filter((table) => table.length > 1);
+  if (filled.length <= 1) return filled[0] ?? [];
+  const own = (header: string[]) => header.slice(0, header.length - trailing);
+  const header = [...new Set(filled.flatMap(([first]) => own(first)))];
+  const tail = filled[0][0].slice(filled[0][0].length - trailing);
+  return [
+    [...header, ...tail],
+    ...filled.flatMap(([first, ...rows]) =>
+      rows.map((cells) => [
+        ...header.map((name) => {
+          const at = own(first).indexOf(name);
+          return at < 0 ? '' : (cells[at] ?? '');
+        }),
+        ...cells.slice(cells.length - trailing),
+      ]),
+    ),
+  ];
 }

@@ -4,17 +4,13 @@ import { distinctValues } from '../../../csv';
 import type { AmountSign, ColumnFilter } from '../../../csv';
 import { Button, IconButton, MultiSelect, Select, TextInput } from '../../base';
 import type { SelectOption } from '../../base';
+import { signLabels } from './formatSteps';
 import { RowCount } from './RowCount';
 
-const signOptions: SelectOption<AmountSign>[] = [
-  { value: 'as-is', label: 'As is' },
-  { value: 'absolute', label: 'Absolute' },
-  { value: 'invert', label: 'Invert' },
-  { value: 'negative', label: 'Only negative' },
-  { value: 'positive', label: 'Only positive' },
-  { value: 'non-negative', label: 'Non-negative' },
-  { value: 'non-positive', label: 'Non-positive' },
-];
+const signOptions: SelectOption<AmountSign>[] = (Object.keys(signLabels) as AmountSign[]).map((value) => ({
+  value,
+  label: signLabels[value],
+}));
 
 type Condition = ColumnFilter['condition'];
 
@@ -30,6 +26,17 @@ const textConditions: SelectOption<Condition>[] = [
   { value: 'not-contains', label: 'does not contain' },
 ];
 
+/** How a blank cell is named among the values of a column. */
+const blankLabel = '(blank)';
+
+/** The values typed in a line, separated by commas: trimmed, without empty ones, `(blank)` as a blank cell. */
+const typedValues = (text: string) =>
+  text
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value !== '')
+    .map((value) => (value === blankLabel ? '' : value));
+
 export type FilterStepProps = {
   /** The rows read, header first. */
   rows: string[][];
@@ -41,19 +48,41 @@ export type FilterStepProps = {
   onFiltersChange: (filters: ColumnFilter[]) => void;
   /** The data rows the Amount rule and the filters let through. */
   kept: number;
+  /**
+   * Without rows to choose from, as in the format editor without a sample file: a filter of values takes them typed,
+   * separated by commas, `(blank)` for a blank cell, and there is no count of rows.
+   */
+  typed?: boolean;
+  /** A cell of a dash alone is a blank value among the choices, as a statement format reads it. */
+  dashBlank?: boolean;
   /** True after Next with no row to import: the count line is an error then, while no row passes. */
   checked: boolean;
 };
 
 /** Step 3 of the import wizard: which rows of the file are imported. */
-export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange, kept, checked }: FilterStepProps) {
+export function FilterStep({
+  rows,
+  sign,
+  onSignChange,
+  filters,
+  onFiltersChange,
+  kept,
+  typed = false,
+  dashBlank = false,
+  checked,
+}: FilterStepProps) {
+  // The typed values of each line as typed, so a comma or a space at the end stays while the next value is typed.
+  const [texts, setTexts] = useState<Record<number, string>>({});
   const header = rows[0] ?? [];
   // A key per line, kept while the line stays: a line that takes the place of a removed one is another element, so
   // the focus and the hover of the clicked remove button do not pass to it.
   const lastKey = useRef(filters.length);
   const [keys, setKeys] = useState(() => filters.map((_, index) => index));
   // The values of every column are read from the file once, however often the step renders.
-  const columnValues = useMemo(() => (rows[0] ?? []).map((_, column) => distinctValues(rows, column)), [rows]);
+  const columnValues = useMemo(
+    () => (rows[0] ?? []).map((_, column) => distinctValues(rows, column, { dashBlank })),
+    [rows, dashBlank],
+  );
   const valuesOf = (column: number) => columnValues[column] ?? null;
   const columnOptions = header.map((name, index) => ({ value: String(index), label: name }));
 
@@ -82,6 +111,13 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
   const set = (index: number, filter: ColumnFilter) =>
     onFiltersChange(filters.map((other, at) => (at === index ? filter : other)));
 
+  /** Forgets the typed values of a line: its values are written anew, or it goes. */
+  const forget = (index: number) => {
+    const { [keys[index]]: dropped, ...rest } = texts;
+    void dropped;
+    setTexts(rest);
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {sign !== undefined && <Select label="Amount" value={sign} options={signOptions} onChange={onSignChange} />}
@@ -104,14 +140,20 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
                 className="min-w-0 shrink"
                 value={String(filter.column)}
                 options={columnOptions}
-                onChange={(column) => set(index, withColumn(filter, Number(column)))}
+                onChange={(column) => {
+                  forget(index);
+                  set(index, withColumn(filter, Number(column)));
+                }}
               />
               <Select
                 aria-label="Condition"
                 className="shrink-0"
                 value={filter.condition}
                 options={choices === null ? textConditions : [...choiceConditions, ...textConditions]}
-                onChange={(condition) => set(index, withCondition(filter, condition))}
+                onChange={(condition) => {
+                  forget(index);
+                  set(index, withCondition(filter, condition));
+                }}
               />
               {/*
                 The value takes the room the dropdowns leave, so the remove buttons line up on the right; in a dialog
@@ -127,13 +169,24 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
                       onChange={(text) => set(index, { ...filter, text })}
                     />
                   )}
-                  {'values' in filter && (
+                  {'values' in filter && typed && (
+                    <TextInput
+                      aria-label="Values"
+                      placeholder="Values, separated by commas"
+                      value={texts[keys[index]] ?? filter.values.map((value) => value || blankLabel).join(', ')}
+                      onChange={(text) => {
+                        setTexts({ ...texts, [keys[index]]: text });
+                        set(index, { ...filter, values: typedValues(text) });
+                      }}
+                    />
+                  )}
+                  {'values' in filter && !typed && (
                     <MultiSelect
                       // A value is chosen by its place among the values: a blank one cannot be the value of an option.
                       value={filter.values.map((value) => String(values.indexOf(value)))}
                       options={values.map((value, at) => ({
                         value: String(at),
-                        label: value === '' ? '(blank)' : value,
+                        label: value === '' ? blankLabel : value,
                       }))}
                       placeholder="Choose values"
                       allLabel="All values"
@@ -145,6 +198,7 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
                   icon={Trash2}
                   label="Remove filter"
                   onClick={() => {
+                    forget(index);
                     setKeys(keys.filter((_, at) => at !== index));
                     onFiltersChange(filters.filter((_, at) => at !== index));
                   }}
@@ -165,13 +219,15 @@ export function FilterStep({ rows, sign, onSignChange, filters, onFiltersChange,
           Add filter
         </Button>
       </div>
-      {checked && kept === 0 ? (
-        <p role="alert" className="font-body text-danger-light">
-          No rows match the filters
-        </p>
-      ) : (
-        <RowCount kept={kept} total={rows.length - 1} />
-      )}
+      {/* Typed values have no rows to count. */}
+      {!typed &&
+        (checked && kept === 0 ? (
+          <p role="alert" className="font-body text-danger-light">
+            No rows match the filters
+          </p>
+        ) : (
+          <RowCount kept={kept} total={rows.length - 1} />
+        ))}
     </div>
   );
 }

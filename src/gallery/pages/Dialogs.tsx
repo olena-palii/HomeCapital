@@ -326,6 +326,7 @@ const recordTabs = [
 const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
+  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,

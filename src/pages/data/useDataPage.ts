@@ -6,6 +6,8 @@ import type {
   BulkField,
   Column,
   ConfirmField,
+  DownloadKind,
+  DownloadOutcome,
   ImportMore,
   ImportOutcome,
   Detail,
@@ -16,6 +18,7 @@ import type {
   Selection,
   Sort,
   ValueControl,
+  WizardField,
 } from '../../components/data';
 import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
 import type { ImportMode } from '../../csv';
@@ -245,7 +248,8 @@ export type DataPageConfig<
    * income categories, which only show the tax rates of the header's year.
    */
   fileWithoutYear?: boolean;
-  export: (selection: TableSelection<TQuery, TRow>, columns: string[]) => Promise<Result<string[][]>>;
+  /** Exports the selection as CSV; without it, no Export CSV: a page that exports another file gives its own button. */
+  export?: (selection: TableSelection<TQuery, TRow>, columns: string[]) => Promise<Result<string[][]>>;
   /** The fields of the import wizard and the backend's import; without them, no Import CSV: nothing is imported here. */
   import?: {
     /** Field keys in the standard order of the wizard; labels come from `labels`, then from `fields`. */
@@ -275,9 +279,16 @@ export type DataPageConfig<
     controls?: Partial<Record<keyof TValues & string, (page: PageContext<TChoices>) => ValueControl>>;
     /**
      * Imports the rows with the mapping file header -> field key. `more` holds the name of the file, and the dates of
-     * Confirm and the answer to the question of the outcome before, for a page whose import has them.
+     * Confirm and the answer to the question of the outcome before, for a page whose import has them. A page with
+     * its own `dialog` has none.
      */
-    run: (rows: string[][], columns: Record<string, string>, more: ImportMore) => Promise<ImportResult & ImportOutcome>;
+    run?: (
+      rows: string[][],
+      columns: Record<string, string>,
+      more: ImportMore,
+    ) => Promise<ImportResult & ImportOutcome>;
+    /** The import dialog of a page that does not use the import wizard of the other pages, such as Transactions. */
+    dialog?: (props: ImportDialogProps<TChoices>) => ReactNode;
     /** The fields that take only a value set by hand, never a column of the file. */
     handOnly?: (keyof TValues & string)[];
     /** Dates of the Confirm step that go with the import, such as the period of a statement. */
@@ -285,6 +296,19 @@ export type DataPageConfig<
     /** What the dates of Confirm start with, for the rows to import. */
     confirmValues?: (rows: string[][], columns: Record<string, string>) => Promise<Record<string, string>>;
   };
+};
+
+/** What a page's own import dialog gets from the data page. */
+export type ImportDialogProps<TChoices> = {
+  /** The fields of the import, built as for the import wizard, each with the control the page gives it. */
+  fields: WizardField[];
+  /** The lists of the page. */
+  choices: Partial<TChoices>;
+  /** Called after an import ran: the page loads its rows again. */
+  onImported: () => void;
+  /** Saves a table of the result under a name of the page. */
+  onDownload: (kind: DownloadKind, rows: string[][]) => Promise<DownloadOutcome>;
+  onClose: () => void;
 };
 
 /** The state of a data page, in the shape the table, the toolbar, and the pagination take. */

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DATA_TRANSFER_TABLES as TABLES } from '@services';
 import { unwrap } from '../helpers';
+import { oneStep } from '../transactions/helpers';
 import type { Services } from '@services';
 import {
   DATA,
@@ -23,10 +24,10 @@ function importBlackStatement(services: Services, transactionId: string): number
   const black = services.accounts.choices().find((account) => account.name === 'Black');
   return unwrap(
     services.transactions.importStatement(
-      [
+      oneStep([
         ['date', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'],
         ['2026-03-12', '-40', 'UAH', 'Taxi', transactionId],
-      ],
+      ]),
       { institution_id: mono?.id as number, account_id: black?.id, file_name: `${transactionId}.csv` },
     ),
   ).statement_import_id as number;
@@ -62,7 +63,7 @@ describe('DataTransferService.exportAll', () => {
 
     const result = unwrap(await services.dataTransfer.exportAll());
 
-    expect(filesOf(folder)).toEqual([...FILES].sort());
+    expect(filesOf(folder)).toEqual([...FILES, 'statement_formats.json'].sort());
     expect(result).toEqual({
       saved: true,
       path: folder,
@@ -87,6 +88,7 @@ describe('DataTransferService.exportAll', () => {
         balances: 1,
         transfers: 2,
       },
+      formats: 0,
     });
   });
 
@@ -371,13 +373,13 @@ describe('DataTransferService.importAll', () => {
       ['', 'Wise', 'Bank'],
     ];
     const accounts = [
-      ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
-      ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
-      ['Cash', 'Home', 'Multi-currency', 'Account', '', 'Active'],
-      ['Monobank', 'Black', 'UAH', 'Card', '7777', 'Closed'],
-      ['IBKR', 'Cash', 'USD', 'Account', '', 'Active'],
-      ['Privatbank', 'Euro', 'Multi-currency', 'Account', '', 'Active'],
-      ['Wise', 'Personal', 'Multi-currency', 'Card', '9089', 'Closed'],
+      ['institution', 'name', 'currency', 'type', 'last_four', 'identifiers', 'status'],
+      ['Monobank', 'Black', 'UAH', 'Card', '1234', '1234', 'Active'],
+      ['Cash', 'Home', 'Multi-currency', 'Account', '', '', 'Active'],
+      ['Monobank', 'Black', 'UAH', 'Card', '7777', '7777', 'Closed'],
+      ['IBKR', 'Cash', 'USD', 'Account', '', '', 'Active'],
+      ['Privatbank', 'Euro', 'Multi-currency', 'Account', '', '', 'Active'],
+      ['Wise', 'Personal', 'Multi-currency', 'Card', '9089', '9089', 'Closed'],
     ];
     const balances = [
       [...DATA['balances.csv'][0]],
@@ -478,6 +480,66 @@ describe('DataTransferService.importAll', () => {
   });
 });
 
+describe('DataTransferService: statement formats', () => {
+  /** Stores the format of this name for the card Black of Monobank. */
+  function addFormat(services: Services, name: string, header = ['Date', 'Amount']) {
+    const mono = services.institutions.choices().find((institution) => institution.name === 'Monobank');
+    const black = services.accounts.choices().find((account) => account.name === 'Black');
+    return unwrap(
+      services.statementFormats.create({
+        name,
+        institution_id: mono?.id as number,
+        account: String(black?.id),
+        header,
+        steps: [
+          {
+            name: 'Cards',
+            filters: [],
+            columns: { Date: 'date', Amount: 'original_amount' },
+            fixed: {},
+            sign: 'as-is',
+          },
+        ],
+      }),
+    );
+  }
+
+  it('Export All writes statement_formats.json, and Import All reads it after the accounts, skipping stored names', async () => {
+    const first = newFolder();
+    const services = newDataTransferServices(first);
+    fill(services);
+    addFormat(services, 'Card');
+    addFormat(services, 'Savings');
+    expect(unwrap(await services.dataTransfer.exportAll())).toMatchObject({ formats: 2 });
+    const file = JSON.parse(readFileSync(path.join(first, 'statement_formats.json'), 'utf8')) as {
+      formats: { name: string }[];
+    };
+    expect(file.formats.map((format) => format.name)).toEqual(['Card', 'Savings']);
+
+    const other = newDataTransferServices(first);
+    other.institutions.import(DATA['institutions.csv']);
+    other.accounts.import(DATA['accounts.csv']);
+    addFormat(other, 'card', ['Date', 'Amount', 'Kept']);
+    const result = unwrap(await other.dataTransfer.importAll());
+    expect(result).toMatchObject({ formats: { ok: true, data: { imported: 1, replaced: 0, existing: ['Card'] } } });
+    expect(other.statementFormats.all().map((format) => [format.name, format.header])).toEqual([
+      ['card', ['Date', 'Amount', 'Kept']],
+      ['Savings', ['Date', 'Amount']],
+    ]);
+  });
+
+  it('Remove All Data deletes the formats', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    addFormat(services, 'Card');
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.statementFormats.all()).toEqual([]);
+    expect(services.institutions.choices().map((institution) => institution.name)).toEqual(['Cash']);
+  });
+});
+
 describe('DataTransferService.removeAll', () => {
   it('deletes the stored rows of every table, rates included', async () => {
     const folder = newFolder();
@@ -487,7 +549,12 @@ describe('DataTransferService.removeAll', () => {
     unwrap(services.dataTransfer.removeAll());
 
     const result = unwrap(await services.dataTransfer.exportAll());
-    expect(result).toEqual({ saved: true, path: folder, rows: Object.fromEntries(TABLES.map((table) => [table, 0])) });
+    expect(result).toEqual({
+      saved: true,
+      path: folder,
+      rows: Object.fromEntries(TABLES.map((table) => [table, 0])),
+      formats: 0,
+    });
   });
 
   it('deletes the imports and keeps no transaction of them', () => {

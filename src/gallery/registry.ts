@@ -8,6 +8,7 @@ import { BadgesPage, IndicatorsPage, MessagesPage, RefreshPillPage } from './pag
 import { FieldsPage } from './pages/Fields';
 import { ColorsPage, TypographyPage } from './pages/Foundations';
 import { ImportWizardPage } from './pages/ImportWizard';
+import { FormatEditorPage, StatementWizardPage } from './pages/StatementFormats';
 import {
   ReportBarsPage,
   ReportBlocksPage,
@@ -66,6 +67,8 @@ export const galleryGroups: GalleryGroup[] = [
       { id: 'dialogs/records', label: 'Record dialogs', component: RecordDialogsPage },
       { id: 'dialogs/transfer-cards', label: 'Transfer cards', component: TransferCardsPage },
       { id: 'dialogs/import', label: 'Import wizard', component: ImportWizardPage },
+      { id: 'dialogs/statement-wizard', label: 'Statement wizard', component: StatementWizardPage },
+      { id: 'dialogs/format-editor', label: 'Format editor', component: FormatEditorPage },
     ],
   },
   {

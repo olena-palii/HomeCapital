@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Services } from '@services';
 import { unwrap } from '../helpers';
+import { oneStep } from '../transactions/helpers';
 import { newIpc, newServices } from '../ipc/helpers';
 import { stored } from '../expenses/helpers';
 
@@ -94,10 +95,10 @@ describe('YearService.list', () => {
     const account = unwrap(services.accounts.create({ institution_id: 0, name: 'Wallet' }));
     unwrap(
       services.transactions.importStatement(
-        [
+        oneStep([
           ['date', 'original_amount', 'original_currency'],
           ['2022-07-01', '-5', 'EUR'],
-        ],
+        ]),
         { institution_id: 0, account_id: account.id, file_name: 'wallet.csv' },
       ),
     );

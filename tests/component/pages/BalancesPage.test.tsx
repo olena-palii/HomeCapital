@@ -58,6 +58,7 @@ const account = (
 ): AccountChoice => ({
   id,
   institution_id: institution[0],
+  identifiers: [],
   institution_name: institution[1],
   institution_kind: institution[2],
   name,

@@ -67,15 +67,28 @@ function isLogged(method: string): boolean {
  * Short form of a call's arguments for the log, so an imported file or a long id list never floods it.
  * @param method - called method.
  * @param args - the call's arguments.
- * @returns for `import`, `importStatement`, and `statementDates`, the row count, the header, and the options; for `saveCsv`, the file name and the row count,
+ * @returns for `import`, the row count, the header, and the options; for `importStatement` and `statementDates`, the name, the row count, and the header of each step, and the options; for `importFile`, the length of the text and the options; for `saveCsv`, the file name and the row count,
  * never the cells; for `savePng`, the file name and the length of the image data, never the image; for a batch call on an id list, the number of ids (and the patch); otherwise the arguments as JSON.
  */
 function summarizeArgs(method: string, args: unknown[]): string {
   const [first, second] = args;
-  if (method === 'import' || method === 'importStatement' || method === 'statementDates') {
+  if (method === 'importStatement' || method === 'statementDates') {
+    // The steps of a statement: their names, the number of their rows, and their headers, never a cell of a row.
+    const steps = ((first ?? []) as { name: string; rows: string[][] }[]).map(
+      ({ name, rows: [header = [], ...rows] }) => ({
+        name,
+        rows: rows.length,
+        header,
+      }),
+    );
+    return `steps=${JSON.stringify(steps)} options=${JSON.stringify(second ?? {})}`;
+  }
+  if (method === 'import') {
     const [header = [], ...rows] = (first ?? []) as string[][];
     return `rows=${rows.length} header=${JSON.stringify(header)} options=${JSON.stringify(second ?? {})}`;
   }
+  if (method === 'importFile')
+    return `chars=${typeof first === 'string' ? first.length : 0} options=${JSON.stringify(second ?? {})}`;
   if (method === 'saveCsv')
     return `name=${JSON.stringify(first)} rows=${Math.max(0, ((second ?? []) as unknown[]).length - 1)}`;
   if (method === 'savePng')

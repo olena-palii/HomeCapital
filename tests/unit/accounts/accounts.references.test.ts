@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
+import { oneStep } from '../transactions/helpers';
 import { addAccount, addBalance, addBank, newServices } from './helpers';
 
 const IN_USE = 'Accounts with related records cannot be deleted.';
@@ -188,11 +189,11 @@ describe('AccountService with related transactions', () => {
     const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
     unwrap(
       services.transactions.importStatement(
-        [
+        oneStep([
           ['date', 'original_amount', 'original_currency'],
           ['2026-03-01', '-5', 'USD'],
           ['2026-03-02', '7', 'EUR'],
-        ],
+        ]),
         { institution_id: mono.id, account_id: black.id, file_name: 'black.csv' },
       ),
     );
@@ -230,10 +231,10 @@ describe('AccountService with related statement imports', () => {
     const importOf = (...numbers: string[]) =>
       unwrap(
         services.transactions.importStatement(
-          [
+          oneStep([
             ['date', 'account_number', 'original_amount', 'original_currency'],
             ...numbers.map((n) => ['2026-03-01', n, '1', 'EUR']),
-          ],
+          ]),
           { institution_id: mono.id, file_name: 'statement.csv' },
         ),
       ).statement_import_id as number;

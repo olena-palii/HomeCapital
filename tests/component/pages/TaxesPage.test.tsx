@@ -759,6 +759,7 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 const black: AccountChoice = {
   id: 11,
   institution_id: 1,
+  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',

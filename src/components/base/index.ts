@@ -68,3 +68,6 @@ export type { ToggleButtonProps } from './ToggleButton';
 export { useIsTextCut } from './useIsTextCut';
 export { RefreshPill } from './RefreshPill';
 export type { RefreshPillProps } from './RefreshPill';
+export { ExpandedRow } from './ExpandedRow';
+export type { ExpandedRowProps } from './ExpandedRow';
+export { expandableRowClass } from './expandable-row';

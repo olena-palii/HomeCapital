@@ -8,6 +8,7 @@ import {
   ChartNoAxesCombined,
   CircleDollarSign,
   Coins,
+  FileCog,
   FileStack,
   FileText,
   GitCompareArrows,
@@ -52,6 +53,7 @@ export type PageId =
   | 'data/institutions'
   | 'data/transactions'
   | 'data/statements'
+  | 'data/statement-formats'
   | 'reports/cash-flow'
   | 'reports/expenses'
   | 'reports/incomes'
@@ -84,6 +86,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/transactions', 'Transactions', ScrollText),
         dataItem('data/statements', 'Statements', FileStack),
+        dataItem('data/statement-formats', 'Statement Formats', FileCog),
       ],
     },
     {

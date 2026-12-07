@@ -1,0 +1,38 @@
+import { sql } from 'drizzle-orm';
+import { integer, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { accounts } from './accounts';
+import { baseTable } from './base';
+import { institutions } from './institutions';
+
+/** A step of a statement format as it is stored: the shape of `FormatStep` of the renderer. */
+export type StoredFormatStep = {
+  name: string;
+  filters: (
+    | { column: string; condition: 'one-of' | 'not-one-of'; values: string[] }
+    | { column: string; condition: 'contains' | 'not-contains'; text: string }
+  )[];
+  columns: Record<string, string>;
+  fixed: Record<string, string>;
+  sign: string;
+};
+
+/**
+ * How the files of one kind of one institution are read: the header of the table and its steps. A format is stored
+ * and replaced whole, so its header and steps are JSON values.
+ */
+export const statementFormats = baseTable(
+  'statement_formats',
+  {
+    name: text('name').notNull(),
+    institution_id: integer('institution_id')
+      .notNull()
+      .references(() => institutions.id),
+    /** The account of the file; null while the rows name their accounts. */
+    account_id: integer('account_id').references(() => accounts.id),
+    header: text('header', { mode: 'json' }).$type<string[]>().notNull(),
+    steps: text('steps', { mode: 'json' }).$type<StoredFormatStep[]>().notNull(),
+    /** When a statement was last imported by the format, in seconds since the epoch. */
+    last_used_at: integer('last_used_at'),
+  },
+  (t) => [uniqueIndex('statement_formats_name').on(sql`lower(${t.name})`)],
+);

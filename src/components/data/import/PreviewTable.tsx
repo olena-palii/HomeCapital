@@ -1,3 +1,4 @@
+import { EmptyState } from '../../base';
 import { CellContent } from '../table-cells';
 
 export type PreviewTableProps = {
@@ -7,7 +8,10 @@ export type PreviewTableProps = {
   rows: string[][];
 };
 
-/** A small plain table of cells as text, cut when long, headed like the data table; it scrolls sideways when wider than the dialog. */
+/**
+ * A small plain table of cells as text, cut when long, headed like the data table; it scrolls sideways when wider than
+ * the dialog. Without rows it shows the empty state of a table under its header.
+ */
 export function PreviewTable({ columns, rows }: PreviewTableProps) {
   return (
     <div className="overflow-x-auto rounded-md border border-border">
@@ -22,6 +26,13 @@ export function PreviewTable({ columns, rows }: PreviewTableProps) {
           </tr>
         </thead>
         <tbody>
+          {rows.length === 0 && (
+            <tr className="border-t border-border">
+              <td colSpan={Math.max(columns.length, 1)} className="py-8">
+                <EmptyState text="No rows" />
+              </td>
+            </tr>
+          )}
           {rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="border-t border-border">
               {row.map((cell, index) => (

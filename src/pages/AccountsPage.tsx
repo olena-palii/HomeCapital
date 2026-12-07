@@ -36,6 +36,8 @@ type AccountValues = {
   type: AccountType;
   last_four: string;
   status: AccountStatus;
+  /** The identifiers besides the last four digits, as typed: `UA21 3223; E-Money`. */
+  identifiers: string;
 };
 
 /** The lists of the page. */
@@ -67,6 +69,12 @@ function toInput(values: Partial<AccountValues>): Record<string, unknown> {
     }),
     ...('currency' in values && { currency: values.currency === MULTI_CURRENCY ? null : values.currency }),
     ...('last_four' in values && { last_four: values.last_four || null }),
+    ...('identifiers' in values && {
+      identifiers: (values.identifiers ?? '')
+        .split(';')
+        .map((value) => value.trim())
+        .filter(Boolean),
+    }),
   };
 }
 
@@ -127,6 +135,14 @@ const config: DataPageConfig<
       kind: 'text',
       value: (row) => accountNumber(row.last_four),
       detailLabel: 'Last Four Digits',
+    },
+    // The values the statements of the institution use for the account, as a file writes them.
+    {
+      id: 'identifiers',
+      header: 'Identifiers',
+      kind: 'text',
+      hidden: true,
+      value: (row) => row.identifiers.join('; '),
     },
     {
       id: 'currency',
@@ -195,12 +211,16 @@ const config: DataPageConfig<
   details: {
     relations: (id) => window.api.accounts.relations(id),
     // The records of an account: their pages are filtered by the account, not by a category or an institution.
-    relationFilters: Object.fromEntries(
-      ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'].map((table) => [
-        table,
-        (id: number) => ({ account_id: [String(id)] }),
-      ]),
-    ),
+    relationFilters: {
+      ...Object.fromEntries(
+        ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'].map((table) => [
+          table,
+          (id: number) => ({ account_id: [String(id)] }),
+        ]),
+      ),
+      // The page of formats is filtered by institution: the formats of the institution of the account.
+      statement_formats: (_id: number, row: AccountRow) => ({ institution_id: [String(row.institution_id)] }),
+    },
   },
   recordName: 'account',
   rowName: (row) => `${row.institution_name} - ${row.name}${row.last_four ? ` ${accountNumber(row.last_four)}` : ''}`,
@@ -306,6 +326,16 @@ const config: DataPageConfig<
           />
         ),
     },
+    {
+      id: 'identifiers',
+      label: 'Identifiers',
+      defaultValue: '',
+      // The values the statements of the institution use for the account, besides its last four digits.
+      render: ({ values, ...control }) =>
+        values.institution_id !== CASH && (
+          <TextInput label="Identifiers" placeholder="UA21 3223 1300; E-Money" {...control} />
+        ),
+    },
   ],
   valuesOf: (row) => ({
     institution_id: String(row.institution_id),
@@ -314,6 +344,10 @@ const config: DataPageConfig<
     type: row.type,
     last_four: row.last_four ?? '',
     status: row.status,
+    // Bulk Update reads the values the rows share, which hold no identifiers.
+    identifiers: ((row.identifiers as string[] | undefined) ?? [])
+      .filter((value) => value !== row.last_four)
+      .join('; '),
   }),
   // A write answers with the stored account, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.accounts.create(toInput(values)) as Promise<Result<AccountRow>>,
@@ -328,7 +362,7 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.accounts.export(selection as never, columns as never),
   import: {
     required: ['institution_id', 'name'],
-    optional: ['currency', 'type', 'last_four', 'status'],
+    optional: ['currency', 'type', 'last_four', 'status', 'identifiers'],
     // The table calls the last four digits Number, and so does a file exported from it.
     aliases: { last_four: ['Number'], currency: ['CCY'] },
     // A file names an institution by its name, and no currency, a type, and a status as the table does.

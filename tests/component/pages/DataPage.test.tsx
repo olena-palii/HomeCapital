@@ -387,7 +387,7 @@ describe('DataPage short headers', () => {
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/things.csv' } }),
     );
     installFakeApi({ files: { saveCsv } });
-    const exported = vi.fn<TestConfig['export']>(() =>
+    const exported = vi.fn<NonNullable<TestConfig['export']>>(() =>
       Promise.resolve({
         ok: true,
         data: [

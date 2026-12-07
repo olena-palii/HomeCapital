@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addAccount, addBank, HEADER, importInto, picked, row, setup, stored, errorOf } from './helpers';
+import { addAccount, addBank, HEADER, importInto, oneStep, picked, row, setup, stored, errorOf } from './helpers';
 import { unwrap } from '../helpers';
 
 describe('TransactionService.importStatement', () => {
@@ -48,9 +48,9 @@ describe('TransactionService.importStatement', () => {
     const other = addAccount(services, { institution_id: privat.id, name: 'Gold' });
     const file = [HEADER, row()];
     const options = { institution_id: mono.id, file_name: 'statement.csv' };
-    const wrong = services.transactions.importStatement(file, { ...options, account_id: other.id });
+    const wrong = services.transactions.importStatement(oneStep(file), { ...options, account_id: other.id });
     expect(wrong.ok ? 'ok' : wrong.issues.map((issue) => issue.field)).toEqual(['account_id']);
-    const missing = services.transactions.importStatement(file, { ...options, account_id: 999 });
+    const missing = services.transactions.importStatement(oneStep(file), { ...options, account_id: 999 });
     expect(missing.ok ? 'ok' : missing.issues.map((issue) => issue.field)).toEqual(['account_id']);
     expect(stored(services)).toEqual([]);
     unwrap(services.accounts.update(black.id, { status: 'closed' }));

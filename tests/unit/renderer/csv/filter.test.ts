@@ -135,6 +135,12 @@ describe('distinctValues', () => {
     expect(distinctValues(file, 0)).toEqual(['Card', 'Fee', '']);
   });
 
+  it('with dashBlank, a cell of a dash alone is a blank value, as a statement format reads it', () => {
+    const file = [['Kind'], ['Card'], ['-'], ['\u2212'], [' \u2013 '], ['\u2014'], [''], ['--']];
+    expect(distinctValues(file, 0, { dashBlank: true })).toEqual(['Card', '', '--']);
+    expect(distinctValues(file, 0)).toEqual(['Card', '-', '\u2212', '\u2013', '\u2014', '', '--']);
+  });
+
   it('gives null for a column with more than 50 distinct values, and the values for one with exactly 50', () => {
     const column = (count: number) => [['Id'], ...Array.from({ length: count }, (_, index) => [String(index)])];
     expect(VALUE_CHOICE_LIMIT).toBe(50);

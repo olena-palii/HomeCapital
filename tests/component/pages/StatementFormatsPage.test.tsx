@@ -1,0 +1,341 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page as browser, userEvent } from 'vitest/browser';
+import type { Locator } from 'vitest/browser';
+import type { Api } from '@ipc/contract';
+import { StatementFormatsPage } from '../../../src/pages/StatementFormatsPage';
+import { formatDateTime } from '../../../src/format/formatters';
+import { installFakeApi } from '../fake-api';
+import type { ApiStubs } from '../fake-api';
+
+type FormatRow = Awaited<ReturnType<Api['statementFormats']['list']>>['items'][number];
+type StoredFormat = NonNullable<Awaited<ReturnType<Api['statementFormats']['get']>>>;
+type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
+type InstitutionChoice = Awaited<ReturnType<Api['institutions']['choices']>>[number];
+
+/** The last use of the card format: 2026-03-31 18:40 local. */
+const USED = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
+
+/** The card format of Northbank as `statementFormats.get` answers it. */
+const cardFormat: StoredFormat = {
+  id: 1,
+  name: 'Northbank card',
+  institution_id: 1,
+  account: '4',
+  header: ['Date', 'Amount', 'Text'],
+  steps: [
+    { name: 'Cards', filters: [], columns: { Date: 'date', Amount: 'original_amount' }, fixed: {}, sign: 'as-is' },
+    { name: 'Fees', filters: [], columns: { Date: 'date', Amount: 'original_amount' }, fixed: {}, sign: 'invert' },
+  ],
+  last_used_at: USED,
+};
+
+const cardRow: FormatRow = {
+  id: 1,
+  name: 'Northbank card',
+  institution_id: 1,
+  institution: 'Northbank',
+  account_id: 4,
+  account: 'Current •• 1111',
+  steps: 2,
+  last_used_at: USED,
+};
+
+const savingsRow: FormatRow = {
+  id: 2,
+  name: 'Savings',
+  institution_id: 1,
+  institution: 'Northbank',
+  account_id: null,
+  account: null,
+  steps: 1,
+  last_used_at: null,
+};
+
+const institution = (id: number, name: string): InstitutionChoice => ({
+  id,
+  name,
+  kind: 'bank',
+  code: null,
+  created_at: 0,
+  updated_at: null,
+  origin: 'manual',
+});
+
+const account: AccountChoice = {
+  id: 4,
+  institution_id: 1,
+  identifiers: ['1111'],
+  institution_name: 'Northbank',
+  institution_kind: 'bank',
+  name: 'Current',
+  label: 'Northbank - Current •• 1111',
+  currency: null,
+  type: 'account',
+  last_four: '1111',
+  status: 'active',
+  created_at: 0,
+  updated_at: 0,
+  origin: 'manual',
+};
+
+/** A `statementFormats.list` that answers these rows. */
+const listOf = (items: FormatRow[]) =>
+  vi.fn<Api['statementFormats']['list']>(() =>
+    Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
+  );
+
+/** Sets `window.api` with the institutions, the accounts, and these stubs. */
+const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
+  installFakeApi({
+    statementFormats: { list: listOf([cardRow, savingsRow]), get: () => Promise.resolve(cardFormat), ...stubs },
+    institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
+    accounts: { choices: () => Promise.resolve([account]) },
+  });
+
+/** The text of the cells of the table, row by row. */
+const cells = (table: Locator) =>
+  [...table.element().querySelectorAll('tbody tr')]
+    .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent ?? '').filter((text) => text !== ''))
+    .filter((row) => row.length > 0);
+
+/** Picks an option of a dropdown; the list opens outside the dialog. */
+async function choose(dialog: Locator, dropdown: string, option: string) {
+  await dialog.getByRole('combobox', { name: dropdown }).click();
+  await browser.getByRole('option', { name: option, exact: true }).click();
+}
+
+/** Opens the details panel of a row and clicks a button of it. */
+async function detailsButton(screen: Awaited<ReturnType<typeof render>>, row: string, button: string) {
+  await screen.getByRole('table', { name: 'Statement Formats' }).getByText(row).click();
+  await screen.getByRole('complementary').getByRole('button', { name: button }).click();
+}
+
+describe('Statement Formats page', () => {
+  it('the page lists name, institution, account, steps, and last used', async () => {
+    installApi();
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await expect.element(table.getByText('Northbank card')).toBeVisible();
+    expect([...table.element().querySelectorAll('thead th')].map((cell) => cell.textContent).filter(Boolean)).toEqual([
+      'Name',
+      'Institution',
+      'Account',
+      'Steps',
+      'Last Used',
+    ]);
+    expect(cells(table)).toEqual([
+      ['Northbank card', 'Northbank', 'Current •• 1111', '2', formatDateTime(USED)],
+      // A format without an account of the file, never used: those cells are empty.
+      ['Savings', 'Northbank', '1'],
+    ]);
+  });
+
+  it('the title row has Add, Import JSON, and Export JSON, in this order', async () => {
+    installApi();
+    const screen = await render(<StatementFormatsPage />);
+    await expect.element(screen.getByText('Northbank card')).toBeVisible();
+    const title = screen.getByRole('heading', { level: 1 }).element().parentElement?.parentElement as HTMLElement;
+    expect([...title.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Add',
+      'Import JSON',
+      'Export JSON',
+    ]);
+  });
+
+  it('Add opens the format editor, and Save adds the format to the list', async () => {
+    const create = vi.fn<Api['statementFormats']['create']>((format) =>
+      Promise.resolve({ ok: true, data: { ...format, id: 3, last_used_at: null } }),
+    );
+    const list = listOf([cardRow]);
+    installApi({ create, list });
+    const screen = await render(<StatementFormatsPage />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
+    await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
+    await choose(dialog, 'Institution', 'Southbank');
+    await dialog.getByRole('textbox', { name: 'Columns' }).fill('Booked,Value,Card');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    await choose(dialog, 'Column for Date', 'Booked');
+    await choose(dialog, 'Column for Amount', 'Value');
+    await choose(dialog, 'Column for Account Number', 'Card');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const calls = list.mock.calls.length;
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create.mock.lastCall?.[0]).toMatchObject({
+      name: 'Southbank',
+      institution_id: 2,
+      header: ['Booked', 'Value', 'Card'],
+      steps: [{ name: 'Transactions', columns: { Booked: 'date', Value: 'original_amount', Card: 'account_number' } }],
+    });
+    expect(list.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it('the editor downloads the rows of a sample file no step takes', async () => {
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() => Promise.resolve({ ok: true, data: { saved: false } }));
+    installFakeApi({
+      statementFormats: { list: listOf([cardRow]) },
+      institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
+      accounts: { choices: () => Promise.resolve([account]) },
+      files: { saveCsv },
+    });
+    const screen = await render(<StatementFormatsPage />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
+    await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
+    await choose(dialog, 'Institution', 'Southbank');
+    await userEvent.upload(
+      dialog.getByLabelText('File', { exact: true }),
+      new File(['Booked,Value\n2026-03-01,-5\n'], 'south.csv', { type: 'text/csv' }),
+    );
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    expect(saveCsv.mock.lastCall?.[0]).toMatch(/^statement-formats-unmatched-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(saveCsv.mock.lastCall?.[1]).toEqual([
+      ['Booked', 'Value'],
+      ['2026-03-01', '-5'],
+    ]);
+  });
+
+  it('a currency set by hand in a step of the editor is chosen from every currency', async () => {
+    installFakeApi({
+      statementFormats: { list: listOf([cardRow]) },
+      institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
+      accounts: { choices: () => Promise.resolve([account]) },
+      currencies: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 0, defaultCount: 0 }),
+        defaultCodes: () => Promise.resolve([]),
+      },
+    });
+    const screen = await render(<StatementFormatsPage />);
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
+    await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
+    await choose(dialog, 'Institution', 'Southbank');
+    await dialog.getByRole('textbox', { name: 'Columns' }).fill('Booked,Value');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    await choose(dialog, 'Column for Currency', 'Set a value');
+    await expect
+      .element(dialog.getByRole('group', { name: 'Value for Currency' }).getByRole('combobox', { name: 'Currency' }))
+      .toBeVisible();
+  });
+
+  it('Edit opens the editor with the format, and Save replaces it', async () => {
+    const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
+      Promise.resolve({ ok: true, data: { ...format, id, last_used_at: USED } }),
+    );
+    installApi({ update });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Format name' })).toHaveValue('Northbank card');
+    await dialog.getByRole('textbox', { name: 'Format name' }).fill('Northbank card 2026');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall).toEqual([
+      1,
+      expect.objectContaining({
+        name: 'Northbank card 2026',
+        institution_id: 1,
+        account: '4',
+        steps: cardFormat.steps,
+      }),
+    ]);
+  });
+
+  it('a step whose account no longer exists opens in the editor with its account empty', async () => {
+    const gone: StoredFormat = {
+      ...cardFormat,
+      steps: [{ ...cardFormat.steps[0], fixed: { account_id: '99' } }, cardFormat.steps[1]],
+    };
+    installApi({ get: () => Promise.resolve(gone) });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog
+      .getByRole('table', { name: 'Steps' })
+      .getByRole('row')
+      .filter({ hasText: 'Cards' })
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Account', exact: true }))
+      .toHaveTextContent('Do not import');
+  });
+
+  it('Rename changes the name, and a taken name shows its issue', async () => {
+    const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
+      Promise.resolve(
+        format.name === 'Savings'
+          ? { ok: false, issues: [{ field: 'name', message: 'A format with this name already exists' }] }
+          : { ok: true, data: { ...format, id, last_used_at: USED } },
+      ),
+    );
+    installApi({ update });
+    const screen = await render(<StatementFormatsPage />);
+    await detailsButton(screen, 'Northbank card', 'Rename');
+    const dialog = screen.getByRole('dialog', { name: 'Rename Statement Format' });
+    const name = dialog.getByRole('textbox', { name: /^Name/ });
+    await expect.element(name).toHaveValue('Northbank card');
+    await name.fill('Savings');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog.getByText('A format with this name already exists')).toBeVisible();
+    await name.fill('Card');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall).toEqual([1, { ...cardFormat, id: undefined, last_used_at: undefined, name: 'Card' }]);
+  });
+
+  it('Import JSON loads the list again while the details of a format are open', async () => {
+    const list = listOf([cardRow, savingsRow]);
+    const importFile = vi.fn<Api['statementFormats']['importFile']>(() =>
+      Promise.resolve({ ok: true, data: { imported: 1, replaced: 0, existing: [] } }),
+    );
+    installApi({ list, importFile });
+    const screen = await render(<StatementFormatsPage />);
+    await screen.getByRole('table', { name: 'Statement Formats' }).getByText('Northbank card').click();
+    await expect.element(screen.getByRole('complementary')).toBeVisible();
+    const calls = list.mock.calls.length;
+    await userEvent.upload(
+      screen.getByLabelText('Formats file'),
+      new File([JSON.stringify({ formats: [] })], 'formats.json', { type: 'application/json' }),
+    );
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
+    await expect.element(screen.getByRole('complementary')).toBeVisible();
+  });
+
+  it('Import of a file with stored names asks Replace 2 formats? and replaces them on yes', async () => {
+    const importFile = vi.fn<Api['statementFormats']['importFile']>((_text, options) =>
+      Promise.resolve({
+        ok: true,
+        data: options?.replace
+          ? { imported: 1, replaced: 2, existing: [] }
+          : { imported: 0, replaced: 0, existing: ['Northbank card', 'Savings'] },
+      }),
+    );
+    installApi({ importFile });
+    const screen = await render(<StatementFormatsPage />);
+    await expect.element(screen.getByText('Northbank card')).toBeVisible();
+    const text = JSON.stringify({ formats: [] });
+    await userEvent.upload(
+      screen.getByLabelText('Formats file'),
+      new File([text], 'formats.json', { type: 'application/json' }),
+    );
+    const question = screen.getByRole('dialog', { name: 'Replace 2 formats?' });
+    await expect.element(question.getByText('Northbank card, Savings')).toBeVisible();
+    await question.getByRole('button', { name: 'Replace' }).click();
+    await expect.element(question).not.toBeInTheDocument();
+    expect(importFile.mock.calls).toEqual([[text], [text, { replace: true }]]);
+  });
+});

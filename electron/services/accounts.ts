@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { accounts, InstitutionKind, Relation, Repository, SortSpec } from '@db';
+import type { InstitutionKind, Relation, Repository, SortSpec } from '@db';
 import { accountStatuses, accountTypes } from '@db';
 import {
   CurrencyCodeField,
@@ -26,8 +25,12 @@ import type {
 import { CASH_INSTITUTION_ID, institutionIdField } from './institutions';
 import type { InstitutionDto, InstitutionService } from './institutions';
 import type { CurrencyService } from './currencies';
+import { identifierKey, identifiersOf } from './account-store';
+import type { AccountRow, AccountRowInsert } from './account-store';
 
 export const errorLastFour = 'Last four digits must be 4 digits';
+export const errorIdentifierUsed = (value: string, account: string) =>
+  `Identifier "${value}" is used by account "${account}"`;
 
 /** What export writes, and import reads, as the currency of an account without one. */
 export const MULTI_CURRENCY = 'Multi-currency';
@@ -65,6 +68,28 @@ class LastFourField extends Field {
 
   exportFormat(value: unknown): string {
     return typeof value === 'string' ? value : '';
+  }
+}
+
+/**
+ * The identifiers of an account: values the statements of its institution use for it. A file writes them in one
+ * cell, separated by `; `.
+ */
+class IdentifiersField extends Field {
+  constructor() {
+    const schema = z.array(z.string());
+    const cell = (v: unknown) =>
+      typeof v === 'string'
+        ? v
+            .split(';')
+            .map((value) => value.trim())
+            .filter(Boolean)
+        : (v ?? undefined);
+    super(schema, schema.optional(), z.preprocess(cell, schema), z.preprocess(cell, schema.optional()));
+  }
+
+  exportFormat(value: unknown): string {
+    return Array.isArray(value) ? value.join('; ') : '';
   }
 }
 
@@ -110,12 +135,13 @@ const fields = (currencyCodes: readonly string[], institutions: InstitutionServi
     type: new EnumField('type', accountTypes).default('account'),
     last_four: new LastFourField().nullable(),
     status: new EnumField('status', accountStatuses).default('active'),
+    identifiers: new IdentifiersField().optional(),
   }) as const satisfies FieldsOf<AccountDto>;
 
 type Fields = ReturnType<typeof fields>;
 
-export type AccountDto = InferSelectModel<typeof accounts>;
-export type AccountInsert = InferInsertModel<typeof accounts>;
+export type AccountDto = AccountRow;
+export type AccountInsert = AccountRowInsert;
 export type AccountField = keyof AccountDto;
 
 /** An account as the account fields of the records offer it. */
@@ -302,6 +328,30 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
           : relation,
       )
       .sort((a, b) => place(a.table) - place(b.table) || a.table.localeCompare(b.table));
+  }
+
+  /**
+   * No other account of the institution has an identifier of the account, compared ignoring case and spaces. Two
+   * accounts may share their last four digits, as two cards may.
+   */
+  protected override rowIssues(row: Record<string, unknown>): Issue[] {
+    const issues = super.rowIssues(row);
+    const lastFour = (row.last_four as string | null | undefined) ?? null;
+    const values = identifiersOf(lastFour, (row.identifiers as string[]) ?? []);
+    if (values.length === 0) return issues;
+    const others = this.repository
+      .find({ institution_id: row.institution_id as number })
+      .filter((account) => account.id !== row.id);
+    for (const value of values) {
+      const owner = others.find((account) =>
+        account.identifiers.some(
+          (other) =>
+            identifierKey(other) === identifierKey(value) && !(value === lastFour && other === account.last_four),
+        ),
+      );
+      if (owner) return [...issues, { field: 'identifiers', message: errorIdentifierUsed(value, owner.name) }];
+    }
+    return issues;
   }
 
   /** An account of Cash is of the type account and has no last four digits. */
@@ -525,6 +575,13 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   /** Sorting by institution orders accounts by the name of the institution. */
   protected override toRepoSort(sortBy?: keyof AccountDto, sortOrder?: 'asc' | 'desc'): SortSpec<AccountDto>[] {
     return this.institutions.rankSort(super.toRepoSort(sortBy, sortOrder), 'institution_id', 'name');
+  }
+
+  /** The columns of the table, the identifiers after the last four digits. */
+  protected override exportColumns(): string[] {
+    const columns = super.exportColumns();
+    const at = columns.indexOf('last_four') + 1;
+    return [...columns.slice(0, at), 'identifiers', ...columns.slice(at)];
   }
 
   protected override get batchFields(): string[] {

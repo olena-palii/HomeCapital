@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0] - 2026-12-07 - Statement Formats
+
+### Added
+
+- Statement formats that read each kind of statement file in named steps.
+- Statement wizard on Transactions that finds the stored format of a file.
+- Statement Formats page to add, edit, rename, delete, import, and export formats.
+- Account identifiers that name the account of a statement row.
+- Export All and Import All include the statement formats.
+
 ## [0.70.0] - 2026-12-06 - Statement Imports
 
 ### Added

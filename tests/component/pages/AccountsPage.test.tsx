@@ -12,6 +12,7 @@ type AccountRow = Awaited<ReturnType<Api['accounts']['list']>>['items'][number];
 const account = (id: number, fields: Partial<AccountRow> = {}): AccountRow => ({
   id,
   institution_id: 1,
+  identifiers: [],
   institution: 'Monobank',
   institution_name: 'Monobank',
   institution_kind: 'bank',
@@ -75,6 +76,28 @@ const installApi = (methods: Partial<Api['accounts']>) =>
   });
 
 describe('Accounts page', () => {
+  it('the form of an account takes its identifiers', async () => {
+    const update = vi.fn<Api['accounts']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({
+      list: listStub([account(1, { last_four: '1234', identifiers: ['1234', 'UA21 3223', 'E-Money'] })]),
+      update,
+    });
+    const screen = await render(<AccountsPage />);
+    const table = screen.getByRole('table', { name: 'Accounts' });
+    await table.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
+    // The last four digits have their own field: the others are listed here.
+    const identifiers = dialog.getByRole('textbox', { name: 'Identifiers' });
+    await expect.element(identifiers).toHaveValue('UA21 3223; E-Money');
+    await identifiers.fill('UA21 3223; E-Money; Wallet');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1]).toMatchObject({
+      last_four: '1234',
+      identifiers: ['UA21 3223', 'E-Money', 'Wallet'],
+    });
+  });
+
   it('the table marks a card by its icon, shows the number as "•• 1234" and the status as Active or Closed, and hides Type', async () => {
     installApi({
       list: listStub([
@@ -142,6 +165,7 @@ describe('Accounts page Add', () => {
       type: 'card',
       last_four: '1234',
       status: 'active',
+      identifiers: [],
     });
   });
 
@@ -181,6 +205,7 @@ describe('Accounts page Add', () => {
       type: 'account',
       last_four: null,
       status: 'active',
+      identifiers: [],
     });
   });
 
@@ -209,6 +234,7 @@ describe('Accounts page Add', () => {
       type: 'account',
       last_four: null,
       status: 'active',
+      identifiers: [],
     });
   });
 });
@@ -322,6 +348,20 @@ describe('Accounts page import', () => {
     await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
   });
 
+  it('a file with the column Identifiers imports them, as Export CSV writes them', async () => {
+    installApi({});
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(['Institution,Name,Identifiers\nMonobank,Black,1234; E-Money\n'], 'accounts.csv', {
+      type: 'text/csv',
+    });
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Identifiers', exact: true }))
+      .toHaveTextContent('Identifiers');
+  });
+
   it('Related Records list the records of the five tables, and each link asks for its page filtered by the account', async () => {
     const tables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'];
     const relations = () =>
@@ -361,7 +401,10 @@ describe('Accounts page import', () => {
 
   it('a click on a row opens Account Details with every column, and its balances link asks for Balances of the account', async () => {
     const relations = vi.fn(() => Promise.resolve([{ table: 'balances', count: 13, currencies: ['UAH', 'USD'] }]));
-    installApi({ list: listStub([account(4, { type: 'card', last_four: '1234' })]), relations });
+    installApi({
+      list: listStub([account(4, { type: 'card', last_four: '1234', identifiers: ['1234', 'E-Money'] })]),
+      relations,
+    });
     const open = vi.fn();
     const screen = await render(
       <PageLinksContext value={{ open }}>
@@ -379,7 +422,9 @@ describe('Accounts page import', () => {
       'Currency',
       'Status',
       'Last Four Digits',
+      'Identifiers',
     ]);
+    await expect.element(panel.getByText('1234; E-Money')).toBeVisible();
     // Type is a grey badge with the icon of the type.
     const type = panel.getByText('Type', { exact: true }).element().nextElementSibling!;
     expect([type.textContent, Boolean(type.querySelector('[data-badge] svg'))]).toEqual(['Card', true]);

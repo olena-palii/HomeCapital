@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { createBackup, restoreBackup, runMigrations } from '@db';
+import { createBackup, openDb, restoreBackup, runMigrations } from '@db';
+import { createServices } from '@services';
+import { unwrap } from '../helpers';
+import { FakeRatesClient, NOW } from '../rates/helpers';
 import { ADD_COLUMN, INIT, insertItems, itemIds, tempFolder } from './files';
 
 const temp = tempFolder();
@@ -191,3 +194,47 @@ describe('restoreBackup', () => {
 function makeFolder(folder: string) {
   fs.mkdirSync(folder, { recursive: true });
 }
+
+describe('restoreBackup of the app', () => {
+  it('a backup restored brings the formats back', () => {
+    const paths = temp.at(path.resolve('electron/db/migrations'));
+    runMigrations(paths);
+    const names = () => {
+      const db = openDb(paths.dbPath);
+      const services = createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+      const stored = services.statementFormats.all().map((format) => format.name);
+      db.close();
+      return stored;
+    };
+    const db = openDb(paths.dbPath);
+    const services = createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+    const north = unwrap(services.institutions.create({ name: 'Northbank', kind: 'bank' }));
+    const account = unwrap(services.accounts.create({ institution_id: north.id, name: 'Current' }));
+    const format = unwrap(
+      services.statementFormats.create({
+        name: 'Card',
+        institution_id: north.id,
+        account: String(account.id),
+        header: ['Date', 'Amount'],
+        steps: [
+          {
+            name: 'Cards',
+            filters: [],
+            columns: { Date: 'date', Amount: 'original_amount' },
+            fixed: {},
+            sign: 'as-is',
+          },
+        ],
+      }),
+    );
+    const file = path.join(temp.dir, 'backup.db');
+    createBackup(paths.dbPath, file);
+    unwrap(services.statementFormats.batchDelete([format.id]));
+    db.close();
+    expect(names()).toEqual([]);
+
+    expect(restoreBackup(file, paths)).toEqual({ ok: true });
+
+    expect(names()).toEqual(['Card']);
+  });
+});

@@ -1,0 +1,239 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createServices } from '@services';
+import { memoryDb } from '@db';
+import { unwrap } from '../helpers';
+import { FakeRatesClient, NOW } from '../rates/helpers';
+import { addAccount, addBank, format, step } from './helpers';
+
+/** Services whose save dialog answers a file in a new folder; `saved` reads what was written there. */
+function withFile() {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'formats-')), 'formats.json');
+  const services = createServices(
+    memoryDb(),
+    new FakeRatesClient(() => undefined),
+    () => NOW,
+    () => Promise.resolve(file),
+  );
+  return { services, saved: () => readFileSync(file, 'utf8') };
+}
+
+type Services = ReturnType<typeof withFile>['services'];
+
+/** Northbank with the accounts Current •• 1111 and Savings, added in this order. */
+function northbank(services: Services) {
+  const north = addBank(services, 'Northbank');
+  const current = addAccount(services, { institution_id: north.id, name: 'Current', last_four: '1111' });
+  const savings = addAccount(services, { institution_id: north.id, name: 'Savings' });
+  return { north, current, savings };
+}
+
+/** The formats of the text of a formats file. */
+const formatsOf = (text: string) => (JSON.parse(text) as { formats: Record<string, unknown>[] }).formats;
+
+/** The stored formats without their ids. */
+function storedFormats(services: Services) {
+  return services.statementFormats.all().map(({ id, ...rest }) => {
+    void id;
+    return rest;
+  });
+}
+
+describe('StatementFormatService: formats as a file', () => {
+  it('exported formats are imported into a clean database as they were', async () => {
+    const { services, saved } = withFile();
+    const { north, current, savings } = northbank(services);
+    unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [
+            step({ name: 'Cards' }),
+            step({ name: 'Savings', fixed: { account_id: String(savings.id), original_currency: 'EUR' } }),
+          ],
+        }),
+      ),
+    );
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Other' })));
+    expect(unwrap(await services.statementFormats.exportFile({}))).toMatchObject({ saved: true });
+
+    const clean = withFile().services;
+    // Added in another order, so the ids differ.
+    addBank(clean, 'Southbank');
+    const other = northbank(clean);
+    expect(unwrap(clean.statementFormats.importFile(saved()))).toEqual({ imported: 2, replaced: 0, existing: [] });
+    const ids = (text: string | undefined) =>
+      text === String(current.id)
+        ? String(other.current.id)
+        : text === String(savings.id)
+          ? String(other.savings.id)
+          : text;
+    expect(storedFormats(clean)).toEqual(
+      storedFormats(services).map((stored) => ({
+        ...stored,
+        institution_id: other.north.id,
+        ...(stored.account ? { account: ids(stored.account) } : {}),
+        steps: stored.steps.map((s) => ({
+          ...s,
+          fixed: s.fixed.account_id ? { ...s.fixed, account_id: ids(s.fixed.account_id) as string } : s.fixed,
+        })),
+      })),
+    );
+  });
+
+  it('the file names an institution and an account by name', async () => {
+    const { services, saved } = withFile();
+    const { north, current, savings } = northbank(services);
+    const steps = [step({ name: 'Savings', fixed: { account_id: String(savings.id) } })];
+    unwrap(services.statementFormats.create(format(north.id, { account: String(current.id), steps })));
+    unwrap(await services.statementFormats.exportFile({}));
+    expect(JSON.parse(saved())).toEqual({
+      formats: [
+        {
+          name: 'Card',
+          institution: 'Northbank',
+          account: 'Current •• 1111',
+          header: ['Date', 'Amount', 'Card'],
+          steps: [{ ...steps[0], fixed: { account_id: 'Savings' } }],
+        },
+      ],
+    });
+  });
+
+  it('a file with a stored name stores nothing and answers the names', () => {
+    const { services } = withFile();
+    const { north } = northbank(services);
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Card', header: ['Date', 'Amount', 'Old'] })));
+    const file = services.statementFormats.toFile();
+    const text = JSON.stringify({
+      formats: [
+        { ...formatsOf(file)[0], name: 'CARD', header: ['Date', 'Amount', 'Card'] },
+        { ...formatsOf(file)[0], name: 'New' },
+      ],
+    });
+    expect(unwrap(services.statementFormats.importFile(text))).toEqual({
+      imported: 0,
+      replaced: 0,
+      existing: ['CARD'],
+    });
+    expect(storedFormats(services).map((stored) => [stored.name, stored.header])).toEqual([
+      ['Card', ['Date', 'Amount', 'Old']],
+    ]);
+  });
+
+  it('with replace the stored formats of those names are replaced', () => {
+    const { services } = withFile();
+    const { north } = northbank(services);
+    const card = unwrap(services.statementFormats.create(format(north.id, { header: ['Date', 'Amount', 'Old'] })));
+    services.statementFormats.markUsed(card.id);
+    const [stored] = formatsOf(services.statementFormats.toFile());
+    const text = JSON.stringify({
+      formats: [
+        { ...stored, header: ['Date', 'Amount', 'Card'] },
+        { ...stored, name: 'New' },
+      ],
+    });
+    expect(unwrap(services.statementFormats.importFile(text, { replace: true }))).toEqual({
+      imported: 1,
+      replaced: 1,
+      existing: [],
+    });
+    expect(services.statementFormats.all().map((f) => [f.id === card.id, f.name, f.header, f.last_used_at])).toEqual([
+      [true, 'Card', ['Date', 'Amount', 'Card'], Math.floor(NOW.getTime() / 1000)],
+      [false, 'New', ['Date', 'Amount', 'Old'], null],
+    ]);
+  });
+
+  it('an institution or an account the database lacks is an issue that names it', () => {
+    const { services } = withFile();
+    northbank(services);
+    const base = { header: ['Date', 'Amount'], steps: [step()] };
+    const text = JSON.stringify({
+      formats: [
+        { ...base, name: 'South', institution: 'Southbank', account: 'Current •• 1111' },
+        { ...base, name: 'Card', institution: 'Northbank', account: 'Black' },
+        {
+          ...base,
+          name: 'Fees',
+          institution: 'Northbank',
+          account: 'Current •• 1111',
+          steps: [step({ fixed: { account_id: 'Gold' } })],
+        },
+      ],
+    });
+    expect(services.statementFormats.importFile(text)).toEqual({
+      ok: false,
+      issues: [
+        { field: 'formats', message: 'Format "South": Institution "Southbank" is not found' },
+        { field: 'formats', message: 'Format "Card": Account "Black" is not found' },
+        { field: 'formats', message: 'Format "Fees": Account "Gold" is not found' },
+      ],
+    });
+    expect(services.statementFormats.all()).toEqual([]);
+  });
+
+  it('a format of the file that the editor would refuse is refused', () => {
+    const { services } = withFile();
+    northbank(services);
+    const text = JSON.stringify({
+      formats: [
+        { name: 'Card', institution: 'Northbank', account: 'Savings', header: ['Date', 'Amount'], steps: [step()] },
+        {
+          name: 'Fees',
+          institution: 'Northbank',
+          header: ['Date', 'Amount'],
+          steps: [step({ name: 'Fees', columns: { Amount: 'original_amount' } })],
+        },
+        { name: ' ', institution: 'Northbank', account: 'Savings', header: [], steps: [step()] },
+      ],
+    });
+    expect(services.statementFormats.importFile(text)).toEqual({
+      ok: false,
+      issues: [
+        { field: 'formats', message: 'Format "Fees": Step "Fees" maps no date' },
+        { field: 'formats', message: 'Format "Fees": Step "Fees" maps no account' },
+        { field: 'formats', message: 'Format " ": Name is required' },
+      ],
+    });
+    expect(services.statementFormats.importFile('not json')).toEqual({
+      ok: false,
+      issues: [{ message: 'The file is not a file of statement formats' }],
+    });
+    expect(services.statementFormats.all()).toEqual([]);
+  });
+
+  it('a file whose formats are not of the shape of a format is refused and never throws', () => {
+    const { services } = withFile();
+    northbank(services);
+    const valid = { name: 'Card', institution: 'Northbank', header: ['Date', 'Amount'], steps: [step()] };
+    const refused = { ok: false, issues: [{ message: 'The file is not a file of statement formats' }] };
+    for (const item of [
+      null,
+      7,
+      'Card',
+      { ...valid, name: 3 },
+      { ...valid, institution: undefined },
+      { ...valid, header: undefined },
+      { ...valid, header: ['Date', 1] },
+      { ...valid, steps: 'Cards' },
+      { ...valid, steps: [null] },
+      { ...valid, steps: [{ ...step(), columns: undefined }] },
+      { ...valid, steps: [{ ...step(), filters: 'none' }] },
+    ])
+      expect(services.statementFormats.importFile(JSON.stringify({ formats: [valid, item] }))).toEqual(refused);
+    expect(services.statementFormats.all()).toEqual([]);
+  });
+
+  it('a step whose account no longer exists is written without an account', () => {
+    const { services } = withFile();
+    const { north, current, savings } = northbank(services);
+    const steps = [step({ name: 'Savings', fixed: { account_id: String(savings.id), original_currency: 'EUR' } })];
+    unwrap(services.statementFormats.create(format(north.id, { account: String(current.id), steps })));
+    unwrap(services.accounts.delete(savings.id));
+    expect(formatsOf(services.statementFormats.toFile())[0].steps).toEqual([
+      { ...steps[0], fixed: { original_currency: 'EUR' } },
+    ]);
+  });
+});

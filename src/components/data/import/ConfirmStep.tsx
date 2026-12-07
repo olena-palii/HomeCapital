@@ -1,5 +1,6 @@
 import { fixedFields } from '../../../csv';
 import type { FixedValues, Mapping } from '../../../csv';
+import { countOf } from '../../../format/formatters';
 import { DateField, FormRow, MessageBox } from '../../base';
 import type { WizardField } from './MapStep';
 import { PreviewTable } from './PreviewTable';
@@ -13,8 +14,13 @@ export type ConfirmStepProps = {
   fields: WizardField[];
   /** The rows to import, header first: those of the file the Filter step lets through. */
   rows: string[][];
-  /** The data rows of the file. */
-  total: number;
+  /**
+   * The data rows of the file: the count reads "3 of 4 rows will be imported". Without it, as in the statement wizard,
+   * where the table shows only what is imported, it reads "3 rows to import".
+   */
+  total?: number;
+  /** The heading of the preview: "Data Preview (first 5 rows)" by default. */
+  title?: string;
   mapping: Mapping;
   /** The values set by hand, by field. */
   fixed?: FixedValues;
@@ -35,6 +41,7 @@ export function ConfirmStep({
   fields,
   rows,
   total,
+  title = 'Data Preview (first 5 rows)',
   mapping,
   fixed = {},
   extraFields = [],
@@ -73,12 +80,16 @@ export function ConfirmStep({
         </FormRow>
       )}
       <div className="flex flex-col gap-2">
-        <h3 className="font-subheading text-heading">Data Preview (first 5 rows)</h3>
+        <h3 className="font-subheading text-heading">{title}</h3>
         <PreviewTable
           columns={shown.map((field) => field.label)}
           rows={rows.slice(1, 6).map((row) => shown.map((field) => cell(row, field)))}
         />
-        <RowCount kept={rows.length - 1} total={total} />
+        {total === undefined ? (
+          <p className="font-body text-text-muted">{`${countOf(rows.length - 1, 'row')} to import`}</p>
+        ) : (
+          <RowCount kept={rows.length - 1} total={total} />
+        )}
       </div>
     </div>
   );

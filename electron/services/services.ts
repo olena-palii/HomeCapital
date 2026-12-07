@@ -2,6 +2,7 @@ import {
   DrizzleReadRepository,
   DrizzleRepository,
   accounts,
+  accountIdentifiers,
   categories,
   commissions,
   commissionsConverted,
@@ -47,6 +48,7 @@ import {
   taxesView,
   statements,
   statementImports,
+  statementFormats,
   statementImportsView,
   statementTransactions,
   transactions,
@@ -79,6 +81,8 @@ import { TransferSideService, TransferStore } from './transfer-sides';
 import { StatementService } from './statements';
 import { StatementImportService, StatementImportStore } from './statement-imports';
 import { TransactionService } from './transactions';
+import { AccountStore } from './account-store';
+import { StatementFormatService } from './statement-formats';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeReportService } from './income-reports';
 import { TaxFeeReportService } from './tax-fee-reports';
@@ -125,6 +129,7 @@ export function createServices(
   takeSnapshot: () => void = () => {},
 ) {
   const transact: Transact = (work) => db.transaction(() => work());
+  const fileService = new FileService(chooseSavePath);
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
   const rateService = new RateService(
@@ -144,7 +149,7 @@ export function createServices(
   );
   const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const accountService = new AccountService(
-    new DrizzleRepository(db, accounts),
+    new AccountStore(new DrizzleRepository(db, accounts), new DrizzleRepository(db, accountIdentifiers), transact),
     institutionService,
     currencyService,
     now,
@@ -326,6 +331,15 @@ export function createServices(
     transact,
     now,
   );
+  const statementFormatService = new StatementFormatService(
+    new DrizzleRepository(db, statementFormats),
+    institutionService,
+    accountService,
+    fileService,
+    transact,
+    now,
+  );
+  transactionService.setFormatsSource((id) => statementFormatService.markUsed(id));
   accountService.setStatementImportsSource({
     countOf: (accountId) => statementService.importIdsOf({ accountIds: [accountId] }).length,
     removeEmpty: () => statementImportService.removeEmpty(),
@@ -427,6 +441,7 @@ export function createServices(
       statements: statementImportService,
       transactions: transactionService,
     },
+    statementFormatService,
     chooseFolder,
     transact,
     takeSnapshot,
@@ -469,6 +484,7 @@ export function createServices(
     transfers: transferService,
     statements: statementService,
     statementImports: statementImportService,
+    statementFormats: statementFormatService,
     transactions: transactionService,
     fees: feeService,
     refunds: refundService,
@@ -498,7 +514,7 @@ export function createServices(
     cashFlowReports: cashFlowReportService,
     capitalReports: capitalReportService,
     comparisonReports: new ComparisonReportService(cashFlowReportService, capitalReportService, currencyService),
-    files: new FileService(chooseSavePath),
+    files: fileService,
     dataTransfer: dataTransferService,
   };
 }

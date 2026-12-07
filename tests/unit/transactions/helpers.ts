@@ -1,4 +1,4 @@
-import type { StatementImportOptions } from '@services';
+import type { StatementImportOptions, StatementStep } from '@services';
 import { unwrap } from '../helpers';
 import { addAccount, addBank, addRate, newBalanceServices } from '../balances/helpers';
 import type { BalanceServices } from '../balances/helpers';
@@ -37,22 +37,49 @@ export function row(values: Partial<Record<string, string>> = {}): string[] {
   return HEADER.map((column) => cells[column] ?? '');
 }
 
-/** Imports a statement file of one account and returns the result. */
-export function importInto(
+/**
+ * A step of a statement: its rows, header first, read by `columns`; by default every header is the field it names.
+ * @param rows - the header, then the rows.
+ * @param name - the name of the step.
+ * @param columns - header -> field key.
+ */
+export function stepOf(rows: string[][], name = 'Transactions', columns?: Record<string, string>): StatementStep {
+  const [header = []] = rows;
+  return { name, rows, columns: columns ?? Object.fromEntries(header.map((h) => [h, h])) };
+}
+
+/** A statement file read as one step: by `columns` of the options, or every header as the field it names. */
+export function oneStep(data: string[][], columns?: Record<string, string>): StatementStep[] {
+  return [stepOf(data, 'Transactions', columns)];
+}
+
+/** Imports the steps of a statement file and returns the result. */
+export function importSteps(
   services: Services,
   institutionId: number,
   accountId: number | undefined,
-  data: string[][],
+  steps: StatementStep[],
   options: Partial<StatementImportOptions> = {},
 ) {
   return unwrap(
-    services.transactions.importStatement(data, {
+    services.transactions.importStatement(steps, {
       institution_id: institutionId,
       ...(accountId === undefined ? {} : { account_id: accountId }),
       file_name: 'statement.csv',
       ...options,
     }),
   );
+}
+
+/** Imports a statement file of one account as one step and returns the result. */
+export function importInto(
+  services: Services,
+  institutionId: number,
+  accountId: number | undefined,
+  data: string[][],
+  { columns, ...options }: Partial<StatementImportOptions> & { columns?: Record<string, string> } = {},
+) {
+  return importSteps(services, institutionId, accountId, oneStep(data, columns), options);
 }
 
 /** The stored transactions, oldest first, without ids and system columns. */

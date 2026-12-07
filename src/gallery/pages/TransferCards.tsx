@@ -7,6 +7,7 @@ import { Section } from '../chrome';
 const account = (name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id: 1,
   institution_id: 1,
+  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { HEADER, importInto, row, setup } from '../transactions/helpers';
+import { HEADER, importInto, oneStep, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
 /** The stored statements: last four digits of the account, file name of the import, and period. */
@@ -32,7 +32,7 @@ describe('StatementService: the statements of an import', () => {
     });
     expect(statementsOf(services)).toEqual([['1234', 'statement.csv', '2026-03-01', '2026-03-31']]);
     const narrow = services.transactions.importStatement(
-      [HEADER, row({ date: '2026-02-05', bank_description: 'Tea' })],
+      oneStep([HEADER, row({ date: '2026-02-05', bank_description: 'Tea' })]),
       {
         institution_id: mono.id,
         account_id: black.id,
@@ -84,10 +84,10 @@ describe('StatementService: the statements of an import', () => {
     const file = [HEADER, row({ date: '2026-03-05' })];
     const options = { institution_id: mono.id, account_id: black.id, file_name: 'march.csv' };
     for (const period of [{ from: '01.03.2026' }, { to: '2026-02-30' }, { from: '2026-03-31', to: '2026-03-01' }]) {
-      const result = services.transactions.importStatement(file, { ...options, period });
+      const result = services.transactions.importStatement(oneStep(file), { ...options, period });
       expect(result.ok ? 'ok' : result.issues.map((issue) => issue.field)).toEqual(['period']);
     }
-    const reversed = services.transactions.importStatement(file, {
+    const reversed = services.transactions.importStatement(oneStep(file), {
       ...options,
       period: { from: '2026-03-31', to: '2026-03-01' },
     });

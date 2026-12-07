@@ -56,6 +56,7 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => ({
   id,
   institution_id: 1,
+  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',

@@ -58,6 +58,18 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   transfers: 'transfers.csv',
 };
 
+/** File of the statement formats inside the folder: JSON, as the page Statement Formats exports them. */
+export const FORMATS_FILE = 'statement_formats.json';
+
+/** What the transfer needs from the statement formats. */
+export interface FormatsSource {
+  /** Every format as the text of a formats file. */
+  toFile(): string;
+  /** Stores the formats of a file whose names are not stored. */
+  importNew(text: string): Result<{ imported: number; replaced: number; existing: string[] }>;
+  batchDelete(selection: object): Result<unknown>;
+}
+
 /** What the transfer needs from the service of a table. */
 export interface DataTransferSource {
   describe(): ServiceDescription;
@@ -68,7 +80,7 @@ export interface DataTransferSource {
 
 /** The folder written and the number of rows per table, or that the user canceled. */
 export type ExportAllResult =
-  { saved: false } | { saved: true; path: string; rows: Partial<Record<DataTransferTable, number>> };
+  { saved: false } | { saved: true; path: string; rows: Partial<Record<DataTransferTable, number>>; formats: number };
 
 /** The folder read and the import result of every table that has a file, or that the user canceled. */
 export type ImportAllResult =
@@ -77,10 +89,12 @@ export type ImportAllResult =
       opened: true;
       path: string;
       tables: Partial<Record<DataTransferTable, ImportResult>>;
+      /** The statement formats of the folder stored, and the stored names skipped; none without the file. */
+      formats?: Result<{ imported: number; replaced: number; existing: string[] }>;
     };
 
 /** Rows of the files of the tables found in a folder, header first. */
-type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>> };
+type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>>; formats?: string };
 
 /**
  * A column name in title case.
@@ -108,6 +122,7 @@ function messageOf(error: unknown): string {
 export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
+    private readonly formats: FormatsSource,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
     private readonly takeSnapshot: () => void,
@@ -124,10 +139,11 @@ export class DataTransferService {
     const folder = await this.chooseFolder();
     if (folder === null) return { ok: true, data: { saved: false } };
     const rows: Partial<Record<DataTransferTable, number>> = {};
-    const write = async (file: string, data: string[][]): Promise<Result<null>> => {
+    const write = async (file: string, data: string[][] | string): Promise<Result<null>> => {
       try {
         // The byte order mark tells Excel the file is UTF-8, as in `FileService.saveCsv`.
-        await writeFile(path.join(folder, file), `\uFEFF${Papa.unparse(data)}`, 'utf8');
+        const text = typeof data === 'string' ? data : `\uFEFF${Papa.unparse(data)}`;
+        await writeFile(path.join(folder, file), text, 'utf8');
         return { ok: true, data: null };
       } catch (error) {
         return { ok: false, issues: [{ message: `Cannot write ${file}: ${messageOf(error)}` }] };
@@ -140,7 +156,11 @@ export class DataTransferService {
       if (!written.ok) return written;
       rows[table] = exported.data.length - 1;
     }
-    return { ok: true, data: { saved: true, path: folder, rows } };
+    const formats = this.formats.toFile();
+    const written = await write(FORMATS_FILE, formats);
+    if (!written.ok) return written;
+    const count = (JSON.parse(formats) as { formats: unknown[] }).formats.length;
+    return { ok: true, data: { saved: true, path: folder, rows, formats: count } };
   }
 
   /**
@@ -156,7 +176,7 @@ export class DataTransferService {
     if (folder === null) return { ok: true, data: { opened: false } };
     const read = await this.readFolder(folder);
     if (!read.ok) return read;
-    if (Object.keys(read.data.tables).length === 0) {
+    if (Object.keys(read.data.tables).length === 0 && read.data.formats === undefined) {
       return { ok: false, issues: [{ message: `No data files found in ${folder}` }] };
     }
     return { ok: true, data: { opened: true, path: folder, ...this.importTables(read.data) } };
@@ -174,6 +194,8 @@ export class DataTransferService {
       return { ok: false, issues: [{ message: `The snapshot failed: ${messageOf(error)}` }] };
     }
     this.transact(() => {
+      // The formats point at institutions and accounts, so they go first.
+      this.formats.batchDelete({});
       // Reverse order: a table is emptied before the tables it points at.
       for (const table of [...DATA_TRANSFER_TABLES].reverse()) this.sources[table].batchDelete({});
     });
@@ -198,17 +220,25 @@ export class DataTransferService {
       if (!rows.ok) return rows;
       if (rows.data) data.tables[table] = rows.data;
     }
+    try {
+      data.formats = await readFile(path.join(folder, FORMATS_FILE), 'utf8');
+    } catch (error) {
+      if (!isMissing(error))
+        return { ok: false, issues: [{ message: `Cannot read ${FORMATS_FILE}: ${messageOf(error)}` }] };
+    }
     return { ok: true, data };
   }
 
-  /** Imports the read files in table order. */
-  private importTables(data: FolderData): { tables: Partial<Record<DataTransferTable, ImportResult>> } {
+  /** Imports the read files in table order, and the statement formats after the accounts. */
+  private importTables(data: FolderData): Pick<Extract<ImportAllResult, { opened: true }>, 'tables' | 'formats'> {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
+    let formats: Extract<ImportAllResult, { opened: true }>['formats'];
     for (const table of DATA_TRANSFER_TABLES) {
       const rows = data.tables[table];
       if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
+      if (table === 'accounts' && data.formats !== undefined) formats = this.formats.importNew(data.formats);
     }
-    return { tables };
+    return { tables, ...(formats ? { formats } : {}) };
   }
 
   /**

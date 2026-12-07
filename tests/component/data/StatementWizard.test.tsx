@@ -1,0 +1,1280 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Landmark } from 'lucide-react';
+import { cleanup, render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import type { Locator } from 'vitest/browser';
+import type { StoredFormat } from '../../../src/csv';
+import { Select } from '../../../src/components/base';
+import { StatementWizard } from '../../../src/components/data';
+import { shown } from '../wait';
+import type { StatementOutcome, StatementWizardProps, WizardField } from '../../../src/components/data';
+
+/** The fields of a statement, with invented keys. */
+const fields: WizardField[] = [
+  { key: 'bank', label: 'Institution', required: true, handOnly: true, institution: true },
+  { key: 'acct', label: 'Account', required: false, handOnly: true, account: true },
+  { key: 'acct_no', label: 'Account Number', required: false },
+  { key: 'day', label: 'Date', required: true },
+  { key: 'sum', label: 'Amount', required: true, amount: true },
+  { key: 'ccy', label: 'Currency', required: false, currency: true },
+  { key: 'kind', label: 'Kind', required: false },
+  { key: 'memo', label: 'Description', required: false },
+];
+
+const institutions = [
+  { id: 7, name: 'Northbank', icon: Landmark },
+  { id: 8, name: 'Southbank', icon: Landmark },
+];
+
+/** A card statement of Northbank: two purchases, a fee, a total row, and a transfer no step of its format takes. */
+const cardCsv = [
+  'Date,Kind,Amount (EUR),Description',
+  '2026-03-01,Card,-12.50,Grocer',
+  '2026-03-02,Fee,-1.00,Card fee',
+  '2026-03-03,Card,-40.00,Fuel',
+  '2026-03-04,Total,-53.50,',
+  '2026-03-05,Transfer,100.00,From savings',
+].join('\n');
+
+/** The format of the card statement: purchases and fees. */
+const cardFormat: StoredFormat = {
+  id: 1,
+  name: 'Northbank card',
+  institution_id: 7,
+  header: ['Date', 'Kind', 'Amount (EUR)', 'Description'],
+  steps: [
+    {
+      name: 'Operations',
+      filters: [{ column: 'Kind', condition: 'one-of', values: ['Card'] }],
+      columns: { Date: 'day', 'Amount (EUR)': 'sum', Description: 'memo' },
+      fixed: { kind: 'Purchase' },
+      sign: 'as-is',
+    },
+    {
+      name: 'Fees',
+      filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }],
+      columns: { Date: 'day', 'Amount (EUR)': 'sum' },
+      fixed: {},
+      sign: 'as-is',
+    },
+  ],
+  last_used_at: 100,
+};
+
+/** An outcome of an import with these per step counts. */
+const outcome = (steps: StatementOutcome['steps'] = []): StatementOutcome => ({
+  imported: steps.reduce((sum, step) => sum + step.imported, 0),
+  duplicates: steps.reduce((sum, step) => sum + step.duplicates, 0),
+  duplicateRows: [],
+  failed: steps.reduce((sum, step) => sum + step.failed, 0),
+  failedRows: [],
+  steps,
+});
+
+/** A wizard with the card format; the callbacks are spies unless given. */
+function wizard(props: Partial<StatementWizardProps> = {}) {
+  return (
+    <StatementWizard
+      fields={fields}
+      formats={[cardFormat]}
+      institutions={institutions}
+      onImport={vi.fn(() => Promise.resolve(outcome()))}
+      onSaveFormat={vi.fn(() => Promise.resolve({ ok: true as const }))}
+      onDownload={vi.fn(() => Promise.resolve({ ok: true as const }))}
+      onClose={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+/** A CSV file with this text. */
+const csvFile = (text: string, name = 'statement.csv') => new File([text], name, { type: 'text/csv' });
+
+/** Renders the wizard and uploads this file: the wizard shows Format. */
+async function opened(text = cardCsv, props: Partial<StatementWizardProps> = {}) {
+  const screen = await render(wizard(props));
+  const dialog = screen.getByRole('dialog', { name: 'Import Statement' });
+  await userEvent.upload(dialog.getByLabelText('CSV file'), csvFile(text));
+  await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toBeVisible();
+  return dialog;
+}
+
+/** Uploads this file and goes on from Format to Steps. */
+async function atSteps(text = cardCsv, props: Partial<StatementWizardProps> = {}) {
+  const dialog = await opened(text, props);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+  return dialog;
+}
+
+/** The table of steps as text: the name of each step, the rows it takes, and how many of them other steps take. */
+const stepTable = (dialog: Locator) =>
+  [...dialog.element().querySelectorAll('table[aria-label="Steps"] tbody tr')].map((row) =>
+    [...row.querySelectorAll('td:not([data-column="account"]):not([data-column="toggle"])')]
+      .slice(0, 3)
+      .map((cell) => cell.textContent),
+  );
+
+/** The section of the rows no step takes. */
+const unmatched = (dialog: Locator) => dialog.getByRole('region', { name: 'Unmatched Rows Preview (first 5 rows)' });
+
+/** A button of the line of the table of steps with this name. */
+const lineButton = (dialog: Locator, line: string, button: string) =>
+  dialog
+    .getByRole('table', { name: 'Steps' })
+    .getByRole('row')
+    .filter({ hasText: line })
+    .getByRole('button', { name: button });
+
+/** The names of the steps of the indicator, and which is current. */
+const indicator = (dialog: Locator) =>
+  [...dialog.element().querySelectorAll('[aria-label="Import steps"] li')].map((step) => ({
+    name: step.textContent?.replace(/^\d/, ''),
+    current: step.getAttribute('aria-current') === 'step',
+  }));
+
+/** Picks an option of a dropdown of the wizard; the list opens outside the dialog. */
+async function choose(dialog: Locator, dropdown: string, option: string) {
+  await dialog.getByRole('combobox', { name: dropdown }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+describe('StatementWizard: Steps', () => {
+  it('a file one format fits opens on Format with the format named and its institution; Steps has the rows of every step', async () => {
+    const dialog = await opened();
+    await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toHaveTextContent('Northbank card');
+    await expect.element(dialog.getByText('Northbank', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(stepTable(dialog)).toEqual([
+      ['Operations', '2', '—'],
+      ['Fees', '1', '—'],
+    ]);
+  });
+
+  it('Format, Institution, and Account sit in one framed block: Format with its found badge and the institution share a row, Account is under them', async () => {
+    await page.viewport(1024, 768);
+    const dialog = await opened();
+    const block = dialog.getByRole('group', { name: 'Format and account' });
+    await expect.element(block).toBeVisible();
+    expect(getComputedStyle(block.element()).borderTopWidth).toBe('1px');
+    const badge = block.getByText('found', { exact: true });
+    await expect.element(badge).toBeVisible();
+    const label = block.getByText('Format', { exact: true }).element().getBoundingClientRect();
+    const format = block.getByRole('combobox', { name: 'Format' }).element().getBoundingClientRect();
+    const institution = block.getByText('Northbank', { exact: true }).element();
+    const account = block.getByRole('textbox', { name: 'Account' }).element().getBoundingClientRect();
+    // The badge follows the label, above the dropdown.
+    expect(badge.element().getBoundingClientRect().left).toBeGreaterThan(label.right);
+    expect(badge.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(format.top + 1);
+    // The institution is text on the right of the row, bold in the size of a label, after its icon, under a muted label.
+    expect(institution.tagName).not.toBe('INPUT');
+    expect(Number(getComputedStyle(institution).fontWeight)).toBeGreaterThanOrEqual(500);
+    expect(getComputedStyle(institution).fontSize).toBe('14px');
+    expect(institution.parentElement?.querySelector('.lucide-landmark')).not.toBeNull();
+    expect(Math.abs(institution.getBoundingClientRect().right - account.right)).toBeLessThan(2);
+    expect(Math.abs(format.width - account.width / 2)).toBeLessThan(16);
+    expect(account.top).toBeGreaterThan(format.bottom);
+  });
+
+  it('Account offers From the rows first, chosen at the start as an option, and it imports with no account of the file', async () => {
+    const accountField: WizardField = {
+      ...fields[1],
+      control: {
+        start: '',
+        render: ({ value, onChange, none }) => (
+          <Select
+            label="Account"
+            value={typeof value === 'string' && value !== '' ? value : none ? '-' : undefined}
+            options={[...(none ? [{ value: '-', label: none }] : []), { value: 'Black', label: 'Black' }]}
+            onChange={(chosen) => onChange(chosen === '-' ? '' : chosen)}
+          />
+        ),
+        text: (value) => (typeof value === 'string' ? value : ''),
+      },
+    };
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await opened(cardCsv, {
+      fields: fields.map((field) => (field.account ? accountField : field)),
+      onImport,
+    });
+    const account = dialog.getByRole('combobox', { name: 'Account' });
+    await expect.element(account).toHaveTextContent('From the rows');
+    expect(account.element().hasAttribute('data-placeholder')).toBe(false);
+    await account.click();
+    expect(
+      page
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['From the rows', 'Black']);
+    await page.getByRole('option', { name: 'Black' }).click();
+    await choose(dialog, 'Account', 'From the rows');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect((onImport.mock.calls[0] as unknown[])[1]).not.toHaveProperty('account');
+  });
+
+  it('a muted hint under Account says which rows take the account of the file', async () => {
+    const dialog = await opened();
+    const hint = dialog.getByText('Used for rows that get no account from their step');
+    await expect.element(hint).toBeVisible();
+    const account = dialog.getByRole('textbox', { name: 'Account' }).element().getBoundingClientRect();
+    expect(hint.element().getBoundingClientRect().top).toBeGreaterThan(account.bottom);
+    expect(getComputedStyle(hint.element()).fontSize).toBe('12px');
+  });
+
+  it('the step indicator reads Upload, Format, Steps, Preview, Result', async () => {
+    const dialog = await opened();
+    expect(indicator(dialog)).toEqual([
+      { name: 'Upload', current: false },
+      { name: 'Format', current: true },
+      { name: 'Steps', current: false },
+      { name: 'Preview', current: false },
+      { name: 'Result', current: false },
+    ]);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+  });
+
+  it('another Separator or Encoding finds again the formats that fit the file', async () => {
+    // Commas inside the amounts make the file read with Comma first: two columns, which no format has.
+    const piped = ['Date|Kind|Amount, EUR|Text', '2026-03-01|Card|-12,50|Grocer', '2026-03-02|Card|-1,00|Fee'].join(
+      '\n',
+    );
+    const pipeFormat: StoredFormat = {
+      ...cardFormat,
+      id: 5,
+      name: 'Piped card',
+      header: ['Date', 'Kind', 'Amount, EUR', 'Text'],
+      steps: [{ ...cardFormat.steps[0], columns: { Date: 'day', 'Amount, EUR': 'sum' }, filters: [] }],
+    };
+    const dialog = await opened(piped, { formats: [pipeFormat] });
+    await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toHaveTextContent('No format');
+    await choose(dialog, 'Separator', 'Pipe |');
+    await dialog.getByRole('combobox', { name: 'Format' }).click();
+    await expect.element(page.getByRole('option', { name: 'Piped card' })).toBeVisible();
+  });
+
+  it('a file picked on Format that cannot be read says why there, and Back to Upload clears it', async () => {
+    const dialog = await opened();
+    await userEvent.upload(dialog.getByLabelText('File', { exact: true }), csvFile('Date,Amount', 'header.csv'));
+    await expect.element(dialog.getByText('The file has no rows to import.')).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'File: statement.csv' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
+    await expect.element(dialog.getByText('The file has no rows to import.')).not.toBeInTheDocument();
+  });
+
+  it('Format shows the settings of the file and a preview of its table', async () => {
+    const dialog = await opened();
+    await expect.element(dialog.getByRole('button', { name: 'File: statement.csv' })).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Remove file' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('combobox', { name: 'Separator' })).toHaveTextContent('Comma ,');
+    await expect.element(dialog.getByRole('combobox', { name: 'Encoding' })).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Header row' })).toBeVisible();
+    const preview = dialog.getByRole('region', { name: 'Preview (first 5 rows)' });
+    await expect.element(preview.getByRole('cell', { name: 'Grocer' })).toBeVisible();
+    expect(preview.element().querySelectorAll('tbody tr')).toHaveLength(5);
+  });
+
+  it('Back keeps what was set on every step, Upload included', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Fees', 'Delete').click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toHaveTextContent('Northbank card');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(stepTable(dialog)).toEqual([['Operations', '2', '—']]);
+  });
+
+  it('a file two formats fit offers both, the one used last chosen', async () => {
+    const older: StoredFormat = { ...cardFormat, id: 2, name: 'Northbank card 2025', last_used_at: 50 };
+    const dialog = await opened(cardCsv, { formats: [older, cardFormat] });
+    await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toHaveTextContent('Northbank card');
+    await dialog.getByRole('combobox', { name: 'Format' }).click();
+    expect(
+      page
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Northbank card', 'Northbank card 2025', 'No format']);
+  });
+
+  it('choosing another format shows its steps and counts', async () => {
+    const older: StoredFormat = {
+      ...cardFormat,
+      id: 2,
+      name: 'Northbank card 2025',
+      steps: [{ ...cardFormat.steps[0], name: 'All', filters: [] }],
+      last_used_at: 50,
+    };
+    const dialog = await opened(cardCsv, { formats: [older, cardFormat] });
+    await choose(dialog, 'Format', 'Northbank card 2025');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('cell', { name: 'All', exact: true })).toBeVisible();
+    expect(stepTable(dialog)[0]).toEqual(['All', '5', '—']);
+  });
+
+  it('Steps shows the rows each step takes, how many of them another step takes too, and how many no step takes', async () => {
+    const everything = { ...cardFormat.steps[1], name: 'Everything', filters: [] };
+    const dialog = await atSteps(cardCsv, { formats: [{ ...cardFormat, steps: [cardFormat.steps[0], everything] }] });
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    await expect.element(unmatched(dialog)).not.toBeInTheDocument();
+    expect(stepTable(dialog)).toEqual([
+      ['Operations', '2', '2'],
+      ['Everything', '5', '2'],
+    ]);
+    await expect.element(dialog.getByRole('table', { name: 'Steps' }).getByText('In other steps')).toBeVisible();
+  });
+
+  it('Edit and Delete of a step are icon buttons', async () => {
+    const dialog = await atSteps();
+    await expect.element(lineButton(dialog, 'Fees', 'Edit')).toBeVisible();
+    expect(lineButton(dialog, 'Fees', 'Edit').element().textContent).toBe('');
+    expect(lineButton(dialog, 'Fees', 'Delete').element().textContent).toBe('');
+  });
+
+  it('Steps always shows the rows no step takes in Unmatched Rows Preview, with their total and Download by its heading', async () => {
+    const dialog = await atSteps();
+    const section = unmatched(dialog);
+    await expect.element(section.getByRole('heading', { name: 'Unmatched Rows Preview (first 5 rows)' })).toBeVisible();
+    await expect.element(section.getByRole('cell', { name: 'Total' })).toBeVisible();
+    await expect.element(section.getByRole('cell', { name: 'From savings' })).toBeVisible();
+    await expect.element(section.getByText('2 rows are not taken by any step')).toBeVisible();
+    const heading = section.getByRole('heading').element().getBoundingClientRect();
+    const download = section.getByRole('button', { name: 'Download' }).element().getBoundingClientRect();
+    expect(download.left).toBeGreaterThan(heading.right);
+    expect(download.top).toBeLessThan(heading.bottom);
+    await expect.element(dialog.getByText(/^Not taken by any step/)).not.toBeInTheDocument();
+  });
+
+  it('Download of the rows no step takes gives them with the header', async () => {
+    const onDownload = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await atSteps(cardCsv, { onDownload });
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    expect(onDownload).toHaveBeenCalledWith('unmatched', [
+      ['Date', 'Kind', 'Amount (EUR)', 'Description'],
+      ['2026-03-04', 'Total', '-53.50', ''],
+      ['2026-03-05', 'Transfer', '100.00', 'From savings'],
+    ]);
+  });
+
+  it('Next with no step, or with no row in any step, stays on Steps with a message', async () => {
+    let dialog = await opened();
+    await choose(dialog, 'Format', 'No format');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('Add at least one step');
+    await expect.element(dialog.getByRole('table', { name: 'Steps' }).getByText('No steps yet')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Add at least one step');
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+    await cleanup();
+
+    const empty: StoredFormat = {
+      ...cardFormat,
+      steps: [{ ...cardFormat.steps[0], filters: [{ column: 'Kind', condition: 'one-of', values: ['Cash'] }] }],
+    };
+    dialog = await atSteps(cardCsv, { formats: [empty] });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('No step takes a row of the file');
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+  });
+});
+
+describe('StatementWizard: editing the steps of an import', () => {
+  it('Edit opens Map of that step with its name, its columns, and its values set by hand', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Step name' })).toHaveValue('Operations');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Date' })).toHaveTextContent('Date');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Amount' })).toHaveTextContent('Amount (EUR)');
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Description' }))
+      .toHaveTextContent('Description');
+    await expect.element(dialog.getByRole('textbox', { name: 'Value for Kind' })).toHaveValue('Purchase');
+    // The institution is set on Format, not in Map.
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Institution' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('combobox', { name: 'Separator' })).not.toBeInTheDocument();
+  });
+
+  it('Done on Preview of a step returns to Steps with the new count of the step', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('2 of 5 rows will be imported')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Remove filter' }).click();
+    await expect.element(dialog.getByText('5 of 5 rows will be imported')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    expect(stepTable(dialog)[0]).toEqual(['Operations', '5', '1']);
+  });
+
+  it('a step opens in the step view of the format editor, with Map, Filter, and Preview in the indicator', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    expect(indicator(dialog)).toEqual([
+      { name: 'Map', current: true },
+      { name: 'Filter', current: false },
+      { name: 'Preview', current: false },
+    ]);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Preview');
+    await expect.element(dialog.getByRole('cell', { name: 'Grocer' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    expect(indicator(dialog).map((step) => step.name)).toEqual(['Upload', 'Format', 'Steps', 'Preview', 'Result']);
+  });
+
+  it('Back from Map of a step returns to Steps and keeps nothing of the edit', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await dialog.getByRole('textbox', { name: 'Step name' }).fill('Purchases');
+    await choose(dialog, 'Column for Description', 'Do not import');
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    expect(stepTable(dialog)[0]).toEqual(['Operations', '2', '—']);
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Description' }))
+      .toHaveTextContent('Description');
+  });
+
+  it('Add step opens Map with the name Transactions, which can be changed there', async () => {
+    const dialog = await atSteps();
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    const name = dialog.getByRole('textbox', { name: 'Step name' });
+    await expect.element(name).toHaveValue('Transactions');
+    await expect.element(name).toHaveAttribute('placeholder', 'Enter step name');
+    await choose(dialog, 'Column for Amount', 'Amount (EUR)');
+    await name.fill('');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Name is required')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Step name' }).fill('fees');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('A step with this name already exists')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Step name' }).fill('Transfers');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    expect(stepTable(dialog)[2]).toEqual(['Transfers', '5', '3']);
+  });
+
+  it('Add step maps the columns whose header is the name or an alias of a field, as the import wizard does', async () => {
+    const aliased = fields.map((field) => (field.key === 'sum' ? { ...field, aliases: ['Amount (EUR)'] } : field));
+    const dialog = await atSteps(cardCsv, { fields: aliased });
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Date' })).toHaveTextContent('Date');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Amount' })).toHaveTextContent('Amount (EUR)');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Kind' })).toHaveTextContent('Kind');
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Description' }))
+      .toHaveTextContent('Description');
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Account Number' }))
+      .toHaveTextContent('Do not import');
+  });
+
+  it('Delete removes a step, and its rows count as not taken', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Fees', 'Delete').click();
+    await expect.element(dialog.getByRole('cell', { name: 'Fees' })).not.toBeInTheDocument();
+    expect(stepTable(dialog)).toEqual([['Operations', '2', '—']]);
+    await expect.element(unmatched(dialog).getByText('3 rows are not taken by any step')).toBeVisible();
+  });
+
+  it('a step is renamed on its Map', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await dialog.getByRole('textbox', { name: 'Step name' }).fill(' ');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Name is required')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Step name' }).fill('Purchases');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    expect(stepTable(dialog)[0]).toEqual(['Purchases', '2', '—']);
+  });
+
+  it('the account of a step is set in Map by Set a value', async () => {
+    const dialog = await atSteps();
+    await lineButton(dialog, 'Fees', 'Edit').click();
+    await choose(dialog, 'Column for Account', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Account' }).fill('Black');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await lineButton(dialog, 'Fees', 'Edit').click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Value for Account' })).toHaveValue('Black');
+  });
+
+  it('the account control of a step gets the institution of the format, and keeps the stored account', async () => {
+    /** The accounts of each institution, by its id: the control offers those of the institution it is given. */
+    const own: Record<string, string[]> = { '7': ['Black', 'White'] };
+    const ofInstitution = (values: Record<string, unknown>) => own[String(values.bank)] ?? [];
+    const withControl = fields.map((field) =>
+      field.key === 'acct'
+        ? {
+            ...field,
+            control: {
+              start: '',
+              render: ({
+                value,
+                onChange,
+                values,
+              }: {
+                value: unknown;
+                onChange: (next: unknown) => void;
+                values: Record<string, unknown>;
+              }) => (
+                <Select
+                  label="Account"
+                  value={ofInstitution(values).includes(String(value)) ? String(value) : undefined}
+                  placeholder="Select account..."
+                  options={ofInstitution(values).map((name) => ({ value: name, label: name }))}
+                  onChange={onChange}
+                />
+              ),
+              text: (value: unknown, values: Record<string, unknown>) =>
+                ofInstitution(values).includes(String(value)) ? String(value) : '',
+            },
+          }
+        : field,
+    );
+    const stored = {
+      ...cardFormat,
+      steps: [cardFormat.steps[0], { ...cardFormat.steps[1], fixed: { acct: 'Black' } }],
+    };
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await atSteps(cardCsv, { fields: withControl, formats: [stored], onImport });
+    await lineButton(dialog, 'Fees', 'Edit').click();
+    const control = dialog.getByRole('group', { name: 'Value for Account' }).getByRole('combobox', { name: 'Account' });
+    await expect.element(control).toHaveTextContent('Black');
+    // Another change on Map keeps the account of the step.
+    await choose(dialog, 'Column for Description', 'Description');
+    await expect.element(control).toHaveTextContent('Black');
+    await control.click();
+    expect(
+      page
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Black', 'White']);
+    await page.getByRole('option', { name: 'White' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await lineButton(dialog, 'Fees', 'Edit').click();
+    await expect.element(control).toHaveTextContent('White');
+  });
+});
+
+/** A statement of Southbank, which no format fits. */
+const southCsv = ['Booked,Value,Text', '01.03.2026,-20.00,Bakery', '02.03.2026,500.00,Salary'].join('\n');
+
+/** On Format of the Southbank statement: picks Southbank and goes on to Steps. */
+async function southSteps(dialog: Locator) {
+  await choose(dialog, 'Institution', 'Southbank');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+}
+
+/** On Steps of the Southbank statement: adds the step Operations of the date and the amount, up to its Filter. */
+async function addSouthStep(dialog: Locator) {
+  await dialog.getByRole('button', { name: 'Add step' }).click();
+  await dialog.getByRole('textbox', { name: 'Step name' }).fill('Operations');
+  await choose(dialog, 'Column for Date', 'Booked');
+  await choose(dialog, 'Column for Amount', 'Value');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect.element(dialog.getByRole('button', { name: 'Add filter' })).toBeVisible();
+}
+
+/** From Filter of a step: Preview of the step, then Done back to Steps. */
+async function finishStep(dialog: Locator) {
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+}
+
+/** Takes the Southbank statement without a format through Format and Steps to Preview, with one step. */
+async function confirmSouth(dialog: Locator) {
+  await southSteps(dialog);
+  await addSouthStep(dialog);
+  await finishStep(dialog);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+}
+
+describe('StatementWizard: without a format', () => {
+  it('a file no format fits opens on Format with No format and the institution to choose', async () => {
+    const dialog = await opened(southCsv);
+    await expect.element(dialog.getByRole('combobox', { name: 'Format' })).toHaveTextContent('No format');
+    await expect.element(dialog.getByText('found', { exact: true })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('combobox', { name: 'Institution' })).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Institution' }).click();
+    expect(page.getByRole('option', { name: 'Southbank' }).element().querySelector('.lucide-landmark')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('Institution is required')).toBeVisible();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Format');
+  });
+
+  it('No format starts with no step and a warning to add one', async () => {
+    const dialog = await opened();
+    await choose(dialog, 'Format', 'No format');
+    await expect.element(dialog.getByRole('combobox', { name: 'Institution' })).toHaveTextContent('Northbank');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(stepTable(dialog)).toEqual([['No steps yet']]);
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('Add at least one step');
+  });
+
+  it('choosing a format again on Format brings back its steps', async () => {
+    const dialog = await opened();
+    await choose(dialog, 'Format', 'No format');
+    await choose(dialog, 'Format', 'Northbank card');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(stepTable(dialog).map(([name]) => name)).toEqual(['Operations', 'Fees']);
+  });
+
+  it('the settings of Format read the file again, and the steps keep their columns by name', async () => {
+    const dialog = await opened(southCsv.replace(/,/g, ';'));
+    await expect.element(dialog.getByRole('combobox', { name: 'Separator' })).toHaveTextContent('Semicolon ;');
+    await choose(dialog, 'Separator', 'Comma ,');
+    await expect.element(dialog.getByRole('cell', { name: 'Booked;Value;Text' })).toBeVisible();
+    await choose(dialog, 'Separator', 'Semicolon ;');
+    await expect.element(dialog.getByRole('cell', { name: 'Bakery' })).toBeVisible();
+  });
+
+  it('the import of a file without a format sends the steps set on Steps', async () => {
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await opened(southCsv, { onImport });
+    await confirmSouth(dialog);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport).toHaveBeenCalledWith(
+      [
+        {
+          name: 'Operations',
+          rows: [
+            ['Booked', 'Value', 'Text', 'bank'],
+            ['01.03.2026', '-20.00', 'Bakery', '8'],
+            ['02.03.2026', '500.00', 'Salary', '8'],
+          ],
+          columns: { Booked: 'day', Value: 'sum', bank: 'bank' },
+        },
+      ],
+      { fileName: 'statement.csv', values: {} },
+    );
+  });
+});
+
+/** The counts of one step that imported a row. */
+const oneImported = [{ name: 'Operations', imported: 1, updated: 0, changed: 0, duplicates: 0, failed: 0 }];
+
+/** Imports the Southbank statement without a format and waits for Result. */
+async function importedSouth(props: Partial<StatementWizardProps> = {}) {
+  const dialog = await opened(southCsv, { onImport: vi.fn(() => Promise.resolve(outcome(oneImported))), ...props });
+  await confirmSouth(dialog);
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await shown(dialog.getByText('Import Successful!'));
+  return dialog;
+}
+
+/** Imports the card statement by its format, changed first when asked: Fees takes every row. */
+async function importedCard(changed: boolean, props: Partial<StatementWizardProps> = {}) {
+  const dialog = await atSteps(cardCsv, { onImport: vi.fn(() => Promise.resolve(outcome(oneImported))), ...props });
+  if (changed) {
+    await lineButton(dialog, 'Fees', 'Edit').click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Remove filter' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+  }
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await shown(dialog.getByText('Import Successful!'));
+  return dialog;
+}
+
+describe('StatementWizard: Preview and Result', () => {
+  it('Preview shows the rows of every step under its name', async () => {
+    const dialog = await atSteps();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const operations = dialog.getByRole('region', { name: 'Operations' });
+    await expect.element(operations.getByRole('heading', { name: 'Operations Preview (first 5 rows)' })).toBeVisible();
+    await expect.element(operations.getByRole('cell', { name: 'Grocer' })).toBeVisible();
+    await expect.element(operations.getByRole('cell', { name: 'Fuel' })).toBeVisible();
+    const fees = dialog.getByRole('region', { name: 'Fees' });
+    await expect.element(fees.getByRole('cell', { name: '-1.00' })).toBeVisible();
+    await expect.element(fees.getByRole('cell', { name: 'Grocer' })).not.toBeInTheDocument();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Preview');
+  });
+
+  it('Preview heads each step with its preview and counts the rows it imports', async () => {
+    const dialog = await atSteps();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const operations = dialog.getByRole('region', { name: 'Operations' });
+    await expect.element(operations.getByRole('heading', { name: 'Operations Preview (first 5 rows)' })).toBeVisible();
+    await expect.element(operations.getByText('2 rows to import')).toBeVisible();
+    await expect.element(dialog.getByRole('region', { name: 'Fees' }).getByText('1 row to import')).toBeVisible();
+    await expect.element(dialog.getByText('Data Preview (first 5 rows)')).not.toBeInTheDocument();
+    await expect.element(dialog.getByText(/rows will be imported/)).not.toBeInTheDocument();
+  });
+
+  it('a cell of a dash alone is a blank value among the choices of a filter, and (blank) takes it', async () => {
+    const dashes = ['Booked,Value,Text', '01.03.2026,-20.00,Bakery', '02.03.2026,500.00,-', '03.03.2026,7.00,'].join(
+      '\n',
+    );
+    const dialog = await opened(dashes);
+    await southSteps(dialog);
+    await addSouthStep(dialog);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await dialog.getByRole('combobox', { name: 'Column' }).click();
+    await page.getByRole('option', { name: 'Text', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Choose values' }).click();
+    expect(
+      page
+        .getByRole('menuitemcheckbox')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Select all', 'Bakery', '(blank)']);
+    await page.getByRole('menuitemcheckbox', { name: '(blank)' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog.getByText('2 of 3 rows will be imported')).toBeVisible();
+  });
+
+  it('Preview of a file without a format previews the rows its steps leave out, with every column', async () => {
+    const dialog = await opened(southCsv);
+    await southSteps(dialog);
+    await addSouthStep(dialog);
+    await dialog.getByRole('button', { name: 'Add filter' }).click();
+    await dialog.getByRole('combobox', { name: 'Column' }).click();
+    await page.getByRole('option', { name: 'Text', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Choose values' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Bakery' }).click();
+    await userEvent.keyboard('{Escape}');
+    await finishStep(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByText('1 row to import')).toBeVisible();
+    const left = unmatched(dialog);
+    await expect.element(left.getByText('1 row is not taken by any step')).toBeVisible();
+    await expect.element(left.getByText('Text', { exact: true })).toBeVisible();
+    await expect.element(left.getByRole('cell', { name: 'Salary' })).toBeVisible();
+  });
+
+  it('Preview shows the rows no step takes with every column of the file, after the steps', async () => {
+    let dialog = await atSteps();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const untakenRows = unmatched(dialog);
+    await expect.element(untakenRows.getByText('2 rows are not taken by any step')).toBeVisible();
+    await expect.element(untakenRows.getByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+    await expect.element(untakenRows.getByText('Kind', { exact: true })).toBeVisible();
+    await expect.element(untakenRows.getByRole('cell', { name: 'Transfer' })).toBeVisible();
+    await expect.element(untakenRows.getByRole('cell', { name: 'From savings' })).toBeVisible();
+    const sections = [...dialog.element().querySelectorAll('section')].map((section) =>
+      section.getAttribute('aria-label'),
+    );
+    expect(sections).toEqual(['Operations', 'Fees', 'Unmatched Rows Preview (first 5 rows)']);
+    await cleanup();
+
+    const everything = { ...cardFormat.steps[1], name: 'Everything', filters: [] };
+    dialog = await atSteps(cardCsv, { formats: [{ ...cardFormat, steps: [everything] }] });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('region', { name: 'Everything' })).toBeVisible();
+    await expect.element(unmatched(dialog)).not.toBeInTheDocument();
+  });
+
+  it('the import gets the rows and the columns of every step, the account of the file, and the id of the format', async () => {
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await opened(cardCsv, { onImport });
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    const [steps, more] = onImport.mock.calls[0] as unknown as Parameters<StatementWizardProps['onImport']>;
+    expect(steps.map((step) => step.name)).toEqual(['Operations', 'Fees']);
+    expect(steps[0].columns).toEqual({
+      Date: 'day',
+      'Amount (EUR)': 'sum',
+      Description: 'memo',
+      ccy: 'ccy',
+      'kind (2)': 'kind',
+      bank: 'bank',
+    });
+    expect(steps[1]).toEqual({
+      name: 'Fees',
+      rows: [
+        ['Date', 'Kind', 'Amount (EUR)', 'Description', 'ccy', 'bank'],
+        ['2026-03-02', 'Fee', '-1.00', 'Card fee', 'EUR', '7'],
+      ],
+      columns: { Date: 'day', 'Amount (EUR)': 'sum', ccy: 'ccy', bank: 'bank' },
+    });
+    expect(more).toEqual({ fileName: 'statement.csv', values: {}, account: 'Black', formatId: 1 });
+  });
+
+  it('the preview of a step that takes no row shows the empty state of a table under its header', async () => {
+    const noFees = {
+      ...cardFormat.steps[1],
+      filters: [{ column: 'Kind', condition: 'one-of' as const, values: ['Cash'] }],
+    };
+    const dialog = await atSteps(cardCsv, { formats: [{ ...cardFormat, steps: [cardFormat.steps[0], noFees] }] });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const fees = dialog.getByRole('region', { name: 'Fees' });
+    await expect.element(fees.getByText('No rows')).toBeVisible();
+    await expect.element(fees.getByText('0 rows to import')).toBeVisible();
+    expect(fees.element().querySelectorAll('thead th').length).toBeGreaterThan(0);
+    await expect
+      .element(dialog.getByRole('region', { name: 'Operations' }).getByText('No rows'))
+      .not.toBeInTheDocument();
+  });
+
+  it('the dates of Preview start with what the page gives for the rows of the steps', async () => {
+    const confirmValues = vi.fn(() => Promise.resolve({ from: '2026-03-01', to: '2026-03-05' }));
+    const dialog = await atSteps(cardCsv, {
+      confirmFields: [
+        { key: 'from', label: 'Statement From' },
+        { key: 'to', label: 'Statement To' },
+      ],
+      confirmValues,
+    });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Statement From' })).toHaveValue('2026-03-01');
+    await expect.element(dialog.getByRole('textbox', { name: 'Statement To' })).toHaveValue('2026-03-05');
+    const [steps] = (confirmValues.mock.calls[0] ?? []) as unknown as Parameters<
+      NonNullable<StatementWizardProps['confirmValues']>
+    >;
+    expect(steps.map((step) => step.name)).toEqual(['Operations', 'Fees']);
+  });
+
+  it('Result shows the counts of every step', async () => {
+    const onImport = vi.fn(() =>
+      Promise.resolve(
+        outcome([
+          { name: 'Operations', imported: 2, updated: 0, changed: 0, duplicates: 0, failed: 0 },
+          { name: 'Fees', imported: 0, updated: 0, changed: 0, duplicates: 1, failed: 0 },
+        ]),
+      ),
+    );
+    const dialog = await atSteps(cardCsv, { onImport });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    const table = await shown(dialog.getByRole('table', { name: 'Result by step' }));
+    const rows = [...table.element().querySelectorAll('tbody tr')].map((row) =>
+      [...row.querySelectorAll('td')].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ['Operations', '2', '0', '0', '0', '0'],
+      ['Fees', '0', '0', '0', '1', '0'],
+    ]);
+  });
+
+  it('after an import without a format Result offers Save format with the institution as the name', async () => {
+    const dialog = await importedSouth();
+    await expect.element(dialog.getByRole('textbox', { name: 'Format name' })).toHaveValue('Southbank');
+    await expect.element(dialog.getByRole('button', { name: 'Save format' })).toBeVisible();
+  });
+
+  it('a taken name gets a number', async () => {
+    const taken: StoredFormat = { ...cardFormat, id: 2, name: 'southbank' };
+    const dialog = await importedSouth({ formats: [cardFormat, taken] });
+    await expect.element(dialog.getByRole('textbox', { name: 'Format name' })).toHaveValue('Southbank 2');
+  });
+
+  it('Save format saves what the steps held and says it is saved', async () => {
+    const onSaveFormat = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await importedSouth({ onSaveFormat });
+    await dialog.getByRole('button', { name: 'Save format' }).click();
+    expect(onSaveFormat).toHaveBeenCalledWith({
+      name: 'Southbank',
+      institution_id: 8,
+      header: ['Booked', 'Value', 'Text'],
+      steps: [{ name: 'Operations', filters: [], columns: { Booked: 'day', Value: 'sum' }, fixed: {}, sign: 'as-is' }],
+    });
+    await expect.element(dialog.getByText('Format "Southbank" saved')).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
+  });
+
+  it('Result offers a download of each table the import adds, such as Download Changed Rows', async () => {
+    const changed = [
+      ['Booked', 'Value', 'Text'],
+      ['01.03.2026', '-20.00', 'Bakery'],
+    ];
+    const onDownload = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await importedSouth({
+      onDownload,
+      onImport: vi.fn(() =>
+        Promise.resolve({
+          ...outcome(oneImported),
+          downloads: [
+            { kind: 'changed' as const, label: 'Changed Rows', rows: changed },
+            { kind: 'changed' as const, label: 'Empty Rows', rows: [['Booked']] },
+          ],
+        }),
+      ),
+    });
+    await expect.element(dialog.getByRole('button', { name: 'Download Empty Rows' })).not.toBeInTheDocument();
+    await dialog.getByRole('button', { name: 'Download Changed Rows' }).click();
+    expect(onDownload).toHaveBeenCalledWith('changed', changed);
+  });
+
+  it('a save that throws shows its message, and a name typed while saving stays', async () => {
+    let answer: (result: { ok: false; message: string }) => void = () => {};
+    const onSaveFormat = vi
+      .fn<StatementWizardProps['onSaveFormat']>()
+      .mockImplementationOnce(() => Promise.reject(new Error('The database is locked')))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const dialog = await importedSouth({ onSaveFormat });
+    await dialog.getByRole('button', { name: 'Save format' }).click();
+    await expect.element(dialog.getByText('The database is locked')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Save format' }).click();
+    await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank 2026');
+    answer({ ok: false, message: 'A format with this name already exists' });
+    await expect.element(dialog.getByText('A format with this name already exists')).toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Format name' })).toHaveValue('Southbank 2026');
+  });
+
+  it('after an import with a changed format Result offers Update and Save as new', async () => {
+    const dialog = await importedCard(true);
+    await expect.element(dialog.getByText('Northbank card was changed')).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Update' })).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Save as new' })).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
+  });
+
+  it('Update saves under the id of the applied format', async () => {
+    const onSaveFormat = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await importedCard(true, { onSaveFormat });
+    await dialog.getByRole('button', { name: 'Update' }).click();
+    expect(onSaveFormat).toHaveBeenCalledWith(
+      {
+        name: 'Northbank card',
+        institution_id: 7,
+        header: cardFormat.header,
+        steps: [cardFormat.steps[0], { ...cardFormat.steps[1], filters: [] }],
+      },
+      1,
+    );
+    await expect.element(dialog.getByText('Format "Northbank card" updated')).toBeVisible();
+  });
+
+  it('an unchanged format offers nothing', async () => {
+    const dialog = await importedCard(false);
+    await expect.element(dialog.getByRole('textbox', { name: 'Format name' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
+  });
+
+  it('an import that stored and matched no row offers nothing', async () => {
+    const failed = [{ name: 'Operations', imported: 0, updated: 0, changed: 0, duplicates: 0, failed: 2 }];
+    const dialog = await opened(southCsv, { onImport: vi.fn(() => Promise.resolve(outcome(failed))) });
+    await confirmSouth(dialog);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await shown(dialog.getByText('Import Completed with Errors!'));
+    await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
+  });
+
+  it('a save that fails shows its message and keeps the buttons', async () => {
+    const onSaveFormat = vi.fn(() =>
+      Promise.resolve({ ok: false as const, message: 'A format with this name already exists' }),
+    );
+    const dialog = await importedSouth({ onSaveFormat });
+    await dialog.getByRole('button', { name: 'Save format' }).click();
+    await expect.element(dialog.getByText('A format with this name already exists')).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Save format' })).toBeVisible();
+  });
+});
+
+/** The fields that name the account of a row, as the page passes them. */
+const accountGroup = [{ name: 'account', fields: ['acct', 'acct_no'] }];
+
+/** The line of the table of steps with this name. */
+const line = (dialog: Locator, name: string) =>
+  dialog.getByRole('table', { name: 'Steps' }).getByRole('row').filter({ hasText: name }).first();
+
+describe('StatementWizard: the account of a row', () => {
+  it('without an account of the file, Map of a step asks a field of the account and Next stays', async () => {
+    const dialog = await atSteps(cardCsv, { oneOf: accountGroup });
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    await choose(dialog, 'Column for Date', 'Date');
+    await choose(dialog, 'Column for Amount', 'Amount (EUR)');
+    await expect
+      .element(dialog.getByText('Please map at least one account field: Account, Account Number'))
+      .toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Map');
+    await choose(dialog, 'Column for Account', 'Set a value');
+    await dialog.getByRole('textbox', { name: 'Value for Account' }).fill('Black');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Filter');
+  });
+
+  it('without an account of the file, Steps marks the steps with no account and Next names them', async () => {
+    const dialog = await atSteps(cardCsv, { oneOf: accountGroup });
+    await expect.element(line(dialog, 'Operations').getByRole('img', { name: 'Maps no account' })).toBeVisible();
+    await expect.element(line(dialog, 'Fees').getByRole('img', { name: 'Maps no account' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const error = dialog.getByRole('alert');
+    await expect.element(error).toBeVisible();
+    expect([...error.element().querySelectorAll('p')].map((line) => line.textContent)).toEqual([
+      'Step "Operations" maps no account',
+      'Step "Fees" maps no account',
+    ]);
+    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+  });
+
+  it('an account of the file lifts the check, and From the rows again brings it back', async () => {
+    const dialog = await opened(cardCsv, { oneOf: accountGroup });
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(line(dialog, 'Fees').getByRole('img', { name: 'Maps no account' })).not.toBeInTheDocument();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(line(dialog, 'Fees').getByRole('img', { name: 'Maps no account' })).toBeVisible();
+  });
+
+  it('the Account column shows the account the rows of each step get', async () => {
+    await page.viewport(1024, 768);
+    const byColumn = {
+      ...cardFormat.steps[0],
+      name: 'Cards',
+      columns: { ...cardFormat.steps[0].columns, Kind: 'acct_no' },
+    };
+    const withAccount = { ...cardFormat.steps[1], fixed: { acct: 'Black card' } };
+    const plain = { ...cardFormat.steps[1], name: 'Others', filters: [] };
+    const dialog = await opened(cardCsv, {
+      oneOf: accountGroup,
+      formats: [{ ...cardFormat, steps: [byColumn, withAccount, plain] }],
+    });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const account = (name: string) =>
+      line(dialog, name).element().querySelector('td[data-column="account"]')?.textContent;
+    expect(account('Cards')).toBe('From the rows');
+    expect(account('Fees')).toBe('Black card');
+    expect(account('Others')).toBe('—');
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Savings');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    expect(account('Others')).toBe('Savings (file)');
+    expect(account('Fees')).toBe('Black card');
+    const header = [...dialog.element().querySelectorAll('table[aria-label="Steps"] thead th')].map(
+      (cell) => cell.textContent,
+    );
+    expect(header.slice(1, 4)).toEqual(['Step', 'Account', 'Rows']);
+  });
+});
+
+describe('StatementWizard: the details of a step', () => {
+  /**
+   * A panel of the open step as text: its title and count, the two sides of each line of its body, and its footer
+   * (none when it has no footer).
+   */
+  const panel = (dialog: Locator, title: string) => {
+    const element = dialog.element().querySelector(`tr[data-expanded-key] [role="group"][aria-label="${title}"]`);
+    if (!element) return undefined;
+    const header = element.querySelector('header');
+    const footer = element.querySelector('footer');
+    return {
+      header: [...(header?.children ?? [])].map((part) => part.textContent),
+      lines: [...element.querySelectorAll('li')].map((line) => [...line.children].map((side) => side.textContent)),
+      empty: element.querySelector('[data-empty]')?.textContent,
+      footer: footer?.textContent ?? null,
+    };
+  };
+
+  it('a click on a step opens Map with its columns and values set by hand, and Filter with its filters and sign', async () => {
+    const dialog = await atSteps();
+    await line(dialog, 'Operations').getByRole('cell', { name: 'Operations' }).click();
+    await expect.element(line(dialog, 'Operations')).toHaveAttribute('aria-expanded', 'true');
+    expect(panel(dialog, 'Map')).toEqual({
+      header: ['Map', '3 columns'],
+      lines: [
+        ['Date', 'Date'],
+        ['Amount (EUR)', 'Amount'],
+        ['Description', 'Description'],
+      ],
+      empty: undefined,
+      footer: 'Set:Kind = Purchase',
+    });
+    expect(panel(dialog, 'Filter')).toEqual({
+      header: ['Filter', '1 filter'],
+      lines: [['Kind', 'is one of Card']],
+      empty: undefined,
+      footer: 'Sign:As is',
+    });
+  });
+
+  it('Map has no Set without values set by hand, and Filter without filters says it takes every row', async () => {
+    const plain = { ...cardFormat.steps[1], name: 'Others', filters: [], fixed: {} };
+    const blank = {
+      ...cardFormat.steps[1],
+      name: 'Blank',
+      filters: [{ column: 'Description', condition: 'not-one-of' as const, values: [''] }],
+    };
+    const dialog = await atSteps(cardCsv, { formats: [{ ...cardFormat, steps: [plain, blank] }] });
+    await line(dialog, 'Others').getByRole('cell', { name: 'Others' }).click();
+    expect(panel(dialog, 'Map')?.footer).toBeNull();
+    expect(panel(dialog, 'Filter')).toEqual({
+      header: ['Filter', '0 filters'],
+      lines: [],
+      empty: 'No filters: takes every row',
+      footer: 'Sign:As is',
+    });
+    await line(dialog, 'Blank').getByRole('cell', { name: 'Blank' }).click();
+    expect(panel(dialog, 'Filter')?.lines).toEqual([['Description', 'is not empty']]);
+  });
+
+  it('the panels stack, Map above Filter, each across the open row, and the row has a chevron that turns', async () => {
+    await page.viewport(1024, 768);
+    const dialog = await atSteps();
+    const chevron = () => line(dialog, 'Operations').element().querySelector('td[data-column="toggle"] svg');
+    expect(chevron()?.classList.contains('lucide-chevron-right')).toBe(true);
+    await line(dialog, 'Operations').getByRole('cell', { name: 'Operations' }).click();
+    expect(chevron()?.classList.contains('lucide-chevron-down')).toBe(true);
+    const opened = dialog.element().querySelector('tr[data-expanded-key]') as HTMLElement;
+    const [map, filter] = [...opened.querySelectorAll<HTMLElement>('[role="group"]')];
+    const cell = opened.querySelector('td') as HTMLElement;
+    expect(filter.getBoundingClientRect().top).toBeGreaterThan(map.getBoundingClientRect().bottom);
+    expect(Math.round(map.getBoundingClientRect().width)).toBe(Math.round(cell.getBoundingClientRect().width - 24));
+    expect(getComputedStyle(map).backgroundColor).not.toBe(getComputedStyle(cell).backgroundColor);
+  });
+
+  it('the lines between the rows of a panel run across the whole panel', async () => {
+    const dialog = await atSteps();
+    await line(dialog, 'Operations').getByRole('cell', { name: 'Operations' }).click();
+    const map = dialog.element().querySelector('tr[data-expanded-key] [role="group"][aria-label="Map"]') as HTMLElement;
+    const inner = map.getBoundingClientRect();
+    for (const row of map.querySelectorAll('li')) {
+      const rect = row.getBoundingClientRect();
+      expect(Math.round(rect.left)).toBe(Math.round(inner.left + 1));
+      expect(Math.round(rect.right)).toBe(Math.round(inner.right - 1));
+    }
+  });
+
+  it('one step is open at a time, and Edit and Delete do not toggle it', async () => {
+    const dialog = await atSteps();
+    await line(dialog, 'Operations').getByRole('cell', { name: 'Operations' }).click();
+    await line(dialog, 'Fees').getByRole('cell', { name: 'Fees' }).click();
+    await expect.element(line(dialog, 'Operations')).toHaveAttribute('aria-expanded', 'false');
+    expect(panel(dialog, 'Map')?.footer).toBeNull();
+    await line(dialog, 'Fees').getByRole('cell', { name: 'Fees' }).click();
+    expect(dialog.element().querySelector('tr[data-expanded-key]')).toBeNull();
+    await lineButton(dialog, 'Fees', 'Delete').click();
+    expect(dialog.element().querySelector('tr[data-expanded-key]')).toBeNull();
+  });
+
+  it('Enter on a focused step opens it', async () => {
+    const dialog = await atSteps();
+    (line(dialog, 'Fees').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(line(dialog, 'Fees')).toHaveAttribute('aria-expanded', 'true');
+    expect(panel(dialog, 'Filter')?.lines).toEqual([['Kind', 'is one of Fee']]);
+  });
+});
+
+describe('StatementWizard: the height of the dialog', () => {
+  it('the whole dialog is at least 300px high', async () => {
+    await page.viewport(1280, 1000);
+    const dialog = await opened();
+    await choose(dialog, 'Format', 'No format');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    const whole = dialog.element().getBoundingClientRect().height;
+    const content = dialog.element().querySelector('form > div > div') as HTMLElement;
+    const chrome = whole - content.getBoundingClientRect().height;
+    expect(Math.round(parseFloat(getComputedStyle(content).minHeight) + chrome)).toBe(300);
+    expect(whole).toBeGreaterThanOrEqual(300);
+  });
+
+  it('Steps keeps no room for the details of its steps: the dialog is as high as what it shows, at least 300px', async () => {
+    await page.viewport(1280, 1000);
+    const dialog = await atSteps();
+    const height = () => Math.round(dialog.element().getBoundingClientRect().height);
+    const closed = height();
+    await line(dialog, 'Operations').getByRole('cell', { name: 'Operations', exact: true }).click();
+    await expect.element(line(dialog, 'Operations')).toHaveAttribute('aria-expanded', 'true');
+    expect(height()).toBeGreaterThan(closed);
+  });
+});
+
+describe('StatementWizard: field groups by mode', () => {
+  /** A bank and a broker mode with invented fields: the broker shows Kind among its main fields. */
+  const modes: StatementWizardProps['modes'] = [
+    {
+      key: 'bank',
+      label: 'Bank',
+      fields: [],
+      sections: [
+        { name: 'Account', fields: ['acct', 'acct_no'] },
+        { name: 'Main', fields: ['day', 'sum', 'ccy', 'memo'] },
+        { name: 'Other', fields: ['kind'] },
+      ],
+      needs: [],
+    },
+    {
+      key: 'broker',
+      label: 'Broker',
+      fields: [],
+      sections: [
+        { name: 'Account', fields: ['acct', 'acct_no'] },
+        { name: 'Main', fields: ['day', 'kind', 'sum', 'ccy'] },
+        { name: 'Other', fields: ['memo'] },
+      ],
+      needs: [],
+    },
+  ];
+  const withModes = {
+    modes,
+    institutions: [
+      { id: 7, name: 'Northbank', icon: Landmark, mode: 'bank' },
+      { id: 9, name: 'Harbor Broker', icon: Landmark, mode: 'broker' },
+    ],
+  };
+
+  /** The names of the fields of a section of Map, in order. */
+  const sectionFields = (dialog: Locator, name: string) =>
+    [...dialog.getByRole('region', { name }).element().querySelectorAll('li > div:first-child > span:first-child')].map(
+      (span) => span.textContent?.replace(/ \*$/, ''),
+    );
+
+  it('Map of a step shows the groups of the mode of the institution chosen on Format', async () => {
+    const dialog = await atSteps(cardCsv, withModes);
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await expect.element(dialog.getByRole('region', { name: 'Main' })).toBeVisible();
+    expect(sectionFields(dialog, 'Account')).toEqual(['Account', 'Account Number']);
+    expect(sectionFields(dialog, 'Main')).toEqual(['Date', 'Amount', 'Currency', 'Description']);
+    expect(sectionFields(dialog, 'Other')).toEqual(['Kind']);
+    // The mode follows the institution: Map has no toggle of modes.
+    await expect.element(dialog.getByRole('radiogroup', { name: 'Mode' })).not.toBeInTheDocument();
+  });
+
+  it('another institution regroups the fields and keeps what the steps map', async () => {
+    const dialog = await opened(cardCsv, withModes);
+    await choose(dialog, 'Format', 'No format');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Add step' }).click();
+    await choose(dialog, 'Column for Date', 'Date');
+    await choose(dialog, 'Column for Amount', 'Amount (EUR)');
+    await choose(dialog, 'Column for Description', 'Description');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await choose(dialog, 'Institution', 'Harbor Broker');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await lineButton(dialog, 'Transactions', 'Edit').click();
+    await expect.element(dialog.getByRole('region', { name: 'Main' })).toBeVisible();
+    expect(sectionFields(dialog, 'Main')).toEqual(['Date', 'Kind', 'Amount', 'Currency']);
+    expect(sectionFields(dialog, 'Other')).toEqual(['Description']);
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Date' })).toHaveTextContent('Date');
+    await expect.element(dialog.getByRole('combobox', { name: 'Column for Amount' })).toHaveTextContent('Amount (EUR)');
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Column for Description' }))
+      .toHaveTextContent('Description');
+  });
+});

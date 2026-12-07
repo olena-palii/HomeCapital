@@ -174,6 +174,9 @@ describe('registerHandlers', () => {
         ...['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'].map(
           (m) => `statementImports:${m}`,
         ),
+        ...['list', 'all', 'get', 'create', 'update', 'batchDelete', 'exportFile', 'importFile'].map(
+          (m) => `statementFormats:${m}`,
+        ),
         'files:savePng',
       ].sort(),
     );

@@ -89,6 +89,7 @@ const account = (
 ): AccountChoice => ({
   id,
   institution_id: institution[0],
+  identifiers: [],
   institution_name: institution[1],
   institution_kind: institution[2],
   name,
@@ -124,31 +125,6 @@ const institution = ([id, name, kind]: [number, string, InstitutionChoice['kind'
   origin: 'manual',
 });
 
-const IBKR: [number, string, 'broker'] = [3, 'IBKR', 'broker'];
-const BINANCE: [number, string, 'exchange'] = [4, 'Binance', 'exchange'];
-
-/** The institutions of every kind: two banks, a broker, and a crypto exchange with two accounts. */
-const everyKind = (): ApiStubs => ({
-  institutions: {
-    choices: () => Promise.resolve([MONO, PRIVAT, IBKR, BINANCE].map((each) => institution(each))),
-  },
-  accounts: {
-    choices: () =>
-      Promise.resolve([
-        account(1, MONO, 'Black', { type: 'card', last_four: '1234', currency: 'EUR' }),
-        account(5, IBKR, 'Margin'),
-        account(6, BINANCE, 'Spot'),
-        account(7, BINANCE, 'Fiat'),
-      ]),
-  },
-});
-
-/** The names of the fields of a section of Map, in order. */
-const sectionFields = (wizard: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>, name: string) =>
-  [...wizard.getByRole('region', { name }).element().querySelectorAll('li > div > span:first-child')].map((span) =>
-    span.textContent?.replace(/ \*$/, ''),
-  );
-
 /** A statement import result with these counts. */
 const importResult = (counts: Partial<StatementImportResult> = {}): StatementImportResult => ({
   imported: 0,
@@ -164,6 +140,7 @@ const importResult = (counts: Partial<StatementImportResult> = {}): StatementImp
   changedRows: [],
   accountsCreated: 0,
   statement_import_id: 1,
+  steps: [],
   ...counts,
 });
 
@@ -202,31 +179,6 @@ const statementFile = () =>
   new File(['Date,Amount,Description\n2025-03-01,-5,Tea\n2025-03-04,20,Refund\n'], 'march.csv', {
     type: 'text/csv',
   });
-
-/** Opens the import wizard on Map with the statement file. */
-async function openImport(screen: Awaited<ReturnType<typeof render>>) {
-  await screen.getByRole('button', { name: 'Import CSV' }).click();
-  const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-  await userEvent.upload(wizard.getByLabelText('CSV file'), statementFile());
-  return wizard;
-}
-
-/** Sets a value by hand for a field of the wizard and returns the group of its control. */
-async function setValue(wizard: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>, field: string) {
-  await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
-  await browser.getByRole('option', { name: 'Set a value' }).click();
-  return wizard.getByRole('group', { name: `Value for ${field}` });
-}
-
-/** Sets the institution Monobank and its account Black on Map. */
-async function setMonobankBlack(wizard: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>) {
-  const institutionValue = await setValue(wizard, 'Institution');
-  await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-  await browser.getByRole('option', { name: 'Monobank' }).click();
-  const accountValue = await setValue(wizard, 'Account');
-  await accountValue.getByRole('combobox', { name: 'Account' }).click();
-  await browser.getByRole('option', { name: /Black/ }).click();
-}
 
 describe('Transactions page', () => {
   it('has no Add, no edit column, and no Update; offers Import CSV, Export CSV, and Delete of the selected', async () => {
@@ -723,414 +675,266 @@ describe('Transactions page', () => {
 });
 
 describe('Transactions page import', () => {
-  it('asks for the institution set by hand, then offers its accounts or a column of numbers, and needs one of them', async () => {
-    installApi();
-    const screen = await render(page());
-    const wizard = await openImport(screen);
+  type StoredFormat = Awaited<ReturnType<Api['statementFormats']['all']>>[number];
 
-    await wizard.getByRole('combobox', { name: 'Column for Institution', exact: true }).click();
-    expect(optionNames()).toEqual(['Do not import', 'Set a value']);
-    await browser.getByRole('option', { name: 'Do not import' }).click();
-    await expect.element(wizard.getByText('Please map account through Account or Account Number')).toBeVisible();
+  /** The format of the card Black of Monobank: every row is a transaction. */
+  const cardFormat: StoredFormat = {
+    id: 10,
+    name: 'Monobank card',
+    institution_id: 1,
+    account: '1',
+    header: ['Date', 'Amount', 'Description'],
+    steps: [
+      {
+        name: 'Cards',
+        filters: [],
+        columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+        fixed: {},
+        sign: 'as-is',
+      },
+    ],
+    last_used_at: null,
+  };
+
+  /** A file no format fits. */
+  const otherFile = () =>
+    new File(['When,Sum,Note\n2025-03-01,-5,Tea\n'], 'other.csv', {
+      type: 'text/csv',
+    });
+
+  /** Opens the statement wizard with a file: it shows Format. */
+  async function openWizard(screen: Awaited<ReturnType<typeof render>>, file = statementFile()) {
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import Statement' });
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+    await expect.element(wizard.getByRole('combobox', { name: 'Format' })).toBeVisible();
+    return wizard;
+  }
+
+  /** Goes from Format through Steps to Preview and imports. */
+  async function importFrom(wizard: Awaited<ReturnType<typeof openWizard>>) {
     await wizard.getByRole('button', { name: 'Next' }).click();
-    await expect.element(wizard.getByText('Map transaction fields to CSV columns')).toBeVisible();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+  }
 
-    const institutionValue = await setValue(wizard, 'Institution');
-    await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-    await browser.getByRole('option', { name: 'Monobank' }).click();
-    const accountValue = await setValue(wizard, 'Account');
-    await accountValue.getByRole('combobox', { name: 'Account' }).click();
-    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
-      expect.stringContaining('Black'),
-      expect.stringContaining('White'),
-    ]);
-    await browser.getByRole('option', { name: /Black/ }).click();
-    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
-
-    await wizard.getByRole('combobox', { name: 'Column for Account Number', exact: true }).click();
-    expect(optionNames()).toEqual(expect.arrayContaining(['Date', 'Amount', 'Description']));
-    await userEvent.keyboard('{Escape}');
+  it('Import opens the wizard of statements, and a file a stored format fits opens with that format found', async () => {
+    installApi({ statementFormats: { all: () => Promise.resolve([cardFormat]) } });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await expect.element(wizard.getByRole('combobox', { name: 'Format' })).toHaveTextContent('Monobank card');
+    await expect.element(wizard.getByText('found', { exact: true })).toBeVisible();
+    await expect.element(wizard.getByText('Monobank', { exact: true })).toBeVisible();
   });
 
-  it('fills the period from statementDates and imports with the institution, the account, the file name, and the period', async () => {
+  it('the import sends the steps with the institution, the account of the file, the period, and the format', async () => {
     const statementDates = vi.fn<Api['transactions']['statementDates']>(() =>
       Promise.resolve({ dateFormat: 'YYYY-MM-DD', from: '2025-03-01', to: '2025-03-04' }),
     );
     const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
-      Promise.resolve({ ok: true as const, data: importResult({ imported: 2, updated: 1 }) }),
+      Promise.resolve({
+        ok: true,
+        data: importResult({
+          imported: 2,
+          steps: [{ name: 'Cards', imported: 2, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+        }),
+      }),
     );
-    installApi({ transactions: { list: listStub(), statementDates, importStatement } });
+    installApi({
+      statementFormats: { all: () => Promise.resolve([cardFormat]) },
+      transactions: { list: listStub(), statementDates, importStatement },
+    });
     const screen = await render(page());
-    const wizard = await openImport(screen);
-    await setMonobankBlack(wizard);
+    const wizard = await openWizard(screen);
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Next' }).click();
-
     await expect.element(wizard.getByRole('textbox', { name: 'Statement From' })).toHaveValue('2025-03-01');
-    await expect.element(wizard.getByRole('textbox', { name: 'Statement To' })).toHaveValue('2025-03-04');
-    expect(statementDates.mock.lastCall?.[0][0]).toEqual(['Date', 'Amount', 'Description']);
-    await wizard.getByRole('textbox', { name: 'Statement From' }).fill('2025-03-01');
     await wizard.getByRole('textbox', { name: 'Statement To' }).fill('2025-03-31');
     await wizard.getByRole('button', { name: 'Import' }).click();
 
     await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    const [rows, options] = importStatement.mock.lastCall ?? [];
-    expect(rows?.[0]).toEqual(['Date', 'Amount', 'Description']);
-    expect(options).toMatchObject({
+    const [steps, options] = importStatement.mock.lastCall ?? [];
+    expect(steps).toEqual([
+      {
+        name: 'Cards',
+        rows: [
+          ['Date', 'Amount', 'Description'],
+          ['2025-03-01', '-5', 'Tea'],
+          ['2025-03-04', '20', 'Refund'],
+        ],
+        columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+      },
+    ]);
+    expect(options).toEqual({
       institution_id: 1,
       account_id: 1,
       file_name: 'march.csv',
       period: { from: '2025-03-01', to: '2025-03-31' },
-      columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+      format_id: 10,
     });
-    await expect.element(wizard.getByText('1 record updated')).toBeVisible();
   });
 
-  it('unknown account numbers ask to create accounts, naming five of them and the count of the rest', async () => {
+  it('a step whose account no longer exists opens with its account empty, to be chosen again', async () => {
+    const gone = {
+      ...cardFormat,
+      steps: [{ ...cardFormat.steps[0], fixed: { account_id: '99', original_currency: 'EUR' } }],
+    };
+    installApi({
+      statementFormats: { all: () => Promise.resolve([gone]) },
+      // The currency set by hand stays: its control lists the currencies.
+      currencies: {
+        list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 0, defaultCount: 0 }),
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('table', { name: 'Steps' }).getByRole('button', { name: 'Edit' }).click();
+    await expect
+      .element(wizard.getByRole('combobox', { name: 'Column for Account', exact: true }))
+      .toHaveTextContent('Do not import');
+    await expect.element(wizard.getByRole('group', { name: 'Value for Currency' })).toBeVisible();
+  });
+
+  it('Account on Format offers From the rows first and lists the accounts of the chosen institution', async () => {
+    installApi({ statementFormats: { all: () => Promise.resolve([]) } });
+    const screen = await render(page());
+    const wizard = await openWizard(screen, otherFile());
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Monobank' }).click();
+    await wizard.getByRole('combobox', { name: 'Account' }).click();
+    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
+      'From the rows',
+      expect.stringContaining('Black'),
+      expect.stringContaining('White'),
+    ]);
+    await browser.getByRole('option', { name: /White/ }).click();
+    await expect
+      .poll(() => wizard.getByRole('combobox', { name: 'Account' }).element().textContent)
+      .toBe('Monobank - White •• 5678');
+  });
+
+  it('Save format on Result stores the format, and the next file finds it', async () => {
+    const stored: StoredFormat[] = [];
+    const create = vi.fn<Api['statementFormats']['create']>((format) => {
+      const saved = { ...format, id: 11, last_used_at: null };
+      stored.push(saved);
+      return Promise.resolve({ ok: true, data: saved });
+    });
+    installApi({
+      statementFormats: { all: () => Promise.resolve([...stored]), create },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve(null),
+        importStatement: () =>
+          Promise.resolve({
+            ok: true,
+            data: importResult({
+              imported: 1,
+              steps: [{ name: 'Transactions', imported: 1, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+            }),
+          }),
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen, otherFile());
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Monobank' }).click();
+    await wizard.getByRole('combobox', { name: 'Account' }).click();
+    await browser.getByRole('option', { name: /Black/ }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Add step' }).click();
+    for (const [field, column] of [
+      ['Date', 'When'],
+      ['Amount', 'Sum'],
+    ]) {
+      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
+      await browser.getByRole('option', { name: column, exact: true }).click();
+    }
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Done' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+    await wizard.getByRole('textbox', { name: 'Format name' }).fill('Monobank other');
+    await wizard.getByRole('button', { name: 'Save format' }).click();
+    await expect.element(wizard.getByText('Format "Monobank other" saved')).toBeVisible();
+    expect(create.mock.lastCall?.[0]).toMatchObject({
+      name: 'Monobank other',
+      institution_id: 1,
+      account: '1',
+      header: ['When', 'Sum', 'Note'],
+      steps: [{ name: 'Transactions', columns: { When: 'date', Sum: 'original_amount' } }],
+    });
+    await wizard.getByRole('button', { name: 'Close' }).last().click();
+
+    const again = await openWizard(screen, otherFile());
+    await expect.element(again.getByRole('combobox', { name: 'Format' })).toHaveTextContent('Monobank other');
+  });
+
+  it('Update on Result replaces the applied format', async () => {
+    const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
+      Promise.resolve({ ok: true, data: { ...format, id, last_used_at: 1 } }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([cardFormat]), update },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve(null),
+        importStatement: () =>
+          Promise.resolve({
+            ok: true,
+            data: importResult({
+              imported: 2,
+              steps: [{ name: 'Cards', imported: 2, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+            }),
+          }),
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('combobox', { name: 'Account' }).click();
+    await browser.getByRole('option', { name: /White/ }).click();
+    await importFrom(wizard);
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+    await wizard.getByRole('button', { name: 'Update' }).click();
+    await expect.element(wizard.getByText('Format "Monobank card" updated')).toBeVisible();
+    expect(update.mock.lastCall).toEqual([10, expect.objectContaining({ name: 'Monobank card', account: '2' })]);
+  });
+
+  it('unknown account numbers ask to create the accounts, and the answer runs the import again', async () => {
     const values = ['**** 1111', '**** 2222', '**** 3333', '**** 4444', '**** 5555', '**** 6666', '**** 7777'];
-    const importStatement = vi.fn<Api['transactions']['importStatement']>((_rows, options) =>
+    const importStatement = vi.fn<Api['transactions']['importStatement']>((_steps, options) =>
       Promise.resolve({
-        ok: true as const,
+        ok: true,
         data:
           options.unknownAccounts === 'create'
-            ? importResult({ imported: 7, accountsCreated: 7 })
+            ? importResult({
+                imported: 7,
+                accountsCreated: 7,
+                steps: [{ name: 'Cards', imported: 7, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+              })
             : importResult({ unknownAccounts: { column: 'Card', values } }),
       }),
     );
     installApi({
-      transactions: {
-        list: listStub(),
-        statementDates: () => Promise.resolve(null),
-        importStatement,
-      },
+      statementFormats: { all: () => Promise.resolve([{ ...cardFormat, account: undefined }]) },
+      transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement },
     });
     const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(
-      wizard.getByLabelText('CSV file'),
-      new File(['Date,Card,Amount\n2025-03-01,**** 1111,-5\n'], 'cards.csv', { type: 'text/csv' }),
-    );
-    const institutionValue = await setValue(wizard, 'Institution');
-    await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-    await browser.getByRole('option', { name: 'Monobank' }).click();
-    await wizard.getByRole('combobox', { name: 'Column for Account Number', exact: true }).click();
-    await browser.getByRole('option', { name: 'Card' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.element(await shown(wizard.getByText('7 account numbers match no account'))).toBeVisible();
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('combobox', { name: 'Account' }).click();
+    await browser.getByRole('option', { name: /Black/ }).click();
+    await importFrom(wizard);
+    await expect.element(wizard.getByText('7 account numbers match no account')).toBeVisible();
     await expect
       .element(wizard.getByText('Card: **** 1111, **** 2222, **** 3333, **** 4444, **** 5555, ... and 2 more'))
       .toBeVisible();
     await wizard.getByRole('button', { name: 'Create accounts' }).click();
-
     await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    await expect.element(wizard.getByText('7 accounts created')).toBeVisible();
+    expect(importStatement).toHaveBeenCalledTimes(2);
     expect(importStatement.mock.lastCall?.[1]).toMatchObject({ unknownAccounts: 'create', institution_id: 1 });
-  });
-
-  it('maps no file column to the institution or the account, so a file with Account and Institution sends the ids picked by hand', async () => {
-    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
-      Promise.resolve({ ok: true as const, data: importResult({ imported: 1 }) }),
-    );
-    installApi({ transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement } });
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(
-      wizard.getByLabelText('CSV file'),
-      new File(['Date,Amount,Institution,Account\n2025-03-01,-5,Monobank,Black\n'], 'export.csv', {
-        type: 'text/csv',
-      }),
-    );
-
-    await expect.element(wizard.getByText('Not imported: Institution, Account')).toBeVisible();
-    await expect.element(wizard.getByText('Please map account through Account or Account Number')).toBeVisible();
-    await setMonobankBlack(wizard);
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    const options = importStatement.mock.lastCall?.[1];
-    expect(options).toMatchObject({ institution_id: 1, account_id: 1 });
-    expect(Object.values(options?.columns ?? {})).not.toContain('institution_id');
-    expect(Object.values(options?.columns ?? {})).not.toContain('account_id');
-  });
-
-  it('the Confirm preview leaves out the institution and the account set by hand, and shows an account number column', async () => {
-    installApi({ transactions: { list: listStub(), statementDates: () => Promise.resolve(null) } });
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(
-      wizard.getByLabelText('CSV file'),
-      new File(['Date,Amount,Card\n2025-03-01,-5,**** 1234\n'], 'cards.csv', { type: 'text/csv' }),
-    );
-    await setMonobankBlack(wizard);
-    await wizard.getByRole('combobox', { name: 'Column for Account Number', exact: true }).click();
-    await browser.getByRole('option', { name: 'Card' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-
-    const table = wizard.getByRole('table');
-    await expect.element(table).toBeVisible();
-    const headers = [...table.element().querySelectorAll('th')].map((cell) => cell.textContent);
-    expect(headers).not.toContain('Institution');
-    expect(headers).not.toContain('Account');
-    expect(headers).toContain('Account Number');
-    expect([...table.element().querySelectorAll('tbody td')].map((cell) => cell.textContent)).toContain('**** 1234');
-  });
-
-  it('another institution clears the account picked before, so the account of another institution is never sent', async () => {
-    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
-      Promise.resolve({ ok: true as const, data: importResult({ imported: 2 }) }),
-    );
-    installApi({ transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement } });
-    const screen = await render(page());
-    const wizard = await openImport(screen);
-    await setMonobankBlack(wizard);
-
-    const institutionValue = wizard.getByRole('group', { name: 'Value for Institution' });
-    await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-    await browser.getByRole('option', { name: 'Privatbank' }).click();
-
-    await expect.element(wizard.getByText('Please map account through Account or Account Number')).toBeVisible();
-    const accountValue = wizard.getByRole('group', { name: 'Value for Account' });
-    await accountValue.getByRole('combobox', { name: 'Account' }).click();
-    await browser.getByRole('option', { name: /Gold/ }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    expect(importStatement.mock.lastCall?.[1]).toMatchObject({ institution_id: 2, account_id: 3 });
-  });
-  it('Map names Time "Time (if separate)" and takes a column named Time for it', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(
-      wizard.getByLabelText('CSV file'),
-      new File(['Date,Time,Amount\n2025-03-01,09:15,-5\n'], 'times.csv', { type: 'text/csv' }),
-    );
-
-    await expect
-      .element(wizard.getByRole('combobox', { name: 'Column for Time (if separate)', exact: true }))
-      .toHaveTextContent('Time');
-  });
-
-  it.each([
-    ['MCC', 'Bank Category'],
-    ['Balance', 'Balance After'],
-    ['Variabilní symbol', 'Variable Symbol'],
-    ['VS', 'Variable Symbol'],
-    ['Konstantní symbol', 'Constant Symbol'],
-    ['KS', 'Constant Symbol'],
-    ['Specifický symbol', 'Specific Symbol'],
-    ['SS', 'Specific Symbol'],
-    ['Charges', 'Commission Type'],
-    ['Charge Bearer', 'Commission Type'],
-  ])('Map takes a column named %s for %s', async (column, field) => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(
-      wizard.getByLabelText('CSV file'),
-      new File([`Date,Amount,${column}\n2025-03-01,-5,5411\n`], 'synonym.csv', { type: 'text/csv' }),
-    );
-
-    await expect
-      .element(wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }))
-      .toHaveTextContent(column);
-  });
-
-  it.each(['Asset', 'Stock Ticker Symbol', 'Ticker', 'Symbol', 'Asset Type'])(
-    'Map takes a column named %s for Asset',
-    async (column) => {
-      installApi();
-      const screen = await render(page());
-      await screen.getByRole('button', { name: 'Import CSV' }).click();
-      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-      await userEvent.upload(
-        wizard.getByLabelText('CSV file'),
-        new File([`Date,Amount,${column}\n2025-03-01,-5,USDT\n`], 'trades.csv', { type: 'text/csv' }),
-      );
-
-      await expect
-        .element(wizard.getByRole('combobox', { name: 'Column for Asset', exact: true }))
-        .toHaveTextContent(column);
-    },
-  );
-
-  it('Map offers Bank, Broker, and Crypto, opens on Bank, and shows every field in Account, Main, or Other, each in the order of the table', async () => {
-    installApi();
-    const screen = await render(page());
-    const wizard = await openImport(screen);
-
-    const modes = wizard.getByRole('group', { name: 'Mode' });
-    await expect.element(modes.getByRole('radio', { name: 'Bank' })).toBeChecked();
-    expect(sectionFields(wizard, 'Account')).toEqual(['Institution', 'Account', 'Account Number']);
-    expect(sectionFields(wizard, 'Main')).toEqual(['Date', 'Time (if separate)', 'Amount', 'Currency', 'Description']);
-    expect(sectionFields(wizard, 'Other')).toEqual([
-      'Transaction Type',
-      'Direction',
-      'Asset',
-      'Quantity',
-      'Price',
-      'Bank Original Amount',
-      'Bank Original Currency',
-      'Exchange Rate',
-      'Balance After',
-      'Transaction ID',
-      'Variable Symbol',
-      'Constant Symbol',
-      'Specific Symbol',
-      'Reference',
-      'Status',
-      'Bank Category',
-      'Commission Amount',
-      'Commission Currency',
-      'Commission Type',
-      'Commission Description',
-      'Counterparty Amount',
-      'Counterparty Currency',
-      'Counterparty',
-      'Counterparty Account',
-      'External Commission',
-    ]);
-
-    for (const mode of ['Broker', 'Crypto']) {
-      await modes.getByRole('radio', { name: mode }).click();
-      expect(sectionFields(wizard, 'Account')).toEqual(['Institution', 'Account', 'Account Number']);
-      expect(sectionFields(wizard, 'Main')).toEqual([
-        'Date',
-        'Time (if separate)',
-        'Direction',
-        'Asset',
-        'Quantity',
-        'Price',
-        'Amount',
-        'Currency',
-        'Description',
-      ]);
-      expect(sectionFields(wizard, 'Other')).toEqual([
-        'Transaction Type',
-        'Bank Original Amount',
-        'Bank Original Currency',
-        'Exchange Rate',
-        'Balance After',
-        'Transaction ID',
-        'Variable Symbol',
-        'Constant Symbol',
-        'Specific Symbol',
-        'Reference',
-        'Status',
-        'Bank Category',
-        'Commission Amount',
-        'Commission Currency',
-        'Commission Type',
-        'Commission Description',
-        'Counterparty Amount',
-        'Counterparty Currency',
-        'Counterparty',
-        'Counterparty Account',
-        'External Commission',
-      ]);
-    }
-  });
-
-  it('each mode offers the institutions of its kind, and every account of the institution', async () => {
-    installApi(everyKind());
-    const screen = await render(page());
-    const wizard = await openImport(screen);
-    const modes = wizard.getByRole('group', { name: 'Mode' });
-    const institutionValue = await setValue(wizard, 'Institution');
-    const institutions = async () => {
-      await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-      const names = optionNames();
-      await userEvent.keyboard('{Escape}');
-      return names;
-    };
-
-    expect(await institutions()).toEqual(['Monobank', 'Privatbank']);
-    await modes.getByRole('radio', { name: 'Broker' }).click();
-    expect(await institutions()).toEqual(['IBKR']);
-    await modes.getByRole('radio', { name: 'Crypto' }).click();
-    expect(await institutions()).toEqual(['Binance']);
-
-    await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-    await browser.getByRole('option', { name: 'Binance' }).click();
-    const accountValue = await setValue(wizard, 'Account');
-    await accountValue.getByRole('combobox', { name: 'Account' }).click();
-    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
-      expect.stringContaining('Spot'),
-      expect.stringContaining('Fiat'),
-    ]);
-    await userEvent.keyboard('{Escape}');
-  });
-
-  it.each(['Currency', 'Bank Original Currency', 'Counterparty Currency'])(
-    'Set a value of %s picks a currency from a dropdown of every currency, and imports its code',
-    async (field) => {
-      const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
-        Promise.resolve({ ok: true as const, data: importResult({ imported: 2 }) }),
-      );
-      installApi({
-        currencies: {
-          // Only the code and the name are read.
-          list: () =>
-            Promise.resolve({
-              items: [
-                { code: 'EUR', name: 'Euro' },
-                { code: 'USD', name: 'US Dollar' },
-              ] as never,
-              total: 2,
-              totalPages: 1,
-              page: 1,
-              size: 2,
-              defaultCount: 1,
-            }),
-        },
-        transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement },
-      });
-      const screen = await render(page());
-      const wizard = await openImport(screen);
-      await setMonobankBlack(wizard);
-
-      const value = await setValue(wizard, field);
-      await value.getByRole('combobox', { name: field }).click();
-      expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
-        expect.stringContaining('EUR'),
-        expect.stringContaining('USD'),
-      ]);
-      await browser.getByRole('option', { name: /USD/ }).click();
-      await wizard.getByRole('button', { name: 'Next' }).click();
-      await wizard.getByRole('button', { name: 'Next' }).click();
-      await wizard.getByRole('button', { name: 'Import' }).click();
-
-      await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-      expect(importStatement.mock.lastCall?.[0].slice(1).every((row) => row.includes('USD'))).toBe(true);
-    },
-  );
-
-  it('another mode clears an institution of another kind, so it is never sent', async () => {
-    installApi(everyKind());
-    const screen = await render(page());
-    const wizard = await openImport(screen);
-    const institutionValue = await setValue(wizard, 'Institution');
-    await institutionValue.getByRole('combobox', { name: 'Institution' }).click();
-    await browser.getByRole('option', { name: 'Monobank' }).click();
-    await expect.element(wizard.getByText('Please map all required fields: Institution')).not.toBeInTheDocument();
-
-    await wizard.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Broker' }).click();
-
-    await expect
-      .element(institutionValue.getByRole('combobox', { name: 'Institution' }))
-      .toHaveTextContent('Select institution...');
-    await expect.element(wizard.getByText('Please map all required fields: Institution')).toBeVisible();
+    await expect.element(wizard.getByText('7 accounts created')).toBeVisible();
   });
 });

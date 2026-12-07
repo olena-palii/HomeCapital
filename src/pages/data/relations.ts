@@ -36,6 +36,11 @@ const targets: Record<string, RelationTarget> = {
   // Only an account has taxes among its related records.
   taxes: { noun: 'tax', page: 'data/taxes', filter: (id) => ({ account_id: [String(id)] }) },
   statement_imports: { noun: 'statement', page: 'data/statements', filter: (id) => ({ account_id: [String(id)] }) },
+  statement_formats: {
+    noun: 'statement format',
+    page: 'data/statement-formats',
+    filter: (id) => ({ institution_id: [String(id)] }),
+  },
 };
 
 /** What a related-records link may say besides its table: the operation of the transactions of a statement import. */

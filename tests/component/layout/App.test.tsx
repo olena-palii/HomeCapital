@@ -93,8 +93,28 @@ describe('application window', () => {
         .getByRole('region', { name: 'Statements' })
         .getByRole('button')
         .elements()
-        .map((button) => button.textContent),
+        .map((button) => button.textContent)
+        .slice(0, 2),
     ).toEqual(['Transactions', 'Statements']);
+  });
+
+  it('the menu has Statement Formats in the section Statements, after Statements', async () => {
+    installShellApi({
+      statementFormats: { list: () => Promise.resolve(emptyList()) },
+      institutions: { choices: () => Promise.resolve([]) },
+      accounts: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+    expect(
+      screen
+        .getByRole('region', { name: 'Statements' })
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['Transactions', 'Statements', 'Statement Formats']);
+    await menuItem(screen, 'Statements', 'Statement Formats').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Statement Formats');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Statement Formats' })).toBeVisible();
   });
 
   it('CRYPTO, after INVESTMENTS, shows Crypto Investments and Crypto Currencies, and each opens its page', async () => {
@@ -3152,6 +3172,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
         {
           id: 1,
           institution_id: 2,
+          identifiers: [],
           institution_name: 'Monobank',
           institution_kind: 'bank',
           label: 'Monobank - Main',

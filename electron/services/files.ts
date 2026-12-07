@@ -46,6 +46,16 @@ export class FileService {
     return this.save(defaultName, Buffer.from(dataUrl.slice(pngPrefix.length), 'base64'));
   }
 
+  /**
+   * Asks where to save, then writes the text as UTF-8.
+   * @param defaultName - file name the dialog starts with, for example `statement-formats-2026-12-06.json`.
+   * @param text - the text of the file.
+   * @returns the path written, `{ saved: false }` when the user canceled, or the write error as an issue.
+   */
+  async saveText(defaultName: string, text: string): Promise<Result<SaveFileResult>> {
+    return this.save(defaultName, text);
+  }
+
   /** Asks where to save, then writes the data there. */
   private async save(defaultName: string, data: string | Uint8Array): Promise<Result<SaveFileResult>> {
     const path = await this.chooseSavePath(defaultName);

@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import { unwrap } from '../helpers';
+import { addAccount, addBank, format, setup, step } from './helpers';
+
+describe('StatementFormatService', () => {
+  it('a created format is read back whole, with its steps', () => {
+    const { services, north, current } = setup();
+    const input = format(north.id, {
+      account: String(current.id),
+      steps: [
+        step({
+          name: 'Money out',
+          filters: [{ column: 'Out', condition: 'not-one-of', values: [''] }],
+          columns: { Date: 'date', Out: 'original_amount' },
+          fixed: { original_currency: 'EUR' },
+          sign: 'invert',
+        }),
+        step({ name: 'Money in', filters: [{ column: 'Text', condition: 'contains', text: 'salary' }] }),
+      ],
+    });
+    const created = unwrap(services.statementFormats.create(input));
+    expect(created).toEqual({ ...input, id: created.id, last_used_at: null });
+    expect(services.statementFormats.get(created.id)).toEqual(created);
+  });
+
+  it('all gives every format whole, and list gives name, institution, account, number of steps, and last use', () => {
+    const { services, north, current } = setup();
+    const card = unwrap(services.statementFormats.create(format(north.id)));
+    const savings = unwrap(
+      services.statementFormats.create(
+        format(north.id, { name: 'Savings', account: String(current.id), steps: [step(), step({ name: 'Fees' })] }),
+      ),
+    );
+    expect(services.statementFormats.all()).toEqual([card, savings]);
+    expect(services.statementFormats.list()).toEqual({
+      items: [
+        {
+          id: card.id,
+          name: 'Card',
+          institution_id: north.id,
+          institution: 'Northbank',
+          account_id: null,
+          account: null,
+          steps: 1,
+          last_used_at: null,
+        },
+        {
+          id: savings.id,
+          name: 'Savings',
+          institution_id: north.id,
+          institution: 'Northbank',
+          account_id: current.id,
+          account: 'Current •• 1111',
+          steps: 2,
+          last_used_at: null,
+        },
+      ],
+      total: 2,
+      totalPages: 1,
+      page: 1,
+      size: 20,
+    });
+  });
+
+  it('list is searched by name and filtered by institution', () => {
+    const { services, north } = setup();
+    const south = addBank(services, 'Southbank');
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Card 2025' })));
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Savings' })));
+    unwrap(services.statementFormats.create(format(south.id, { name: 'Card' })));
+    const names = (options: Parameters<typeof services.statementFormats.list>[0]) =>
+      services.statementFormats.list(options).items.map((row) => row.name);
+    expect(names({ search: 'card' })).toEqual(['Card', 'Card 2025']);
+    expect(names({ institution_id: [north.id] })).toEqual(['Card 2025', 'Savings']);
+    expect(names({ search: 'card', institution_id: [north.id] })).toEqual(['Card 2025']);
+  });
+
+  it('a name that differs only in case is taken', () => {
+    const { services, north } = setup();
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Card' })));
+    expect(services.statementFormats.create(format(north.id, { name: ' CARD ' }))).toEqual({
+      ok: false,
+      issues: [{ field: 'name', message: 'A format with this name already exists' }],
+    });
+    expect(services.statementFormats.all()).toHaveLength(1);
+  });
+
+  it('a format without a name, an institution, or a step is refused with the issue of the editor', () => {
+    const { services, north } = setup();
+    expect(services.statementFormats.create(format(north.id, { name: ' ' }))).toEqual({
+      ok: false,
+      issues: [{ field: 'name', message: 'Name is required' }],
+    });
+    expect(
+      services.statementFormats.create({ ...format(north.id), institution_id: undefined as unknown as number }),
+    ).toEqual({
+      ok: false,
+      issues: [{ field: 'institution_id', message: 'Institution is required' }],
+    });
+    expect(services.statementFormats.create(format(north.id, { steps: [] }))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Add at least one step' }],
+    });
+    expect(services.statementFormats.all()).toEqual([]);
+  });
+
+  it('a step that maps no date or no amount is refused and named', () => {
+    const { services, north, current } = setup();
+    const steps = [
+      step({ name: 'Cards' }),
+      step({ name: 'Fees', columns: { Amount: 'original_amount' } }),
+      step({ name: 'Notes', columns: { Text: 'bank_description' } }),
+    ];
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps }))).toEqual({
+      ok: false,
+      issues: [
+        { field: 'steps', message: 'Step "Fees" maps no date' },
+        { field: 'steps', message: 'Step "Notes" maps no date' },
+        { field: 'steps', message: 'Step "Notes" maps no amount' },
+      ],
+    });
+    // A value set by hand maps the field too.
+    const fixed = step({ name: 'Fees', columns: { Amount: 'original_amount' }, fixed: { date: '2026-01-31' } });
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps: [fixed] })).ok).toBe(
+      true,
+    );
+  });
+
+  it('a format without an account whose step sets no account and maps no account number is refused and named', () => {
+    const { services, north, current } = setup();
+    const steps = [
+      step({ name: 'Cards', columns: { Date: 'date', Amount: 'original_amount', Card: 'account_number' } }),
+      step({ name: 'Savings', fixed: { account_id: String(current.id) } }),
+      step({ name: 'Fees' }),
+    ];
+    expect(services.statementFormats.create(format(north.id, { steps }))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Fees" maps no account' }],
+    });
+    expect(services.statementFormats.create(format(north.id, { steps, account: String(current.id) })).ok).toBe(true);
+  });
+
+  it('the account of a format has to be an account of its institution', () => {
+    const { services, north } = setup();
+    const south = addBank(services, 'Southbank');
+    const other = addAccount(services, { institution_id: south.id, name: 'Other' });
+    expect(services.statementFormats.create(format(north.id, { account: String(other.id) }))).toEqual({
+      ok: false,
+      issues: [{ field: 'account', message: 'Account is not of the institution' }],
+    });
+    expect(services.statementFormats.create(format(south.id, { account: String(other.id) })).ok).toBe(true);
+  });
+
+  it('the account a step sets has to exist and be an account of the institution', () => {
+    const { services, north, current } = setup();
+    const south = addBank(services, 'Southbank');
+    const other = addAccount(services, { institution_id: south.id, name: 'Other' });
+    const setting = (account: string) =>
+      format(north.id, {
+        account: String(current.id),
+        steps: [step({ name: 'Fees', fixed: { account_id: account } })],
+      });
+    expect(services.statementFormats.create(setting(String(other.id)))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Fees": Account is not of the institution' }],
+    });
+    expect(services.statementFormats.create(setting('999'))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Fees": Not found id=999' }],
+    });
+    expect(services.statementFormats.create(setting(String(current.id))).ok).toBe(true);
+  });
+
+  it('update replaces the format whole and keeps its last use', () => {
+    const { services, north, current } = setup();
+    const stored = unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [step(), step({ name: 'Fees' })],
+        }),
+      ),
+    );
+    services.statementFormats.markUsed(stored.id);
+    const lastUsed = services.statementFormats.get(stored.id)?.last_used_at;
+    expect(lastUsed).toEqual(expect.any(Number));
+    const replacement = format(north.id, { header: ['Date', 'Amount', 'Card', 'Text'] });
+    expect(unwrap(services.statementFormats.update(stored.id, replacement))).toEqual({
+      ...replacement,
+      id: stored.id,
+      last_used_at: lastUsed,
+    });
+    expect(services.statementFormats.all()).toEqual([{ ...replacement, id: stored.id, last_used_at: lastUsed }]);
+  });
+
+  it('update with another name renames the format, and a taken name is refused', () => {
+    const { services, north } = setup();
+    const card = unwrap(services.statementFormats.create(format(north.id, { name: 'Card' })));
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Savings' })));
+    expect(unwrap(services.statementFormats.update(card.id, format(north.id, { name: 'Card 2026' }))).name).toBe(
+      'Card 2026',
+    );
+    expect(unwrap(services.statementFormats.update(card.id, format(north.id, { name: 'card 2026' }))).name).toBe(
+      'card 2026',
+    );
+    expect(services.statementFormats.update(card.id, format(north.id, { name: 'SAVINGS' }))).toEqual({
+      ok: false,
+      issues: [{ field: 'name', message: 'A format with this name already exists' }],
+    });
+    expect(services.statementFormats.all().map((stored) => stored.name)).toEqual(['card 2026', 'Savings']);
+  });
+
+  it('batchDelete removes the selected formats', () => {
+    const { services, north } = setup();
+    const card = unwrap(services.statementFormats.create(format(north.id, { name: 'Card' })));
+    const savings = unwrap(services.statementFormats.create(format(north.id, { name: 'Savings' })));
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Broker' })));
+    expect(unwrap(services.statementFormats.batchDelete([card.id, savings.id]))).toEqual({
+      deleted: 2,
+      failed: 0,
+      errors: [],
+    });
+    expect(services.statementFormats.all().map((stored) => stored.name)).toEqual(['Broker']);
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Cash' })));
+    expect(unwrap(services.statementFormats.batchDelete({ search: 'b', excludeIds: [] })).deleted).toBe(1);
+    expect(services.statementFormats.all().map((stored) => stored.name)).toEqual(['Cash']);
+  });
+});

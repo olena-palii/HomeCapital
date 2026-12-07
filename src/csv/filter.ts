@@ -13,15 +13,30 @@ export type Filtered = { rows: string[][]; kept: number; total: number };
 export const VALUE_CHOICE_LIMIT = 50;
 
 /**
+ * A trimmed cell as a statement format reads it: a dash alone is how many statements write an empty cell.
+ * @param cell - the trimmed cell.
+ * @returns `''` for a dash alone (`-`, `\u2212`, an en or an em dash), else the cell.
+ */
+export function blankDash(cell: string): string {
+  return /^[-\u2212\u2013\u2014]$/.test(cell) ? '' : cell;
+}
+
+/**
  * The distinct values of a column, for a filter that offers them as choices.
  * @param rows - the rows read, header first.
  * @param column - the index of the column.
+ * @param options - `dashBlank`: a cell of a dash alone is a blank value, as a statement format reads it.
  * @returns the values, trimmed, in file order, a blank cell as `''`; null when there are more than the limit.
  */
-export function distinctValues(rows: string[][], column: number): string[] | null {
+export function distinctValues(
+  rows: string[][],
+  column: number,
+  options: { dashBlank?: boolean } = {},
+): string[] | null {
   const values = new Set<string>();
   for (const row of rows.slice(1)) {
-    values.add((row[column] ?? '').trim());
+    const cell = (row[column] ?? '').trim();
+    values.add(options.dashBlank ? blankDash(cell) : cell);
     if (values.size > VALUE_CHOICE_LIMIT) return null;
   }
   return [...values];

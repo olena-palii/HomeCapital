@@ -49,13 +49,15 @@ electron/
     stock-prices.ts       # StockPriceService — daily closes of the stocks, their sync from the online source, and the price status of a stock
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
-    data-transfer.ts      # DataTransferService: every table to a folder of CSV files and back, and Remove All Data, for the File menu
+    data-transfer.ts      # DataTransferService: every table to a folder of CSV files and back, the statement formats as statement_formats.json, and Remove All Data, for the File menu
     fees.ts               # FeeService — the fees of a record with the hidden fee of a transfer and the percent, and linking from both ends
     fee-links.ts          # the link of a commission or a tax to its record: fields, rule, filter, and the listed record
     withheld-fees.ts      # WithheldFeeService — AccountRecordService of a commission or a tax: only a fee withheld from a payment takes a record, an External fee is always withheld, and losing it unlinks
     record-accounts.ts    # AccountRecordService — ConvertedService of a table whose records have an optional account: its rules, list columns, filters, sort, search, and file columns; the account helpers transactions and statements share
     transactions.ts       # TransactionService — the operations of imported statements: the statement import with the account of a row, the duplicate and changed-operation rules, and the list
     statements.ts         # StatementService — records a statement import with its periods and what it wrote to each transaction, and reads them back
+    statement-formats.ts  # StatementFormatService — how the files of one kind of one institution are read: stored and replaced whole, with the checks of the format editor; a formats file names institutions and accounts by name
+    account-store.ts      # AccountStore — accounts with their identifiers, written to both tables in one transaction
     statement-imports.ts  # StatementImportService — the statement imports with their counts, the period of a statement, and the undo of an import when it is deleted
     refunds.ts            # RefundService — the link of a refund to its original across the five tables with refunds: both ends of it and the candidates
     core/

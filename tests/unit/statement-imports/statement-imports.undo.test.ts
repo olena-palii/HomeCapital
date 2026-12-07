@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { HEADER, addRate, importInto, picked, row, setup } from '../transactions/helpers';
+import { HEADER, addRate, importInto, importSteps, picked, row, setup, stepOf } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
 /** Header with a status and a category. */
@@ -181,5 +181,16 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
     const second = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_category: 'Food' })]);
     expect(services.statementImports.undoCounts([second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
     expect(undo(services, [second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
+  });
+
+  it('undo of the statement import removes the transactions of every step', () => {
+    const { services, mono, black } = setup();
+    importInto(services, mono.id, black.id, [HEADER, row({ bank_description: 'Kept' })]);
+    const result = importSteps(services, mono.id, black.id, [
+      stepOf([HEADER, row({ original_amount: '-10', bank_description: 'Out' })], 'Money out'),
+      stepOf([HEADER, row({ original_amount: '25', bank_description: 'In' })], 'Money in'),
+    ]);
+    expect(undo(services, [result.statement_import_id as number])).toEqual({ created: 2, undone: 0, kept: 0 });
+    expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'Kept' }]);
   });
 });

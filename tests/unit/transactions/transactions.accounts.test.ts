@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addAccount, importInto, picked, setup } from './helpers';
+import { addAccount, importInto, oneStep, picked, setup } from './helpers';
 
 const HEADER = ['date', 'account_number', 'original_amount', 'original_currency'];
 /** A row of 10 in a currency on 2026-03-10 of the account this number names. */
@@ -121,7 +121,7 @@ describe('TransactionService.importStatement: the accounts of a file', () => {
   it('an import that fails after creating accounts keeps neither the accounts nor the transactions', () => {
     const { services, mono } = setup();
     const result = services.transactions.importStatement(
-      [HEADER, line('**** 9999'), line('1234', 'EUR', '2026-03-12')],
+      oneStep([HEADER, line('**** 9999'), line('1234', 'EUR', '2026-03-12')]),
       {
         institution_id: mono.id,
         file_name: 'statement.csv',
@@ -154,18 +154,42 @@ describe('TransactionService.importStatement: the accounts of a file', () => {
     ).toEqual(['1234', '5678', '9999']);
   });
 
-  it('without an account and without an account number column, the import is rejected under account_id', () => {
-    const { services, mono } = setup();
-    const result = services.transactions.importStatement(
-      [
-        ['date', 'original_amount', 'original_currency'],
-        ['2026-03-10', '10', 'EUR'],
-      ],
-      { institution_id: mono.id, file_name: 'statement.csv' },
-    );
-    expect(result.ok ? 'ok' : result.issues).toEqual([
-      { field: 'account_id', message: 'An account or an account number column is required' },
+  it('a cell names the account that has it as an identifier, ignoring case and spaces', () => {
+    const { services, mono, black } = setup();
+    const wallet = addAccount(services, {
+      institution_id: mono.id,
+      name: 'Wallet',
+      identifiers: ['E-Money', 'UA21 3223 1300'],
+    });
+    const result = importInto(services, mono.id, undefined, [
+      HEADER,
+      line(' e-money '),
+      line('UA2132231300'),
+      line('**** 1234'),
     ]);
-    expect(picked(services, ['account_id'])).toEqual([]);
+    expect([result.imported, result.failed, result.accountsCreated]).toEqual([3, 0, 0]);
+    expect(picked(services, ['account_id'])).toEqual([
+      { account_id: wallet.id },
+      { account_id: wallet.id },
+      { account_id: black.id },
+    ]);
+  });
+
+  it('an identifier of four digits names the account when it ends the digits of the cell', () => {
+    const { services, mono } = setup();
+    const savings = addAccount(services, { institution_id: mono.id, name: 'Savings', identifiers: ['9012'] });
+    const result = importInto(services, mono.id, undefined, [HEADER, line('5375 4141 0000 9012'), line('E-9012')]);
+    expect([result.imported, result.failed]).toEqual([2, 0]);
+    expect(picked(services, ['account_id'])).toEqual([{ account_id: savings.id }, { account_id: savings.id }]);
+  });
+
+  it('an account created for an unknown value gets the value as its identifier', () => {
+    const { services, mono } = setup();
+    const result = importInto(services, mono.id, undefined, [HEADER, line('**** 9999'), line('9999')], {
+      unknownAccounts: 'create',
+    });
+    expect(result.accountsCreated).toBe(1);
+    const created = services.accounts.choices().find((account) => account.last_four === '9999');
+    expect(created?.identifiers).toEqual(['9999', '**** 9999']);
   });
 });

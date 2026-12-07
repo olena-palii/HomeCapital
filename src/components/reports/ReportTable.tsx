@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cutText, formatAmount, formatNumber, formatPercent, withSymbol } from '../../format/formatters';
 import { classes, focusRing } from '../../styles/classes';
-import { Tooltip } from '../base';
+import { ExpandedRow, expandableRowClass, Tooltip } from '../base';
 import { ColorDot } from './ColorDot';
 import { sortReportRows } from './report-csv';
 import type { ReportColumn, ReportSort } from './report-csv';
@@ -292,11 +292,7 @@ export function ReportTable<Row>({
           {displayedRows.map((row, index) => {
             const key = rowKey ? rowKey(row, index) : String(index);
             const isSelected = selectedKey != null && key === selectedKey;
-            const rowClass = classes(
-              'scroll-mt-4',
-              onRowClick && 'group cursor-pointer',
-              isSelected ? 'bg-surface-muted' : onRowClick && 'hover:bg-surface-muted',
-            );
+            const rowClass = classes('scroll-mt-4', expandableRowClass(isSelected, onRowClick !== undefined));
             return (
               <Fragment key={key}>
                 <tr
@@ -308,11 +304,9 @@ export function ReportTable<Row>({
                   {filler}
                 </tr>
                 {isSelected && renderExpanded && (
-                  <tr data-expanded-key={key}>
-                    <td colSpan={columns.length + 1} className="border-t border-border bg-surface-muted p-0">
-                      <div className="sticky left-0 w-[100cqw] max-w-full p-4">{renderExpanded(row)}</div>
-                    </td>
-                  </tr>
+                  <ExpandedRow rowKey={key} colSpan={columns.length + 1}>
+                    <div className="sticky left-0 w-[100cqw] max-w-full p-4">{renderExpanded(row)}</div>
+                  </ExpandedRow>
                 )}
               </Fragment>
             );

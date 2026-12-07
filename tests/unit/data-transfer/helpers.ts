@@ -124,10 +124,10 @@ export const DATA: Record<string, string[][]> = {
     ['', 'Binance', 'Exchange'],
   ],
   'accounts.csv': [
-    ['institution', 'name', 'currency', 'type', 'last_four', 'status'],
-    ['Monobank', 'Black', 'UAH', 'Card', '1234', 'Active'],
-    ['Binance', 'Euro', 'EUR', 'Account', '', 'Active'],
-    ['IBKR', 'Main', 'USD', 'Account', '', 'Active'],
+    ['institution', 'name', 'currency', 'type', 'last_four', 'identifiers', 'status'],
+    ['Monobank', 'Black', 'UAH', 'Card', '1234', '1234; E-Money', 'Active'],
+    ['Binance', 'Euro', 'EUR', 'Account', '', '', 'Active'],
+    ['IBKR', 'Main', 'USD', 'Account', '', '', 'Active'],
   ],
   'statements.csv': [
     [
