@@ -105,9 +105,9 @@ function accountOf(account: AccountChoice | null) {
       institutionName={account.institution_name}
       institutionKind={account.institution_kind}
       name={account.name}
-      type={account.type}
       currency={account.currency}
-      lastFour={account.last_four}
+      accountNumber={account.account_number}
+      iban={account.iban}
     />
   );
 }
@@ -120,9 +120,9 @@ function accountPart(account: AccountChoice | null, show: 'institution' | 'accou
       institutionName={account.institution_name}
       institutionKind={account.institution_kind}
       name={account.name}
-      type={account.type}
       currency={account.currency}
-      lastFour={account.last_four}
+      accountNumber={account.account_number}
+      iban={account.iban}
       inline
       show={show}
     />
@@ -524,19 +524,7 @@ const stable = {
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.transfers.list(request as never),
   query: (
-    {
-      month,
-      show,
-      type,
-      institution_id,
-      account_type,
-      account_id,
-      sides,
-      amount,
-      currencies,
-      transaction,
-      transaction_id,
-    },
+    { month, show, type, institution_id, account_id, sides, amount, currencies, transaction, transaction_id },
     scope,
   ) => ({
     ...dateRange(scope?.year, month),
@@ -545,7 +533,6 @@ const stable = {
     currency: scope?.currency,
     type,
     institution_id: institution_id.map(Number),
-    account_type,
     account_id: account_id.map(Number),
     currencies,
     ...amountRangeQuery(amount),
@@ -598,7 +585,6 @@ export function transfersConfig(
         show: 'all',
         type: [],
         institution_id: [],
-        account_type: [],
         account_id: [],
         sides: 'all',
         amount: { from: '', to: '' },

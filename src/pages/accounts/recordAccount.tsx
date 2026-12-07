@@ -43,7 +43,7 @@ export type RecordAccountValues = { account_id: string };
 /** The lists the field and the filters of the account take. */
 export type RecordAccountChoices = AccountChoices;
 
-export const accountFilterDefaults: RecordAccountFilter = { institution_id: [], account_type: [], account_id: [] };
+export const accountFilterDefaults: RecordAccountFilter = { institution_id: [], account_id: [] };
 
 /** A listed record with the columns of its account. */
 type AccountRow = {
@@ -54,23 +54,19 @@ type AccountRow = {
   institution_name?: string;
   institution_kind?: AccountChoice['institution_kind'];
   account_name?: string;
-  account_type?: AccountChoice['type'];
   account_currency?: string | null;
-  last_four?: string | null;
+  account_number?: string | null;
+  iban?: string | null;
 };
 
 /**
  * The backend's filter of the account filters: ids as numbers, `null` for Unknown, and External as it is.
- * @param filter - the chosen accounts, account types, and institutions.
+ * @param filter - the chosen accounts and institutions.
  * @param institution - false on a page with an institution filter of its own, which sends it itself.
  */
-export function accountQuery(
-  { institution_id, account_type, account_id }: RecordAccountFilter,
-  institution = true,
-): object {
+export function accountQuery({ institution_id, account_id }: RecordAccountFilter, institution = true): object {
   return {
     ...(institution && { institution_id: institution_id.map(Number) }),
-    account_type,
     account_id: account_id.map((id) =>
       id === UNKNOWN_ACCOUNT ? null : id === EXTERNAL_ACCOUNT ? EXTERNAL_ACCOUNT : Number(id),
     ),
@@ -104,9 +100,9 @@ function accountOf(row: AccountRow) {
       institutionName={row.institution_name ?? ''}
       institutionKind={row.institution_kind}
       name={row.account_name ?? ''}
-      type={row.account_type}
       currency={row.account_currency}
-      lastFour={row.last_four}
+      accountNumber={row.account_number}
+      iban={row.iban}
     />
   );
 }
@@ -127,9 +123,8 @@ export function accountColumn<TRow extends AccountRow>(institution = true, exter
     // Everything that names the account, so an exported file is imported back into the same accounts.
     exportColumns: [
       ...(institution ? [{ id: 'institution', header: 'Institution' }] : []),
-      { id: 'account_type', header: 'Account Type' },
       { id: 'account', header: 'Account Name' },
-      { id: 'last_four', header: 'Last Four Digits' },
+      { id: 'account_number', header: 'Account Number' },
       ...(external ? [{ id: 'external', header: EXTERNAL_ACCOUNT_LABEL }] : []),
     ],
     render: (row) => accountOf(row),
@@ -247,7 +242,7 @@ export function accountField<
  * @param external - true on a page whose records may be External: a file says so in a yes / no column.
  */
 export function accountImport(institution = true, external = false) {
-  const parts = ['account_type', 'account', 'last_four', ...(external ? ['external'] : [])];
+  const parts = ['account', 'account_number', ...(external ? ['external'] : [])];
   const controls = accountImportControls();
   if (!institution) delete controls.institution;
   if (external)
@@ -263,8 +258,8 @@ export function accountImport(institution = true, external = false) {
   return {
     optional: institution ? ['institution', ...parts] : parts,
     labels: institution ? { institution: institutionLabel, ...labels } : labels,
-    // A file may name the account as the table does; the Accounts page calls the last four digits Number.
-    aliases: { account: ['Account'], last_four: ['Number'] },
+    // A file may name the account as the table does.
+    aliases: { account: ['Account'] },
     controls,
   };
 }

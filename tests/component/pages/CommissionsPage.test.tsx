@@ -57,14 +57,13 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => ({
   id,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',
   label: 'Monobank - Black',
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -75,7 +74,7 @@ const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => (
 /** The card Black of the bank Monobank and the account Main of the broker Interactive Brokers. */
 const accountChoices = () =>
   Promise.resolve([
-    account(11, { type: 'card', last_four: '1234', label: 'Monobank - Black •• 1234' }),
+    account(11, { account_number: '26201234', label: 'Monobank - Black 26••••1234' }),
     account(12, {
       institution_id: 2,
       institution_name: 'Interactive Brokers',
@@ -307,7 +306,7 @@ describe('Commissions page', () => {
 });
 
 describe('Commissions page account filters', () => {
-  it('keeps its Institutions filter and adds Account Type and Accounts, with Unknown and External among the accounts', async () => {
+  it('keeps its Institutions filter and adds Accounts, with Unknown and External among the accounts', async () => {
     const list = listStub();
     installApi({
       accounts: { choices: accountChoices },
@@ -321,17 +320,16 @@ describe('Commissions page account filters', () => {
 
     // One Institutions filter: the institution of a commission with an account is the one of the account.
     expect(screen.getByRole('group', { name: 'Institutions' }).elements()).toHaveLength(1);
-    await screen.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_type: ['card'], account_id: [] });
+    expect(screen.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
     await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await expect.element(screen.getByRole('option', { name: 'Unknown' })).toBeVisible();
-    // The accounts of the chosen type, after Select all, Unknown, and External.
+    // The accounts of the commissions, after Select all, Unknown, and External.
     const offered = screen
       .getByRole('option')
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black 26••••1234', 'Interactive Brokers - Main']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null], institution_id: [] });
   });
@@ -363,7 +361,7 @@ describe('Commissions page filters of the account', () => {
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
     await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
-    await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+    await screen.getByRole('option', { name: 'Monobank - Black 26••••1234' }).click();
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 11] });
     await userEvent.keyboard('{Escape}');
@@ -427,7 +425,7 @@ describe('Commissions page Add / Bulk Update', () => {
     await pick('External');
     await expect.element(box).toBeChecked();
     await expect.element(box).toBeDisabled();
-    await pick('Monobank - Black •• 1234');
+    await pick('Monobank - Black 26••••1234');
     await expect.element(box).toBeChecked();
     await expect.element(box).toBeEnabled();
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('3');
@@ -519,7 +517,7 @@ describe('Commissions page Add / Bulk Update', () => {
         await screen.getByRole('option', { name: 'Banking' }).click();
       } else {
         await dialog.getByRole('combobox', { name: 'Account *' }).click();
-        await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+        await screen.getByRole('option', { name: 'Monobank - Black 26••••1234' }).click();
         await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
       }
       await expect.element(investment).toBeChecked();
@@ -561,7 +559,7 @@ describe('Commissions page Add / Bulk Update', () => {
     expect(dialog.getByRole('combobox', { name: 'Institution' }).elements()).toHaveLength(0);
     // No account yet: every type.
     expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
-    await pick('Monobank - Black •• 1234');
+    await pick('Monobank - Black 26••••1234');
     expect(await types()).toEqual(['ATM', 'Banking', 'Unknown']);
     await pick('Unknown');
     expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
@@ -571,7 +569,7 @@ describe('Commissions page Add / Bulk Update', () => {
     const investment = dialog.getByRole('checkbox', { name: 'Investment' });
     await expect.element(investment).toBeChecked();
     // A card of a bank takes no Broker commission: the type goes back to Unknown, and it is no investment.
-    await pick('Monobank - Black •• 1234');
+    await pick('Monobank - Black 26••••1234');
     await expect.element(type).toHaveTextContent('Unknown');
     await expect.element(investment).not.toBeChecked();
 
@@ -1040,7 +1038,7 @@ describe('Commissions page refund', () => {
     await expect.element(type).toBeDisabled();
 
     await dialog.getByRole('combobox', { name: 'Account *' }).click();
-    await screen.getByRole('option', { name: 'Monobank - Black •• 1234' }).click();
+    await screen.getByRole('option', { name: 'Monobank - Black 26••••1234' }).click();
     await expect.element(type).toHaveTextContent('Broker');
     await expect.element(dialog.getByRole('checkbox', { name: 'Investment' })).toBeChecked();
     await dialog.getByRole('button', { name: 'Save' }).click();

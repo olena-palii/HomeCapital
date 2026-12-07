@@ -10,7 +10,7 @@ function setup() {
   const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' })).id;
   const account = (institution_id: number, name: string, input: Record<string, unknown> = {}) =>
     unwrap(services.accounts.create({ institution_id, name, ...input }));
-  const main = account(ibkr, 'Main', { last_four: '7788' });
+  const main = account(ibkr, 'Main', { account_number: '26207788' });
   const trade = account(xtb, 'Trade');
   const black = account(mono, 'Black');
   return { services, ibkr, xtb, main, trade, black };
@@ -65,9 +65,9 @@ describe('DividendService account', () => {
     ).toEqual({ updated: 2 });
   });
 
-  it('an import row with account or last_four gets the account of its broker; a row with the broker alone has none', () => {
+  it('an import row with account or account_number gets the account of its broker; a row with the broker alone has none', () => {
     const { services, ibkr, main } = setup();
-    const header = ['date', 'broker', 'account', 'last_four', 'stock', 'original_amount', 'original_currency'];
+    const header = ['date', 'broker', 'account', 'account_number', 'stock', 'original_amount', 'original_currency'];
     const result = services.dividends.import([
       header,
       ['2026-03-10', 'IBKR', 'Main', '', 'AAPL', '1', 'USD'],

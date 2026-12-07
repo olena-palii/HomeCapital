@@ -20,8 +20,8 @@ const balance = (id: number, fields: Partial<BalanceRow> = {}): BalanceRow => ({
   institution_name: 'Monobank',
   institution_kind: 'bank',
   account_name: 'Black',
-  account_type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   account_currency: null,
   account_status: 'active',
   original_amount: 1200,
@@ -58,14 +58,15 @@ const account = (
 ): AccountChoice => ({
   id,
   institution_id: institution[0],
-  identifiers: [],
   institution_name: institution[1],
   institution_kind: institution[2],
   name,
-  label: `${institution[1]} - ${name}${fields.last_four ? ` •• ${fields.last_four}` : ''}`,
+  label: [`${institution[1]} - ${name}`, fields.account_number ? `26••••${fields.account_number.slice(-4)}` : '']
+    .filter(Boolean)
+    .join(' '),
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -82,8 +83,8 @@ const accountChoices = () =>
     account(5, [0, 'Cash', 'cash'], 'Wallet'),
     account(4, IBKR, 'Main', { currency: 'USD' }),
     account(1, MONO, 'Black'),
-    account(2, MONO, 'White', { type: 'card', last_four: '1234', currency: 'EUR' }),
-    account(3, MONO, 'Old', { type: 'card', status: 'closed' }),
+    account(2, MONO, 'White', { account_number: '26201234', currency: 'EUR' }),
+    account(3, MONO, 'Old', { status: 'closed' }),
   ]);
 
 /** Every currency of the backend: EUR and USD, both default. */
@@ -137,14 +138,14 @@ const today = () => {
 };
 
 describe('Balances page', () => {
-  it('the Account column shows the institution with its kind icon, the account name, a card mark, and the number', async () => {
+  it('the Account column shows the institution with its kind icon, the account name, and the shown number', async () => {
     installApi({
       balances: {
         list: listStub([
           balance(1, {
             account_name: 'White',
-            account_type: 'card',
-            last_four: '1234',
+            account_number: '26201234',
+            iban: null,
             account_currency: 'UAH',
             description: 'On card',
           }),
@@ -173,14 +174,12 @@ describe('Balances page', () => {
     await expect.element(card.getByRole('img', { name: 'Bank' })).toBeVisible();
     await expect.element(card.getByText('Monobank')).toBeVisible();
     await expect.element(card.getByText('White')).toBeVisible();
-    await expect.element(card.getByText('•• 1234')).toBeVisible();
-    await expect.element(card.getByRole('img', { name: 'Card' })).toBeVisible();
+    await expect.element(card.getByText('26••••1234')).toBeVisible();
     // The currency of the account stands between its name and its number; a multi-currency account has none.
-    expect(card.getByRole('cell').nth(2).element().textContent).toBe('Monobank-WhiteUAH•• 1234');
+    expect(card.getByRole('cell').nth(2).element().textContent).toBe('Monobank-WhiteUAH26••••1234');
     const cash = table.getByRole('row').filter({ hasText: 'In hand' });
     await expect.element(cash.getByRole('img', { name: 'Cash' })).toBeVisible();
     await expect.element(cash.getByText('Wallet')).toBeVisible();
-    expect(cash.getByRole('img', { name: 'Card' }).query()).toBeNull();
     expect(cash.element().textContent).not.toContain('••');
     expect(cash.getByRole('cell').nth(2).element().textContent).toBe('Cash-Wallet');
     // The name of an account stays on one line of the table.
@@ -195,9 +194,7 @@ describe('Balances page details', () => {
   it('Balance Details names the institution and the account on their own rows', async () => {
     installApi({
       balances: {
-        list: listStub([
-          balance(1, { account_name: 'White', account_type: 'card', last_four: '1234', account_currency: 'UAH' }),
-        ]),
+        list: listStub([balance(1, { account_name: 'White', account_number: '26201234', account_currency: 'UAH' })]),
       },
     });
     const screen = await render(page());
@@ -213,16 +210,15 @@ describe('Balances page details', () => {
       ['Date', '2025-03-10'],
       ['Institution', 'Monobank'],
       // As a tooltip writes the value: its parts with spaces between them.
-      ['Account', 'White UAH •• 1234'],
+      ['Account', 'White UAH 26••••1234'],
     ]);
     const term = (name: string) => panel.getByText(name, { exact: true }).element().nextElementSibling as HTMLElement;
     expect(term('Institution').querySelector('[aria-label="Bank"]')).not.toBeNull();
-    expect(term('Account').querySelector('[aria-label="Card"]')).not.toBeNull();
   });
 });
 
 describe('Balances page filters', () => {
-  it('the Accounts filter offers the accounts of the chosen institutions and account types', async () => {
+  it('the Accounts filter offers the accounts of the chosen institutions', async () => {
     const list = listStub();
     installApi({ balances: { list } });
     const screen = await render(page());
@@ -243,7 +239,7 @@ describe('Balances page filters', () => {
       'Cash - Wallet',
       'Interactive Brokers - Main USD',
       'Monobank - Black',
-      'Monobank - White EUR •• 1234',
+      'Monobank - White EUR 26••••1234',
     ]);
     await screen.getByRole('option', { name: 'Monobank - Black' }).click();
     await screen.getByRole('option', { name: 'Interactive Brokers - Main USD' }).click();
@@ -257,15 +253,8 @@ describe('Balances page filters', () => {
     await screen.getByRole('option', { name: 'Monobank' }).click();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [1], account_id: [1] });
-
-    // A type narrows them further.
-    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
-    await expect
-      .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ institution_id: [1], account_type: ['card'], account_id: [] });
-    await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
-    await expect.element(screen.getByRole('option', { name: 'Monobank - White EUR •• 1234' })).toBeVisible();
-    expect(offered()).toEqual(['Monobank - White EUR •• 1234']);
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('account_type');
+    expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
   });
 
   it('the Institutions and Accounts filters find an option by a part of its name', async () => {
@@ -288,7 +277,7 @@ describe('Balances page filters', () => {
     await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await screen.getByRole('textbox', { name: 'Search account...' }).fill('1234');
     await expect.element(screen.getByRole('option', { name: 'Cash - Wallet' })).not.toBeInTheDocument();
-    expect(offered()).toEqual(['Monobank - White EUR •• 1234']);
+    expect(offered()).toEqual(['Monobank - White EUR 26••••1234']);
   });
 
   it('the Institutions filter lists Cash first, then the institutions A to Z, one with only closed accounts among them', async () => {
@@ -329,11 +318,8 @@ describe('Balances page Add', () => {
     await accountField.click();
     const first = screen.getByRole('option').first();
     await expect.element(first).toHaveAccessibleName('Cash - Wallet');
-    // The list shows an account as the table does: the kind icon, and a card icon before the name of a card.
+    // The list shows an account as the table does, with the kind icon.
     await expect.element(first.getByRole('img', { name: 'Cash' })).toBeVisible();
-    const white = screen.getByRole('option', { name: 'Monobank - White EUR •• 1234' });
-    await expect.element(white.getByRole('img', { name: 'Card' })).toBeVisible();
-    expect(first.getByRole('img', { name: 'Card' }).elements()).toHaveLength(0);
     expect(
       screen
         .getByRole('option')
@@ -343,7 +329,7 @@ describe('Balances page Add', () => {
       'Cash - Wallet',
       'Interactive Brokers - Main USD',
       'Monobank - Black',
-      'Monobank - White EUR •• 1234',
+      'Monobank - White EUR 26••••1234',
       // A closed account is named Closed after its label.
       'Monobank - Old Closed',
     ]);
@@ -475,7 +461,7 @@ describe('Balances page Bulk Update starts', () => {
 });
 
 describe('Balances page export and import', () => {
-  it('the Account column exports the institution, type, name, and last four digits of the account', async () => {
+  it('the Account column exports the institution, name, and number of the account', async () => {
     const exported = vi.fn<Api['balances']['export']>(() => Promise.resolve({ ok: true as const, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/balances.csv' } }),
@@ -488,29 +474,28 @@ describe('Balances page export and import', () => {
 
     await expect
       .poll(() => exported.mock.lastCall?.[1])
-      .toEqual(['date', 'institution', 'account_type', 'account', 'last_four', 'amount', 'currency', 'description']);
+      .toEqual(['date', 'institution', 'account', 'account_number', 'amount', 'currency', 'description']);
     await expect
       .poll(() => saveCsv.mock.lastCall?.[1][0])
       .toEqual([
         'Date',
         'Institution',
-        'Account Type',
         'Account Name',
-        'Last Four Digits',
+        'Account Number',
         'Converted Amount',
         'Converted Currency',
         'Description',
       ]);
   });
 
-  it('a file names the parts of an account by the exported headers, and the last four digits also as Number', async () => {
+  it('a file names the parts of an account by the exported headers', async () => {
     installApi();
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
     const file = new File(
       [
-        'Date,Institution,Account Type,Account Name,Number,Original Amount,Original Currency\n2026-03-10,Monobank,card,Black,2234,10,UAH\n',
+        'Date,Institution,Account Name,Account Number,Original Amount,Original Currency\n2026-03-10,Monobank,Black,26202234,10,UAH\n',
       ],
       'balances.csv',
       { type: 'text/csv' },
@@ -520,8 +505,7 @@ describe('Balances page export and import', () => {
     const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
     await expect.element(column('Institution')).toHaveTextContent('Institution');
     await expect.element(column('Account Name')).toHaveTextContent('Account Name');
-    await expect.element(column('Account Type')).toHaveTextContent('Account Type');
-    await expect.element(column('Last Four Digits')).toHaveTextContent('Number');
+    await expect.element(column('Account Number')).toHaveTextContent('Account Number');
     // Any part that names one account is enough, so no part of the account is required.
     await expect.element(wizard.getByText('Account Name *', { exact: true })).not.toBeInTheDocument();
   });
@@ -540,7 +524,7 @@ describe('Balances page export and import', () => {
     );
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
 
-    const message = 'Please map at least one account field: Institution, Account Type, Account Name, Last Four Digits';
+    const message = 'Please map at least one account field: Institution, Account Name, Account Number';
     await expect.element(wizard.getByText(message)).toBeVisible();
     await wizard.getByRole('combobox', { name: 'Column for Institution', exact: true }).click();
     await screen.getByRole('option', { name: 'Bank' }).click();
@@ -548,7 +532,7 @@ describe('Balances page export and import', () => {
     await expect.element(wizard.getByText(message)).not.toBeInTheDocument();
   });
 
-  it('a value set by hand offers the institutions and the account names of the accounts, and the type and digits as their fields', async () => {
+  it('a value set by hand offers the institutions and the account names of the accounts, and the number as its field', async () => {
     installApi();
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Import CSV' }).click();
@@ -577,11 +561,8 @@ describe('Balances page export and import', () => {
     expect(optionNames()).toEqual(['Black', 'Old', 'White']);
     await screen.getByRole('option', { name: 'White' }).click();
 
-    const type = await setValue('Account Type');
-    await expect.element(type.getByRole('radio', { name: 'Account' })).toBeChecked();
-    await type.getByRole('radio', { name: 'Card' }).click();
-    const digits = await setValue('Last Four Digits');
-    await digits.getByRole('textbox', { name: 'Last Four Digits' }).fill('12a345');
+    const number = await setValue('Account Number');
+    await number.getByRole('textbox', { name: 'Account Number' }).fill('4711223344/2010');
 
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Next' }).click();
@@ -591,9 +572,8 @@ describe('Balances page export and import', () => {
       '10',
       'UAH',
       'Monobank',
-      'Card',
       'White',
-      '1234',
+      '4711223344/2010',
     ]);
   });
 });

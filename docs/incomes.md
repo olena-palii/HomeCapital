@@ -142,7 +142,7 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `passive`, and
+- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `passive`, and
       `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `category` shows the income category name; `amount` and `currency` show the converted amount and its currency,
       and `amount` is empty when there is no rate or no default currency was chosen.

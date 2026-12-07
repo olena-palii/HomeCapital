@@ -27,7 +27,7 @@ import type {
 } from './core';
 import type { CatalogService } from './catalogs';
 import { externalAccountField } from './record-accounts';
-import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
+import type { AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import { FEE_COLUMNS, FeeLinks, feeRecordFields, recordBaseOf, linkValues } from './fee-links';
@@ -103,7 +103,7 @@ const fields = (
     ...feeRecordFields(),
   }) as const satisfies FieldsOf<Omit<TaxDto, 'tax_year'>>;
 
-type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter; institution_id: AccountInstitutionFilter };
+type Fields = ReturnType<typeof fields> & { institution_id: AccountInstitutionFilter };
 /**
  * The fields and the `yearBy`, `linked`, `refund`, and `amount_range` list filters. They are not fields of a tax, so `fields` does
  * not hold them: they are only typed here, so the filter DTO of the list, export, and batch calls names them.
@@ -120,9 +120,8 @@ type TaxFields = Fields & {
 const EXPORT_COLUMNS = [
   'date',
   'institution',
-  'account_type',
   'account',
-  'last_four',
+  'account_number',
   'external',
   'original_amount',
   'original_currency',

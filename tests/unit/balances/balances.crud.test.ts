@@ -11,8 +11,7 @@ describe('BalanceService account', () => {
     const black = addAccount(services, {
       institution_id: mono.id,
       name: 'Black',
-      type: 'card',
-      last_four: '1234',
+      account_number: '26201234',
       status: 'closed',
     });
     expect(services.balances.create(base)).toMatchObject({ ok: false, issues: [{ field: 'account_id' }] });
@@ -20,13 +19,13 @@ describe('BalanceService account', () => {
     for (const currency of [undefined, 'EUR'])
       expect(services.balances.list({ currency }).items[0]).toMatchObject({
         account_id: black.id,
-        account: 'Monobank - Black •• 1234',
+        account: 'Monobank - Black 26••••1234',
         institution_id: mono.id,
         institution_name: 'Monobank',
         institution_kind: 'bank',
         account_name: 'Black',
-        account_type: 'card',
-        last_four: '1234',
+        account_number: '26201234',
+        iban: null,
         account_currency: null,
         account_status: 'closed',
       });
@@ -105,22 +104,20 @@ describe('BalanceService account', () => {
     });
   });
 
-  it('the institution, account type, and account filters limit balances to the accounts they match', () => {
+  it('the institution and account filters limit balances to the accounts they match', () => {
     const services = newBalanceServices();
     const mono = addBank(services, 'Monobank');
     const privat = addBank(services, 'Privatbank');
-    const card = addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card' });
+    const card = addAccount(services, { institution_id: mono.id, name: 'Black' });
     const account = addAccount(services, { institution_id: mono.id, name: 'Savings' });
-    const other = addAccount(services, { institution_id: privat.id, name: 'Gold', type: 'card' });
+    const other = addAccount(services, { institution_id: privat.id, name: 'Gold' });
     const [inCard, inAccount, inOther] = [card, account, other].map((a) => addBalance(services, { account_id: a.id }));
     for (const currency of [undefined, 'EUR']) {
       const ids = (filter: object) =>
         services.balances.list({ ...filter, currency, sortBy: 'id' }).items.map((row) => row.id);
       expect(ids({ institution_id: [mono.id] })).toEqual([inCard.id, inAccount.id]);
-      expect(ids({ account_type: ['card'] })).toEqual([inCard.id, inOther.id]);
-      expect(ids({ institution_id: [mono.id], account_type: ['card'] })).toEqual([inCard.id]);
       expect(ids({ account_id: [account.id, other.id] })).toEqual([inAccount.id, inOther.id]);
-      expect(ids({ institution_id: [privat.id], account_type: ['account'] })).toEqual([]);
+      expect(ids({ institution_id: [privat.id], account_id: [account.id] })).toEqual([]);
     }
   });
 
@@ -138,10 +135,10 @@ describe('BalanceService account', () => {
     expect(services.balances.options('institution_id').sort()).toEqual(['0', String(mono.id)].sort());
   });
 
-  it('search finds a balance by the name of its institution, the name of its account, and its last four digits, with a currency chosen and without one', () => {
+  it('search finds a balance by the name of its institution, the name of its account, and its numbers, with a currency chosen and without one', () => {
     const services = newBalanceServices();
     const mono = addBank(services, 'Monobank');
-    const black = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '4321' });
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', account_number: '26204321' });
     const inMono = addBalance(services, { account_id: black.id });
     addBalance(services);
     for (const currency of [undefined, 'EUR']) {
@@ -182,8 +179,8 @@ describe('BalanceService sorting by account', () => {
     const accounts = [
       addAccount(services, { institution_id: revolut.id, name: 'Main' }),
       addAccount(services, { name: 'Wallet' }),
-      addAccount(services, { institution_id: alfa.id, name: 'Card', last_four: '9000' }),
-      addAccount(services, { institution_id: alfa.id, name: 'Card', last_four: '1000' }),
+      addAccount(services, { institution_id: alfa.id, name: 'Card', account_number: '26209000' }),
+      addAccount(services, { institution_id: alfa.id, name: 'Card', account_number: '26201000' }),
       addAccount(services, { institution_id: alfa.id, name: 'Black' }),
     ];
     const [inRevolut, inCash, card9, card1, black] = accounts.map((a) => addBalance(services, { account_id: a.id }));

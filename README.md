@@ -50,6 +50,7 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 - [Crypto Investments](docs/crypto-investments.md) — record buys and sales of crypto currencies by crypto exchange, with their proceeds.
 - [Crypto Currencies](docs/crypto-currencies.md) — the crypto currencies crypto investments name, with the quantity of each.
 - [Banks & Brokers](docs/institutions.md) — banks and brokers with the built-in Cash; records point at them.
+- [Cards](docs/cards.md) — the cards that lead to accounts; a statement finds an account by the card it names.
 - [Taxes](docs/taxes.md) — record taxes by country and type.
 - [Commissions](docs/commissions.md) — record fees by type.
 - [Currencies](docs/currencies.md) — fixed catalog with user-picked defaults.

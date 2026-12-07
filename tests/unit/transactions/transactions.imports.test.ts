@@ -71,7 +71,7 @@ describe('TransactionService: transactions by statement import', () => {
   it('a transaction stored before this release or by Import All has no history', () => {
     const { services } = setup();
     services.transactions.import([
-      ['date', 'institution', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency'],
       ['2026-03-01', 'Monobank', 'Black', '1234', '5', 'EUR'],
     ]);
     const [transaction] = services.transactions.list().items;

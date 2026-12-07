@@ -134,7 +134,7 @@ describe('Transfers page', () => {
     // The converted amount with the display currency; a side that does not exist is empty.
     expect(pick('To koruna', [3, 5, 8, 9, 11])).toEqual([
       '2025-03-12',
-      'Monobank-White•• 1234',
+      'Monobank-White26••••1234',
       '99.00',
       'EUR',
       'From euro',
@@ -152,9 +152,6 @@ describe('Transfers page', () => {
       'Withdrawn',
       '',
     ]);
-    await expect
-      .element(table.getByRole('row').filter({ hasText: 'Rent' }).getByRole('img', { name: 'Card' }))
-      .toBeVisible();
     expect(list.mock.lastCall?.[0]).not.toHaveProperty('has');
 
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -196,7 +193,7 @@ describe('Transfers page', () => {
     await expect.element(screen.getByText('1 incoming transfer', { exact: true })).toBeVisible();
   });
 
-  it('the filters Type, Institutions, Account Type, Accounts, Link Status, and Currency send their values', async () => {
+  it('the filters Type, Institutions, Accounts, Link Status, and Currency send their values', async () => {
     const list = listStub();
     installApi({ transfers: { list } });
     const screen = await render(page());
@@ -227,9 +224,8 @@ describe('Transfers page', () => {
     await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
     await screen.getByRole('option', { name: 'Cash' }).click();
     await userEvent.keyboard('{Escape}');
-    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [], account_type: ['card'] });
-    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [] });
+    expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
 
     // The accounts of the transfers; Koruna has none.
     await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
@@ -388,7 +384,7 @@ describe('Transfers page details', () => {
     expect(panel.getByRole('separator').elements()).toHaveLength(1);
     for (const text of ['100.00 EUR', '2,500.00 CZK', '2025-03-12'])
       expect(panel.getByText(text, { exact: true }).element().className).toContain('font-numeric');
-    await expect.element(panel.getByText('White •• 1234')).toBeVisible();
+    await expect.element(panel.getByText('White 26••••1234')).toBeVisible();
     expect(panel.getByRole('region', { name: 'Other Side' }).query()).toBeNull();
   });
 

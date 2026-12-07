@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.0] - 2026-12-07 - Accounts and Cards
+
+### Added
+
+- Cards page: cards lead to accounts, kept with their last four digits and currency.
+- Account Number and IBAN of an account, shown shortened in every account name.
+- Statement rows find their account by card number, then by account number.
+- A statement format keeps a card, whose currency fills rows without one.
+
+### Changed
+
+- Files name an account by institution, account name, and account number.
+- A statement number that matches no account fails its row instead of creating an account.
+
+### Removed
+
+- Account type, last four digits, and identifiers of an account, with the Account Type filter.
+
 ## [0.76.0] - 2026-12-07 - Parallel Development
 
 ### Added

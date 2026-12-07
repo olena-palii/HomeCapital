@@ -27,12 +27,6 @@ describe('AccountService with related balances', () => {
     expect(services.accounts.batchUpdate([white.id, black.id], { currency: 'USD' })).toEqual(kept);
     expect(services.accounts.get(white.id)?.currency).toBeNull();
 
-    unwrap(services.accounts.update(black.id, { type: 'card' }));
-    expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual({
-      ok: false,
-      issues: [{ field: 'currency', message: 'Card has records in other currencies' }],
-    });
-
     unwrap(services.balances.delete(eur.id));
     expect(unwrap(services.accounts.update(black.id, { currency: 'USD' })).currency).toBe('USD');
     expect(unwrap(services.accounts.update(white.id, { currency: 'UAH' })).currency).toBe('UAH');
@@ -226,8 +220,8 @@ describe('AccountService with related statement imports', () => {
   function withImports() {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
-    const black = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1111' });
-    const white = addAccount(services, { institution_id: mono.id, name: 'White', last_four: '2222' });
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', account_number: '26201111' });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White', account_number: '26202222' });
     const importOf = (...numbers: string[]) =>
       unwrap(
         services.transactions.importStatement(
@@ -274,5 +268,36 @@ describe('AccountService with related statement imports', () => {
       count: 1,
       currencies: [],
     });
+  });
+});
+
+describe('AccountService with cards', () => {
+  it('an account with cards in other currencies does not take a currency', () => {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const main = addAccount(services, { institution_id: mono.id, name: 'Main' });
+    const kept = { ok: false, issues: [{ field: 'currency', message: 'Account has cards in other currencies' }] };
+    const card = unwrap(
+      services.cards.create({ account_id: main.id, name: 'Black', last_four: '0727', currency: 'UAH' }),
+    );
+    expect(services.accounts.update(main.id, { currency: 'EUR' })).toEqual(kept);
+    expect(services.accounts.batchUpdate([main.id], { currency: 'EUR' })).toEqual(kept);
+    expect(unwrap(services.accounts.update(main.id, { currency: 'UAH' })).currency).toBe('UAH');
+    unwrap(services.accounts.update(main.id, { currency: '' }));
+    // A multi-currency card is in other currencies than any one.
+    unwrap(services.cards.update(card.id, { currency: '' }));
+    expect(services.accounts.update(main.id, { currency: 'UAH' })).toEqual(kept);
+  });
+
+  it('deleting an account deletes its cards', () => {
+    const services = newServices();
+    const mono = addBank(services, 'Monobank');
+    const main = addAccount(services, { institution_id: mono.id, name: 'Main' });
+    const other = addAccount(services, { institution_id: mono.id, name: 'Other' });
+    unwrap(services.cards.create({ account_id: main.id, name: 'Black', last_four: '0727' }));
+    const kept = unwrap(services.cards.create({ account_id: other.id, name: 'White', last_four: '0411' }));
+    expect(services.accounts.relations(main.id)).toEqual([]);
+    unwrap(services.accounts.batchDelete([main.id]));
+    expect(services.cards.list().items.map((card) => card.id)).toEqual([kept.id]);
   });
 });

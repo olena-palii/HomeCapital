@@ -3,7 +3,7 @@ import { unwrap } from '../helpers';
 import { addAccount, addBank, newServices } from './helpers';
 
 describe('AccountService', () => {
-  it('an account added with an institution and a name is an active multi-currency account of the type account', () => {
+  it('an account added with an institution and a name is an active multi-currency account', () => {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
     const account = unwrap(services.accounts.create({ institution_id: mono.id, name: 'Black' }));
@@ -11,46 +11,63 @@ describe('AccountService', () => {
       institution_id: mono.id,
       name: 'Black',
       currency: null,
-      type: 'account',
-      last_four: null,
       status: 'active',
     });
     expect(services.accounts.list().items.map((a) => a.name)).toEqual(['Black']);
   });
 
-  it('last four digits must be 4 digits', () => {
+  it('accounts of one institution with one name differ by their shown number, and are the same without numbers', () => {
     const services = newServices();
-    const mono = addBank(services, 'Monobank');
-    for (const last_four of ['123', '12345', '12a4'])
-      expect(services.accounts.create({ institution_id: mono.id, name: 'Black', last_four })).toEqual({
-        ok: false,
-        issues: [{ field: 'last_four', message: 'Last four digits must be 4 digits' }],
-      });
-    expect(addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1234' }).last_four).toBe('1234');
-  });
-
-  it('accounts of one institution with one name differ by their last four digits, and not by type, currency, or status', () => {
-    const services = newServices();
-    const mono = addBank(services, 'Monobank');
-    const privat = addBank(services, 'Privatbank');
-    const black = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1234' });
+    const fio = addBank(services, 'Fio');
+    const north = addBank(services, 'Northbank');
     const duplicate = { ok: false, issues: [{ message: 'Duplicate entry' }] };
+    const main = addAccount(services, { institution_id: fio.id, name: 'Main', account_number: '4711223344/2010' });
+    // The same shown number, 47••••3344, of another account number, in another currency and status.
     expect(
       services.accounts.create({
-        institution_id: mono.id,
-        name: 'black',
-        last_four: '1234',
-        type: 'card',
-        currency: 'UAH',
+        institution_id: fio.id,
+        name: 'main',
+        account_number: '47 0000 3344/0100',
+        currency: 'CZK',
         status: 'closed',
       }),
     ).toEqual(duplicate);
-    const other = addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '5678' });
-    addAccount(services, { institution_id: mono.id, name: 'Black' });
-    addAccount(services, { institution_id: privat.id, name: 'Black', last_four: '1234' });
-    expect(services.accounts.update(other.id, { last_four: '1234' })).toEqual(duplicate);
-    expect(unwrap(services.accounts.update(black.id, { type: 'card' })).type).toBe('card');
-    expect(services.accounts.batchUpdate([black.id], { institution_id: privat.id })).toEqual(duplicate);
+    const other = addAccount(services, { institution_id: fio.id, name: 'Main', account_number: '1234567890' });
+    const plain = addAccount(services, { institution_id: fio.id, name: 'Main' });
+    expect(services.accounts.create({ institution_id: fio.id, name: 'MAIN' })).toEqual(duplicate);
+    addAccount(services, { institution_id: north.id, name: 'Main', account_number: '4711223344/2010' });
+    expect(services.accounts.update(other.id, { account_number: '4712343344/0000' })).toEqual(duplicate);
+    expect(services.accounts.update(plain.id, { account_number: '4711113344' })).toEqual(duplicate);
+    expect(services.accounts.batchUpdate([main.id], { institution_id: north.id })).toEqual(duplicate);
+  });
+
+  it('the label of an account shows its currency and its shortened account number, else IBAN', () => {
+    const services = newServices();
+    const fio = addBank(services, 'Fio');
+    const mono = addBank(services, 'Monobank');
+    addAccount(services, {
+      institution_id: fio.id,
+      name: 'Main',
+      currency: 'CZK',
+      account_number: '4711223344/2010',
+      iban: 'CZ6508000000192000145399',
+    });
+    addAccount(services, {
+      institution_id: mono.id,
+      name: 'UAH',
+      currency: 'UAH',
+      iban: 'UA44 1234 5600 0000 0012 3456 0005',
+    });
+    addAccount(services, { institution_id: mono.id, name: 'Wise', account_number: '5500112241/TESTUS33' });
+    addAccount(services, { institution_id: mono.id, name: 'Short', account_number: '12 34 56' });
+    addAccount(services, { name: 'Wallet' });
+    expect(services.accounts.choices().map((a) => a.label)).toEqual([
+      'Cash - Wallet',
+      'Fio - Main CZK 47••••3344',
+      'Monobank - Short 123456',
+      'Monobank - UAH UAH UA44••••0005',
+      'Monobank - Wise 55••••2241',
+    ]);
   });
 
   it('sorting by institution orders accounts by the name of the institution', () => {
@@ -67,13 +84,13 @@ describe('AccountService', () => {
     expect(sorted('desc')).toEqual(['Revolut', 'Cash', 'alfa']);
   });
 
-  it('search finds accounts by their name, their last four digits, and the name of their institution', () => {
+  it('list searches and sorts by the numbers, and filters by institution and status', () => {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
     const privat = addBank(services, 'Privatbank');
-    addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1234' });
-    addAccount(services, { institution_id: mono.id, name: 'White' });
-    addAccount(services, { institution_id: privat.id, name: 'Mono savings' });
+    addAccount(services, { institution_id: mono.id, name: 'Black', account_number: '26201234' });
+    addAccount(services, { institution_id: mono.id, name: 'White', iban: 'UA44 1234 5600 0000 0012 3456 0005' });
+    addAccount(services, { institution_id: privat.id, name: 'Mono savings', status: 'closed' });
     addAccount(services, { name: 'Wallet' });
     const found = (search: string) =>
       services.accounts
@@ -83,15 +100,22 @@ describe('AccountService', () => {
     expect(found('MONO')).toEqual(['Monobank Black', 'Monobank White', 'Privatbank Mono savings']);
     expect(found('privat')).toEqual(['Privatbank Mono savings']);
     expect(found('cash')).toEqual(['Cash Wallet']);
-    expect(found('123')).toEqual(['Monobank Black']);
+    expect(found('6201')).toEqual(['Monobank Black']);
+    expect(found('3456')).toEqual(['Monobank White']);
     expect(found('nothing')).toEqual([]);
+    const names = (options: Parameters<typeof services.accounts.list>[0]) =>
+      services.accounts.list(options).items.map((a) => a.name);
+    expect(names({ sortBy: 'account_number', sortOrder: 'desc' }).slice(0, 1)).toEqual(['Black']);
+    expect(names({ sortBy: 'iban', sortOrder: 'desc' }).slice(0, 1)).toEqual(['White']);
+    expect(names({ institution_id: [mono.id] })).toEqual(['Black', 'White']);
+    expect(names({ status: ['closed'] })).toEqual(['Mono savings']);
   });
 
   it('choices list active accounts before closed ones, the accounts of Cash first, then by institution name and by name', () => {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
     const alfa = addBank(services, 'Alfa');
-    addAccount(services, { institution_id: mono.id, name: 'White', last_four: '1234' });
+    addAccount(services, { institution_id: mono.id, name: 'White', account_number: '26201234' });
     addAccount(services, { institution_id: mono.id, name: 'Black' });
     addAccount(services, { institution_id: alfa.id, name: 'Old', status: 'closed' });
     addAccount(services, { institution_id: alfa.id, name: 'Main' });
@@ -101,19 +125,19 @@ describe('AccountService', () => {
       'Cash - Wallet',
       'Alfa - Main',
       'Monobank - Black',
-      'Monobank - White •• 1234',
+      'Monobank - White 26••••1234',
       'Cash - Safe',
       'Alfa - Old',
     ]);
   });
 
-  it('batch update renames accounts that differ in their last four digits, and rejects a name that makes two the same', () => {
+  it('a batch update takes institution, name, currency, and status only', () => {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
-    const card = { institution_id: mono.id, type: 'card' };
-    const first = addAccount(services, { ...card, name: 'Чорна', last_four: '1111' });
-    const second = addAccount(services, { ...card, name: 'Чорна', last_four: '2222' });
-    const white = addAccount(services, { ...card, name: 'White', last_four: '1111' });
+    const north = addBank(services, 'Northbank');
+    const first = addAccount(services, { institution_id: mono.id, name: 'Чорна', account_number: '1111111111' });
+    const second = addAccount(services, { institution_id: mono.id, name: 'Чорна', account_number: '2222222222' });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White', account_number: '11 0000 1111' });
     const plain = addAccount(services, { institution_id: mono.id, name: 'Plain' });
     const names = (...ids: number[]) => ids.map((id) => services.accounts.get(id)?.name);
     const duplicate = { ok: false, issues: [{ message: 'Duplicate entry' }] };
@@ -122,11 +146,25 @@ describe('AccountService', () => {
     expect(unwrap(services.accounts.batchUpdate([first.id, second.id], { name: 'Black' }))).toEqual({ updated: 2 });
     expect(names(first.id, second.id)).toEqual(['Black', 'Black']);
 
-    // White •• 1111 would be the same as Black •• 1111; two accounts without digits would be the same too.
+    // White 11••••1111 would be the same as Black 11••••1111; two accounts without numbers would be the same too.
     expect(services.accounts.batchUpdate([white.id], { name: 'black' })).toEqual(duplicate);
     const other = addAccount(services, { institution_id: mono.id, name: 'Other' });
     expect(services.accounts.batchUpdate([plain.id, other.id], { name: 'Savings' })).toEqual(duplicate);
     expect(names(white.id, plain.id, other.id)).toEqual(['White', 'Plain', 'Other']);
     expect(services.accounts.batchUpdate([white.id], { name: '' })).toMatchObject({ ok: false });
+
+    unwrap(
+      services.accounts.batchUpdate([first.id, second.id], {
+        institution_id: north.id,
+        currency: 'UAH',
+        status: 'closed',
+      }),
+    );
+    expect([services.accounts.get(first.id), services.accounts.get(second.id)]).toMatchObject([
+      { institution_id: north.id, currency: 'UAH', status: 'closed', account_number: '1111111111' },
+      { institution_id: north.id, currency: 'UAH', status: 'closed', account_number: '2222222222' },
+    ]);
+    for (const patch of [{ account_number: '9999999999' }, { iban: 'UA441234560000000012345600 05' }])
+      expect(services.accounts.batchUpdate([first.id], patch)).toMatchObject({ ok: false });
   });
 });

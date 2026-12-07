@@ -51,7 +51,7 @@ describe('StatementFormatService', () => {
           institution_id: north.id,
           institution: 'Northbank',
           account_id: current.id,
-          account: 'Current •• 1111',
+          account: 'Current 26••••1111',
           steps: 2,
           time_zone: 'UTC',
           last_used_at: null,
@@ -128,10 +128,11 @@ describe('StatementFormatService', () => {
     );
   });
 
-  it('a format without an account whose step sets no account and maps no account number is refused and named', () => {
+  it('a format maps Card Number, and a format without any account field still needs the account of the file', () => {
     const { services, north, current } = setup();
     const steps = [
-      step({ name: 'Cards', columns: { Date: 'date', Amount: 'original_amount', Card: 'account_number' } }),
+      step({ name: 'Cards', columns: { Date: 'date', Amount: 'original_amount', Card: 'card_number' } }),
+      step({ name: 'Accounts', columns: { Date: 'date', Amount: 'original_amount', IBAN: 'account_number' } }),
       step({ name: 'Savings', fixed: { account_id: String(current.id) } }),
       step({ name: 'Fees' }),
     ];
@@ -139,6 +140,9 @@ describe('StatementFormatService', () => {
       ok: false,
       issues: [{ field: 'steps', message: 'Step "Fees" maps no account' }],
     });
+    expect(services.statementFormats.create(format(north.id, { name: 'No fees', steps: steps.slice(0, 3) })).ok).toBe(
+      true,
+    );
     expect(services.statementFormats.create(format(north.id, { steps, account: String(current.id) })).ok).toBe(true);
   });
 
@@ -263,5 +267,55 @@ describe('StatementFormatService', () => {
       ['Card', 'Europe/Prague'],
       ['Savings', 'UTC'],
     ]);
+  });
+
+  it('a format keeps the card of its account, and a card of another account or without an account is refused', () => {
+    const { services, north, current } = setup();
+    const savings = addAccount(services, { institution_id: north.id, name: 'Savings' });
+    const black = unwrap(services.cards.create({ account_id: current.id, name: 'Black', last_four: '0727' }));
+    const created = unwrap(
+      services.statementFormats.create(format(north.id, { account: String(current.id), card: String(black.id) })),
+    );
+    expect(services.statementFormats.get(created.id)).toMatchObject({
+      account: String(current.id),
+      card: String(black.id),
+    });
+    const refused = {
+      ok: false,
+      issues: [{ field: 'card', message: 'Card must belong to the account of the format' }],
+    };
+    expect(
+      services.statementFormats.create(
+        format(north.id, { name: 'Other', account: String(savings.id), card: String(black.id) }),
+      ),
+    ).toEqual(refused);
+    expect(services.statementFormats.create(format(north.id, { name: 'Other', card: String(black.id) }))).toEqual(
+      refused,
+    );
+    expect(
+      services.statementFormats.create(format(north.id, { name: 'Other', account: String(current.id), card: '9999' })),
+    ).toEqual({ ok: false, issues: [{ field: 'card', message: 'Not found id=9999' }] });
+  });
+
+  it('a deleted card, or one moved to another account, leaves the format with its account and no card', () => {
+    const { services, north, current } = setup();
+    const savings = addAccount(services, { institution_id: north.id, name: 'Savings' });
+    const black = unwrap(services.cards.create({ account_id: current.id, name: 'Black', last_four: '0727' }));
+    const white = unwrap(services.cards.create({ account_id: current.id, name: 'White', last_four: '0833' }));
+    const first = unwrap(
+      services.statementFormats.create(format(north.id, { account: String(current.id), card: String(black.id) })),
+    );
+    const second = unwrap(
+      services.statementFormats.create(
+        format(north.id, { name: 'Second', account: String(current.id), card: String(white.id) }),
+      ),
+    );
+    unwrap(services.cards.batchDelete([black.id]));
+    unwrap(services.cards.update(white.id, { account_id: savings.id }));
+    for (const id of [first.id, second.id]) {
+      const stored = services.statementFormats.get(id);
+      expect(stored?.account).toBe(String(current.id));
+      expect(stored).not.toHaveProperty('card');
+    }
   });
 });

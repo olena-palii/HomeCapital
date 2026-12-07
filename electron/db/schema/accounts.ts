@@ -1,10 +1,10 @@
 import { integer, text } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { currencies } from './currencies';
-import { accountStatuses, accountTypes } from './enums';
+import { accountStatuses } from './enums';
 import { institutions } from './institutions';
 
-/** Where the money of one institution is held: an account or a card of a bank or a broker, or a place of cash. */
+/** Where the money of one institution is held: an account of a bank, a broker, or an exchange, or a place of cash. */
 export const accounts = baseTable('accounts', {
   institution_id: integer('institution_id')
     .notNull()
@@ -12,8 +12,9 @@ export const accounts = baseTable('accounts', {
   name: text('name').notNull(),
   /** Null for a multi-currency account. */
   currency: text('currency').references(() => currencies.code),
-  type: text('type', { enum: accountTypes }).notNull().default('account'),
-  /** The last four digits of the account or card number; null when not set. */
-  last_four: text('last_four'),
+  /** The number of the account as the institution writes it; null when not set. */
+  account_number: text('account_number'),
+  /** The IBAN of the account as typed; null when not set. */
+  iban: text('iban'),
   status: text('status', { enum: accountStatuses }).notNull().default('active'),
 });

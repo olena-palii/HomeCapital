@@ -34,7 +34,7 @@ function withTransactions() {
 }
 
 describe('TransactionService.list', () => {
-  it('filters by flow, status, account, institution, account type, and original currency', () => {
+  it('filters by flow, status, account, institution, and original currency', () => {
     const { services, mono, black, ibkr, gold } = withTransactions();
     expect(listed(services, { flow: ['in'] })).toEqual(['Salary', 'Dividend']);
     expect(listed(services, { flow: ['out'] })).toEqual(['Night', 'Rent', 'Coffee']);
@@ -43,7 +43,6 @@ describe('TransactionService.list', () => {
     expect(listed(services, { account_id: [gold.id] })).toEqual(['Dividend']);
     expect(listed(services, { institution_id: [mono.id] })).toHaveLength(4);
     expect(listed(services, { institution_id: [ibkr.id] })).toEqual(['Dividend']);
-    expect(listed(services, { account_type: ['card'] })).toHaveLength(4);
     expect(listed(services, { original_currency: ['USD'] })).toEqual(['Dividend']);
     expect(black.id).not.toBe(gold.id);
   });

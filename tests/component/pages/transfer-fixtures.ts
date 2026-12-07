@@ -7,14 +7,13 @@ export type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[numb
 export const account = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,
   label: `Monobank - ${name}`,
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -23,7 +22,7 @@ export const account = (id: number, name: string, fields: Partial<AccountChoice>
 });
 
 export const BLACK = account(1, 'Black');
-export const WHITE = account(2, 'White', { type: 'card', last_four: '1234' });
+export const WHITE = account(2, 'White', { account_number: '26201234' });
 export const KORUNA = account(3, 'Koruna', { currency: 'CZK' });
 export const WALLET = account(4, 'Wallet', { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash' });
 /** In the order `accounts.choices()` gives them: Cash first. */
@@ -45,7 +44,7 @@ export const transfer = (id: number, fields: Partial<TransferRow> = {}): Transfe
   sent_transaction_id: null,
   incoming_id: id * 10 + 1,
   to_account_id: 2,
-  to_account: 'Monobank - White •• 1234',
+  to_account: 'Monobank - White 26••••1234',
   to: WHITE,
   received_date: '2025-03-10',
   received_amount: 100,

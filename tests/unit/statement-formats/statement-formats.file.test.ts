@@ -22,10 +22,10 @@ function withFile() {
 
 type Services = ReturnType<typeof withFile>['services'];
 
-/** Northbank with the accounts Current •• 1111 and Savings, added in this order. */
+/** Northbank with the accounts Current 26••••1111 and Savings, added in this order. */
 function northbank(services: Services) {
   const north = addBank(services, 'Northbank');
-  const current = addAccount(services, { institution_id: north.id, name: 'Current', last_four: '1111' });
+  const current = addAccount(services, { institution_id: north.id, name: 'Current', account_number: '26201111' });
   const savings = addAccount(services, { institution_id: north.id, name: 'Savings' });
   return { north, current, savings };
 }
@@ -83,7 +83,7 @@ describe('StatementFormatService: formats as a file', () => {
     );
   });
 
-  it('the file names an institution and an account by name', async () => {
+  it('a formats file names the account by its name and its shown number', async () => {
     const { services, saved } = withFile();
     const { north, current, savings } = northbank(services);
     const steps = [step({ name: 'Savings', fixed: { account_id: String(savings.id) } })];
@@ -94,7 +94,7 @@ describe('StatementFormatService: formats as a file', () => {
         {
           name: 'Card',
           institution: 'Northbank',
-          account: 'Current •• 1111',
+          account: 'Current 26••••1111',
           header: ['Date', 'Amount', 'Card'],
           steps: [{ ...steps[0], fixed: { account_id: 'Savings' } }],
           time_zone: 'UTC',
@@ -153,13 +153,13 @@ describe('StatementFormatService: formats as a file', () => {
     const base = { header: ['Date', 'Amount'], steps: [step()] };
     const text = JSON.stringify({
       formats: [
-        { ...base, name: 'South', institution: 'Southbank', account: 'Current •• 1111' },
+        { ...base, name: 'South', institution: 'Southbank', account: 'Current 26••••1111' },
         { ...base, name: 'Card', institution: 'Northbank', account: 'Black' },
         {
           ...base,
           name: 'Fees',
           institution: 'Northbank',
-          account: 'Current •• 1111',
+          account: 'Current 26••••1111',
           steps: [step({ fixed: { account_id: 'Gold' } })],
         },
       ],
@@ -258,5 +258,31 @@ describe('StatementFormatService: formats as a file', () => {
     });
     unwrap(older.statementFormats.importFile(JSON.stringify({ formats: withoutZone })));
     expect(older.statementFormats.all().map((f) => f.time_zone)).toEqual(['UTC']);
+  });
+
+  it('a formats file names the card of a format by its name, currency, and last four digits', async () => {
+    const { services, saved } = withFile();
+    const { north, current } = northbank(services);
+    const black = unwrap(
+      services.cards.create({ account_id: current.id, name: 'Black', currency: 'UAH', last_four: '0727' }),
+    );
+    unwrap(services.statementFormats.create(format(north.id, { account: String(current.id), card: String(black.id) })));
+    unwrap(await services.statementFormats.exportFile({}));
+    expect(formatsOf(saved())[0]).toMatchObject({ account: 'Current 26••••1111', card: 'Black UAH •• 0727' });
+
+    const other = withFile();
+    const target = northbank(other.services);
+    const card = unwrap(
+      other.services.cards.create({ account_id: target.current.id, name: 'Black', currency: 'UAH', last_four: '0727' }),
+    );
+    expect(other.services.statementFormats.importNew(saved())).toMatchObject({ ok: true, data: { imported: 1 } });
+    expect(other.services.statementFormats.all()[0]).toMatchObject({ card: String(card.id) });
+
+    const missing = withFile();
+    northbank(missing.services);
+    expect(missing.services.statementFormats.importNew(saved())).toEqual({
+      ok: false,
+      issues: [{ field: 'formats', message: 'Format "Card": Card "Black UAH •• 0727" is not found' }],
+    });
   });
 });

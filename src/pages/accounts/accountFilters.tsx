@@ -1,8 +1,7 @@
-import { SearchMultiSelect, ToggleGroup } from '../../components/base';
+import { SearchMultiSelect } from '../../components/base';
 import type { SearchOption } from '../../components/base';
 import { FilterGroup } from '../../components/data';
 import { accountOption } from './accountOption';
-import { accountTypeOptions } from './accounts';
 import { institutionsByName, kindIcons } from './institutions';
 import { keptAccounts, offeredAccounts } from './offeredAccounts';
 import type { AccountChoices, AccountFilter } from './offeredAccounts';
@@ -12,7 +11,7 @@ export type { AccountChoices, AccountFilter };
 /** The institutions of the accounts of the records, as options: each once. */
 function institutionOptions(choices: Partial<AccountChoices>): SearchOption[] {
   const options = new Map<string, SearchOption>();
-  for (const account of offeredAccounts(choices, { institution_id: [], account_type: [] }))
+  for (const account of offeredAccounts(choices, { institution_id: [] }))
     options.set(String(account.institution_id), {
       value: String(account.institution_id),
       label: account.institution_name,
@@ -34,8 +33,8 @@ export type AccountFilterGroupsProps<TFilter extends AccountFilter> = {
 };
 
 /**
- * The groups Institutions, Account Type, and Accounts of a filter panel. Accounts offers the accounts of the chosen
- * institutions and types, and a change of those keeps only the chosen accounts that are still offered.
+ * The groups Institutions and Accounts of a filter panel. Accounts offers the accounts of the chosen institutions,
+ * and a change of those keeps only the chosen accounts that are still offered.
  */
 export function AccountFilterGroups<TFilter extends AccountFilter>({
   value,
@@ -45,7 +44,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
   unknown,
   external,
 }: AccountFilterGroupsProps<TFilter>) {
-  const narrow = (next: Pick<AccountFilter, 'institution_id' | 'account_type'>) =>
+  const narrow = (next: Pick<AccountFilter, 'institution_id'>) =>
     onChange({ ...value, ...next, account_id: keptAccounts(choices, next, value.account_id, unknown, external) });
   return (
     <>
@@ -54,7 +53,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           <SearchMultiSelect
             aria-label="Institutions"
             value={value.institution_id}
-            onChange={(institution_id) => narrow({ institution_id, account_type: value.account_type })}
+            onChange={(institution_id) => narrow({ institution_id })}
             options={institutionOptions(choices)}
             placeholder="All institutions"
             allLabel="All institutions"
@@ -62,14 +61,6 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           />
         </FilterGroup>
       )}
-      <FilterGroup title="Account Type" changed={value.account_type.length > 0}>
-        <ToggleGroup
-          type="multiple"
-          value={value.account_type}
-          onChange={(account_type) => narrow({ institution_id: value.institution_id, account_type })}
-          options={accountTypeOptions}
-        />
-      </FilterGroup>
       <FilterGroup title="Accounts" changed={value.account_id.length > 0}>
         <SearchMultiSelect
           aria-label="Accounts"

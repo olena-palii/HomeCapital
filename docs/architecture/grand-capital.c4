@@ -240,7 +240,7 @@ model {
           description 'rates, rate-coverage, stock-prices: stored rates and daily closes, and their sync from the online sources'
         }
         accounts = logic 'Accounts' {
-          description 'accounts, record-accounts: accounts, and the optional account of a record'
+          description 'accounts, cards, record-accounts: accounts, the cards that lead to them, and the optional account of a record'
         }
         records = logic 'Records' {
           description 'expenses, incomes with income-categories, dividends, investments, crypto-investments, taxes and commissions with fee-links and withheld-fees, balances, transfers with transfer-sides'

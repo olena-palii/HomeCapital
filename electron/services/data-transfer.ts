@@ -15,6 +15,7 @@ export const DATA_TRANSFER_TABLES = [
   'cryptoCurrencies',
   'institutions',
   'accounts',
+  'cards',
   'statements',
   'transactions',
   'stocks',
@@ -43,6 +44,7 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   cryptoCurrencies: 'crypto-currencies.csv',
   institutions: 'institutions.csv',
   accounts: 'accounts.csv',
+  cards: 'cards.csv',
   statements: 'statements.csv',
   transactions: 'transactions.csv',
   stocks: 'stocks.csv',
@@ -229,14 +231,14 @@ export class DataTransferService {
     return { ok: true, data };
   }
 
-  /** Imports the read files in table order, and the statement formats after the accounts. */
+  /** Imports the read files in table order, and the statement formats after the cards of the accounts. */
   private importTables(data: FolderData): Pick<Extract<ImportAllResult, { opened: true }>, 'tables' | 'formats'> {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
     let formats: Extract<ImportAllResult, { opened: true }>['formats'];
     for (const table of DATA_TRANSFER_TABLES) {
       const rows = data.tables[table];
       if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
-      if (table === 'accounts' && data.formats !== undefined) formats = this.formats.importNew(data.formats);
+      if (table === 'cards' && data.formats !== undefined) formats = this.formats.importNew(data.formats);
     }
     return { tables, ...(formats ? { formats } : {}) };
   }

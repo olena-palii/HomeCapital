@@ -10,7 +10,7 @@ function setup() {
   const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
   const account = (institution_id: number, name: string, input: Record<string, unknown> = {}) =>
     unwrap(services.accounts.create({ institution_id, name, ...input }));
-  const black = account(mono.id, 'Black', { type: 'card', last_four: '1234' });
+  const black = account(mono.id, 'Black', { account_number: '26201234' });
   const main = account(ibkr.id, 'Main');
   const wallet = account(CASH_INSTITUTION_ID, 'Wallet');
   return { services, mono, ibkr, black, main, wallet };
@@ -93,9 +93,9 @@ describe('CommissionService account', () => {
     });
   });
 
-  it('an import row with account or last_four gets that account; a row with the institution alone has none', () => {
+  it('an import row with account or account_number gets that account; a row with the institution alone has none', () => {
     const { services, mono, black } = setup();
-    const header = ['date', 'original_amount', 'original_currency', 'type', 'institution', 'account', 'last_four'];
+    const header = ['date', 'original_amount', 'original_currency', 'type', 'institution', 'account', 'account_number'];
     const result = services.commissions.import([
       header,
       ['2026-03-10', '1', 'EUR', 'banking', 'Monobank', 'Black', ''],

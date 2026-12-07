@@ -65,6 +65,7 @@ export const FILES = [
   'crypto-currencies.csv',
   'institutions.csv',
   'accounts.csv',
+  'cards.csv',
   'statements.csv',
   'transactions.csv',
   'stocks.csv',
@@ -124,10 +125,14 @@ export const DATA: Record<string, string[][]> = {
     ['', 'Binance', 'Exchange'],
   ],
   'accounts.csv': [
-    ['institution', 'name', 'currency', 'type', 'last_four', 'identifiers', 'status'],
-    ['Monobank', 'Black', 'UAH', 'Card', '1234', '1234; E-Money', 'Active'],
-    ['Binance', 'Euro', 'EUR', 'Account', '', '', 'Active'],
-    ['IBKR', 'Main', 'USD', 'Account', '', '', 'Active'],
+    ['institution', 'name', 'currency', 'account_number', 'iban', 'status'],
+    ['Monobank', 'Black', 'UAH', '26201234', 'UA21 3223 1300 0000 0000 9012', 'Active'],
+    ['Binance', 'Euro', 'EUR', '', '', 'Active'],
+    ['IBKR', 'Main', 'USD', '', '', 'Active'],
+  ],
+  'cards.csv': [
+    ['institution', 'account', 'account_number', 'name', 'currency', 'last_four', 'status'],
+    ['Monobank', 'Black', '26201234', 'Black', 'UAH', '0727', 'Active'],
   ],
   'statements.csv': [
     [
@@ -144,7 +149,7 @@ export const DATA: Record<string, string[][]> = {
   ],
   'transactions.csv': [
     [
-      ...['date', 'time', 'bank_date', 'bank_time', 'institution', 'account_type', 'account', 'last_four'],
+      ...['date', 'time', 'bank_date', 'bank_time', 'institution', 'account', 'account_number'],
       ...['original_amount'],
       ...['original_currency', 'bank_description', 'bank_transaction_id', 'bank_variable_symbol'],
       ...['bank_constant_symbol', 'bank_specific_symbol', 'bank_reference', 'bank_status'],
@@ -160,14 +165,14 @@ export const DATA: Record<string, string[][]> = {
       ...['bank_asset', 'bank_quantity', 'bank_price', 'ignored'],
     ],
     [
-      ...['2026-03-10', '17:44:31', '2026-03-10', '19:44:31', 'Monobank', 'Card', 'Black', '1234', '-120.5'],
+      ...['2026-03-10', '17:44:31', '2026-03-10', '19:44:31', 'Monobank', 'Black', '26201234', '-120.5'],
       ...['UAH', 'Coffee', 'T1'],
       ...['0012026', '0308', '77', 'R1'],
       ...['Done', 'Debit', 'Payment', 'Cafe', 'UA99', '-3', 'USD', '40.17', '4879.5', 'Food', '1.5', 'UAH'],
       ...['SHA', 'Card fee', '', '', '', '', '', '', 'No'],
     ],
     [
-      ...['2026-03-11', '', '2026-03-11', '', 'Monobank', 'Card', 'Black', '1234', '-120.5', 'UAH', 'Coffee'],
+      ...['2026-03-11', '', '2026-03-11', '', 'Monobank', 'Black', '26201234', '-120.5', 'UAH', 'Coffee'],
       ...['', '', '', '', '', ''],
       ...['', '', '', '', '', '', '', '', '', '', '', '', '', '3762', 'USD', '17,67 USD, 4,06 USD', '', '', '', 'No'],
     ],
@@ -185,25 +190,25 @@ export const DATA: Record<string, string[][]> = {
   ],
   'expenses.csv': [
     [
-      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ...['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency'],
       ...['category', 'mandatory', 'regular', 'subscription', 'description'],
     ],
-    ['2026-03-10', '', '', '', '', '80', 'EUR', 'Food', 'Yes', 'No', 'No', 'Bills, utilities'],
-    ['2026-03-11', 'Monobank', 'Card', 'Black', '1234', '12.5', 'UAH', 'Unknown', 'No', 'No', 'Yes', ''],
+    ['2026-03-10', '', '', '', '80', 'EUR', 'Food', 'Yes', 'No', 'No', 'Bills, utilities'],
+    ['2026-03-11', 'Monobank', 'Black', '26201234', '12.5', 'UAH', 'Unknown', 'No', 'No', 'Yes', ''],
   ],
   'incomes.csv': [
     [
-      ...['date', 'institution', 'account_type', 'account', 'last_four', 'original_amount', 'original_currency'],
+      ...['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency'],
       ...['category', 'passive', 'description'],
     ],
-    ['2026-03-01', 'Binance', 'Account', 'Euro', '', '1600', 'EUR', 'Salary', 'No', 'March'],
+    ['2026-03-01', 'Binance', 'Euro', '', '1600', 'EUR', 'Salary', 'No', 'March'],
   ],
   'dividends.csv': [
     [
-      ...['date', 'broker', 'account_type', 'account', 'last_four', 'stock', 'original_amount', 'original_currency'],
+      ...['date', 'broker', 'account', 'account_number', 'stock', 'original_amount', 'original_currency'],
       'description',
     ],
-    ['2026-03-05', 'IBKR', 'Account', 'Main', '', 'AAPL', '3.2', 'USD', ''],
+    ['2026-03-05', 'IBKR', 'Main', '', 'AAPL', '3.2', 'USD', ''],
   ],
   'investments.csv': [
     ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency', 'description'],
@@ -216,58 +221,44 @@ export const DATA: Record<string, string[][]> = {
   ],
   'taxes.csv': [
     [
-      ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
+      ...['date', 'institution', 'account', 'account_number', 'external', 'original_amount'],
       ...['original_currency', 'country', 'type', 'base', 'withheld', 'year', 'description'],
     ],
-    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'Tax', 'Incomes', 'Yes', '2025', 'Q4'],
+    ['2026-02-01', '', '', '', 'No', '96', 'EUR', 'UA', 'Tax', 'Incomes', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
     [
       ...['date', 'original_amount', 'original_currency', 'type', 'investment', 'withheld', 'institution'],
-      ...['account_type', 'account', 'last_four', 'external', 'description'],
+      ...['account', 'account_number', 'external', 'description'],
     ],
-    ['2026-03-06', '1', 'USD', 'Broker', 'Yes', 'Yes', 'IBKR', 'Account', 'Main', '', 'No', 'Trade'],
+    ['2026-03-06', '1', 'USD', 'Broker', 'Yes', 'Yes', 'IBKR', 'Main', '', 'No', 'Trade'],
   ],
   'balances.csv': [
-    [
-      'date',
-      'institution',
-      'account',
-      'account_type',
-      'last_four',
-      'original_amount',
-      'original_currency',
-      'description',
-    ],
-    ['2026-03-12', 'Monobank', 'Black', 'Card', '1234', '5000', 'UAH', ''],
+    ['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency', 'description'],
+    ['2026-03-12', 'Monobank', 'Black', '26201234', '5000', 'UAH', ''],
   ],
   'transfers.csv': [
     [
       'type',
       'from_institution',
-      'from_account_type',
       'from_account',
-      'from_last_four',
+      'from_account_number',
       'sent_date',
       'sent_amount',
       'sent_currency',
       'sent_description',
       'to_institution',
-      'to_account_type',
       'to_account',
-      'to_last_four',
+      'to_account_number',
       'received_date',
       'received_amount',
       'received_currency',
       'received_description',
     ],
+    [...['Atm', 'Monobank', 'Black', '26201234', '2026-03-13', '2000', 'UAH', 'Cash'], ...['', '', '', '', '', '', '']],
     [
-      ...['Atm', 'Monobank', 'Card', 'Black', '1234', '2026-03-13', '2000', 'UAH', 'Cash'],
-      ...['', '', '', '', '', '', '', ''],
-    ],
-    [
-      ...['Fx', 'Binance', 'Account', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
-      ...['Monobank', 'Card', 'Black', '1234', '2026-03-14', '4300', 'UAH', 'Exchanged'],
+      ...['Fx', 'Binance', 'Euro', '', '2026-03-14', '95.5', 'EUR', ''],
+      ...['Monobank', 'Black', '26201234', '2026-03-14', '4300', 'UAH', 'Exchanged'],
     ],
   ],
 };
@@ -281,6 +272,7 @@ export function fill(services: Services): void {
     ['crypto-currencies.csv', services.cryptoCurrencies],
     ['institutions.csv', services.institutions],
     ['accounts.csv', services.accounts],
+    ['cards.csv', services.cards],
     ['transactions.csv', services.transactions],
     ['stocks.csv', services.stocks],
     ['stock_prices.csv', services.stockPrices],

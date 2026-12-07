@@ -148,8 +148,8 @@ currency.
 
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
-- [ ] Columns can be `date`, `broker`, `account_type`, `account`, `last_four`, `stock`, `original_amount`,
-      `original_currency`, `amount`, `currency`, and `description`. `account_type`, `account`, and `last_four` name
+- [ ] Columns can be `date`, `broker`, `account`, `account_number`, `stock`, `original_amount`,
+      `original_currency`, `amount`, `currency`, and `description`. `account` and `account_number` name
       the account of the broker. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `broker` is the code of the broker.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no rate
@@ -183,7 +183,7 @@ duplicates when the same file is loaded again. Each row is validated on its own 
 - [ ] The broker is found by its code or its name, ignoring case: `ibkr` and `interactive brokers` are both IBKR. A
       code wins over a name. A row whose broker matches no institution fails with `Unknown broker: <value>`; a row
       whose broker is a bank fails with `Broker must be a broker`.
-- [ ] The account of a row is looked up only when the row gives `account` or `last_four`, among the accounts of its
+- [ ] The account of a row is looked up only when the row gives `account` or `account_number`, among the accounts of its
       broker; a row with the broker alone has the account Unknown.
 - [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
       [global rules](#global-rules). A ticker no stock has adds the stock, and the result reports how many stocks

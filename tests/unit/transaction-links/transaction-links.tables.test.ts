@@ -42,7 +42,7 @@ describe('TransactionLinkService and the six tables', () => {
       ['incomes', undefined, 1000, 1000, 'Salary'],
       ['taxes', undefined, 150, -150, 'Tax'],
       ['commissions', undefined, 20, -20, 'Banking'],
-      ['transfers', 'outgoing', 20, -20, 'Monobank - Main •• 5678'],
+      ['transfers', 'outgoing', 20, -20, 'Monobank - Main 26••••5678'],
     ]);
     expect(unwrap(services.transactionLinks.records(tx('Dividend'))).records).toMatchObject([
       { table: 'dividends', original_amount: 30, adds: 30, label: 'AAPL' },

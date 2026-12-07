@@ -32,6 +32,6 @@ export function format(institutionId: number, values: Partial<StatementFormat> =
 export function setup() {
   const services = newBalanceServices();
   const north = addBank(services, 'Northbank');
-  const current = addAccount(services, { institution_id: north.id, name: 'Current', last_four: '1111' });
+  const current = addAccount(services, { institution_id: north.id, name: 'Current', account_number: '26201111' });
   return { services, north, current };
 }

@@ -29,8 +29,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   institution_name: 'Monobank',
   institution_kind: 'bank',
   account_name: 'Black',
-  account_type: 'card',
-  last_four: '1234',
+  account_number: '26201234',
+  iban: null,
   account_currency: 'EUR',
   account_status: 'active',
   ignored_at: null,
@@ -161,20 +161,20 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
           size: 1,
         }),
     },
+    cards: { choices: () => Promise.resolve([]) },
     accounts: {
       choices: () =>
         Promise.resolve([
           {
             id: 1,
             institution_id: 1,
-            identifiers: [],
             institution_name: 'Monobank',
             institution_kind: 'bank' as const,
             name: 'Black',
             label: 'Monobank - Black •• 1234',
             currency: 'EUR',
             type: 'card' as const,
-            last_four: '1234',
+            account_number: '26201234',
             status: 'active' as const,
             created_at: 0,
             updated_at: 0,

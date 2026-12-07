@@ -1,21 +1,22 @@
 import type { AccountListResult, BatchDeleteResult, InstitutionDto, Result } from '@services';
-import { SearchMultiSelect, SearchSelect, TextInput, ToggleGroup } from '../components/base';
-import { FilterGroup } from '../components/data';
+import { SearchMultiSelect, SearchSelect, TextButton, TextInput, ToggleGroup } from '../components/base';
+import { FilterGroup, usePanelLoad } from '../components/data';
+import { usePageLinks } from './data/relations';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { AccountTypeIcon } from './accounts/AccountLabel';
 import { KindIcon } from './accounts/KindIcon';
 import {
-  accountNumber,
   accountStatusOptions,
-  accountTypeIcons,
-  accountTypeOptions,
+  cardLabel,
   MULTI_CURRENCY,
   MULTI_CURRENCY_LABEL,
   multiCurrencyOption,
+  statusColors,
+  statusName,
 } from './accounts/accounts';
-import type { AccountStatus, AccountType } from './accounts/accounts';
+import type { AccountStatus } from './accounts/accounts';
 import { labelCell } from './shared/options';
+import { shownNumber } from './shared/shown-number';
 import { institutionOption } from './accounts/institutions';
 import { currencyChoices } from './shared/currency-choices';
 
@@ -23,21 +24,19 @@ import { currencyChoices } from './shared/currency-choices';
 type AccountRow = AccountListResult['items'][number];
 
 /** The filters of the page, as the panel holds them: institution ids as the dropdown holds them. */
-type AccountFilter = { institution_id: string[]; type: AccountType[]; status: AccountStatus[] };
+type AccountFilter = { institution_id: string[]; status: AccountStatus[] };
 
 /** The filters as the backend's `list` takes them. */
-type AccountQuery = { institution_id: number[]; type: AccountType[]; status: AccountStatus[] };
+type AccountQuery = { institution_id: number[]; status: AccountStatus[] };
 
 /** The values of the Add / Edit form, as the form holds them. */
 type AccountValues = {
   institution_id: string;
   name: string;
   currency: string;
-  type: AccountType;
-  last_four: string;
   status: AccountStatus;
-  /** The identifiers besides the last four digits, as typed: `UA21 3223; E-Money`. */
-  identifiers: string;
+  account_number: string;
+  iban: string;
 };
 
 /** The lists of the page. */
@@ -47,20 +46,10 @@ type AccountChoices = {
   currencies: Awaited<ReturnType<typeof currencyChoices>>;
 };
 
-/** The value of Cash, whose accounts have no type and no number. */
+/** The value of Cash, whose accounts have no numbers. */
 const CASH = '0';
 
-/** The color of the dot of each status. */
-const statusColors: Record<AccountStatus, string> = {
-  // The green of a switch that is on, as Default of Currencies.
-  active: 'var(--color-success-light)',
-  closed: 'var(--color-text-faint)',
-};
-
-/** The name of a status, as the table shows it. */
-const statusName = (status: AccountStatus) => accountStatusOptions.find((option) => option.value === status)?.label;
-
-/** Form values as the backend takes them: the id as a number, Multi-currency and no digits as none. */
+/** Form values as the backend takes them: the id as a number, Multi-currency as none. */
 function toInput(values: Partial<AccountValues>): Record<string, unknown> {
   return {
     ...values,
@@ -68,13 +57,6 @@ function toInput(values: Partial<AccountValues>): Record<string, unknown> {
       institution_id: values.institution_id ? Number(values.institution_id) : null,
     }),
     ...('currency' in values && { currency: values.currency === MULTI_CURRENCY ? null : values.currency }),
-    ...('last_four' in values && { last_four: values.last_four || null }),
-    ...('identifiers' in values && {
-      identifiers: (values.identifiers ?? '')
-        .split(';')
-        .map((value) => value.trim())
-        .filter(Boolean),
-    }),
   };
 }
 
@@ -89,7 +71,7 @@ const config: DataPageConfig<
   title: 'Accounts',
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.accounts.list(request as never) as unknown as Promise<ListPage<AccountRow>>,
-  query: ({ institution_id, type, status }) => ({ institution_id: institution_id.map(Number), type, status }),
+  query: ({ institution_id, status }) => ({ institution_id: institution_id.map(Number), status }),
   columns: [
     // The backend sorts accounts by the name of the institution.
     {
@@ -106,44 +88,29 @@ const config: DataPageConfig<
         </span>
       ),
     },
-    // The card icon of the name tells the type, so the column is shown only when asked for.
+    { id: 'name', header: 'Name', kind: 'text', sortable: true },
+    // The account number, else the IBAN, shortened; a file has both whole.
     {
-      id: 'type',
-      header: 'Type',
-      kind: 'badge',
-      sortable: true,
-      hidden: true,
-      value: (row) => accountTypeOptions.find((option) => option.value === row.type)?.label,
-      icon: (row) => accountTypeIcons[row.type],
-      minWidth: 'min-w-24',
-    },
-    {
-      id: 'name',
-      header: 'Name',
-      kind: 'text',
-      sortable: true,
-      render: (row) => (
-        <span className="inline-flex items-center gap-2">
-          <AccountTypeIcon type={row.type} />
-          <span>{row.name}</span>
-        </span>
-      ),
-    },
-    {
-      id: 'last_four',
+      id: 'number',
       header: 'Number',
       kind: 'text',
-      value: (row) => accountNumber(row.last_four),
-      detailLabel: 'Last Four Digits',
+      value: (row) => shownNumber(row),
+      // The panel shows both numbers whole.
+      detailRows: [],
+      exportColumns: [
+        { id: 'account_number', header: 'Account Number' },
+        { id: 'iban', header: 'IBAN' },
+      ],
     },
-    // The values the statements of the institution use for the account, as a file writes them.
     {
-      id: 'identifiers',
-      header: 'Identifiers',
+      id: 'account_number',
+      header: 'Account Number',
       kind: 'text',
+      sortable: true,
       hidden: true,
-      value: (row) => row.identifiers.join('; '),
+      value: (row) => row.account_number ?? '',
     },
+    { id: 'iban', header: 'IBAN', kind: 'text', sortable: true, hidden: true, value: (row) => row.iban ?? '' },
     {
       id: 'currency',
       header: 'Currency',
@@ -175,7 +142,7 @@ const config: DataPageConfig<
     currencies: currencyChoices,
   },
   filters: {
-    defaults: { institution_id: [], type: [], status: [] },
+    defaults: { institution_id: [], status: [] },
     render: (value, onChange, { choices }) => (
       <>
         <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
@@ -187,14 +154,6 @@ const config: DataPageConfig<
             placeholder="All institutions"
             allLabel="All institutions"
             searchPlaceholder="Search institution..."
-          />
-        </FilterGroup>
-        <FilterGroup title="Account Type" changed={value.type.length > 0}>
-          <ToggleGroup
-            type="multiple"
-            value={value.type}
-            onChange={(type) => onChange({ ...value, type })}
-            options={accountTypeOptions}
           />
         </FilterGroup>
         <FilterGroup title="Status" changed={value.status.length > 0}>
@@ -221,9 +180,10 @@ const config: DataPageConfig<
       // The page of formats is filtered by institution: the formats of the institution of the account.
       statement_formats: (_id: number, row: AccountRow) => ({ institution_id: [String(row.institution_id)] }),
     },
+    extra: (row, { answer }) => <AccountCards id={row.id} answer={answer} />,
   },
   recordName: 'account',
-  rowName: (row) => `${row.institution_name} - ${row.name}${row.last_four ? ` ${accountNumber(row.last_four)}` : ''}`,
+  rowName: (row) => [`${row.institution_name} - ${row.name}`, shownNumber(row)].filter(Boolean).join(' '),
   fields: [
     {
       id: 'institution_id',
@@ -242,27 +202,6 @@ const config: DataPageConfig<
           searchPlaceholder="Search institution..."
         />
       ),
-    },
-    {
-      id: 'type',
-      label: 'Type',
-      defaultValue: 'account',
-      // An account of Cash has no type and no number: Add and Edit leave the field out. Bulk Update shows it with
-      // Account chosen and nothing to change, as that is the type the accounts of Cash get.
-      render: ({ value, values, onChange, mode }) => {
-        const cash = values.institution_id === CASH;
-        if (cash && mode !== 'bulk') return null;
-        return (
-          <ToggleGroup
-            type="single"
-            label="Type"
-            required
-            value={cash ? 'account' : value}
-            onChange={onChange}
-            options={cash ? accountTypeOptions.map((option) => ({ ...option, disabled: true })) : accountTypeOptions}
-          />
-        );
-      },
     },
     {
       id: 'name',
@@ -310,49 +249,36 @@ const config: DataPageConfig<
         />
       ),
     },
+    // An account of Cash has no numbers: Add and Edit leave them out. Each has a row of its own: an IBAN is long.
     {
-      id: 'last_four',
-      row: 'state',
-      label: 'Last Four Digits',
+      id: 'account_number',
+      label: 'Account Number',
       defaultValue: '',
-      // Takes digits only, four at most: anything else typed or pasted is dropped.
-      render: ({ values, onChange, ...control }) =>
+      render: ({ values, ...control }) =>
         values.institution_id !== CASH && (
-          <TextInput
-            label="Last Four Digits"
-            placeholder="1234"
-            {...control}
-            onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
-          />
+          <TextInput label="Account Number" placeholder="Enter account number" {...control} />
         ),
     },
     {
-      id: 'identifiers',
-      label: 'Identifiers',
+      id: 'iban',
+      label: 'IBAN',
       defaultValue: '',
-      // The values the statements of the institution use for the account, besides its last four digits.
       render: ({ values, ...control }) =>
-        values.institution_id !== CASH && (
-          <TextInput label="Identifiers" placeholder="UA21 3223 1300; E-Money" {...control} />
-        ),
+        values.institution_id !== CASH && <TextInput label="IBAN" placeholder="Enter IBAN" {...control} />,
     },
   ],
   valuesOf: (row) => ({
     institution_id: String(row.institution_id),
     name: row.name,
     currency: row.currency ?? MULTI_CURRENCY,
-    type: row.type,
-    last_four: row.last_four ?? '',
     status: row.status,
-    // Bulk Update reads the values the rows share, which hold no identifiers.
-    identifiers: ((row.identifiers as string[] | undefined) ?? [])
-      .filter((value) => value !== row.last_four)
-      .join('; '),
+    account_number: row.account_number ?? '',
+    iban: row.iban ?? '',
   }),
   // A write answers with the stored account, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.accounts.create(toInput(values)) as Promise<Result<AccountRow>>,
   update: (id, values) => window.api.accounts.update(id, toInput(values)) as Promise<Result<AccountRow>>,
-  bulk: [{ field: 'institution_id' }, { field: 'name' }, { field: 'type' }, { field: 'currency' }, { field: 'status' }],
+  bulk: [{ field: 'institution_id' }, { field: 'name' }, { field: 'currency' }, { field: 'status' }],
   batchUpdate: (selection, patch) => window.api.accounts.batchUpdate(selection as never, toInput(patch)),
   batchValues: (selection) => window.api.accounts.batchValues(selection as never),
   // A kept account comes with its institution, which names it in Cannot Delete.
@@ -362,20 +288,48 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.accounts.export(selection as never, columns as never),
   import: {
     required: ['institution_id', 'name'],
-    optional: ['currency', 'type', 'last_four', 'status', 'identifiers'],
-    // The table calls the last four digits Number, and so does a file exported from it.
-    aliases: { last_four: ['Number'], currency: ['CCY'] },
-    // A file names an institution by its name, and no currency, a type, and a status as the table does.
+    optional: ['currency', 'account_number', 'iban', 'status'],
+    aliases: { currency: ['CCY'] },
+    // A file names an institution by its name, and no currency and a status as the table does.
     cells: {
       institution_id: (id: string, choices) =>
         choices.institutions?.find((institution) => String(institution.id) === id)?.name ?? '',
       currency: (code: string) => (code === MULTI_CURRENCY ? MULTI_CURRENCY_LABEL : code),
-      type: labelCell(accountTypeOptions),
       status: labelCell(accountStatusOptions),
     },
     run: (rows, columns) => window.api.accounts.import(rows, { columns: columns }),
   },
 };
+
+/**
+ * The cards of an account in its details panel, active first, each with the dot of its status; a card opens Cards
+ * filtered by the account. They load with the panel and after every answer of the list; no section without cards.
+ */
+function AccountCards({ id, answer }: { id: number; answer: unknown }) {
+  const links = usePageLinks();
+  const { data: cards } = usePanelLoad(id, () => window.api.cards.cardsOf(id), [answer]);
+  if (!cards || cards.length === 0) return null;
+  return (
+    <section aria-label="Cards" className="flex flex-col gap-2 border-t border-border p-5">
+      <h3 className="font-overline text-text-muted uppercase">Cards</h3>
+      {cards.map((card) => (
+        <TextButton
+          key={card.id}
+          className="inline-flex items-center gap-2 self-start text-left"
+          onClick={() => links.open({ page: 'data/cards', filters: { account_id: [String(id)] } })}
+        >
+          <span>{cardLabel(card)}</span>
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: statusColors[card.status] }}
+          />
+          <span className="text-text-muted">{statusName(card.status)}</span>
+        </TextButton>
+      ))}
+    </section>
+  );
+}
 
 /** Accounts → Accounts (user-interface.md 5.12). */
 export function AccountsPage() {

@@ -10,7 +10,6 @@ import type {
   transfersView,
 } from '@db';
 import {
-  capitalize,
   CurrencyCodeField,
   DateField,
   earliestRecordDate,
@@ -45,7 +44,6 @@ import type {
 } from './core';
 import { accountIdField } from './accounts';
 import type { AccountChoice, AccountService } from './accounts';
-import type { AccountType } from '@db';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 import { SIDE_COLUMNS } from './transfer-sides';
@@ -98,7 +96,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 /** An amount rounded to two decimals. */
 const round2 = (amount: number) => Math.round(amount * 100) / 100;
 
-/** The name of each side in the columns of a file and of a listed row: `from_account`, `to_last_four`. */
+/** The name of each side in the columns of a file and of a listed row: `from_account`, `to_account_number`. */
 const SIDE_NAMES = { outgoing: 'from', incoming: 'to' } as const;
 type SideName = (typeof SIDE_NAMES)[TransferDirection];
 
@@ -109,9 +107,8 @@ const VALUES = [...REQUIRED, 'description'] as const;
 /** Columns of an import or export file that name the account of a side, after `from_` or `to_`. */
 const ACCOUNT_PARTS = {
   institution: (account: AccountChoice) => account.institution_name,
-  account_type: (account: AccountChoice) => capitalize(account.type),
   account: (account: AccountChoice) => account.name,
-  last_four: (account: AccountChoice) => account.last_four ?? '',
+  account_number: (account: AccountChoice) => account.account_number ?? account.iban ?? '',
 } as const;
 type AccountPart = keyof typeof ACCOUNT_PARTS;
 const PARTS = Object.keys(ACCOUNT_PARTS) as AccountPart[];
@@ -198,9 +195,8 @@ export type TransferSideFilter = {
   date_from?: string;
   date_to?: string;
   account_id?: number[];
-  /** The institutions and the types of account, as on Balances: a transfer matches by the account of either side. */
+  /** The institutions, as on Balances: a transfer matches by the account of either side. */
   institution_id?: number[];
-  account_type?: AccountType[];
   currencies?: string[];
   /** The transfers whose sent amount or received amount is between the bounds. */
   amount_range?: AmountRange;
@@ -397,14 +393,12 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
         cell(row, key) || (side === direction ? neutral : '');
       const accountOf = (direction: TransferDirection) => {
         const name = SIDE_NAMES[direction];
-        const [institution, type, account, last_four] = PARTS.map((part) =>
-          of(direction, `${name}_${part}`, cell(row, part)),
-        );
-        if ([institution, type, account, last_four].every((text) => text === '')) return '';
-        const key = JSON.stringify([name, institution, type, account, last_four]);
+        const [institution, account, number] = PARTS.map((part) => of(direction, `${name}_${part}`, cell(row, part)));
+        if ([institution, account, number].every((text) => text === '')) return '';
+        const key = JSON.stringify([name, institution, account, number]);
         const known = lookups.get(key);
         if (known !== undefined) return known;
-        const found = this.accounts.lookup({ institution, type, name: account, last_four }, `${name} account`);
+        const found = this.accounts.lookup({ institution, name: account, number }, `${name} account`);
         const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT + found.issues[0].message;
         if (found.ok) this.importAccounts.set(label, found.data.id);
         lookups.set(key, label);
@@ -827,7 +821,7 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
       transaction,
       transaction_id: transactionIds,
     } = filter ?? {};
-    const { account_id: accountIds, institution_id: institutionIds, account_type: types } = filter ?? {};
+    const { account_id: accountIds, institution_id: institutionIds } = filter ?? {};
     const [out, incoming] = [SIDE_COLUMNS.outgoing, SIDE_COLUMNS.incoming];
     /** A group that holds when the column of either side is among the values; none of them matches no row. */
     const either = (column: 'account_id' | 'original_currency', values: readonly unknown[]) =>
@@ -838,13 +832,12 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     const notNull: (keyof TransferDto)[] = [];
     if (from || to)
       anyOf.push([out, incoming].map((side) => ({ ranges: [{ column: side.date, gte: from, lte: to }] })));
-    if (accountIds?.length || institutionIds?.length || types?.length) {
-      // The accounts the account filters keep: of the given institutions, of the given types, among the given ones.
+    if (accountIds?.length || institutionIds?.length) {
+      // The accounts the account filters keep: of the given institutions, among the given ones.
       const kept = this.accounts
         .choices()
         .filter((account) => !accountIds?.length || accountIds.includes(account.id))
         .filter((account) => !institutionIds?.length || institutionIds.includes(account.institution_id))
-        .filter((account) => !types?.length || types.includes(account.type))
         .map((account) => account.id);
       anyOf.push(either('account_id', kept));
     }

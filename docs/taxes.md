@@ -168,7 +168,7 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `base`, `withheld`, `year`,
+- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `base`, `withheld`, `year`,
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` and `external` are `Yes` or `No`; `type` is written with a capital first letter (`Tax`, `Social`,
       `Medical`, `Military`, `Unknown`), and `base` too (`Incomes`, `Investments`, `Dividends`, `Unknown`).

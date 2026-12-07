@@ -45,37 +45,45 @@ account can be checked against what the institution says, and browse them in one
 
 **Workflow — success.**
 
-1. User picks the institution, and either the one account of the file or the column that holds the account number of
-   each row.
+1. User picks the institution, and either the one account of the file, with a card of it when they wish, or the
+   columns that hold the card number or the account number of each row.
 2. User says which file column holds the date, the amount, and any other value (see [Import formats](import.md)).
 3. The app fills the period of the statement with the dates of the first and the last operation; the user may widen
    it.
 4. The app stores the operations, and reports how many were imported, skipped as duplicates, updated, changed, and
-   failed, and how many accounts it created.
-
-**Workflow — unknown account numbers.**
-
-1. Some account numbers of the file end with last four digits no account of the institution has.
-2. The app stores nothing and names the column and the numbers.
-3. User confirms, and the app creates an account for each number and imports the file again; or cancels.
+   failed.
 
 **Rules.**
 
 - [ ] The date and the amount are required; the currency is optional.
-- [ ] A row without a currency takes the currency of its account; on a multi-currency account it fails with
-      `Currency is required`.
+- [ ] A row without a currency takes the currency of the card its card number names, or, on the account of the file,
+      the currency of the card of the file; else the currency of its account; with none it fails with
+      `Currency is required`. A currency set by hand on the step is the currency of the row.
 - [ ] An account given for the whole file must be an account of the institution, active or closed; otherwise the
-      import is rejected and nothing is stored.
-- [ ] An import with neither an account for the whole file nor a column of account numbers is rejected with
+      import is rejected and nothing is stored. A card given for the file must be a card of that account; otherwise
+      the import is rejected with `Card must belong to the account of the file`.
+- [ ] A statement format keeps the account of the file and its card. A card of another account than the account of
+      the format is rejected with `Card must belong to the account of the format`. A format whose card was deleted,
+      or moved to another account, keeps its account without a card. A formats file names the card by its name,
+      currency, and last four digits (`Black UAH •• 0727`), and its import finds it among the cards of the account of
+      the format, or fails with `Card "Black UAH •• 0727" is not found`.
+- [ ] An import with neither an account for the whole file nor a column of card or account numbers is rejected with
       `An account or an account number column is required`.
-- [ ] By account number, a row goes to the account of the institution whose last four digits end the number:
-      `**** 1234`, `U***1234`, and `UA21...1234` all match `1234`.
-- [ ] A number with fewer than four digits fails its row with `Account number needs four digits`; a number two
-      accounts of the institution end with fails its rows with `Several accounts end with 1234`.
-- [ ] A created account is named `Imported`, has the last four digits of its number, the type account, and the
-      status active, and the currency its rows share, or none (multi-currency) when they do not share one.
-- [ ] An account is created only for a number with at least one row stored on it; a number whose rows all fail
-      gets none.
+- [ ] The account of a row is, in this order: the account its step sets; the account of its card; the account its
+      account number names; the account of the file. A row that gets none fails with `Account is required`.
+- [ ] By card number, a row goes to the account of the [card](cards.md) of the institution whose last four digits
+      are the last four digits of the cell: `4000 **** **** 0411` and `**** 0411` match `0411`. Closed cards count. Of
+      several such cards, the only active one is taken; otherwise the row fails with `Several cards end with 0411`. A
+      number no card has fails its row with `Card "**** 0411" not found`, and the row takes no other account; a cell
+      with fewer than four digits fails with `Card number needs four digits`. A blank cell goes on to the account
+      number.
+- [ ] By account number, a row goes to the account of the institution its number names, as
+      [Finding an account](accounts.md#finding-an-account) matches a number: the same account number or IBAN, then
+      the same without the part after `/`, then the last four digits. Of several accounts, the only active one is
+      taken; otherwise the row fails with `Several accounts end with 3344`. A number no account has fails its row
+      with `Account "9876543210" not found`; a cell that fits none and has fewer than four digits fails with
+      `Account number needs four digits`.
+- [ ] No account is created: a row of an unknown number fails, and is in the failed rows.
 - [ ] The time is read from its own column, or else from a date cell that has a time (`24.12.2025 17:44:31`), and is
       kept as `17:44:31`; a date without a time keeps no time.
 - [ ] A statement is read in a time zone of the [catalog](import.md#time-zones), `UTC` when none is given; a zone the
@@ -165,7 +173,7 @@ to date when the institution changed it.
 **Workflow.**
 
 1. User picks a default currency and a year, and browses transactions, newest first.
-2. User filters by status, institution, account type, account, flow, original amount, original currency, bank
+2. User filters by status, institution, account, flow, original amount, original currency, bank
    status, statement, and operation.
 3. User searches for an operation id or a counterparty account.
 4. The app shows money in and money out.
@@ -186,7 +194,7 @@ to date when the institution changed it.
 - [ ] The original amount filter keeps transactions whose original amount, without its minus, is between the two
       bounds, as for [expenses](expenses.md#list-and-browse).
 - [ ] Search is a partial, case-insensitive match on every text value of a transaction and the name of the
-      institution, the name, and the last four digits of its account.
+      institution, the name, and the numbers of its account.
 - [ ] The statement filter keeps the transactions the chosen statements created, updated, or changed; the operation
       filter keeps those written that way, and is read only with a statement chosen.
 - [ ] The statements to filter by are listed newest first, each with the time of its import.
@@ -228,7 +236,7 @@ to date when the institution changed it.
 
 **Rules.**
 
-- [ ] A file names the account as Balances does: institution, account type, account name, and last four digits.
+- [ ] A file names the account as Balances does: institution, account name, and account number.
 - [ ] The import of `transactions.csv` follows the duplicate rules above, creates no account, and records no
       statement; importing the same file twice adds nothing the second time.
 - [ ] `statements.csv` is not read.

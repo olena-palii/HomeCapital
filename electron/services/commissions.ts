@@ -22,7 +22,6 @@ import type {
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import { accountCurrencyIssue, AccountRecordService, externalAccountField } from './record-accounts';
-import type { AccountTypeFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import { FEE_COLUMNS, FeeLinks, feeRecordFields, linkOf } from './fee-links';
@@ -57,7 +56,7 @@ const fields = (
  * The fields and the `linked`, `refund`, and `amount_range` list filters, which are not fields of a commission: they
  * are only typed here, so the filter DTO of the list, export, and batch calls names them.
  */
-type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
+type Fields = ReturnType<typeof fields> & {
   linked: LinkedFilter;
   refund: RefundFilter;
   amount_range: AmountRangeFilter;
@@ -75,9 +74,8 @@ const EXPORT_COLUMNS = [
   'investment',
   'withheld',
   'institution',
-  'account_type',
   'account',
-  'last_four',
+  'account_number',
   'external',
   'description',
 ] as const;
@@ -135,7 +133,7 @@ type CommissionListResult = Omit<BaseList, 'items'> & {
 export class CommissionService extends WithheldFeeService<CommissionDto, CommissionInsert, Fields> {
   protected readonly recordsName = 'Commissions';
   /** A file names the account next to the institution of the record, by the name or the last four digits of the account. */
-  protected override accountColumns = ['account_type', 'account', 'last_four'] as const;
+  protected override accountColumns = ['account', 'account_number'] as const;
   protected override accountNeedsName = true;
   // `linked` is only a filter, so the object does not hold it.
   protected fields: Fields;

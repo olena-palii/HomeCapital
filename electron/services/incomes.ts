@@ -22,7 +22,7 @@ import type {
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
 import { AccountRecordService, recordAccountField } from './record-accounts';
-import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
+import type { AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
@@ -52,7 +52,6 @@ const fields = (
  * here, so the filter DTO names them.
  */
 type Fields = ReturnType<typeof fields> & {
-  account_type: AccountTypeFilter;
   institution_id: AccountInstitutionFilter;
 } & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
 
@@ -60,9 +59,8 @@ type Fields = ReturnType<typeof fields> & {
 const EXPORT_COLUMNS = [
   'date',
   'institution',
-  'account_type',
   'account',
-  'last_four',
+  'account_number',
   'original_amount',
   'original_currency',
   'amount',

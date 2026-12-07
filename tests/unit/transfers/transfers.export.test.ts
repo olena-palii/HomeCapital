@@ -3,10 +3,10 @@ import { unwrap } from '../helpers';
 import { COLUMNS, addAccount, addRate, addTransfer, received, sent, setup } from './helpers';
 
 describe('TransferService.export', () => {
-  it('exports the type, the four parts of each account, the values of each side, and the converted amounts', () => {
+  it('exports the type, the three parts of each account, the values of each side, and the converted amounts', () => {
     const { services, mono, wallet } = setup();
     addRate(services, '2026-03-10', 'USD', 'EUR', 0.5);
-    const card = addAccount(services, { institution_id: mono.id, name: 'Dollar', type: 'card', last_four: '1234' });
+    const card = addAccount(services, { institution_id: mono.id, name: 'Dollar', account_number: '4711223344/2010' });
     addTransfer(services, {
       type: 'atm',
       ...sent(card.id, { sent_amount: 30, sent_currency: 'USD', sent_description: 'cash' }),
@@ -16,13 +16,13 @@ describe('TransferService.export', () => {
     expect(unwrap(services.transfers.export({ currency: 'EUR' }, COLUMNS))).toEqual([
       COLUMNS,
       [
-        ...['Atm', 'Monobank', 'Card', 'Dollar', '1234', '2026-03-10', '30', 'USD', 'cash'],
-        ...['Cash', 'Account', 'Wallet', '', '2026-03-11', '28', 'EUR', 'in hand'],
+        ...['Atm', 'Monobank', 'Dollar', '4711223344/2010', '2026-03-10', '30', 'USD', 'cash'],
+        ...['Cash', 'Wallet', '', '2026-03-11', '28', 'EUR', 'in hand'],
         ...['15', '28', 'EUR'],
       ],
       [
-        ...['Transfer', '', '', '', '', '', '', '', ''],
-        ...['Monobank', 'Card', 'Dollar', '1234', '2026-03-09', '100', 'EUR', ''],
+        ...['Transfer', '', '', '', '', '', '', ''],
+        ...['Monobank', 'Dollar', '4711223344/2010', '2026-03-09', '100', 'EUR', ''],
         ...['', '100', 'EUR'],
       ],
     ]);

@@ -366,20 +366,24 @@ describe('app migrations', () => {
     db.close();
   });
 
-  it('the migration gives every account its last_four as an identifier', () => {
-    runMigrations(at(appMigrationsUpTo('0031_statement_imports')));
-    const old = new Database(dbPath());
-    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
-    old.prepare("INSERT INTO accounts (id, institution_id, name, last_four) VALUES (1, 1, 'Card', '1234')").run();
-    old.prepare("INSERT INTO accounts (id, institution_id, name) VALUES (2, 1, 'Savings')").run();
-    old.close();
+  it('the migration adds account_number, iban, cards, and the card of a format, and removes type, last_four, and account_identifiers', () => {
+    runMigrations(at(appMigrationsUpTo('0036_statement_time_zones')));
 
     expect(runMigrations(at(appFolder)).success).toBe(true);
 
     const db = new Database(dbPath());
-    expect(db.prepare('SELECT account_id, value FROM account_identifiers').all()).toEqual([
-      { account_id: 1, value: '1234' },
-    ]);
+    const columnsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    expect(columnsOf('accounts')).toEqual(expect.arrayContaining(['account_number', 'iban']));
+    expect(columnsOf('accounts')).not.toEqual(expect.arrayContaining(['type']));
+    expect(columnsOf('accounts')).not.toEqual(expect.arrayContaining(['last_four']));
+    expect(columnsOf('cards')).toEqual(
+      expect.arrayContaining(['account_id', 'name', 'currency', 'last_four', 'status']),
+    );
+    expect(columnsOf('account_identifiers')).toEqual([]);
+    expect(columnsOf('statement_formats')).toContain('card_id');
+    for (const view of ['balances_list', 'transactions_list'])
+      expect(columnsOf(view)).toEqual(expect.arrayContaining(['account_number', 'iban']));
     db.close();
   });
 

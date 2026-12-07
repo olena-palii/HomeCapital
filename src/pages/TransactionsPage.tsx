@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type {
+  AccountChoice,
+  CardChoice,
   InstitutionDto,
   Result,
   StatementImportOptions,
@@ -29,6 +31,7 @@ import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
 import { accountOption } from './accounts/accountOption';
+import { shownNumber } from './shared/shown-number';
 import { institutionOption, institutionsByName, kindIcons } from './accounts/institutions';
 import { AmountRangeFilter } from './shared/AmountRangeFilter';
 import { amountRangeQuery } from './shared/amount-range';
@@ -62,6 +65,8 @@ type TransactionFilter = AccountFilter & {
 /** The lists of the page: the accounts with those of the transactions, the institutions, and the stored values. */
 type TransactionChoices = AccountChoices & {
   institutions: InstitutionDto[];
+  /** Every card: active ones first. */
+  cards: CardChoice[];
   originalCurrencies: string[];
   statuses: string[];
   statementImports: { id: number; file_name: string; imported_at: number }[];
@@ -87,14 +92,11 @@ const operationOptions: { value: StatementOperation; label: string }[] = [
   { value: 'changed', label: 'Changed' },
 ];
 
-/** The answer to the question of unknown account numbers that creates an account for each. */
-const CREATE = 'create';
-
 /** The value of the option of no account of the file in the account control of the statement wizard. */
 const NO_ACCOUNT = '-';
 
-/** How many unknown account numbers the question names before it counts the rest. */
-const NAMED = 5;
+/** The value of the option of no card of the file in the card control of the statement wizard. */
+const NO_CARD = '-';
 
 /** The account of a transaction as the table shows it; in the details panel one part of it, laid out as text. */
 function accountOf(row: TransactionRow, show?: 'institution' | 'account') {
@@ -103,9 +105,9 @@ function accountOf(row: TransactionRow, show?: 'institution' | 'account') {
       institutionName={row.institution_name ?? ''}
       institutionKind={row.institution_kind}
       name={row.account_name ?? ''}
-      type={row.account_type}
       currency={row.account_currency}
-      lastFour={row.last_four}
+      accountNumber={row.account_number}
+      iban={row.iban}
       inline={show !== undefined}
       show={show}
     />
@@ -172,9 +174,8 @@ const columns: Column<TransactionRow>[] = [
     // Everything that names the account, so an exported file is imported back into the same accounts.
     exportColumns: [
       { id: 'institution', header: 'Institution' },
-      { id: 'account_type', header: 'Account Type' },
       { id: 'account', header: 'Account Name' },
-      { id: 'last_four', header: 'Last Four Digits' },
+      { id: 'account_number', header: 'Account Number' },
     ],
     render: (row) => accountOf(row),
     detailRows: [
@@ -286,6 +287,7 @@ const importLabels: Record<string, string> = {
   institution_id: 'Institution',
   account_id: 'Account',
   account_number: 'Account Number',
+  card_number: 'Card Number',
   date: 'Date',
   time: 'Time (if separate)',
   original_amount: 'Amount',
@@ -310,7 +312,7 @@ const importAliases: Record<string, string[]> = {
 };
 
 /** The fields of the account of a statement, in every mode. */
-const accountFields = ['institution_id', 'account_id', 'account_number'];
+const accountFields = ['institution_id', 'account_id', 'account_number', 'card_number'];
 
 /** The fields every statement has: the date, the amount, and the description. */
 const bankMain = ['date', 'time', 'original_amount', 'original_currency', 'bank_description'];
@@ -331,11 +333,11 @@ const tradeMain = [
 /** The kind of the institutions of each mode of the import. */
 const modeKinds: Record<string, InstitutionDto['kind']> = { bank: 'bank', broker: 'broker', crypto: 'exchange' };
 
-/** What Map asks while a statement has neither an account set by hand nor a column of account numbers. */
-const accountMessage = 'Please map account through Account or Account Number';
+/** What Map asks while a statement has no account set by hand and no column of account or card numbers. */
+const accountMessage = 'Please map account through Account, Account Number, or Card Number';
 
-/** What a statement needs besides the required fields: an account set by hand or a column of account numbers. */
-const accountNeeds = [[{ name: 'account', fields: ['account_id', 'account_number'] }]];
+/** What a statement needs besides the required fields: an account set by hand or a column of account or card numbers. */
+const accountNeeds = [[{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }]];
 
 /** The fields of a transaction in the order of the table, without the account. */
 const tableOrder = columns
@@ -372,28 +374,75 @@ const optionalImport = [
   ...new Set(importModes.flatMap((mode) => (mode.sections ?? []).flatMap((each) => each.fields))),
 ].filter((key) => !['institution_id', 'date', 'original_amount'].includes(key));
 
-/** The question of account numbers no account has: the column, the first numbers, and how many others. */
-function unknownQuestion({ column, values }: NonNullable<StatementImportResult['unknownAccounts']>) {
-  const rest = values.length - NAMED;
-  const named = values.slice(0, NAMED).join(', ');
-  return {
-    title: `${values.length === 1 ? 'An account number matches' : `${values.length} account numbers match`} no account`,
-    lines: [`${column}: ${named}${rest > 0 ? `, ... and ${rest} more` : ''}`, 'Create an account for each of them?'],
-    confirm: 'Create accounts',
-    cancel: 'Cancel',
-    answer: CREATE,
-  };
+/** The account of the file of a statement and the card picked beside it. */
+type AccountAndCard = { account: string; card: string };
+
+/**
+ * Account and Card of the Format step, side by side, each without the institution chosen above. Card lists the cards
+ * of the institution, or of the account chosen, active first, after No card. A picked card sets Account to its
+ * account; another account, or From the rows, clears a card not of it; No card clears the card and keeps the account.
+ */
+function AccountAndCardSelect({
+  accounts,
+  cards,
+  value,
+  onChange,
+  none,
+}: {
+  accounts: AccountChoice[];
+  cards: CardChoice[];
+  value: AccountAndCard;
+  onChange: (value: AccountAndCard) => void;
+  none: string;
+}) {
+  const offered = value.account ? cards.filter((card) => String(card.account_id) === value.account) : cards;
+  const cardOf = (id: string) => cards.find((card) => String(card.id) === id);
+  return (
+    <div className="grid grid-cols-2 items-start gap-4">
+      <SearchSelect
+        label="Account"
+        value={value.account || NO_ACCOUNT}
+        onChange={(next) => {
+          const account = next === NO_ACCOUNT ? '' : next;
+          const card = account && String(cardOf(value.card)?.account_id) === account ? value.card : '';
+          onChange({ account, card });
+        }}
+        options={[{ value: NO_ACCOUNT, label: none }, ...accounts.map((account) => accountOption(account, 'account'))]}
+        placeholder="Select account..."
+        searchPlaceholder="Search account..."
+      />
+      <SearchSelect
+        label="Card"
+        value={value.card || undefined}
+        onChange={(next) =>
+          onChange(
+            next === NO_CARD
+              ? { account: value.account, card: '' }
+              : { account: String(cardOf(next)?.account_id ?? value.account), card: next },
+          )
+        }
+        options={[
+          { value: NO_CARD, label: 'No card' },
+          ...offered.map((card) => ({
+            value: String(card.id),
+            label: card.label,
+            description: card.status === 'closed' ? 'Closed' : undefined,
+          })),
+        ]}
+        placeholder="Select card..."
+        searchPlaceholder="Search card..."
+      />
+    </div>
+  );
 }
 
 /** The result of a statement import as the wizard shows it. */
 function outcomeOf(result: StatementImportResult): StatementImportResult & ImportOutcome {
-  if (result.unknownAccounts) return { ...result, question: unknownQuestion(result.unknownAccounts) };
   return {
     ...result,
     counts: [
       { count: result.updated, noun: 'record', verb: 'updated' },
       { count: result.changed, noun: 'record', verb: 'changed' },
-      { count: result.accountsCreated, noun: 'account', verb: 'created' },
     ],
     downloads: [{ kind: 'changed', label: 'Changed Rows', rows: result.changedRows }],
   };
@@ -430,33 +479,58 @@ const importControls = {
     };
   },
   account_id: (page: { choices: Partial<TransactionChoices> }): ValueControl => {
-    /** The accounts of the institution set by hand, of every type. */
+    /** The accounts of the institution set by hand. */
     const ofInstitution = (values: Record<string, unknown>) =>
       (page.choices.accounts ?? []).filter((account) => String(account.institution_id) === values.institution_id);
+    /** The account the control holds: an id, or, on Format, the account and the card picked. */
+    const accountOf = (value: unknown) =>
+      typeof value === 'object' && value ? (value as AccountAndCard).account : value;
     /** The account held, while it is one of those; none once another institution is set. */
-    const held = (value: unknown, values: Record<string, unknown>) =>
-      ofInstitution(values).some((account) => String(account.id) === value) ? String(value) : '';
+    const held = (value: unknown, values: Record<string, unknown>) => {
+      const account = accountOf(value);
+      return ofInstitution(values).some((each) => String(each.id) === account) ? String(account) : '';
+    };
+    /** The cards of the institution set by hand. */
+    const cardsOfInstitution = (values: Record<string, unknown>) =>
+      (page.choices.cards ?? []).filter((card) => String(card.institution_id) === values.institution_id);
+    /** The card held, while it is one of those; none once another institution is set. */
+    const heldCard = (value: unknown, values: Record<string, unknown>) => {
+      const card = typeof value === 'object' && value ? (value as AccountAndCard).card : '';
+      return cardsOfInstitution(values).some((each) => String(each.id) === card) ? card : '';
+    };
     return {
       start: '',
-      // The statement wizard asks for an option of no account first: the rows name their accounts.
-      render: ({ value, onChange, values, none }) => (
-        <SearchSelect
-          label="Account"
-          value={held(value, values) || (none ? NO_ACCOUNT : undefined)}
-          onChange={(next) => onChange(next === NO_ACCOUNT ? '' : next)}
-          options={[
-            ...(none ? [{ value: NO_ACCOUNT, label: none }] : []),
-            ...ofInstitution(values).map((account) => accountOption(account)),
-          ]}
-          placeholder="Select account..."
-          searchPlaceholder="Search account..."
-        />
-      ),
+      // The statement wizard and the format editor ask for the account of the file with an option of no account
+      // first: the rows name their accounts. There a card may be picked beside it, which sets its account.
+      render: ({ value, onChange, values, none }) =>
+        none === undefined ? (
+          <SearchSelect
+            label="Account"
+            value={held(value, values) || undefined}
+            onChange={onChange}
+            options={ofInstitution(values).map((account) => accountOption(account))}
+            placeholder="Select account..."
+            searchPlaceholder="Search account..."
+          />
+        ) : (
+          <AccountAndCardSelect
+            accounts={ofInstitution(values)}
+            cards={cardsOfInstitution(values)}
+            value={{ account: held(value, values), card: heldCard(value, values) }}
+            onChange={onChange}
+            none={none}
+          />
+        ),
       text: held,
-      // The steps list of the statement wizard names an account by its name and its last four digits.
+      // A format keeps the card picked on Format, and opens with it.
+      card: {
+        of: (value) => (typeof value === 'object' && value ? (value as AccountAndCard).card : undefined),
+        value: (account, card) => ({ account, card }),
+      },
+      // The steps list of the statement wizard names an account by its name and its shown number.
       short: (text) => {
         const account = (page.choices.accounts ?? []).find((each) => String(each.id) === text);
-        return account ? `${account.name}${account.last_four ? ` •• ${account.last_four}` : ''}` : text;
+        return account ? [account.name, shownNumber(account)].filter(Boolean).join(' ') : text;
       },
     };
   },
@@ -493,7 +567,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
     query: (
       {
         institution_id,
-        account_type,
         account_id,
         original_amount,
         original_currency,
@@ -508,7 +581,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
       ...dateRange(scope?.year, 'all'),
       currency: scope?.currency,
       institution_id: institution_id.map(Number),
-      account_type,
       account_id: account_id.map(Number),
       ...amountRangeQuery(original_amount),
       original_currency,
@@ -522,6 +594,7 @@ export function transactionTable(withStatus: boolean): TransactionTable {
     columns,
     choices: {
       accounts: () => window.api.accounts.choices(),
+      cards: () => window.api.cards.choices(),
       usedAccounts: () => window.api.transactions.options('account_id'),
       institutions: () => window.api.institutions.choices(),
       originalCurrencies: () => window.api.transactions.originalCurrencies(),
@@ -531,7 +604,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
     filters: {
       defaults: {
         institution_id: [],
-        account_type: [],
         account_id: [],
         flow: [],
         original_amount: { from: '', to: '' },
@@ -678,7 +750,7 @@ const transactionsConfig = (): TransactionConfig => ({
 const modeOfKind = Object.fromEntries(Object.entries(modeKinds).map(([mode, kind]) => [kind, mode]));
 
 /** The groups of fields that name the account of a row, of which every step gives one while the file has none. */
-const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number'] }];
+const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }];
 
 /** The flags of the statement wizard on the fields of a statement: the institution, the account, and the currency. */
 const flagged = (fields: WizardField[]): WizardField[] =>
@@ -694,7 +766,9 @@ const flagged = (fields: WizardField[]): WizardField[] =>
  * as the import of the page gives them to the statement wizard.
  * @param choices - the institutions and the accounts.
  */
-function statementFields(choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts'>>): WizardField[] {
+function statementFields(
+  choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts' | 'cards'>>,
+): WizardField[] {
   const required = ['institution_id', 'date', 'original_amount'];
   const controls: Record<string, (page: { choices: Partial<TransactionChoices> }) => ValueControl> = importControls;
   return flagged(
@@ -787,11 +861,11 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
         const options: StatementImportOptions = {
           institution_id: institutionOf(steps),
           ...(more.account === undefined ? {} : { account_id: Number(more.account) }),
+          ...(more.card === undefined ? {} : { card_id: Number(more.card) }),
           file_name: more.fileName,
           period: { from: more.values.period_from || undefined, to: more.values.period_to || undefined },
           ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
           time_zone: more.timeZone,
-          ...(more.answer === CREATE ? { unknownAccounts: 'create' as const } : {}),
         };
         try {
           return outcomeOf(
@@ -841,8 +915,8 @@ export function StatementFormatEditor({
   format,
   ...props
 }: Omit<FormatEditorProps, 'fields' | 'institutions' | 'modes' | 'oneOf'> & {
-  /** The institutions and the accounts. */
-  choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts'>>;
+  /** The institutions, the accounts, and the cards. */
+  choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts' | 'cards'>>;
 }) {
   return (
     <FormatEditor

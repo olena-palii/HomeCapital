@@ -1,4 +1,5 @@
 import {
+  CreditCard,
   ArrowDownUp,
   ArrowLeftRight,
   Bitcoin,
@@ -51,6 +52,7 @@ export type PageId =
   | 'data/taxes'
   | 'data/commissions'
   | 'data/accounts'
+  | 'data/cards'
   | 'data/institutions'
   | 'data/transactions'
   | 'data/reconciliation'
@@ -110,6 +112,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
         dataItem('data/balances', 'Balances', PiggyBank),
         dataItem('data/transfers', 'Transfers', Repeat2),
         dataItem('data/accounts', 'Accounts', WalletCards),
+        dataItem('data/cards', 'Cards', CreditCard),
         dataItem('data/institutions', 'Banks & Brokers', Building2),
       ],
     },

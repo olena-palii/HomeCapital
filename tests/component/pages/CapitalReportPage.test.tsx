@@ -105,8 +105,8 @@ function makeAccounts(overrides: Partial<CapitalAccountsReport> = {}): { ok: tru
         {
           account_id: 1,
           account: 'Main',
-          last_four: null,
-          account_type: 'account',
+          account_number: null,
+          iban: null,
           institution_id: 2,
           institution: 'Monobank',
           kind: 'bank',
@@ -121,8 +121,8 @@ function makeAccounts(overrides: Partial<CapitalAccountsReport> = {}): { ok: tru
         {
           account_id: 2,
           account: 'Broker Cash',
-          last_four: '1234',
-          account_type: 'account',
+          account_number: '26201234',
+          iban: null,
           institution_id: 1,
           institution: 'Interactive Brokers',
           kind: 'bank',
@@ -134,8 +134,8 @@ function makeAccounts(overrides: Partial<CapitalAccountsReport> = {}): { ok: tru
         {
           account_id: 3,
           account: 'Wallet',
-          last_four: null,
-          account_type: 'account',
+          account_number: null,
+          iban: null,
           institution_id: 3,
           institution: 'Cash',
           kind: 'cash',

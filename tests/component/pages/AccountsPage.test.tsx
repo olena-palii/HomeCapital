@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { AccountsPage } from '../../../src/pages/AccountsPage';
 import { installFakeApi } from '../fake-api';
@@ -12,14 +12,13 @@ type AccountRow = Awaited<ReturnType<Api['accounts']['list']>>['items'][number];
 const account = (id: number, fields: Partial<AccountRow> = {}): AccountRow => ({
   id,
   institution_id: 1,
-  identifiers: [],
   institution: 'Monobank',
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -73,36 +72,16 @@ const installApi = (methods: Partial<Api['accounts']>) =>
     currencies: currencyApi,
     institutions: { choices: institutionChoices },
     accounts: { list: listStub([account(1)]), ...methods },
+    cards: { cardsOf: () => Promise.resolve([]) },
   });
 
 describe('Accounts page', () => {
-  it('the form of an account takes its identifiers', async () => {
-    const update = vi.fn<Api['accounts']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({
-      list: listStub([account(1, { last_four: '1234', identifiers: ['1234', 'UA21 3223', 'E-Money'] })]),
-      update,
-    });
-    const screen = await render(<AccountsPage />);
-    const table = screen.getByRole('table', { name: 'Accounts' });
-    await table.getByRole('button', { name: 'Edit' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
-    // The last four digits have their own field: the others are listed here.
-    const identifiers = dialog.getByRole('textbox', { name: 'Identifiers' });
-    await expect.element(identifiers).toHaveValue('UA21 3223; E-Money');
-    await identifiers.fill('UA21 3223; E-Money; Wallet');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(update.mock.lastCall?.[1]).toMatchObject({
-      last_four: '1234',
-      identifiers: ['UA21 3223', 'E-Money', 'Wallet'],
-    });
-  });
-
-  it('the table marks a card by its icon, shows the number as "•• 1234" and the status as Active or Closed, and hides Type', async () => {
+  it('the table shows Number shortened, and Account Number and IBAN hidden until ticked', async () => {
     installApi({
       list: listStub([
-        account(1, { name: 'White', type: 'card', last_four: '1234', currency: 'EUR' }),
-        account(2, { name: 'Old', status: 'closed' }),
+        account(1, { name: 'Main', account_number: '4711223344/2010', currency: 'CZK' }),
+        account(2, { name: 'UAH', iban: 'UA44 1234 5600 0000 0012 3456 0005', status: 'closed' }),
+        account(3, { name: 'Plain' }),
       ]),
     });
 
@@ -110,174 +89,144 @@ describe('Accounts page', () => {
 
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Accounts');
     const table = screen.getByRole('table', { name: 'Accounts' });
-    await expect.element(table.getByText('White')).toBeVisible();
-    expect(
+    await expect.element(table.getByText('Main')).toBeVisible();
+    const headers = () =>
       table
         .getByRole('columnheader')
         .elements()
-        .map((header) => header.textContent),
-    ).toEqual(['Institution', 'Name', 'Number', 'Currency', 'Status']);
-    const card = table.getByRole('row').filter({ hasText: 'White' });
-    await expect.element(card.getByRole('img', { name: 'Bank' })).toBeVisible();
-    await expect.element(card.getByRole('img', { name: 'Card' })).toBeVisible();
-    await expect.element(card.getByText('•• 1234')).toBeVisible();
-    await expect.element(card.getByText('EUR')).toBeVisible();
-    await expect.element(card.getByText('Active')).toBeVisible();
-    const old = table.getByRole('row').filter({ hasText: 'Old' });
-    expect(old.getByRole('img', { name: 'Card' }).query()).toBeNull();
-    await expect.element(old.getByText('Multi-currency')).toBeVisible();
-    await expect.element(old.getByText('Closed')).toBeVisible();
-    expect(old.element().textContent).not.toContain('••');
+        .map((header) => header.textContent);
+    expect(headers()).toEqual(['Institution', 'Name', 'Number', 'Currency', 'Status']);
+    const main = table.getByRole('row').filter({ hasText: 'Main' });
+    await expect.element(main.getByRole('img', { name: 'Bank' })).toBeVisible();
+    await expect.element(main.getByText('47••••3344')).toBeVisible();
+    await expect.element(main.getByText('CZK')).toBeVisible();
+    await expect.element(main.getByText('Active')).toBeVisible();
+    const uah = table.getByRole('row').filter({ hasText: 'UAH' });
+    await expect.element(uah.getByText('UA44••••0005')).toBeVisible();
+    await expect.element(uah.getByText('Closed')).toBeVisible();
+    expect(table.getByRole('row').filter({ hasText: 'Plain' }).element().textContent).not.toContain('••');
+
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Account Number' }).click();
+    await browser.getByRole('menuitemcheckbox', { name: 'IBAN' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect
+      .poll(headers)
+      .toEqual(['Institution', 'Name', 'Number', 'Account Number', 'IBAN', 'Currency', 'Status']);
+    expect(main.element().textContent).toContain('4711223344/2010');
+    // A long IBAN is cut with "..." as any long text, whole in its tooltip.
+    expect(uah.element().textContent).toContain('UA44 1234 5600 0000 0012 3456 ...');
   });
 });
 
 describe('Accounts page Add', () => {
-  it('opens with Multi-currency, Account, and Active chosen, takes four digits only, and saves the chosen values', async () => {
-    const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+  it('Add and Edit have Account Number and IBAN, not shown for Cash, and show the service message under the field', async () => {
+    const create = vi.fn<Api['accounts']['create']>((input) =>
+      Promise.resolve(
+        (input as { iban?: string }).iban === 'nonsense'
+          ? {
+              ok: false as const,
+              issues: [{ field: 'iban', message: 'IBAN must be 2 letters, 2 digits, and 11 to 30 letters or digits' }],
+            }
+          : { ok: true as const, data: {} as never },
+      ),
+    );
     installApi({ create });
     const screen = await render(<AccountsPage />);
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Account' });
 
-    const currency = dialog.getByRole('combobox', { name: 'Currency *' });
-    await expect.element(currency).toHaveTextContent('Multi-currency');
-    await expect.element(dialog.getByRole('radio', { name: 'Account' })).toBeChecked();
+    await expect.element(dialog.getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('Multi-currency');
     await expect.element(dialog.getByRole('radio', { name: 'Active' })).toBeChecked();
-    await currency.click();
-    await expect.element(screen.getByRole('option').first()).toHaveTextContent('Multi-currency');
-    await screen.getByRole('option', { name: /^USD/ }).click();
+    expect(dialog.getByRole('group', { name: 'Type' }).query()).toBeNull();
+    expect(dialog.getByRole('textbox', { name: 'Last Four Digits' }).query()).toBeNull();
+    const number = dialog.getByRole('textbox', { name: 'Account Number' });
+    const iban = dialog.getByRole('textbox', { name: 'IBAN' });
+    await expect.element(number).toHaveAttribute('placeholder', 'Enter account number');
+    await expect.element(iban).toHaveAttribute('placeholder', 'Enter IBAN');
+    // Each number has a row of its own: an IBAN is long.
+    expect(iban.element().getBoundingClientRect().top).toBeGreaterThan(number.element().getBoundingClientRect().bottom);
 
     await dialog.getByRole('combobox', { name: 'Institution *' }).click();
     await screen.getByRole('option', { name: 'Monobank' }).click();
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Black');
-    await dialog.getByRole('radio', { name: 'Card' }).click();
-    // Only digits are taken, four at most.
-    const lastFour = dialog.getByRole('textbox', { name: 'Last Four Digits' });
-    await lastFour.fill('12a-3456');
-    await expect.element(lastFour).toHaveValue('1234');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({
-      institution_id: 1,
-      name: 'Black',
-      currency: 'USD',
-      type: 'card',
-      last_four: '1234',
-      status: 'active',
-      identifiers: [],
-    });
-  });
-
-  it('Type stands after Institution and before Name, and offers Account and Card', async () => {
-    const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ create });
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
-    const types = () =>
-      dialog
-        .getByRole('group', { name: 'Type' })
-        .getByRole('radio')
-        .elements()
-        .map((radio) => radio.textContent);
-    const before = (first: Element, second: Element) =>
-      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const type = dialog.getByRole('group', { name: 'Type' }).element();
-    expect(before(dialog.getByRole('combobox', { name: 'Institution *' }).element(), type)).toBe(true);
-    expect(before(type, dialog.getByRole('textbox', { name: 'Name *' }).element())).toBe(true);
-
-    // A bank has accounts and cards.
-    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
-    await screen.getByRole('option', { name: 'Monobank' }).click();
-    expect(types()).toEqual(['Account', 'Card']);
-    const currency = dialog.getByRole('combobox', { name: 'Currency *' });
-    await currency.click();
-    await screen.getByRole('option', { name: /^USD/ }).click();
-
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Main');
+    await number.fill('4711223344/2010');
+    await iban.fill('nonsense');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .element(dialog.getByText('IBAN must be 2 letters, 2 digits, and 11 to 30 letters or digits'))
+      .toBeVisible();
+    await iban.fill('CZ65 0800 0000 1920 0014 5399');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({
+    expect(create.mock.lastCall?.[0]).toEqual({
       institution_id: 1,
       name: 'Main',
-      currency: 'USD',
-      type: 'account',
-      last_four: null,
+      currency: null,
+      account_number: '4711223344/2010',
+      iban: 'CZ65 0800 0000 1920 0014 5399',
       status: 'active',
-      identifiers: [],
     });
+
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const cash = screen.getByRole('dialog', { name: 'Add Account' });
+    await cash.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Cash' }).click();
+    await expect.element(cash.getByRole('textbox', { name: 'Account Number' })).not.toBeInTheDocument();
+    expect(cash.getByRole('textbox', { name: 'IBAN' }).query()).toBeNull();
   });
 
-  it('shows no Type and Last Four Digits for Cash', async () => {
-    const create = vi.fn<Api['accounts']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ create });
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('button', { name: 'Add' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
-    await expect.element(dialog.getByRole('textbox', { name: 'Last Four Digits' })).toBeVisible();
-
-    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
-    await screen.getByRole('option', { name: 'Cash' }).click();
-
-    await expect.element(dialog.getByRole('textbox', { name: 'Last Four Digits' })).not.toBeInTheDocument();
-    expect(dialog.getByRole('radio', { name: 'Card' }).query()).toBeNull();
-    await expect.element(dialog.getByRole('radio', { name: 'Active' })).toBeChecked();
-    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Wallet');
-    await dialog.getByRole('button', { name: 'Save' }).click();
-
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith({
-      institution_id: 0,
-      name: 'Wallet',
-      currency: null,
-      type: 'account',
-      last_four: null,
-      status: 'active',
-      identifiers: [],
+  it('Edit starts with the numbers of the account', async () => {
+    const update = vi.fn<Api['accounts']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({
+      list: listStub([account(1, { account_number: '4711223344/2010', iban: 'CZ6508000000192000145399' })]),
+      update,
     });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Account Number' })).toHaveValue('4711223344/2010');
+    await expect.element(dialog.getByRole('textbox', { name: 'IBAN' })).toHaveValue('CZ6508000000192000145399');
+    await dialog.getByRole('textbox', { name: 'Account Number' }).fill('');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1]).toMatchObject({ account_number: '', iban: 'CZ6508000000192000145399' });
   });
 });
 
-describe('Accounts page Bulk Update', () => {
-  it('Institution and Currency start with what the selected accounts share; Institution is empty and Type and Status keep their defaults when they differ', async () => {
-    const batchValues = vi
-      .fn<Api['accounts']['batchValues']>()
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { institution_id: 1, type: 'card', currency: 'USD', status: 'closed' },
-      })
-      .mockResolvedValue({ ok: true, data: { institution_id: null, type: null, currency: null, status: null } });
-    installApi({ batchValues });
+describe('Accounts page filters and Bulk Update', () => {
+  it('the filters are Institution and Status, and Bulk Update offers no numbers', async () => {
+    const list = listStub([account(1)]);
+    const batchValues = vi.fn<Api['accounts']['batchValues']>(() =>
+      Promise.resolve({ ok: true, data: { institution_id: 1, name: 'Black', currency: null, status: 'active' } }),
+    );
+    installApi({ list, batchValues });
     const screen = await render(<AccountsPage />);
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const panel = screen.getByRole('region', { name: 'Filters' });
+    await expect.element(panel.getByRole('group', { name: 'Institutions' })).toBeVisible();
+    await expect.element(panel.getByRole('group', { name: 'Status' })).toBeVisible();
+    expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
+    await panel.getByRole('button', { name: 'Closed' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['closed'] });
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('type');
+    await userEvent.keyboard('{Escape}');
+
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-    const pressed = (name: string) =>
-      dialog.getByRole('radio', { name, exact: true }).element().getAttribute('aria-checked');
-
-    await screen.getByRole('button', { name: 'Update' }).click();
-    for (const name of ['Institution', 'Type', 'Currency', 'Status'])
-      await dialog.getByRole('checkbox', { name: `Update ${name}` }).click();
-    await expect.element(dialog.getByRole('combobox', { name: 'Institution *' })).toHaveTextContent('Monobank');
-    await expect.element(dialog.getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('USD');
-    expect([pressed('Card'), pressed('Closed')]).toEqual(['true', 'true']);
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-
-    await screen.getByRole('button', { name: 'Update' }).click();
-    for (const name of ['Institution', 'Type', 'Currency', 'Status'])
-      await dialog.getByRole('checkbox', { name: `Update ${name}` }).click();
-    await expect
-      .element(dialog.getByRole('combobox', { name: 'Institution *' }))
-      .toHaveTextContent('Select institution...');
-    await expect.element(dialog.getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('Multi-currency');
-    expect([pressed('Account'), pressed('Active')]).toEqual(['true', 'true']);
+    const offered = dialog
+      .getByRole('checkbox')
+      .elements()
+      .map((box) => box.closest('span')?.textContent);
+    expect(offered).toEqual(['Institution', 'Name', 'Currency', 'Status']);
   });
 });
 
 describe('Accounts page Bulk Update of the name', () => {
-  it('Name is offered after Institution, starts with the name the accounts share, and is saved', async () => {
+  it('Name starts with the name the accounts share, and is saved', async () => {
     const batchValues = vi.fn<Api['accounts']['batchValues']>(() =>
-      Promise.resolve({ ok: true, data: { institution_id: 1, name: 'Чорна', type: 'card', currency: null } }),
+      Promise.resolve({ ok: true, data: { institution_id: 1, name: 'Чорна', currency: null } }),
     );
     const batchUpdate = vi.fn<Api['accounts']['batchUpdate']>(() =>
       Promise.resolve({ ok: true, data: { updated: 1 } }),
@@ -287,12 +236,6 @@ describe('Accounts page Bulk Update of the name', () => {
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
     await screen.getByRole('button', { name: 'Update' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-
-    const offered = dialog
-      .getByRole('checkbox')
-      .elements()
-      .map((box) => box.closest('span')?.textContent);
-    expect(offered).toEqual(['Institution', 'Name', 'Type', 'Currency', 'Status']);
     await dialog.getByRole('checkbox', { name: 'Update Name' }).click();
     const name = dialog.getByRole('textbox', { name: 'Name *' });
     await expect.element(name).toHaveValue('Чорна');
@@ -303,63 +246,24 @@ describe('Accounts page Bulk Update of the name', () => {
   });
 });
 
-describe('Accounts page Bulk Update of Cash', () => {
-  it('while every selected account is of Cash, Type shows Account chosen and cannot be changed', async () => {
-    const batchValues = vi.fn<Api['accounts']['batchValues']>(() =>
-      Promise.resolve({ ok: true, data: { institution_id: 0, type: 'account', currency: null, status: 'active' } }),
-    );
-    installApi({ batchValues });
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
-    await screen.getByRole('button', { name: 'Update' }).click();
-    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-
-    await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
-
-    const options = dialog.getByRole('radio');
-    await expect.element(options.first()).toBeVisible();
-    expect(options.elements().map((option) => option.textContent)).toEqual(['Account', 'Card']);
-    expect(options.elements().map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
-    expect(options.elements().map((option) => (option as HTMLButtonElement).disabled)).toEqual([true, true]);
-  });
-});
-
 describe('Accounts page import', () => {
-  it('a file exported from the page is mapped back: Number is the last four digits', async () => {
+  it('a file exported from the page is mapped back, with Account Number and IBAN', async () => {
     installApi({});
     const screen = await render(<AccountsPage />);
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
     const file = new File(
-      ['Institution,Type,Name,Number,Currency,Status\nMonobank,card,Black,2234,UAH,active\n'],
+      ['Institution,Name,Account Number,IBAN,Currency,Status\nFio,Main,4711223344/2010,,CZK,active\n'],
       'accounts.csv',
       { type: 'text/csv' },
     );
     await userEvent.upload(wizard.getByLabelText('CSV file'), file);
 
     const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    await expect.element(column('Last Four Digits')).toHaveTextContent('Number');
-    await expect.element(column('Institution')).toHaveTextContent('Institution');
-    await expect.element(column('Type')).toHaveTextContent('Type');
-    await expect.element(column('Name')).toHaveTextContent('Name');
-    await expect.element(column('Currency')).toHaveTextContent('Currency');
-    await expect.element(column('Status')).toHaveTextContent('Status');
+    for (const field of ['Institution', 'Name', 'Account Number', 'IBAN', 'Currency', 'Status'])
+      await expect.element(column(field)).toHaveTextContent(field);
     await expect.element(wizard.getByText('Institution *', { exact: true })).toBeVisible();
     await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
-  });
-
-  it('a file with the column Identifiers imports them, as Export CSV writes them', async () => {
-    installApi({});
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Institution,Name,Identifiers\nMonobank,Black,1234; E-Money\n'], 'accounts.csv', {
-      type: 'text/csv',
-    });
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    await expect
-      .element(wizard.getByRole('combobox', { name: 'Column for Identifiers', exact: true }))
-      .toHaveTextContent('Identifiers');
   });
 
   it('Related Records list the records of the five tables, and each link asks for its page filtered by the account', async () => {
@@ -402,7 +306,7 @@ describe('Accounts page import', () => {
   it('a click on a row opens Account Details with every column, and its balances link asks for Balances of the account', async () => {
     const relations = vi.fn(() => Promise.resolve([{ table: 'balances', count: 13, currencies: ['UAH', 'USD'] }]));
     installApi({
-      list: listStub([account(4, { type: 'card', last_four: '1234', identifiers: ['1234', 'E-Money'] })]),
+      list: listStub([account(4, { account_number: '4711223344/2010', iban: 'CZ6508000000192000145399' })]),
       relations,
     });
     const open = vi.fn();
@@ -417,17 +321,14 @@ describe('Accounts page import', () => {
     await expect.element(panel.getByRole('button', { name: '13 balances (UAH, USD)' })).toBeVisible();
     expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       'Institution',
-      'Type',
       'Name',
       'Currency',
       'Status',
-      'Last Four Digits',
-      'Identifiers',
+      'Account Number',
+      'IBAN',
     ]);
-    await expect.element(panel.getByText('1234; E-Money')).toBeVisible();
-    // Type is a grey badge with the icon of the type.
-    const type = panel.getByText('Type', { exact: true }).element().nextElementSibling!;
-    expect([type.textContent, Boolean(type.querySelector('[data-badge] svg'))]).toEqual(['Card', true]);
+    await expect.element(panel.getByText('4711223344/2010')).toBeVisible();
+    await expect.element(panel.getByText('CZ6508000000192000145399')).toBeVisible();
     await panel.getByRole('button', { name: '13 balances (UAH, USD)' }).click();
     expect(open.mock.calls).toEqual([[{ page: 'data/balances', filters: { account_id: ['4'] } }]]);
   });
@@ -448,7 +349,7 @@ describe('Accounts page import', () => {
     expect(open.mock.calls).toEqual([[{ page: 'data/transfers', filters: { account_id: ['4'] } }]]);
   });
 
-  it('Account Details of an account of Cash has no Type and no Last Four Digits, as its dialog', async () => {
+  it('Account Details of an account of Cash has no numbers, as its dialog', async () => {
     const wallet = account(5, {
       institution_id: 0,
       institution: 'Cash',
@@ -470,14 +371,76 @@ describe('Accounts page import', () => {
     ]);
   });
 
-  it('Account Details shows a long dash for an account without last four digits', async () => {
+  it('Account Details shows a long dash for an account without an account number', async () => {
     installApi({ list: listStub([account(6)]), relations: () => Promise.resolve([]) });
     const screen = await render(<AccountsPage />);
 
     await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
     const panel = screen.getByRole('complementary', { name: 'Account Details' });
     await expect.element(panel.getByText('No relations')).toBeVisible();
-    const value = panel.getByText('Last Four Digits', { exact: true }).element().nextElementSibling!;
+    const value = panel.getByText('Account Number', { exact: true }).element().nextElementSibling!;
     expect(value.textContent).toBe('\u2014');
+  });
+
+  it('Account Details lists the cards of the account, active first, and a card opens Cards filtered by the account', async () => {
+    const card = (id: number, fields: Record<string, unknown>) => ({
+      id,
+      account_id: 4,
+      name: 'Black',
+      currency: 'UAH',
+      last_four: '0727',
+      status: 'active' as const,
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+      ...fields,
+    });
+    const cardsOf = vi.fn(() =>
+      Promise.resolve([
+        card(2, {}),
+        card(3, { name: 'White', currency: null, last_four: '0833' }),
+        card(1, { last_four: '0411', status: 'closed' }),
+      ]),
+    );
+    installFakeApi({
+      currencies: currencyApi,
+      institutions: { choices: institutionChoices },
+      accounts: { list: listStub([account(4)]), relations: () => Promise.resolve([]) },
+      cards: { cardsOf },
+    });
+    const open = vi.fn();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <AccountsPage />
+      </PageLinksContext>,
+    );
+
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    const cards = panel.getByRole('region', { name: 'Cards' });
+    await expect.element(cards.getByRole('heading', { name: 'Cards' })).toBeVisible();
+    expect(
+      cards
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['Black UAH •• 0727Active', 'White •• 0833Active', 'Black UAH •• 0411Closed']);
+    expect(cardsOf).toHaveBeenCalledWith(4);
+    await cards.getByRole('button', { name: /0411/ }).click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/cards', filters: { account_id: ['4'] } });
+  });
+
+  it('Account Details of an account without cards has no Cards section', async () => {
+    installFakeApi({
+      currencies: currencyApi,
+      institutions: { choices: institutionChoices },
+      accounts: { list: listStub([account(4)]), relations: () => Promise.resolve([]) },
+      cards: { cardsOf: () => Promise.resolve([]) },
+    });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    await expect.element(panel.getByText('No relations')).toBeVisible();
+    expect(panel.getByRole('region', { name: 'Cards' }).query()).toBeNull();
   });
 });

@@ -5,19 +5,19 @@ import { accountsSetup, unwrap } from './helpers';
 describe('the account of a record', () => {
   it('an expense is added with an account and lists its columns; one added without an account lists none', () => {
     const { services, expense, account, bank } = accountsSetup();
-    const black = account({ name: 'Black', type: 'card', last_four: '1234' });
+    const black = account({ name: 'Black', account_number: '26201234' });
     const without = expense();
     const withAccount = expense({ account_id: black.id });
     const byId = new Map(services.expenses.list().items.map((row) => [row.id, row]));
     expect(byId.get(withAccount.id)).toMatchObject({
       account_id: black.id,
-      account: 'Oschadbank - Black •• 1234',
+      account: 'Oschadbank - Black 26••••1234',
       institution_id: bank.id,
       institution_name: 'Oschadbank',
       institution_kind: 'bank',
       account_name: 'Black',
-      account_type: 'card',
-      last_four: '1234',
+      account_number: '26201234',
+      iban: null,
       account_currency: null,
       account_status: 'active',
     });

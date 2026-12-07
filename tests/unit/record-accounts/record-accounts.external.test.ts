@@ -54,9 +54,9 @@ describe('External', () => {
     expect(services.taxes.get(second.id)).toMatchObject({ external: false, account_id: card.id });
   });
 
-  it('the account filter tells External from Unknown, and an account, its type, and its institution leave both out', () => {
+  it('the account filter tells External from Unknown, and an account and its institution leave both out', () => {
     const { services, add, account, bank } = accountsSetup();
-    const card = account({ type: 'card' });
+    const card = account();
     const [external, unknown, onCard] = [
       add.taxes({ external: true }),
       add.taxes(),
@@ -72,7 +72,6 @@ describe('External', () => {
     expect(found({ account_id: [null, 'external'] })).toEqual([external.id, unknown.id]);
     expect(found({ account_id: ['external', card.id] })).toEqual([external.id, onCard.id]);
     expect(found({ account_id: [card.id] })).toEqual([onCard.id]);
-    expect(found({ account_type: ['card'] })).toEqual([onCard.id]);
     expect(found({ institution_id: [bank.id] })).toEqual([onCard.id]);
   });
 
@@ -116,18 +115,18 @@ describe('External', () => {
 
   it('an export writes External as Yes or No with empty account columns, and is imported back as is', () => {
     const { services, add } = accountsSetup();
-    const header = ['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'];
+    const header = ['date', 'institution', 'account', 'account_number', 'external', 'original_amount'];
     add.taxes({ external: true, original_amount: 7 });
     add.taxes({ original_amount: 9, withheld: false });
     const columns = [...header, 'original_currency'];
     const file = unwrap(services.taxes.export({ sortBy: 'id', sortOrder: 'asc' }, columns as never[]));
     expect(file).toEqual([
       columns,
-      ['2026-03-10', '', '', '', '', 'Yes', '7', 'EUR'],
-      ['2026-03-10', '', '', '', '', 'No', '9', 'EUR'],
+      ['2026-03-10', '', '', '', 'Yes', '7', 'EUR'],
+      ['2026-03-10', '', '', '', 'No', '9', 'EUR'],
     ]);
     unwrap(services.taxes.batchDelete({}));
-    const blank = ['2026-03-10', '', '', '', '', '', '11', 'EUR'];
+    const blank = ['2026-03-10', '', '', '', '', '11', 'EUR'];
     expect(services.taxes.import([...file, blank])).toMatchObject({ imported: 3, failed: 0 });
     expect(
       services.taxes.import([

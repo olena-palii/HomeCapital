@@ -5,9 +5,11 @@ import { errorNotFound, inTransaction, localDate } from './core';
 import type { BatchDeleteResult, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
 import type { AccountDto } from './accounts';
+import { shownNumber } from './accounts';
 import { errorAccountOfInstitution } from './transactions';
 import type { InstitutionService } from './institutions';
 import type { AccountService } from './accounts';
+import type { CardService } from './cards';
 import { UTC, errorTimeZone } from './time-zones';
 import type { TimeZoneService } from './time-zones';
 
@@ -32,6 +34,8 @@ export type StatementFormat = {
   institution_id: number;
   /** The id of the account of the file as text, as the account field holds it; none while the rows name theirs. */
   account?: string;
+  /** The id of the card of the file as text: a card of its account; none without one. */
+  card?: string;
   header: string[];
   steps: FormatStep[];
   /** The zone the files write their dates and times in, a name of the catalog; `UTC` when not given. */
@@ -56,8 +60,12 @@ export type StatementFormatRow = {
   last_used_at: number | null;
 };
 
-/** A format as a formats file holds it: the institution and the accounts by name. */
-type FileFormat = Omit<StatementFormat, 'institution_id' | 'account'> & { institution: string; account?: string };
+/** A format as a formats file holds it: the institution, the accounts, and the card by name. */
+type FileFormat = Omit<StatementFormat, 'institution_id' | 'account' | 'card'> & {
+  institution: string;
+  account?: string;
+  card?: string;
+};
 
 /** The shape of a formats file: what `toFile` writes. */
 const FORMATS_FILE = z.object({
@@ -66,6 +74,7 @@ const FORMATS_FILE = z.object({
       name: z.string(),
       institution: z.string(),
       account: z.string().optional(),
+      card: z.string().optional(),
       header: z.array(z.string()),
       steps: z.array(
         z.object({
@@ -99,6 +108,8 @@ type StoredNames = 'ask' | 'replace' | 'skip';
 export const errorFormatsFile = 'The file is not a file of statement formats';
 export const errorInstitutionNotFound = (name: string) => `Institution "${name}" is not found`;
 export const errorAccountNotFound = (name: string) => `Account "${name}" is not found`;
+export const errorFormatCardNotFound = (name: string) => `Card "${name}" is not found`;
+export const errorCardOfFormatAccount = 'Card must belong to the account of the format';
 
 /**
  * An issue of one format of a file, named by its format.
@@ -110,11 +121,11 @@ function ofFormat(name: string, message: string): Issue {
 }
 
 /**
- * An account as a formats file names it: its name and its last four digits, `Current •• 1111`.
+ * An account as a formats file names it: its name and its shown number, `Main 47••••3344`.
  * @param account - the account.
  */
-function accountName(account: Pick<AccountDto, 'name' | 'last_four'>): string {
-  return `${account.name}${account.last_four ? ` •• ${account.last_four}` : ''}`;
+function accountName(account: Pick<AccountDto, 'name' | 'account_number' | 'iban'>): string {
+  return [account.name, shownNumber(account)].filter(Boolean).join(' ');
 }
 
 /** Formats picked on the page: ids, or the search and the institutions of `list` with the rows left out. */
@@ -138,15 +149,17 @@ export type StatementFormatDto = InferSelectModel<typeof statementFormats>;
 export type StatementFormatInsert = InferInsertModel<typeof statementFormats>;
 
 /**
- * A stored row as the format it holds.
+ * A stored row as the format it holds. A card no longer of the account of the format is left out.
  * @param row - the row of the table.
+ * @param cardAccounts - the account of each card, by the id of the card.
  */
-function formatOf(row: StatementFormatDto): StoredFormat {
+function formatOf(row: StatementFormatDto, cardAccounts: Map<number, number>): StoredFormat {
   return {
     id: row.id,
     name: row.name,
     institution_id: row.institution_id,
     ...(row.account_id === null ? {} : { account: String(row.account_id) }),
+    ...(row.card_id !== null && cardAccounts.get(row.card_id) === row.account_id ? { card: String(row.card_id) } : {}),
     header: row.header,
     steps: row.steps as FormatStep[],
     time_zone: row.time_zone,
@@ -168,7 +181,7 @@ const REQUIRED = [
 ] as const;
 
 /** The fields that name the account of a row: one of them, or the account of the file. */
-const ACCOUNT_FIELDS = ['account_id', 'account_number'];
+const ACCOUNT_FIELDS = ['account_id', 'card_number', 'account_number'];
 
 /**
  * The fields a step gives, by a column or by a value set by hand that is not blank.
@@ -209,6 +222,7 @@ export class StatementFormatService {
     private readonly repository: Repository<StatementFormatDto, StatementFormatInsert>,
     private readonly institutions: InstitutionService,
     private readonly accounts: AccountService,
+    private readonly cards: CardService,
     private readonly timeZones: TimeZoneService,
     private readonly files: FileService,
     private readonly transact: Transact,
@@ -217,7 +231,8 @@ export class StatementFormatService {
 
   /** Every format, whole, by name. */
   all(): StoredFormat[] {
-    return this.repository.export({ selection: {}, sort: NAME_SORT }).map(formatOf);
+    const cardAccounts = this.cardAccounts();
+    return this.repository.export({ selection: {}, sort: NAME_SORT }).map((row) => formatOf(row, cardAccounts));
   }
 
   /**
@@ -259,7 +274,7 @@ export class StatementFormatService {
    */
   get(id: number): StoredFormat | undefined {
     const [row] = this.repository.find({ id });
-    return row ? formatOf(row) : undefined;
+    return row ? formatOf(row, this.cardAccounts()) : undefined;
   }
 
   /**
@@ -271,7 +286,7 @@ export class StatementFormatService {
     const issues = this.issues(format);
     if (issues.length > 0) return { ok: false, issues };
     const { inserted } = this.repository.insert([this.rowOf(format)]);
-    return { ok: true, data: formatOf(inserted[0]) };
+    return { ok: true, data: formatOf(inserted[0], this.cardAccounts()) };
   }
 
   /**
@@ -287,7 +302,7 @@ export class StatementFormatService {
     const { last_used_at: lastUsed, ...values } = this.rowOf(format);
     void lastUsed;
     const { updated } = this.repository.update([id], { ...values, origin: 'manual' });
-    return { ok: true, data: formatOf(updated[0]) };
+    return { ok: true, data: formatOf(updated[0], this.cardAccounts()) };
   }
 
   /**
@@ -309,22 +324,25 @@ export class StatementFormatService {
   }
 
   /**
-   * The selected formats as the text of a formats file: JSON, the institution and the accounts by name.
+   * The selected formats as the text of a formats file: JSON, the institution, the accounts, and the card by name.
    * @param selection - ids, or the search and the institutions of `list` with `excludeIds`.
    */
   toFile(selection: StatementFormatSelection = {}): string {
     const institutions = this.institutions.labelsBy('name');
     const accounts = new Map(this.accounts.choices().map((account) => [String(account.id), accountName(account)]));
+    const cards = new Map(this.cards.choices().map((card) => [String(card.id), card.label]));
     const formats: FileFormat[] = this.repository
       .export({ selection: this.selectionOf(selection), sort: NAME_SORT })
-      .map(formatOf)
-      .map(({ id, last_used_at: lastUsed, institution_id: institutionId, account, steps, ...rest }) => {
+      .map((row) => formatOf(row, this.cardAccounts()))
+      .map(({ id, last_used_at: lastUsed, institution_id: institutionId, account, card, steps, ...rest }) => {
         void id;
         void lastUsed;
+        const cardLabel = card === undefined ? undefined : cards.get(card);
         return {
           ...rest,
           institution: institutions.get(institutionId) ?? '',
           ...(account ? { account: accounts.get(account) ?? account } : {}),
+          ...(cardLabel === undefined ? {} : { card: cardLabel }),
           steps: steps.map((step) => {
             const { account_id: set, ...others } = step.fixed;
             if (!set) return step;
@@ -422,7 +440,7 @@ export class StatementFormatService {
    * @returns the format, or the institution or the account the database lacks.
    */
   private fromFile(item: FileFormat): Result<StatementFormat> {
-    const { institution: institutionName, account: accountText, steps, ...rest } = item;
+    const { institution: institutionName, account: accountText, card: cardText, steps, ...rest } = item;
     const institution = this.institutions
       .choices()
       .find((choice) => choice.name.trim().toLowerCase() === (institutionName ?? '').trim().toLowerCase());
@@ -436,12 +454,23 @@ export class StatementFormatService {
       (name) => name && accountId(name) === undefined,
     );
     if (missing) return { ok: false, issues: [{ message: errorAccountNotFound(missing) }] };
+    // The card is one of the account of the format, by its name, currency, and last four digits.
+    const account = accountText ? accountId(accountText) : undefined;
+    const card = cardText
+      ? this.cards
+          .choices()
+          .find(
+            (each) => String(each.account_id) === account && each.label.toLowerCase() === cardText.trim().toLowerCase(),
+          )
+      : undefined;
+    if (cardText && !card) return { ok: false, issues: [{ message: errorFormatCardNotFound(cardText) }] };
     return {
       ok: true,
       data: {
         ...rest,
         institution_id: institution.id,
-        ...(accountText ? { account: accountId(accountText) } : {}),
+        ...(account ? { account } : {}),
+        ...(card ? { card: String(card.id) } : {}),
         steps: (steps ?? []).map((step) =>
           step.fixed?.account_id
             ? { ...step, fixed: { ...step.fixed, account_id: accountId(step.fixed.account_id) as string } }
@@ -449,6 +478,11 @@ export class StatementFormatService {
         ),
       },
     };
+  }
+
+  /** The account of each card, by the id of the card. */
+  private cardAccounts(): Map<number, number> {
+    return new Map(this.cards.choices().map((card) => [card.id, card.account_id]));
   }
 
   /**
@@ -479,6 +513,12 @@ export class StatementFormatService {
       if (!account) return [{ field: 'account', message: errorNotFound(Number(format.account)) }];
       if (account.institution_id !== format.institution_id)
         return [{ field: 'account', message: errorAccountOfInstitution }];
+    }
+    if (format.card) {
+      const card = this.cards.get(Number(format.card));
+      if (!card) return [{ field: 'card', message: errorNotFound(Number(format.card)) }];
+      if (!format.account || String(card.account_id) !== format.account)
+        return [{ field: 'card', message: errorCardOfFormatAccount }];
     }
     // The account a step sets is checked as the account of the format is.
     const accountIssues = format.steps.flatMap((step) => {
@@ -511,6 +551,7 @@ export class StatementFormatService {
       name: format.name.trim(),
       institution_id: format.institution_id,
       account_id: format.account ? Number(format.account) : null,
+      card_id: format.card ? Number(format.card) : null,
       header: format.header,
       steps: format.steps,
       time_zone: format.time_zone ?? UTC,

@@ -2,6 +2,7 @@ import { formatRunway, formatRunwayDelta } from '../../components/reports';
 import type { ReportColumn } from '../../components/reports';
 import { formatAmount, withSymbol } from '../../format/formatters';
 import { chartFallbackPalette } from '../../styles/chart-colors';
+import { shownNumber } from '../shared/shown-number';
 import type { CapitalAccountRow, CapitalAccountsReport, RunwayScenariosReport } from '@services';
 
 export type AccountFilter = 'all' | 'bank' | 'cash';
@@ -68,7 +69,7 @@ export function buildCapitalAccountsTable(
   const rows: CapitalAccountTableRow[] = filtered.map((row, rank) => {
     const percent =
       filter === 'all' ? row.percent : row.amount > 0 && positiveBase > 0 ? (row.amount / positiveBase) * 100 : null;
-    const accountName = row.last_four ? `${row.account} •• ${row.last_four}` : row.account;
+    const accountName = [row.account, shownNumber(row)].filter(Boolean).join(' ');
     return {
       key: String(row.account_id),
       institution: row.institution,

@@ -41,9 +41,9 @@ function accountOf(row: BalanceRow, show?: 'institution' | 'account') {
       institutionName={row.institution_name ?? ''}
       institutionKind={row.institution_kind}
       name={row.account_name ?? ''}
-      type={row.account_type}
       currency={row.account_currency}
-      lastFour={row.last_four}
+      accountNumber={row.account_number}
+      iban={row.iban}
       inline={show !== undefined}
       show={show}
     />
@@ -73,9 +73,8 @@ const balancesConfig = () =>
         // Everything that names the account, so an exported file is imported back into the same accounts.
         exportColumns: [
           { id: 'institution', header: 'Institution' },
-          { id: 'account_type', header: 'Account Type' },
           { id: 'account', header: 'Account Name' },
-          { id: 'last_four', header: 'Last Four Digits' },
+          { id: 'account_number', header: 'Account Number' },
         ],
         render: (row) => accountOf(row),
         // The panel is narrow: the institution and the account each have a row of their own.
@@ -94,10 +93,9 @@ const balancesConfig = () =>
       usedAccounts: () => window.api.balances.options('account_id'),
     },
     filters: {
-      defaults: { institution_id: [], account_type: [], account_id: [] },
-      query: ({ institution_id, account_type, account_id }) => ({
+      defaults: { institution_id: [], account_id: [] },
+      query: ({ institution_id, account_id }) => ({
         institution_id: institution_id.map(Number),
-        account_type,
         account_id: account_id.map(Number),
       }),
       render: (value, onChange, { choices }) => (
@@ -165,11 +163,11 @@ const balancesConfig = () =>
     import: {
       // Any part that names one account is enough, so none of them is required, but one has to be given.
       required: [],
-      optional: ['institution', 'account_type', 'account', 'last_four', 'description'],
-      oneOf: [{ name: 'account', fields: ['institution', 'account_type', 'account', 'last_four'] }],
+      optional: ['institution', 'account', 'account_number', 'description'],
+      oneOf: [{ name: 'account', fields: ['institution', 'account', 'account_number'] }],
       labels: accountParts,
-      // A file may name the account as the table does; the Accounts page calls the last four digits Number.
-      aliases: { account: ['Account'], last_four: ['Number'] },
+      // A file may name the account as the table does.
+      aliases: { account: ['Account'] },
       controls: accountImportControls(),
     },
   });

@@ -84,7 +84,7 @@ currency.
 **Workflow.**
 
 1. User picks a default currency and a year, and browses balances, newest first.
-2. User filters by a month, by institution, account type, and account, and by original currency.
+2. User filters by a month, by institution and account, and by original currency.
 3. User searches for "1234".
 4. The app shows the total balance and how many accounts it counts.
 
@@ -94,15 +94,15 @@ currency.
       [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns balances by date descending, then by the order they were added, newest first, by default;
       sorting by account orders balances by the name of the institution, then the name of the account, then its
-      last four digits, ignoring case.
+      shown number, ignoring case.
 - [ ] Every balance comes with its account as text, the institution of the account with its name and kind, and the
-      name, type, last four digits, currency, and status of the account.
-- [ ] The institution, account type, and account filters each accept any number of values and show the balances of
+      name, account number, IBAN, currency, and status of the account.
+- [ ] The institution and account filters each accept any number of values and show the balances of
       the accounts that match all of them; selecting none shows all balances.
 - [ ] The institutions and accounts to filter by are those of every balance, whatever the year or the filters, each
       once.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, the description, and the name
-      of the institution, the name, and the last four digits of the account.
+      of the institution, the name, and the numbers of the account.
 - [ ] With a currency chosen, the response includes the [total balance](#shared-concept-total-balance) of the
       filters and the search, the number of accounts it counts, and the number of them unconverted.
 - [ ] In a currency that is not default, the total is zero and every matching balance is unconverted. Without a
@@ -164,11 +164,11 @@ currency.
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model); a filter selection also
       carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account`, `account_type`, `last_four`, `original_amount`,
+- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`,
       `original_currency`, `amount`, `currency`, and `description`. An empty column list, a repeated column, or any
       other column is rejected with a clear error.
 - [ ] `institution` shows the name of the institution of the account, `account` the name of the account,
-      `account_type` its type with a capital letter (`Card`), and `last_four` its last four digits.
+      and `account_number` its account number, else its IBAN, whole.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no
       rate or no default currency was chosen.
 
@@ -182,7 +182,7 @@ loaded again.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `institution`, `account_type`, `account`, `last_four`, and `description`, or says which file column
+   optionally `institution`, `account`, `account_number`, and `description`, or says which file column
    holds each of them (see [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -191,8 +191,8 @@ loaded again.
 **Rules.**
 
 - [ ] Formats, missing columns, ignored columns, and failed rows work as for [expenses](expenses.md#import).
-- [ ] A row names its account by `institution`, `account_type`, `account` (the name of the account), and
-      `last_four`. None of them is required: any of them that names one account is enough. A row with none of them
+- [ ] A row names its account by `institution`, `account` (the name of the account), and `account_number`. None
+      of them is required: any of them that names one account is enough. A row with none of them
       fails with `Account is required`.
 - [ ] The account of a row is found among the stored accounts as described in
       [Finding an account](accounts.md#finding-an-account). A row whose account is not found, or that matches

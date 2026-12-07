@@ -7,6 +7,7 @@ import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { AccountsPage } from './pages/AccountsPage';
+import { CardsPage } from './pages/CardsPage';
 import { CryptoCurrenciesPage } from './pages/CryptoCurrenciesPage';
 import { InstitutionsPage } from './pages/InstitutionsPage';
 import { StocksPage } from './pages/StocksPage';
@@ -462,6 +463,7 @@ function Page({
   }
   if (page === 'data/categories') return <CategoriesPage />;
   if (page === 'data/accounts') return <AccountsPage />;
+  if (page === 'data/cards') return <CardsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
   if (page === 'data/statement-formats') return <StatementFormatsPage />;
   if (page === 'data/stocks') return <StocksPage />;

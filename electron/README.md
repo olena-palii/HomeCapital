@@ -57,8 +57,9 @@ electron/
     record-accounts.ts    # AccountRecordService — ConvertedService of a table whose records have an optional account: its rules, list columns, filters, sort, search, and file columns; the account helpers transactions and statements share
     transactions.ts       # TransactionService — the operations of imported statements: the statement import with the account of a row, the duplicate and changed-operation rules, and the list
     statements.ts         # StatementService — records a statement import with its periods and what it wrote to each transaction, and reads them back
-    statement-formats.ts  # StatementFormatService — how the files of one kind of one institution are read: stored and replaced whole, with the checks of the format editor; a formats file names institutions and accounts by name
-    account-store.ts      # AccountStore — accounts with their identifiers, written to both tables in one transaction
+    statement-formats.ts  # StatementFormatService — how the files of one kind of one institution are read: stored and replaced whole, with the checks of the format editor; a formats file names institutions by name and accounts by name and shown number
+    accounts.ts           # AccountService — where money is held, with its account number and IBAN; how a number names an account, for files and statements
+    cards.ts              # CardService — the cards that lead to accounts; the account of a statement row named by its card
     statement-imports.ts  # StatementImportService — the statement imports with their counts, the period of a statement, and the undo of an import when it is deleted
     refunds.ts            # RefundService — the link of a refund to its original across the five tables with refunds: both ends of it and the candidates
     transaction-links.ts  # TransactionLinkService: records made of transactions across the eight tables, the defaults of a new one, the records of a transaction, and the transaction of a record; deletes or updates the records when their transaction goes away or changes

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { integer, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { accounts } from './accounts';
 import { baseTable } from './base';
+import { cards } from './cards';
 import { institutions } from './institutions';
 
 /** A step of a statement format as it is stored: the shape of `FormatStep` of the renderer. */
@@ -29,6 +30,8 @@ export const statementFormats = baseTable(
       .references(() => institutions.id),
     /** The account of the file; null while the rows name their accounts. */
     account_id: integer('account_id').references(() => accounts.id),
+    /** The card of the file: a card of its account; null without one, also once the card is deleted. */
+    card_id: integer('card_id').references(() => cards.id, { onDelete: 'set null' }),
     header: text('header', { mode: 'json' }).$type<string[]>().notNull(),
     steps: text('steps', { mode: 'json' }).$type<StoredFormatStep[]>().notNull(),
     /** The zone the files write their dates and times in: a name of the catalog `time_zones`. */

@@ -19,9 +19,6 @@ export type TransferDirection = (typeof transferDirections)[number];
 export const institutionKinds = ['cash', 'bank', 'broker', 'exchange'] as const;
 export type InstitutionKind = (typeof institutionKinds)[number];
 
-export const accountTypes = ['account', 'card'] as const;
-export type AccountType = (typeof accountTypes)[number];
-
 export const accountStatuses = ['active', 'closed'] as const;
 export type AccountStatus = (typeof accountStatuses)[number];
 

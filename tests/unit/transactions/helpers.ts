@@ -6,18 +6,17 @@ import type { BalanceServices } from '../balances/helpers';
 export { addAccount, addBank, addRate, newBalanceServices as newServices };
 export type Services = BalanceServices;
 
-/** Services with the bank Monobank and its EUR card Black •• 1234 and multi-currency account Main •• 5678. */
+/** Services with the bank Monobank and its EUR account Black 26••••1234 and multi-currency account Main 26••••5678. */
 export function setup() {
   const services = newBalanceServices();
   const mono = addBank(services, 'Monobank');
   const black = addAccount(services, {
     institution_id: mono.id,
     name: 'Black',
-    type: 'card',
     currency: 'EUR',
-    last_four: '1234',
+    account_number: '26201234',
   });
-  const main = addAccount(services, { institution_id: mono.id, name: 'Main', last_four: '5678' });
+  const main = addAccount(services, { institution_id: mono.id, name: 'Main', account_number: '26205678' });
   return { services, mono, black, main };
 }
 

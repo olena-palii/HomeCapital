@@ -1,6 +1,6 @@
-import type { AccountStatus, AccountType, FilterOptions, InstitutionKind, Origin, SortSpec } from '@db';
+import type { AccountStatus, FilterOptions, InstitutionKind, Origin, SortSpec } from '@db';
 import { z } from 'zod';
-import { capitalize, ConvertedService, errorNotFound, Field, ForeignIdField } from './core';
+import { ConvertedService, errorNotFound, Field, ForeignIdField } from './core';
 import type {
   ConvertibleRow,
   CreateInputOf,
@@ -23,8 +23,7 @@ import type { AccountChoice, AccountCriteria, AccountDto, AccountService, Labell
 export const ACCOUNT_COLUMNS = {
   institution: (account: AccountChoice) => account.institution_name,
   account: (account: AccountChoice) => account.name,
-  account_type: (account: AccountChoice) => capitalize(account.type),
-  last_four: (account: AccountChoice) => account.last_four ?? '',
+  account_number: (account: AccountChoice) => account.account_number ?? account.iban ?? '',
 } as const;
 
 export type AccountColumn = keyof typeof ACCOUNT_COLUMNS;
@@ -47,16 +46,11 @@ export type RecordAccountColumns = {
   institution_name?: string;
   institution_kind?: InstitutionKind;
   account_name?: string;
-  account_type?: AccountType;
-  last_four?: string | null;
+  account_number?: string | null;
+  iban?: string | null;
   account_currency?: string | null;
   account_status?: AccountStatus;
 };
-
-/** Type-only: the list filter by the type of the account of a record, which the fields do not hold. */
-export abstract class AccountTypeFilter extends Field {
-  declare readonly filterInput: AccountType[];
-}
 
 /** Type-only: the list filter by the institution of the account of a record, which the fields do not hold. */
 export abstract class AccountInstitutionFilter extends Field {
@@ -114,8 +108,8 @@ export function withAccountColumns<R extends { account_id: number | null }>(
       institution_name: account.institution_name,
       institution_kind: account.institution_kind,
       account_name: account.name,
-      account_type: account.type,
-      last_four: account.last_four,
+      account_number: account.account_number,
+      iban: account.iban,
       account_currency: account.currency,
       account_status: account.status,
     };
@@ -140,26 +134,26 @@ export const currencyToSet = (currency: string): Issue => ({
 });
 
 /**
- * Limits the rows of a filter to the accounts of the given institutions and types.
+ * Limits the rows of a filter to the accounts of the given institutions.
  * @param options - repository filter of rows with an `account_id`.
  * @param accounts - the accounts.
- * @param match - the institutions and types; none of either is no limit.
+ * @param institutionIds - the institutions; none is no limit.
  * @returns the filter.
  */
-export function accountTypeAndInstitution<TRow>(
+export function accountInstitution<TRow>(
   options: FilterOptions<TRow>,
   accounts: AccountService,
-  match: { institutionIds?: number[]; types?: string[] },
+  institutionIds: number[] | undefined,
 ): FilterOptions<TRow> {
-  if (!match.institutionIds?.length && !match.types?.length) return options;
-  const ids = accounts.idsMatching(match);
+  if (!institutionIds?.length) return options;
+  const ids = accounts.idsMatching({ institutionIds });
   const column = 'account_id' as keyof TRow;
   return { ...options, oneOf: [...(options.oneOf ?? []), { column, values: ids.length > 0 ? ids : NO_IDS }] };
 }
 
 /**
  * Search of rows with an account also finds a row by the name of the institution of its account, the name of the
- * account, and its last four digits.
+ * account, and its numbers.
  * @param options - repository filter of rows with an `account_id`.
  * @param accounts - the accounts.
  * @returns the filter.
@@ -176,7 +170,7 @@ export function accountSearch<TRow>(options: FilterOptions<TRow>, accounts: Acco
 }
 
 /**
- * Sorting by account orders rows by institution name, then account name, then last four digits.
+ * Sorting by account orders rows by institution name, then account name, then shown number.
  * @param sort - the sort chain.
  * @param accounts - the accounts.
  * @returns the chain.
@@ -277,9 +271,8 @@ export function withAccountIdCells(
     ...rows.map((row) => {
       const criteria = {
         institution: cell(row, 'institution'),
-        type: cell(row, 'account_type'),
         name: cell(row, 'account'),
-        last_four: cell(row, 'last_four'),
+        number: cell(row, 'account_number'),
       };
       const key = JSON.stringify(criteria);
       const found = lookups.get(key) ?? accounts.lookup(criteria);
@@ -330,7 +323,7 @@ export abstract class AccountRecordService<
   /** The table as messages name it: `Expenses`. */
   protected abstract readonly recordsName: string;
   /** The columns of a file that name the account, in the order of an import. */
-  protected accountColumns: readonly AccountColumn[] = ['institution', 'account_type', 'account', 'last_four'];
+  protected accountColumns: readonly AccountColumn[] = ['institution', 'account', 'account_number'];
   /** The column of a file whose text is the institution of the account. */
   protected institutionColumn = 'institution';
   /** Whether a file row names an account only when it gives the name or the last four digits of one. */
@@ -466,19 +459,14 @@ export abstract class AccountRecordService<
 
   /**
    * The account filter takes the ids of accounts and `null` for the records without one; where records may be
-   * External, also `'external'` for those, and `null` is then the records of Unknown only. The account type and
-   * institution filters limit records to the accounts they match; search also finds a record by the name of its
-   * institution, the name of its account, and its last four digits.
+   * External, also `'external'` for those, and `null` is then the records of Unknown only. The institution filter
+   * limits records to the accounts of those institutions; search also finds a record by the name of its
+   * institution, the name of its account, and its numbers.
    * @param filter - service filter DTO.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
-    const {
-      account_id: chosen,
-      account_type: types,
-      ...own
-    } = (filter ?? {}) as Record<string, unknown> & {
+    const { account_id: chosen, ...own } = (filter ?? {}) as Record<string, unknown> & {
       account_id?: (number | null | typeof EXTERNAL)[];
-      account_type?: AccountType[];
     };
     // A table with an institution of its own filters by that one.
     const ofAccount = !('institution_id' in this.fields);
@@ -504,14 +492,11 @@ export abstract class AccountRecordService<
       oneOf: oneOf.length > 0 ? oneOf : undefined,
       anyOf: anyOf.length > 0 ? anyOf : undefined,
     };
-    return accountSearch(
-      accountTypeAndInstitution(filtered, this.accounts, { institutionIds, types: types ?? [] }),
-      this.accounts,
-    );
+    return accountSearch(accountInstitution(filtered, this.accounts, institutionIds), this.accounts);
   }
 
   /**
-   * Sorting by account orders records by institution name, then account name, then last four digits; the records
+   * Sorting by account orders records by institution name, then account name, then shown number; the records
    * without an account come first, those of Unknown before the External ones.
    */
   protected override toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
@@ -549,18 +534,17 @@ export abstract class AccountRecordService<
   private criteriaOf(cell: (column: string) => string): AccountCriteria | null {
     const criteria = {
       institution: cell(this.institutionColumn),
-      type: cell('account_type'),
       name: cell('account'),
-      last_four: cell('last_four'),
+      number: cell('account_number'),
     };
     const named = this.accountNeedsName
-      ? [criteria.name, criteria.last_four]
-      : [criteria.institution, criteria.type, criteria.name, criteria.last_four];
+      ? [criteria.name, criteria.number]
+      : [criteria.institution, criteria.name, criteria.number];
     return named.some((part) => part.trim()) ? criteria : null;
   }
 
   /**
-   * An import file names the account of a row by its institution, type, name, and last four digits. The row gets
+   * An import file names the account of a row by its institution, name, and number. The row gets
    * the stored account they name; a row that names one that is not found, or several, fails; a row that names none
    * has no account. Nothing is added.
    */

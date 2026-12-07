@@ -101,7 +101,14 @@ export function FormatEditor({
     institution: format ? String(format.institution_id) : '',
     header: format?.header ?? [],
     steps: format?.steps ?? [],
-    ...(format?.account === undefined ? {} : { account: format.account }),
+    ...(format?.account === undefined
+      ? {}
+      : {
+          account:
+            format.card && cardOfField(fields)
+              ? cardOfField(fields)?.value(format.account, format.card)
+              : format.account,
+        }),
     timeZone: format ? (format.time_zone ?? UTC) : localTimeZone,
   }));
   const [phase, setPhase] = useState<Phase>('format');
@@ -227,9 +234,11 @@ export function FormatEditor({
     setChecked(true);
     if (stepIssues(held, fields).length > 0 || groupIssues(held.steps, needed).length > 0) return;
     const account = accountText();
+    const card = account === undefined ? undefined : accountField?.control?.card?.of(held.account) || undefined;
     const edited: StatementFormat = {
       ...formatOf(held, held.steps),
       ...(account === undefined ? {} : { account }),
+      ...(card === undefined ? {} : { card }),
     };
     const result = await onSave(edited);
     setSaveError(result.ok ? null : result.message);
@@ -455,4 +464,9 @@ function headerOf(text: string): string[] {
 /** Header names as a row of a CSV file, a name with a comma or a quote in quotes. */
 function headerText(header: string[]): string {
   return header.map((name) => (/[",]/.test(name) ? `"${name.replace(/"/g, '""')}"` : name)).join(', ');
+}
+
+/** The card the account field of a statement may hold beside the account; none without one. */
+function cardOfField(fields: WizardField[]) {
+  return fields.find((field) => field.account)?.control?.card;
 }

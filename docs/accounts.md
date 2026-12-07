@@ -2,37 +2,50 @@
 
 ## Purpose
 
-Keep one list of the accounts where money is held: the accounts and cards of banks and brokers, and the places of
-cash. Balances point at the account they were taken from.
+Keep one list of the accounts where money is held: the accounts of banks, brokers, and crypto exchanges, and the
+places of cash. Balances point at the account they were taken from. A card only leads to an account (see
+[Cards](cards.md)).
 
 ## Capabilities
 
 - [Single-account CRUD](#single-account-crud) — add, update, delete one at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate
-- [Batch update](#batch-update) — change institution, name, type, currency, or status on many accounts
+- [Batch update](#batch-update) — change institution, name, currency, or status on many accounts
 - [Batch delete](#batch-delete) — delete many accounts in one call
 - [Export](#export) — export selected accounts as a table with chosen columns
 - [Import](#import) — load accounts from a table file, row by row
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
+- [Cards of an account](#cards-of-an-account) — what the cards of an account keep it from
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
 - [Related records](#related-records) — the balances, transfers, transactions, and records that point at an account
 
 ## Global rules
 
-- [ ] An account has an institution, a name, a type, and a status; a currency and the last four digits are optional.
+- [ ] An account has an institution, a name, and a status; a currency, an account number, and an IBAN are optional.
 - [ ] The institution is Cash, a bank, a broker, or a crypto exchange of [Banks & Brokers](institutions.md).
 - [ ] The name is required, up to 20 characters.
-- [ ] The type is `account` or `card`, `account` when not given. Any other value is rejected with
-      `Invalid type: <value>. Expected format: account | card`.
-- [ ] The last four digits are exactly 4 digits; anything else is rejected with `Last four digits must be 4 digits`.
 - [ ] The status is `active` or `closed`, `active` when not given.
+- [ ] The account number and the IBAN are kept as typed, without the spaces around them. An account number is not
+      checked. An IBAN, without spaces and ignoring case, is 2 letters, 2 digits, and 11 to 30 letters or digits;
+      anything else is rejected with `IBAN must be 2 letters, 2 digits, and 11 to 30 letters or digits`. Its
+      checksum is not checked.
+- [ ] Numbers are compared without spaces, ignoring case, and without the part after `/`: `4711223344/2010` and
+      `4711 2233 44/0800` are the same number. No two accounts of an institution have the same account number, nor
+      the same IBAN; the write is rejected on the field with `Account number "4711223344" is used by account "Main"`
+      or `IBAN "UA44..." is used by account "UAH"`. This holds for a batch update that moves accounts to another
+      institution, and for an import, where the rows read before count too. Accounts of other institutions may have
+      the same numbers.
+- [ ] The shown number of an account is its account number, without spaces and the part after `/`, as its first 2
+      characters, `••••`, and its last 4: `4711223344/2010` is `47••••3344`. An account without an account number
+      shows its IBAN, without spaces, as its first 4 characters, `••••`, and its last 4: `UA44••••0005`. A number of
+      6 characters or fewer is shown whole; an account without numbers shows none.
 - [ ] An account without a currency is multi-currency: its balances are in any currency. The balances of an account
       with a currency are in that currency only (see [Balances](balances.md#global-rules)).
-- [ ] Two accounts are the same when the institution, the name ignoring case, and the last four digits match. The
-      type, the currency, and the status do not make another account. The page shows a clash as "Duplicate entry".
-- [ ] Wherever an account is named in text, it is the name of its institution, a hyphen, its name, and its number:
-      `Monobank - Black •• 1234`, `Cash - Wallet`.
+- [ ] Two accounts are the same when the institution, the name ignoring case, and the shown number match. The
+      currency and the status do not make another account. The page shows a clash as "Duplicate entry".
+- [ ] Wherever an account is named in text, it is the name of its institution, a hyphen, its name, its currency,
+      and its shown number: `Fio - Main CZK 47••••3344`, `Cash - Wallet`.
 - [ ] An account that [related records](#related-records) point at cannot be deleted; the reason is
       `Accounts with related records cannot be deleted.`
 - [ ] The institution of an account with related records does not change; the reason is
@@ -53,18 +66,18 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 **Workflow.**
 
-1. User adds the card Black of Monobank, in UAH, ending in `1234`.
+1. User adds the account Main of Fio, in CZK, with the account number `4711223344/2010`.
 2. User closes an account they no longer use.
 3. User deletes an account without balances.
 
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] Sending an empty currency or last four digits in an update clears it.
+- [ ] Sending an empty currency, account number, or IBAN in an update clears it.
 - [ ] An account with related records in other currencies cannot take one currency:
-      `Account has records in other currencies`, or `Card has records in other currencies` for a card. It can take
-      the currency all its related records have: its balances, its sides of transfers, its
-      [transactions](transactions.md), and its expenses, incomes, taxes, commissions, and dividends.
+      `Account has records in other currencies`. It can take the currency all its related records have: its
+      balances, its sides of transfers, its [transactions](transactions.md), and its expenses, incomes, taxes,
+      commissions, and dividends.
 - [ ] An account that balances point at is kept when deleted, with the reason above.
 - [ ] Deleting an account deletes its periods of [statements](statements.md); a statement left without any is
       deleted.
@@ -80,9 +93,10 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] Listing is sorted by the name of the institution, then by the name of the account, by default; sorting by
       institution orders accounts by the name of the institution, ignoring case.
 - [ ] Every account comes with the name and the kind of its institution.
-- [ ] The institution, type, and status filters each accept any number of values; selecting none shows every account.
-- [ ] Search is a partial, case-insensitive match on the name, the last four digits, and the name of the
+- [ ] The institution and status filters each accept any number of values; selecting none shows every account.
+- [ ] Search is a partial, case-insensitive match on the name, the account number, the IBAN, and the name of the
       institution.
+- [ ] Accounts can be sorted by the account number and by the IBAN.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
 ---
@@ -96,15 +110,16 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected accounts share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Institution, name, type, currency, and status can be changed; any other field is rejected with
+- [ ] Institution, name, currency, and status can be changed; any other field is rejected with
       `Batch update is not supported for <field> field`.
 - [ ] A currency is rejected for every account when one of them has records in other currencies, with the reason of
       [Single-account CRUD](#single-account-crud).
 - [ ] An institution is rejected for every account when one of them has related records, with the reason of the
       [global rules](#global-rules).
 - [ ] An institution or a name that would make two accounts the same is rejected as a "Duplicate entry": accounts
-      renamed together must differ in their last four digits. Accounts moved to Cash are compared without their
-      last four digits.
+      renamed together must differ in their shown number. Accounts moved to Cash are compared without their
+      numbers.
+- [ ] Accounts with cards are not moved to Cash, with the reason of [Cards of an account](#cards-of-an-account).
 
 ---
 
@@ -126,10 +141,10 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 **Rules.**
 
-- [ ] Columns can be `institution`, `name`, `currency`, `type`, `last_four`, and `status`.
+- [ ] Columns can be `institution`, `name`, `currency`, `account_number`, `iban`, and `status`.
 - [ ] `institution` shows the code of the institution, or its name when it has no code; `currency` shows
-      `Multi-currency` for an account without a currency; type and status are written with a capital letter
-      (`Card`, `Closed`).
+      `Multi-currency` for an account without a currency; the numbers are written whole, as stored; the status is
+      written with a capital letter (`Closed`).
 - [ ] The file is saved as `accounts-{today}.csv`.
 - [ ] An export can be imported back as is.
 
@@ -141,12 +156,10 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 **Rules.**
 
-- [ ] `Institution` and `Name` are required; `Currency`, `Type`, `Last Four`, and `Status` are optional.
+- [ ] `Institution` and `Name` are required; `Currency`, `Account Number`, `IBAN`, and `Status` are optional.
 - [ ] The institution is found by its code or its name, ignoring case; a row whose institution matches none fails.
 - [ ] A blank currency, or `Multi-currency` in any case, is no currency.
-- [ ] The last four digits may be a full card number or IBAN: its last four characters are kept when they are
-      digits, spaces aside, so `5375 4141 0000 2234` is `2234`. A number that does not end in four digits fails
-      with the reason of the [global rules](#global-rules).
+- [ ] A number that breaks a rule of the [global rules](#global-rules) fails its row with that reason.
 - [ ] A row whose account is already stored, or appears earlier in the file, is a duplicate and skipped.
 - [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
 
@@ -159,8 +172,23 @@ Batch update, batch delete, and export pick their accounts as described in the
 **Rules.**
 
 - [ ] An account of Cash has only a name, a currency, and a status.
-- [ ] Its type is always `account` and it stores no last four digits, whatever is sent when it is added, updated,
-      changed in bulk, or imported; an account moved to Cash loses its type and its last four digits.
+- [ ] It stores no account number and no IBAN, whatever is sent when it is added, updated, changed in bulk, or
+      imported; an account moved to Cash loses its numbers.
+- [ ] It has no cards.
+
+---
+
+### Cards of an account
+
+**Purpose.** Keep an account and its [cards](cards.md) consistent.
+
+**Rules.**
+
+- [ ] An account with cards in another currency than the one it is given cannot take it:
+      `Account has cards in other currencies`. A multi-currency card is in another currency than any one.
+- [ ] An account with cards does not move to Cash: `Accounts with cards cannot move to Cash`.
+- [ ] Deleting an account deletes its cards; cards are not related records and do not keep it.
+- [ ] Account Details lists the cards of the account, active first, then by name.
 
 ---
 
@@ -172,7 +200,7 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 - [ ] The list has active accounts first, then closed ones.
 - [ ] In each group the accounts of Cash come first, then the others by the name of the institution, then by the name
-      of the account.
+      of the account, then by the shown number.
 
 ---
 
@@ -183,7 +211,7 @@ adding one.
 
 **Workflow.**
 
-1. A row gives any of: the institution, the type, the name, and the last four digits of an account.
+1. A row gives any of: the institution, the name, and the number of an account.
 2. The app answers with the stored account they name, or with the reason it has none.
 
 **Rules.**
@@ -191,17 +219,20 @@ adding one.
 - [ ] Every part is optional; a blank part is not given. A row that gives none is rejected with
       `Account is required`.
 - [ ] Parts are compared ignoring case and surrounding spaces. The institution matches by its name, then by the code
-      of a broker. The last four digits may be a full card number or IBAN, as for [Import](#import).
-- [ ] A row that gives an institution and a name names the account of both whose last four digits are exactly the
-      given ones, and the account without digits when it gives none; a given type must also match. So an exported
-      row finds the account it was exported from.
-- [ ] Otherwise the row names the only account that matches every given part. Of several matching accounts it names
-      the only active one.
-- [ ] The last four digits of a row whose institution is Cash are not read.
-- [ ] A row that matches no account is rejected with `Couldn't find the account by institution=Monobank, name=Blak`;
-      a row that matches several, none or several of them active, with
-      `Several accounts match institution=Monobank, name=Black`. The message names only the given parts, in the
-      order institution, type, name, last 4 digits, as the row wrote them.
+      of a broker. With an institution the row names an account of it; without one, an account of any institution.
+- [ ] The name names the accounts of that name. The number names accounts by their account number or IBAN: those
+      with the same number, without spaces and ignoring case; else those with the same number without the part after
+      `/`; else those whose number, without the part after `/`, ends with the last four digits of the given number.
+      `4711223344/0800` names the account `4711223344/2010`, and `UA..0005` the IBAN `UA44 1234 5600 0000 0012 3456
+0005`. With both a name and a number, the account has both.
+- [ ] A row that gives an institution and a name and no number names the account of both without numbers, when
+      there is one. So an exported row finds the account it was exported from.
+- [ ] One account found is the one named. Of several it is the only active one.
+- [ ] The number of a row whose institution is Cash is not read.
+- [ ] A row that names no account is rejected with
+      `Couldn't find the account by institution=Fio, name=Main, number=3344`; a row that names several, none or
+      several of them active, with `Several accounts match institution=Fio, name=Main`. The message names only the
+      given parts, in the order institution, name, number, as the row wrote them.
 - [ ] Nothing is added: neither an account nor an institution.
 
 ---

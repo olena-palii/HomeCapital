@@ -179,8 +179,8 @@ chosen currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
-      `withheld`, `institution`, `account_type`, `account`, `last_four`, `external`, and `description`. `account_type`,
-      `account`, and `last_four` name the account of the institution; `withheld` and `external` are `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+      `withheld`, `institution`, `account`, `account_number`, `external`, and `description`. `account` and
+      `account_number` name the account of the institution; `withheld` and `external` are `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `type` is written with a capital first letter (`Atm`, `Banking`, `Broker`, `Unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was
       chosen.
@@ -216,8 +216,8 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
       the same.
 - [ ] Institution is found by code or name ignoring case, without adding one: an unknown institution is a failed row,
       as is one of the wrong kind for the type.
-- [ ] The account of a row is looked up only when the row gives `account` or `last_four`, together with its
-      institution and `account_type`; a row with the institution alone has the institution and the account Unknown.
+- [ ] The account of a row is looked up only when the row gives `account` or `account_number`, together with its
+      institution; a row with the institution alone has the institution and the account Unknown.
 - [ ] Two commissions are the same when date, original amount (to 2 decimals), original currency, type, institution,
       and description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical commissions already stored and more in the file, only the extra ones are added: importing

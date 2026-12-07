@@ -46,6 +46,8 @@ export type StatementMore = {
   values: Record<string, string>;
   /** The account of the file, as its field holds it; none when the rows name their accounts. */
   account?: string;
+  /** The card picked beside the account of the file; none without one. */
+  card?: string;
   /** The format applied; none for an import without a format. */
   formatId?: number;
   /** The zone the file writes its dates and times in. */
@@ -217,6 +219,12 @@ export function StatementWizard({
   const keys = useMemo(() => keysOf(fields), [fields]);
   const institutionKey = fields.find((field) => field.institution)?.key;
   const accountField = fields.find((field) => field.account);
+
+  /** What the account field holds for the account and the card of a stored format. */
+  const accountValueOf = (format: StoredFormat): unknown =>
+    format.account !== undefined && format.card && accountField?.control?.card
+      ? accountField.control.card.value(format.account, format.card)
+      : format.account;
   const labels = Object.fromEntries(fields.map((field) => [field.key, field.label]));
   const zoneOptions = useMemo(() => timeZoneOptions(timeZones), [timeZones]);
 
@@ -235,7 +243,7 @@ export function StatementWizard({
     const fitting = fittingFormats(first.lead, formats);
     const loaded = { file, bytes, ...first, fitting };
     const session = fitting[0]
-      ? { loaded: reread(loaded, fitting[0].headerRow), draft: draftOf(fitting[0].format), values: {} }
+      ? { loaded: reread(loaded, fitting[0].headerRow), draft: draftOf(fitting[0].format, accountValueOf), values: {} }
       : { loaded, draft: { institution: '', steps: [], timeZone: localTimeZone }, values: {} };
     setStep({ kind: 'format', session });
   };
@@ -279,6 +287,13 @@ export function StatementWizard({
     return text.trim() === '' ? undefined : text;
   };
 
+  /** The card picked beside the account of the file; none without one, and none without an account. */
+  const cardOf = (draft: Draft): string | undefined =>
+    accountOf(draft) === undefined ? undefined : accountField?.control?.card?.of(draft.account) || undefined;
+
+  /** The account and the card of the file, as one text: what a change of either changes. */
+  const fileOf = (draft: Draft) => JSON.stringify([accountOf(draft), cardOf(draft)]);
+
   /** Format with this draft, keeping the rest of what Format holds. */
   const withDraft = (current: Extract<Step, { kind: 'format' }>, next: Draft, loaded = current.session.loaded) =>
     setStep({ ...current, session: { ...current.session, loaded, draft: next } });
@@ -306,7 +321,7 @@ export function StatementWizard({
     // No format keeps the institution and the account of the format left, with no step.
     if (id === noFormat) return withDraft(current, { ...draft, applied: undefined, steps: [] }, reread(loaded));
     const fitting = loaded.fitting.find(({ format }) => String(format.id) === id);
-    if (fitting) withDraft(current, draftOf(fitting.format), reread(loaded, fitting.headerRow));
+    if (fitting) withDraft(current, draftOf(fitting.format, accountValueOf), reread(loaded, fitting.headerRow));
   };
 
   /**
@@ -359,6 +374,7 @@ export function StatementWizard({
       fileName: loaded.file.name,
       values,
       ...(accountOf(draft) === undefined ? {} : { account: accountOf(draft) }),
+      ...(cardOf(draft) === undefined ? {} : { card: cardOf(draft) }),
       ...(draft.applied ? { formatId: draft.applied.id } : {}),
       timeZone: draft.timeZone,
       ...(answer === undefined ? {} : { answer }),
@@ -394,10 +410,12 @@ export function StatementWizard({
     const { loaded, draft } = session;
     const id = update ? draft.applied?.id : undefined;
     const account = accountOf(draft);
+    const card = cardOf(draft);
     const format: StatementFormat = {
       name: update && draft.applied ? draft.applied.name : name.trim(),
       institution_id: Number(draft.institution),
       ...(account === undefined ? {} : { account }),
+      ...(card === undefined ? {} : { card }),
       header: loaded.rows[0] ?? [],
       steps: draft.steps,
       time_zone: draft.timeZone,
@@ -426,7 +444,7 @@ export function StatementWizard({
    * institution; with a number when a format has it.
    */
   const newName = ({ draft, loaded }: Session) => {
-    const base = (isChanged(draft, loaded, accountOf) && draft.applied?.name) || institutionName(draft) || 'Format';
+    const base = (isChanged(draft, loaded, fileOf) && draft.applied?.name) || institutionName(draft) || 'Format';
     const taken = new Set(formats.map((format) => format.name.toLowerCase()));
     let name = base;
     for (let count = 2; taken.has(name.toLowerCase()); count++) name = `${base} ${count}`;
@@ -633,9 +651,9 @@ export function StatementWizard({
               result={step.outcome}
               steps={step.outcome.steps}
               save={
-                offersSave(step, accountOf)
+                offersSave(step, fileOf)
                   ? {
-                      changed: isChanged(step.session.draft, step.session.loaded, accountOf)
+                      changed: isChanged(step.session.draft, step.session.loaded, fileOf)
                         ? step.session.draft.applied?.name
                         : undefined,
                       name: step.name,
@@ -749,23 +767,27 @@ export function StatementWizard({
  */
 function offersSave(
   { session, outcome }: { session: Session; outcome: StatementOutcome },
-  accountOf: (draft: Draft) => string | undefined,
+  fileOf: (draft: Draft) => string,
 ): boolean {
   const kept = outcome.steps.some((each) => each.imported + each.updated + each.changed + each.duplicates > 0);
-  return kept && (!session.draft.applied || isChanged(session.draft, session.loaded, accountOf));
+  return kept && (!session.draft.applied || isChanged(session.draft, session.loaded, fileOf));
 }
 
-/** Whether the import changed the format it applied: its institution, its account, its steps, or its time zone. */
-function isChanged(draft: Draft, loaded: Loaded, accountOf: (draft: Draft) => string | undefined): boolean {
+/**
+ * Whether the import changed the format it applied: its institution, its account and its card, its steps, or its
+ * time zone. `fileOf` gives the account and the card of the draft as one text.
+ */
+function isChanged(draft: Draft, loaded: Loaded, fileOf: (draft: Draft) => string): boolean {
   if (!draft.applied) return false;
   if (draft.timeZone !== (draft.applied.time_zone ?? UTC)) return true;
   const header = loaded.rows[0] ?? [];
   // Compared by the columns of this file, so a header that differs only in its brackets is the same.
-  const shape = (institution: string, account: string | undefined, steps: Draft['steps']) =>
-    JSON.stringify({ institution, account, steps: steps.map((each) => setupOf(each, header)) });
+  const shape = (institution: string, file: string, steps: Draft['steps']) =>
+    JSON.stringify({ institution, file, steps: steps.map((each) => setupOf(each, header)) });
+  const { account, card } = draft.applied;
   return (
-    shape(draft.institution, accountOf(draft), draft.steps) !==
-    shape(String(draft.applied.institution_id), draft.applied.account, draft.applied.steps)
+    shape(draft.institution, fileOf(draft), draft.steps) !==
+    shape(String(draft.applied.institution_id), JSON.stringify([account, card]), draft.applied.steps)
   );
 }
 
@@ -805,13 +827,16 @@ function resettle(loaded: Loaded, settings: CsvSettings, formats: StoredFormat[]
   return { ...loaded, rows, lead, settings: used, fitting: fittingFormats(lead, formats) };
 }
 
-/** The draft of an import by a stored format: its institution, its account, and its steps. */
-function draftOf(format: StoredFormat): Draft {
+/**
+ * The draft of an import by a stored format: its institution, its account with its card, and its steps.
+ * @param accountValueOf - what the account field holds for the account and the card of the format.
+ */
+function draftOf(format: StoredFormat, accountValueOf: (format: StoredFormat) => unknown): Draft {
   return {
     applied: format,
     institution: String(format.institution_id),
     steps: format.steps,
-    ...(format.account === undefined ? {} : { account: format.account }),
+    ...(format.account === undefined ? {} : { account: accountValueOf(format) }),
     timeZone: format.time_zone ?? UTC,
   };
 }

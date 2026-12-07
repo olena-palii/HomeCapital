@@ -17,43 +17,17 @@ describe('AccountService import and export', () => {
     ]);
   });
 
-  it('export writes the type and the status with a capital letter, and import reads them back', () => {
+  it('export writes the status with a capital letter, and import reads it back', () => {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
-    addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card', status: 'closed' });
-    const columns = ['institution', 'name', 'type', 'status'] as AccountField[];
+    addAccount(services, { institution_id: mono.id, name: 'Black', status: 'closed' });
+    const columns = ['institution', 'name', 'status'] as AccountField[];
     const file = unwrap(services.accounts.export({}, columns));
-    expect(file).toEqual([columns, ['Monobank', 'Black', 'Card', 'Closed']]);
+    expect(file).toEqual([columns, ['Monobank', 'Black', 'Closed']]);
 
-    const result = services.accounts.import([columns, ['Monobank', 'White', 'Card', 'Closed']]);
+    const result = services.accounts.import([columns, ['Monobank', 'White', 'Closed']]);
     expect([result.imported, result.failed]).toEqual([1, 0]);
-    expect(services.accounts.list({ search: 'White' }).items.map((a) => [a.type, a.status])).toEqual([
-      ['card', 'closed'],
-    ]);
-  });
-
-  it('import reads the last four digits of a full card number or IBAN', () => {
-    const services = newServices();
-    addBank(services, 'Monobank');
-    const result = services.accounts.import([
-      ['institution', 'name', 'last_four'],
-      ['Monobank', 'Card', '5375 4141 0000 2234'],
-      ['Monobank', 'Iban', 'UA213223130000026007233566001'],
-      ['Monobank', 'Short', '5565'],
-      ['Monobank', 'Letters', 'UA21322313000002600723356600AB'],
-      ['Monobank', 'Few', '123'],
-    ]);
-    expect([result.imported, result.failed]).toEqual([3, 2]);
-    expect(services.accounts.list({ sortBy: 'id' }).items.map((a) => [a.name, a.last_four])).toEqual([
-      ['Card', '2234'],
-      ['Iban', '6001'],
-      ['Short', '5565'],
-    ]);
-    expect(result.failedRows.map((row) => row[row.length - 1])).toEqual([
-      'Error',
-      'Last four digits must be 4 digits',
-      'Last four digits must be 4 digits',
-    ]);
+    expect(services.accounts.list({ search: 'White' }).items.map((a) => a.status)).toEqual(['closed']);
   });
 
   it('import reads a blank currency or Multi-currency in any case as none', () => {
@@ -69,21 +43,34 @@ describe('AccountService import and export', () => {
     expect(services.accounts.list({ sortBy: 'id' }).items.map((a) => a.currency)).toEqual([null, null, 'USD']);
   });
 
-  it('export writes identifiers as "1234; 9012", and import reads them', () => {
+  it('import and export of accounts read and write account_number and iban, and not type or last_four', () => {
     const services = newServices();
-    const mono = addBank(services, 'Monobank');
-    addAccount(services, { institution_id: mono.id, name: 'Black', last_four: '1234', identifiers: ['9012'] });
-    addAccount(services, { institution_id: mono.id, name: 'White' });
-    const columns = ['institution', 'name', 'last_four', 'identifiers'] as AccountField[];
-    expect(unwrap(services.accounts.export({}, columns))).toEqual([
-      columns,
-      ['Monobank', 'Black', '1234', '1234; 9012'],
-      ['Monobank', 'White', '', ''],
+    const fio = addBank(services, 'Fio');
+    addAccount(services, { institution_id: fio.id, name: 'Main', account_number: '4711223344/2010' });
+    addAccount(services, { institution_id: fio.id, name: 'UAH', iban: 'UA44 1234 5600 0000 0012 3456 0005' });
+    const columns = services.accounts.describe().exportColumns;
+    expect(columns).toEqual(expect.arrayContaining(['account_number', 'iban']));
+    expect(columns).not.toEqual(expect.arrayContaining(['type']));
+    expect(columns).not.toEqual(expect.arrayContaining(['last_four']));
+    const file = unwrap(services.accounts.export({}, ['name', 'account_number', 'iban'] as AccountField[]));
+    expect(file.slice(1).map((row) => row.slice(1))).toEqual([
+      ['4711223344/2010', ''],
+      ['', 'UA44 1234 5600 0000 0012 3456 0005'],
     ]);
-    const result = services.accounts.import([columns, ['Monobank', 'Gray', '5678', '5678; E-Money ;UA 12']]);
-    expect([result.imported, result.failed]).toEqual([1, 0]);
-    expect(services.accounts.list({ search: 'Gray' }).items.map((account) => account.identifiers)).toEqual([
-      ['5678', 'E-Money', 'UA 12'],
+    expect(services.accounts.describe().importFields.optional).not.toContain('last_four');
+
+    const result = services.accounts.import([
+      ['institution', 'name', 'account_number', 'iban', 'type', 'last_four'],
+      ['Fio', 'Savings', ' 1111111111/2010 ', 'CZ6508000000192000145399', 'Card', '1234'],
+      ['Fio', 'Wrong', '', 'not an iban', '', ''],
     ]);
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(services.accounts.list({ search: 'Savings' }).items[0]).toMatchObject({
+      account_number: '1111111111/2010',
+      iban: 'CZ6508000000192000145399',
+    });
+    expect(result.failedRows[1][result.failedRows[1].length - 1]).toBe(
+      'IBAN must be 2 letters, 2 digits, and 11 to 30 letters or digits',
+    );
   });
 });

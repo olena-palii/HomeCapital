@@ -64,15 +64,15 @@ account is one of [Accounts](accounts.md) and is optional: a record without one 
       app reports how many were skipped. An account with a currency set on 250 UAH, 85 UAH, and 20 EUR changes two
       records and skips one. The same holds for a currency set on records whose accounts have another one.
 - [ ] Every listed record with an account comes with the account as text, its institution with its name and kind,
-      and the name, type, last four digits, currency, and status of the account.
-- [ ] The account filter accepts any number of accounts and Unknown; the account type and institution filters limit
+      and the name, account number, IBAN, currency, and status of the account.
+- [ ] The account filter accepts any number of accounts and Unknown; the institution filter limits
       the records to the accounts that match them. The accounts to filter by are those of every record of the table.
-- [ ] Sorting by account orders records by the name of the institution, then the name of the account, then its last
-      four digits; the records of Unknown come first.
-- [ ] Search also matches the name of the institution, the name, and the last four digits of the account.
-- [ ] An export names the account by the columns `institution`, `account_type`, `account`, and `last_four`, written
+- [ ] Sorting by account orders records by the name of the institution, then the name of the account, then its shown
+      number; the records of Unknown come first.
+- [ ] Search also matches the name of the institution, the name, and the numbers of the account.
+- [ ] An export names the account by the columns `institution`, `account`, and `account_number`, written
       as [Balances](balances.md#export) writes them and empty for Unknown.
-- [ ] An import row that gives none of the four parts is imported with the account Unknown. A row that gives any of
+- [ ] An import row that gives none of the three parts is imported with the account Unknown. A row that gives any of
       them names a stored account as described in [Finding an account](accounts.md#finding-an-account); a row whose
       account is not found, or that matches several, fails with that reason. An import adds no accounts.
 - [ ] An import row that names an account is the same as a stored record only on that account; a row that names
@@ -222,7 +222,7 @@ currency.
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model); a filter selection also
       carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `original_amount`,
+- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`,
       `original_currency`, `amount`, `currency`, `category`, `mandatory`,
       `regular`, `subscription`, and `description`. An empty column list, a repeated column, or any other column is rejected with a
       clear error.

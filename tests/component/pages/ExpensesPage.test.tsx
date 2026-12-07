@@ -221,7 +221,6 @@ describe('Expenses page requests', () => {
       currency: 'EUR',
       category_id: [],
       institution_id: [],
-      account_type: [],
       account_id: [],
       mandatory: 'all',
       regular: 'all',
@@ -391,7 +390,6 @@ describe('Expenses page filters', () => {
       currency: 'EUR',
       category_id: [1],
       institution_id: [],
-      account_type: [],
       account_id: [],
       mandatory: 'all',
       regular: 'all',
@@ -985,9 +983,8 @@ describe('Expenses page export', () => {
     expect(exportRows.mock.lastCall?.[1]).toEqual([
       'date',
       'institution',
-      'account_type',
       'account',
-      'last_four',
+      'account_number',
       'amount',
       'currency',
       'category',
@@ -1008,7 +1005,7 @@ describe('Expenses page export', () => {
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
     // After Date and the four columns of the account.
-    const amountHeaders = () => saveCsv.mock.lastCall?.[1][0].slice(5, 7);
+    const amountHeaders = () => saveCsv.mock.lastCall?.[1][0].slice(4, 6);
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(amountHeaders).toEqual(['Converted Amount', 'Converted Currency']);
@@ -1016,7 +1013,7 @@ describe('Expenses page export', () => {
     await screen.getByRole('button', { name: 'Export CSV' }).click();
 
     await expect.poll(amountHeaders).toEqual(['Original Amount', 'Original Currency']);
-    expect(exportRows.mock.lastCall?.[1].slice(5, 7)).toEqual(['original_amount', 'original_currency']);
+    expect(exportRows.mock.lastCall?.[1].slice(4, 6)).toEqual(['original_amount', 'original_currency']);
   });
 });
 
@@ -1280,14 +1277,13 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',
-  label: 'Monobank - Black •• 1234',
+  label: 'Monobank - Black 26••••1234',
   currency: null,
-  type: 'card',
-  last_four: '1234',
+  account_number: '26201234',
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -1305,10 +1301,10 @@ const accountChoices = () =>
       name: 'Euro',
       label: 'Revolut - Euro',
       currency: 'EUR',
-      type: 'account',
-      last_four: null,
+      account_number: null,
+      iban: null,
     }),
-    account(13, { name: 'Old', label: 'Monobank - Old', type: 'account', last_four: null, status: 'closed' }),
+    account(13, { name: 'Old', label: 'Monobank - Old', account_number: null, status: 'closed' }),
   ]);
 
 /** An expense on the card Black of Monobank, as `expenses.list` answers it. */
@@ -1320,8 +1316,8 @@ const onBlack = (id: number, fields: Partial<ExpenseRow> = {}) =>
     institution_name: 'Monobank',
     institution_kind: 'bank',
     account_name: 'Black',
-    account_type: 'card',
-    last_four: '1234',
+    account_number: '26201234',
+    iban: null,
     account_currency: null,
     account_status: 'active',
     ...fields,
@@ -1361,7 +1357,7 @@ describe('Expenses page account', () => {
       .getByRole('option')
       .elements()
       .map((option) => option.getAttribute('aria-label') ?? option.textContent);
-    expect(offered).toEqual(['Unknown', 'Monobank - Black •• 1234', 'Revolut - Euro EUR', 'Monobank - Old Closed']);
+    expect(offered).toEqual(['Unknown', 'Monobank - Black 26••••1234', 'Revolut - Euro EUR', 'Monobank - Old Closed']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
@@ -1395,7 +1391,7 @@ describe('Expenses page account', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the filters Institutions, Account Type, and Accounts, with Unknown among the accounts, are sent to the list', async () => {
+  it('the pages of records and Balances have no Account Type filter, and their import sets the account by Institution, Account Name, and Account Number', async () => {
     const list = listStub();
     installApi({
       expenses: { list, options: () => Promise.resolve(['11', '12']) },
@@ -1413,19 +1409,28 @@ describe('Expenses page account', () => {
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'Monobank - Black •• 1234', 'Revolut - Euro EUR']);
+    expect(offered).toEqual(['Unknown', 'Monobank - Black 26••••1234', 'Revolut - Euro EUR']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await screen.getByRole('option', { name: 'Revolut - Euro EUR' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 12] });
     await userEvent.keyboard('{Escape}');
 
-    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Account' }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_type: ['account'] });
+    expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
     await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
     await screen.getByRole('option', { name: 'Revolut' }).click();
-    await expect
-      .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ institution_id: [2], account_type: ['account'], account_id: [null, 12] });
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [2], account_id: [null, 12] });
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('account_type');
+    await userEvent.keyboard('{Escape}');
+
+    const wizard = await openWizard(
+      screen,
+      'Date,Institution,Account Name,Account Number,Amount,Currency\n2025-03-10,Monobank,Black,26201234,12.5,EUR\n',
+    );
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    for (const field of ['Institution', 'Account Name', 'Account Number'])
+      await expect.element(column(field)).toHaveTextContent(field);
+    expect(wizard.getByRole('combobox', { name: 'Column for Account Type' }).query()).toBeNull();
+    expect(wizard.getByRole('combobox', { name: 'Column for Last Four Digits' }).query()).toBeNull();
   });
 
   it('Bulk Update sets an account, or Unknown to clear it; after an update that skipped expenses an alert says how many were not changed for their currency', async () => {

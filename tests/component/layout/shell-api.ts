@@ -108,6 +108,8 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     },
     // The Account field and filters of Expenses and Transactions load the accounts.
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
+    // The statement wizard of Transactions loads the cards.
+    cards: { choices: () => Promise.resolve([]), ...stubs.cards },
     // The Institution filter of Transactions, the page the app opens on.
     institutions: { choices: () => Promise.resolve([]), ...stubs.institutions },
     transactions: {

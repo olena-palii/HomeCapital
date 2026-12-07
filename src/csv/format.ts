@@ -27,6 +27,8 @@ export type StatementFormat = {
   institution_id: number;
   /** The account of the file, as the account field holds it; none while the rows name their accounts. */
   account?: string;
+  /** The card of the file, a card of its account, as the account field holds it; none without one. */
+  card?: string;
   /** The header names of the table, as the file the format was made from has them. */
   header: string[];
   steps: FormatStep[];

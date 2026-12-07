@@ -25,8 +25,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   institution_name: 'Monobank',
   institution_kind: 'bank',
   account_name: 'Black',
-  account_type: 'card',
-  last_four: '1234',
+  account_number: '26201234',
+  iban: null,
   account_currency: 'EUR',
   account_status: 'active',
   ignored_at: null,
@@ -96,14 +96,13 @@ const account = (
 ): AccountChoice => ({
   id,
   institution_id: institution[0],
-  identifiers: [],
   institution_name: institution[1],
   institution_kind: institution[2],
   name,
   label: `${institution[1]} - ${name}`,
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -116,10 +115,28 @@ const PRIVAT: [number, string, 'bank'] = [2, 'Privatbank', 'bank'];
 
 const accountChoices = () =>
   Promise.resolve([
-    account(1, MONO, 'Black', { type: 'card', last_four: '1234', currency: 'EUR' }),
-    account(2, MONO, 'White', { last_four: '5678' }),
+    account(1, MONO, 'Black', { account_number: '26201234', currency: 'EUR' }),
+    account(2, MONO, 'White', { account_number: '26205678' }),
     account(3, PRIVAT, 'Gold'),
   ]);
+
+/** The cards of Monobank as `cards.choices()` answers them: active ones first, of Black and of White. */
+const cardChoices = () =>
+  Promise.resolve(
+    [
+      { id: 1, account_id: 1, name: 'Black', currency: 'EUR', last_four: '0727', status: 'active' as const },
+      { id: 2, account_id: 2, name: 'Visa', currency: null, last_four: '4410', status: 'active' as const },
+      { id: 3, account_id: 1, name: 'Black', currency: 'EUR', last_four: '0411', status: 'closed' as const },
+      { id: 4, account_id: 3, name: 'Gold', currency: null, last_four: '7777', status: 'active' as const },
+    ].map((card) => ({
+      ...card,
+      institution_id: card.account_id === 3 ? 2 : 1,
+      label: [card.name, card.currency ?? '', `•• ${card.last_four}`].filter(Boolean).join(' '),
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    })),
+  );
 
 /** An institution as `institutions.choices()` answers it. */
 const institution = ([id, name, kind]: [number, string, InstitutionChoice['kind']]): InstitutionChoice => ({
@@ -145,7 +162,6 @@ const importResult = (counts: Partial<StatementImportResult> = {}): StatementImp
   created: {},
   changed: 0,
   changedRows: [],
-  accountsCreated: 0,
   statement_import_id: 1,
   steps: [],
   ...counts,
@@ -157,6 +173,7 @@ const installApi = (stubs: ApiStubs = {}) =>
     ...stubs,
     currencies: { defaultCodes: () => Promise.resolve(['EUR']), ...stubs.currencies },
     accounts: { choices: accountChoices, ...stubs.accounts },
+    cards: { choices: cardChoices, ...stubs.cards },
     institutions: { choices: () => Promise.resolve([institution(MONO), institution(PRIVAT)]), ...stubs.institutions },
     transactions: {
       list: listStub(),
@@ -351,7 +368,7 @@ describe('Transactions page', () => {
     expect(row().element().textContent).toContain('UAH');
   });
 
-  it('the filters are Status, Institutions, Account Type, Accounts, Flow, Original Amount, Original Currency, and Bank Status', async () => {
+  it('the filters are Status, Institutions, Accounts, Flow, Original Amount, Original Currency, and Bank Status', async () => {
     const list = listStub();
     installApi({ transactions: { list } });
     const screen = await render(page());
@@ -366,7 +383,6 @@ describe('Transactions page', () => {
     expect(titles).toEqual([
       'Status',
       'Institutions',
-      'Account Type',
       'Accounts',
       'Flow',
       'Original Amount',
@@ -1090,22 +1106,145 @@ describe('Transactions page import', () => {
     await expect.element(wizard.getByRole('group', { name: 'Value for Currency' })).toBeVisible();
   });
 
-  it('Account on Format offers From the rows first and lists the accounts of the chosen institution', async () => {
+  it('a format with a card opens with its card, and the import sends it', async () => {
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({ imported: 2 }) }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([{ ...cardFormat, card: '3' }]) },
+      transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await expect
+      .poll(() => wizard.getByRole('combobox', { name: 'Card' }).element().textContent)
+      .toBe('Black EUR •• 0411');
+    await importFrom(wizard);
+    await expect.poll(() => importStatement.mock.lastCall?.[1]).toMatchObject({ account_id: 1, card_id: 3 });
+  });
+
+  it('Save format on Result stores the card picked on Format', async () => {
+    const create = vi.fn<Api['statementFormats']['create']>((format) =>
+      Promise.resolve({ ok: true, data: { ...format, id: 11, time_zone: 'UTC', last_used_at: null } }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([{ ...cardFormat, account: undefined }]), create },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve(null),
+        importStatement: () =>
+          Promise.resolve({
+            ok: true,
+            data: importResult({
+              imported: 2,
+              steps: [{ name: 'Cards', imported: 2, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+            }),
+          }),
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('combobox', { name: 'Card' }).click();
+    await browser.getByRole('option', { name: 'Visa •• 4410' }).click();
+    await importFrom(wizard);
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+    await wizard.getByRole('button', { name: 'Save as new' }).click();
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ account: '2', card: '2' });
+  });
+
+  it('Format has Account and Card side by side, without the institution in their options', async () => {
+    installApi({ statementFormats: { all: () => Promise.resolve([]) }, cards: { choices: cardChoices } });
+    const screen = await render(page());
+    const wizard = await openWizard(screen, otherFile());
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Monobank' }).click();
+    const account = wizard.getByRole('combobox', { name: 'Account' });
+    const card = wizard.getByRole('combobox', { name: 'Card' });
+    // One row: the two fields stand at the same height, Account first.
+    expect(account.element().getBoundingClientRect().top).toBe(card.element().getBoundingClientRect().top);
+    expect(account.element().getBoundingClientRect().left).toBeLessThan(card.element().getBoundingClientRect().left);
+    await account.click();
+    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
+      'From the rows',
+      'Black EUR 26••••1234',
+      'White 26••••5678',
+    ]);
+    await userEvent.keyboard('{Escape}');
+    await card.click();
+    expect(optionNames()).toEqual(['No card', 'Black EUR •• 0727', 'Visa •• 4410', 'Black EUR •• 0411Closed']);
+  });
+
+  it('Map offers Card Number in the section Account', async () => {
+    installApi({ statementFormats: { all: () => Promise.resolve([]) }, cards: { choices: cardChoices } });
+    const screen = await render(page());
+    const wizard = await openWizard(screen, otherFile());
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Monobank' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Add step' }).click();
+    const section = wizard.getByRole('region', { name: 'Account' });
+    await expect.element(section).toBeVisible();
+    const fields = [...section.element().querySelectorAll('li > div:first-child > span:first-child')].map((span) =>
+      span.textContent?.replace(/ \*$/, ''),
+    );
+    expect(fields).toEqual(['Account', 'Account Number', 'Card Number']);
+  });
+
+  it('a picked card sets Account to its account, and another account or From the rows clears the card', async () => {
     installApi({ statementFormats: { all: () => Promise.resolve([]) } });
     const screen = await render(page());
     const wizard = await openWizard(screen, otherFile());
     await wizard.getByRole('combobox', { name: 'Institution' }).click();
     await browser.getByRole('option', { name: 'Monobank' }).click();
-    await wizard.getByRole('combobox', { name: 'Account' }).click();
-    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
-      'From the rows',
-      expect.stringContaining('Black'),
-      expect.stringContaining('White'),
-    ]);
-    await browser.getByRole('option', { name: /White/ }).click();
-    await expect
-      .poll(() => wizard.getByRole('combobox', { name: 'Account' }).element().textContent)
-      .toBe('Monobank - White •• 5678');
+    const account = wizard.getByRole('combobox', { name: 'Account' });
+    const card = wizard.getByRole('combobox', { name: 'Card' });
+
+    await card.click();
+    await browser.getByRole('option', { name: 'Visa •• 4410' }).click();
+    await expect.poll(() => account.element().textContent).toBe('White 26••••5678');
+    await expect.poll(() => card.element().textContent).toBe('Visa •• 4410');
+    // With an account chosen, Card lists its cards.
+    await card.click();
+    expect(optionNames()).toEqual(['No card', 'Visa •• 4410']);
+    await userEvent.keyboard('{Escape}');
+
+    await account.click();
+    await browser.getByRole('option', { name: /Black/ }).click();
+    await expect.poll(() => card.element().textContent).toBe('Select card...');
+    await card.click();
+    await browser.getByRole('option', { name: 'Black EUR •• 0727' }).click();
+    await account.click();
+    await browser.getByRole('option', { name: 'From the rows' }).click();
+    await expect.poll(() => card.element().textContent).toBe('Select card...');
+
+    await card.click();
+    await browser.getByRole('option', { name: /0411/ }).click();
+    await expect.poll(() => account.element().textContent).toBe('Black EUR 26••••1234');
+  });
+
+  it('No card clears the card and keeps the account, and another institution shows no card', async () => {
+    installApi({ statementFormats: { all: () => Promise.resolve([]) } });
+    const screen = await render(page());
+    const wizard = await openWizard(screen, otherFile());
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Monobank' }).click();
+    const account = wizard.getByRole('combobox', { name: 'Account' });
+    const card = wizard.getByRole('combobox', { name: 'Card' });
+
+    await card.click();
+    await browser.getByRole('option', { name: 'Visa •• 4410' }).click();
+    await card.click();
+    expect(optionNames()).toEqual(['No card', 'Visa •• 4410']);
+    await browser.getByRole('option', { name: 'No card' }).click();
+    await expect.poll(() => card.element().textContent).toBe('Select card...');
+    await expect.poll(() => account.element().textContent).toBe('White 26••••5678');
+
+    await card.click();
+    await browser.getByRole('option', { name: 'Visa •• 4410' }).click();
+    await wizard.getByRole('combobox', { name: 'Institution' }).click();
+    await browser.getByRole('option', { name: 'Privatbank' }).click();
+    await expect.poll(() => card.element().hasAttribute('data-placeholder')).toBe(true);
+    await expect.poll(() => card.element().textContent).toBe('Select card...');
   });
 
   it('Save format on Result stores the format, and the next file finds it', async () => {
@@ -1244,19 +1383,19 @@ describe('Transactions page import', () => {
     expect(create.mock.lastCall?.[0]).toMatchObject({ time_zone: 'Europe/Kyiv' });
   });
 
-  it('unknown account numbers ask to create the accounts, and the answer runs the import again', async () => {
-    const values = ['**** 1111', '**** 2222', '**** 3333', '**** 4444', '**** 5555', '**** 6666', '**** 7777'];
-    const importStatement = vi.fn<Api['transactions']['importStatement']>((_steps, options) =>
+  it('the question about unknown account numbers is gone, and Result has no accounts created', async () => {
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
       Promise.resolve({
         ok: true,
-        data:
-          options.unknownAccounts === 'create'
-            ? importResult({
-                imported: 7,
-                accountsCreated: 7,
-                steps: [{ name: 'Cards', imported: 7, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
-              })
-            : importResult({ unknownAccounts: { column: 'Card', values } }),
+        data: importResult({
+          imported: 1,
+          failed: 1,
+          failedRows: [
+            ['Card', 'Error'],
+            ['**** 7777', 'Card "**** 7777" not found'],
+          ],
+          steps: [{ name: 'Cards', imported: 1, updated: 0, changed: 0, duplicates: 0, failed: 1 }],
+        }),
       }),
     );
     installApi({
@@ -1268,14 +1407,10 @@ describe('Transactions page import', () => {
     await wizard.getByRole('combobox', { name: 'Account' }).click();
     await browser.getByRole('option', { name: /Black/ }).click();
     await importFrom(wizard);
-    await expect.element(wizard.getByText('7 account numbers match no account')).toBeVisible();
-    await expect
-      .element(wizard.getByText('Card: **** 1111, **** 2222, **** 3333, **** 4444, **** 5555, ... and 2 more'))
-      .toBeVisible();
-    await wizard.getByRole('button', { name: 'Create accounts' }).click();
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    expect(importStatement).toHaveBeenCalledTimes(2);
-    expect(importStatement.mock.lastCall?.[1]).toMatchObject({ unknownAccounts: 'create', institution_id: 1 });
-    await expect.element(wizard.getByText('7 accounts created')).toBeVisible();
+    await expect.element(await shown(wizard.getByText('Import Completed with Errors!'))).toBeVisible();
+    expect(importStatement).toHaveBeenCalledTimes(1);
+    expect(importStatement.mock.lastCall?.[1]).not.toHaveProperty('unknownAccounts');
+    expect(wizard.getByText(/match no account/).elements()).toHaveLength(0);
+    expect(wizard.getByText(/accounts? created/).elements()).toHaveLength(0);
   });
 });

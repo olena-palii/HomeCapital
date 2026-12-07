@@ -219,9 +219,9 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       defaults: { ...accountFilterDefaults, yearBy: 'date', country: [], type: [], base: [], linked: 'all' },
       // Unlinked are the returns without the tax they give back and the withholding taxes without a record: a tax
       // that is neither takes no link, and the backend leaves it out.
-      query: ({ linked, institution_id, account_type, account_id, ...rest }) => ({
+      query: ({ linked, institution_id, account_id, ...rest }) => ({
         ...rest,
-        ...accountQuery({ institution_id, account_type, account_id }),
+        ...accountQuery({ institution_id, account_id }),
         linked: linkedQuery(linked),
       }),
       // Without a year there is nothing to select by: All shows no Year by, and it goes back to Date paid.

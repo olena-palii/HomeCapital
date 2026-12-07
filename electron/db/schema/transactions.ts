@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { accounts } from './accounts';
-import { accountStatuses, accountTypes, institutionKinds, origins, transactionStatuses } from './enums';
+import { accountStatuses, institutionKinds, origins, transactionStatuses } from './enums';
 import { RATE_MATCHES, convertibleTable, convertedTable } from './baseConverted';
 
 /**
@@ -117,10 +117,10 @@ export const transactionsView = sqliteView('transactions_list', {
   institution_name: text('institution_name').notNull(),
   institution_kind: text('institution_kind', { enum: institutionKinds }).notNull(),
   account_name: text('account_name').notNull(),
-  account_type: text('account_type', { enum: accountTypes }).notNull(),
-  last_four: text('last_four'),
+  account_number: text('account_number'),
+  iban: text('iban'),
   account_currency: text('account_currency'),
   account_status: text('account_status', { enum: accountStatuses }).notNull(),
 }).as(
-  sql`select t.*, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.type as account_type, a.last_four as last_four, a.currency as account_currency, a.status as account_status from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id`,
+  sql`select t.*, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id`,
 );

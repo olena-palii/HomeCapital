@@ -14,7 +14,14 @@ import {
 import { sidesOf } from './helpers';
 
 const FROM = ['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'];
-const TO = ['to_institution', 'to_account', 'to_last_four', 'received_date', 'received_amount', 'received_currency'];
+const TO = [
+  'to_institution',
+  'to_account',
+  'to_account_number',
+  'received_date',
+  'received_amount',
+  'received_currency',
+];
 /** The cells of an outgoing side: 100 EUR sent on 2026-03-10 from the account these cells name. */
 const from = (institution = '', account = '') => [institution, account, '2026-03-10', '100', 'EUR'];
 /** The cells of an incoming side: 100 EUR received on 2026-03-10 on the account these cells name. */
@@ -29,7 +36,7 @@ const errors = (result: { failedRows: string[][] }) =>
 describe('TransferService.import', () => {
   it('an exported file imports back into an empty table as the same transfers', () => {
     const { services, mono, black, wallet } = setup();
-    const card = addAccount(services, { institution_id: mono.id, name: 'Black', type: 'card', last_four: '2234' });
+    const card = addAccount(services, { institution_id: mono.id, name: 'Black', account_number: '26202234' });
     addTransfer(services, { ...sent(black.id, { sent_description: 'rent' }), ...received(card.id) });
     addTransfer(services, { ...sent(card.id, { sent_date: '2026-02-01' }), type: 'atm' });
     addTransfer(services, {
@@ -75,9 +82,9 @@ describe('TransferService.import', () => {
     expect(rows[1]).toMatchObject({ outgoing_id: null, received_amount: 100 });
   });
 
-  it('a row finds the account of each side by any part that names one stored account', () => {
+  it('files of transfers name the from and to accounts by Institution, Account Name, and Account Number', () => {
     const { services, mono, black, white, wallet } = setup();
-    const card = addAccount(services, { institution_id: mono.id, name: 'Gold', type: 'card', last_four: '2234' });
+    const card = addAccount(services, { institution_id: mono.id, name: 'Gold', account_number: '26202234' });
     const result = services.transfers.import(
       file(
         [...from('monobank', 'black'), ...to('', ' WHITE ')],
@@ -112,7 +119,7 @@ describe('TransferService.import', () => {
     expect(errors(result)).toEqual([
       "Couldn't find the from account by institution=Monobank, name=Blak",
       'Several to accounts match name=Black',
-      "Couldn't find the from account by institution=Revolut; Couldn't find the to account by institution=Monobank, name=Gold, last 4 digits=1111",
+      "Couldn't find the from account by institution=Revolut; Couldn't find the to account by institution=Monobank, name=Gold, number=1111",
     ]);
     expect(services.accounts.list().total).toBe(accounts);
     expect(services.institutions.list({ search: 'Revolut' }).total).toBe(0);

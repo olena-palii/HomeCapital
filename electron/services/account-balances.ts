@@ -1,4 +1,4 @@
-import type { AccountType, balancesView, ReadRepository } from '@db';
+import type { balancesView, ReadRepository } from '@db';
 import type { RateLookup, UnconvertedSummary } from './core';
 import { CASH_INSTITUTION_ID } from './institutions';
 import type { RateService } from './rates';
@@ -7,8 +7,8 @@ import type { RateService } from './rates';
 export type AccountBalance = {
   account_id: number;
   account: string;
-  last_four: string | null;
-  account_type: AccountType;
+  account_number: string | null;
+  iban: string | null;
   /** The currency of the account; null for a multi-currency account. */
   account_currency: string | null;
   institution_id: number;
@@ -49,8 +49,8 @@ type Row = Pick<
   | 'institution_id'
   | 'institution_name'
   | 'account_name'
-  | 'account_type'
-  | 'last_four'
+  | 'account_number'
+  | 'iban'
   | 'account_currency'
 >;
 
@@ -129,8 +129,8 @@ function balancesOn(accounts: Row[][], day: string, currency: string, rates: Rat
     return {
       account_id: first.account_id,
       account: first.account_name,
-      last_four: first.last_four,
-      account_type: first.account_type,
+      account_number: first.account_number,
+      iban: first.iban,
       account_currency: first.account_currency,
       institution_id: first.institution_id,
       institution: first.institution_name,

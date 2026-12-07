@@ -37,6 +37,7 @@ export const methods = {
   stocks: [...crud, 'choices', 'relations'],
   stockPrices: [...crud, 'options', 'syncStatus', 'sync', 'resync'],
   accounts: [...crud, 'choices', 'relations'],
+  cards: [...crud, 'choices', 'cardsOf'],
   expenses: [...crud, 'originalCurrencies', 'options'],
   incomes: [...crud, 'originalCurrencies', 'options'],
   dividends: [...crud, 'originalCurrencies', 'options'],

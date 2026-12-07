@@ -13,8 +13,8 @@ describe('AccountBalanceService.on', () => {
         {
           account_id: black.id,
           account: 'Black',
-          last_four: null,
-          account_type: 'account',
+          account_number: null,
+          iban: null,
           account_currency: null,
           institution_id: black.institution_id,
           institution: 'Monobank',

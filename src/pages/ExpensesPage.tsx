@@ -130,9 +130,9 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
     },
     filters: {
       defaults: { ...accountFilterDefaults, category_id: [], mandatory: 'all', regular: 'all', subscription: 'all' },
-      query: ({ category_id, institution_id, account_type, account_id, ...filters }) => ({
+      query: ({ category_id, institution_id, account_id, ...filters }) => ({
         category_id: category_id.map(Number),
-        ...accountQuery({ institution_id, account_type, account_id }),
+        ...accountQuery({ institution_id, account_id }),
         ...filters,
       }),
       render: (value, onChange, { choices }) => (

@@ -23,9 +23,9 @@ function accountLabel(account: AccountChoice) {
       institutionName={account.institution_name}
       institutionKind={account.institution_kind}
       name={account.name}
-      type={account.type}
       currency={account.currency}
-      lastFour={account.last_four}
+      accountNumber={account.account_number}
+      iban={account.iban}
       inline
     />
   );

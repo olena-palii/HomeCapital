@@ -132,8 +132,8 @@ describe('application window', () => {
       institution_name: 'Monobank',
       institution_kind: 'bank',
       account_name: 'Black',
-      account_type: 'card',
-      last_four: null,
+      account_number: null,
+      iban: null,
       account_currency: 'EUR',
       account_status: 'active',
       ignored_at: null,
@@ -286,7 +286,7 @@ describe('application window', () => {
     await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('ACCOUNTS shows Balances, Transfers, Accounts, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+  it('ACCOUNTS shows Balances, Transfers, Accounts, Cards, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
     installShellApi({
       institutions: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
@@ -298,12 +298,26 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Balances', 'Transfers', 'Accounts', 'Banks & Brokers']);
+    expect(items).toEqual(['Balances', 'Transfers', 'Accounts', 'Cards', 'Banks & Brokers']);
 
     await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Banks & Brokers');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Banks & Brokers' })).toBeVisible();
+  });
+
+  it('the menu opens Cards under Accounts', async () => {
+    installShellApi({
+      cards: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }) },
+      accounts: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Accounts', 'Cards').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Cards');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Cards' })).toBeVisible();
+    await expect.element(menuItem(screen, 'Accounts', 'Cards')).toHaveAttribute('aria-current', 'page');
   });
 
   it('Transfers of ACCOUNTS opens the page "Transfers" for the year of the header', async () => {
@@ -3305,16 +3319,15 @@ describe('Capital Report navigation and Back to Capital Report', () => {
         {
           id: 1,
           institution_id: 2,
-          identifiers: [],
           institution_name: 'Monobank',
           institution_kind: 'bank',
           label: 'Monobank - Main',
           name: 'Main',
-          type: 'account',
           status: 'active',
           origin: 'manual',
           currency: null,
-          last_four: null,
+          account_number: null,
+          iban: null,
           created_at: 0,
           updated_at: null,
         },
@@ -3397,8 +3410,8 @@ describe('Capital Report navigation and Back to Capital Report', () => {
                 {
                   account_id: 1,
                   account: 'Main',
-                  last_four: null,
-                  account_type: 'account',
+                  account_number: null,
+                  iban: null,
                   institution_id: 2,
                   institution: 'Monobank',
                   kind: 'bank',
@@ -3557,9 +3570,9 @@ describe('Capital Report navigation and Back to Capital Report', () => {
       account_id: 1,
       account_name: 'Main',
       account: 'Monobank - Main',
-      account_type: 'account' as const,
       account_currency: null,
-      last_four: null,
+      account_number: null,
+      iban: null,
       description: '',
       created_at: 0,
       updated_at: 0,

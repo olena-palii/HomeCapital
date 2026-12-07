@@ -1,18 +1,14 @@
-import { ComboInput, SearchSelect, TextInput, ToggleGroup } from '../../components/base';
+import { ComboInput, SearchSelect, TextInput } from '../../components/base';
 import type { SearchOption } from '../../components/base';
 import type { PageContext, ValueControl } from '../../components/data';
 import type { AccountChoices } from './accountFilters';
-import { accountTypeOptions } from './accounts';
-import type { AccountType } from './accounts';
-import { labelCell } from '../shared/options';
 import { institutionsByName, kindIcons } from './institutions';
 
 /** The parts that name an account in a file, with their names in the import wizard. */
 export const accountParts = {
   institution: 'Institution',
-  account_type: 'Account Type',
   account: 'Account Name',
-  last_four: 'Last Four Digits',
+  account_number: 'Account Number',
 };
 type AccountPart = keyof typeof accountParts;
 
@@ -72,28 +68,14 @@ export function accountImportControls(owner?: {
       },
       text: String,
     }),
-    [key('account_type')]: () => ({
-      start: 'account',
-      render: ({ value, onChange }) => (
-        <ToggleGroup
-          type="single"
-          label={label('account_type')}
-          value={value as AccountType}
-          onChange={onChange}
-          options={accountTypeOptions}
-        />
-      ),
-      text: (value) => labelCell(accountTypeOptions)(value as AccountType),
-    }),
-    [key('last_four')]: () => ({
+    [key('account_number')]: () => ({
       start: '',
-      // Takes digits only, four at most, like the field of an account.
       render: ({ value, onChange }) => (
         <TextInput
-          label={label('last_four')}
-          placeholder="1234"
+          label={label('account_number')}
+          placeholder="Enter account number"
           value={value as string}
-          onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
+          onChange={onChange}
         />
       ),
       text: String,

@@ -57,7 +57,7 @@ describe('StatementImportService.list', () => {
     ]);
     expect(services.statementImports.list().items.map(({ accounts, account }) => ({ accounts, account }))).toEqual([
       { accounts: 2, account: null },
-      { accounts: 1, account: 'Monobank - Black •• 1234' },
+      { accounts: 1, account: 'Monobank - Black EUR 26••••1234' },
     ]);
   });
 
@@ -154,7 +154,7 @@ describe('StatementImportService.list', () => {
     expect(details?.statements).toMatchObject([
       {
         account_id: black.id,
-        account: 'Monobank - Black •• 1234',
+        account: 'Monobank - Black EUR 26••••1234',
         period_from: '2026-03-01',
         period_to: '2026-03-31',
         created: 0,
@@ -163,7 +163,7 @@ describe('StatementImportService.list', () => {
       },
       {
         account_id: main.id,
-        account: 'Monobank - Main •• 5678',
+        account: 'Monobank - Main 26••••5678',
         period_from: '2026-03-01',
         period_to: '2026-03-31',
         created: 1,
@@ -230,7 +230,7 @@ describe('StatementImportService.list', () => {
         '2026-03-15 12:00',
         'march.csv',
         'Monobank',
-        'Monobank - Black •• 1234',
+        'Monobank - Black EUR 26••••1234',
         '2026-03-10',
         '2026-03-10',
         '1',

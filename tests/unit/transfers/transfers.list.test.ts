@@ -50,7 +50,7 @@ describe('TransferService.list', () => {
     expect(ids('2025-01-01', '2025-12-31')).toEqual([incoming.id]);
   });
 
-  it('filters by type, by account, institution, and type of account on either side, and by currency of either side', () => {
+  it('filters by type, by account and institution on either side, and by currency of either side', () => {
     const context = listed();
     const { services, black, white, wallet, both, out, incoming } = context;
     const ids = (filter: object) =>
@@ -61,12 +61,10 @@ describe('TransferService.list', () => {
     expect(ids({ account_id: [white.id, wallet.id] })).toEqual([both.id, incoming.id]);
     expect(ids({ account_id: [9999] })).toEqual([]);
     expect(ids({ account_id: [black.id], type: ['atm'] })).toEqual([out.id]);
-    // An institution or a type of account matches by the account of either side, as an account does.
+    // An institution matches by the account of either side, as an account does.
     const { mono } = context;
     expect(ids({ institution_id: [mono.id] })).toEqual([both.id, out.id]);
     expect(ids({ institution_id: [0] })).toEqual([incoming.id]);
-    expect(ids({ account_type: ['card'] })).toEqual([]);
-    expect(ids({ account_type: ['account'], institution_id: [0] })).toEqual([incoming.id]);
     // The filters name one account together: the account White is of Monobank, the account Wallet is not.
     expect(ids({ institution_id: [mono.id], account_id: [white.id, wallet.id] })).toEqual([both.id]);
     expect(ids({ currencies: ['USD'] })).toEqual([incoming.id]);

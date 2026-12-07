@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Download, PencilLine, Upload } from 'lucide-react';
 import type { InstitutionDto, Result } from '@services';
-import type { AccountChoice, TimeZoneChoice } from '@services';
+import type { AccountChoice, CardChoice, TimeZoneChoice } from '@services';
 import {
   AlertDialog,
   Button,
@@ -27,7 +27,7 @@ type FormatRow = Awaited<ReturnType<typeof window.api.statementFormats.list>>['i
 type FormatFilter = { institution_id: string[] };
 
 /** The lists of the page: the institutions and the accounts the format editor offers. */
-type FormatChoices = { institutions: InstitutionDto[]; accounts: AccountChoice[] };
+type FormatChoices = { institutions: InstitutionDto[]; accounts: AccountChoice[]; cards: CardChoice[] };
 
 /** What Add and Edit hold: the format to edit, by its id, and the format as saved. */
 type FormatValues = { id?: number; format?: StatementFormat };
@@ -192,6 +192,7 @@ const formatsConfig = (
   choices: {
     institutions: () => window.api.institutions.choices(),
     accounts: () => window.api.accounts.choices(),
+    cards: () => window.api.cards.choices(),
   },
   filters: {
     defaults: { institution_id: [] },

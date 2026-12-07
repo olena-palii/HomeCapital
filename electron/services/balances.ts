@@ -1,5 +1,5 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { AccountType, balances, FilterOptions, Origin, ReadRepository, Repository, SortSpec } from '@db';
+import type { balances, FilterOptions, Origin, ReadRepository, Repository, SortSpec } from '@db';
 import { ConvertedService, convertibleFields, descriptionField } from './core';
 import type {
   AmountRangeFilter,
@@ -41,8 +41,7 @@ const EXPORT_COLUMNS = [
   'date',
   'institution',
   'account',
-  'account_type',
-  'last_four',
+  'account_number',
   'original_amount',
   'original_currency',
   'amount',
@@ -70,7 +69,7 @@ export type BalanceAccountColumns = RecordAccountColumns;
 export type BalanceListRow = BalanceDto & ConvertedColumns & BalanceAccountColumns;
 
 /** Filters of balances by the account they belong to. */
-export type BalanceAccountFilter = { institution_id?: number[]; account_type?: AccountType[] };
+export type BalanceAccountFilter = { institution_id?: number[] };
 
 type BalanceList = ConvertedService<BalanceDto, BalanceInsert, Fields>['list'];
 /** What `BalanceService.list` takes: filters, sort, pagination, and the currency to convert into. */
@@ -153,7 +152,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
       ...description,
       importFields: {
         required: required.filter((field) => field !== 'account'),
-        optional: ['institution', 'account_type', 'account', 'last_four', ...optional],
+        optional: ['institution', 'account', 'account_number', ...optional],
       },
     };
   }
@@ -240,9 +239,8 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
       ...rows.map((row) => {
         const criteria = {
           institution: cell(row, 'institution'),
-          type: cell(row, 'account_type'),
           name: cell(row, 'account'),
-          last_four: cell(row, 'last_four'),
+          number: cell(row, 'account_number'),
         };
         const key = JSON.stringify(criteria);
         const found = lookups.get(key) ?? this.accounts.lookup(criteria);
@@ -272,16 +270,16 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
   }
 
   /**
-   * The institution and account type filters limit balances to the accounts they match; search also finds a balance
-   * by the name of its institution, the name of its account, and its last four digits.
+   * The institution filter limits balances to the accounts of those institutions; search also finds a balance
+   * by the name of its institution, the name of its account, and its numbers.
    * @param filter - service filter DTO.
    */
   protected override toRepoFilter(filter: FilterDtoOf<Fields> & BalanceAccountFilter) {
     const options = super.toRepoFilter(filter);
-    const { institution_id: institutionIds, account_type: types } = filter ?? {};
+    const { institution_id: institutionIds } = filter ?? {};
     const oneOf = [...(options.oneOf ?? [])];
-    if (institutionIds?.length || types?.length) {
-      const ids = this.accounts.idsMatching({ institutionIds, types });
+    if (institutionIds?.length) {
+      const ids = this.accounts.idsMatching({ institutionIds });
       oneOf.push({ column: 'account_id', values: ids.length > 0 ? ids : NO_IDS });
     }
     const filtered = { ...options, oneOf: oneOf.length > 0 ? oneOf : undefined };

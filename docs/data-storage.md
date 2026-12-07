@@ -247,7 +247,8 @@ instead of one file dialog per table.
 **Rules.**
 
 - [ ] The folder gets `rates.csv`, `categories.csv`, `income-categories.csv`, `crypto-currencies.csv`,
-      `institutions.csv`, `accounts.csv`, `statements.csv`, `transactions.csv`, `stocks.csv`, `stock_prices.csv`,
+      `institutions.csv`, `accounts.csv`, `cards.csv`, `statements.csv`, `transactions.csv`, `stocks.csv`,
+      `stock_prices.csv`,
       `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`, `crypto-investments.csv`, `taxes.csv`,
       `commissions.csv`, `balances.csv`, and `transfers.csv`, and no other file.
 - [ ] Links are not part of the folder: an imported fee is linked to no record and an imported refund to no
@@ -264,7 +265,8 @@ instead of one file dialog per table.
 - [ ] A file can be edited, or imported on its own on the page of its table.
 - [ ] An empty table gets a file with the header only.
 - [ ] Export overwrites a file of the same name and leaves the other files of the folder alone.
-- [ ] Import reads the files in the order above, so a record finds the category, institution, account, or stock it names.
+- [ ] Import reads the files in the order above, so a record finds the category, institution, account, or stock it
+      names, and a card the account it leads to.
 - [ ] Import keeps the stored rows; a row that is already stored is counted as a duplicate by the rules of its
       table.
 - [ ] A file missing from the folder is skipped, so removing a file leaves its table out of the import.

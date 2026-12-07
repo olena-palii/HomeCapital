@@ -74,6 +74,7 @@ describe('DataTransferService.exportAll', () => {
         cryptoCurrencies: 1,
         institutions: 3,
         accounts: 3,
+        cards: 1,
         statements: 0,
         transactions: 2,
         stocks: 2,
@@ -102,9 +103,8 @@ describe('DataTransferService.exportAll', () => {
     expect(readCsv(folder, 'expenses.csv')[0]).toEqual([
       'Date',
       'Institution',
-      'Account Type',
       'Account',
-      'Last Four',
+      'Account Number',
       'Original Amount',
       'Original Currency',
       'Category',
@@ -126,7 +126,7 @@ describe('DataTransferService.exportAll', () => {
 
     expect(readCsv(folder, 'taxes.csv')).toEqual([
       [
-        ...['Date', 'Institution', 'Account Type', 'Account', 'Last Four', 'External', 'Original Amount'],
+        ...['Date', 'Institution', 'Account', 'Account Number', 'External', 'Original Amount'],
         ...['Original Currency', 'Country', 'Type', 'Base', 'Withheld', 'Year', 'Description'],
       ],
     ]);
@@ -186,8 +186,28 @@ describe('DataTransferService.exportAll', () => {
         'Updated',
         'Changed',
       ],
-      ['2026-03-15 12:00', 'S1.csv', 'Monobank', 'Monobank - Black •• 1234', '2026-03-12', '2026-03-12', '1', '0', '0'],
-      ['2026-03-15 12:00', 'S2.csv', 'Monobank', 'Monobank - Black •• 1234', '2026-03-12', '2026-03-12', '1', '0', '0'],
+      [
+        '2026-03-15 12:00',
+        'S1.csv',
+        'Monobank',
+        'Monobank - Black UAH 26••••1234',
+        '2026-03-12',
+        '2026-03-12',
+        '1',
+        '0',
+        '0',
+      ],
+      [
+        '2026-03-15 12:00',
+        'S2.csv',
+        'Monobank',
+        'Monobank - Black UAH 26••••1234',
+        '2026-03-12',
+        '2026-03-12',
+        '1',
+        '0',
+        '0',
+      ],
     ]);
   });
 });
@@ -330,6 +350,37 @@ describe('DataTransferService.importAll', () => {
     expect(services.taxes.list().items.map((tax) => tax.base)).toEqual(['dividends']);
   });
 
+  it('Export All writes cards.csv and the numbers in accounts.csv, and Import All reads them', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    const mono = unwrap(source.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const uah = unwrap(
+      source.accounts.create({
+        institution_id: mono.id,
+        name: 'UAH',
+        currency: 'UAH',
+        iban: 'UA44 1234 5600 0000 0012 3456 0005',
+      }),
+    );
+    unwrap(source.cards.create({ account_id: uah.id, name: 'Black', currency: 'UAH', last_four: '0727' }));
+    await source.dataTransfer.exportAll();
+    expect(readCsv(folder, 'accounts.csv')).toEqual([
+      ['Institution', 'Name', 'Currency', 'Account Number', 'Iban', 'Status'],
+      ['Monobank', 'UAH', 'UAH', '', 'UA44 1234 5600 0000 0012 3456 0005', 'Active'],
+    ]);
+    expect(readCsv(folder, 'cards.csv')).toEqual([
+      ['Institution', 'Account', 'Account Number', 'Name', 'Currency', 'Last Four', 'Status'],
+      ['Monobank', 'UAH', 'UA44 1234 5600 0000 0012 3456 0005', 'Black', 'UAH', '0727', 'Active'],
+    ]);
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ tables: { cards: { imported: 1, failed: 0 } } });
+    expect(services.cards.list().items).toMatchObject([{ name: 'Black', last_four: '0727', currency: 'UAH' }]);
+    expect(services.cards.list().items[0].account_id).toBe(services.accounts.list().items[0].id);
+  });
+
   it('an import ignores link files of the folder and reports no links', async () => {
     const folder = dataFolder();
     writeCsv(folder, 'refs_commissions.csv', [
@@ -379,7 +430,7 @@ describe('DataTransferService.importAll', () => {
     expect(refunds.map((row) => [row.original_amount, row.refund_of_id])).toEqual([[-10, null]]);
   });
 
-  it('imports the accounts of several banks without a code, with their currency, type, digits, and status', async () => {
+  it('imports the accounts of several banks without a code, with their currency, numbers, and status', async () => {
     const first = newFolder();
     const institutions = [
       ['code', 'name', 'kind'],
@@ -389,19 +440,19 @@ describe('DataTransferService.importAll', () => {
       ['', 'Wise', 'Bank'],
     ];
     const accounts = [
-      ['institution', 'name', 'currency', 'type', 'last_four', 'identifiers', 'status'],
-      ['Monobank', 'Black', 'UAH', 'Card', '1234', '1234', 'Active'],
-      ['Cash', 'Home', 'Multi-currency', 'Account', '', '', 'Active'],
-      ['Monobank', 'Black', 'UAH', 'Card', '7777', '7777', 'Closed'],
-      ['IBKR', 'Cash', 'USD', 'Account', '', '', 'Active'],
-      ['Privatbank', 'Euro', 'Multi-currency', 'Account', '', '', 'Active'],
-      ['Wise', 'Personal', 'Multi-currency', 'Card', '9089', '9089', 'Closed'],
+      ['institution', 'name', 'currency', 'account_number', 'iban', 'status'],
+      ['Monobank', 'Black', 'UAH', '26201234', '', 'Active'],
+      ['Cash', 'Home', 'Multi-currency', '', '', 'Active'],
+      ['Monobank', 'Black', 'UAH', '', 'UA21 3223 1300 0000 0000 7777', 'Closed'],
+      ['IBKR', 'Cash', 'USD', '', '', 'Active'],
+      ['Privatbank', 'Euro', 'Multi-currency', '', '', 'Active'],
+      ['Wise', 'Personal', 'Multi-currency', '5500119089/TESTUS33', '', 'Closed'],
     ];
     const balances = [
       [...DATA['balances.csv'][0]],
-      ['2026-03-12', 'Monobank', 'Black', 'Card', '7777', '5000', 'UAH', ''],
-      ['2026-03-12', 'Wise', 'Personal', 'Card', '9089', '10', 'EUR', ''],
-      ['2026-03-12', 'Privatbank', 'Euro', 'Account', '', '20', 'EUR', ''],
+      ['2026-03-12', 'Monobank', 'Black', 'UA21 3223 1300 0000 0000 7777', '5000', 'UAH', ''],
+      ['2026-03-12', 'Wise', 'Personal', '5500119089/TESTUS33', '10', 'EUR', ''],
+      ['2026-03-12', 'Privatbank', 'Euro', '', '20', 'EUR', ''],
     ];
     writeCsv(first, 'institutions.csv', institutions);
     writeCsv(first, 'accounts.csv', accounts);
@@ -542,6 +593,42 @@ describe('DataTransferService: statement formats', () => {
       ['card', ['Date', 'Amount', 'Kept']],
       ['Savings', ['Date', 'Amount']],
     ]);
+  });
+
+  it('Import All reads the formats after the cards, so a format keeps its card', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    const mono = unwrap(source.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const uah = unwrap(source.accounts.create({ institution_id: mono.id, name: 'UAH', currency: 'UAH' }));
+    const black = unwrap(
+      source.cards.create({ account_id: uah.id, name: 'Black', currency: 'UAH', last_four: '0727' }),
+    );
+    unwrap(
+      source.statementFormats.create({
+        name: 'Black',
+        institution_id: mono.id,
+        account: String(uah.id),
+        card: String(black.id),
+        header: ['Date', 'Amount'],
+        steps: [
+          {
+            name: 'Cards',
+            filters: [],
+            columns: { Date: 'date', Amount: 'original_amount' },
+            fixed: {},
+            sign: 'as-is',
+          },
+        ],
+      }),
+    );
+    await source.dataTransfer.exportAll();
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ formats: { ok: true, data: { imported: 1 } } });
+    const card = services.cards.list().items[0];
+    expect(services.statementFormats.all()).toMatchObject([{ name: 'Black', card: String(card.id) }]);
   });
 
   it('Remove All Data deletes the formats', () => {

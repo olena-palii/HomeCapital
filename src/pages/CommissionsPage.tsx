@@ -211,7 +211,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
     filters: {
       defaults: {
         institution_id: [],
-        account_type: [],
         account_id: [],
         type: [],
         investment: 'all',
@@ -219,10 +218,10 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         linked: 'all',
       },
       // The institution of a commission is its own filter: with an account it is the institution of the account.
-      query: ({ institution_id, account_type, account_id, linked, ...rest }) => ({
+      query: ({ institution_id, account_id, linked, ...rest }) => ({
         ...rest,
         institution_id: institution_id.map(Number),
-        ...accountQuery({ institution_id, account_type, account_id }, false),
+        ...accountQuery({ institution_id, account_id }, false),
         linked: linkedQuery(linked),
       }),
       render: (value, onChange, { choices }) => (
@@ -238,7 +237,7 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
                   institution_id,
                   account_id: keptAccounts(
                     choices,
-                    { institution_id, account_type: value.account_type },
+                    { institution_id },
                     value.account_id,
                     unknownAccountOption,
                     externalAccountOption,

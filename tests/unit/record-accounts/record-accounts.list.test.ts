@@ -6,7 +6,7 @@ function listSetup() {
   const base = accountsSetup();
   const { services, expense, account } = base;
   const revolut = unwrap(services.institutions.create({ name: 'Revolut', kind: 'bank' }));
-  const card = account({ name: 'Zeta', type: 'card', last_four: '4321' });
+  const card = account({ name: 'Zeta', account_number: '26204321' });
   const euro = account({ institution_id: revolut.id, name: 'Euro' });
   const onCard = expense({ account_id: card.id, description: 'card' });
   const onEuro = expense({ account_id: euro.id, description: 'euro' });
@@ -20,14 +20,13 @@ function listSetup() {
 }
 
 describe('listing records by their account', () => {
-  it('the account filter limits records to the chosen accounts and null to Unknown; type and institution to theirs', () => {
+  it('the account filter limits records to the chosen accounts and null to Unknown; institution to its accounts', () => {
     const { ids, card, euro, revolut, onCard, onEuro, unknown } = listSetup();
     expect(ids({ account_id: [card.id] })).toEqual([onCard.id]);
     expect(ids({ account_id: [null] })).toEqual([unknown.id]);
     expect(ids({ account_id: [euro.id, null] })).toEqual([onEuro.id, unknown.id]);
-    expect(ids({ account_type: ['card'] })).toEqual([onCard.id]);
     expect(ids({ institution_id: [revolut.id] })).toEqual([onEuro.id]);
-    expect(ids({ institution_id: [revolut.id], account_type: ['card'] })).toEqual([]);
+    expect(ids({ institution_id: [revolut.id], account_id: [card.id] })).toEqual([]);
     expect(ids({})).toEqual([onCard.id, onEuro.id, unknown.id]);
   });
 

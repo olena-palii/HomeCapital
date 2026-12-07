@@ -329,14 +329,13 @@ const recordTabs = [
 const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,
   label: `Monobank - ${name}`,
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -346,7 +345,7 @@ const transferAccount = (id: number, name: string, fields: Partial<AccountChoice
 
 const transferAccounts = [
   transferAccount(4, 'Wallet', { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash' }),
-  transferAccount(1, 'Black', { type: 'card', last_four: '1234' }),
+  transferAccount(1, 'Black', { account_number: '4711221234/2010' }),
   transferAccount(2, 'White'),
   transferAccount(3, 'Koruna', { currency: 'CZK' }),
   transferAccount(5, 'Euro', { institution_id: 2, institution_name: 'Binance', institution_kind: 'exchange' }),

@@ -91,8 +91,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       importing it. A fee that stops being External stays a withholding fee.
 - [ ] An External commission takes the institution its type takes, as any commission without an account.
 - [ ] The account filter of Taxes and of Commissions accepts External next to Unknown and the accounts: External
-      shows the External fees, and Unknown the fees without an account that are not External. The account type and
-      institution filters leave both out.
+      shows the External fees, and Unknown the fees without an account that are not External. The institution filter
+      leaves both out.
 - [ ] Sorted by account, the fees of Unknown come first, then the External fees, then the accounts in their order.
 - [ ] Before a batch update, fees that are all External share External; External and Unknown fees together share
       no account.

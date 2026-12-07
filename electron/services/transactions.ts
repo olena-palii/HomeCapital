@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type {
-  AccountType,
   FilterOptions,
   OneOfSpec,
   Origin,
@@ -57,7 +56,8 @@ import type {
   WriteCounts,
 } from './core';
 import type { AccountChoice, AccountDto, AccountService } from './accounts';
-import { identifierKey } from './account-store';
+import { accountsByNumber, numberKey } from './accounts';
+import type { CardChoice, CardService } from './cards';
 import {
   ACCOUNT_ID_CELL,
   AccountIdCellField,
@@ -65,7 +65,7 @@ import {
   accountCurrencyIssue,
   accountOfCell,
   accountSearch,
-  accountTypeAndInstitution,
+  accountInstitution,
   noAccountCell,
   sortByAccount,
   withAccountColumns,
@@ -91,6 +91,12 @@ export type TransactionDto = InferSelectModel<typeof transactions>;
 export type TransactionInsert = InferInsertModel<typeof transactions>;
 export type TransactionField = keyof TransactionDto;
 
+/**
+ * Header of the column a statement import adds for the currency of each row: the cell of the file, else the currency
+ * of the card that names the row's account.
+ */
+const CURRENCY_CELL = '\u0000currency';
+
 /** Header of the column a statement import adds when no column holds the time: the time of the date cell. */
 const TIME_CELL = '\u0000time';
 
@@ -99,6 +105,11 @@ export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
 export const errorStepAccountGone = (step: string) => `Step "${step}": the account no longer exists`;
 export const errorSeveralAccounts = (lastFour: string) => `Several accounts end with ${lastFour}`;
+export const errorAccountNumberNotFound = (cell: string) => `Account "${cell}" not found`;
+export const errorCardNumberDigits = 'Card number needs four digits';
+export const errorSeveralCards = (lastFour: string) => `Several cards end with ${lastFour}`;
+export const errorCardNotFound = (cell: string) => `Card "${cell}" not found`;
+export const errorCardOfFileAccount = 'Card must belong to the account of the file';
 export const errorPeriod = 'Period must include every transaction of the file';
 export const errorPeriodDate = 'Period must be YYYY-MM-DD dates';
 export const errorAccountOfInstitution = 'Account is not of the institution';
@@ -241,21 +252,22 @@ const EXPORT_COLUMNS = [
   'bank_date',
   'bank_time',
   'institution',
-  'account_type',
   'account',
-  'last_four',
+  'account_number',
   ...VALUE_COLUMNS.filter((key) => !['date', 'time', 'bank_date', 'bank_time'].includes(key)),
   'amount',
   'currency',
 ];
 
+/** The fields of a statement that name the account of a row: set by hand, by a card, or by a number. */
+const ROW_ACCOUNT_FIELDS = ['account_id', 'card_number', 'account_number'];
+
 /** The columns of an export or own import file that name the account. */
-const FILE_ACCOUNT_COLUMNS: readonly AccountColumn[] = ['institution', 'account_type', 'account', 'last_four'];
+const FILE_ACCOUNT_COLUMNS: readonly AccountColumn[] = ['institution', 'account', 'account_number'];
 
 /** Filters of transactions besides those of their fields. */
 export type TransactionFilters = {
   institution_id?: number[];
-  account_type?: AccountType[];
   /** By the sign of the amount: `in` is 0 or more, `out` below 0. */
   flow?: ('in' | 'out')[];
   /** The transactions these statement imports wrote. */
@@ -319,11 +331,11 @@ export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
   institution_id: number;
   /** The account of the file: of the rows whose step sets no account and whose number names none. */
   account_id?: number;
+  /** The card of the file, a card of its account: its rows without a currency take the currency of the card. */
+  card_id?: number;
   file_name: string;
   /** The period the statement was made for; a side left out is the earliest or the latest date of the rows. */
   period?: { from?: string; to?: string };
-  /** What to do with account numbers no account has. Default `report`. */
-  unknownAccounts?: 'report' | 'create';
   /** The format the statement was read by: its last use is set. */
   format_id?: number;
   /** The zone the file writes its dates and times in, a name of the catalog. Default `UTC`. */
@@ -345,11 +357,8 @@ export type StatementImportResult = ImportResult & {
   changed: number;
   /** The headers of the steps, then each such row; empty when none. */
   changedRows: string[][];
-  accountsCreated: number;
   /** The statement import the file was stored as; null when no row of the file was read. */
   statement_import_id: number | null;
-  /** Set when nothing was stored because numbers match no account: the file column and its distinct values in file order. */
-  unknownAccounts?: { column: string; values: string[] };
   /** The counts of each step, in the order of the steps. */
   steps: StepCounts[];
 };
@@ -445,6 +454,7 @@ export class TransactionService extends ConvertedService<
     readRepository: ReadRepository<TransactionListRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly accounts: AccountService,
+    private readonly cards: CardService,
     private readonly institutions: InstitutionService,
     private readonly statements: StatementService,
     rates: RateService,
@@ -495,8 +505,8 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * What callers may send: an own file names the account by its institution, type, name, and last four digits; a
-   * statement file by `account_number` when no account is given.
+   * What callers may send: an own file names the account by its institution, name, and number; a statement file
+   * also by `card_number` when no account is given.
    */
   override describe(): ServiceDescription {
     const description = super.describe();
@@ -506,15 +516,15 @@ export class TransactionService extends ConvertedService<
       ...description,
       importFields: {
         required: others(required),
-        optional: [...FILE_ACCOUNT_COLUMNS, 'account_number', ...others(optional)],
+        optional: [...FILE_ACCOUNT_COLUMNS, 'card_number', ...others(optional)],
       },
     };
   }
 
   /**
    * Imports the file of an institution, read by its steps: every row a step takes is a transaction. The account of a
-   * row is the one its step sets, else the one of the institution its `account_number` names, else the account of
-   * the file. Duplicates are found against the transactions stored before the call: rows of one call are never
+   * row is the one its step sets, else the account of the card of the institution its `card_number` names, else the
+   * account of the institution its `account_number` names, else the account of the file; no account is created. Duplicates are found against the transactions stored before the call: rows of one call are never
    * duplicates of each other. Statements of the read period are added; the whole import is one database
    * transaction and one statement import.
    * @param steps - the steps, each with its rows, header first, and its columns.
@@ -536,6 +546,10 @@ export class TransactionService extends ConvertedService<
       const issue = accountIssue(options.account_id);
       if (issue) return { ok: false, issues: [issue] };
     }
+    const fileCard =
+      options.card_id === undefined ? undefined : this.cards.choices().find((c) => c.id === options.card_id);
+    if (options.card_id !== undefined && fileCard?.account_id !== options.account_id)
+      return { ok: false, issues: [{ field: 'card_id', message: errorCardOfFileAccount }] };
     if (options.time_zone !== undefined && !this.timeZones.has(options.time_zone))
       return { ok: false, issues: [{ field: 'time_zone', message: errorTimeZone }] };
     const periodIssue = this.periodIssue(options.period);
@@ -544,7 +558,8 @@ export class TransactionService extends ConvertedService<
       const [header = [], ...rows] = step.rows;
       // A column the step does not map is not read.
       const keys = header.map((h) => step.columns[h] ?? '');
-      return { step, header, rows, keys, setAt: keys.indexOf('account_id'), numberAt: keys.indexOf('account_number') };
+      const [setAt, cardAt, numberAt] = ['account_id', 'card_number', 'account_number'].map((key) => keys.indexOf(key));
+      return { step, header, rows, keys, setAt, cardAt, numberAt };
     });
     // An account a step sets is one of the institution, as the account of the file.
     for (const { step, rows, setAt } of read) {
@@ -558,31 +573,47 @@ export class TransactionService extends ConvertedService<
       }
     }
 
-    // The account of each row: the one its step sets, the one its number ends with, or the account of the file.
-    const unknown = new Map<string, string[]>();
-    const accountCell = (row: string[], setAt: number, numberAt: number): string => {
-      const set = setAt >= 0 ? (row[setAt] ?? '').trim() : '';
-      if (set) return set;
-      const cell = numberAt >= 0 ? (row[numberAt] ?? '').trim() : '';
-      if (!cell)
-        return options.account_id !== undefined ? String(options.account_id) : noAccountCell(errorAccountRequired);
-      // The account that has the cell as an identifier, else the one whose identifier of four digits ends its digits.
-      const named = ofInstitution.filter((account) =>
-        account.identifiers.some((value) => identifierKey(value) === identifierKey(cell)),
-      );
-      if (named.length === 1) return String(named[0].id);
-      const digits = cell.replace(/\D/g, '');
-      if (digits.length < 4) return noAccountCell(errorAccountNumberDigits);
-      const lastFour = digits.slice(-4);
-      const matching = ofInstitution.filter((account) =>
-        account.identifiers.some((value) => /^\d{4}$/.test(value) && value === lastFour),
-      );
-      if (matching.length > 1) return noAccountCell(errorSeveralAccounts(lastFour));
-      if (matching.length === 1) return String(matching[0].id);
-      unknown.set(lastFour, [...(unknown.get(lastFour) ?? []), cell]);
-      return '';
+    // The account of each row: the one its step sets, the one of its card, the one its number names, or the
+    // account of the file.
+    const cardsOfInstitution = this.cards.choices().filter((card) => card.institution_id === institution.id);
+    /** The cell of the account of a row, and the card that named it, when one did. */
+    const accountCell = (
+      row: string[],
+      setAt: number,
+      cardAt: number,
+      numberAt: number,
+    ): { cell: string; card?: CardChoice } => {
+      const at = (index: number) => (index >= 0 ? (row[index] ?? '').trim() : '');
+      const set = at(setAt);
+      if (set) return { cell: set };
+      const card = at(cardAt);
+      if (card) return cardAccountCell(card);
+      const number = at(numberAt);
+      if (number) return { cell: numberAccountCell(number) };
+      if (options.account_id === undefined) return { cell: noAccountCell(errorAccountRequired) };
+      return { cell: String(options.account_id), card: fileCard };
     };
-    for (const { rows, setAt, numberAt } of read) for (const row of rows) accountCell(row, setAt, numberAt);
+    /** By the card whose last four digits end the cell, closed cards included; of several, the only active one. */
+    const cardAccountCell = (cell: string): { cell: string; card?: CardChoice } => {
+      const digits = cell.replace(/\D/g, '');
+      if (digits.length < 4) return { cell: noAccountCell(errorCardNumberDigits) };
+      const lastFour = digits.slice(-4);
+      const matching = cardsOfInstitution.filter((card) => card.last_four === lastFour);
+      const active = matching.filter((card) => card.status === 'active');
+      const one = matching.length === 1 ? matching[0] : active.length === 1 ? active[0] : undefined;
+      if (one) return { cell: String(one.account_id), card: one };
+      return { cell: noAccountCell(matching.length > 1 ? errorSeveralCards(lastFour) : errorCardNotFound(cell)) };
+    };
+    /** By the account number or IBAN, as `accountsByNumber` finds it; of several, the only active one. */
+    const numberAccountCell = (cell: string): string => {
+      const matching = accountsByNumber(ofInstitution, cell);
+      const active = matching.filter((account) => account.status === 'active');
+      const one = matching.length === 1 ? matching[0] : active.length === 1 ? active[0] : undefined;
+      if (one) return String(one.id);
+      const digits = numberKey(cell).replace(/\D/g, '');
+      if (matching.length > 1) return noAccountCell(errorSeveralAccounts(digits.slice(-4)));
+      return noAccountCell(digits.length < 4 ? errorAccountNumberDigits : errorAccountNumberNotFound(cell));
+    };
     const today = this.today();
     const dateFormat =
       options.dateFormat ??
@@ -592,71 +623,38 @@ export class TransactionService extends ConvertedService<
         ),
         today,
       );
-    if (unknown.size > 0 && options.unknownAccounts !== 'create') {
-      const unknownCells = [...unknown.values()].flat();
-      const withUnknown = read.filter(({ rows, numberAt }) =>
-        rows.some((row) => numberAt >= 0 && unknownCells.includes((row[numberAt] ?? '').trim())),
-      );
-      const values = [
-        ...new Set(withUnknown.flatMap(({ rows, numberAt }) => rows.map((row) => (row[numberAt] ?? '').trim()))),
-      ].filter((value) => unknownCells.includes(value));
-      return {
-        ok: true,
-        data: {
-          ...emptyResult(dateFormat, options.numberFormat ?? DEFAULT_NUMBER_FORMAT),
-          unknownAccounts: { column: withUnknown[0].header[withUnknown[0].numberAt], values },
-        },
-      };
-    }
-
     this.importZone = options.time_zone ?? UTC;
     try {
       return inTransaction(this.transact, () => {
-        const createdIds: number[] = [];
-        for (const [lastFour, cells] of unknown) {
-          const currencies = [
-            ...new Set(
-              read.flatMap(({ rows, keys, numberAt }) =>
-                rows
-                  .filter((row) => numberAt >= 0 && cells.includes((row[numberAt] ?? '').trim()))
-                  .map((row) => (row[keys.indexOf('original_currency')] ?? '').trim().toUpperCase()),
-              ),
-            ),
-          ];
-          const currency =
-            currencies.length === 1 && this.catalogCodes().has(currencies[0]) ? currencies[0] : undefined;
-          const created = this.accounts.createImported({
-            institution_id: institution.id,
-            name: 'Imported',
-            last_four: lastFour,
-            identifiers: [...new Set(cells)],
-            type: 'account',
-            status: 'active',
-            ...(currency ? { currency } : {}),
-          });
-          if (!created.ok) return created;
-          ofInstitution.push({ ...created.data } as AccountChoice);
-          createdIds.push(created.data.id);
-        }
-        unknown.clear();
         const results: ImportResult[] = [];
         const readRows: TransactionInsert[] = [];
         const written: (StatementWrite & { account_id: number })[] = [];
         try {
-          for (const { header, rows, keys, setAt, numberAt } of read) {
+          for (const { header, rows, keys, setAt, cardAt, numberAt } of read) {
             // A time from its own column, or else from the date cell.
             const dateAt = keys.indexOf('date');
             const timeFromDate = !keys.includes('time') && dateAt >= 0;
+            // The currency of a row: its cell, else the currency of the card that named its account.
+            const currencyAt = keys.indexOf('original_currency');
             const readCells = (row: string[]) => {
               const cells = header.map((_, i) => row[i] ?? '');
               const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
-              return [...cells, accountCell(row, setAt, numberAt), ...time];
+              const account = accountCell(row, setAt, cardAt, numberAt);
+              const currency = (currencyAt >= 0 ? (row[currencyAt] ?? '').trim() : '') || account.card?.currency || '';
+              return [...cells, account.cell, currency, ...time];
             };
             const mapping = Object.fromEntries(
-              header.map((h, i) => [h, keys[i] === 'account_number' || keys[i] === 'account_id' ? '' : keys[i]]),
+              header.map((h, i) => [
+                h,
+                ROW_ACCOUNT_FIELDS.includes(keys[i]) || keys[i] === 'original_currency' ? '' : keys[i],
+              ]),
             );
-            const added = [ACCOUNT_ID_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
-            const addedColumns = { [ACCOUNT_ID_CELL]: 'account_id', ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}) };
+            const added = [ACCOUNT_ID_CELL, CURRENCY_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
+            const addedColumns = {
+              [ACCOUNT_ID_CELL]: 'account_id',
+              [CURRENCY_CELL]: 'original_currency',
+              ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
+            };
             try {
               const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
                 ...options,
@@ -678,13 +676,6 @@ export class TransactionService extends ConvertedService<
           // Cleared also when the import throws, so the next one never starts with these transactions.
           this.callWritten.clear();
         }
-        // An account is kept only for a number with a row stored on it; one whose rows all failed is taken back.
-        const used = new Set(readRows.map((row) => row.account_id));
-        for (const id of createdIds.filter((created) => !used.has(created))) {
-          const removed = this.accounts.delete(id);
-          if (!removed.ok) return removed;
-        }
-        const accountsCreated = createdIds.filter((id) => used.has(id)).length;
         // The period is in the dates of the file.
         const dates = readRows.map((row) => row.bank_date).sort();
         const period = {
@@ -728,7 +719,6 @@ export class TransactionService extends ConvertedService<
             created: {},
             changed: sum('changed'),
             changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
-            accountsCreated,
             statement_import_id: statementImportId,
             steps: results.map((result, index) => ({
               name: steps[index].name,
@@ -1346,17 +1336,13 @@ export class TransactionService extends ConvertedService<
     const {
       flow,
       institution_id: institutionIds,
-      account_type: types,
       statement_import_id: importIds,
       operation: operations,
       status: statuses,
       id: ids,
       ...own
     } = filter ?? {};
-    const options = accountTypeAndInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, {
-      institutionIds,
-      types,
-    });
+    const options = accountInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, institutionIds);
     if (importIds?.length) {
       const ids = this.statements.transactionIdsOf(importIds, operations);
       options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
@@ -1380,7 +1366,7 @@ export class TransactionService extends ConvertedService<
     return accountSearch({ ...options, ranges: ranges.length > 0 ? ranges : undefined }, this.accounts);
   }
 
-  /** Sorting by account orders transactions by institution name, then account name, then last four digits. */
+  /** Sorting by account orders transactions by institution name, then account name, then shown number. */
   protected override toRepoSort(sortBy?: keyof TransactionDto, sortOrder?: 'asc' | 'desc'): SortSpec<TransactionDto>[] {
     return sortByAccount(super.toRepoSort(sortBy, sortOrder), this.accounts);
   }
@@ -1430,26 +1416,6 @@ function changesOf(keys: string[], stored: TransactionDto, values: Partial<Trans
   const before = stored as Record<string, unknown>;
   const after = values as Record<string, unknown>;
   return Object.fromEntries(keys.map((key) => [key, [before[key] ?? null, after[key]]]));
-}
-
-/** The result of an import that stored nothing. */
-function emptyResult(dateFormat: string, numberFormat: Formats['numberFormat']): StatementImportResult {
-  return {
-    imported: 0,
-    updated: 0,
-    duplicates: 0,
-    duplicateRows: [],
-    failed: 0,
-    failedRows: [],
-    dateFormat,
-    numberFormat,
-    created: {},
-    changed: 0,
-    changedRows: [],
-    accountsCreated: 0,
-    statement_import_id: null,
-    steps: [],
-  };
 }
 
 /**

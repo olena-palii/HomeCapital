@@ -913,14 +913,13 @@ type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 const black: AccountChoice = {
   id: 11,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name: 'Black',
-  label: 'Monobank - Black •• 1234',
+  label: 'Monobank - Black 26••••1234',
   currency: null,
-  type: 'card',
-  last_four: '1234',
+  account_number: '26201234',
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -943,7 +942,7 @@ describe('Taxes page External', () => {
       .getByRole('option')
       .elements()
       .map((option) => option.getAttribute('aria-label') ?? option.textContent);
-    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black 26••••1234']);
     await screen.getByRole('option', { name: 'External' }).click();
     await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
     await dialog.getByRole('button', { name: 'Save' }).click();
@@ -971,7 +970,7 @@ describe('Taxes page External', () => {
     await pick('External');
     await expect.element(box).toBeChecked();
     await expect.element(box).toBeDisabled();
-    await pick('Monobank - Black •• 1234');
+    await pick('Monobank - Black 26••••1234');
     await expect.element(box).toBeChecked();
     await expect.element(box).toBeEnabled();
     await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
@@ -1002,7 +1001,7 @@ describe('Taxes page External', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the Account filter offers Unknown and External before the accounts and sends External; a change of Account Type keeps both', async () => {
+  it('the Account filter offers Unknown and External before the accounts and sends External; a change of Institutions keeps both', async () => {
     const list = listStub();
     installApi({
       taxes: { list, options: (column: string) => Promise.resolve(column === 'account_id' ? ['11'] : []) },
@@ -1019,16 +1018,18 @@ describe('Taxes page External', () => {
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black •• 1234']);
+    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black 26••••1234']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await screen.getByRole('option', { name: 'External' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 'external'] });
     await userEvent.keyboard('{Escape}');
 
-    await panel.getByRole('group', { name: 'Account Type' }).getByRole('button', { name: 'Card' }).click();
+    expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
+    await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
+    await screen.getByRole('option', { name: 'Monobank' }).click();
     await expect
       .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ account_type: ['card'], account_id: [null, 'external'] });
+      .toMatchObject({ institution_id: [1], account_id: [null, 'external'] });
   });
 
   it('Bulk Update opens with External when every selected tax is External, and with no account for Unknown and External; it sets External, and Withholding Tax is checked and disabled while the account is External', async () => {

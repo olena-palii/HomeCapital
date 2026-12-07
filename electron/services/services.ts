@@ -2,7 +2,7 @@ import {
   DrizzleReadRepository,
   DrizzleRepository,
   accounts,
-  accountIdentifiers,
+  cards,
   categories,
   commissions,
   commissionsConverted,
@@ -69,6 +69,7 @@ import { InstitutionService } from './institutions';
 import { StockService } from './stocks';
 import { StockPriceService } from './stock-prices';
 import { AccountService } from './accounts';
+import { CardService } from './cards';
 import { CurrencyService } from './currencies';
 import { RateService } from './rates';
 import { ExpenseService } from './expenses';
@@ -84,7 +85,6 @@ import { TransferSideService, TransferStore } from './transfer-sides';
 import { StatementService } from './statements';
 import { StatementImportService, StatementImportStore } from './statement-imports';
 import { TransactionService } from './transactions';
-import { AccountStore } from './account-store';
 import { StatementFormatService } from './statement-formats';
 import { ExpenseReportService } from './expense-reports';
 import { IncomeReportService } from './income-reports';
@@ -153,11 +153,13 @@ export function createServices(
   );
   const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const accountService = new AccountService(
-    new AccountStore(new DrizzleRepository(db, accounts), new DrizzleRepository(db, accountIdentifiers), transact),
+    new DrizzleRepository(db, accounts),
     institutionService,
     currencyService,
     now,
   );
+  const cardService = new CardService(new DrizzleRepository(db, cards), accountService, currencyService, now);
+  accountService.setCardsSource((id) => cardService.cardsOf(id).map((card) => card.currency));
   const categoryService = new CategoryService(new DrizzleRepository(db, categories));
   const incomeCategoryService = new IncomeCategoryService(
     new DrizzleRepository(db, incomeCategories),
@@ -324,6 +326,7 @@ export function createServices(
     new DrizzleReadRepository(db, transactionsView),
     new DrizzleRepository(db, transactionsConverted),
     accountService,
+    cardService,
     institutionService,
     statementService,
     rateService,
@@ -355,6 +358,7 @@ export function createServices(
     new DrizzleRepository(db, statementFormats),
     institutionService,
     accountService,
+    cardService,
     timeZoneService,
     fileService,
     transact,
@@ -469,6 +473,7 @@ export function createServices(
       cryptoCurrencies: cryptoCurrencyService,
       institutions: institutionService,
       accounts: accountService,
+      cards: cardService,
       stocks: stockService,
       stockPrices: stockPriceService,
       expenses: expenseService,
@@ -513,6 +518,7 @@ export function createServices(
     stocks: stockService,
     stockPrices: stockPriceService,
     accounts: accountService,
+    cards: cardService,
     currencies: currencyService,
     cryptoCurrencies: cryptoCurrencyService,
     rates: rateService,

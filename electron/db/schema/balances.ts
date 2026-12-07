@@ -1,6 +1,6 @@
 import { eq, getTableColumns, sql } from 'drizzle-orm';
 import { integer, sqliteView, text } from 'drizzle-orm/sqlite-core';
-import type { AccountStatus, AccountType, InstitutionKind } from './enums';
+import type { AccountStatus, InstitutionKind } from './enums';
 import { accounts } from './accounts';
 import { institutions } from './institutions';
 import { convertibleTable, convertedTable } from './baseConverted';
@@ -26,8 +26,8 @@ export const balancesView = sqliteView('balances_list').as((qb) =>
       institution_name: sql<string>`${institutions.name}`.as('institution_name'),
       institution_kind: sql<InstitutionKind>`${institutions.kind}`.as('institution_kind'),
       account_name: sql<string>`${accounts.name}`.as('account_name'),
-      account_type: sql<AccountType>`${accounts.type}`.as('account_type'),
-      last_four: sql<string | null>`${accounts.last_four}`.as('last_four'),
+      account_number: sql<string | null>`${accounts.account_number}`.as('account_number'),
+      iban: sql<string | null>`${accounts.iban}`.as('iban'),
       account_currency: sql<string | null>`${accounts.currency}`.as('account_currency'),
       account_status: sql<AccountStatus>`${accounts.status}`.as('account_status'),
     })

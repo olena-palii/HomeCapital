@@ -40,6 +40,11 @@ export type ValueControl = {
    * steps of a statement format. The text itself without it.
    */
   short?: (text: string, values: Record<string, unknown>) => string;
+  /**
+   * A card picked beside the account of the file, kept with a format: the card the value holds, and the value of an
+   * account with its card, to open a format with. None for a control without a card.
+   */
+  card?: { of: (value: unknown) => string | undefined; value: (account: string, card: string) => unknown };
 };
 
 /** A field of the wizard: a text field takes its value set by hand unless it has a control. */

@@ -7,14 +7,13 @@ import { Section } from '../chrome';
 const account = (name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id: 1,
   institution_id: 1,
-  identifiers: [],
   institution_name: 'Monobank',
   institution_kind: 'bank',
   name,
   label: `Monobank - ${name}`,
   currency: null,
-  type: 'account',
-  last_four: null,
+  account_number: null,
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
@@ -34,7 +33,7 @@ export function TransferCardsPage() {
     <Section title="Transfer cards" className="items-stretch">
       <ul className="flex w-full max-w-lg flex-col gap-2">
         <TransferCard
-          account={account('Black', { type: 'card', last_four: '1234' })}
+          account={account('Black', { account_number: '4711221234/2010' })}
           date="2026-11-20"
           amount="3,507.00 USD"
           description="Wire sent"

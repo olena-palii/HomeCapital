@@ -116,7 +116,7 @@ export type CapitalSummaryReport = PortfolioWarnings & {
 /** An account with a balance on a day. */
 export type CapitalAccountRow = Pick<
   AccountBalance,
-  'account_id' | 'account' | 'last_four' | 'account_type' | 'institution_id' | 'institution' | 'kind'
+  'account_id' | 'account' | 'account_number' | 'iban' | 'institution_id' | 'institution' | 'kind'
 > & {
   /** The original currency of the balance; `null` when the account holds several currencies. */
   currency: string | null;
@@ -329,8 +329,8 @@ export class CapitalReportService {
         return {
           account_id: first.account_id,
           account: first.account,
-          last_four: first.last_four,
-          account_type: first.account_type,
+          account_number: first.account_number,
+          iban: first.iban,
           institution_id: first.institution_id,
           institution: first.institution,
           kind: first.kind,

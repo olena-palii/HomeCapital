@@ -155,6 +155,7 @@ describe('registerHandlers', () => {
         ].map((m) => `cryptoCurrencies:${m}`),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `cryptoInvestments:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `accounts:${m}`),
+        ...[...crud, 'choices', 'cardsOf'].map((m) => `cards:${m}`),
         ...[...crud, 'choices', 'relations'].map((m) => `stocks:${m}`),
         ...[...crud, 'options', 'syncStatus', 'sync', 'resync'].map((m) => `stockPrices:${m}`),
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
@@ -193,6 +194,17 @@ describe('registerHandlers', () => {
     for (const method of ['create', 'update', 'batchUpdate', 'import'])
       expect(channels).not.toContain(`transactions:${method}`);
     expect(channels).toContain('transactions:importStatement');
+  });
+
+  it('the methods of cards are reached through IPC', async () => {
+    const ipc = newIpc();
+    const mono = unwrap(ipc.services.institutions.create({ name: 'Monobank', kind: 'bank' }));
+    const main = unwrap(ipc.services.accounts.create({ institution_id: mono.id, name: 'Main' }));
+    const card = await ipc.call('cards:create', { account_id: main.id, name: 'Black', last_four: '0727' });
+    expect(card).toMatchObject({ ok: true, data: { account_id: main.id, last_four: '0727' } });
+    expect(await ipc.call('cards:list', {})).toEqual(ipc.services.cards.list({}));
+    expect(await ipc.call('cards:choices')).toEqual(ipc.services.cards.choices());
+    expect(await ipc.call('cards:cardsOf', main.id)).toEqual(ipc.services.cards.cardsOf(main.id));
   });
 
   it('countries:list returns the catalog', async () => {

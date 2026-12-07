@@ -68,19 +68,44 @@ const institution = (id: number, name: string): InstitutionChoice => ({
 const account: AccountChoice = {
   id: 4,
   institution_id: 1,
-  identifiers: ['1111'],
   institution_name: 'Northbank',
   institution_kind: 'bank',
   name: 'Current',
   label: 'Northbank - Current •• 1111',
   currency: null,
-  type: 'account',
-  last_four: '1111',
+  account_number: '26201111',
+  iban: null,
   status: 'active',
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
 };
+
+/** Another account of Northbank. */
+const savings: AccountChoice = {
+  ...account,
+  id: 5,
+  name: 'Savings',
+  label: 'Northbank - Savings',
+  account_number: null,
+};
+
+/** The cards of Northbank: Black of Savings. */
+const cards = [
+  {
+    id: 7,
+    account_id: 5,
+    institution_id: 1,
+    name: 'Black',
+    currency: null,
+    last_four: '0727',
+    status: 'active' as const,
+    label: 'Black •• 0727',
+    created_at: 0,
+    updated_at: 0,
+    origin: 'manual' as const,
+  },
+];
 
 /** A `statementFormats.list` that answers these rows. */
 const listOf = (items: FormatRow[]) =>
@@ -103,7 +128,8 @@ const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
   installFakeApi({
     statementFormats: { list: listOf([cardRow, savingsRow]), get: () => Promise.resolve(cardFormat), ...stubs },
     institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
-    accounts: { choices: () => Promise.resolve([account]) },
+    accounts: { choices: () => Promise.resolve([account, savings]) },
+    cards: { choices: () => Promise.resolve(cards) },
     timeZones,
   });
 
@@ -212,6 +238,7 @@ describe('Statement Formats page', () => {
       statementFormats: { list: listOf([cardRow]) },
       institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
       accounts: { choices: () => Promise.resolve([account]) },
+      cards: { choices: () => Promise.resolve([]) },
       timeZones,
       files: { saveCsv },
     });
@@ -238,6 +265,7 @@ describe('Statement Formats page', () => {
       statementFormats: { list: listOf([cardRow]) },
       institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
       accounts: { choices: () => Promise.resolve([account]) },
+      cards: { choices: () => Promise.resolve([]) },
       timeZones,
       currencies: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 0, defaultCount: 0 }),
@@ -282,6 +310,40 @@ describe('Statement Formats page', () => {
         steps: cardFormat.steps,
       }),
     ]);
+  });
+
+  it('the editor of a format has Account and Card, opens with the card of the format, and saves both', async () => {
+    const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
+      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } }),
+    );
+    installApi({ update });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    const card = dialog.getByRole('combobox', { name: 'Card' });
+    // A format without a card opens with Card empty.
+    await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Current 26••••1111');
+    await expect.element(card).toHaveTextContent('Select card...');
+    await dialog.getByRole('combobox', { name: 'Account' }).click();
+    await browser.getByRole('option', { name: 'From the rows' }).click();
+    await choose(dialog, 'Card', 'Black •• 0727');
+    await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Savings');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1]).toMatchObject({ account: '5', card: '7' });
+  });
+
+  it('a format with a card opens in the editor with its card', async () => {
+    installApi({ get: () => Promise.resolve({ ...cardFormat, account: '5', card: '7' }) });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Savings');
+    await expect.element(dialog.getByRole('combobox', { name: 'Card' })).toHaveTextContent('Black •• 0727');
   });
 
   it('a step whose account no longer exists opens in the editor with its account empty', async () => {

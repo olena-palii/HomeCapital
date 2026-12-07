@@ -32,8 +32,8 @@ describe('CapitalReportService.accounts', () => {
     ]);
     expect(rows[0]).toMatchObject({
       account_id: black.id,
-      last_four: null,
-      account_type: 'account',
+      account_number: null,
+      iban: null,
       institution_id: bank.id,
       institution: 'Monobank',
       kind: 'bank',

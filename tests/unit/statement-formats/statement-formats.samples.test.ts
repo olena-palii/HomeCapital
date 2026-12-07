@@ -20,21 +20,33 @@ const step = (name: string, columns: Record<string, string>, more: Partial<State
   ...more,
 });
 
-/** The accounts of the bank of a sample: Current •• 1111, Wallet named E-Money, and Savings by its IBAN. */
+/**
+ * The accounts of the bank of a sample: Current 26••••1111 with the closed card Black ending in 0411, Wallet
+ * 47••••3344, and Savings by its IBAN.
+ */
 function bank(services: Services) {
   const north = addBank(services, 'Northbank');
   const current = addAccount(services, {
     institution_id: north.id,
     name: 'Current',
-    last_four: '1111',
+    account_number: '26201111',
     currency: 'EUR',
   });
-  const wallet = addAccount(services, { institution_id: north.id, name: 'Wallet', identifiers: ['E-Money'] });
+  const wallet = addAccount(services, { institution_id: north.id, name: 'Wallet', account_number: '4711223344/2010' });
   const savings = addAccount(services, {
     institution_id: north.id,
     name: 'Savings',
-    identifiers: ['UA21 3223 1300 0000 0000 0000 9999'],
+    iban: 'UA21 3223 1300 0000 0000 0000 9999',
   });
+  unwrap(
+    services.cards.create({
+      account_id: current.id,
+      name: 'Black',
+      currency: 'EUR',
+      last_four: '0411',
+      status: 'closed',
+    }),
+  );
   return { north, current, wallet, savings };
 }
 
@@ -292,14 +304,20 @@ const samples: Record<string, Sample> = {
       },
     ],
   },
-  'several accounts by identifier': {
-    file: 'accounts-by-identifier.csv',
+  'several accounts by card and by number': {
+    file: 'accounts-by-card-and-number.csv',
     format: () => ({
-      header: ['Date', 'Account', 'Amount', 'Description'],
+      header: ['Date', 'Card', 'Account', 'Amount', 'Description'],
       steps: [
         step(
           'Operations',
-          { Date: 'date', Account: 'account_number', Amount: 'original_amount', Description: 'bank_description' },
+          {
+            Date: 'date',
+            Card: 'card_number',
+            Account: 'account_number',
+            Amount: 'original_amount',
+            Description: 'bank_description',
+          },
           { fixed: { original_currency: 'EUR' } },
         ),
       ],

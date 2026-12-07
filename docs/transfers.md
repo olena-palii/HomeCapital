@@ -106,8 +106,8 @@ The selection model of batch update, batch delete, and export is the
       itself; the values of a side that does not exist are empty.
 - [ ] With a default currency, a row also has the amount of each side converted into it, and how its rate was found.
 - [ ] A date range keeps a transfer when its sent date or its received date is in the range.
-- [ ] Filters: types, accounts, institutions, and types of account (a transfer matches when the account of either
-      side is one of the accounts, of one of the institutions, and of one of the types given), currencies (a transfer
+- [ ] Filters: types, accounts, and institutions (a transfer matches when the account of either side is one of the
+      accounts and of one of the institutions given), currencies (a transfer
       matches when one of them is the currency of either side), an amount range (a transfer matches when its sent
       amount or its received amount is between the bounds, both included; with a side asked for, only the amount of
       that side), sides (`both`: two sides; `one`: one side), and
@@ -198,11 +198,11 @@ into one transfer, and undo a wrong join.
 
 **Rules.**
 
-- [ ] Columns: `type`, `from_institution`, `from_account_type`, `from_account`, `from_last_four`, `sent_date`,
-      `sent_amount`, `sent_currency`, `sent_description`, `to_institution`, `to_account_type`, `to_account`,
-      `to_last_four`, `received_date`, `received_amount`, `received_currency`, `received_description`,
+- [ ] Columns: `type`, `from_institution`, `from_account`, `from_account_number`, `sent_date`,
+      `sent_amount`, `sent_currency`, `sent_description`, `to_institution`, `to_account`,
+      `to_account_number`, `received_date`, `received_amount`, `received_currency`, `received_description`,
       `sent_converted`, `received_converted`, `currency`.
-- [ ] The four columns of the account of a side hold every part of it, and are empty for a side that does not exist,
+- [ ] The three columns of the account of a side hold every part of it, and are empty for a side that does not exist,
       so an exported file is imported back into the same accounts.
 - [ ] `sent_converted`, `received_converted`, and `currency` hold the converted amounts in a default currency of the
       selection, and are empty without one.
@@ -219,8 +219,7 @@ loaded again.
 - [ ] Every exported column except `sent_converted`, `received_converted`, and `currency` is read, and each is
       optional as a column (see [Import formats](import.md)).
 - [ ] A row may also give one side by the columns of no side, as a row of a bank statement does: `date`, `amount`,
-      `amount_currency`, `description`, and the account by `institution`, `account_type`, `account`, and
-      `last_four`. Its `direction` says which side they are: `outgoing` or `incoming`, in any case; any other value
+      `amount_currency`, `description`, and the account by `institution`, `account`, and `account_number`. Its `direction` says which side they are: `outgoing` or `incoming`, in any case; any other value
       is rejected with `Invalid direction: <value>. Expected format: outgoing | incoming`.
 - [ ] With a direction the sign of `amount` is dropped: `-75` incoming is 75 received.
 - [ ] Without a direction the sign of `amount` says it: an amount that is negative or zero is outgoing, any other

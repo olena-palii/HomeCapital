@@ -20,7 +20,6 @@ import type {
 import { errorInstitutionKind, INSTITUTION_LABEL, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
 import { AccountRecordService, recordAccountField } from './record-accounts';
-import type { AccountTypeFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
@@ -52,7 +51,7 @@ export const errorAccountBroker = 'Account must be an account of the broker';
  * The fields and the `refund`, `linked`, and `amount_range` list filters, which are not fields: they are only typed
  * here, so the filter DTO names them.
  */
-type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & {
+type Fields = ReturnType<typeof fields> & {
   refund: RefundFilter;
   linked: LinkedFilter;
   amount_range: AmountRangeFilter;
@@ -63,9 +62,8 @@ type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & 
 const EXPORT_COLUMNS = [
   'date',
   'broker',
-  'account_type',
   'account',
-  'last_four',
+  'account_number',
   'stock',
   'original_amount',
   'original_currency',
@@ -102,7 +100,7 @@ type DividendList = ReturnType<AccountRecordService<DividendDto, DividendInsert,
 export class DividendService extends AccountRecordService<DividendDto, DividendInsert, Fields> {
   protected readonly recordsName = 'Dividends';
   /** A file names the account next to the broker of the record, by the name or the last four digits of the account. */
-  protected override accountColumns = ['account_type', 'account', 'last_four'] as const;
+  protected override accountColumns = ['account', 'account_number'] as const;
   protected override accountNeedsName = true;
   protected override institutionColumn = 'broker';
   protected fields: Fields;

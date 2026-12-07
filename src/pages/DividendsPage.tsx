@@ -113,11 +113,11 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
       ...accountChoices((column) => window.api.dividends.options(column)),
     },
     filters: {
-      defaults: { broker_id: [], account_type: [], account_id: [], stock: [] },
+      defaults: { broker_id: [], account_id: [], stock: [] },
       // The broker of a dividend is its own filter: an account of a dividend is an account of its broker.
-      query: ({ broker_id, account_type, account_id, stock }) => ({
+      query: ({ broker_id, account_id, stock }) => ({
         broker_id: broker_id.map(Number),
-        ...accountQuery({ institution_id: broker_id, account_type, account_id }, false),
+        ...accountQuery({ institution_id: broker_id, account_id }, false),
         stock,
       }),
       render: (value, onChange, { choices }) => {
@@ -135,7 +135,7 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
                     broker_id,
                     account_id: keptAccounts(
                       choices,
-                      { institution_id: broker_id, account_type: value.account_type },
+                      { institution_id: broker_id },
                       value.account_id,
                       unknownAccountOption,
                     ),
@@ -157,10 +157,9 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
             <AccountFilterGroups
               value={{
                 institution_id: value.broker_id,
-                account_type: value.account_type,
                 account_id: value.account_id,
               }}
-              onChange={({ account_type, account_id }) => onChange({ ...value, account_type, account_id })}
+              onChange={({ account_id }) => onChange({ ...value, account_id })}
               choices={choices}
               institutions={false}
               unknown={unknownAccountOption}

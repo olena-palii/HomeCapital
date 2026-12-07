@@ -3,9 +3,11 @@ import { unwrap } from '../helpers';
 import { HEADER, importInto, oneStep, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
-/** The stored statements: last four digits of the account, file name of the import, and period. */
+/** The stored statements: last four digits of the account number, file name of the import, and period. */
 function statementsOf(services: Services) {
-  const lastFour = new Map(services.accounts.choices().map((account) => [account.id, account.last_four]));
+  const lastFour = new Map(
+    services.accounts.choices().map((account) => [account.id, account.account_number?.slice(-4)]),
+  );
   return services.statements
     .list({ size: 100 })
     .items.map((statement) => [
@@ -49,7 +51,9 @@ describe('StatementService: the statements of an import', () => {
 
   it('stores one statement per account of the file, also for an account whose rows were all duplicates', () => {
     const { services, mono } = setup();
-    const third = unwrap(services.accounts.create({ institution_id: mono.id, name: 'Third', last_four: '4321' }));
+    const third = unwrap(
+      services.accounts.create({ institution_id: mono.id, name: 'Third', account_number: '26204321' }),
+    );
     const header = ['date', 'account_number', 'original_amount', 'original_currency'];
     const file = [
       header,
@@ -66,7 +70,7 @@ describe('StatementService: the statements of an import', () => {
       ['5678', 'all.csv', '2026-03-01', '2026-03-03'],
       ['4321', 'all.csv', '2026-03-01', '2026-03-03'],
     ]);
-    expect(third.last_four).toBe('4321');
+    expect(third.account_number?.slice(-4)).toBe('4321');
   });
 
   it('deleting transactions leaves the statements; deleting an account without transactions deletes its statements', () => {

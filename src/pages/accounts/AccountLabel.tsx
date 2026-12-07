@@ -1,28 +1,23 @@
 import { Fragment } from 'react';
 import { CreditCard } from 'lucide-react';
-import type { AccountDto, InstitutionDto } from '@services';
+import type { InstitutionDto } from '@services';
 import { classes } from '../../styles/classes';
 import { accountParts } from './accounts';
 import { KindIcon } from './KindIcon';
 
-/** The mark of a card before the name of its account. */
+/** The mark of a card before its name. */
 export function CardIcon() {
   return <CreditCard role="img" aria-label="Card" className="size-4 shrink-0 text-text-muted" />;
-}
-
-/** The mark before the name of an account that is not a plain account: a card. */
-export function AccountTypeIcon({ type }: { type?: AccountDto['type'] }) {
-  return type === 'card' ? <CardIcon /> : null;
 }
 
 export type AccountLabelProps = {
   institutionName: string;
   institutionKind?: InstitutionDto['kind'];
   name: string;
-  type?: AccountDto['type'];
   /** The currency of the account; none for a multi-currency account. */
   currency?: string | null;
-  lastFour?: string | null;
+  accountNumber?: string | null;
+  iban?: string | null;
   /**
    * In a dropdown list: the name is laid out as text in a line, so the list can cut it with "..." where it ends. A
    * table lays it out as a row that is never cut.
@@ -34,7 +29,7 @@ export type AccountLabelProps = {
 
 /**
  * An account as a table and a dropdown list show it: the parts of `accountParts`, 8px apart, with the kind icon
- * before the institution and an icon before the name of a card; the currency and the number are muted
+ * before the institution; the currency and the number are muted
  * (user-interface.md 5.7). The texts stand on one baseline, which is the baseline of the whole name, so a text after
  * it lines up; the icons are centered on the line.
  */
@@ -42,14 +37,20 @@ export function AccountLabel({
   institutionName,
   institutionKind,
   name,
-  type,
   currency,
-  lastFour,
+  accountNumber,
+  iban,
   inline = false,
   show = 'all',
 }: AccountLabelProps) {
   const ofInstitution = (kind: string) => kind === 'institution';
-  const parts = accountParts({ institution_name: institutionName, name, currency, last_four: lastFour }).filter(
+  const parts = accountParts({
+    institution_name: institutionName,
+    name,
+    currency,
+    account_number: accountNumber,
+    iban,
+  }).filter(
     ({ kind }) =>
       show === 'all' || (show === 'institution' ? ofInstitution(kind) : !ofInstitution(kind) && kind !== 'hyphen'),
   );
@@ -70,11 +71,6 @@ export function AccountLabel({
             {kind === 'institution' && institutionKind && (
               <span className={icon}>
                 <KindIcon kind={institutionKind} />
-              </span>
-            )}
-            {kind === 'name' && type === 'card' && (
-              <span className={icon}>
-                <AccountTypeIcon type={type} />
               </span>
             )}
             <span
