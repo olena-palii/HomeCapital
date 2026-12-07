@@ -26,4 +26,5 @@ export * from './transfers';
 export * from './statementImports';
 export * from './statements';
 export * from './transactions';
+export * from './transactionRecords';
 export * from './statementFormats';

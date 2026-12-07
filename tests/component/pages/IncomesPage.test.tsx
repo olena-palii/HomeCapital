@@ -27,6 +27,7 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   description: 'March pay',
   passive: false,
   refund_of_id: null,
+  transaction_id: null,
   account_id: null,
   account: null,
   created_at: 0,

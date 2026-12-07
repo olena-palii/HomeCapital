@@ -1,0 +1,173 @@
+# Transaction Links
+
+## Purpose
+
+Make the records of the app out of the transactions of imported statements: an expense, an income, a tax, a
+commission, a dividend, or a side of a transfer. Each such record knows the transaction it came from, takes its date,
+currency, and account from it, and the transaction shows whether its records add up to its amount, so the user sees
+which transactions still wait.
+
+## Capabilities
+
+- [Status of a transaction](#status-of-a-transaction): Pending, Approved, or Ignored
+- [New record](#new-record): make a record of a table out of a transaction
+- [Ignore and restore](#ignore-and-restore): set aside a transaction that takes no record
+- [A linked record](#a-linked-record): what is locked, and what can still change
+- [The transaction changes](#the-transaction-changes): a later import or its undo
+- [The transaction goes away](#the-transaction-goes-away): its records go with it
+- [Reconciliation](#reconciliation): the page where transactions are reviewed
+
+## Global rules
+
+- [ ] Six tables take records made of a transaction: [expenses](expenses.md), [incomes](incomes.md),
+      [taxes](taxes.md), [commissions](commissions.md), [dividends](dividends.md), and each side of a
+      [transfer](transfers.md). Investments and crypto investments take none.
+- [ ] A record is made of at most one transaction, set when the record is made and never changed. A record typed by
+      hand has none, and is never linked later.
+- [ ] There is no unlink: a record keeps its transaction while both exist.
+- [ ] Export All writes no links, and Import All links nothing; `transactions.csv` keeps whether a transaction is
+      ignored.
+
+## Shared concept: what a record adds
+
+What a record adds to its transaction, signed: an expense, a tax, and a commission add minus their amount; an income
+and a dividend add their amount; an outgoing side of a transfer adds minus its amount, an incoming side its amount. A
+refund has an amount below zero, so it adds the other way.
+
+---
+
+### Status of a transaction
+
+**Purpose.** Tell at a glance which transactions still wait for records.
+
+**Rules.**
+
+- [ ] Ignored: the user ignored the transaction.
+- [ ] Approved: the transaction has records, and what they add equals its amount, compared at two decimals.
+- [ ] Pending: every other transaction, also one whose records add up to less or more than its amount.
+- [ ] The status is worked out whenever it is read; only Ignored is kept.
+- [ ] The time of the status is when the transaction was ignored, or when its newest record was made; a pending
+      transaction without records has none.
+- [ ] Transactions can be filtered by status, and counted per status within any filter.
+
+---
+
+### New record
+
+**Purpose.** Make a record out of a transaction without typing what the statement already says.
+
+**Workflow.**
+
+1. User opens a pending transaction on Reconciliation and chooses New record and a table.
+2. The dialog of the table opens with the date, the currency, and the account of the transaction, and the amount that
+   is left, in the sign of the table.
+3. User fills the rest and saves; the record is stored with its transaction.
+
+**Rules.**
+
+- [ ] The date, the currency, and the account of the record are those of the transaction, whatever the dialog sends;
+      the amount is the one sent.
+- [ ] The amount that is left is the amount of the transaction less what its records add: on `+800.00` with an
+      income of `1000.00` a tax starts at `200.00`; on `+12.00` an expense starts at `-12.00`, a refund.
+- [ ] A transfer takes the outgoing side when what is left is below zero, the incoming side otherwise, with the
+      amount without its sign.
+- [ ] A dividend is paid through the broker of the account of the transaction.
+- [ ] An approved transaction takes no record (`Transaction is approved`), an ignored one neither
+      (`Transaction is ignored`).
+- [ ] An External tax or commission takes no transaction (`External record has no transaction`).
+- [ ] Any other rule of the table answers as when the record is added on its own page.
+
+---
+
+### Ignore and restore
+
+**Purpose.** Set aside a transaction that needs no record, such as a card check of `0.00`.
+
+**Workflow.**
+
+1. User selects pending transactions, or opens one, and chooses Ignore.
+2. Later, user selects ignored transactions and chooses Restore.
+
+**Rules.**
+
+- [ ] A transaction with records is skipped by Ignore, and counted as skipped.
+- [ ] Restore makes an ignored transaction pending again.
+
+---
+
+### A linked record
+
+**Purpose.** Keep a record made of a transaction equal to it.
+
+**Rules.**
+
+- [ ] The date, the currency, and the account of a linked record are locked: an update that changes one fails on
+      that field (`Follows the linked transaction`). Sent as they are stored, they change nothing.
+- [ ] Every other value of a linked record changes as for any record.
+- [ ] The amount of a linked record changes as any other value; its transaction is pending or approved by what its
+      records then add up to.
+- [ ] Bulk Update leaves the locked values and the amount of linked records as they are and says how many records
+      kept them.
+- [ ] A side of a transfer is locked alone: the other side changes.
+- [ ] A linked refund takes the classification of its original and the locked values of its transaction.
+- [ ] Deleting a linked record is the delete of any record; its transaction is pending again when what is left no
+      longer adds up.
+- [ ] The filter Linked to a transaction keeps the records with a transaction, or without one; a transfer with a
+      linked side is linked.
+- [ ] Merging two transfers keeps the transaction of each side, and splitting gives them back.
+- [ ] The export of a page may include the description of the transaction of each record; an import ignores it.
+
+---
+
+### The transaction changes
+
+**Purpose.** Keep records equal to a transaction a later statement changed.
+
+**Rules.**
+
+- [ ] When a later import changes a transaction, its records take the new date, currency, and account.
+- [ ] The only record of a transaction that added up to its amount takes the new amount, in the sign of its table.
+- [ ] Several records keep their amounts, and the transaction is pending when they no longer add up.
+- [ ] The undo of the import that changed a transaction gives its records the values of before, by the same rules.
+
+---
+
+### The transaction goes away
+
+**Purpose.** Never leave a record pointing at a transaction that is gone.
+
+**Rules.**
+
+- [ ] Deleting a transaction, alone, in a batch, or by the undo of a statement import, deletes its records, each as
+      its own page deletes a record.
+- [ ] Of a transfer with two sides only the linked side goes, and the transfer stays with its other side; a transfer
+      of that side alone is deleted.
+- [ ] A fee or a refund that pointed at a deleted record stays, linked to nothing.
+- [ ] The warning of the delete names the records per table: `Also deletes 12 expenses, 2 commissions, and 1 side
+of a transfer.`
+- [ ] Remove All Data deletes the linked records and their transactions.
+
+---
+
+### Reconciliation
+
+**Purpose.** Review transactions by status and make their records in one place.
+
+**Workflow.**
+
+1. User opens Reconciliation: Pending, oldest first, with the count of every tab.
+2. User opens a transaction: its bank values, New record, Ignore or Restore, and its Linked Records.
+3. User makes, edits, or deletes a record of it, or changes its amount.
+4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open.
+
+**Rules.**
+
+- [ ] Approved and Ignored show the transaction whose status changed last first.
+- [ ] The table has the columns, the search, and the filters of Transactions, without Status; a row has no actions.
+- [ ] Ignore is offered for the selection on Pending, Restore on Ignored.
+- [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.
+- [ ] The details close when the tab is left empty.
+- [ ] The toasts read `Transaction approved`, `Transaction ignored`, `Transaction restored`,
+      `Record changed: transaction moved to Pending`, and `Record deleted: transaction moved to Pending`.
+- [ ] The details of a linked record show its transaction, with Open transaction, which shows it on Reconciliation
+      on the tab of its status.

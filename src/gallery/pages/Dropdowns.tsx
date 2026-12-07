@@ -1,6 +1,19 @@
 import { useState } from 'react';
-import { Banknote, Building, Building2, ChartPie, Gem, Landmark, ScrollText } from 'lucide-react';
-import { MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
+import {
+  Banknote,
+  Building,
+  Building2,
+  ChartPie,
+  ChevronDown,
+  Gem,
+  Landmark,
+  Plus,
+  Receipt,
+  ScrollText,
+  ShoppingBag,
+  TrendingUp,
+} from 'lucide-react';
+import { ActionMenu, Button, MultiSelect, SearchMultiSelect, SearchSelect, Select } from '../../components/base';
 import { Example, Section } from '../chrome';
 
 type Currency = 'EUR' | 'UAH' | 'USD' | 'CZK';
@@ -171,6 +184,22 @@ export function DropdownsPage() {
           placeholder="All institutions"
           allLabel="All institutions"
           searchPlaceholder="Search institution..."
+        />
+      </Example>
+      <Example title="Action menu">
+        <ActionMenu
+          items={[
+            { value: 'expense', label: 'Expense', icon: ShoppingBag },
+            { value: 'income', label: 'Income', icon: TrendingUp },
+            { value: 'tax', label: 'Tax', icon: Receipt },
+          ]}
+          onSelect={() => {}}
+          trigger={
+            <Button variant="secondary" icon={Plus}>
+              New record
+              <ChevronDown className="size-4" aria-hidden />
+            </Button>
+          }
         />
       </Example>
     </Section>

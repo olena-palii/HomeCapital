@@ -138,6 +138,12 @@ const zones = [
     forbid: [pagesOnly('shared', 'accounts', 'refunds')],
   },
   {
+    name: 'pages/transactions',
+    extends: 'pages',
+    files: ['src/pages/transactions/**/*.{ts,tsx}'],
+    forbid: [pagesOnly('shared', 'accounts', 'data')],
+  },
+  {
     name: 'pages/reports',
     extends: 'pages',
     files: ['src/pages/reports/**/*.{ts,tsx}'],

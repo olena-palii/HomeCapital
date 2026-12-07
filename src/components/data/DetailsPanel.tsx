@@ -68,6 +68,8 @@ export type DetailsPanelProps = {
   section?: DetailsSection;
   /** A button of the record's own between Edit and Delete, for a record without such a section. */
   action?: DetailsAction;
+  /** Custom action buttons in the action bar, such as New record and Ignore/Restore. */
+  actions?: ReactNode;
   /** The writes of the record, newest first; no section without any. */
   history?: HistoryEntry[];
   /** Sections of the record's own at the end of the panel, drawn by the page: the fees of a record. */
@@ -96,6 +98,7 @@ export function DetailsPanel({
   relations,
   section,
   action,
+  actions,
   history,
   children,
   waiting = false,
@@ -144,8 +147,9 @@ export function DetailsPanel({
               ),
             )}
           </dl>
-          {(onEdit || onDelete || section || action) && (
+          {(onEdit || onDelete || section || action || actions) && (
             <div className="flex flex-wrap gap-2">
+              {actions}
               {onEdit && (
                 <Button variant="secondary" icon={SquarePen} onClick={onEdit}>
                   Edit

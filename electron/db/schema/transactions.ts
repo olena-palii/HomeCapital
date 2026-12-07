@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { accounts } from './accounts';
-import { accountStatuses, accountTypes, institutionKinds, origins } from './enums';
+import { accountStatuses, accountTypes, institutionKinds, origins, transactionStatuses } from './enums';
 import { RATE_MATCHES, convertibleTable, convertedTable } from './baseConverted';
 
 /**
@@ -60,6 +60,8 @@ export const transactions = convertibleTable(
       .notNull()
       .references(() => accounts.id),
     ...transactionColumns(),
+    /** When the user ignored the transaction, in seconds; none while it is not ignored. */
+    ignored_at: integer('ignored_at'),
   },
   (t) => [
     index('transactions_account_bank_id').on(t.account_id, t.bank_transaction_id),
@@ -82,8 +84,9 @@ export const transactions = convertibleTable(
 export const transactionsConverted = convertedTable(transactions, 'transactions_converted');
 
 /**
- * Transactions once per default currency, with the converted amount, the account, and its institution. A
- * transaction that is not converted, as one in a crypto currency, has no amount.
+ * Transactions once per default currency, with the converted amount, the account, its institution, and the status
+ * worked out from `transaction_records`: ignored while ignored, approved when its records add up to its amount at two
+ * decimals, pending otherwise. A transaction that is not converted, as one in a crypto currency, has no amount.
  */
 export const transactionsView = sqliteView('transactions_list', {
   id: integer('id').notNull(),
@@ -95,6 +98,14 @@ export const transactionsView = sqliteView('transactions_list', {
   original_currency: text('original_currency').notNull(),
   account_id: integer('account_id').notNull(),
   ...transactionColumns(),
+  ignored_at: integer('ignored_at'),
+  /** How many records were made of the transaction. */
+  records: integer('records').notNull(),
+  /** What its records add up to, signed. */
+  linked_amount: real('linked_amount').notNull(),
+  status: text('status', { enum: transactionStatuses }).notNull(),
+  /** When it was ignored, or when its newest record was made; none for a transaction without either. */
+  status_at: integer('status_at'),
   currency: text('currency').notNull(),
   amount: real('amount'),
   rate_match: text('rate_match', { enum: RATE_MATCHES }),
@@ -107,5 +118,5 @@ export const transactionsView = sqliteView('transactions_list', {
   account_currency: text('account_currency'),
   account_status: text('account_status', { enum: accountStatuses }).notNull(),
 }).as(
-  sql`select t.*, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.type as account_type, a.last_four as last_four, a.currency as account_currency, a.status as account_status from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency`,
+  sql`select t.*, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.type as account_type, a.last_four as last_four, a.currency as account_currency, a.status as account_status from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id`,
 );

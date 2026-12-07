@@ -30,6 +30,7 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   institution: null,
   description: 'Withdrawal',
   refund_of_id: null,
+  transaction_id: null,
   account_id: null,
   external: false,
   account: null,

@@ -631,3 +631,47 @@ describe('DataTransferService.removeAll', () => {
     expect(services.institutions.list({}).items.map((i) => i.name)).toEqual([]);
   });
 });
+
+describe('DataTransferService and the records made of transactions', () => {
+  it('Export All writes ignored in transactions.csv, and Import All reads it and links nothing', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    fill(source);
+    const [first, second] = source.transactions.list({ sortBy: 'id', sortOrder: 'asc' }).items;
+    unwrap(source.transactions.ignore([first.id]));
+    const food = unwrap(source.categories.create({ name: 'Groceries' }));
+    unwrap(source.transactionLinks.create(second.id, 'expenses', { original_amount: 120.5, category_id: food.id }));
+    await source.dataTransfer.exportAll();
+
+    const ignored = readCsv(folder, 'transactions.csv').map((cells) => cells[cells.length - 1]);
+    expect(ignored.slice(0, 3)).toEqual(['Ignored', 'Yes', 'No']);
+
+    const services = newDataTransferServices(folder);
+    unwrap(await services.dataTransfer.importAll());
+    expect(
+      services.transactions
+        .list({ sortBy: 'id', sortOrder: 'asc', currency: 'EUR' })
+        .items.map((item) => [item.status, item.records]),
+    ).toEqual([
+      ['ignored', 0],
+      ['pending', 0],
+    ]);
+    expect(services.expenses.list({ transaction: true }).total).toBe(0);
+    expect(services.expenses.list({}).items.some((item) => item.original_amount === 120.5)).toBe(true);
+  });
+
+  it('Remove All Data deletes linked records and their transactions', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    const [transaction] = services.transactions.list({}).items;
+    const food = unwrap(services.categories.create({ name: 'Groceries' }));
+    unwrap(
+      services.transactionLinks.create(transaction.id, 'expenses', { original_amount: 120.5, category_id: food.id }),
+    );
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.transactions.list({}).total).toBe(0);
+    expect(services.expenses.list({}).total).toBe(0);
+  });
+});

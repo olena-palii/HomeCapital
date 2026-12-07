@@ -19,8 +19,12 @@ import {
   errorRequired,
   ImportService,
   inTransaction,
+  errorFollows,
+  errorTransactionKept,
+  LOCKED_FIELDS,
   PositiveNumberField,
   StringField,
+  transactionIdField,
 } from './core';
 import type {
   AmountRange,
@@ -55,11 +59,13 @@ const fields = (currencyCodes: readonly string[], accounts: AccountService, now:
     sent_amount: new PositiveNumberField('sent_amount').nullable(),
     sent_currency: new CurrencyCodeField('sent_currency', currencyCodes).nullable(),
     sent_description: new StringField('sent_description', 500).nullable(),
+    sent_transaction_id: transactionIdField(),
     to_account_id: accountIdField('to_account_id', accounts).nullable(),
     received_date: new DateField('received_date', now).notBefore(earliestRecordDate).noFuture().nullable(),
     received_amount: new PositiveNumberField('received_amount').nullable(),
     received_currency: new CurrencyCodeField('received_currency', currencyCodes).nullable(),
     received_description: new StringField('received_description', 500).nullable(),
+    received_transaction_id: transactionIdField(),
   }) as const;
 
 type Fields = ReturnType<typeof fields>;
@@ -201,12 +207,16 @@ export type TransferSideFilter = {
   sides?: 'both' | 'one';
   /** Only the transfers that have this side. */
   has?: TransferDirection;
+  /** Linked to a transaction: the transfers with a side made of a transaction, or the others. */
+  transaction?: boolean;
+  /** The transfers with a side made of one of these transactions. */
+  transaction_id?: number[];
 };
 /** One total: the sum of the converted amounts of the sides it counts, and how many it counts. */
 export type TransferTotal = ListSummary & { count: number };
 export type TransferSummary = { sent: TransferTotal; received: TransferTotal };
 /** What a bulk update did: the transfers changed, and those kept as they were because a rule rejected the change. */
-export type TransferBatchResult = { updated: number; rejected: number };
+export type TransferBatchResult = { updated: number; rejected: number; locked?: number };
 
 type TransferFilter = FilterDtoOf<Fields> & TransferSideFilter;
 /** What `TransferService.list` takes: filters, sort, pagination, and the currency to convert into. */
@@ -566,6 +576,78 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     return super.create(Object.fromEntries(given));
   }
 
+  /** Whether the write that goes on is one of a side following its transaction: nothing is locked. */
+  private following = false;
+
+  /**
+   * Writes the values a side made of a transaction takes from it, or removes the side, after the transaction changed
+   * or went away. Not listed in `methods`: `TransactionLinkService` calls it.
+   * @param id - the transfer.
+   * @param patch - the values of the side, by the columns of the transfer.
+   * @returns the updated transfer, or the issues.
+   */
+  follow(id: number, patch: Partial<CreateInputOf<Fields>>): Result<TransferDto> {
+    this.following = true;
+    try {
+      return this.sides.unlocked(() => this.update(id, patch));
+    } finally {
+      this.following = false;
+    }
+  }
+
+  /**
+   * Removes a side of a transfer: the transfer stays with its other side, and a transfer of that side alone is
+   * deleted. Not listed in `methods`: `TransactionLinkService` calls it when the transaction of the side goes away.
+   * @param id - the transfer.
+   * @param direction - the side.
+   * @returns nothing, or the issues of the write.
+   */
+  removeSide(id: number, direction: TransferDirection): Result<void> {
+    const transfer = this.get(id);
+    if (!transfer) return { ok: true, data: undefined };
+    const other = direction === 'outgoing' ? transfer.incoming_id : transfer.outgoing_id;
+    const result =
+      other === null
+        ? this.delete(id)
+        : this.follow(
+            id,
+            Object.fromEntries(
+              Object.values(SIDE_COLUMNS[direction])
+                .filter((column) => column !== SIDE_COLUMNS[direction].id)
+                .map((column) => [column, null]),
+            ),
+          );
+    return result.ok ? { ok: true, data: undefined } : result;
+  }
+
+  /**
+   * Updates a transfer. A side made of a transaction keeps its date, currency, and account, and its
+   * transaction; the other side changes.
+   * @param id - the transfer.
+   * @param patch - partial values of the transfer.
+   * @returns the updated transfer, or the issues.
+   */
+  override update(id: number, patch: Partial<CreateInputOf<Fields>>): Result<TransferDto> {
+    const stored = this.following ? null : this.get(id);
+    const parsed = stored ? this.parsePatch(patch) : null;
+    if (stored && parsed?.ok) {
+      const values = stored as Record<string, unknown>;
+      const changes = (column: string) =>
+        parsed.data[column] !== undefined &&
+        this.matchKey(column, parsed.data[column]) !== this.matchKey(column, values[column]);
+      const issues = transferDirections.flatMap((direction) => {
+        const side = SIDE_COLUMNS[direction];
+        if (changes(side.transaction_id)) return [{ field: side.transaction_id, message: errorTransactionKept }];
+        if (values[side.transaction_id] === null) return [];
+        return LOCKED_FIELDS.map((key) => side[key] as string)
+          .filter(changes)
+          .map((field) => ({ field, message: errorFollows('transaction') }));
+      });
+      if (issues.length > 0) return { ok: false, issues };
+    }
+    return super.update(id, patch);
+  }
+
   /**
    * Changes the type, the from account, and the to account of every selected transfer the change can be made to.
    * A transfer without a side for a given account, or whose result breaks a rule of a transfer, is kept as it was.
@@ -586,12 +668,34 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     if (referenceIssues.length > 0) return { ok: false, issues: referenceIssues };
     if (Object.keys(changes).length === 0) return { ok: true, data: { updated: 0, rejected: 0 } };
     const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+    // The account of a side made of a transaction is the one of the transaction: the side keeps it.
+    const lockedOf = (row: TransferDto) =>
+      transferDirections
+        .map((d) => SIDE_COLUMNS[d])
+        .filter((side) => row[side.transaction_id] !== null && side.account_id in changes)
+        .map((side) => side.account_id as string);
+    const own = (row: TransferDto) =>
+      Object.fromEntries(Object.entries(changes).filter(([key]) => !lockedOf(row).includes(key)));
     const fits = (row: TransferDto) =>
-      transferDirections.every((d) => !(SIDE_COLUMNS[d].account_id in changes) || row[SIDE_COLUMNS[d].id] !== null) &&
-      this.rowIssues({ ...row, ...changes }).length === 0;
-    const ids = this.withAccounts(() => rows.filter(fits)).map((row) => row.id);
-    if (ids.length > 0) this.repository.update(ids, { ...changes, origin: 'manual' });
-    return { ok: true, data: { updated: ids.length, rejected: rows.length - ids.length } };
+      transferDirections.every((d) => !(SIDE_COLUMNS[d].account_id in own(row)) || row[SIDE_COLUMNS[d].id] !== null) &&
+      this.rowIssues({ ...row, ...own(row) }).length === 0;
+    const kept = this.withAccounts(() => rows.filter(fits));
+    const groups = new Map<string, number[]>();
+    for (const row of kept) {
+      const key = lockedOf(row).join();
+      groups.set(key, [...(groups.get(key) ?? []), row.id]);
+    }
+    // A transfer whose every changed field is locked is not written, and not counted as updated.
+    let updated = 0;
+    for (const ids of groups.values()) {
+      const values = own(rows.find((row) => row.id === ids[0]) as TransferDto);
+      if (Object.keys(values).length === 0) continue;
+      this.repository.update(ids, { ...values, origin: 'manual' });
+      updated += ids.length;
+    }
+    const locked = rows.filter((row) => lockedOf(row).length > 0).length;
+    const counts = { updated, rejected: rows.length - kept.length };
+    return { ok: true, data: locked > 0 ? { ...counts, locked } : counts };
   }
 
   /**
@@ -713,7 +817,16 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
    */
   protected override toRepoFilter(filter: TransferFilter): FilterOptions<TransferDto> {
     const options = super.toRepoFilter(filter);
-    const { date_from: from, date_to: to, currencies, sides, has, amount_range: amounts } = filter ?? {};
+    const {
+      date_from: from,
+      date_to: to,
+      currencies,
+      sides,
+      has,
+      amount_range: amounts,
+      transaction,
+      transaction_id: transactionIds,
+    } = filter ?? {};
     const { account_id: accountIds, institution_id: institutionIds, account_type: types } = filter ?? {};
     const [out, incoming] = [SIDE_COLUMNS.outgoing, SIDE_COLUMNS.incoming];
     /** A group that holds when the column of either side is among the values; none of them matches no row. */
@@ -752,6 +865,17 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     if (sides === 'both') notNull.push(out.id, incoming.id);
     if (sides === 'one') anyOf.push([{ filter: { [out.id]: null } }, { filter: { [incoming.id]: null } }]);
     if (has) notNull.push(SIDE_COLUMNS[has].id);
+    // A transfer with a side made of a transaction is linked.
+    if (transaction === true)
+      anyOf.push([out, incoming].map((side) => ({ notNull: [side.transaction_id] as (keyof TransferDto)[] })));
+    if (transactionIds?.length)
+      anyOf.push(
+        [out, incoming].map((side) => ({
+          oneOf: [{ column: side.transaction_id, values: transactionIds }],
+        })),
+      );
+    if (transaction === false)
+      anyOf.push([{ filter: { [out.transaction_id]: null, [incoming.transaction_id]: null } }]);
     return {
       ...options,
       anyOf: [...(options.anyOf ?? []), ...anyOf],

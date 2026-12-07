@@ -86,7 +86,7 @@ describe('application window', () => {
     expect(list).toHaveBeenCalled();
   });
 
-  it('the menu has Statements after Transactions in the section Statements', async () => {
+  it('the menu has Reconciliation in the section Statements, after Transactions', async () => {
     const screen = await render(<App />);
     expect(
       screen
@@ -94,8 +94,111 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent)
-        .slice(0, 2),
-    ).toEqual(['Transactions', 'Statements']);
+        .slice(0, 3),
+    ).toEqual(['Transactions', 'Reconciliation', 'Statements']);
+  });
+
+  it('Open transaction shows Reconciliation on the tab of its status, with its details', async () => {
+    const expense = {
+      id: 1,
+      date: '2025-03-10',
+      original_amount: 45,
+      original_currency: 'EUR',
+      amount: 45,
+      currency: 'EUR',
+      rate_match: 'exact' as const,
+      category_id: 1,
+      category: 'Food',
+      category_color: '#16a34a',
+      category_icon: 'tag',
+      refund_of_id: null,
+      transaction_id: 5,
+      account_id: null,
+      account: null,
+      mandatory: false,
+      regular: false,
+      subscription: false,
+      description: 'Lunch',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+    };
+    const transaction = {
+      id: 5,
+      date: '2025-03-10',
+      time: null,
+      account_id: 1,
+      institution_id: 1,
+      institution_name: 'Monobank',
+      institution_kind: 'bank',
+      account_name: 'Black',
+      account_type: 'card',
+      last_four: null,
+      account_currency: 'EUR',
+      account_status: 'active',
+      ignored_at: null,
+      records: 1,
+      linked_amount: -45,
+      status: 'approved',
+      status_at: 10,
+      original_amount: -45,
+      original_currency: 'EUR',
+      amount: -45,
+      currency: 'EUR',
+      rate_match: 'exact',
+      bank_description: 'Card payment',
+      created_at: 0,
+      updated_at: 0,
+      origin: 'imported',
+    };
+    const list = vi.fn((request: { status?: string[] }) =>
+      Promise.resolve({
+        items: request.status?.includes('approved') ? [transaction] : [],
+        total: request.status?.includes('approved') ? 1 : 0,
+        totalPages: 1,
+        page: 1,
+        size: 10,
+      }),
+    );
+    installShellApi({
+      expenses: {
+        list: () => Promise.resolve({ items: [expense], total: 1, totalPages: 1, page: 1, size: 10 }),
+      },
+      transactions: {
+        list: list as never,
+        statusCounts: () => Promise.resolve({ pending: 0, approved: 1, ignored: 0 }),
+      },
+      transactionLinks: {
+        of: () =>
+          Promise.resolve({
+            id: 5,
+            status: 'approved' as const,
+            bank_description: 'Card payment',
+            bank_counterparty: null,
+            bank_original_amount: null,
+            bank_original_currency: null,
+          }),
+        records: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: { status: 'approved' as const, amount: -45, currency: 'EUR', linked: -45, remainder: 0, records: [] },
+          }),
+      },
+    });
+    const screen = await render(<App />);
+    await menuItem(screen, 'Expenses', 'Expenses').click();
+    await screen.getByRole('table', { name: 'Expenses' }).getByText('Lunch').click();
+
+    await screen
+      .getByRole('complementary', { name: 'Expense Details' })
+      .getByRole('button', { name: 'Open transaction' })
+      .click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Reconciliation');
+    await expect.element(screen.getByRole('tab', { name: /Approved/ })).toHaveAttribute('aria-selected', 'true');
+    await expect
+      .element(screen.getByRole('complementary', { name: 'Transaction Details' }).getByText('Card payment'))
+      .toBeVisible();
   });
 
   it('the menu has Statement Formats in the section Statements, after Statements', async () => {
@@ -111,7 +214,7 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent),
-    ).toEqual(['Transactions', 'Statements', 'Statement Formats']);
+    ).toEqual(['Transactions', 'Reconciliation', 'Statements', 'Statement Formats']);
     await menuItem(screen, 'Statements', 'Statement Formats').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Statement Formats');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Statement Formats' })).toBeVisible();
@@ -704,6 +807,29 @@ describe('year and currency selection', () => {
     await expect.element(table).not.toBeInTheDocument();
   });
 
+  it('Reconciliation opened from a data page shows as soon as its first rows arrive', async () => {
+    let answer!: () => void;
+    const list = vi.fn<Api['transactions']['list']>(() => Promise.resolve(emptyList() as never));
+    installShellApi({
+      transactions: { list, statusCounts: () => Promise.resolve({ pending: 0, approved: 0, ignored: 0 }) },
+    });
+    const screen = await render(<App />);
+    await openExpenses(screen);
+    const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
+    list.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(emptyList()))));
+    const calls = list.mock.calls.length;
+
+    await menuItem(screen, 'Statements', 'Reconciliation').click();
+
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(table).toBeVisible();
+    answer();
+    // The page left goes at the first rows, well before the 1,000 ms it stays at most.
+    await expect.element(pageTitle(screen), { timeout: 500 }).toHaveTextContent('Reconciliation');
+    await expect.element(table, { timeout: 500 }).not.toBeInTheDocument();
+  });
+
   it('a data page opened from a report keeps the report in sight until its first rows arrive', async () => {
     let answer!: () => void;
     const list = vi.fn<Api['expenses']['list']>(() => Promise.resolve(emptyList()));
@@ -1127,6 +1253,7 @@ describe('amounts toggle', () => {
             category_color: '#16a34a',
             category_icon: 'tag',
             refund_of_id: null,
+            transaction_id: null,
             account_id: null,
             account: null,
             mandatory: false,
@@ -1735,6 +1862,7 @@ describe('Data → Expenses', () => {
       category_color: '#16a34a',
       category_icon: 'tag',
       refund_of_id: null,
+      transaction_id: null,
       account_id: null,
       account: null,
       mandatory: false,
@@ -2263,6 +2391,7 @@ describe('relation links of a details panel', () => {
       category_color: '#16a34a',
       category_icon: 'tag',
       refund_of_id: null,
+      transaction_id: null,
       account_id: null,
       account: null,
       mandatory: false,
@@ -2502,6 +2631,7 @@ describe('Incomes report navigation and way back', () => {
       tax_rate: 18,
       expected_taxes: 1440,
       refund_of_id: null,
+      transaction_id: null,
       account_id: null,
       account: null,
       description: 'May Salary',
@@ -2733,6 +2863,7 @@ describe('Reports → Taxes & Fees', () => {
       withheld: false,
       external: false,
       refund_of_id: null,
+      transaction_id: null,
       transfer_id: null,
       income_id: null,
       investment_id: null,
@@ -3098,6 +3229,7 @@ describe('Investments Report navigation and Back to Investments Report', () => {
       account_id: null,
       account: null,
       refund_of_id: null,
+      transaction_id: null,
       linked: false,
       linked_to: null,
       transfer_id: null,

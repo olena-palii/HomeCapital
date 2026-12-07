@@ -278,3 +278,11 @@ export type CategoryIcon = (typeof categoryIcons)[number];
 
 /** The icon of a category that was given none. */
 export const defaultCategoryIcon: CategoryIcon = 'tag';
+
+/** The tables whose records are made of a transaction. */
+export const linkTables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends', 'transfers'] as const;
+export type LinkTable = (typeof linkTables)[number];
+
+/** The status of a transaction: worked out from its records, apart from ignored. */
+export const transactionStatuses = ['pending', 'approved', 'ignored'] as const;
+export type TransactionStatus = (typeof transactionStatuses)[number];

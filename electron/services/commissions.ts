@@ -1,7 +1,14 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { commissionTypes } from '@db';
 import type { CommissionType, InstitutionKind, commissions, ReadRepository, Repository, SortSpec } from '@db';
-import { BooleanField, refundFields, descriptionField, EnumField } from './core';
+import {
+  BooleanField,
+  refundFields,
+  transactionIdField,
+  descriptionField,
+  EnumField,
+  TRANSACTION_DESCRIPTION,
+} from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -10,6 +17,7 @@ import type {
   Issue,
   RefundFilter,
   AmountRangeFilter,
+  TransactionLinkFilter,
 } from './core';
 import { errorInstitutionKind, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
@@ -31,6 +39,7 @@ const fields = (
   ({
     // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
+    transaction_id: transactionIdField(),
     type: new EnumField('type', commissionTypes).default('unknown'),
     // Whether the commission was paid for investing; a `broker` commission always is. A blank value is false.
     investment: new BooleanField('investment').optional(),
@@ -52,6 +61,7 @@ type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & 
   linked: LinkedFilter;
   refund: RefundFilter;
   amount_range: AmountRangeFilter;
+  transaction: TransactionLinkFilter;
 };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
@@ -164,7 +174,7 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
     ];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
   protected defaultSort: SortSpec<CommissionDto>[] = [
     { column: 'date', order: 'desc' },

@@ -16,6 +16,7 @@ import { FilterGroup, usePanelLoad, useSave } from '../components/data';
 import type { Column } from '../components/data';
 import { countOf, formatDate, formatDateTime } from '../format/formatters';
 import { DataPage } from './data/DataPage';
+import { alsoDeletes } from './transactions/links';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import { institutionOption, institutionsByName } from './accounts/institutions';
 
@@ -69,13 +70,21 @@ const columns: Column<StatementRow>[] = [
   countColumn('changed', 'Changed'),
 ];
 
-/** What Confirm Deletion says of the undo: the transactions deleted, and the values that go back or stay. */
-function undoNote({ created, undone, kept }: UndoCounts): string {
-  return (
-    `${countOf(created, 'transaction')} they created will be deleted, ` +
-    `${countOf(undone, 'value')} they wrote will go back to what it was before, ` +
-    `and ${countOf(kept, 'value')} written again later will stay.`
-  );
+/**
+ * What Confirm Deletion says of the undo: the transactions deleted, and the values that go back or stay; a count of
+ * values that is 0 is left out.
+ */
+function undoNote({ created, undone, kept, records }: UndoCounts): string {
+  const parts = [
+    `${countOf(created, 'transaction')} they created will be deleted`,
+    ...(undone > 0 ? [`${countOf(undone, 'value')} they wrote will go back to what it was before`] : []),
+    ...(kept > 0 ? [`${countOf(kept, 'value')} written again later will stay`] : []),
+  ];
+  const note =
+    parts.length === 1 ? `${parts[0]}.` : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.`;
+  // The records made of the transactions it deletes go with them.
+  const also = alsoDeletes(records);
+  return also ? `${note} ${also}` : note;
 }
 
 /** The description of the page (user-interface.md 5.20). */

@@ -10,6 +10,7 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { enumOptions, labelCell, yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
@@ -132,10 +133,11 @@ function InstitutionCell({ name, kind }: { name?: string; kind?: InstitutionDto[
 }
 
 /** The description of the page (user-interface.md 5.10). */
-const commissionsConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const commissionsConfig = (api: () => typeof window.api.commissions = () => window.api.commissions) =>
   recordPage<typeof window.api.commissions, CommissionFilter, CommissionValues, CommissionChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.commissions,
+    api,
     title: 'Commissions',
     total: { label: 'Total Commissions' },
     // A commission that came back is a refund.
@@ -146,6 +148,9 @@ const commissionsConfig = () =>
       table: 'commissions',
       mirrored: ['type', 'investment', 'withheld'],
     },
+    // The transaction the record was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="commissions" id={row.id} version={page.answer} />,
     recordName: 'commission',
     validate: accountRequired,
     fileName: 'commissions',

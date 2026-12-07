@@ -16,6 +16,7 @@ import {
   RecordDialog,
   noSelection,
   selectedCount,
+  useHeldRecord,
   usePanelLoad,
   usePanelReveal,
 } from '../../components/data';
@@ -37,6 +38,7 @@ import { countOf } from '../../format/formatters';
 import { CellContent } from '../../components/data/table-cells';
 import { ReportShownContext } from '../../components/reports/report-shown';
 import { relationKey, relationLabel, relationPage, usePageLinks } from './relations';
+import { editLockedNotice, lockedNotice, lockFields } from './locked';
 import { PageTitle } from '../shared/PageTitle';
 import { currencyControl, isCurrencyKey } from '../shared/currencyControl';
 import type { PageBack } from '../shared/PageTitle';
@@ -191,6 +193,7 @@ type OpenDialog<TRow> =
   | { kind: 'kept'; names: string[]; reasons: string[] }
   | { kind: 'notUpdated'; count: number }
   | { kind: 'following'; count: number }
+  | { kind: 'locked'; count: number }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
   | { kind: 'section'; row: TRow }
@@ -266,23 +269,34 @@ export function DataPage<
   }, [answered, opening, onShown]);
   const close = () => setOpen(null);
   // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
-  const [detailsId, setDetailsId] = useState<number | null>(null);
-  const detailsRow = state.rows.find((row) => row.id === detailsId);
+  // A page opened on a record shows its details once its rows load.
+  const [detailsId, setDetailsId] = useState<number | null>(links.details ?? null);
   // The rows never move under an open details panel or dialog: the load waits until both are closed. A load that
   // moves no row waits for dialogs only.
   if (reloadPending && (detailsId === null || config.reloadUnderDetails) && open === null) {
     setReloadPending(false);
     state.reload();
   }
-  const shownId = detailsRow?.id;
   // Set by Left or Right with the panel open: the panel shows the first record of the page asked for once it loads.
   const [openFirst, setOpenFirst] = useState(false);
+  // The record of the panel in this render: the one it moves to once the rows it waits for loaded, so the panel never
+  // passes through none on the way to it.
+  let currentId = detailsId;
+  const among = state.rows.some((row) => row.id === detailsId);
   if (openFirst && !state.loading) {
     setOpenFirst(false);
-    if (!detailsRow) setDetailsId(state.rows[0]?.id ?? null);
+    if (!among) {
+      currentId = state.rows[0]?.id ?? null;
+      setDetailsId(currentId);
+    }
   }
   // A row that left the rows shown (deleted, or another page of rows) takes its panel with it.
-  else if (detailsId !== null && !state.loading && !detailsRow) setDetailsId(null);
+  else if (detailsId !== null && !state.loading && !among) {
+    currentId = null;
+    setDetailsId(null);
+  }
+  const detailsRow = state.rows.find((row) => row.id === currentId);
+  const shownId = detailsRow?.id;
   /** The page before or after, with the details of its first record; nothing past the first or the last page. */
   const stepPage = (step: -1 | 1) => {
     const next = state.page + step;
@@ -293,8 +307,10 @@ export function DataPage<
   // Every section of the panel loads through the panel, which opens once they are loaded and keeps what each showed
   // until that of the next row loads (user-interface.md 4.1, Details Panel). The panel stays open, and its record
   // stays the one loaded for, while Left or Right loads another page of rows.
-  const panelId = detailsId ?? undefined;
-  const { loads: panelLoads, shown: panelShown } = usePanelReveal(panelId !== undefined);
+  const panelId = currentId ?? undefined;
+  const { loads: panelLoads, shown: panelShown, ready: panelReady } = usePanelReveal(panelId !== undefined, panelId);
+  // The values of the panel change with its sections: the row before stays shown until they loaded for this one.
+  const panelRow = useHeldRecord(detailsRow, panelReady);
   const loadRelations = config.details?.relations;
   const { data: relations, loaded: relationsLoaded } = usePanelLoad(
     loadRelations && panelId,
@@ -370,13 +386,15 @@ export function DataPage<
     if (!batchUpdate) return null;
     let rejected = 0;
     let following = 0;
+    let locked = 0;
     const errors = await save(async () => {
       const result = await batchUpdate(state.selected(), patch);
-      if (result.ok) ({ rejected = 0, following = 0 } = result.data);
+      if (result.ok) ({ rejected = 0, following = 0, locked = 0 } = result.data);
       return result;
     }, true);
     if (!errors && rejected > 0) setOpen({ kind: 'notUpdated', count: rejected });
     else if (!errors && following > 0 && config.bulkFollowing) setOpen({ kind: 'following', count: following });
+    else if (!errors && locked > 0 && config.bulkLocked) setOpen({ kind: 'locked', count: locked });
     return errors;
   };
 
@@ -536,25 +554,29 @@ export function DataPage<
     return null;
   };
 
-  // What Confirm Deletion adds to its question, asked for when it opens.
+  // What Confirm Deletion adds to its question, asked for before it opens.
   const [deleteNote, setDeleteNote] = useState<string | null>(null);
   // Counts the times the note was asked for: an answer to an earlier asking is for other records, and is dropped.
   const noteAsked = useRef(0);
-  /** Opens Confirm Deletion for the selection, or for one row. */
+  /** Opens Confirm Deletion for the selection, or for one row; with a note, once the note is known, so it opens whole. */
   const askDelete = (row?: TRow) => {
     const asked = ++noteAsked.current;
-    setDeleteNote(null);
-    setOpen(row ? { kind: 'deleteRow', row } : { kind: 'delete' });
-    if (!config.deleteNote) return;
+    const show = (note: string | null) => {
+      if (asked !== noteAsked.current) return;
+      setDeleteNote(note);
+      setOpen(row ? { kind: 'deleteRow', row } : { kind: 'delete' });
+    };
+    if (!config.deleteNote) return show(null);
     const count = row ? 1 : selectedCount(state.selection, state.total);
-    void config
-      .deleteNote(row ? [row.id] : state.selected(), count)
-      .then((note) => asked === noteAsked.current && setDeleteNote(note))
-      .catch(() => undefined);
+    // Without its note, the dialog still asks.
+    void config.deleteNote(row ? [row.id] : state.selected(), count).then(show, () => show(null));
   };
 
   // Absent on a page whose records come only from an import and are never edited.
   const { create, update } = config;
+  /** The notice of Edit of a record made of a transaction; none for another record. */
+  const editNotice = (row: TRow) =>
+    (config.locked?.(row) ?? []).length > 0 ? lockedNotice(editLockedNotice) : undefined;
 
   return (
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
@@ -699,22 +721,22 @@ export function DataPage<
             />
           </div>
         </div>
-        {detailsRow && (
+        {detailsRow && panelRow && (
           <PanelLoadsContext value={panelLoads}>
             <DetailsPanel
               waiting={!panelShown}
               title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
               details={detailColumns.flatMap(({ column, field }): (Detail | DetailDivider)[] => {
                 // A value whose field the dialog does not show for this record is left out.
-                if (field && !shownInDialog(field, valuesOf(detailsRow), context)) return [];
+                if (field && !shownInDialog(field, valuesOf(panelRow), context)) return [];
                 const after = (column.detailAfter ?? [])
-                  .map(({ label, value }) => ({ label: label(detailsRow), value: value(detailsRow) }))
+                  .map(({ label, value }) => ({ label: label(panelRow), value: value(panelRow) }))
                   .filter((detail) => detail.value !== null);
                 if (column.detailRows)
                   return [
                     ...column.detailRows.flatMap((line): (Detail | DetailDivider)[] => {
-                      if ('divider' in line) return line.divider(detailsRow) ? [{ divider: true as const }] : [];
-                      const shown = line.value(detailsRow);
+                      if ('divider' in line) return line.divider(panelRow) ? [{ divider: true as const }] : [];
+                      const shown = line.value(panelRow);
                       // A value that is not set is the empty value of the panel; `null` leaves the row out.
                       return shown === null
                         ? []
@@ -722,8 +744,8 @@ export function DataPage<
                     }),
                     ...after,
                   ];
-                const value = detailValue(column, detailsRow);
-                const label = column.rowLabel?.(detailsRow) ?? column.detailLabel ?? column.header;
+                const value = detailValue(column, panelRow);
+                const label = column.rowLabel?.(panelRow) ?? column.detailLabel ?? column.header;
                 return value === null ? after : [{ label, value, longText: column.kind === 'longText' }, ...after];
               })}
               relations={
@@ -745,13 +767,13 @@ export function DataPage<
                       }))
                     : undefined
               }
-              badge={config.details?.badge?.(detailsRow)}
+              badge={config.details?.badge?.(panelRow)}
               action={
-                config.details?.action && !config.details.action.hidden?.(detailsRow)
+                config.details?.action && !config.details.action.hidden?.(panelRow)
                   ? {
-                      label: config.details.action.label(detailsRow),
-                      icon: config.details.action.icon(detailsRow),
-                      onClick: () => setOpen({ kind: 'action', row: detailsRow }),
+                      label: config.details.action.label(panelRow),
+                      icon: config.details.action.icon(panelRow),
+                      onClick: () => setOpen({ kind: 'action', row: panelRow }),
                     }
                   : undefined
               }
@@ -760,12 +782,12 @@ export function DataPage<
                   title: config.details.section.title,
                   emptyText: config.details.section.emptyText,
                   lines: sectionLines,
-                  onEdit: () => setOpen({ kind: 'section', row: detailsRow }),
+                  onEdit: () => setOpen({ kind: 'section', row: panelRow }),
                 }
               }
               history={history}
-              onEdit={config.update && (() => setOpen({ kind: 'edit', row: detailsRow }))}
-              onDelete={() => askDelete(detailsRow)}
+              onEdit={config.update && (() => setOpen({ kind: 'edit', row: panelRow }))}
+              onDelete={() => askDelete(panelRow)}
               onClose={() => {
                 setDetailsId(null);
                 // A panel closed while the page asked for loads stays closed.
@@ -791,6 +813,7 @@ export function DataPage<
           (config.dialog?.({
             mode: 'add',
             initial: defaults,
+            locked: [],
             page: context,
             onSave: (values) => save(() => create(values)),
             onClose: close,
@@ -885,6 +908,21 @@ export function DataPage<
             onClose={close}
           />
         )}
+        {open?.kind === 'locked' && config.bulkLocked && (
+          <AlertDialog
+            tone="neutral"
+            icon={CircleAlert}
+            title="Updated"
+            onClose={close}
+            actions={
+              <Button variant="primary" onClick={close}>
+                OK
+              </Button>
+            }
+          >
+            <p>{config.bulkLocked(open.count)}</p>
+          </AlertDialog>
+        )}
         {open?.kind === 'following' && config.bulkFollowing && (
           <AlertDialog
             tone="neutral"
@@ -923,6 +961,8 @@ export function DataPage<
           (config.dialog?.({
             mode: 'edit',
             initial: valuesOf(open.row),
+            locked: config.locked?.(open.row) ?? [],
+            notice: editNotice(open.row),
             page: context,
             onSave: (values) => save(() => update(open.row.id, values)),
             onClose: close,
@@ -930,9 +970,10 @@ export function DataPage<
             <RecordDialog
               title={`Edit ${titleCase(config.recordName)}`}
               mode="edit"
-              fields={config.fields}
+              fields={lockFields(config.fields, config.locked?.(open.row) ?? [])}
               page={context}
               initial={valuesOf(open.row)}
+              notice={editNotice(open.row)}
               onSave={(values) => save(() => update(open.row.id, values))}
               onClose={close}
             />

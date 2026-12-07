@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
-import { integer, real, sqliteView, text, unique } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteView, text, unique } from 'drizzle-orm/sqlite-core';
 import { accounts } from './accounts';
 import { origins, transferDirections, transferTypes } from './enums';
 import { RATE_MATCHES, convertibleTable, convertedTable, convertedView } from './baseConverted';
 import { baseTable } from './base';
+import { transactions } from './transactions';
 
 /** One move of money. What was sent and what was received are its sides, in `transfer_sides`. */
 export const transfers = baseTable('transfers', {
@@ -25,8 +26,15 @@ export const transferSides = convertibleTable(
       .notNull()
       .references(() => accounts.id),
     description: text('description'),
+    /** The transaction the record was made of; none for a record typed by hand. */
+    transaction_id: integer('transaction_id').references(() => transactions.id),
   },
-  (t) => [unique('transfer_sides_direction').on(t.transfer_id, t.direction)],
+  (t) => [
+    unique('transfer_sides_direction').on(t.transfer_id, t.direction),
+    index('transfer_sides_transaction')
+      .on(t.transaction_id, t.direction, t.original_amount, t.created_at)
+      .where(sql`${t.transaction_id} is not null`),
+  ],
 );
 
 export const transferSidesConverted = convertedTable(transferSides, 'transfer_sides_converted');
@@ -47,15 +55,17 @@ const flatColumns = {
   sent_amount: real('sent_amount'),
   sent_currency: text('sent_currency'),
   sent_description: text('sent_description'),
+  sent_transaction_id: integer('sent_transaction_id'),
   incoming_id: integer('incoming_id'),
   to_account_id: integer('to_account_id'),
   received_date: text('received_date'),
   received_amount: real('received_amount'),
   received_currency: text('received_currency'),
   received_description: text('received_description'),
+  received_transaction_id: integer('received_transaction_id'),
 };
 
-const flatSelect = sql`t.id, t.created_at, t.updated_at, t.origin, t.type, coalesce(o.date, i.date) as date, o.id as outgoing_id, o.account_id as from_account_id, o.date as sent_date, o.original_amount as sent_amount, o.original_currency as sent_currency, o.description as sent_description, i.id as incoming_id, i.account_id as to_account_id, i.date as received_date, i.original_amount as received_amount, i.original_currency as received_currency, i.description as received_description`;
+const flatSelect = sql`t.id, t.created_at, t.updated_at, t.origin, t.type, coalesce(o.date, i.date) as date, o.id as outgoing_id, o.account_id as from_account_id, o.date as sent_date, o.original_amount as sent_amount, o.original_currency as sent_currency, o.description as sent_description, o.transaction_id as sent_transaction_id, i.id as incoming_id, i.account_id as to_account_id, i.date as received_date, i.original_amount as received_amount, i.original_currency as received_currency, i.description as received_description, i.transaction_id as received_transaction_id`;
 const flatFrom = sql`transfers t left join transfer_sides o on o.transfer_id = t.id and o.direction = 'outgoing' left join transfer_sides i on i.transfer_id = t.id and i.direction = 'incoming'`;
 
 /** Transfers, each with its two sides side by side. */

@@ -38,6 +38,7 @@ export * from './statements';
 export * from './statement-imports';
 export * from './statement-formats';
 export * from './transactions';
+export * from './transaction-links';
 export * from './years';
 export * from './files';
 export * from './data-transfer';

@@ -158,6 +158,7 @@ describe('registerHandlers', () => {
         ...[...crud, 'originalCurrencies', 'options'].map((m) => `balances:${m}`),
         ...['of', 'candidates', 'records', 'link', 'unlink', 'counts'].map((m) => `fees:${m}`),
         ...['of', 'candidates', 'link', 'unlink'].map((m) => `refunds:${m}`),
+        ...['records', 'defaults', 'create', 'of'].map((m) => `transactionLinks:${m}`),
         ...[
           'list',
           'history',
@@ -170,6 +171,9 @@ describe('registerHandlers', () => {
           'filledColumns',
           'options',
           'originalCurrencies',
+          'statusCounts',
+          'ignore',
+          'restore',
         ].map((m) => `transactions:${m}`),
         ...['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'].map(
           (m) => `statementImports:${m}`,

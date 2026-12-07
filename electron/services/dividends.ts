@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { dividends, ReadRepository, Repository, SortSpec } from '@db';
-import { refundFields, descriptionField, ForeignIdField } from './core';
+import { refundFields, transactionIdField, descriptionField, ForeignIdField, TRANSACTION_DESCRIPTION } from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -15,6 +15,7 @@ import type {
   Result,
   TableSelection,
   UpdateResult,
+  TransactionLinkFilter,
 } from './core';
 import { errorInstitutionKind, INSTITUTION_LABEL, institutionIdField } from './institutions';
 import type { InstitutionService } from './institutions';
@@ -36,6 +37,7 @@ const fields = (
   ({
     // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
+    transaction_id: transactionIdField(),
     broker_id: institutionIdField('broker_id', institutions),
     // A dividend is written with the ticker of its stock; a ticker no stock has adds the stock.
     stock_id: new ForeignIdField('stock_id', stocks, STOCK_LABEL).autoCreate(),
@@ -54,6 +56,7 @@ type Fields = ReturnType<typeof fields> & { account_type: AccountTypeFilter } & 
   refund: RefundFilter;
   linked: LinkedFilter;
   amount_range: AmountRangeFilter;
+  transaction: TransactionLinkFilter;
 };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
@@ -119,7 +122,7 @@ export class DividendService extends AccountRecordService<DividendDto, DividendI
     return ['date', 'account_id', 'broker_id', 'stock_id', 'original_currency', 'description'];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
   protected defaultSort: SortSpec<DividendDto>[] = [
     { column: 'date', order: 'desc' },

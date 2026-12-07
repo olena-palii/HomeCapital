@@ -850,9 +850,10 @@ describe('Transfers page fees', () => {
     const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
     const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
 
-    // The transfer to koruna is asked for first, and its answer is late.
+    // The transfer to koruna is asked for first, and its answer is late: the dialog waits for it.
     await panel.getByRole('button', { name: 'Delete' }).click();
-    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => counts.mock.calls.length).toBe(1);
+    expect(confirm.elements()).toHaveLength(0);
     // Up shows the transfer before it in the panel.
     await userEvent.keyboard('{ArrowUp}');
     await panel.getByRole('button', { name: 'Delete' }).click();
@@ -894,5 +895,48 @@ describe('Transfers page fees', () => {
     await panel.getByRole('button', { name: 'Delete' }).click();
     await expect.element(confirm.getByText(/cannot be undone/)).toBeVisible();
     expect(confirm.getByText(/linked to nothing/).elements()).toHaveLength(0);
+  });
+});
+
+describe('Transfers page and the transactions of the sides', () => {
+  it('Edit of a transfer with a linked side disables its account, date, and currency, and not its amount', async () => {
+    installApi({
+      transfers: { list: listStub([outgoing(2, { sent_transaction_id: 5 })]) },
+      transactionLinks: { of: () => Promise.resolve(null) },
+    });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Transfers' }).getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Transfer' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Sent Amount *' })).toBeEnabled();
+    await expect
+      .element(dialog.getByRole('region', { name: 'From · Sender' }).getByRole('combobox', { name: 'Account *' }))
+      .toBeDisabled();
+  });
+
+  it('each side of a transfer shows its own transaction', async () => {
+    const of = vi.fn((_table: string, _id: number, direction?: string) =>
+      Promise.resolve({
+        id: direction === 'outgoing' ? 5 : 6,
+        status: 'approved' as const,
+        bank_description: direction === 'outgoing' ? 'To savings' : 'From checking',
+        bank_counterparty: null,
+        bank_original_amount: null,
+        bank_original_currency: null,
+      }),
+    );
+    installApi({
+      transfers: { list: listStub([transfer(1, { sent_transaction_id: 5, received_transaction_id: 6 })]) },
+      transactionLinks: { of: of },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Transfers' }).getByText('Rent').click();
+
+    const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
+    await expect.element(panel.getByRole('region', { name: 'Sent Transaction' }).getByText('To savings')).toBeVisible();
+    await expect
+      .element(panel.getByRole('region', { name: 'Received Transaction' }).getByText('From checking'))
+      .toBeVisible();
   });
 });

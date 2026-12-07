@@ -34,6 +34,7 @@ import type { AmountRangeText } from '../shared/amount-range';
 import { currencyChoices } from '../shared/currency-choices';
 import { sharedAccount } from '../accounts/recordAccount';
 import type { DataPageConfig, DataScope, TotalConfig } from './useDataPage';
+import { lockedRecordFields } from './locked';
 
 /** A month of the year, 1 to 12, as the Months dropdown takes it. */
 export type Month = 'all' | `${number}`;
@@ -48,6 +49,10 @@ export type CommonFilter = {
   refund?: 'all' | 'yes' | 'no';
   /** On such a page without a Link Status filter of its own: the refunds with an original, or without one. */
   linked?: 'all' | 'linked' | 'unlinked';
+  /** Linked to a transaction: the records made of a transaction, or the others. */
+  transaction: 'all' | 'yes' | 'no';
+  /** The records of these transactions; set by a link of Transactions or Reconciliation, not by the panel. */
+  transaction_id?: string[];
 };
 
 /**
@@ -97,6 +102,8 @@ export type RecordRow = {
   refund_of_id?: number | null;
   /** On a page with refunds: what the refunds of the record give back; `null` when one is in another currency. */
   refunded?: number | null;
+  /** The transaction the record was made of; none for a record typed by hand. */
+  transaction_id?: number | null;
 };
 
 /** The backend of a record page: a `window.api` service of a convertible table. */
@@ -259,6 +266,8 @@ export type RecordPageSpec<
   ) => ReactNode;
   /** What stands after the title of the details panel for a row: Linked for a commission with a record. */
   detailsBadge?: (row: RowOf<TApi>) => ReactNode;
+  /** The section Transaction of the details panel: the transaction the record was made of. */
+  detailsTransaction?: (row: RowOf<TApi>, page: { answer: unknown }) => ReactNode;
   /** What Confirm Deletion says after its question for the records to delete: the fees that stay. */
   deleteNote?: (selection: number[] | object, count: number) => Promise<string | null>;
 };
@@ -522,8 +531,13 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     title: spec.title,
     total: spec.total,
     list: (request) => api().list(request as never) as Promise<PageOf<TApi>>,
-    query: ({ month, original_amount, original_currency, refund: sign, linked, ...own }, scope) => ({
+    query: (
+      { month, original_amount, original_currency, refund: sign, linked, transaction, transaction_id, ...own },
+      scope,
+    ) => ({
       ...dateRange(scope?.year, month),
+      ...(transaction !== 'all' && { transaction: transaction === 'yes' }),
+      ...(transaction_id && transaction_id.length > 0 && { transaction_id: transaction_id.map(Number) }),
       currency: scope?.currency,
       original_currency,
       ...amountRangeQuery(original_amount),
@@ -544,6 +558,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
         month: 'all',
         original_amount: { from: '', to: '' },
         original_currency: [],
+        transaction: 'all',
         ...(spec.refund && { refund: 'all' as const }),
         ...(spec.refund && !ownsLinkStatus && { linked: 'all' as const }),
         ...spec.filters.defaults,
@@ -578,6 +593,14 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
               />
             </FilterGroup>
           )}
+          <FilterGroup title="Linked to a transaction" changed={value.transaction !== 'all'}>
+            <ToggleGroup
+              type="single"
+              value={value.transaction}
+              onChange={(transaction) => onChange({ ...value, transaction })}
+              options={refundOptions}
+            />
+          </FilterGroup>
           {spec.refund && (
             <FilterGroup title={spec.refund.name} changed={(value.refund ?? 'all') !== 'all'}>
               <ToggleGroup
@@ -632,6 +655,9 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       }),
     fields: following(spec.fields(recordFields<Values, CommonChoices & TOwnChoices>(today, spec.refund?.name))),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
+    // A record made of a transaction takes its date, amount, currency, and account from it.
+    locked: (row) => ((row as RecordRow).transaction_id != null ? lockedRecordFields : []),
+    bulkLocked: (count) => `Skipped the locked fields of ${countOf(count, 'linked record')}`,
     create: (values) => refused(values) ?? api().create(toInput(values) as never),
     update: (id, values) => refused(values) ?? api().update(id, toInput(values) as never),
     bulk: spec.bulk,
@@ -651,7 +677,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       return result.ok ? { ok: true as const, data: sharedAccount(result.data) } : result;
     },
     batchDelete: (selection) => api().batchDelete(selection as never),
-    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || refund) && {
+    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || spec.detailsTransaction || refund) && {
       order: spec.detailsOrder,
       // A refund says first what it gives back, then what the page adds; any other record has the sections of the
       // page first, then its refunds.
@@ -666,13 +692,17 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
           />
         );
         const own = spec.detailsExtra?.(row, page);
+        // The transaction a record was made of comes first.
+        const made = spec.detailsTransaction?.(row, page);
         return (row as RecordRow).original_amount < 0 ? (
           <>
+            {made}
             {links}
             {own}
           </>
         ) : (
           <>
+            {made}
             {own}
             {links}
           </>

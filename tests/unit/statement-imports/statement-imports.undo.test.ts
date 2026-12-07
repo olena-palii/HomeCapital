@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { HEADER, addRate, importInto, importSteps, picked, row, setup, stepOf } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
+import { linksSetup } from '../transaction-links/helpers';
 
 /** Header with a status and a category. */
 const FULL = [...HEADER, 'bank_status', 'bank_category'];
@@ -115,7 +116,7 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
       full({ bank_transaction_id: 'T1', bank_category: 'Food' }),
       full({ bank_transaction_id: 'T2' }),
     ]);
-    expect(services.statementImports.undoCounts([second])).toEqual({ created: 1, undone: 1, kept: 0 });
+    expect(services.statementImports.undoCounts([second])).toEqual({ created: 1, undone: 1, kept: 0, records: [] });
     expect(services.statementImports.list().total).toBe(2);
     expect(picked(services, ['bank_transaction_id', 'bank_category'])).toEqual([
       { bank_transaction_id: 'T1', bank_category: 'Food' },
@@ -169,7 +170,12 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
     const second = importRows(services, ids, [
       full({ bank_transaction_id: 'T1', bank_category: 'Food', original_amount: '11' }),
     ]);
-    expect(services.statementImports.undoCounts([first, second])).toEqual({ created: 1, undone: 0, kept: 0 });
+    expect(services.statementImports.undoCounts([first, second])).toEqual({
+      created: 1,
+      undone: 0,
+      kept: 0,
+      records: [],
+    });
     expect(undo(services, [first, second])).toEqual({ created: 1, undone: 0, kept: 0 });
     expect(services.transactions.list().total).toBe(0);
   });
@@ -179,7 +185,12 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
     const ids = { mono: mono.id, black: black.id };
     importRows(services, ids, [full({ bank_transaction_id: 'T1' })]);
     const second = importRows(services, ids, [full({ bank_transaction_id: 'T1', bank_category: 'Food' })]);
-    expect(services.statementImports.undoCounts([second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
+    expect(services.statementImports.undoCounts([second, second])).toEqual({
+      created: 0,
+      undone: 1,
+      kept: 0,
+      records: [],
+    });
     expect(undo(services, [second, second])).toEqual({ created: 0, undone: 1, kept: 0 });
   });
 
@@ -192,5 +203,32 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
     ]);
     expect(undo(services, [result.statement_import_id as number])).toEqual({ created: 2, undone: 0, kept: 0 });
     expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'Kept' }]);
+  });
+});
+
+describe('StatementImportService undo of transactions with records', () => {
+  it('the undo of a statement import deletes the records of the transactions it deletes, and undoCounts names them per table', () => {
+    const setup = linksSetup();
+    const { services, mono, black, food, link } = setup;
+    const later = importInto(services, mono.id, black.id, [
+      HEADER,
+      row({ bank_description: 'Taxi', original_amount: '-20', bank_transaction_id: 'TX-7' }),
+    ]).statement_import_id as number;
+    const expense = link('Taxi', 'expenses', { original_amount: 18, category_id: food.id });
+    link('Taxi', 'commissions', { original_amount: 2 });
+
+    expect(services.statementImports.undoCounts([later])).toEqual({
+      created: 1,
+      undone: 0,
+      kept: 0,
+      records: [
+        { table: 'commissions', count: 1, currencies: [] },
+        { table: 'expenses', count: 1, currencies: [] },
+      ],
+    });
+    unwrap(services.statementImports.batchDelete([later]));
+
+    expect(services.expenses.get(expense.id)).toBeNull();
+    expect(services.commissions.list().total).toBe(0);
   });
 });

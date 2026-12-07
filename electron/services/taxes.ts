@@ -2,7 +2,16 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { taxTypes } from '@db';
 import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
-import { BooleanField, CatalogCodeField, refundFields, descriptionField, EnumField, Field } from './core';
+import {
+  BooleanField,
+  CatalogCodeField,
+  refundFields,
+  transactionIdField,
+  descriptionField,
+  EnumField,
+  Field,
+  TRANSACTION_DESCRIPTION,
+} from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -11,6 +20,7 @@ import type {
   FilterDtoOf,
   RefundFilter,
   AmountRangeFilter,
+  TransactionLinkFilter,
 } from './core';
 import type { CatalogService } from './catalogs';
 import { externalAccountField } from './record-accounts';
@@ -72,6 +82,7 @@ const fields = (
   ({
     // A tax with an amount below zero is a tax return.
     ...refundFields(currencyCodes, now),
+    transaction_id: transactionIdField(),
     // No country is `null`; a blank country is none.
     country: new CatalogCodeField('country', countries.codes()).nullable(),
     // A tax without a type is `unknown`.
@@ -97,6 +108,7 @@ type TaxFields = Fields & {
   linked: LinkedFilter;
   refund: RefundFilter;
   amount_range: AmountRangeFilter;
+  transaction: TransactionLinkFilter;
 };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
@@ -167,7 +179,7 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
     ];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
   protected defaultSort: SortSpec<TaxDto>[] = [
     { column: 'date', order: 'desc' },

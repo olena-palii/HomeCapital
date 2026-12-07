@@ -21,6 +21,7 @@ import { TaxesPage } from './pages/TaxesPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { BalancesPage } from './pages/BalancesPage';
 import { TransactionsPage } from './pages/TransactionsPage';
+import { ReconciliationPage } from './pages/ReconciliationPage';
 import { StatementsPage } from './pages/StatementsPage';
 import { StatementFormatsPage } from './pages/StatementFormatsPage';
 import { TransfersPage } from './pages/TransfersPage';
@@ -79,6 +80,7 @@ const yearPages: PageId[] = [
   'data/balances',
   'data/transfers',
   'data/transactions',
+  'data/reconciliation',
   'data/statements',
 ];
 
@@ -230,6 +232,7 @@ function App() {
     () => ({
       open: openWith,
       filters: filtersOfPage,
+      details: pageFilters?.page === page ? pageFilters.details : undefined,
       back: kept ? { label: `Back to ${findMenuItem(kept.page).title}`, onBack: () => backToKept(kept) } : undefined,
       onWrite: () => setKept(null),
     }),
@@ -597,6 +600,18 @@ function Page({
   if (page === 'data/transactions' && scope) {
     return (
       <TransactionsPage
+        scope={scope}
+        onWrite={() => {
+          // A write may add or remove the last records of a year, or of a currency with a sync status.
+          selection.reloadYears();
+          selection.reloadCurrencies();
+        }}
+      />
+    );
+  }
+  if (page === 'data/reconciliation' && scope) {
+    return (
+      <ReconciliationPage
         scope={scope}
         onWrite={() => {
           // A write may add or remove the last records of a year, or of a currency with a sync status.

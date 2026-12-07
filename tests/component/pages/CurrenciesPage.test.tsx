@@ -814,7 +814,7 @@ describe('Currency Details', () => {
   const lines = (panel: Element) =>
     [...panel.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
 
-  it('Currency Details open with the rates of the currency, and keep them until those of the next currency load', async () => {
+  it('Currency Details open with the rates of the currency, and stay whole on it until the rates of the next currency load', async () => {
     const answers = new Map<string, (summary: Summary) => void>();
     const summary = vi.fn<Api['rates']['summary']>((code) => new Promise((resolve) => answers.set(code, resolve)));
     installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP')]) }, rates: { summary } });
@@ -830,10 +830,13 @@ describe('Currency Details', () => {
     await expect.element(panel.getByText('4,321')).toBeVisible();
 
     await userEvent.keyboard('{ArrowDown}');
-    await expect.element(panel.getByText('GBP name')).toBeVisible();
+    await expect.poll(() => answers.has('GBP')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.getByText('EUR name').elements()).toHaveLength(1);
     expect(panel.getByText('4,321').elements()).toHaveLength(1);
     answers.get('GBP')?.({ count: 12, first: '2025-01-01', last: '2026-03-14' });
     await expect.element(panel.getByText('12', { exact: true })).toBeVisible();
+    expect(panel.getByText('GBP name').elements()).toHaveLength(1);
   });
 
   it('a click on a row opens Currency Details with the values of the currency and its rates, without Edit, Delete, and Related Records', async () => {
@@ -918,6 +921,39 @@ describe('Currency Details', () => {
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(panel.getByText('USD name')).toBeVisible();
     await userEvent.keyboard('{ArrowRight}');
+    await expect.element(panel.getByText('GBP name')).toBeVisible();
+  });
+
+  it('Right keeps Currency Details whole on the currency before until the rates of the first of the next page load', async () => {
+    const pages = [[currency(1, 'EUR', 1), currency(2, 'USD', 2)], [currency(3, 'GBP')]];
+    const list = vi.fn((options?: ListOptions) =>
+      Promise.resolve({
+        items: pages[(options?.page ?? 1) - 1],
+        total: 12,
+        totalPages: 2,
+        page: options?.page ?? 1,
+        size: 10,
+        defaultCount: 2,
+      }),
+    );
+    let answer: (summary: Summary) => void = () => {};
+    const summary = vi.fn<Api['rates']['summary']>((code) =>
+      code === 'GBP'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ count: 4321, first: '2021-01-01', last: '2026-03-14' }),
+    );
+    installFakeApi({ currencies: { list }, rates: { summary } });
+    const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
+    await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
+    const panel = screen.getByRole('complementary', { name: 'Currency Details' });
+    await expect.element(panel.getByText('4,321')).toBeVisible();
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => summary.mock.calls.some(([code]) => code === 'GBP')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.getByText('EUR name').elements()).toHaveLength(1);
+
+    answer({ count: 12, first: '2025-01-01', last: '2026-03-14' });
     await expect.element(panel.getByText('GBP name')).toBeVisible();
   });
 

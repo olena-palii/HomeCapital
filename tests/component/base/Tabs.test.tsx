@@ -86,3 +86,32 @@ describe('Tabs', () => {
     expect(getComputedStyle(screen.getByRole('tab', { name: 'Data' }).element()).whiteSpace).toBe('nowrap');
   });
 });
+
+describe('Tabs aligned to the start', () => {
+  it('tabs aligned to the start keep every tab, with its count and tone', async () => {
+    const screen = await render(
+      <Tabs<'pending' | 'approved' | 'ignored'>
+        label="Status"
+        value="pending"
+        onChange={() => {}}
+        align="start"
+        tabs={[
+          { value: 'pending', label: 'Pending 3', tone: 'warning' },
+          { value: 'approved', label: 'Approved 12', tone: 'success' },
+          { value: 'ignored', label: 'Ignored 0', tone: 'neutral' },
+        ]}
+      >
+        <p>Pending rows</p>
+      </Tabs>,
+    );
+
+    const list = screen.getByRole('tablist', { name: 'Status' });
+    expect(
+      list
+        .getByRole('tab')
+        .elements()
+        .map((tab) => tab.textContent),
+    ).toEqual(['Pending 3', 'Approved 12', 'Ignored 0']);
+    await expect.element(list.getByRole('tab', { name: 'Pending 3' })).toHaveAttribute('aria-selected', 'true');
+  });
+});

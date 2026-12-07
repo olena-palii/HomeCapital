@@ -7,6 +7,7 @@ import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import { recordFees } from './fees/fees';
@@ -70,10 +71,11 @@ function brokerOptions(brokers: InstitutionDto[], used: string[]): SearchOption[
 const ibkrId = (choices: Partial<DividendChoices>) => String(choices.brokers?.find((b) => b.code === 'IBKR')?.id ?? '');
 
 /** The description of the page (user-interface.md 5.8). */
-const dividendsConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const dividendsConfig = (api: () => typeof window.api.dividends = () => window.api.dividends) =>
   recordPage<typeof window.api.dividends, DividendFilter, DividendValues, DividendChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.dividends,
+    api,
     title: 'Dividends',
     total: { label: 'Total Dividends' },
     // A dividend that was taken back is a reversal.
@@ -84,6 +86,9 @@ const dividendsConfig = () =>
       table: 'dividends',
       mirrored: ['broker_id', 'stock'],
     },
+    // The transaction the record was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="dividends" id={row.id} version={page.answer} />,
     recordName: 'dividend',
     validate: accountRequired,
     fileName: 'dividends',

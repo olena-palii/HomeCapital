@@ -18,6 +18,10 @@ with a passive flag in place of the mandatory and regular flags; the rules below
 
 ## Global rules
 
+- [ ] An income may be made of a transaction on Reconciliation: it takes its date, currency, and account, which
+      stay locked while the transaction is there, and the amount it was made with, which may change. The details show the
+      transaction, and the filter Linked to a transaction keeps the incomes with one, or without one; see
+      [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] An income may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
 - [ ] An income has a date, an original amount, an original currency, an income category, and passive; description
       is optional.

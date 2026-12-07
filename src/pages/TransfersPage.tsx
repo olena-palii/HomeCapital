@@ -7,14 +7,15 @@ import { AmountInput, DateField, SearchSelect, Select, StatusBadge, TextInput, T
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Column, FormFields, PageContext, Sort, ValueControl } from '../components/data';
-import { formatDate } from '../format/formatters';
+import { countOf, formatDate } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { currencyChoices } from './shared/currency-choices';
 import type { ImportMode } from '../csv';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
-import { enumOptions, labelCell } from './shared/options';
+import { enumOptions, labelCell, yesNoAll } from './shared/options';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import { dateRange, monthOptions, todayDate } from './data/records';
 import { CurrencyFilter } from './shared/CurrencyFilter';
 import { AmountRangeFilter } from './shared/AmountRangeFilter';
@@ -59,6 +60,10 @@ type TransferFilter = {
   /** The amounts to keep, of either side, as typed. */
   amount: AmountRangeText;
   currencies: string[];
+  /** Linked to a transaction: the transfers with a side made of a transaction, or the others. */
+  transaction: 'all' | 'yes' | 'no';
+  /** The transfers of these transactions; set by a link of Transactions or Reconciliation, not by the panel. */
+  transaction_id?: string[];
 } & AccountFilter;
 
 /** Filters and optional sort that can be pre-applied when opening Transfers (for example from a report drill-down). */
@@ -359,6 +364,14 @@ function filtersOf(
           options={sidesOptions}
         />
       </FilterGroup>
+      <FilterGroup title="Linked to a transaction" changed={value.transaction !== 'all'}>
+        <ToggleGroup
+          type="single"
+          value={value.transaction}
+          onChange={(transaction) => onChange({ ...value, transaction })}
+          options={yesNoAll}
+        />
+      </FilterGroup>
       <FilterGroup title="Type" changed={value.type.length > 0}>
         <ToggleGroup
           type="multiple"
@@ -510,8 +523,25 @@ const importModes: ImportMode[] = [
 const stable = {
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.transfers.list(request as never),
-  query: ({ month, show, type, institution_id, account_type, account_id, sides, amount, currencies }, scope) => ({
+  query: (
+    {
+      month,
+      show,
+      type,
+      institution_id,
+      account_type,
+      account_id,
+      sides,
+      amount,
+      currencies,
+      transaction,
+      transaction_id,
+    },
+    scope,
+  ) => ({
     ...dateRange(scope?.year, month),
+    ...(transaction !== 'all' && { transaction: transaction === 'yes' }),
+    ...(transaction_id && transaction_id.length > 0 && { transaction_id: transaction_id.map(Number) }),
     currency: scope?.currency,
     type,
     institution_id: institution_id.map(Number),
@@ -533,7 +563,11 @@ const stable = {
 } satisfies Pick<Config, 'list' | 'query' | 'choices'>;
 
 /** The description of the page (user-interface.md 5.16); built when the page opens, so Today is that day. */
-function transfersConfig(today: string): Config {
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export function transfersConfig(
+  today: string,
+  api: () => typeof window.api.transfers = () => window.api.transfers,
+): Config {
   const fields: FormFields<TransferValues, TransferChoices> = [
     {
       id: 'type',
@@ -569,6 +603,7 @@ function transfersConfig(today: string): Config {
         sides: 'all',
         amount: { from: '', to: '' },
         currencies: [],
+        transaction: 'all',
       },
       // A month means nothing without a year: All shows every month.
       forYear: (filters, year) => (year === 'all' ? { ...filters, month: 'all' } : filters),
@@ -593,10 +628,12 @@ function transfersConfig(today: string): Config {
       received_description: row.received_description ?? '',
     }),
     fields,
-    dialog: ({ mode, initial, page, onSave, onClose }) => (
+    dialog: ({ mode, initial, locked, notice, page, onSave, onClose }) => (
       <TransferDialog
         mode={mode}
         initial={initial}
+        locked={locked}
+        notice={notice}
         accounts={page.choices.accounts ?? []}
         currencies={page.choices.currencies ?? []}
         typeOptions={typeOptions}
@@ -605,9 +642,14 @@ function transfersConfig(today: string): Config {
       />
     ),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
-    create: (values) => window.api.transfers.create(transferInput(values)) as ReturnType<NonNullable<Config['create']>>,
-    update: (id, values) =>
-      window.api.transfers.update(id, transferInput(values)) as ReturnType<NonNullable<Config['update']>>,
+    create: (values) => api().create(transferInput(values)) as ReturnType<NonNullable<Config['create']>>,
+    update: (id, values) => api().update(id, transferInput(values)) as ReturnType<NonNullable<Config['update']>>,
+    // A side made of a transaction takes its account, date, and currency from it.
+    locked: (row) => [
+      ...(row.sent_transaction_id != null ? ['from_account_id', 'sent_date', 'sent_currency'] : []),
+      ...(row.received_transaction_id != null ? ['to_account_id', 'received_date', 'received_currency'] : []),
+    ],
+    bulkLocked: (count) => `Skipped the locked fields of ${countOf(count, 'linked record')}`,
     bulk: [{ field: 'type' }, { field: 'from_account_id' }, { field: 'to_account_id' }],
     bulkRejected: 'the change breaks a rule of a transfer, or the transfer has no such side.',
     batchUpdate: (selection, patch) => window.api.transfers.batchUpdate(selection as never, transferInput(patch)),
@@ -630,7 +672,18 @@ function transfersConfig(today: string): Config {
         icon: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? Split : Link2),
         dialog: (row, onClose) => <TransferOtherSideDialog transfer={row} onClose={onClose} />,
       },
-      extra: fees.detailsExtra,
+      // The transaction of each side made of one, then the fees.
+      extra: (row, page) => (
+        <>
+          {row.sent_transaction_id != null && (
+            <RecordTransaction table="transfers" id={row.id} direction="outgoing" version={page.answer} />
+          )}
+          {row.received_transaction_id != null && (
+            <RecordTransaction table="transfers" id={row.id} direction="incoming" version={page.answer} />
+          )}
+          {fees.detailsExtra(row, page)}
+        </>
+      ),
     },
     deleteNote: fees.deleteNote,
     fileName: 'transfers',

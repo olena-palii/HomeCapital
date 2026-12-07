@@ -16,6 +16,10 @@ one chosen currency, so dividends in several currencies can be compared and tota
 
 ## Global rules
 
+- [ ] A dividend may be made of a transaction on Reconciliation: it takes its date, currency, and account, which
+      stay locked while the transaction is there, and the amount it was made with, which may change. The details show the
+      transaction, and the filter Linked to a transaction keeps the dividends with one, or without one; see
+      [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] A dividend has a date, an original amount, an original currency, a broker, and a stock; the description is
       optional.
 - [ ] The taxes of a dividend are the taxes [linked to it](fees.md#linking): a tax on a dividend is usually withheld

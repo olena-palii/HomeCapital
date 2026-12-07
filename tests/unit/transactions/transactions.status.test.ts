@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { linksSetup, unwrap } from '../transaction-links/helpers';
+import { NOW } from '../balances/helpers';
+
+type Setup = ReturnType<typeof linksSetup>;
+
+/** The listed transactions in EUR as `[description, status]`, in the order of the list. */
+const statuses = ({ services }: Setup, options: Parameters<Setup['services']['transactions']['list']>[0] = {}) =>
+  services.transactions
+    .list({ currency: 'EUR', size: 100, ...options })
+    .items.map((item) => [item.bank_description, item.status]);
+
+describe('TransactionService status', () => {
+  it('a transaction without records is pending', () => {
+    const setup = linksSetup();
+    expect(setup.statusOf(setup.tx('Groceries'))).toBe('pending');
+    expect(setup.services.transactions.list({ size: 100 }).items.every((item) => item.status === 'pending')).toBe(true);
+  });
+
+  it('records that add up to the amount at two decimals make it approved, and less or more leaves it pending', () => {
+    const { food, tx, statusOf, link } = linksSetup();
+
+    link('Purchase', 'expenses', { original_amount: 60.1, category_id: food.id });
+    expect(statusOf(tx('Purchase'))).toBe('pending');
+    link('Purchase', 'expenses', { original_amount: 44.904, category_id: food.id });
+    expect(statusOf(tx('Purchase'))).toBe('approved');
+
+    link('Groceries', 'expenses', { original_amount: 46, category_id: food.id });
+    expect(statusOf(tx('Groceries'))).toBe('pending');
+  });
+
+  it('an expense, a tax, and a commission add minus their amount; an income and a dividend their amount; a side by its direction', () => {
+    const { services, food, salary, main, tx, link } = linksSetup();
+    const linked = (description: string) =>
+      services.transactions.list({ size: 100 }).items.find((item) => item.id === tx(description))?.linked_amount;
+
+    link('Salary', 'incomes', { original_amount: 1000, category_id: salary.id });
+    link('Salary', 'taxes', { original_amount: 150, withheld: true });
+    link('Salary', 'commissions', { original_amount: 20 });
+    link('Salary', 'expenses', { original_amount: 10, category_id: food.id });
+    expect(linked('Salary')).toBe(820);
+    link('Money back', 'transfers', { received_amount: 5 });
+    expect(linked('Money back')).toBe(5);
+    link('Dividend', 'dividends', { original_amount: 30, stock: 'AAPL' });
+    expect(linked('Dividend')).toBe(30);
+    link('To savings', 'transfers', {
+      sent_amount: 300,
+      to_account_id: main.id,
+      received_date: '2026-03-10',
+      received_amount: 300,
+      received_currency: 'EUR',
+    });
+    expect(linked('To savings')).toBe(-300);
+  });
+
+  it('list filters by status and answers records, linked_amount, and status_at', () => {
+    const setup = linksSetup();
+    const { services, food, tx, link } = setup;
+    link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
+    link('Purchase', 'expenses', { original_amount: 100, category_id: food.id });
+    unwrap(services.transactions.ignore([tx('Card check')]));
+
+    expect(statuses(setup, { status: ['approved'] })).toEqual([['Groceries', 'approved']]);
+    expect(
+      services.transactions.list({ status: ['pending'], size: 100 }).items.map((item) => item.bank_description),
+    ).toEqual(['Dividend', 'To savings', 'Purchase', 'Money back', 'Salary']);
+    expect(statuses(setup, { status: ['ignored', 'approved'] })).toHaveLength(2);
+    const purchase = services.transactions
+      .list({ status: ['pending'], size: 100 })
+      .items.find((item) => item.id === tx('Purchase'));
+    expect(purchase).toMatchObject({ records: 1, linked_amount: -100, status: 'pending' });
+    expect(purchase?.status_at).toBeTypeOf('number');
+  });
+
+  it('statusCounts counts every status within the filter', () => {
+    const { services, food, gold, tx, link } = linksSetup();
+    link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
+    unwrap(services.transactions.ignore([tx('Card check'), tx('Dividend')]));
+
+    expect(services.transactions.statusCounts({})).toEqual({ pending: 4, approved: 1, ignored: 2 });
+    expect(services.transactions.statusCounts({ account_id: [gold.id] })).toEqual({
+      pending: 0,
+      approved: 0,
+      ignored: 1,
+    });
+    expect(services.transactions.statusCounts({ search: 'Groceries' })).toEqual({
+      pending: 0,
+      approved: 1,
+      ignored: 0,
+    });
+  });
+
+  it('ignore marks pending transactions, skips those with records, and restore ends it', () => {
+    const { services, food, tx, statusOf, link } = linksSetup();
+    link('Purchase', 'expenses', { original_amount: 5, category_id: food.id });
+
+    expect(services.transactions.ignore([tx('Card check'), tx('Groceries'), tx('Purchase')])).toEqual({
+      ok: true,
+      data: { ignored: 2, skipped: 1 },
+    });
+    expect([statusOf(tx('Card check')), statusOf(tx('Groceries')), statusOf(tx('Purchase'))]).toEqual([
+      'ignored',
+      'ignored',
+      'pending',
+    ]);
+
+    expect(services.transactions.restore({ status: ['ignored'] })).toEqual({ restored: 2 });
+    expect(statusOf(tx('Card check'))).toBe('pending');
+  });
+
+  it('status_at is the time of the ignore, or of the newest record, and sorts the list', () => {
+    const { services, food, tx, link } = linksSetup();
+    const at = (date: Date) => Math.floor(date.getTime() / 1000);
+
+    unwrap(services.transactions.ignore([tx('Card check')]));
+    const groceries = link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
+    const purchase = link('Purchase', 'expenses', { original_amount: 105, category_id: food.id });
+
+    const listed = services.transactions.list({
+      currency: 'EUR',
+      sortBy: 'status_at',
+      sortOrder: 'desc',
+      status: ['approved', 'ignored'],
+    });
+    expect(listed.items.map((item) => [item.bank_description, item.status_at])).toEqual([
+      ['Purchase', services.expenses.get(purchase.id)?.created_at],
+      ['Groceries', services.expenses.get(groceries.id)?.created_at],
+      ['Card check', at(NOW)],
+    ]);
+  });
+
+  // SQLite takes at most 32,766 values in one query; a list of ids longer than that is read in one value.
+  it('a list, an ignore, and the relations of 40,000 ids, more than one query takes as values, answer', () => {
+    const { services, tx, link } = linksSetup();
+    const ids = [tx('Card check'), ...Array.from({ length: 40_000 }, (_, i) => 1_000_000 + i)];
+    link('Groceries', 'expenses', {
+      original_amount: 45,
+      category_id: unwrap(services.categories.create({ name: 'Rent' })).id,
+    });
+    const many = [tx('Groceries'), ...ids];
+
+    expect(services.transactions.relations(many)).toEqual([
+      { table: 'expenses', count: 1, currencies: [] },
+      { table: 'statement_imports', count: 1, currencies: [] },
+    ]);
+
+    expect(services.transactions.list({ id: ids, currency: 'EUR' }).items.map((t) => t.bank_description)).toEqual([
+      'Card check',
+    ]);
+    expect(services.transactions.list({ id: ids }).total).toBe(1);
+    expect(unwrap(services.transactions.ignore(ids))).toEqual({ ignored: 1, skipped: 0 });
+    expect(services.transactions.list({ status: ['ignored'], currency: 'EUR' }).total).toBe(1);
+  });
+});

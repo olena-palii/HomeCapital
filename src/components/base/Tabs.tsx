@@ -3,10 +3,14 @@ import type { LucideIcon } from 'lucide-react';
 import { Tabs as RadixTabs } from 'radix-ui';
 import { classes, focusRingInside } from '../../styles/classes';
 
+export type TabTone = 'warning' | 'success' | 'neutral';
+
 export type Tab<V extends string> = {
   value: V;
   label: string;
   icon?: LucideIcon;
+  /** Optional semantic color for the tab label, icon, and active underline. */
+  tone?: TabTone;
 };
 
 export type TabsProps<V extends string> = {
@@ -17,17 +21,28 @@ export type TabsProps<V extends string> = {
   tabs: readonly Tab<V>[];
   /** Content of the active tab; when the tabs are given a height, it fills the rest of it. */
   children: ReactNode;
+  /** `stretch` (default) divides the full width evenly; `start` packs tabs on the left so they stay visible beside a right-side details panel. */
+  align?: 'stretch' | 'start';
   /** Layout only. */
   className?: string;
   /** Optional class name for the tab list. */
   listClassName?: string;
 };
 
-const tabClass = classes(
-  'font-label -mb-px flex flex-1 min-w-fit cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-3',
-  'text-text-muted data-[state=active]:border-primary data-[state=active]:text-heading',
+const tabBase = classes(
+  'font-label -mb-px flex min-w-fit cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-3',
   focusRingInside,
 );
+
+const tabTones: Record<TabTone | 'default', string> = {
+  default: 'text-text-muted data-[state=active]:border-primary data-[state=active]:text-heading',
+  warning:
+    'text-warning-text opacity-75 hover:opacity-100 data-[state=active]:border-warning-medium data-[state=active]:opacity-100',
+  success:
+    'text-success-text opacity-75 hover:opacity-100 data-[state=active]:border-success data-[state=active]:opacity-100',
+  neutral:
+    'text-text-muted opacity-80 hover:opacity-100 data-[state=active]:border-border-strong data-[state=active]:text-text data-[state=active]:opacity-100',
+};
 
 /** Row of tabs above the content of the active one ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
 export function Tabs<V extends string>({
@@ -36,6 +51,7 @@ export function Tabs<V extends string>({
   onChange,
   tabs,
   children,
+  align = 'stretch',
   className,
   listClassName,
 }: TabsProps<V>) {
@@ -46,14 +62,14 @@ export function Tabs<V extends string>({
       className={classes('flex flex-col', className)}
     >
       <RadixTabs.List aria-label={label} className={classes('flex border-b border-border', listClassName)}>
-        {tabs.map(({ value: tab, label: name, icon: Icon }) => (
+        {tabs.map(({ value: tab, label: name, icon: Icon, tone }) => (
           <RadixTabs.Trigger
             key={tab}
             value={tab}
             // Radix focuses the tab from script on mouse down, which the browser may show with the keyboard focus
             // ring; focusing it first without the ring keeps the ring for the keyboard only.
             onMouseDown={(event) => event.currentTarget.focus({ focusVisible: false })}
-            className={tabClass}
+            className={classes(tabBase, align === 'stretch' && 'flex-1', tabTones[tone ?? 'default'])}
           >
             {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
             <span>{name}</span>

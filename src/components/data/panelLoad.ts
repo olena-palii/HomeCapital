@@ -16,18 +16,23 @@ export const PanelLoadsContext = createContext<PanelLoads | null>(null);
 /**
  * Whether a details panel is shown (user-interface.md 4.1, Details Panel). A panel opened from closed is kept unseen
  * until every section of it loaded what it shows, so it opens whole and nothing jumps in after; when they take longer
- * than 300 ms it shows without them. Moving to another record keeps it shown.
+ * than 300 ms it shows without them. Moving to another record keeps it shown, and `ready` stays the record before
+ * until the sections of the new one loaded, or 300 ms passed, so the panel moves to it whole.
  * @param open - whether the panel is open, seen or not.
- * @returns the loads to give the sections of the panel, and whether it is shown.
+ * @param key - the record of the panel, such as its id.
+ * @returns the loads to give the sections of the panel, whether it is shown, and the record its sections loaded for.
  */
-export function usePanelReveal(open: boolean): { loads: PanelLoads; shown: boolean } {
+export function usePanelReveal<K>(open: boolean, key?: K): { loads: PanelLoads; shown: boolean; ready: K | undefined } {
   const pending = useRef(0);
   const isOpen = useRef(open);
+  const current = useRef(key);
   const [shown, setShown] = useState(false);
+  const [ready, setReady] = useState(key);
   if (!open && shown) setShown(false);
   useEffect(() => {
     isOpen.current = open;
-  }, [open]);
+    current.current = key;
+  }, [open, key]);
   const loads = useMemo<PanelLoads>(
     () => ({
       begin: () => {
@@ -39,7 +44,11 @@ export function usePanelReveal(open: boolean): { loads: PanelLoads; shown: boole
           pending.current -= 1;
           // After the effects of this render: a load ended by its cleanup may be followed by the next one, which
           // starts in the same commit; a closed panel shows nothing.
-          queueMicrotask(() => isOpen.current && pending.current === 0 && setShown(true));
+          queueMicrotask(() => {
+            if (!isOpen.current || pending.current > 0) return;
+            setShown(true);
+            setReady(current.current);
+          });
         };
       },
     }),
@@ -49,14 +58,36 @@ export function usePanelReveal(open: boolean): { loads: PanelLoads; shown: boole
     if (!open) return;
     let live = true;
     // After the sections started their loads in the effects of this render: a panel that waits for nothing shows.
-    queueMicrotask(() => live && pending.current === 0 && setShown(true));
-    const timer = setTimeout(() => setShown(true), panelWaitMs);
+    queueMicrotask(() => {
+      if (!live || pending.current > 0) return;
+      setShown(true);
+      setReady(key);
+    });
+    const timer = setTimeout(() => {
+      setShown(true);
+      setReady(key);
+    }, panelWaitMs);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [open]);
-  return { loads, shown: open && shown };
+  }, [open, key]);
+  return { loads, shown: open && shown, ready: open ? ready : undefined };
+}
+
+/**
+ * The record a details panel shows: the one it is open for once its sections loaded for it, and the record before
+ * until then, so the values and the sections of the panel change together.
+ * @param row - the record the panel is open for.
+ * @param ready - the record the sections of the panel loaded for, from `usePanelReveal`.
+ * @returns the record to show; none while the panel is closed.
+ */
+export function useHeldRecord<T extends { id: number }>(row: T | undefined, ready: number | undefined): T | undefined {
+  const [held, setHeld] = useState(row);
+  const fresh = row !== undefined && (row.id === ready || held === undefined);
+  if (fresh && held !== row) setHeld(row);
+  if (row === undefined && held !== undefined) setHeld(undefined);
+  return row === undefined ? undefined : fresh ? row : held;
 }
 
 /**

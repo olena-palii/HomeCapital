@@ -1724,6 +1724,70 @@ describe('DataPage details panel', () => {
     expect(panel.getByRole('button', { name: '13 balances' }).elements()).toHaveLength(1);
   });
 
+  it('moving to another row keeps the panel whole on the row before until the sections of the new one load', async () => {
+    let answer: (list: Relation[]) => void = () => {};
+    const slow = {
+      title: 'Thing Details',
+      relations: (id: number) =>
+        id === 1
+          ? Promise.resolve([{ table: 'balances', count: 13, currencies: [] }])
+          : new Promise<Relation[]>((resolve) => (answer = resolve)),
+    };
+    const screen = await render(
+      <DataPage config={testConfig({ list: listStub([row(1, 'Apple'), row(2, 'Pear')]), columns, details: slow })} />,
+    );
+    await screen.getByRole('cell', { name: 'Apple' }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByRole('button', { name: '13 balances' })).toBeVisible();
+    const name = () => panel.element().querySelector('dd')?.textContent;
+
+    await screen.getByRole('cell', { name: 'Pear' }).click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(name()).toBe('Apple');
+    expect(panel.getByRole('button', { name: '13 balances' }).elements()).toHaveLength(1);
+
+    answer([]);
+    await expect.element(panel.getByText('No relations')).toBeVisible();
+    expect(name()).toBe('Pear');
+  });
+
+  it('Right keeps the panel whole on the row before until the sections of the first row of the next page load', async () => {
+    const all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
+    const list = vi.fn((request: object) => {
+      const { page: asked = 1, size = 10 } = request as { page?: number; size?: number };
+      return Promise.resolve({ items: all.slice((asked - 1) * size, asked * size), total: all.length });
+    });
+    let answer: (list: Relation[]) => void = () => {};
+    const slow = {
+      title: 'Thing Details',
+      relations: (id: number) =>
+        id === 3
+          ? Promise.resolve([{ table: 'balances', count: 13, currencies: [] }])
+          : new Promise<Relation[]>((resolve) => (answer = resolve)),
+    };
+    const screen = await render(<DataPage config={testConfig({ list, columns, details: slow })} />);
+    await screen.getByRole('cell', { name: 'Thing 3', exact: true }).click();
+    const panel = screen.getByRole('complementary', { name: 'Thing Details' });
+    await expect.element(panel.getByRole('button', { name: '13 balances' })).toBeVisible();
+    const name = () => panel.element().querySelector('dd')?.textContent;
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      const aside = document.querySelector('[aria-label="Thing Details"]');
+      seen.push(aside ? `${aside.querySelector('dd')?.textContent} ${getComputedStyle(aside).visibility}` : 'none');
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(screen.getByRole('cell', { name: 'Thing 11', exact: true })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(name()).toBe('Thing 3');
+
+    answer([]);
+    await expect.poll(name).toBe('Thing 11');
+    observer.disconnect();
+    expect(seen.filter((text) => text !== 'Thing 3 visible' && text !== 'Thing 11 visible')).toEqual([]);
+  });
+
   it('a panel opened from closed waits for the lines of the section of the page', async () => {
     let answer: (lines: { label: string; value: string }[]) => void = () => {};
     const waiting = {

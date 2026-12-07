@@ -16,6 +16,10 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 
 ## Global rules
 
+- [ ] A commission may be made of a transaction on Reconciliation: it takes its date, currency, and account, which
+      stay locked while the transaction is there, and the amount it was made with, which may change. The details show the
+      transaction, and the filter Linked to a transaction keeps the commissions with one, or without one; see
+      [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] A commission has a date, an original amount, and an original currency; type, investment, institution, and description are optional.
 - [ ] The type is one of `atm`, `banking`, `broker`, and `unknown`, shown as ATM, Banking, Broker, and Unknown.
       A commission without a type is stored as `unknown`.

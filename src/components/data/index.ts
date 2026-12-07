@@ -1,5 +1,5 @@
 export { DataTable } from './DataTable';
-export { PanelLoadsContext, panelWaitMs, usePanelLoad, usePanelReveal } from './panelLoad';
+export { PanelLoadsContext, panelWaitMs, useHeldRecord, usePanelLoad, usePanelReveal } from './panelLoad';
 export type { PanelLoads } from './panelLoad';
 export type { DataTableProps } from './DataTable';
 export type { CellValue, Column, ColumnKind, Selection, Sort } from './types';
@@ -87,3 +87,11 @@ export { FeeCard, FeeChooser, RecordCard, RecordChooser } from './FeeChooser';
 export type { FeeChoice, FeeChooserProps, RecordCardProps, RecordChoice, RecordChooserProps } from './FeeChooser';
 export { ForSection } from './ForSection';
 export type { ForSectionProps } from './ForSection';
+export { TransactionStatusBadge } from './TransactionStatusBadge';
+export type { TransactionStatus, TransactionStatusBadgeProps } from './TransactionStatusBadge';
+export { TransactionRecordsSection } from './TransactionRecordsSection';
+export type { LinkTable, LinkedRecordItem, TransactionRecordsSectionProps } from './TransactionRecordsSection';
+export { RecordTransactionSection } from './RecordTransactionSection';
+export type { LinkedTransactionInfo, RecordTransactionSectionProps } from './RecordTransactionSection';
+export { LockedFieldsNotice } from './LockedFieldsNotice';
+export type { LockedFieldsNoticeProps } from './LockedFieldsNotice';

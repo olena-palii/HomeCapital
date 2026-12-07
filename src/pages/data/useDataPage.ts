@@ -208,6 +208,10 @@ export type DataPageConfig<
     mode: 'add' | 'edit';
     /** Default values for Add, the row's values for Edit. */
     initial: TValues;
+    /** The ids of the values of the record that follow its transaction: they are not changed. */
+    locked: readonly string[];
+    /** What stands above the form: the notice of the values that follow a transaction. */
+    notice?: ReactNode;
     page: PageContext<TChoices>;
     /** Resolves to `null` when saved; the dialog is closed then. */
     onSave: (values: TValues) => Promise<SaveErrors | null>;
@@ -215,6 +219,11 @@ export type DataPageConfig<
   }) => ReactNode;
   /** Adds a record; without it, no Add button: the records come only from an import. */
   create?: (values: TValues) => Promise<Result<TRow>>;
+  /**
+   * The ids of the fields of a record that follow its transaction: Edit shows them disabled under the notice of
+   * locked fields. None for a record not made of a transaction.
+   */
+  locked?: (row: TRow) => readonly string[];
   /** Changes a record; without it, no Edit button in the table or the details panel: records are never edited. */
   update?: (id: number, values: TValues) => Promise<Result<TRow>>;
   /** Fields of Bulk Update; without them or without `batchUpdate`, no Update button. */
@@ -230,6 +239,11 @@ export type DataPageConfig<
    * answers how many as `following`.
    */
   bulkFollowing?: (count: number) => string;
+  /**
+   * What the page says after a bulk update that kept the values some records take from their transactions; the
+   * backend answers how many such records as `locked`.
+   */
+  bulkLocked?: (count: number) => string;
   /**
    * Why a bulk update keeps some of the selected records as they were, for a backend that updates the others and
    * answers how many it `rejected`: the text of Cannot Update after the count.

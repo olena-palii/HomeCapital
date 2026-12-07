@@ -31,6 +31,7 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   description: 'Contribution',
   tax_year: 2025,
   refund_of_id: null,
+  transaction_id: null,
   account_id: null,
   external: false,
   account: null,

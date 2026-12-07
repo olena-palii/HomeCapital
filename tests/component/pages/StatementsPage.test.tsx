@@ -333,10 +333,13 @@ describe('Statements page', () => {
 
   it('Delete asks with the three counts and deletes on confirm', async () => {
     const batchDelete = vi.fn<Api['statementImports']['batchDelete']>(() =>
-      Promise.resolve({ ok: true, data: { deleted: 1, failed: 0, errors: [], created: 3, undone: 1, kept: 2 } }),
+      Promise.resolve({
+        ok: true,
+        data: { deleted: 1, failed: 0, errors: [], created: 3, undone: 1, kept: 2, records: [] },
+      }),
     );
     const undoCounts = vi.fn<Api['statementImports']['undoCounts']>(() =>
-      Promise.resolve({ created: 3, undone: 1, kept: 2 }),
+      Promise.resolve({ created: 3, undone: 1, kept: 2, records: [] }),
     );
     installApi({
       statementImports: {
@@ -359,6 +362,82 @@ describe('Statements page', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(undoCounts).toHaveBeenCalledWith([1]);
     expect(batchDelete).toHaveBeenCalledWith([1]);
+  });
+
+  it('deleting a statement import warns with the counts of the records it deletes', async () => {
+    const undoCounts = vi.fn<Api['statementImports']['undoCounts']>(() =>
+      Promise.resolve({
+        created: 3,
+        undone: 0,
+        kept: 0,
+        records: [
+          { table: 'expenses', count: 3, currencies: [] },
+          { table: 'taxes', count: 1, currencies: [] },
+        ],
+      }),
+    );
+    installApi({ statementImports: { undoCounts, list: listOf([statement(1)]) } });
+    const screen = await render(page());
+    await screen
+      .getByRole('table', { name: 'Statements' })
+      .getByRole('checkbox', { name: 'Select row' })
+      .first()
+      .click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+
+    await expect
+      .element(
+        screen
+          .getByRole('dialog', { name: 'Confirm Deletion' })
+          .getByText('3 transactions they created will be deleted. Also deletes 3 expenses and 1 tax.'),
+      )
+      .toBeVisible();
+  });
+
+  it('a count of values that is 0 is left out of what the undo does', async () => {
+    const undoCounts = vi.fn<Api['statementImports']['undoCounts']>(() =>
+      Promise.resolve({ created: 3, undone: 0, kept: 2, records: [] }),
+    );
+    installApi({ statementImports: { undoCounts, list: listOf([statement(1)]) } });
+    const screen = await render(page());
+    await screen
+      .getByRole('table', { name: 'Statements' })
+      .getByRole('checkbox', { name: 'Select row' })
+      .first()
+      .click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+
+    await expect
+      .element(
+        screen
+          .getByRole('dialog', { name: 'Confirm Deletion' })
+          .getByText('3 transactions they created will be deleted, and 2 values written again later will stay.'),
+      )
+      .toBeVisible();
+  });
+
+  it('Confirm Deletion opens once it knows what the undo does, with all of it at once', async () => {
+    let answer!: () => void;
+    const undoCounts = vi.fn<Api['statementImports']['undoCounts']>(
+      () => new Promise((resolve) => (answer = () => resolve({ created: 3, undone: 1, kept: 0, records: [] }))),
+    );
+    installApi({ statementImports: { undoCounts, list: listOf([statement(1)]) } });
+    const screen = await render(page());
+    await screen
+      .getByRole('table', { name: 'Statements' })
+      .getByRole('checkbox', { name: 'Select row' })
+      .first()
+      .click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+
+    await expect.poll(() => undoCounts).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const dialog = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await expect.element(dialog).not.toBeInTheDocument();
+    answer();
+    await expect
+      .element(dialog.getByText(/^3 transactions they created will be deleted, and 1 value they wrote will go back/))
+      .toBeVisible();
   });
 
   it('a filter set by a link is shown and is cleared by Clear filters', async () => {

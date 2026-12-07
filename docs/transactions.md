@@ -152,8 +152,8 @@ to date when the institution changed it.
 **Workflow.**
 
 1. User picks a default currency and a year, and browses transactions, newest first.
-2. User filters by institution, account type, account, flow, original amount, original currency, status, statement,
-   and operation.
+2. User filters by status, institution, account type, account, flow, original amount, original currency, bank
+   status, statement, and operation.
 3. User searches for an operation id or a counterparty account.
 4. The app shows money in and money out.
 
@@ -165,7 +165,9 @@ to date when the institution changed it.
 - [ ] Every transaction comes with its account and the institution of the account, as for
       [balances](balances.md#list-and-browse).
 - [ ] Flow Money In shows the transactions with an amount of 0 or more, Money Out those below zero.
-- [ ] The statuses to filter by are those of every stored transaction, each once.
+- [ ] Every transaction comes with its [status](transaction-links.md#status-of-a-transaction): Pending, Approved, or
+      Ignored, and the status filter keeps those of the chosen ones.
+- [ ] The bank statuses to filter by are those of every stored transaction, each once.
 - [ ] The original amount filter keeps transactions whose original amount, without its minus, is between the two
       bounds, as for [expenses](expenses.md#list-and-browse).
 - [ ] Search is a partial, case-insensitive match on every text value of a transaction and the name of the
@@ -176,8 +178,8 @@ to date when the institution changed it.
 - [ ] With a currency chosen, the response includes money in and money out (as an amount of 0 or more), each with the
       number of its transactions and of those unconverted; money in has those of 0 or more, money out those below
       zero.
-- [ ] The details of a transaction show its [history](statements.md#history-of-a-transaction) and link to the
-      statements that wrote it.
+- [ ] The details of a transaction show its [history](statements.md#history-of-a-transaction), link to the
+      statements that wrote it, and list its records read only, each opening on its own page.
 
 ---
 
@@ -194,6 +196,8 @@ to date when the institution changed it.
 
 - [ ] Selection follows the [selection model of expenses](expenses.md#shared-concept-selection-model).
 - [ ] The statements of the accounts stay.
+- [ ] The records made of the transactions are deleted with them, and the warning names them per table; see
+      [Transaction Links](transaction-links.md#the-transaction-goes-away).
 
 ---
 
@@ -213,3 +217,5 @@ to date when the institution changed it.
 - [ ] The import of `transactions.csv` follows the duplicate rules above, creates no account, and records no
       statement; importing the same file twice adds nothing the second time.
 - [ ] `statements.csv` is not read.
+- [ ] `transactions.csv` has the column Ignored, Yes or No; an import ignores a transaction marked Yes. No record is
+      linked to an imported transaction.

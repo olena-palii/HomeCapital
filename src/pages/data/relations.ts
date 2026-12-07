@@ -76,8 +76,8 @@ export function relationPage(table: string, id: number): PageFilters | undefined
   return target && { page: target.page, filters: target.filter(id) };
 }
 
-/** A page opened with filters applied. */
-export type PageFilters = { page: PageId; filters: Record<string, unknown> };
+/** A page opened with filters applied, and with the details of a record open. */
+export type PageFilters = { page: PageId; filters: Record<string, unknown>; details?: number };
 
 /** How a page opens another one with filters, and the filters it was opened with itself. */
 export type PageLinks = {
@@ -85,6 +85,8 @@ export type PageLinks = {
   open: (target: PageFilters) => void;
   /** The filters this page was opened with; none when it was opened from the menu. */
   filters?: Record<string, unknown>;
+  /** The record whose details this page was opened with; none when it was opened from the menu. */
+  details?: number;
   /** The way back to the page whose link opened this one, kept as it was; none after a write or from the menu. */
   back?: PageBack;
   /** Called after every write on this page: the page it was opened from no longer shows what is stored. */

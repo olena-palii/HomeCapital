@@ -17,6 +17,10 @@ expense or an income, with what was sent and what was received each kept on its 
 
 ## Global rules
 
+- [ ] A side of a transfer may be made of a transaction on Reconciliation: it takes its date, currency, and account,
+      which stay locked while the transaction is there, and the amount it was made with, which may change; the other
+      side changes as before. The details show the transaction of each side, and the filter Linked to a transaction keeps
+      the transfers with a side made of one, or without; see [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] A transfer is one move of money. It has a type and one or two sides: the outgoing side, what was sent from an
       account, and the incoming side, what was received on an account. A side that is not known, such as the other
       side of a row of a bank statement, does not exist.

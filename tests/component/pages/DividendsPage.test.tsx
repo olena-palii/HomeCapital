@@ -23,6 +23,7 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   rate_match: 'exact',
   description: 'Q1',
   refund_of_id: null,
+  transaction_id: null,
   account_id: null,
   account: null,
   created_at: 0,

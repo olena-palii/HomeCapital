@@ -94,12 +94,15 @@ function localDateTime(seconds: number): string {
   return `${localDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** What deleting statement imports does: the transactions deleted, and the fields that go back or stay. */
-export type UndoCounts = { created: number; undone: number; kept: number };
+/**
+ * What deleting statement imports does: the transactions deleted, the fields that go back or stay, and the records
+ * made of the deleted transactions that go with them, per table.
+ */
+export type UndoCounts = { created: number; undone: number; kept: number; records: Relation[] };
 
 /** What the undo of imports writes: the transactions it deletes and the values it writes back. */
 type UndoPlan = {
-  counts: UndoCounts;
+  counts: Omit<UndoCounts, 'records'>;
   deleted: number[];
   values: Map<number, Record<string, unknown>>;
 };
@@ -305,7 +308,9 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   undoCounts(
     selection: TableSelection<FilterDtoOf<Fields> & StatementImportFilters, StatementImportViewRow>,
   ): UndoCounts {
-    return this.undoPlan(this.selectedIds(selection)).counts;
+    const plan = this.undoPlan(this.selectedIds(selection));
+    const records = this.transactions.recordCounts(plan.deleted);
+    return { ...plan.counts, records };
   }
 
   /**
@@ -322,10 +327,14 @@ export class StatementImportService extends ImportService<StatementImportViewRow
     try {
       return inTransaction(this.transact, () => {
         const plan = this.undoPlan(ids);
+        const records = this.transactions.recordCounts(plan.deleted);
         this.transactions.revert(plan.values);
-        if (plan.deleted.length > 0) this.transactions.batchDelete(plan.deleted);
+        if (plan.deleted.length > 0) {
+          const removed = this.transactions.batchDelete(plan.deleted);
+          if (!removed.ok) throw new Error(removed.issues.map((issue) => issue.message).join('; '));
+        }
         const { deleted } = this.repository.delete(ids);
-        return { ok: true, data: { ...plan.counts, deleted: deleted.length, failed: 0, errors: [] } };
+        return { ok: true, data: { ...plan.counts, records, deleted: deleted.length, failed: 0, errors: [] } };
       });
     } catch (error) {
       // A value that goes back may not fit the values another import left, such as a currency without its amount.
@@ -340,7 +349,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
    * @param ids - the statement imports.
    */
   private undoPlan(ids: number[]): UndoPlan {
-    const counts: UndoCounts = { created: 0, undone: 0, kept: 0 };
+    const counts = { created: 0, undone: 0, kept: 0 };
     // Each import once, newest first, with what it wrote.
     const imports = [...new Set(ids)].sort((a, b) => b - a).map((id) => this.statements.writesOf(id));
     // A transaction one of them created is deleted: what any of them wrote on it neither goes back nor stays.

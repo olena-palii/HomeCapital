@@ -6,6 +6,7 @@ import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import {
@@ -51,10 +52,11 @@ type IncomeChoices = RecordAccountChoices & {
 };
 
 /** The description of the page (user-interface.md 5.5). */
-const incomesConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const incomesConfig = (api: () => typeof window.api.incomes = () => window.api.incomes) =>
   recordPage<typeof window.api.incomes, IncomeFilter, IncomeValues, IncomeChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.incomes,
+    api,
     title: 'Incomes',
     total: { label: 'Total Incomes' },
     // Income that was taken back is a reversal.
@@ -65,6 +67,9 @@ const incomesConfig = () =>
       table: 'incomes',
       mirrored: ['category_id', 'passive'],
     },
+    // The transaction the record was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="incomes" id={row.id} version={page.answer} />,
     recordName: 'income',
     validate: accountRequired,
     fileName: 'incomes',

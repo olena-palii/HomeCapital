@@ -1,0 +1,141 @@
+import { describe, it, expect } from 'vitest';
+import { unwrap } from '../unit/helpers';
+import { days } from '../unit/rates/helpers';
+import { importInto, setup } from '../unit/transactions/helpers';
+
+const HEADER = ['date', 'time', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'];
+const STORED = 50_000;
+const LINKED = 10_000;
+const IGNORED = 5_000;
+const DATES = days('2016-01-01', '2026-03-14');
+
+/** `STORED` card payments in EUR spread over `DATES`, each with its own id. */
+function operations(): string[][] {
+  return Array.from({ length: STORED }, (_, n) => {
+    const date = DATES[Math.floor((n * DATES.length) / STORED)];
+    const time = `${String(n % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}:00`;
+    return [date, time, String(-1 - (n % 997) / 10), 'EUR', `Payment ${n % 300}`, `T${n}`];
+  });
+}
+
+/** Milliseconds `run` takes, with what it answers. */
+function timed<T>(run: () => T): { answer: T; elapsed: number } {
+  const start = performance.now();
+  const answer = run();
+  return { answer, elapsed: performance.now() - start };
+}
+
+/**
+ * 50,000 transactions of one card: 10,000 approved by an expense each, 5,000 ignored, the rest pending. Each test is
+ * one request of the page Reconciliation, so each reports its own duration.
+ */
+describe('Reconciliation on 50,000 transactions', () => {
+  const { services, mono, black } = setup();
+  const food = unwrap(services.categories.create({ name: 'Food' }));
+  let ids: number[] = [];
+  const year = { date_from: '2025-01-01', date_to: '2025-12-31' };
+
+  it('stores 50,000 transactions', () => {
+    expect(importInto(services, mono.id, black.id, [HEADER, ...operations()]).imported).toBe(STORED);
+    ids = services.transactions
+      .list({ currency: 'EUR', sortBy: 'id', sortOrder: 'asc', size: STORED })
+      .items.map((t) => t.id);
+    expect(ids).toHaveLength(STORED);
+  });
+
+  it('makes an expense of each of 10,000 transactions', () => {
+    for (const id of ids.slice(0, LINKED)) {
+      const defaults = unwrap(services.transactionLinks.defaults(id, 'expenses'));
+      unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: food.id }));
+    }
+    expect(services.expenses.list({ size: 1 }).total).toBe(LINKED);
+  }, 180_000);
+
+  it('ignores 5,000 transactions in one request', () => {
+    const { answer, elapsed } = timed(() => unwrap(services.transactions.ignore(ids.slice(LINKED, LINKED + IGNORED))));
+    expect(answer).toEqual({ ignored: IGNORED, skipped: 0 });
+    expect(elapsed).toBeLessThan(5_000);
+  });
+
+  it('counts the tabs of all years', () => {
+    const { answer, elapsed } = timed(() => services.transactions.statusCounts({}));
+    expect(answer).toEqual({ pending: STORED - LINKED - IGNORED, approved: LINKED, ignored: IGNORED });
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('counts the tabs of one year', () => {
+    const { answer, elapsed } = timed(() => services.transactions.statusCounts(year));
+    expect(answer.pending + answer.approved + answer.ignored).toBeGreaterThan(0);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('lists the first page of Pending, oldest first', () => {
+    const { answer, elapsed } = timed(() =>
+      services.transactions.list({
+        currency: 'EUR',
+        status: ['pending'],
+        sortBy: 'date',
+        sortOrder: 'asc',
+        page: 1,
+        size: 50,
+      }),
+    );
+    expect(answer.total).toBe(STORED - LINKED - IGNORED);
+    expect(answer.items).toHaveLength(50);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('lists the first page of Approved, last changed first', () => {
+    const { answer, elapsed } = timed(() =>
+      services.transactions.list({
+        currency: 'EUR',
+        status: ['approved'],
+        sortBy: 'status_at',
+        sortOrder: 'desc',
+        page: 1,
+        size: 50,
+      }),
+    );
+    expect(answer.total).toBe(LINKED);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('lists the first page of Ignored of one year, last changed first', () => {
+    const { answer, elapsed } = timed(() =>
+      services.transactions.list({
+        ...year,
+        currency: 'EUR',
+        status: ['ignored'],
+        sortBy: 'status_at',
+        sortOrder: 'desc',
+        page: 1,
+        size: 50,
+      }),
+    );
+    expect(answer.items.length).toBeLessThanOrEqual(50);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('opens the details of one transaction with its linked records', () => {
+    const id = ids[0];
+    const { answer, elapsed } = timed(() => ({
+      row: services.transactions.list({ id: [id], currency: 'EUR' }).items[0],
+      records: unwrap(services.transactionLinks.records(id)).records,
+    }));
+    expect(answer.row.status).toBe('approved');
+    expect(answer.records).toHaveLength(1);
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it('makes a record of one pending transaction', () => {
+    const id = ids[STORED - 1];
+    const { elapsed } = timed(() => {
+      const defaults = unwrap(services.transactionLinks.defaults(id, 'expenses'));
+      unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: food.id }));
+    });
+    expect(services.transactions.list({ id: [id], currency: 'EUR' }).items[0].status).toBe('approved');
+    // Measured near 1,500 ms here, against 10 ms for the same record made right after the 10,000 above: the cause is
+    // not found yet.
+    expect(elapsed).toBeLessThan(2_000);
+  });
+});

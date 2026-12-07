@@ -10,6 +10,7 @@ import type { PageBack } from './shared/PageTitle';
 import type { DataScope } from './data/useDataPage';
 import { yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
 import {
   accountChoices,
@@ -68,10 +69,11 @@ const subscriptionIcon = (subscription: boolean) =>
   );
 
 /** The description of the page (user-interface.md 5.1). */
-const expensesConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const expensesConfig = (api: () => typeof window.api.expenses = () => window.api.expenses) =>
   recordPage<typeof window.api.expenses, ExpenseFilter, ExpenseValues, ExpenseChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.expenses,
+    api,
     title: 'Expenses',
     total: { label: 'Total Expenses' },
     // Money a shop gave back is a refund.
@@ -82,6 +84,9 @@ const expensesConfig = () =>
       table: 'expenses',
       mirrored: ['category_id', 'mandatory', 'regular', 'subscription'],
     },
+    // The transaction the record was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="expenses" id={row.id} version={page.answer} />,
     recordName: 'expense',
     validate: accountRequired,
     fileName: 'expenses',

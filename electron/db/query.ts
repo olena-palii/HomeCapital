@@ -24,7 +24,7 @@ export class Query {
    * @returns the SQL condition.
    */
   whereFromIds(ids: number[]): SQL {
-    return inArray(this.columns.id, ids);
+    return oneOfValues(this.columns.id, ids);
   }
 
   /**
@@ -41,7 +41,7 @@ export class Query {
       if (alternatives.length > 0 && alternatives.every((sql) => sql !== undefined))
         conditions.push(or(...alternatives));
     }
-    if (excludeIds?.length) conditions.push(notInArray(this.columns.id, excludeIds));
+    if (excludeIds?.length) conditions.push(noneOf(this.columns.id, excludeIds));
     if (search) conditions.push(this.likeCondition(search));
     return and(...conditions);
   }
@@ -55,7 +55,7 @@ export class Query {
     const conditions: SQL[] = [];
     if (filter) conditions.push(...this.equalityConditions(filter));
     if (ranges) conditions.push(...this.rangeConditions(ranges));
-    if (oneOf) conditions.push(...oneOf.map((o) => inArray(this.columns[o.column as string], [...o.values])));
+    if (oneOf) conditions.push(...oneOf.map((o) => oneOfValues(this.columns[o.column as string], o.values)));
     if (notNull) conditions.push(...notNull.map((column) => isNotNull(this.columns[column as string])));
     return conditions;
   }
@@ -128,9 +128,38 @@ export class Query {
     const clauses = search.columns.map((c) =>
       like(sql`lower(cast(${this.columns[c as string]} as text))`, sql`${pattern} ESCAPE '\\'`),
     );
-    const others = (search.orOneOf ?? []).map((o) => inArray(this.columns[o.column as string], [...o.values]));
+    const others = (search.orOneOf ?? []).map((o) => oneOfValues(this.columns[o.column as string], o.values));
     return or(...clauses, ...others);
   }
+}
+
+/**
+ * Above this many values a list goes to SQLite as one JSON value, as SQLite takes at most 32,766 values in one query.
+ */
+const VALUES_PER_LIST = 500;
+
+/**
+ * `column IN (...)`; a list longer than `VALUES_PER_LIST` is read from one JSON value.
+ * @param column - the column.
+ * @param values - the allowed values.
+ * @returns the SQL condition.
+ */
+function oneOfValues(column: AnyColumn, values: readonly unknown[]): SQL {
+  return values.length > VALUES_PER_LIST
+    ? sql`${column} in (select value from json_each(${JSON.stringify(values)}))`
+    : inArray(column, [...values]);
+}
+
+/**
+ * `column NOT IN (...)`; a list longer than `VALUES_PER_LIST` is read from one JSON value.
+ * @param column - the column.
+ * @param values - the values left out.
+ * @returns the SQL condition.
+ */
+function noneOf(column: AnyColumn, values: readonly unknown[]): SQL {
+  return values.length > VALUES_PER_LIST
+    ? sql`${column} not in (select value from json_each(${JSON.stringify(values)}))`
+    : notInArray(column, [...values]);
 }
 
 /**

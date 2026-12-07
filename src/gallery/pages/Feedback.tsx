@@ -1,5 +1,7 @@
-import { CircleAlert, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { CircleAlert, CircleCheck, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
 import {
+  Button,
   CutText,
   EmptyState,
   MessageBox,
@@ -7,6 +9,7 @@ import {
   Spinner,
   StatusBadge,
   SyncBadge,
+  Toast,
   Tooltip,
 } from '../../components/base';
 import type { StatusKind, StatusVariant } from '../../components/base';
@@ -167,23 +170,41 @@ export function IndicatorsPage() {
   );
 }
 
-/** Refresh pill inside a scrollable area that matches the working area padding. */
+/** Refresh pill and toast notification inside the Feedback group. */
 export function RefreshPillPage() {
+  const [toastOpen, setToastOpen] = useState(false);
   return (
-    <Section title="Refresh pill">
-      {/* Scrolls like the working area, with its 24px bottom padding: the pill stays on that padding. */}
-      <div className="h-64 w-full max-w-xl overflow-y-auto rounded-lg border border-border bg-surface px-6 pt-6 pb-6">
-        <div className="flex min-h-full flex-col">
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 12 }, (_, index) => (
-              <p key={index} className="font-body text-text">
-                Row {index + 1}
-              </p>
-            ))}
+    <div className="flex flex-col gap-8">
+      <Section title="Refresh pill">
+        {/* Scrolls like the working area, with its 24px bottom padding: the pill stays on that padding. */}
+        <div className="h-64 w-full max-w-xl overflow-y-auto rounded-lg border border-border bg-surface px-6 pt-6 pb-6">
+          <div className="flex min-h-full flex-col">
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 12 }, (_, index) => (
+                <p key={index} className="font-body text-text">
+                  Row {index + 1}
+                </p>
+              ))}
+            </div>
+            <RefreshPill onRefresh={() => {}} />
           </div>
-          <RefreshPill onRefresh={() => {}} />
         </div>
-      </div>
-    </Section>
+      </Section>
+
+      <Section title="Toast">
+        <Button variant="secondary" onClick={() => setToastOpen(true)}>
+          Show toast
+        </Button>
+        {toastOpen && (
+          <Toast
+            tone="success"
+            icon={CircleCheck}
+            message="Transaction approved"
+            action={{ label: 'Open', onClick: () => {} }}
+            onClose={() => setToastOpen(false)}
+          />
+        )}
+      </Section>
+    </div>
   );
 }

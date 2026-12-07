@@ -400,9 +400,18 @@ export abstract class AccountRecordService<
 
   /**
    * Updates the selected records. A currency is never changed unless the update names it: a record the update
-   * would leave in another currency than its account is skipped whole and counted in `otherCurrency`.
+   * would leave in another currency than its account is skipped whole and counted in `otherCurrency`. A record made
+   * of a transaction keeps its date, amount, currency, and account, and is counted in `locked`.
    */
   override batchUpdate(
+    selection: TableSelection<FilterDtoOf<TFields>, TRow>,
+    patch: Partial<CreateInputOf<TFields>>,
+  ): Result<UpdateResult> {
+    return this.skippingLocked(selection, patch, (rows, changes) => this.batchUpdateOnAccounts(rows, changes));
+  }
+
+  /** The batch update of `batchUpdate`, after the records made of a transaction lost the values they keep. */
+  private batchUpdateOnAccounts(
     selection: TableSelection<FilterDtoOf<TFields>, TRow>,
     patch: Partial<CreateInputOf<TFields>>,
   ): Result<UpdateResult> {

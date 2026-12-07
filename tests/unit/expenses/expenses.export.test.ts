@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from './helpers';
 import type { ExpenseServices } from './helpers';
+import { linksSetup } from '../transaction-links/helpers';
 import { UNKNOWN_CATEGORY_ID } from '@services';
 import type { ExpenseField } from '@services';
 
@@ -109,5 +110,37 @@ describe('ExpenseService.export unknown sort column', () => {
     expect(() => services.expenses.export({ currency: 'EUR', sortBy: 'foo' as never }, columns)).toThrow(
       'Cannot sort by "foo". Sortable columns: id, created_at',
     );
+  });
+});
+
+describe('ExpenseService.export of a record made of a transaction', () => {
+  it('the export of a table includes bank_description of the transaction when asked, and an import ignores it', () => {
+    const { services, food, link } = linksSetup();
+    link('Groceries', 'expenses', { original_amount: 45, category_id: food.id, description: 'Weekly' });
+    unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 10,
+        original_currency: 'EUR',
+        category_id: food.id,
+        description: 'Typed',
+      }),
+    );
+    const columns = ['description', 'bank_description', 'original_amount'] as ExpenseField[];
+
+    const exported = unwrap(services.expenses.export({ sortBy: 'id', sortOrder: 'asc' }, columns));
+    expect(exported).toEqual([
+      ['description', 'bank_description', 'original_amount'],
+      ['Weekly', 'Groceries', '45'],
+      ['Typed', '', '10'],
+    ]);
+
+    const fresh = newExpenseServices();
+    const result = fresh.expenses.import([
+      ['date', 'original_amount', 'original_currency', 'category', 'bank_description'],
+      ['2026-03-10', '45', 'EUR', 'Food', 'Groceries'],
+    ]);
+    expect(result).toMatchObject({ imported: 1, failed: 0 });
+    expect(fresh.expenses.list().items[0]).toMatchObject({ transaction_id: null, description: null });
   });
 });

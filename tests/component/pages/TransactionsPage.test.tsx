@@ -27,6 +27,11 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   last_four: '1234',
   account_currency: 'EUR',
   account_status: 'active',
+  ignored_at: null,
+  records: 0,
+  linked_amount: 0,
+  status: 'pending',
+  status_at: null,
   original_amount: -12.5,
   original_currency: 'EUR',
   amount: -12.5,
@@ -212,7 +217,7 @@ describe('Transactions page', () => {
     expect(table.getByRole('row').nth(1).element().textContent).toContain('-12.50');
 
     await screen.getByRole('button', { name: 'Default columns' }).click();
-    for (const name of ['Status', 'Bank Category', 'Balance After', 'Bank Original Amount', 'Asset', 'Direction'])
+    for (const name of ['Bank Status', 'Bank Category', 'Balance After', 'Bank Original Amount', 'Asset', 'Direction'])
       await browser.getByRole('menuitemcheckbox', { name, exact: true }).click();
     await userEvent.keyboard('{Escape}');
     await expect
@@ -227,7 +232,7 @@ describe('Transactions page', () => {
         'Bank Original Amount',
         'Balance After',
         'Description',
-        'Status',
+        'Bank Status',
         'Bank Category',
       ]);
     await expect.element(table.getByText('Done')).toBeVisible();
@@ -259,7 +264,7 @@ describe('Transactions page', () => {
     await browser.getByRole('menuitemcheckbox', { name: 'Columns with data' }).click();
     await expect.element(browser.getByRole('menuitemcheckbox', { name: 'Columns with data' })).toBeChecked();
     await userEvent.keyboard('{Escape}');
-    await expect.poll(headers).toEqual([...defaults, 'Status']);
+    await expect.poll(headers).toEqual([...defaults, 'Bank Status']);
     expect(filledColumns.mock.lastCall?.[0]).toMatchObject({ date_from: '2025-01-01', date_to: '2025-12-31' });
 
     await screen.getByRole('textbox', { name: 'Search' }).fill('tea');
@@ -304,7 +309,7 @@ describe('Transactions page', () => {
     expect(row().element().textContent).toContain('UAH');
   });
 
-  it('the filters are Institutions, Account Type, Accounts, Flow, Original Amount, Original Currency, and Status', async () => {
+  it('the filters are Status, Institutions, Account Type, Accounts, Flow, Original Amount, Original Currency, and Bank Status', async () => {
     const list = listStub();
     installApi({ transactions: { list } });
     const screen = await render(page());
@@ -312,18 +317,19 @@ describe('Transactions page', () => {
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     const panel = screen.getByRole('region', { name: 'Filters' });
-    await expect.element(panel.getByRole('group', { name: 'Status' })).toBeVisible();
+    await expect.element(panel.getByRole('group', { name: 'Bank Status' })).toBeVisible();
     const titles = [
       ...panel.element().querySelectorAll('[role="group"][aria-labelledby] > div > span:first-child'),
     ].map((span) => span.textContent);
     expect(titles).toEqual([
+      'Status',
       'Institutions',
       'Account Type',
       'Accounts',
       'Flow',
       'Original Amount',
       'Original Currency',
-      'Status',
+      'Bank Status',
     ]);
 
     const amount = panel.getByRole('group', { name: 'Original Amount' });
@@ -355,7 +361,7 @@ describe('Transactions page', () => {
     await expect.element(group.getByRole('button', { name: 'CZK' })).not.toBeInTheDocument();
   });
 
-  it('the Flow and Status filters send flow and bank_status; Status offers the stored statuses', async () => {
+  it('the Flow and Bank Status filters send flow and bank_status; Bank Status offers the stored statuses', async () => {
     const list = listStub();
     installApi({ transactions: { list } });
     const screen = await render(page());
@@ -365,7 +371,7 @@ describe('Transactions page', () => {
     const panel = screen.getByRole('region', { name: 'Filters' });
     await panel.getByRole('group', { name: 'Flow' }).getByRole('button', { name: 'Money Out' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ flow: ['out'] });
-    await panel.getByRole('group', { name: 'Status' }).getByRole('combobox').click();
+    await panel.getByRole('group', { name: 'Bank Status' }).getByRole('combobox').click();
     await expect.element(browser.getByRole('option', { name: 'Pending' })).toBeVisible();
     expect(optionNames()).toEqual(expect.arrayContaining(['Done', 'Pending']));
     await browser.getByRole('option', { name: 'Pending' }).click();
@@ -564,7 +570,7 @@ describe('Transactions page', () => {
     await expect.element(panel.getByText('Institution')).toBeVisible();
     const labels = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
     expect(labels).toEqual(
-      expect.arrayContaining(['Date', 'Time', 'Institution', 'Account', 'Description', 'Status', 'Counterparty']),
+      expect.arrayContaining(['Date', 'Time', 'Institution', 'Account', 'Description', 'Bank Status', 'Counterparty']),
     );
     expect(labels).not.toContain('Transaction ID');
     expect(labels).not.toContain('Asset');
@@ -657,7 +663,7 @@ describe('Transactions page', () => {
       'Constant Symbol',
       'Specific Symbol',
       'Reference',
-      'Status',
+      'Bank Status',
       'Bank Category',
       'Commission Amount',
       'Commission Currency',
@@ -671,6 +677,123 @@ describe('Transactions page', () => {
     ]);
     // The amount converted to the header currency is not shown.
     await expect.element(panel.getByText('-0.50')).not.toBeInTheDocument();
+  });
+});
+
+describe('Transactions page and the records of a transaction', () => {
+  it('Transactions has the filter Status, and no column Status', async () => {
+    const list = listStub([transaction(1, { status: 'approved', records: 1, linked_amount: -12.5 })]);
+    installApi({ transactions: { list } });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    await expect.element(table.getByText('Coffee')).toBeVisible();
+
+    expect(table.getByRole('columnheader', { name: 'Status', exact: true }).elements()).toHaveLength(0);
+    expect(table.getByText('Approved').elements()).toHaveLength(0);
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    expect(browser.getByRole('menuitemcheckbox', { name: 'Status', exact: true }).elements()).toHaveLength(0);
+    await userEvent.keyboard('{Escape}');
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const status = screen.getByRole('region', { name: 'Filters' }).getByRole('group', { name: 'Status', exact: true });
+    await status.getByRole('button', { name: 'Pending' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['pending'] });
+  });
+
+  it('Export CSV writes the columns shown, which have no Status', async () => {
+    const exportRows = vi.fn((_selection: object, columns: string[]) =>
+      Promise.resolve({ ok: true as const, data: [columns.map(String)] }),
+    );
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/transactions.csv' } }),
+    );
+    installApi({ transactions: { export: exportRows }, files: { saveCsv } });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+    expect(exportRows.mock.lastCall?.[1]).not.toContain('status');
+  });
+
+  it('the details show the status of the transaction next to their title, not among the values', async () => {
+    installApi({ transactions: { list: listStub([transaction(1, { status: 'approved' })]) } });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee').click();
+
+    const panel = screen.getByRole('complementary', { name: 'Transaction Details' });
+    const title = panel.getByRole('heading', { name: 'Transaction Details' });
+    await expect.element(title).toBeVisible();
+    expect(title.element().parentElement?.textContent).toContain('Approved');
+    const terms = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(terms).not.toContain('Status');
+    expect(terms).toContain('Description');
+  });
+
+  it('the details of a transaction list Linked Records read only, each opening its record on its page', async () => {
+    const open = vi.fn();
+    installApi({
+      transactionLinks: {
+        records: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              status: 'approved' as const,
+              amount: -12.5,
+              currency: 'EUR',
+              linked: -12.5,
+              remainder: 0,
+              records: [
+                {
+                  table: 'expenses' as const,
+                  id: 7,
+                  original_amount: 12.5,
+                  adds: -12.5,
+                  description: null,
+                  label: 'Food',
+                },
+              ],
+            },
+          }),
+      },
+    });
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    await screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee').click();
+
+    const records = screen
+      .getByRole('complementary', { name: 'Transaction Details' })
+      .getByRole('region', { name: 'Linked Records' });
+    await expect.element(records.getByText('Food')).toBeVisible();
+    await expect.element(records.getByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    await expect.element(records.getByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    await records.getByRole('button', { name: /Food/ }).click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/expenses', filters: { transaction_id: ['1'] }, details: 7 });
+  });
+
+  it('deleting transactions with records warns with the counts per table', async () => {
+    const relations = vi.fn(() =>
+      Promise.resolve([
+        { table: 'commissions', count: 2, currencies: [] },
+        { table: 'expenses', count: 12, currencies: [] },
+        { table: 'transfer_sides', count: 1, currencies: [] },
+        { table: 'statement_imports', count: 1, currencies: [] },
+      ]),
+    );
+    installApi({ transactions: { relations } });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    await expect.element(table.getByText('Coffee')).toBeVisible();
+
+    await table.getByRole('checkbox').last().click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+
+    await expect
+      .element(
+        screen
+          .getByRole('dialog', { name: 'Confirm Deletion' })
+          .getByText('Also deletes 2 commissions, 12 expenses, and 1 side of a transfer.'),
+      )
+      .toBeVisible();
   });
 });
 

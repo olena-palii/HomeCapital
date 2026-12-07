@@ -21,6 +21,10 @@ here.
 
 ## Global rules
 
+- [ ] A tax may be made of a transaction on Reconciliation: it takes its date, currency, and account, which
+      stay locked while the transaction is there, and the amount it was made with, which may change. The details show the
+      transaction, and the filter Linked to a transaction keeps the taxes with one, or without one; see
+      [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] A tax may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
 - [ ] A tax has a date, an original amount, and an original currency; country, type, year, and description are optional.
 - [ ] A tax is a withholding tax when it was withheld from a payment as it was made, such as the tax a broker keeps

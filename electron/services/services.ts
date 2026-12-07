@@ -54,6 +54,7 @@ import {
   transactions,
   transactionsConverted,
   transactionsView,
+  transactionRecordsView,
 } from '@db';
 import type { DrizzleDB } from '@db';
 import { ClientError } from './clients';
@@ -91,6 +92,7 @@ import { TaxService } from './taxes';
 import { CommissionService } from './commissions';
 import { FeeService } from './fees';
 import { RefundService } from './refunds';
+import { TransactionLinkService } from './transaction-links';
 import { TaxesDueService } from './taxes-due';
 import { PortfolioValuationService } from './portfolio-valuation';
 import { InvestmentReportService } from './investment-reports';
@@ -323,6 +325,8 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(transactionService);
+  for (const records of [expenseService, incomeService, taxService, commissionService, dividendService])
+    records.setTransactionsSource((ids) => transactionService.descriptions(ids));
   const statementImportService = new StatementImportService(
     new StatementImportStore(statementImportRepo, new DrizzleReadRepository(db, statementImportsView)),
     accountService,
@@ -375,6 +379,24 @@ export function createServices(
       taxes: taxService,
     },
     { categories: categoryService, incomeCategories: incomeCategoryService, stocks: stockService },
+  );
+  const transactionLinkService = new TransactionLinkService(
+    {
+      expenses: expenseService,
+      incomes: incomeService,
+      taxes: taxService,
+      commissions: commissionService,
+      dividends: dividendService,
+      transfers: transferService,
+    },
+    transactionService,
+    new DrizzleReadRepository(db, transactionRecordsView),
+    {
+      categories: categoryService,
+      incomeCategories: incomeCategoryService,
+      stocks: stockService,
+      accounts: accountService,
+    },
   );
   const taxesDueService = new TaxesDueService(
     new DrizzleReadRepository(db, incomesView),
@@ -488,6 +510,7 @@ export function createServices(
     transactions: transactionService,
     fees: feeService,
     refunds: refundService,
+    transactionLinks: transactionLinkService,
     taxesDue: taxesDueService,
     accountBalances: accountBalanceService,
     portfolio: portfolioService,

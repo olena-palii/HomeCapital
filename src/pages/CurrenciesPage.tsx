@@ -22,6 +22,7 @@ import {
   DetailsPanel,
   Pagination,
   ResyncDialog,
+  useHeldRecord,
   usePanelLoad,
   usePanelReveal,
 } from '../components/data';
@@ -207,14 +208,20 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
   const [adding, setAdding] = useState<CurrencyDto>();
   /** The row of the details panel, while it is among the rows shown. */
   const [detailsId, setDetailsId] = useState<number>();
-  const detailsRow = state.rows.find((row) => row.id === detailsId);
-  const detailsCode = detailsRow?.code;
   // Set by Left or Right with the panel open: the panel shows the first currency of the page asked for once it loads.
   const [openFirst, setOpenFirst] = useState(false);
+  // The currency of the panel in this render: the one it moves to once the rows it waits for loaded, so the panel
+  // never passes through none on the way to it.
+  let currentId = detailsId;
   if (openFirst && !state.loading) {
     setOpenFirst(false);
-    if (!detailsRow) setDetailsId(state.rows[0]?.id);
+    if (!state.rows.some((row) => row.id === detailsId)) {
+      currentId = state.rows[0]?.id;
+      setDetailsId(currentId);
+    }
   }
+  const detailsRow = state.rows.find((row) => row.id === currentId);
+  const detailsCode = detailsRow?.code;
   /** The page before or after, with the details of its first currency; nothing past the first or the last page. */
   const stepPage = (step: -1 | 1) => {
     const next = state.page + step;
@@ -225,9 +232,11 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
   // The stored rates of the currency of the panel, loaded when it opens and whenever the sync status changes; the panel
   // opens with them and keeps those of the currency before until they load. A failed load leaves the values empty; the
   // next change of the sync status asks again.
-  const { loads: panelLoads, shown: panelShown } = usePanelReveal(detailsId !== undefined);
+  const { loads: panelLoads, shown: panelShown, ready } = usePanelReveal(currentId !== undefined, currentId);
+  // The values of the panel change with its rates: the currency before stays until they loaded for this one.
+  const panelRow = useHeldRecord(detailsRow, ready);
   const { data: rates } = usePanelLoad<RateSummary | undefined>(
-    detailsId,
+    currentId,
     () => (detailsCode === undefined ? Promise.resolve(undefined) : window.api.rates.summary(detailsCode)),
     [detailsCode, sync],
     panelLoads,
@@ -289,11 +298,11 @@ export function CurrenciesPage({ sync, onDefaultsChanged }: CurrenciesPageProps)
           onPageSizeChange={state.setPageSize}
         />
       </div>
-      {detailsRow && (
+      {detailsRow && panelRow && (
         <DetailsPanel
           waiting={!panelShown}
           title="Currency Details"
-          details={currencyDetails(detailsRow, sync, rates)}
+          details={currencyDetails(panelRow, sync, rates)}
           relations={null}
           action={{ label: 'Resync', icon: RefreshCw, onClick: () => setResyncing(true) }}
           onClose={() => {

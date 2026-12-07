@@ -24,7 +24,14 @@ import type {
   transfers,
   transfersFlatView,
 } from '@db';
-import { ConvertedService, convertibleFields, descriptionField, EnumField, PositiveNumberField } from './core';
+import {
+  ConvertedService,
+  convertibleFields,
+  descriptionField,
+  EnumField,
+  PositiveNumberField,
+  transactionIdField,
+} from './core';
 import type { ConvertedColumns, ConvertedInsert, ConvertedRow, CreateInputOf, Result, Transact } from './core';
 import { accountIdField } from './accounts';
 import type { AccountService } from './accounts';
@@ -43,6 +50,7 @@ const sideFields = (currencyCodes: readonly string[], accounts: AccountService, 
     direction: new EnumField('direction', transferDirections),
     account_id: accountIdField('account_id', accounts),
     description: descriptionField(),
+    transaction_id: transactionIdField(),
   }) as const;
 
 type SideFields = ReturnType<typeof sideFields>;
@@ -139,6 +147,7 @@ export const SIDE_COLUMNS = {
     original_amount: 'sent_amount',
     original_currency: 'sent_currency',
     description: 'sent_description',
+    transaction_id: 'sent_transaction_id',
   },
   incoming: {
     id: 'incoming_id',
@@ -147,11 +156,21 @@ export const SIDE_COLUMNS = {
     original_amount: 'received_amount',
     original_currency: 'received_currency',
     description: 'received_description',
+    transaction_id: 'received_transaction_id',
   },
 } as const satisfies Record<TransferDirection, Record<string, keyof TransferRow>>;
 
 /** The values of a side a caller writes, by the column of the side they go into. */
-const SIDE_VALUES = ['account_id', 'date', 'original_amount', 'original_currency', 'description'] as const;
+const SIDE_VALUES = [
+  'account_id',
+  'date',
+  'original_amount',
+  'original_currency',
+  'description',
+  'transaction_id',
+] as const;
+/** The values of a side the side is of: a side without them is not stored, whatever its transaction. */
+const OWN_VALUES = SIDE_VALUES.filter((key) => key !== 'transaction_id');
 
 /** What is written for a transfer: its type, its origin, and the values of each side. */
 export type TransferInsert = {
@@ -162,11 +181,13 @@ export type TransferInsert = {
   sent_amount?: number | null;
   sent_currency?: string | null;
   sent_description?: string | null;
+  sent_transaction_id?: number | null;
   to_account_id?: number | null;
   received_date?: string | null;
   received_amount?: number | null;
   received_currency?: string | null;
   received_description?: string | null;
+  received_transaction_id?: number | null;
 };
 
 type TransferTableRow = InferSelectModel<typeof transfers>;
@@ -325,7 +346,7 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
         values[columns[key]] !== undefined ? values[columns[key]] : stored?.[columns[key]],
       ]),
     );
-    if (SIDE_VALUES.every((key) => merged[key] == null)) {
+    if (OWN_VALUES.every((key) => merged[key] == null)) {
       if (sideId !== null) this.must(this.sides.delete(sideId));
     } else if (sideId === null) {
       const present = Object.entries(merged).filter(([, value]) => value != null);

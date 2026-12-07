@@ -3,15 +3,18 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type {
   AccountType,
   FilterOptions,
+  OneOfSpec,
   Origin,
   RateMatch,
   ReadRepository,
   Relation,
   Repository,
   SortSpec,
+  TransactionStatus,
   transactions,
 } from '@db';
 import {
+  BooleanField,
   ConvertedService,
   CurrencyCodeField,
   DateField,
@@ -33,9 +36,11 @@ import {
 } from './core';
 import type {
   AmountRangeFilter,
+  BatchDeleteResult,
   ConvertedColumns,
   ConvertedInsert,
   ConvertedRow,
+  DeleteResult,
   DuplicatePolicy,
   FieldsOf,
   FilterDtoOf,
@@ -46,6 +51,7 @@ import type {
   ListSummary,
   Result,
   ServiceDescription,
+  TableSelection,
   Transact,
   WriteCounts,
 } from './core';
@@ -212,7 +218,9 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_asset: new StringField('bank_asset').nullable(),
     bank_quantity: new SignedNumberField('bank_quantity').nullable(),
     bank_price: new SignedNumberField('bank_price').nullable(),
-  }) as const satisfies FieldsOf<TransactionDto>;
+    // Whether the transaction is ignored, as a file has it: an import ignores it at the time of the import.
+    ignored: new BooleanField('ignored').optional(),
+  }) as const satisfies FieldsOf<Omit<TransactionDto, 'ignored_at'> & { ignored: boolean }>;
 
 /** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
 type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
@@ -246,7 +254,14 @@ export type TransactionFilters = {
   statement_import_id?: number[];
   /** Read only with `statement_import_id`: only the transactions written that way. */
   operation?: StatementOperation[];
+  /** By the status worked out from the records, or ignored. */
+  status?: TransactionStatus[];
+  /** These transactions: the one a page opens with its details. */
+  id?: number[];
 };
+
+/** What a selection of transactions filters by. */
+type TransactionSelectionFilter = FilterDtoOf<Fields> & TransactionFilters;
 
 /**
  * What `list` answers as its summary, in the chosen currency: money in, and money out as a positive amount, each
@@ -254,14 +269,34 @@ export type TransactionFilters = {
  */
 export type TransactionSummary = { in: ListSummary; out: ListSummary };
 
+/** What a listed transaction says of its records and its status, as the view `transactions_list` works it out. */
+export type TransactionStatusColumns = {
+  records: number;
+  linked_amount: number;
+  status: TransactionStatus;
+  status_at: number | null;
+};
+
+/** What `TransactionService` reads of the records made of transactions, from the links service. */
+export type TransactionRecordsSource = {
+  /** The records of the transactions, per table. */
+  counts: (ids: number[]) => Relation[];
+  /** Every record of the transactions: what it adds, signed, and when it was made. */
+  added: (ids: number[]) => { transaction_id: number; adds: number; created_at: number }[];
+};
+
 /** A listed transaction in a chosen currency: one that is not converted has no rate. */
 export type TransactionListRow = TransactionDto &
-  Omit<ConvertedColumns, 'rate_match'> & { rate_match: RateMatch | null } & RecordAccountColumns;
+  Omit<ConvertedColumns, 'rate_match'> & { rate_match: RateMatch | null } & RecordAccountColumns &
+  TransactionStatusColumns;
 
 type TransactionList = ConvertedService<TransactionDto, TransactionInsert, Fields, never, TransactionSummary>['list'];
 /** What `TransactionService.list` takes: filters, sort, pagination, and the currency to convert into. */
-export type TransactionListOptions = NonNullable<Parameters<TransactionList>[0]> & TransactionFilters;
-export type TransactionListResult = ReturnType<TransactionList> & { items: RecordAccountColumns[] };
+export type TransactionListOptions = Omit<NonNullable<Parameters<TransactionList>[0]>, 'sortBy'> &
+  TransactionFilters & { sortBy?: keyof (TransactionDto & ConvertedColumns & TransactionStatusColumns) };
+export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> & {
+  items: (ReturnType<TransactionList>['items'][number] & RecordAccountColumns & TransactionStatusColumns)[];
+};
 
 /** A step of a statement: its rows, header first, and the field each header is read as. */
 export type StatementStep = {
@@ -316,6 +351,9 @@ export type TransactionHistoryEntry = Omit<StatementHistoryEntry, 'changes'> & {
 
 /** The dates `statementDates` reads from a file. */
 export type StatementDates = { dateFormat: string; from: string; to: string };
+
+/** A transaction an import or its undo changed: before and after. */
+export type TransactionChange = { before: TransactionDto; after: TransactionDto };
 
 /** Carries the period issue out of the transaction of an import. */
 const PERIOD_ISSUE: Issue = { field: 'period', message: errorPeriod };
@@ -800,11 +838,16 @@ export class TransactionService extends ConvertedService<
     return issue ? [issue] : [];
   }
 
-  /** A row takes the currency of its account, and the currency an amount cell writes after the amount. */
+  /**
+   * A row takes the currency of its account, and the currency an amount cell writes after the amount; a row of an
+   * ignored transaction is ignored now.
+   */
   protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
     const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
-    return rows.map((row) => {
+    const now = Math.floor(this.now().getTime() / 1000);
+    return rows.map(({ ignored, ...row }) => {
       const out: Record<string, unknown> = { ...row, account_id: Number(row.account_id) };
+      if (ignored === true) out.ignored_at = now;
       out.original_currency ??= byId.get(out.account_id as number)?.currency;
       for (const [amount, currency] of [
         ['bank_counterparty_amount', 'bank_counterparty_currency'],
@@ -864,6 +907,8 @@ export class TransactionService extends ConvertedService<
     /** What was done to the transaction of each written row: none for a created one. */
     const operations = new Map<TransactionInsert, StatementWrite>();
     let updated = 0;
+    /** The transactions an import changed, before and after. */
+    const changes: TransactionChange[] = [];
     for (const row of withId) {
       const stored = storedByKey.get(keyOf(row));
       if (!stored) {
@@ -884,7 +929,10 @@ export class TransactionService extends ConvertedService<
       const kept = stored as Record<string, unknown>;
       const fills = differs.every((key) => key === 'bank_status' || kept[key] === null || kept[key] === undefined);
       if (fills) updated += 1;
-      else changed.push(row);
+      else {
+        changed.push(row);
+        changes.push({ before: stored, after: writtenAs.get(row) as TransactionDto });
+      }
       operations.set(row, {
         transaction_id: stored.id,
         operation: fills ? 'updated' : 'changed',
@@ -921,6 +969,7 @@ export class TransactionService extends ConvertedService<
     }
     const plainInserted = plainFresh.length > 0 ? this.repository.insert(plainFresh).inserted : [];
     plainFresh.forEach((row, index) => writtenAs.set(row, plainInserted[index]));
+    if (changes.length > 0) this.tellChanged(changes);
     this.writtenRows = rows.flatMap((row) => {
       const dto = writtenAs.get(row);
       if (!dto) return [];
@@ -964,6 +1013,118 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
+   * A transaction with its records counted, what they add up to, and its status, as the view `transactions_list`
+   * works them out. Not listed in `methods`: `TransactionLinkService` reads it.
+   * @param id - the transaction.
+   * @returns the transaction; none for an unknown id.
+   */
+  statusOf(id: number): (TransactionDto & TransactionStatusColumns) | null {
+    return this.statusRows([id])[0] ?? null;
+  }
+
+  /**
+   * The description the bank gave transactions, for the export of records made of them. Not listed in `methods`.
+   * @param ids - the transactions.
+   * @returns the description by the id of the transaction; only the id and the description are read.
+   */
+  descriptions(ids: number[]): Map<number, string | null> {
+    const rows = this.repository.sum({
+      oneOf: [{ column: 'id', values: ids }],
+      column: 'id',
+      groupBy: ['id', 'bank_description'],
+    });
+    return new Map(rows.map((row) => [row.id, row.bank_description]));
+  }
+
+  /**
+   * Marks the selected transactions ignored, by the clock of the service. A transaction with records is skipped; one
+   * already ignored keeps the time it was ignored at.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @returns how many were ignored, and how many were skipped for their records.
+   */
+  ignore(
+    selection: TableSelection<TransactionSelectionFilter, TransactionDto>,
+  ): Result<{ ignored: number; skipped: number }> {
+    const rows = this.statusRows(this.selectedIds(selection));
+    const skipped = rows.filter((row) => row.records > 0).length;
+    const ids = rows.filter((row) => row.records === 0 && row.status !== 'ignored').map((row) => row.id);
+    const at = Math.floor(this.now().getTime() / 1000);
+    const ignored = ids.length > 0 ? this.repository.update(ids, { ignored_at: at }).updated.length : 0;
+    return { ok: true, data: { ignored, skipped } };
+  }
+
+  /**
+   * Ends the ignore of the selected transactions.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @returns how many were ignored and are not any more.
+   */
+  restore(selection: TableSelection<TransactionSelectionFilter, TransactionDto>): { restored: number } {
+    const ids = this.statusRows(this.selectedIds(selection))
+      .filter((row) => row.status === 'ignored')
+      .map((row) => row.id);
+    if (ids.length === 0) return { restored: 0 };
+    return { restored: this.repository.update(ids, { ignored_at: null }).updated.length };
+  }
+
+  /**
+   * How many transactions of the filter have each status, for the tabs of Reconciliation.
+   * @param filter - the filters of `list`; its own `status` is left out.
+   * @returns the count of each status.
+   */
+  statusCounts(filter: TransactionListOptions = {}): Record<TransactionStatus, number> {
+    const { status, ...rest } = filter;
+    void status;
+    const [currency] = this.currencies.defaultCodes();
+    const repo = this.toViewFilter(rest) as FilterOptions<TransactionListRow>;
+    const counts: Record<TransactionStatus, number> = { pending: 0, approved: 0, ignored: 0 };
+    const groups = this.statusView().sum({
+      ...repo,
+      filter: { ...repo.filter, currency },
+      column: 'amount',
+      groupBy: ['status'],
+    });
+    for (const group of groups) counts[group.status] = group.count;
+    return counts;
+  }
+
+  /** The view `transactions_list`, whose rows have the status columns. */
+  private statusView(): ReadRepository<TransactionListRow> {
+    return this.readRepository as unknown as ReadRepository<TransactionListRow>;
+  }
+
+  /**
+   * The status columns of transactions, worked out from their own records alone, by the rule of the view
+   * `transactions_list`: ignored while ignored, approved when the records add up to the amount at two decimals.
+   * @param ids - the transactions.
+   * @returns a row per transaction found.
+   */
+  private statusRows(ids: number[]): (TransactionDto & TransactionStatusColumns)[] {
+    if (ids.length === 0) return [];
+    const rows = this.repository.export({ selection: ids, sort: [] });
+    const sums = new Map<number, { records: number; adds: number; at: number }>();
+    for (const record of this.records.added(rows.map((row) => row.id))) {
+      const sum = sums.get(record.transaction_id) ?? { records: 0, adds: 0, at: record.created_at };
+      sums.set(record.transaction_id, {
+        records: sum.records + 1,
+        adds: sum.adds + record.adds,
+        at: Math.max(sum.at, record.created_at),
+      });
+    }
+    return rows.map((row) => {
+      const sum = sums.get(row.id);
+      const approved = sum !== undefined && roundCents(sum.adds) === roundCents(row.original_amount);
+      const status: TransactionStatus = row.ignored_at != null ? 'ignored' : approved ? 'approved' : 'pending';
+      return {
+        ...row,
+        records: sum?.records ?? 0,
+        linked_amount: sum?.adds ?? 0,
+        status,
+        status_at: row.ignored_at ?? sum?.at ?? null,
+      };
+    });
+  }
+
+  /**
    * The imports that wrote a transaction, newest first, each with the fields it wrote before and after.
    * @param id - the transaction.
    */
@@ -978,23 +1139,128 @@ export class TransactionService extends ConvertedService<
    */
   revert(values: Map<number, Partial<TransactionInsert>>): void {
     const written: TransactionDto[] = [];
-    for (const [id, patch] of values) written.push(...this.repository.update([id], patch).updated);
+    const changes: TransactionChange[] = [];
+    for (const [id, patch] of values) {
+      const before = this.get(id);
+      const after = this.repository.update([id], patch).updated;
+      written.push(...after);
+      if (before && after.length > 0) changes.push({ before, after: after[0] });
+    }
     if (written.length > 0) this.afterWrite(written);
+    if (changes.length > 0) this.tellChanged(changes);
+  }
+
+  /** Called before transactions are deleted, with their ids. */
+  private readonly deletingListeners: ((ids: number[]) => void)[] = [];
+  /** Called after an import or its undo changed transactions. */
+  private readonly changedListeners: ((changes: TransactionChange[]) => void)[] = [];
+  /** The records made of transactions, which the links service knows. */
+  private records: TransactionRecordsSource = { counts: () => [], added: () => [] };
+
+  /**
+   * Adds a listener that is told which transactions are about to be deleted, in the database transaction of the
+   * delete: what still points at them goes first.
+   * @param listener - called with the ids of the transactions.
+   */
+  onDeleting(listener: (ids: number[]) => void): void {
+    this.deletingListeners.push(listener);
   }
 
   /**
-   * The statement imports that wrote a transaction, with their number.
+   * Adds a listener that is told which transactions an import or the undo of one changed.
+   * @param listener - called with each transaction before and after the change.
+   */
+  onChanged(listener: (changes: TransactionChange[]) => void): void {
+    this.changedListeners.push(listener);
+  }
+
+  /**
+   * Gives `relations` and the status what reads the records made of transactions, which this service does not know.
+   * @param source - the counts of the records per table, and what each record adds.
+   */
+  setRecordsSource(source: TransactionRecordsSource): void {
+    this.records = source;
+  }
+
+  /** Tells the listeners that transactions changed. */
+  private tellChanged(changes: TransactionChange[]): void {
+    for (const listener of this.changedListeners) listener(changes);
+  }
+
+  /**
+   * Deletes a transaction and, first, what its listeners delete with it, in one database transaction.
    * @param id - the transaction.
    */
-  override relations(id: number): Relation[] {
-    const count = new Set(this.statements.historyOf(id).map((entry) => entry.statement_import_id)).size;
-    return [...super.relations(id), ...(count > 0 ? [{ table: 'statement_imports', count, currencies: [] }] : [])];
+  override delete(id: number): Result<DeleteResult> {
+    return inTransaction(this.transact, () => {
+      for (const listener of this.deletingListeners) listener([id]);
+      return super.delete(id);
+    });
+  }
+
+  /**
+   * Deletes the selected transactions and, first, what their listeners delete with them, in one database
+   * transaction.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   */
+  override batchDelete(
+    selection: TableSelection<TransactionSelectionFilter, TransactionDto>,
+  ): Result<BatchDeleteResult<TransactionDto>> {
+    const ids = this.selectedIds(selection);
+    return inTransaction(this.transact, () => {
+      if (ids.length > 0) for (const listener of this.deletingListeners) listener(ids);
+      return super.batchDelete(ids);
+    });
+  }
+
+  /**
+   * The records made of the selected transactions, per table, and the statement imports that wrote them, with their
+   * numbers: what the warning of a delete and the details of a transaction name.
+   * @param selection - a transaction, or explicit id list, or filter DTO with optional `excludeIds`.
+   * @returns one entry per table that has any.
+   */
+  override relations(selection: number | TableSelection<TransactionSelectionFilter, TransactionDto>): Relation[] {
+    const ids = typeof selection === 'number' ? [selection] : this.selectedIds(selection);
+    const count = ids.length > 0 ? this.statements.importIdsOf({ transactionIds: ids }).length : 0;
+    return [...this.recordCounts(ids), ...(count > 0 ? [{ table: 'statement_imports', count, currencies: [] }] : [])];
+  }
+
+  /**
+   * The records made of the transactions, per table, without the statement imports `relations` also counts.
+   * @param ids - the transactions.
+   * @returns one entry per table that has any.
+   */
+  recordCounts(ids: number[]): Relation[] {
+    return this.records.counts(ids);
   }
 
   /** Lists transactions; each row also has its account and the institution of that account. */
   override list(options: TransactionListOptions = {}): TransactionListResult {
-    const result = super.list(options);
-    return { ...result, items: withAccountColumns(result.items, this.accounts) };
+    const result = super.list(
+      options as Parameters<ConvertedService<TransactionDto, TransactionInsert, Fields>['list']>[0],
+    );
+    return { ...result, items: withAccountColumns(this.withStatus(result.items), this.accounts) };
+  }
+
+  /**
+   * Rows listed without a currency, read from the table, with the status columns of the view; rows read from the
+   * view already have them.
+   * @param rows - listed rows.
+   * @returns the rows with their status.
+   */
+  private withStatus<R extends { id: number }>(rows: R[]): (R & TransactionStatusColumns)[] {
+    if (rows.every((row) => 'status' in row)) return rows as (R & TransactionStatusColumns)[];
+    const byId = new Map(this.statusRows(rows.map((row) => row.id)).map((row) => [row.id, row]));
+    return rows.map((row) => {
+      const listed = byId.get(row.id);
+      return {
+        ...row,
+        records: listed?.records ?? 0,
+        linked_amount: listed?.linked_amount ?? 0,
+        status: listed?.status ?? 'pending',
+        status_at: listed?.status_at ?? null,
+      };
+    });
   }
 
   /** The columns with a value in at least one transaction that the filters of `list`, its own included, match. */
@@ -1019,12 +1285,32 @@ export class TransactionService extends ConvertedService<
    * @param filter - service filter DTO.
    */
   protected override toRepoFilter(filter: FilterDtoOf<Fields> & TransactionFilters): FilterOptions<TransactionDto> {
+    return this.transactionFilter(filter, false);
+  }
+
+  /** The list view has the status of each transaction: its status filter reads that column. */
+  protected override toViewFilter(filter: object): FilterOptions<TransactionDto & ConvertedColumns> {
+    return this.transactionFilter(filter, true);
+  }
+
+  /**
+   * The filter of the table or of the list view. The table has no status: there the status filter is the ids the
+   * view gives for it.
+   * @param filter - service filter DTO.
+   * @param view - true for the list view.
+   */
+  private transactionFilter(
+    filter: FilterDtoOf<Fields> & TransactionFilters,
+    view: boolean,
+  ): FilterOptions<TransactionDto> {
     const {
       flow,
       institution_id: institutionIds,
       account_type: types,
       statement_import_id: importIds,
       operation: operations,
+      status: statuses,
+      id: ids,
       ...own
     } = filter ?? {};
     const options = accountTypeAndInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, {
@@ -1033,6 +1319,18 @@ export class TransactionService extends ConvertedService<
     });
     if (importIds?.length) {
       const ids = this.statements.transactionIdsOf(importIds, operations);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
+    if (ids?.length) options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids }];
+    if (statuses?.length && view) {
+      const byStatus = { column: 'status', values: statuses } as unknown as OneOfSpec<TransactionDto>;
+      options.oneOf = [...(options.oneOf ?? []), byStatus];
+    } else if (statuses?.length) {
+      const [currency] = this.currencies.defaultCodes();
+      // Only the ids: one group per transaction of the status.
+      const ids = this.statusView()
+        .sum({ filter: { currency }, oneOf: [{ column: 'status', values: statuses }], column: 'id', groupBy: ['id'] })
+        .map((row) => row.id);
       options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
     }
     const directions = new Set(flow ?? []);
@@ -1074,8 +1372,9 @@ export class TransactionService extends ConvertedService<
     return { in: none, out: none };
   }
 
-  /** The columns of an export file that name the account of a transaction. */
+  /** The columns of an export file that name the account of a transaction, and whether it is ignored. */
   protected override formatField(column: string): (row: Record<string, unknown>) => string {
+    if (column === 'ignored') return (row) => this.fields.ignored.exportFormat(row.ignored_at != null);
     if (!FILE_ACCOUNT_COLUMNS.includes(column as AccountColumn)) return super.formatField(column);
     return accountColumnFormatter(column as AccountColumn, this.accounts);
   }
@@ -1137,4 +1436,12 @@ function mergeTables(tables: string[][][], trailing = 0): string[][] {
       ]),
     ),
   ];
+}
+
+/**
+ * An amount at two decimals, halves away from zero, as SQLite's `round(x, 2)`.
+ * @param value - the amount.
+ */
+function roundCents(value: number): number {
+  return (Math.sign(value) * Math.round(Math.abs(value) * 100)) / 100;
 }

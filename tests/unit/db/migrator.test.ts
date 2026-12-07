@@ -382,4 +382,22 @@ describe('app migrations', () => {
     ]);
     db.close();
   });
+
+  it('the migration adds transaction_id to the six tables and ignored_at to transactions', () => {
+    runMigrations(at(appMigrationsUpTo('0032_statement_formats')));
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    const columnsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    for (const table of ['expenses', 'incomes', 'taxes', 'commissions', 'dividends', 'transfer_sides'])
+      expect(columnsOf(table)).toContain('transaction_id');
+    expect(columnsOf('transactions')).toContain('ignored_at');
+    expect(db.prepare('SELECT * FROM transaction_records').all()).toEqual([]);
+    expect(columnsOf('transactions_list')).toEqual(
+      expect.arrayContaining(['records', 'linked_amount', 'status', 'status_at']),
+    );
+    db.close();
+  });
 });

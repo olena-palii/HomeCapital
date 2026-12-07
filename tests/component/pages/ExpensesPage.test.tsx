@@ -28,6 +28,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   subscription: false,
   description: 'Lunch',
   refund_of_id: null,
+  transaction_id: null,
   account_id: null,
   account: null,
   created_at: 0,
@@ -1456,5 +1457,83 @@ describe('Expenses page account', () => {
     await update('Unknown');
     await expect.poll(() => batchUpdate.mock.lastCall?.[1]).toEqual({ account_id: null });
     expect(screen.getByRole('dialog', { name: 'Cannot Update' }).elements()).toHaveLength(0);
+  });
+});
+
+describe('Expenses page and the transactions of expenses', () => {
+  it('the details of a linked expense show the section Transaction', async () => {
+    const of = vi.fn(() =>
+      Promise.resolve({
+        id: 5,
+        status: 'approved' as const,
+        bank_description: 'Card payment',
+        bank_counterparty: 'Grocery Store',
+        bank_original_amount: 45,
+        bank_original_currency: 'EUR',
+      }),
+    );
+    installApi({ expenses: { list: listStub([expense(1, { transaction_id: 5 })]) }, transactionLinks: { of } });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Expenses' }).getByText('Lunch').click();
+
+    const section = screen
+      .getByRole('complementary', { name: 'Expense Details' })
+      .getByRole('region', { name: 'Transaction' });
+    await expect.element(section.getByText('Card payment')).toBeVisible();
+    await expect.element(section.getByText('45.00 EUR')).toBeVisible();
+    await expect.element(section.getByRole('button', { name: 'Open transaction' })).toBeVisible();
+    expect(of).toHaveBeenCalledWith('expenses', 1, undefined);
+  });
+
+  it('Edit of a linked expense disables the three locked fields under the notice, and the amount is enabled', async () => {
+    installApi({
+      currencies: currencyApi,
+      expenses: { list: listStub([expense(1, { transaction_id: 5, account_id: 1 })]) },
+      transactionLinks: { of: () => Promise.resolve(null) },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await expect
+      .element(dialog.getByText('Account, Date, and Currency follow the linked transaction.', { exact: true }))
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toBeEnabled();
+  });
+
+  it('Bulk Update reports the linked records whose locked fields it skipped', async () => {
+    const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 2, locked: 3 } }),
+    );
+    installApi({ currencies: currencyApi, expenses: { batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Lunch')).toBeVisible();
+    const dialog = await openBulk(screen);
+
+    await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    await expect.element(screen.getByText('Skipped the locked fields of 3 linked records')).toBeVisible();
+  });
+
+  it('the filter Linked to a transaction is offered', async () => {
+    const list = listStub();
+    installApi({ expenses: { list } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Lunch')).toBeVisible();
+
+    await openFilters(screen);
+    const group = screen
+      .getByRole('region', { name: 'Filters' })
+      .getByRole('group', { name: 'Linked to a transaction' });
+    await group.getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ transaction: true });
   });
 });

@@ -1,0 +1,658 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page as browser, userEvent } from 'vitest/browser';
+import type { Api } from '@ipc/contract';
+import type { LinkedRecord, TransactionStatus } from '@services';
+import { ReconciliationPage } from '../../../src/pages/ReconciliationPage';
+import { installFakeApi } from '../fake-api';
+
+type TransactionRow = Awaited<ReturnType<Api['transactions']['list']>>['items'][number];
+type ListRequest = {
+  status?: TransactionStatus[];
+  id?: number[];
+  sortBy?: string;
+  sortOrder?: string;
+  page?: number;
+  size?: number;
+};
+
+/** A transaction of 2025 on the Monobank card Black, 45.00 EUR out. */
+const transaction = (id: number, fields: Partial<TransactionRow> = {}): TransactionRow => ({
+  id,
+  date: '2025-03-10',
+  time: null,
+  account_id: 1,
+  institution_id: 1,
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  account_name: 'Black',
+  account_type: 'card',
+  last_four: '1234',
+  account_currency: 'EUR',
+  account_status: 'active',
+  ignored_at: null,
+  records: 0,
+  linked_amount: 0,
+  status: 'pending',
+  status_at: null,
+  original_amount: -45,
+  original_currency: 'EUR',
+  amount: -45,
+  currency: 'EUR',
+  rate_match: 'exact',
+  bank_description: `Payment ${id}`,
+  bank_transaction_id: null,
+  bank_variable_symbol: null,
+  bank_constant_symbol: null,
+  bank_specific_symbol: null,
+  bank_reference: null,
+  bank_status: 'Done',
+  bank_direction: null,
+  bank_transaction_type: null,
+  bank_counterparty: 'Grocery Store',
+  bank_counterparty_account: null,
+  bank_original_amount: null,
+  bank_original_currency: null,
+  bank_exchange_rate: null,
+  bank_balance_after: null,
+  bank_category: null,
+  bank_commission_amount: null,
+  bank_commission_currency: null,
+  bank_commission_description: null,
+  bank_commission_type: null,
+  bank_counterparty_amount: null,
+  bank_counterparty_currency: null,
+  bank_external_commission: null,
+  bank_asset: null,
+  bank_quantity: null,
+  bank_price: null,
+  created_at: 0,
+  updated_at: 0,
+  origin: 'imported',
+  ...fields,
+});
+
+/**
+ * A backend of transactions and their expenses in memory: the status of a transaction is worked out from its
+ * expenses, as the view does, and the stubs of the page read and write it.
+ */
+function backend(initial: TransactionRow[], linked: Record<number, number[]> = {}) {
+  const transactions = initial.map((row) => ({ ...row }));
+  let next = 100;
+  let clock = 1;
+  const expenses: { id: number; transaction_id: number; amount: number; at: number }[] = [];
+  for (const [id, amounts] of Object.entries(linked))
+    for (const amount of amounts) expenses.push({ id: next++, transaction_id: Number(id), amount, at: clock++ });
+  const recordsOf = (id: number) => expenses.filter((expense) => expense.transaction_id === id);
+  const row = (stored: TransactionRow): TransactionRow => {
+    const own = recordsOf(stored.id);
+    const linkedAmount = own.reduce((sum, expense) => sum - expense.amount, 0);
+    const status: TransactionStatus =
+      stored.ignored_at !== null
+        ? 'ignored'
+        : own.length > 0 && Math.abs(linkedAmount - stored.original_amount) < 0.005
+          ? 'approved'
+          : 'pending';
+    const latest = own.reduce<number | null>((at, expense) => Math.max(at ?? 0, expense.at), null);
+    return {
+      ...stored,
+      records: own.length,
+      linked_amount: linkedAmount,
+      status,
+      status_at: stored.ignored_at ?? latest,
+    };
+  };
+  const rows = () => transactions.map(row);
+  /** The ids of a selection: picked one by one, or the rows of the filter of the page without the unticked ones. */
+  const idsOf = (selection: number[] | { status?: TransactionStatus[]; excludeIds?: number[] }) =>
+    Array.isArray(selection)
+      ? selection
+      : rows()
+          .filter((each) => selection.status?.includes(each.status) && !selection.excludeIds?.includes(each.id))
+          .map((each) => each.id);
+  const records = (id: number) => {
+    const stored = row(transactions.find((each) => each.id === id) as TransactionRow);
+    const items: LinkedRecord[] = recordsOf(id).map((expense) => ({
+      table: 'expenses',
+      id: expense.id,
+      original_amount: expense.amount,
+      adds: -expense.amount,
+      description: null,
+      label: 'Food',
+    }));
+    return {
+      status: stored.status,
+      amount: stored.original_amount,
+      currency: stored.original_currency,
+      linked: stored.linked_amount,
+      remainder: stored.original_amount - stored.linked_amount,
+      records: items,
+    };
+  };
+  const list = vi.fn((request: ListRequest) => {
+    let items = rows();
+    if (request.status) items = items.filter((each) => request.status?.includes(each.status));
+    if (request.id) items = items.filter((each) => request.id?.includes(each.id));
+    items.sort((a, b) =>
+      request.sortBy === 'status_at'
+        ? (b.status_at ?? 0) - (a.status_at ?? 0)
+        : request.sortOrder === 'asc'
+          ? a.date.localeCompare(b.date) || a.id - b.id
+          : b.date.localeCompare(a.date) || b.id - a.id,
+    );
+    const size = request.size ?? 10;
+    const page = request.page ?? 1;
+    const total = items.length;
+    items = items.slice((page - 1) * size, page * size);
+    return Promise.resolve({ items, total, totalPages: Math.max(1, Math.ceil(total / size)), page, size });
+  });
+  const stubs = {
+    currencies: {
+      defaultCodes: () => Promise.resolve(['EUR']),
+      list: () =>
+        Promise.resolve({
+          items: [{ id: 1, code: 'EUR', name: 'Euro', symbol: '€', default: true, priority: 1 }],
+          total: 1,
+          totalPages: 1,
+          page: 1,
+          size: 1,
+        }),
+    },
+    accounts: {
+      choices: () =>
+        Promise.resolve([
+          {
+            id: 1,
+            institution_id: 1,
+            identifiers: [],
+            institution_name: 'Monobank',
+            institution_kind: 'bank' as const,
+            name: 'Black',
+            label: 'Monobank - Black •• 1234',
+            currency: 'EUR',
+            type: 'card' as const,
+            last_four: '1234',
+            status: 'active' as const,
+            created_at: 0,
+            updated_at: 0,
+            origin: 'manual' as const,
+          },
+        ]),
+    },
+    institutions: { choices: () => Promise.resolve([]) },
+    statementImports: { choices: () => Promise.resolve([]) },
+    categories: {
+      choices: () =>
+        Promise.resolve([
+          {
+            id: 1,
+            name: 'Food',
+            mandatory: false,
+            regular: false,
+            color: '#2563eb',
+            icon: 'tag' as const,
+            created_at: 0,
+            updated_at: 0,
+            origin: 'manual' as const,
+          },
+        ]),
+    },
+    transactions: {
+      list: list as never,
+      originalCurrencies: () => Promise.resolve(['EUR']),
+      options: () => Promise.resolve([]),
+      filledColumns: () => Promise.resolve([]),
+      statusCounts: vi.fn(() =>
+        Promise.resolve({
+          pending: rows().filter((each) => each.status === 'pending').length,
+          approved: rows().filter((each) => each.status === 'approved').length,
+          ignored: rows().filter((each) => each.status === 'ignored').length,
+        }),
+      ),
+      ignore: vi.fn((selection: Parameters<typeof idsOf>[0]) => {
+        const ids = idsOf(selection);
+        const kept = rows().filter((each) => ids.includes(each.id) && each.records === 0);
+        for (const each of kept) {
+          const stored = transactions.find((candidate) => candidate.id === each.id) as TransactionRow;
+          stored.ignored_at = clock++;
+        }
+        return Promise.resolve({
+          ok: true as const,
+          data: { ignored: kept.length, skipped: ids.length - kept.length },
+        });
+      }) as never,
+      restore: vi.fn((selection: Parameters<typeof idsOf>[0]) => {
+        const ids = idsOf(selection);
+        const kept = transactions.filter((each) => ids.includes(each.id) && each.ignored_at !== null);
+        for (const stored of kept) stored.ignored_at = null;
+        return Promise.resolve({ restored: kept.length });
+      }) as never,
+    },
+    transactionLinks: {
+      records: (id: number) => Promise.resolve({ ok: true as const, data: records(id) }),
+      defaults: (id: number) => {
+        const { remainder } = records(id);
+        return Promise.resolve({
+          ok: true as const,
+          data: { date: '2025-03-10', original_currency: 'EUR', account_id: 1, original_amount: -remainder },
+        });
+      },
+      create: vi.fn((id: number, _table: string, input: Record<string, unknown>) => {
+        expenses.push({ id: next++, transaction_id: id, amount: input.original_amount as number, at: clock++ });
+        return Promise.resolve({ ok: true as const, data: { id: next - 1 } });
+      }) as never,
+    },
+    expenses: {
+      originalCurrencies: () => Promise.resolve(['EUR']),
+      options: () => Promise.resolve([]),
+      list: ((options: { transaction_id?: number[] }) => {
+        const items = expenses
+          .filter((expense) => options.transaction_id?.includes(expense.transaction_id))
+          .map((expense) => ({
+            id: expense.id,
+            date: '2025-03-10',
+            original_amount: expense.amount,
+            original_currency: 'EUR',
+            category_id: 1,
+            mandatory: false,
+            regular: false,
+            subscription: false,
+            account_id: 1,
+            description: null,
+            refund_of_id: null,
+            transaction_id: expense.transaction_id,
+          }));
+        return Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 100 });
+      }) as never,
+      update: ((id: number, input: Record<string, unknown>) => {
+        const stored = expenses.find((expense) => expense.id === id);
+        if (stored && typeof input.original_amount === 'number') stored.amount = input.original_amount;
+        if (stored) stored.at = clock++;
+        return Promise.resolve({ ok: true as const, data: { id } });
+      }) as never,
+      batchDelete: ((ids: number[]) => {
+        for (const id of ids)
+          expenses.splice(
+            expenses.findIndex((expense) => expense.id === id),
+            1,
+          );
+        return Promise.resolve({ ok: true as const, data: { deleted: ids.length, failed: 0, errors: [] } });
+      }) as never,
+    },
+  };
+  installFakeApi(stubs as never);
+  return { list, stubs };
+}
+
+/** The page for 2025 in EUR. */
+const page = () => (
+  <ReconciliationPage
+    scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
+    onWrite={() => {}}
+  />
+);
+
+type Screen = Awaited<ReturnType<typeof render>>;
+
+/** The details panel of the page. */
+const details = (screen: Screen) => screen.getByRole('complementary', { name: 'Transaction Details' });
+
+/** The table of the page. */
+const table = (screen: Screen) => screen.getByRole('table', { name: 'Reconciliation' });
+
+/** Opens the details of the row of this description. */
+const openRow = async (screen: Screen, description: string) => {
+  await table(screen).getByText(description).click();
+  await expect.element(details(screen).getByText(description)).toBeVisible();
+};
+
+/** Opens Add Expense from New record of the open details. */
+const addExpense = async (screen: Screen) => {
+  await details(screen).getByRole('button', { name: 'New record' }).click();
+  await browser.getByRole('menuitem', { name: 'Expense' }).click();
+  return screen.getByRole('dialog', { name: 'Add Expense' });
+};
+
+/** Saves Add Expense with the category Food and this amount. */
+const saveExpense = async (screen: Screen, amount: string) => {
+  const dialog = await addExpense(screen);
+  await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill(amount);
+  await dialog.getByRole('combobox', { name: 'Category *' }).click();
+  await browser.getByRole('option', { name: 'Food' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+};
+
+describe('Reconciliation page', () => {
+  it('the page opens on Pending, oldest first, with the count of every tab', async () => {
+    const { list } = backend(
+      [transaction(1, { date: '2025-03-12' }), transaction(2, { date: '2025-03-01' }), transaction(3)],
+      { 3: [45] },
+    );
+    const screen = await render(page());
+
+    await expect.element(screen.getByRole('tab', { name: 'Pending (2)' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(screen.getByRole('tab', { name: 'Approved (1)' })).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Ignored (0)' })).toBeVisible();
+    await expect.element(table(screen).getByText('Payment 2')).toBeVisible();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ status: ['pending'], sortBy: 'date', sortOrder: 'asc' });
+    // The page shows no summary, so it asks for none.
+    expect(list.mock.lastCall?.[0]).toMatchObject({ summary: false });
+    const descriptions = table(screen)
+      .getByRole('row')
+      .elements()
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(descriptions[0]).toContain('Payment 2');
+    expect(descriptions[1]).toContain('Payment 1');
+  });
+
+  it('Approved and Ignored are sorted by what changed last', async () => {
+    const { list } = backend([transaction(1), transaction(2), transaction(3, { ignored_at: 5 })], {
+      1: [45],
+      2: [45],
+    });
+    const screen = await render(page());
+    await expect.element(screen.getByRole('tab', { name: 'Approved (2)' })).toBeVisible();
+
+    await screen.getByRole('tab', { name: 'Approved (2)' }).click();
+    await expect
+      .poll(() => list.mock.lastCall?.[0])
+      .toMatchObject({
+        status: ['approved'],
+        sortBy: 'status_at',
+        sortOrder: 'desc',
+      });
+    const first = () => table(screen).getByRole('row').nth(1).element().textContent;
+    await expect.poll(first).toContain('Payment 2');
+
+    await screen.getByRole('tab', { name: 'Ignored (1)' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['ignored'], sortBy: 'status_at' });
+  });
+
+  it('the table has no actions on a row; Ignore is offered for the selection on Pending and Restore on Ignored', async () => {
+    const { stubs } = backend([transaction(1), transaction(2, { ignored_at: 3 })]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    await expect.element(table(screen).getByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    await expect.element(table(screen).getByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await table(screen).getByRole('checkbox').last().click();
+    await screen.getByRole('button', { name: 'Ignore (1)' }).click();
+    await expect.poll(() => (stubs.transactions.ignore as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
+
+    await screen.getByRole('tab', { name: /Ignored/ }).click();
+    await expect.element(table(screen).getByText('Payment 2')).toBeVisible();
+    await table(screen).getByRole('checkbox').last().click();
+    await expect.element(screen.getByRole('button', { name: /^Restore \(\d\)$/ })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: /^Ignore/ })).not.toBeInTheDocument();
+  });
+
+  it('the details show the bank fields with values, New record, and Linked Records, without statements and history', async () => {
+    backend([transaction(1)]);
+    const screen = await render(page());
+
+    await openRow(screen, 'Payment 1');
+
+    const panel = details(screen);
+    const labels = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(labels).toEqual(['Date', 'Institution', 'Account', 'Amount', 'Description', 'Bank Status', 'Counterparty']);
+    await expect.element(panel.getByRole('button', { name: 'New record' })).toBeVisible();
+    await expect.element(panel.getByRole('region', { name: 'Linked Records' })).toBeVisible();
+    await expect.element(panel.getByText('Related Records')).not.toBeInTheDocument();
+    await expect.element(panel.getByText('History')).not.toBeInTheDocument();
+  });
+
+  it('New record opens the Add dialog of the table with the defaults, with account, date, and currency disabled under the notice of locked fields', async () => {
+    backend([transaction(1)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const dialog = await addExpense(screen);
+
+    await expect.element(dialog.getByText('Account, Date, and Currency follow the transaction.')).toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('45');
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue('2025-03-10');
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
+  });
+
+  it('a record that leaves the transaction pending keeps its details open with the new remainder', async () => {
+    backend([transaction(1), transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await saveExpense(screen, '40');
+
+    await expect.element(details(screen).getByText('-5.00 EUR left')).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 1')).toBeVisible();
+    await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('a record that approves the transaction opens the first row left and shows Transaction approved', async () => {
+    backend([transaction(1), transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await saveExpense(screen, '45');
+
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Approved (1)' })).toBeVisible();
+  });
+
+  it('Open of the toast shows the tab the transaction went to, with its details', async () => {
+    backend([transaction(1), transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await saveExpense(screen, '45');
+
+    await screen.getByRole('status').getByRole('button', { name: 'Open' }).click();
+
+    await expect.element(screen.getByRole('tab', { name: /Approved/ })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(details(screen).getByText('Payment 1')).toBeVisible();
+    await expect.element(details(screen).getByText('Approved')).toBeVisible();
+  });
+
+  it('Ignore and Restore move the transaction, each with its toast', async () => {
+    backend([transaction(1), transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Ignore' }).click();
+    await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Ignored (1)' })).toBeVisible();
+
+    await screen.getByRole('status').getByRole('button', { name: 'Open' }).click();
+    await expect.element(details(screen).getByText('Payment 1')).toBeVisible();
+    await details(screen).getByRole('button', { name: 'Restore' }).click();
+    await expect.element(screen.getByRole('status').getByText('Transaction restored')).toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
+  });
+
+  it('Edit of a linked record opens its dialog with the three locked fields disabled, and the amount enabled', async () => {
+    backend([transaction(1)], { 1: [45] });
+    const screen = await render(page());
+    await screen.getByRole('tab', { name: 'Approved (1)' }).click();
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Edit Expense Food' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await expect
+      .element(dialog.getByText('Account, Date, and Currency follow the linked transaction.', { exact: true }))
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toBeEnabled();
+  });
+
+  it('an Edit of a record that makes an approved transaction pending opens the first row left and says so', async () => {
+    backend([transaction(1), transaction(2)], { 1: [45], 2: [45] });
+    const screen = await render(page());
+    await screen.getByRole('tab', { name: 'Approved (2)' }).click();
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Edit Expense Food' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('40');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect
+      .element(screen.getByRole('status').getByText('Record changed: transaction moved to Pending'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Pending (1)' })).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
+  });
+
+  it('an Edit of a record that makes a pending transaction approved opens the first row left and says so', async () => {
+    backend([transaction(1), transaction(2)], { 1: [40] });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Edit Expense Food' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('45');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
+  });
+
+  it('an Edit of a record that leaves the status as it was keeps the details open with the new remainder', async () => {
+    backend([transaction(1)], { 1: [10] });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await expect.element(details(screen).getByText('-35.00 EUR left')).toBeVisible();
+
+    await details(screen).getByRole('button', { name: 'Edit Expense Food' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('20');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(details(screen).getByText('-25.00 EUR left')).toBeVisible();
+    expect(screen.getByRole('status').elements()).toHaveLength(0);
+  });
+
+  it('Delete of a record of an approved transaction moves it to Pending with its toast', async () => {
+    backend([transaction(1)], { 1: [45] });
+    const screen = await render(page());
+    await screen.getByRole('tab', { name: 'Approved (1)' }).click();
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Delete Expense Food' }).click();
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+
+    await expect
+      .element(screen.getByRole('status').getByText('Record deleted: transaction moved to Pending'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('tab', { name: 'Pending (1)' })).toBeVisible();
+  });
+
+  it('the counts load once, not again on a tab switch, a sort, or a page change, and again after a write', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => transaction(i + 1));
+    const { stubs } = backend([...many, transaction(200, { ignored_at: 5 })]);
+    const statusCounts = stubs.transactions.statusCounts as ReturnType<typeof vi.fn>;
+    const screen = await render(page());
+    await expect.element(screen.getByRole('tab', { name: 'Pending (120)' })).toBeVisible();
+    const calls = statusCounts.mock.calls.length;
+
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await screen.getByRole('button', { name: 'Date' }).click();
+    await screen.getByRole('tab', { name: 'Ignored (1)' }).click();
+    await expect.element(table(screen).getByText('Payment 200')).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(statusCounts.mock.calls.length).toBe(calls);
+
+    await openRow(screen, 'Payment 200');
+    await details(screen).getByRole('button', { name: 'Restore' }).click();
+    await expect.element(screen.getByRole('tab', { name: 'Pending (121)' })).toBeVisible();
+    expect(statusCounts.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('with the details open, Right and Left open the next and the previous page with the details of its first row', async () => {
+    const { list } = backend(Array.from({ length: 120 }, (_, i) => transaction(i + 1)));
+    const screen = await render(page());
+    await openRow(screen, 'Payment 3');
+    const size = list.mock.lastCall?.[0].size ?? 10;
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(details(screen).getByText(`Payment ${size + 1}`, { exact: true })).toBeVisible();
+    await expect.element(table(screen).getByText(`Payment ${size + 1}`, { exact: true })).toBeVisible();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(details(screen).getByText('Payment 1', { exact: true })).toBeVisible();
+    expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1 });
+  });
+
+  it('moving to another transaction keeps the details whole on the one before until its Linked Records load', async () => {
+    const { stubs } = backend([transaction(1), transaction(2)], { 2: [5] });
+    const records = stubs.transactionLinks.records;
+    let answer: () => void = () => {};
+    stubs.transactionLinks.records = (id: number) =>
+      id === 2 ? new Promise((resolve) => (answer = () => resolve(records(id)))) : records(id);
+    installFakeApi(stubs as never);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await userEvent.keyboard('{ArrowDown}');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(details(screen).getByText('Payment 1', { exact: true }).elements()).toHaveLength(1);
+    expect(details(screen).getByText('Payment 2', { exact: true }).elements()).toHaveLength(0);
+
+    answer();
+    await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
+    await expect.element(details(screen).getByText('Food')).toBeVisible();
+  });
+
+  it('Right keeps the details whole on the transaction before until the Linked Records of the first of the next page load', async () => {
+    const { list, stubs } = backend(
+      Array.from({ length: 120 }, (_, i) => transaction(i + 1)),
+      { 3: [5] },
+    );
+    const records = stubs.transactionLinks.records;
+    const asked: number[] = [];
+    let answer: () => void = () => {};
+    stubs.transactionLinks.records = (id: number) => {
+      asked.push(id);
+      return id === 3 ? records(id) : new Promise((resolve) => (answer = () => resolve(records(id))));
+    };
+    installFakeApi(stubs as never);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 3');
+    await expect.element(details(screen).getByText('Food')).toBeVisible();
+    const size = list.mock.lastCall?.[0].size ?? 10;
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      const panel = document.querySelector('[aria-label="Transaction Details"]');
+      seen.push(panel ? ((panel.textContent ?? '').match(/Payment \d+/)?.[0] ?? 'empty') : 'none');
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => asked.includes(size + 1)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(details(screen).getByText('Payment 3', { exact: true }).elements()).toHaveLength(1);
+    expect(details(screen).getByText('Food').elements()).toHaveLength(1);
+
+    answer();
+    await expect.element(details(screen).getByText(`Payment ${size + 1}`, { exact: true })).toBeVisible();
+    observer.disconnect();
+    // The panel never closed or showed the next transaction before its records.
+    expect(seen.filter((text) => text !== 'Payment 3' && text !== `Payment ${size + 1}`)).toEqual([]);
+  });
+
+  it('the details close when the tab is left empty', async () => {
+    backend([transaction(1)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Ignore' }).click();
+
+    await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
+    await expect.element(details(screen)).not.toBeInTheDocument();
+  });
+});

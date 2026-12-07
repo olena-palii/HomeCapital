@@ -137,3 +137,51 @@ test('a statement of a sample file is imported by its format through the wizard'
   await expect(table.getByText('Rent', { exact: true })).toBeVisible();
   await expect(table.getByText('Salary', { exact: true })).toBeVisible();
 });
+
+test('a transaction of an imported statement is made an expense on Reconciliation and is approved', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+    });
+    if (!account.ok) throw new Error('No account');
+    const imported = await window.api.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [
+            ['Date', 'Amount', 'Description'],
+            ['2026-03-10', '-45', 'Groceries'],
+          ],
+          columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+        },
+      ],
+      { institution_id: bank.data.id, account_id: account.data.id, file_name: 'march.csv' },
+    );
+    if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
+  await expect(page.getByRole('tab', { name: 'Pending (1)' })).toBeVisible();
+  await page.getByRole('table', { name: 'Reconciliation' }).getByText('Groceries').click();
+
+  const details = page.getByRole('complementary', { name: 'Transaction Details' });
+  await details.getByRole('button', { name: 'New record' }).click();
+  await page.getByRole('menuitem', { name: 'Expense' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Expense' });
+  await expect(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('45');
+  await dialog.getByRole('combobox', { name: 'Category *' }).click();
+  await page.getByRole('option').first().click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('status').getByText('Transaction approved')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Approved (1)' })).toBeVisible();
+  const stored = await page.evaluate(async () => (await window.api.expenses.list({ transaction: true })).items);
+  expect(stored).toMatchObject([{ date: '2026-03-10', original_amount: 45, original_currency: 'EUR' }]);
+});

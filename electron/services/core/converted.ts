@@ -76,6 +76,15 @@ export function refundFields(currencyCodes: readonly string[], now: () => Date) 
 }
 
 /**
+ * The transaction a record was made of; none for a record typed by hand. Set only when the record is made of its
+ * transaction, and never changed; a file never has it.
+ * @returns the field.
+ */
+export function transactionIdField(): RecordIdField {
+  return new RecordIdField('transaction').nullable();
+}
+
+/**
  * What a table with `refundFields` says of its refunds, so `ConvertedService` keeps the link of a refund to its
  * original. `noun` and `name` are how messages name a record and a refund of the table: `expense` and `refund`.
  * `mirrored` are the columns a linked refund takes from its original and keeps equal to it.
@@ -84,6 +93,29 @@ export type RefundLinking = { noun: string; name: string; mirrored: readonly str
 
 /** Why a value of a linked refund is not changed: it is the one of its original. */
 export const errorFollows = (noun: string) => `Follows the linked ${noun}`;
+
+/** Why the transaction of a record is not changed: it is set when the record is made of it. */
+export const errorTransactionKept = 'The transaction of a record is not changed';
+
+/** The export column of a record made of a transaction: the description of its transaction. No import reads it. */
+export const TRANSACTION_DESCRIPTION = 'bank_description';
+
+/** The values of a record made of a transaction that are those of the transaction. */
+export const LOCKED_FIELDS = ['date', 'original_currency', 'account_id'] as const;
+
+/**
+ * The values a batch update leaves as they are on records made of a transaction: the locked ones, and the amount, so
+ * a change of many amounts does not take many transactions off Approved unnoticed.
+ */
+const BATCH_LOCKED_FIELDS = [...LOCKED_FIELDS, 'original_amount'] as const;
+
+/**
+ * Type-only: the list filter `transaction` (Linked to a transaction), which the fields do not hold: the records
+ * made of a transaction, or the others.
+ */
+export abstract class TransactionLinkFilter extends Field {
+  declare readonly filterInput: boolean;
+}
 
 /**
  * Type-only: the list filter `linked`, which the fields do not hold: the records with the link they are expected to
@@ -279,13 +311,13 @@ export abstract class ConvertedService<
   /**
    * Lists rows; with a default `currency`, every row also carries its amount converted into that currency.
    * Without one (or with a currency that is not default), rows have no converted columns.
-   * With any `currency`, the result has a `summary` of all matching rows; in a currency that is not default, every
-   * matching row is unconverted.
-   * @param options - filter DTO, sort, pagination, and the currency to convert into.
+   * With any `currency`, the result has a `summary` of all matching rows, unless `summary` is false; in a currency that
+   * is not default, every matching row is unconverted.
+   * @param options - filter DTO, sort, pagination, the currency to convert into, and whether to leave out the summary.
    * @returns paginated result with totals, and the summary when a currency was given.
    */
   list(
-    options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string } = {},
+    options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string; summary?: boolean } = {},
   ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields> & RefundedColumn> & { summary?: TSummary } {
     const result = this.listed(options);
     return { ...result, items: this.withRefunded(result.items) };
@@ -315,14 +347,14 @@ export abstract class ConvertedService<
 
   /** The rows of `list`, before what their refunds give back. */
   private listed(
-    options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string } = {},
+    options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string; summary?: boolean } = {},
   ): ListResult<TRow & Partial<ConvertedColumns> & LabelsOf<TFields>> & { summary?: TSummary } {
-    const { currency, ...rest } = options;
+    const { currency, summary: withSummary = true, ...rest } = options;
     if (!this.isDefault(currency)) {
       // The converted columns are not there; sorting by one of them falls back to the default sort.
       const sortBy = this.isConvertedColumn(rest.sortBy) ? undefined : rest.sortBy;
       const result = super.list({ ...rest, sortBy } as unknown as ListOptions<FilterDtoOf<TFields>, TRow>);
-      if (currency === undefined) return result;
+      if (currency === undefined || !withSummary) return result;
       // Not converted into this currency: every matching row is unconverted.
       return { ...result, summary: this.unconvertedSummary(rest as FilterDtoOf<TFields>, currency, result.total) };
     }
@@ -334,7 +366,8 @@ export abstract class ConvertedService<
       { ...filter, sort: this.convertedSort(rest as SortOptions<TRow>), page, size },
       totals.count,
     );
-    return { ...result, items: this.foreignFields.addLabels(result.items), summary: this.summary(filter, totals) };
+    const items = this.foreignFields.addLabels(result.items);
+    return withSummary ? { ...result, items, summary: this.summary(filter, totals) } : { ...result, items };
   }
 
   /**
@@ -377,14 +410,57 @@ export abstract class ConvertedService<
     selection: TableSelection<FilterDtoOf<TFields> & { currency?: string }, TRow & ConvertedColumns>,
     columns: (keyof TRow | 'amount' | 'currency')[],
   ): Result<string[][]> {
-    return super.export(selection as TableSelection<FilterDtoOf<TFields>, TRow>, columns as (keyof TRow)[]);
+    this.describing =
+      (columns as string[]).includes(TRANSACTION_DESCRIPTION) && !(TRANSACTION_DESCRIPTION in this.fields);
+    try {
+      return super.export(selection as TableSelection<FilterDtoOf<TFields>, TRow>, columns as (keyof TRow)[]);
+    } finally {
+      this.describing = false;
+      this.exportedDescriptions = new Map();
+    }
   }
 
   protected exportColumns(): string[] {
     return [...super.exportColumns(), 'amount', 'currency'];
   }
 
+  /** Reads the descriptions of transactions by their ids; `createServices` passes it in. */
+  private transactionDescriptions: (ids: number[]) => Map<number, string | null> = () => new Map();
+  /** Whether the running export writes the column `bank_description`. */
+  private describing = false;
+  /** The descriptions of the transactions of the rows of the running export. */
+  private exportedDescriptions = new Map<number, string | null>();
+
+  /**
+   * Gives the export what reads the descriptions of the transactions, which this service does not know.
+   * @param read - the description of each of the given transactions by its id.
+   */
+  setTransactionsSource(read: (ids: number[]) => Map<number, string | null>): void {
+    this.transactionDescriptions = read;
+  }
+
+  /** The column `bank_description` is the description of the transaction of a record. */
+  protected override formatField(column: string): (row: Record<string, unknown>) => string {
+    if (column !== TRANSACTION_DESCRIPTION || column in this.fields) return super.formatField(column);
+    return (row) =>
+      row.transaction_id == null ? '' : (this.exportedDescriptions.get(row.transaction_id as number) ?? '');
+  }
+
+  /** The rows of the export; with the column `bank_description`, the descriptions of their transactions are read once. */
   protected exportRows(selection: TableSelection<FilterDtoOf<TFields>, TRow>): object[] {
+    const rows = this.rowsToExport(selection);
+    if (this.describing) {
+      const ids = (rows as Record<string, unknown>[])
+        .map((row) => row.transaction_id)
+        .filter((id): id is number => typeof id === 'number');
+      this.exportedDescriptions =
+        ids.length > 0 ? this.transactionDescriptions([...new Set(ids)]) : new Map<number, string | null>();
+    }
+    return rows;
+  }
+
+  /** The rows of the export: in a default currency from the list view, with the converted columns. */
+  private rowsToExport(selection: TableSelection<FilterDtoOf<TFields>, TRow>): object[] {
     const currency = Array.isArray(selection) ? undefined : (selection as { currency?: string }).currency;
     if (Array.isArray(selection)) return super.exportRows(selection);
     if (!this.isDefault(currency)) {
@@ -540,13 +616,23 @@ export abstract class ConvertedService<
    * @returns the repository filter.
    */
   private convertedFilter(filter: object, currency: string) {
-    const repo = this.toRepoFilter(filter);
+    const repo = this.toViewFilter(filter);
     return { ...repo, filter: { ...repo.filter, currency } } as FilterOptions<TRow & ConvertedColumns>;
   }
 
   /**
+   * The service filter as options of the list view, which may filter on columns the table lacks.
+   * @param filter - service filter DTO.
+   * @returns the repository filter; by default the one of the table.
+   */
+  protected toViewFilter(filter: object): FilterOptions<TRow & ConvertedColumns> {
+    return this.toRepoFilter(filter) as FilterOptions<TRow & ConvertedColumns>;
+  }
+
+  /**
    * The service filter as repository options. `refund` selects the records with an amount below zero, or the others;
-   * `amount_range` the records whose original amount, without its sign, is between its bounds.
+   * `amount_range` the records whose original amount, without its sign, is between its bounds; `transaction` the
+   * records made of a transaction, or the others.
    * @param filter - service filter DTO.
    * @returns the repository filter.
    */
@@ -554,8 +640,9 @@ export abstract class ConvertedService<
     const {
       refund,
       amount_range: amounts,
+      transaction,
       ...own
-    } = (filter ?? {}) as { refund?: boolean; linked?: boolean; amount_range?: AmountRange };
+    } = (filter ?? {}) as { refund?: boolean; linked?: boolean; amount_range?: AmountRange; transaction?: boolean };
     const byOriginal = this.refunds && this.linkedByOriginal ? own.linked : undefined;
     const rest = this.refunds && this.linkedByOriginal ? { ...own, linked: undefined } : own;
     const base = super.toRepoFilter(rest as FilterDtoOf<TFields>);
@@ -567,6 +654,11 @@ export abstract class ConvertedService<
       notNull: [...(base.notNull ?? []), ...(link.notNull ?? [])],
       anyOf: [...(base.anyOf ?? []), ...(amounts ? [amountRangeConditions<TRow>(amounts)] : [])],
     };
+    if (transaction !== undefined) {
+      const column = 'transaction_id' as keyof TRow;
+      if (transaction) repo.notNull = [...(repo.notNull ?? []), column];
+      else repo.filter = { ...repo.filter, [column]: null } as Partial<TRow>;
+    }
     if (refund === undefined) return repo;
     const sign = { column: 'original_amount' as keyof TRow, ...(refund ? { lt: 0 } : { gte: 0 }) };
     return { ...repo, ranges: [...(repo.ranges ?? []), sign] };
@@ -596,6 +688,8 @@ export abstract class ConvertedService<
    * @returns the updated record, or the issues.
    */
   override update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
+    const locked = this.lockedIssues(id, patch);
+    if (locked.length > 0) return { ok: false, issues: locked };
     const linking = this.refunds;
     const stored = linking ? (this.get(id) as Record<string, unknown> | null) : null;
     if (!linking || !stored) return super.update(id, patch);
@@ -628,6 +722,103 @@ export abstract class ConvertedService<
       if (original) Object.assign(changes, this.mirroredOf(original, { ...stored, ...changes }));
     }
     return super.update(id, changes);
+  }
+
+  /** Whether the write that goes on is one of a record following its transaction: nothing is locked. */
+  private followsTransaction = false;
+
+  /**
+   * Runs writes of records that follow their transactions: the values they take from them are written.
+   * @param run - the writes.
+   * @returns what the writes return.
+   */
+  unlocked<T>(run: () => T): T {
+    const before = this.followsTransaction;
+    this.followsTransaction = true;
+    try {
+      return run();
+    } finally {
+      this.followsTransaction = before;
+    }
+  }
+
+  /**
+   * Writes the values a record made of a transaction takes from it, after the transaction changed. Not listed in
+   * `methods`: `TransactionLinkService` calls it.
+   * @param id - the record.
+   * @param values - its new date, amount, currency, or account.
+   * @returns the updated record, or the issues.
+   */
+  follow(id: number, values: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
+    return this.unlocked(() => this.update(id, values));
+  }
+
+  /** Whether the records of the table are made of transactions: the table has `transaction_id`. */
+  private get linksTransactions(): boolean {
+    return 'transaction_id' in this.fields;
+  }
+
+  /**
+   * Why a patch is not written to a record made of a transaction: it changes a value the record takes from its
+   * transaction, or the transaction itself. A value sent as it is stored changes nothing.
+   * @param id - record id.
+   * @param patch - partial record values.
+   * @returns the issues; none for a record of no transaction, an unknown id, or a patch that does not parse.
+   */
+  protected lockedIssues(id: number, patch: Record<string, unknown>): Issue[] {
+    if (!this.linksTransactions || this.followsTransaction) return [];
+    const stored = this.get(id) as Record<string, unknown> | null;
+    const parsed = stored ? this.parsePatch(patch) : null;
+    if (!stored || !parsed?.ok) return [];
+    const changes = (key: string) =>
+      parsed.data[key] !== undefined && this.matchKey(key, parsed.data[key]) !== this.matchKey(key, stored[key]);
+    if (changes('transaction_id')) return [{ field: 'transaction_id', message: errorTransactionKept }];
+    if (stored.transaction_id == null) return [];
+    return LOCKED_FIELDS.filter(changes).map((field) => ({ field, message: errorFollows('transaction') }));
+  }
+
+  /**
+   * Runs a batch update; the records made of a transaction take the patch without the values they take from it,
+   * and are counted in `locked`.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @param patch - partial record values.
+   * @param run - the batch update of the service.
+   * @returns what `run` answers, with `locked` when a record kept its locked values.
+   */
+  protected skippingLocked(
+    selection: TableSelection<FilterDtoOf<TFields>, TRow>,
+    patch: Partial<CreateInputOf<TFields>>,
+    run: (
+      selection: TableSelection<FilterDtoOf<TFields>, TRow>,
+      patch: Partial<CreateInputOf<TFields>>,
+    ) => Result<UpdateResult>,
+  ): Result<UpdateResult> {
+    const sent = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const keys: string[] = BATCH_LOCKED_FIELDS.filter((key) => key in sent);
+    if (!this.linksTransactions || keys.length === 0) return run(selection, patch);
+    const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }) as Record<
+      string,
+      unknown
+    >[];
+    const linked = rows.filter((row) => row.transaction_id != null).map((row) => row.id as number);
+    if (linked.length === 0) return run(selection, patch);
+    const free = rows.filter((row) => row.transaction_id == null).map((row) => row.id as number);
+    const rest = Object.fromEntries(Object.entries(sent).filter(([key]) => !keys.includes(key)));
+    const none: Result<UpdateResult> = { ok: true, data: { updated: 0 } };
+    const first = free.length > 0 ? run(free, patch) : none;
+    if (!first.ok) return first;
+    const second = Object.keys(rest).length > 0 ? run(linked, rest as Partial<CreateInputOf<TFields>>) : none;
+    if (!second.ok) return second;
+    const sum = (key: 'following' | 'otherCurrency') => (first.data[key] ?? 0) + (second.data[key] ?? 0);
+    return {
+      ok: true,
+      data: {
+        updated: first.data.updated + second.data.updated,
+        ...(sum('following') > 0 && { following: sum('following') }),
+        ...(sum('otherCurrency') > 0 && { otherCurrency: sum('otherCurrency') }),
+        locked: linked.length,
+      },
+    };
   }
 
   /**

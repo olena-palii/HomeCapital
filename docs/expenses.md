@@ -16,6 +16,10 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 
 ## Global rules
 
+- [ ] An expense may be made of a transaction on Reconciliation: it takes its date, currency, and account, which
+      stay locked while the transaction is there, and the amount it was made with, which may change. The details show the
+      transaction, and the filter Linked to a transaction keeps the expenses with one, or without one; see
+      [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] An expense has a date, an original amount, an original currency, and a category; mandatory, regular,
       subscription, and description are optional.
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be earlier than 1999-01-01, the first

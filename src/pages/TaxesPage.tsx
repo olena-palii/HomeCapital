@@ -9,6 +9,7 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { catalogOptions, enumOptions, labelCell } from './shared/options';
 import { recordPage } from './data/records';
+import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
@@ -114,10 +115,11 @@ const fileAccount = accountImport(true, true);
 const NO_COUNTRY = { value: '', label: 'No country' };
 
 /** The description of the page (user-interface.md 5.9). */
-const taxesConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const taxesConfig = (api: () => typeof window.api.taxes = () => window.api.taxes) =>
   recordPage<typeof window.api.taxes, TaxFilter, TaxValues, TaxChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.taxes,
+    api,
     title: 'Taxes',
     total: { label: 'Total Taxes' },
     // Tax that came back is a return.
@@ -128,6 +130,9 @@ const taxesConfig = () =>
       table: 'taxes',
       mirrored: ['type', 'country', 'year', 'withheld'],
     },
+    // The transaction the record was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="taxes" id={row.id} version={page.answer} />,
     recordName: 'tax',
     validate: accountRequired,
     fileName: 'taxes',

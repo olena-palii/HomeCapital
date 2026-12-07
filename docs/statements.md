@@ -103,7 +103,8 @@ a transaction has a history.
 **Workflow.**
 
 1. User selects statements and deletes them.
-2. The app asks, naming how many transactions will be deleted, how many values will go back, and how many will stay.
+2. The app asks, naming how many transactions will be deleted, and how many values will go back and how many will
+   stay when there are any.
 3. On confirm, the app undoes the statements and deletes them with their periods.
 
 **Rules.**

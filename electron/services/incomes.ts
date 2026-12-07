@@ -1,6 +1,14 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { incomes, ReadRepository, Repository, SortSpec } from '@db';
-import { BooleanField, refundFields, descriptionField, ForeignIdField, UNKNOWN_CATEGORY_ID } from './core';
+import {
+  BooleanField,
+  refundFields,
+  transactionIdField,
+  descriptionField,
+  ForeignIdField,
+  UNKNOWN_CATEGORY_ID,
+  TRANSACTION_DESCRIPTION,
+} from './core';
 import type {
   ConvertedColumns,
   ConvertedInsert,
@@ -9,6 +17,7 @@ import type {
   FieldsOf,
   LinkedFilter,
   RefundFilter,
+  TransactionLinkFilter,
 } from './core';
 import { withExpectedTaxes } from './income-categories';
 import type { ExpectedTaxes, IncomeCategoryService } from './income-categories';
@@ -27,6 +36,7 @@ const fields = (
   ({
     // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
+    transaction_id: transactionIdField(),
     category_id: new ForeignIdField('category_id', incomeCategories, 'name')
       .autoCreate()
       .importDefault(UNKNOWN_CATEGORY_ID)
@@ -44,7 +54,7 @@ const fields = (
 type Fields = ReturnType<typeof fields> & {
   account_type: AccountTypeFilter;
   institution_id: AccountInstitutionFilter;
-} & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter };
+} & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
 
 /** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -89,7 +99,7 @@ export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert,
     return ['date', 'account_id', 'original_currency', 'category_id', 'passive', 'description'];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
   protected defaultSort: SortSpec<IncomeDto>[] = [
     { column: 'date', order: 'desc' },

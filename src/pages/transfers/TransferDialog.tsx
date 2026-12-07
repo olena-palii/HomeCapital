@@ -53,6 +53,13 @@ export type TransferDialogProps = {
   /** Resolves to `null` when saved; the caller then closes the dialog. */
   onSave: (values: TransferValues) => Promise<SaveErrors | null>;
   onClose: () => void;
+  /**
+   * The values of a side made of a transaction, which follow it and are not changed here, such as `sent_date`; the
+   * side is the only one a new transfer opens with, and the cards are not swapped.
+   */
+  locked?: readonly string[];
+  /** What stands above the form, such as the notice of the values that follow a transaction. */
+  notice?: ReactNode;
 };
 
 /** A card of one side: its name on the left of the heading, its direction on the right. */
@@ -99,10 +106,21 @@ export function TransferDialog({
   typeOptions,
   onSave,
   onClose,
+  locked = [],
+  notice,
 }: TransferDialogProps) {
   const has = (side: Side) => initial[SIDE_VALUES[side].amount] !== '';
+  const isLocked = (key: string) => locked.includes(key);
+  // The side made of a transaction, whose account follows it.
+  const lockedSide = (['from', 'to'] as const).find((side) => isLocked(SIDE_VALUES[side].account));
   const [sides, setSidesMode] = useState<SidesMode>(
-    mode === 'add' || (has('from') && has('to')) ? 'both' : has('from') ? 'from' : 'to',
+    mode === 'add' && lockedSide
+      ? lockedSide
+      : mode === 'add' || (has('from') && has('to'))
+        ? 'both'
+        : has('from')
+          ? 'from'
+          : 'to',
   );
   const [values, setValues] = useState<TransferValues>(() =>
     // A new transfer is received as it was sent.
@@ -114,10 +132,12 @@ export function TransferDialog({
   // otherwise than it was sent opens in Editing.
   const [editing, setEditing] = useState(
     () =>
-      mode === 'edit' &&
-      has('from') &&
-      has('to') &&
-      SYNCED.some((key) => initial[SIDE_VALUES.to[key]] !== initial[SIDE_VALUES.from[key]]),
+      // A recipient made of a transaction keeps its own values: it never takes those of the sender.
+      lockedSide === 'to' ||
+      (mode === 'edit' &&
+        has('from') &&
+        has('to') &&
+        SYNCED.some((key) => initial[SIDE_VALUES.to[key]] !== initial[SIDE_VALUES.from[key]])),
   );
   const [inverted, setInverted] = useState(false);
 
@@ -273,7 +293,7 @@ export function TransferDialog({
             value={values[keys.amount]}
             onChange={set('amount')}
             error={fieldErrors[keys.amount]}
-            disabled={saving}
+            disabled={saving || isLocked(keys.amount)}
           />
           <SearchSelect
             label="Currency"
@@ -282,7 +302,7 @@ export function TransferDialog({
             onChange={set('currency')}
             error={fieldErrors[keys.currency]}
             // An account with a currency moves money in that currency only.
-            disabled={saving || Boolean(accountOf(values[keys.account])?.currency)}
+            disabled={saving || isLocked(keys.currency) || Boolean(accountOf(values[keys.account])?.currency)}
             options={currencyOptions}
             placeholder="Select..."
             searchPlaceholder="Search currency..."
@@ -295,7 +315,7 @@ export function TransferDialog({
               value={values[keys.date]}
               onChange={set('date')}
               error={fieldErrors[keys.date]}
-              disabled={saving || (side === 'to' && sameDay)}
+              disabled={saving || isLocked(keys.date) || (side === 'to' && sameDay)}
             />
             {side === 'to' && sameDay && (
               <span className="font-caption absolute top-0 right-0 text-text-muted">Same day</span>
@@ -321,7 +341,7 @@ export function TransferDialog({
       value={values[SIDE_VALUES[side].account] || undefined}
       onChange={(id) => setAccount(side, id)}
       error={fieldErrors[SIDE_VALUES[side].account]}
-      disabled={saving}
+      disabled={saving || isLocked(SIDE_VALUES[side].account)}
       options={accountOptions}
       placeholder="Select account..."
       searchPlaceholder="Search account..."
@@ -332,6 +352,7 @@ export function TransferDialog({
     <Dialog title={mode === 'add' ? 'Add Transfer' : 'Edit Transfer'} onClose={onClose} busy={saving}>
       <DialogBody>
         <FormStack>
+          {notice}
           {message && <MessageBox kind="error">{message}</MessageBox>}
           <ToggleGroup
             type="single"
@@ -339,7 +360,12 @@ export function TransferDialog({
             label="Sides"
             value={sides}
             onChange={setSides}
-            options={whileSaving(sidesOptions)}
+            // A side made of a transaction is always kept.
+            options={whileSaving(sidesOptions).map((option) =>
+              lockedSide && option.value !== 'both' && option.value !== lockedSide
+                ? { ...option, disabled: true }
+                : option,
+            )}
           />
           {/* Auto-detected stands at the right of the label of Type and takes no room of its own. */}
           <div className="relative">
@@ -374,7 +400,13 @@ export function TransferDialog({
                 </span>
                 {between(values, inverted, () => setInverted(!inverted))}
               </span>
-              <Button variant="secondary" size="fit" icon={ArrowUpDown} onClick={swap} disabled={saving}>
+              <Button
+                variant="secondary"
+                size="fit"
+                icon={ArrowUpDown}
+                onClick={swap}
+                disabled={saving || lockedSide !== undefined}
+              >
                 Swap
               </Button>
             </div>
@@ -386,7 +418,7 @@ export function TransferDialog({
               dot="bg-success"
               action={
                 both && (
-                  <TextButton onClick={toggleEditing} disabled={saving}>
+                  <TextButton onClick={toggleEditing} disabled={saving || lockedSide === 'to'}>
                     {open ? 'Sync' : 'Edit'}
                   </TextButton>
                 )

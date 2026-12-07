@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { addRate, addTransfer, issuesOf, received, sent, setup, sidesOf } from './helpers';
+import { linksSetup } from '../transaction-links/helpers';
 
 const OTHER_SIDE = 'A transfer is merged with a transfer of the other side';
 
@@ -246,5 +247,23 @@ describe('TransferService.split', () => {
     const { from, to } = unwrap(services.transfers.split(merged.id));
     expect(sidesOf(from)).toEqual(sidesOf(out));
     expect(sidesOf(to)).toEqual(sidesOf(incoming));
+  });
+});
+
+describe('TransferService.merge and split of sides made of transactions', () => {
+  it('merge keeps the transaction of each side, and split gives them back', () => {
+    const { services, tx, link } = linksSetup();
+    const out = link('To savings', 'transfers', { sent_amount: 300 });
+    const incoming = link('Dividend', 'transfers', { received_amount: 30 });
+
+    const merged = unwrap(services.transfers.merge(out.id, incoming.id));
+    expect(merged).toMatchObject({
+      sent_transaction_id: tx('To savings'),
+      received_transaction_id: tx('Dividend'),
+    });
+
+    const { from, to } = unwrap(services.transfers.split(merged.id));
+    expect(from).toMatchObject({ sent_transaction_id: tx('To savings'), received_transaction_id: null });
+    expect(to).toMatchObject({ sent_transaction_id: null, received_transaction_id: tx('Dividend') });
   });
 });

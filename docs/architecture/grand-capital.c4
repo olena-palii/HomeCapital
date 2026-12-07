@@ -133,7 +133,7 @@ model {
         description 'src/pages/*Page.tsx: one component per menu item, with the dialog and the helpers only they use'
       }
       domainParts = screen 'Domain parts' {
-        description 'src/pages/accounts, fees, refunds, transfers: what several pages show of one domain'
+        description 'src/pages/accounts, fees, refunds, transfers, transactions: what several pages show of one domain'
       }
       dataPage = screen 'Shared data page' {
         description 'src/pages/data: useDataPage, DataPage, records, relations'
@@ -182,6 +182,7 @@ model {
       pages -[imports]-> format
 
       dataPage -[imports]-> domainParts 'RefundLinks, recordAccount'
+      domainParts -[imports]-> dataPage 'transactions: the config and the locked fields of a page'
       dataPage -[imports]-> pageParts
       dataPage -[types]-> layout 'PageId type of the menu'
       dataPage -[imports]-> dataParts
@@ -245,7 +246,7 @@ model {
           description 'expenses, incomes with income-categories, dividends, investments, crypto-investments, taxes and commissions with fee-links and withheld-fees, balances, transfers with transfer-sides'
         }
         links = logic 'Links across records' {
-          description 'fees, refunds: the fees of a record and the original of a refund, across the tables of records'
+          description 'fees, refunds, transaction-links: the fees of a record, the original of a refund, and the transaction a record was made of, across the tables of records'
         }
         reports = logic 'Reports and years' {
           description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, taxes-due, portfolio-valuation, account-balances, years: read only'
@@ -267,7 +268,7 @@ model {
         records -[imports]-> reference 'institutions, stocks, crypto-currencies, categories'
         records -[imports]-> accounts 'the account of a record'
         records -[types]-> market 'RateService type; passed in'
-        links -[imports]-> records 'taxes, fee-links; the other records as types'
+        links -[imports]-> records 'taxes, fee-links; the other records, and TransactionService, as types'
         links -[imports]-> accounts 'record-accounts'
         links -[imports]-> reference 'stocks'
         links -[types]-> market 'RateService type; passed in'

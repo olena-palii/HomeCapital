@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { addAccount, addRate, HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
+import { linksSetup } from '../transaction-links/helpers';
 
 /** The descriptions of the listed transactions in their order. */
 const listed = (services: Services, options: Parameters<Services['transactions']['list']>[0] = {}) =>
@@ -75,6 +76,18 @@ describe('TransactionService.list', () => {
     expect(result.total).toBe(6);
   });
 
+  it('a list asked without its summary has the rows and their count, and no summary', () => {
+    const { services } = withTransactions();
+    const full = services.transactions.list({ currency: 'EUR', size: 100 });
+
+    const result = services.transactions.list({ currency: 'EUR', size: 100, summary: false });
+
+    expect(result.summary).toBeUndefined();
+    expect(result.items).toEqual(full.items);
+    expect(result.total).toBe(full.total);
+    expect(services.transactions.list({ currency: 'CZK', summary: false }).summary).toBeUndefined();
+  });
+
   it('gives money out as 0, not -0, when no transaction is money out', () => {
     const { services } = withTransactions();
     const result = services.transactions.list({ currency: 'EUR', size: 100, flow: ['in'], original_currency: ['EUR'] });
@@ -111,5 +124,31 @@ describe('TransactionService.list', () => {
   it('gives the statuses of the stored transactions, each once', () => {
     const { services } = withTransactions();
     expect(services.transactions.options('bank_status')).toEqual(['Done', 'Pending']);
+  });
+});
+
+describe('TransactionService.relations of a selection', () => {
+  it('relations count the records of the selected transactions per table', () => {
+    const { services, food, main, tx, link } = linksSetup();
+    link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
+    link('Purchase', 'expenses', { original_amount: 100, category_id: food.id });
+    link('Purchase', 'commissions', { original_amount: 5 });
+    link('To savings', 'transfers', {
+      sent_amount: 300,
+      to_account_id: main.id,
+      received_date: '2026-03-10',
+      received_amount: 300,
+      received_currency: 'EUR',
+    });
+
+    expect(services.transactions.relations([tx('Groceries'), tx('Purchase'), tx('To savings')])).toEqual([
+      { table: 'commissions', count: 1, currencies: [] },
+      { table: 'expenses', count: 2, currencies: [] },
+      { table: 'transfer_sides', count: 1, currencies: [] },
+      { table: 'statement_imports', count: 1, currencies: [] },
+    ]);
+    expect(services.transactions.relations({ search: 'Card check' })).toEqual([
+      { table: 'statement_imports', count: 1, currencies: [] },
+    ]);
   });
 });

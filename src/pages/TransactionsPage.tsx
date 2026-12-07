@@ -7,9 +7,10 @@ import type {
   StatementOperation,
   StatementStep,
   TransactionHistoryEntry,
+  TransactionStatus,
 } from '@services';
 import { SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
-import { FilterGroup, FormatEditor, StatementWizard } from '../components/data';
+import { FilterGroup, FormatEditor, StatementWizard, TransactionStatusBadge } from '../components/data';
 import type {
   Column,
   FormatEditorProps,
@@ -33,6 +34,8 @@ import { amountRangeQuery } from './shared/amount-range';
 import type { AmountRangeText } from './shared/amount-range';
 import { CurrencyFilter } from './shared/CurrencyFilter';
 import { currencyControl, isCurrencyKey } from './shared/currencyControl';
+import { LinkedRecords } from './transactions/LinkedRecords';
+import { alsoDeletes } from './transactions/links';
 
 /** A row of the table, as `transactions.list` answers it. */
 type TransactionRow = Awaited<ReturnType<typeof window.api.transactions.list>>['items'][number];
@@ -51,6 +54,8 @@ type TransactionFilter = AccountFilter & {
   statement_import_id: string[];
   /** Read only with a statement: the transactions it wrote so. */
   operation: StatementOperation[];
+  /** Pending, Approved, or Ignored; on Reconciliation the tab sets it. */
+  status: TransactionStatus[];
 };
 
 /** The lists of the page: the accounts with those of the transactions, the institutions, and the stored values. */
@@ -67,6 +72,12 @@ type TransactionValues = { institution_id: string; account_id: string };
 const flowOptions: { value: Flow; label: string }[] = [
   { value: 'in', label: 'Money In' },
   { value: 'out', label: 'Money Out' },
+];
+
+const statusOptions: { value: TransactionStatus; label: string }[] = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'ignored', label: 'Ignored' },
 ];
 
 const operationOptions: { value: StatementOperation; label: string }[] = [
@@ -207,7 +218,7 @@ const columns: Column<TransactionRow>[] = [
   textColumn('bank_constant_symbol', 'Constant Symbol'),
   textColumn('bank_specific_symbol', 'Specific Symbol'),
   textColumn('bank_reference', 'Reference'),
-  textColumn('bank_status', 'Status'),
+  textColumn('bank_status', 'Bank Status'),
   textColumn('bank_category', 'Bank Category'),
   amountColumn('bank_commission_amount', 'Commission Amount'),
   {
@@ -435,15 +446,182 @@ const importControls = {
   },
 };
 
-/** The description of the page (user-interface.md 5.19). */
-const transactionsConfig = (): DataPageConfig<
+/** The description of the page. */
+type TransactionConfig = DataPageConfig<
   TransactionRow,
   TransactionFilter,
   TransactionValues,
   ListPage<TransactionRow> & TransactionPage,
   object,
   TransactionChoices
-> => ({
+>;
+
+/** The config of the table of transactions: the rows, the columns, the lists, and the filters. */
+export type TransactionTable = Pick<
+  TransactionConfig,
+  'list' | 'filledColumns' | 'query' | 'defaultSort' | 'columns' | 'choices'
+> & { filters: NonNullable<TransactionConfig['filters']> };
+
+/**
+ * The table of transactions, as Transactions shows it and Reconciliation shares it (user-interface.md 5.19): the
+ * columns, the search, the lists, and the filters. Reconciliation leaves out the filter Status, which its tabs stand
+ * for.
+ * @param withStatus - whether the table has the filter Status.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation shows the table of the page.
+export function transactionTable(withStatus: boolean): TransactionTable {
+  return {
+    list: (request) => window.api.transactions.list(request as never),
+    // Columns with data: the page has many columns, and a statement fills only some of them.
+    filledColumns: (query) => window.api.transactions.filledColumns(query),
+    query: (
+      {
+        institution_id,
+        account_type,
+        account_id,
+        original_amount,
+        original_currency,
+        flow,
+        bank_status,
+        statement_import_id,
+        operation,
+        status,
+      },
+      scope,
+    ) => ({
+      ...dateRange(scope?.year, 'all'),
+      currency: scope?.currency,
+      institution_id: institution_id.map(Number),
+      account_type,
+      account_id: account_id.map(Number),
+      ...amountRangeQuery(original_amount),
+      original_currency,
+      flow,
+      bank_status,
+      statement_import_id: statement_import_id.map(Number),
+      operation,
+      ...(status.length > 0 && { status }),
+    }),
+    defaultSort: { column: 'date', order: 'desc' },
+    columns,
+    choices: {
+      accounts: () => window.api.accounts.choices(),
+      usedAccounts: () => window.api.transactions.options('account_id'),
+      institutions: () => window.api.institutions.choices(),
+      originalCurrencies: () => window.api.transactions.originalCurrencies(),
+      statuses: () => window.api.transactions.options('bank_status'),
+      statementImports: () => window.api.statementImports.choices(),
+    },
+    filters: {
+      defaults: {
+        institution_id: [],
+        account_type: [],
+        account_id: [],
+        flow: [],
+        original_amount: { from: '', to: '' },
+        original_currency: [],
+        bank_status: [],
+        statement_import_id: [],
+        operation: [],
+        status: [],
+      },
+      render: (value, onChange, { choices }) => (
+        <>
+          {withStatus && (
+            <FilterGroup title="Status" changed={value.status.length > 0}>
+              <ToggleGroup
+                type="multiple"
+                value={value.status}
+                onChange={(status) => onChange({ ...value, status })}
+                options={statusOptions}
+              />
+            </FilterGroup>
+          )}
+          <AccountFilterGroups value={value} onChange={onChange} choices={choices} />
+          <FilterGroup title="Flow" changed={value.flow.length > 0}>
+            <ToggleGroup
+              type="multiple"
+              value={value.flow}
+              onChange={(flow) => onChange({ ...value, flow })}
+              options={flowOptions}
+            />
+          </FilterGroup>
+          <FilterGroup
+            title="Original Amount"
+            changed={value.original_amount.from !== '' || value.original_amount.to !== ''}
+          >
+            <AmountRangeFilter
+              title="Original Amount"
+              value={value.original_amount}
+              onChange={(original_amount) => onChange({ ...value, original_amount })}
+            />
+          </FilterGroup>
+          {choices.originalCurrencies && choices.originalCurrencies.length > 0 && (
+            <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>
+              <CurrencyFilter
+                value={value.original_currency}
+                onChange={(original_currency) => onChange({ ...value, original_currency })}
+                currencies={choices.originalCurrencies}
+              />
+            </FilterGroup>
+          )}
+          {choices.statuses && choices.statuses.length > 0 && (
+            <FilterGroup title="Bank Status" changed={value.bank_status.length > 0}>
+              <SearchMultiSelect
+                aria-label="Bank Status"
+                value={value.bank_status}
+                onChange={(bank_status) => onChange({ ...value, bank_status })}
+                options={choices.statuses.map((status) => ({ value: status, label: status }))}
+                placeholder="All statuses"
+                allLabel="All statuses"
+                searchPlaceholder="Search status..."
+              />
+            </FilterGroup>
+          )}
+          {choices.statementImports && choices.statementImports.length > 0 && (
+            <FilterGroup title="Statement" changed={value.statement_import_id.length > 0}>
+              <SearchMultiSelect
+                aria-label="Statement"
+                value={value.statement_import_id}
+                // Without a statement the operation means nothing: it goes with it.
+                onChange={(statement_import_id) =>
+                  onChange({
+                    ...value,
+                    statement_import_id,
+                    operation: statement_import_id.length > 0 ? value.operation : [],
+                  })
+                }
+                options={choices.statementImports.map((statement) => ({
+                  value: String(statement.id),
+                  label: statement.file_name,
+                  // The date and the time one under another, so a long file name has more room.
+                  aside: formatDateTime(statement.imported_at).split(' '),
+                }))}
+                placeholder="All statements"
+                allLabel="All statements"
+                searchPlaceholder="Search statement..."
+              />
+            </FilterGroup>
+          )}
+          {value.statement_import_id.length > 0 && (
+            <FilterGroup title="Operation" changed={value.operation.length > 0}>
+              <ToggleGroup
+                type="multiple"
+                value={value.operation}
+                onChange={(operation) => onChange({ ...value, operation })}
+                options={operationOptions}
+              />
+            </FilterGroup>
+          )}
+        </>
+      ),
+    },
+  };
+}
+
+/** The description of the page (user-interface.md 5.19). */
+const transactionsConfig = (): TransactionConfig => ({
+  ...transactionTable(true),
   title: 'Transactions',
   recordName: 'transaction',
   fileName: 'transactions',
@@ -451,147 +629,23 @@ const transactionsConfig = (): DataPageConfig<
     { label: 'Money In', part: 'in' },
     { label: 'Money Out', part: 'out' },
   ],
-  list: (request) => window.api.transactions.list(request as never),
-  // Columns with data: the page has many columns, and a statement fills only some of them.
-  filledColumns: (query) => window.api.transactions.filledColumns(query),
-  query: (
-    {
-      institution_id,
-      account_type,
-      account_id,
-      original_amount,
-      original_currency,
-      flow,
-      bank_status,
-      statement_import_id,
-      operation,
-    },
-    scope,
-  ) => ({
-    ...dateRange(scope?.year, 'all'),
-    currency: scope?.currency,
-    institution_id: institution_id.map(Number),
-    account_type,
-    account_id: account_id.map(Number),
-    ...amountRangeQuery(original_amount),
-    original_currency,
-    flow,
-    bank_status,
-    statement_import_id: statement_import_id.map(Number),
-    operation,
-  }),
-  defaultSort: { column: 'date', order: 'desc' },
-  columns,
-  choices: {
-    accounts: () => window.api.accounts.choices(),
-    usedAccounts: () => window.api.transactions.options('account_id'),
-    institutions: () => window.api.institutions.choices(),
-    originalCurrencies: () => window.api.transactions.originalCurrencies(),
-    statuses: () => window.api.transactions.options('bank_status'),
-    statementImports: () => window.api.statementImports.choices(),
-  },
-  filters: {
-    defaults: {
-      institution_id: [],
-      account_type: [],
-      account_id: [],
-      flow: [],
-      original_amount: { from: '', to: '' },
-      original_currency: [],
-      bank_status: [],
-      statement_import_id: [],
-      operation: [],
-    },
-    render: (value, onChange, { choices }) => (
-      <>
-        <AccountFilterGroups value={value} onChange={onChange} choices={choices} />
-        <FilterGroup title="Flow" changed={value.flow.length > 0}>
-          <ToggleGroup
-            type="multiple"
-            value={value.flow}
-            onChange={(flow) => onChange({ ...value, flow })}
-            options={flowOptions}
-          />
-        </FilterGroup>
-        <FilterGroup
-          title="Original Amount"
-          changed={value.original_amount.from !== '' || value.original_amount.to !== ''}
-        >
-          <AmountRangeFilter
-            title="Original Amount"
-            value={value.original_amount}
-            onChange={(original_amount) => onChange({ ...value, original_amount })}
-          />
-        </FilterGroup>
-        {choices.originalCurrencies && choices.originalCurrencies.length > 0 && (
-          <FilterGroup title="Original Currency" changed={value.original_currency.length > 0}>
-            <CurrencyFilter
-              value={value.original_currency}
-              onChange={(original_currency) => onChange({ ...value, original_currency })}
-              currencies={choices.originalCurrencies}
-            />
-          </FilterGroup>
-        )}
-        {choices.statuses && choices.statuses.length > 0 && (
-          <FilterGroup title="Status" changed={value.bank_status.length > 0}>
-            <SearchMultiSelect
-              aria-label="Status"
-              value={value.bank_status}
-              onChange={(bank_status) => onChange({ ...value, bank_status })}
-              options={choices.statuses.map((status) => ({ value: status, label: status }))}
-              placeholder="All statuses"
-              allLabel="All statuses"
-              searchPlaceholder="Search status..."
-            />
-          </FilterGroup>
-        )}
-        {choices.statementImports && choices.statementImports.length > 0 && (
-          <FilterGroup title="Statement" changed={value.statement_import_id.length > 0}>
-            <SearchMultiSelect
-              aria-label="Statement"
-              value={value.statement_import_id}
-              // Without a statement the operation means nothing: it goes with it.
-              onChange={(statement_import_id) =>
-                onChange({
-                  ...value,
-                  statement_import_id,
-                  operation: statement_import_id.length > 0 ? value.operation : [],
-                })
-              }
-              options={choices.statementImports.map((statement) => ({
-                value: String(statement.id),
-                label: statement.file_name,
-                // The date and the time one under another, so a long file name has more room.
-                aside: formatDateTime(statement.imported_at).split(' '),
-              }))}
-              placeholder="All statements"
-              allLabel="All statements"
-              searchPlaceholder="Search statement..."
-            />
-          </FilterGroup>
-        )}
-        {value.statement_import_id.length > 0 && (
-          <FilterGroup title="Operation" changed={value.operation.length > 0}>
-            <ToggleGroup
-              type="multiple"
-              value={value.operation}
-              onChange={(operation) => onChange({ ...value, operation })}
-              options={operationOptions}
-            />
-          </FilterGroup>
-        )}
-      </>
-    ),
-  },
   details: {
-    relations: (id) => window.api.transactions.relations(id),
+    badge: (row) => <TransactionStatusBadge status={row.status} />,
+    // The statements: the records made of the transaction are its Linked Records.
+    relations: async (id) =>
+      (await window.api.transactions.relations(id)).filter((relation) => relation.table === 'statement_imports'),
     relationFilters: { statement_imports: (id) => ({ transaction_id: [String(id)] }) },
     history: async (id) => historyOf(await window.api.transactions.history(id)),
+    // Read only here: each record opens on its own page; records are made and changed on Reconciliation.
+    extra: (row, page) => <LinkedRecords id={row.id} version={page.answer} />,
   },
+  // The records made of the transactions go with them.
+  deleteNote: async (selection) => alsoDeletes(await window.api.transactions.relations(selection as never)),
   rowName: (row) => `${formatDate(row.date)} ${formatAmount(row.original_amount)} ${row.original_currency}`,
   // A transaction is never edited: the page has no Add, Edit, or Bulk Update, and no fields of a dialog.
   fields: [],
-  batchDelete: (selection) => window.api.transactions.batchDelete(selection as never),
+  // The deleted rows are answered as stored, without the columns of the list.
+  batchDelete: (selection) => window.api.transactions.batchDelete(selection as never) as never,
   export: (selection, exported) => window.api.transactions.export(selection as never, exported as never),
   import: {
     required: ['institution_id', 'date', 'original_amount'] as never[],

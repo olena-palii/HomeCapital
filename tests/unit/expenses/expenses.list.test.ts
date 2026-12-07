@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId, stored } from './helpers';
+import { linksSetup } from '../transaction-links/helpers';
 import type { ExpenseServices } from './helpers';
 
 function add(services: ExpenseServices, input: Record<string, unknown>) {
@@ -318,7 +319,7 @@ describe('ExpenseService.list sort by category', () => {
 describe('ExpenseService.list unknown sort column', () => {
   const SORTABLE =
     'id, created_at, updated_at, origin, date, original_amount, original_currency, category_id, mandatory, regular, ' +
-    'subscription, account_id, description, refund_of_id, currency, amount, rate_match';
+    'subscription, account_id, description, transaction_id, refund_of_id, currency, amount, rate_match';
 
   it('throws an error naming the column and listing the sortable columns', () => {
     const services = newExpenseServices();
@@ -348,5 +349,27 @@ describe('ExpenseService.list unknown sort column', () => {
     expect(() => services.expenses.list({ sortBy: 'category' as never })).toThrow(
       `Cannot sort by "category". Sortable columns: ${SORTABLE}`,
     );
+  });
+});
+
+describe('ExpenseService.list by its transaction', () => {
+  it('the filter Linked to a transaction keeps the records with one, or without one', () => {
+    const { services, food, link } = linksSetup();
+    const linked = link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
+    const typed = unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 5,
+        original_currency: 'EUR',
+        category_id: food.id,
+      }),
+    );
+    const ids = (transaction: boolean) => services.expenses.list({ transaction }).items.map((item) => item.id);
+
+    expect(ids(true)).toEqual([linked.id]);
+    expect(ids(false)).toEqual([typed.id]);
+    expect(services.expenses.list({ transaction: true, currency: 'EUR' }).items.map((item) => item.id)).toEqual([
+      linked.id,
+    ]);
   });
 });

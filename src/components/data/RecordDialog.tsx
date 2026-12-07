@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, FormRow, FormStack, MessageBox } from '../base';
 import { noPageContext } from './form';
 import type { FormFields, PageContext, SaveErrors } from './form';
@@ -17,6 +18,8 @@ export type RecordDialogProps<TValues, TChoices = object> = {
   /** Resolves to `null` when saved; the caller then closes the dialog. */
   onSave: (values: TValues) => Promise<SaveErrors | null>;
   onClose: () => void;
+  /** What stands above the fields, such as the notice of the fields that follow a transaction. */
+  notice?: ReactNode;
 };
 
 /** The rows of the form: each run of neighbouring fields with the same `row`, every other field alone. */
@@ -39,6 +42,7 @@ export function RecordDialog<TValues, TChoices = object>({
   initial,
   onSave,
   onClose,
+  notice,
 }: RecordDialogProps<TValues, TChoices>) {
   const [values, setValues] = useState(initial);
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave(values));
@@ -87,6 +91,7 @@ export function RecordDialog<TValues, TChoices = object>({
     <Dialog title={title} onClose={onClose} busy={saving}>
       <DialogBody>
         <FormStack>
+          {notice}
           {said && <MessageBox kind="error">{said}</MessageBox>}
           {rows}
         </FormStack>

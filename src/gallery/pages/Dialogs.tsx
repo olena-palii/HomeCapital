@@ -22,6 +22,7 @@ import {
   CannotDeleteDialog,
   ConfirmDeleteDialog,
   FeeChooser,
+  LockedFieldsNotice,
   RecordChooser,
   RecordDialog,
   ResyncDialog,
@@ -311,6 +312,8 @@ type RecordExample =
   | 'notUpdated'
   | 'transfer'
   | 'transferSent'
+  | 'recordLocked'
+  | 'transferLocked'
   | 'feeChooser'
   | 'recordChooser';
 
@@ -423,6 +426,12 @@ export function RecordDialogsPage() {
       <Button variant="secondary" onClick={() => setOpen('transferSent')}>
         Edit Transfer, sent only
       </Button>
+      <Button variant="secondary" onClick={() => setOpen('recordLocked')}>
+        Add Category, with a notice
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('transferLocked')}>
+        Edit Transfer, sent side made of a transaction
+      </Button>
       <Button variant="secondary" onClick={() => setOpen('confirmFees')}>
         Confirm Deletion of records with fees
       </Button>
@@ -439,6 +448,29 @@ export function RecordDialogsPage() {
           fields={categoryFields}
           initial={categoryDefaults}
           onSave={() => later(failed)}
+          onClose={close}
+        />
+      )}
+      {open === 'recordLocked' && (
+        <RecordDialog
+          title="Add Category"
+          fields={categoryFields}
+          initial={categoryDefaults}
+          notice={<LockedFieldsNotice message="Account, Date, and Currency follow the transaction." />}
+          onSave={() => later(failed)}
+          onClose={close}
+        />
+      )}
+      {open === 'transferLocked' && (
+        <TransferDialog
+          mode="edit"
+          initial={sentTransfer}
+          accounts={transferAccounts}
+          currencies={transferCurrencies}
+          typeOptions={transferTypes}
+          locked={['from_account_id', 'sent_date', 'sent_currency']}
+          notice={<LockedFieldsNotice message="Account, Date, and Currency follow the linked transaction." />}
+          onSave={() => later(null).then(() => (close(), null))}
           onClose={close}
         />
       )}

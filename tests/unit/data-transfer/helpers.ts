@@ -156,17 +156,17 @@ export const DATA: Record<string, string[][]> = {
         'bank_counterparty_currency',
         'bank_external_commission',
       ],
-      ...['bank_asset', 'bank_quantity', 'bank_price'],
+      ...['bank_asset', 'bank_quantity', 'bank_price', 'ignored'],
     ],
     [
       ...['2026-03-10', '17:44:31', 'Monobank', 'Card', 'Black', '1234', '-120.5', 'UAH', 'Coffee', 'T1'],
       ...['0012026', '0308', '77', 'R1'],
       ...['Done', 'Debit', 'Payment', 'Cafe', 'UA99', '-3', 'USD', '40.17', '4879.5', 'Food', '1.5', 'UAH'],
-      ...['SHA', 'Card fee', '', '', '', '', '', ''],
+      ...['SHA', 'Card fee', '', '', '', '', '', '', 'No'],
     ],
     [
       ...['2026-03-11', '', 'Monobank', 'Card', 'Black', '1234', '-120.5', 'UAH', 'Coffee', '', '', '', '', '', ''],
-      ...['', '', '', '', '', '', '', '', '', '', '', '', '', '3762', 'USD', '17,67 USD, 4,06 USD', '', '', ''],
+      ...['', '', '', '', '', '', '', '', '', '', '', '', '', '3762', 'USD', '17,67 USD, 4,06 USD', '', '', '', 'No'],
     ],
   ],
   'stocks.csv': [

@@ -95,7 +95,12 @@ export type BatchDeleteResult<TRow> = { deleted: number; failed: number; errors:
  * What a batch update did: the rows it updated, and where a table has refunds linked to originals, the linked
  * refunds whose mirrored values it left as they are.
  */
-export type UpdateResult = { updated: number; following?: number; otherCurrency?: number };
+/**
+ * What a batch update did: the records updated, the linked refunds that kept their mirrored values, the records
+ * skipped for the currency of their account, and the records made of a transaction that kept the values they take
+ * from it.
+ */
+export type UpdateResult = { updated: number; following?: number; otherCurrency?: number; locked?: number };
 
 /**
  * Marks a validated patch as a manual edit. An empty patch is returned unchanged so it stays a no-op.

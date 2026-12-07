@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addRate, addTransfer, received, sent, setup } from './helpers';
+import { linksSetup } from '../transaction-links/helpers';
 
 /**
  * Three transfers: 100 EUR from Black to White, received two days later with a description; 100 EUR sent from Black
@@ -170,5 +171,17 @@ describe('TransferService.list', () => {
       received: { totalAmount: 0, currency: 'PLN', unconverted: 2, count: 2 },
     });
     expect(services.transfers.list().summary).toBeUndefined();
+  });
+});
+
+describe('TransferService.list by the transactions of its sides', () => {
+  it('a transfer with a linked side is linked', () => {
+    const { services, main, link } = linksSetup();
+    const linked = link('Money back', 'transfers', { received_amount: 12 });
+    const typed = addTransfer(services, { ...sent(main.id), received_amount: null });
+    const ids = (transaction: boolean) => services.transfers.list({ transaction }).items.map((item) => item.id);
+
+    expect(ids(true)).toEqual([linked.id]);
+    expect(ids(false)).toEqual([typed.id]);
   });
 });
