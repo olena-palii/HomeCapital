@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HeartPulse, Percent, Shield, Users } from 'lucide-react';
+import { CircleDollarSign, HeartPulse, Percent, Shield, TrendingUp, Users, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Checkbox, MultiSelect, SearchSelect, Select, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
+import { countOf } from '../format/formatters';
 import type { DataScope } from './data/useDataPage';
 import { catalogOptions, enumOptions, labelCell } from './shared/options';
 import { recordPage } from './data/records';
@@ -38,6 +39,7 @@ type TaxFilter = RecordAccountFilter & {
   yearBy: 'date' | 'tax_year';
   country: string[];
   type: string[];
+  base: string[];
   linked: LinkStatus;
 };
 
@@ -50,8 +52,11 @@ export type TaxInitialFilter = Partial<CommonFilter & TaxFilter> & {
 type TaxValues = RecordAccountValues & {
   country: string;
   type: string;
+  base: string;
   year: string;
   withheld: boolean;
+  /** Whether the tax is linked to a record that gives it its base; its link is set in the details, not here. */
+  linked?: boolean;
 };
 
 /** The choices of the Year by filter. */
@@ -85,6 +90,24 @@ const typeOptions = enumOptions(taxTypeLabels).map((option) => ({ ...option, ico
 /** The label of a stored type. */
 const typeLabel = (type: string) => typeOptions.find((option) => option.value === type)?.label ?? type;
 
+/** The icon of each base, the one of its page in the sidebar; Unknown has none. */
+const baseIcons: Record<string, LucideIcon> = {
+  incomes: Wallet,
+  investments: TrendingUp,
+  dividends: CircleDollarSign,
+};
+
+/** The bases of a tax, in the order of their values: what it was charged on, each with its icon. */
+const baseOptions = enumOptions({
+  incomes: 'Incomes',
+  investments: 'Investments',
+  dividends: 'Dividends',
+  unknown: 'Unknown',
+}).map((option) => ({ ...option, icon: baseIcons[option.value] }));
+
+/** The label of a stored base. */
+const baseLabel = (base: string) => baseOptions.find((option) => option.value === base)?.label ?? base;
+
 /**
  * A country as the details panel names it: its code, then its name from the catalog, "CZ Czechia"; the code alone
  * until the catalog arrives, and for a code it does not have.
@@ -111,13 +134,22 @@ function CountryName({ code }: { code: string }) {
 /** The parts of an import file that name the account of a tax, and whether it is External. */
 const fileAccount = accountImport(true, true);
 
+/**
+ * Whether a tax of the form stays linked to a record that gives it its base when saved: one that stops being a
+ * withholding tax is unlinked, unless it is External.
+ * @param values - the values of the form.
+ */
+function staysLinked(values: Partial<TaxValues>): boolean {
+  return values.linked === true && (values.withheld !== false || values.account_id === EXTERNAL_ACCOUNT);
+}
+
 /** The first option of the Country field: no country. */
 const NO_COUNTRY = { value: '', label: 'No country' };
 
 /** The description of the page (user-interface.md 5.9). */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
-export const taxesConfig = (api: () => typeof window.api.taxes = () => window.api.taxes) =>
-  recordPage<typeof window.api.taxes, TaxFilter, TaxValues, TaxChoices>({
+export const taxesConfig = (api: () => typeof window.api.taxes = () => window.api.taxes) => ({
+  ...recordPage<typeof window.api.taxes, TaxFilter, TaxValues, TaxChoices>({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Taxes',
@@ -128,7 +160,7 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       plural: 'Returns',
       past: 'Returned',
       table: 'taxes',
-      mirrored: ['type', 'country', 'year', 'withheld'],
+      mirrored: ['type', 'base', 'country', 'year', 'withheld'],
     },
     // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
@@ -171,6 +203,8 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
         icon: (row) => typeIcons[row.type],
         minWidth: 'min-w-24',
       },
+      // What the tax was charged on.
+      { id: 'base', header: 'Base', kind: 'text', sortable: true, value: (row) => baseLabel(row.base) },
       // Whether the tax was withheld from a payment; the dialog and the details have room for its full name.
       { id: 'withheld', header: 'Withheld', detailLabel: 'Withholding Tax', kind: 'flag', sortable: true },
       forColumn(),
@@ -182,7 +216,7 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       ...accountChoices((column) => window.api.taxes.options(column)),
     },
     filters: {
-      defaults: { ...accountFilterDefaults, yearBy: 'date', country: [], type: [], linked: 'all' },
+      defaults: { ...accountFilterDefaults, yearBy: 'date', country: [], type: [], base: [], linked: 'all' },
       // Unlinked are the returns without the tax they give back and the withholding taxes without a record: a tax
       // that is neither takes no link, and the backend leaves it out.
       query: ({ linked, institution_id, account_type, account_id, ...rest }) => ({
@@ -235,6 +269,15 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
                 allLabel="All types"
               />
             </FilterGroup>
+            <FilterGroup title="Bases" changed={value.base.length > 0}>
+              <MultiSelect
+                value={value.base}
+                onChange={(base) => onChange({ ...value, base })}
+                options={baseOptions}
+                placeholder="All bases"
+                allLabel="All bases"
+              />
+            </FilterGroup>
             {linkStatusFilter(value.linked, (linked) => onChange({ ...value, linked }))}
           </>
         );
@@ -244,8 +287,10 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       valuesOf: (row) => ({
         country: row.country ?? '',
         type: row.type,
+        base: row.base,
         year: row.year === null ? '' : String(row.year),
         withheld: row.withheld,
+        linked: [row.income_id, row.dividend_id, row.investment_id, row.crypto_investment_id].some((id) => id != null),
         ...accountValuesOf(row),
       }),
       // No country and no year are `null`.
@@ -253,6 +298,8 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
         ...accountInput(values, true),
         ...('country' in values ? { country: values.country || null } : {}),
         ...('year' in values ? { year: values.year ? Number(values.year) : null } : {}),
+        // The link is set in the details panel: the dialog does not send it.
+        linked: undefined,
       }),
     },
     fields: ({ date, amount, description }) => [
@@ -298,6 +345,7 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       },
       {
         id: 'type',
+        row: 'type',
         label: 'Type',
         defaultValue: 'unknown',
         render: ({ value, onChange, error, disabled }) => (
@@ -310,6 +358,25 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
             error={error}
             disabled={disabled}
             options={typeOptions}
+          />
+        ),
+      },
+      {
+        id: 'base',
+        row: 'type',
+        label: 'Base',
+        defaultValue: 'unknown',
+        // A tax that stays linked to an income, a dividend, an investment, or a crypto investment has the base of it.
+        render: ({ value, onChange, error, disabled, values }) => (
+          <Select
+            label="Base"
+            // Empty in Bulk Update while the selected taxes are of different bases.
+            value={value || undefined}
+            placeholder="Select base..."
+            onChange={onChange}
+            error={error}
+            disabled={disabled || staysLinked(values)}
+            options={baseOptions}
           />
         ),
       },
@@ -339,6 +406,7 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       { field: 'original_currency', value: '' },
       { field: 'country', value: '' },
       { field: 'type', value: '' },
+      { field: 'base', value: '' },
       { field: 'withheld' },
       { field: 'description' },
     ],
@@ -351,7 +419,11 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       // A type set by hand reads as in the table.
       cells: { type: labelCell(typeOptions), withheld: (withheld: boolean) => (withheld ? 'Yes' : 'No') },
     },
-  });
+  }),
+  // A tax linked to an income, a dividend, an investment, or a crypto investment keeps the base of the record.
+  bulkFromRecord: (count: number) =>
+    `${countOf(count, 'tax')} ${count === 1 ? 'takes its' : 'take their'} base from a linked record.`,
+});
 
 export type TaxesPageProps = {
   /** The header's year and currency. */

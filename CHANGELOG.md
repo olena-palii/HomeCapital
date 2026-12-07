@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0] - 2026-12-07 - Tax Base
+
+### Added
+
+- Base of a tax: incomes, investments, or dividends, on the Taxes page and in files.
+- Taxes linked to an income, a dividend, or an investment take its base.
+
 ## [0.73.0] - 2026-12-07 - Investment Amounts
 
 ### Added

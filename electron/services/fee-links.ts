@@ -1,3 +1,4 @@
+import type { TaxBase } from '@db';
 import { errorNotFound, RecordIdField, refundLinkConditions } from './core';
 import type { LinkedFilter } from './core';
 
@@ -24,6 +25,24 @@ export type FeeRecordTable = keyof typeof FEE_RECORD_COLUMNS;
 export const FEE_RECORD_TABLES = Object.keys(FEE_RECORD_COLUMNS) as FeeRecordTable[];
 
 type FeeRecordColumn = (typeof FEE_RECORD_COLUMNS)[FeeRecordTable];
+
+/** The base a tax linked to a record of each table takes from it; a tax linked to a transfer keeps its own. */
+const FEE_RECORD_BASES: Partial<Record<FeeRecordTable, TaxBase>> = {
+  incomes: 'incomes',
+  dividends: 'dividends',
+  investments: 'investments',
+  crypto_investments: 'investments',
+};
+
+/**
+ * The base a tax takes from the record it is linked to.
+ * @param row - a tax, or values of one.
+ * @returns the base of its record; null for a tax without a record or with one that gives none.
+ */
+export function recordBaseOf(row: Partial<FeeLink>): TaxBase | null {
+  const link = linkOf(row);
+  return (link && FEE_RECORD_BASES[link.table]) ?? null;
+}
 
 /** The five columns of a fee that point at its record. */
 export const FEE_COLUMNS = Object.values(FEE_RECORD_COLUMNS);

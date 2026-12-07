@@ -127,7 +127,7 @@ describe('DataTransferService.exportAll', () => {
     expect(readCsv(folder, 'taxes.csv')).toEqual([
       [
         ...['Date', 'Institution', 'Account Type', 'Account', 'Last Four', 'External', 'Original Amount'],
-        ...['Original Currency', 'Country', 'Type', 'Withheld', 'Year', 'Description'],
+        ...['Original Currency', 'Country', 'Type', 'Base', 'Withheld', 'Year', 'Description'],
       ],
     ]);
     expect(result).toMatchObject({ rows: { taxes: 0 } });
@@ -312,6 +312,22 @@ describe('DataTransferService.importAll', () => {
 
     expect(result).toMatchObject({ tables: { taxes: { imported: 1, failed: 0 } } });
     expect(services.taxes.list().items).toMatchObject([{ original_amount: -80, type: 'social' }]);
+  });
+
+  it('Export All writes base in taxes.csv, and Import All reads it', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    unwrap(
+      source.taxes.create({ date: '2026-03-10', original_amount: 20, original_currency: 'EUR', base: 'dividends' }),
+    );
+    await source.dataTransfer.exportAll();
+    const [header, row] = readCsv(folder, 'taxes.csv');
+    expect(row[header.indexOf('Base')]).toBe('Dividends');
+    const services = newDataTransferServices(folder);
+
+    unwrap(await services.dataTransfer.importAll());
+
+    expect(services.taxes.list().items.map((tax) => tax.base)).toEqual(['dividends']);
   });
 
   it('an import ignores link files of the folder and reports no links', async () => {

@@ -192,7 +192,7 @@ type OpenDialog<TRow> =
   | { kind: 'deleteRow'; row: TRow }
   | { kind: 'kept'; names: string[]; reasons: string[] }
   | { kind: 'notUpdated'; count: number }
-  | { kind: 'following'; count: number }
+  | { kind: 'following'; count: number; fromRecord: number }
   | { kind: 'locked'; count: number }
   | { kind: 'exportFailed'; message: string }
   | { kind: 'import' }
@@ -386,14 +386,16 @@ export function DataPage<
     if (!batchUpdate) return null;
     let rejected = 0;
     let following = 0;
+    let fromRecord = 0;
     let locked = 0;
     const errors = await save(async () => {
       const result = await batchUpdate(state.selected(), patch);
-      if (result.ok) ({ rejected = 0, following = 0, locked = 0 } = result.data);
+      if (result.ok) ({ rejected = 0, following = 0, fromRecord = 0, locked = 0 } = result.data);
       return result;
     }, true);
     if (!errors && rejected > 0) setOpen({ kind: 'notUpdated', count: rejected });
-    else if (!errors && following > 0 && config.bulkFollowing) setOpen({ kind: 'following', count: following });
+    else if (!errors && ((following > 0 && config.bulkFollowing) || (fromRecord > 0 && config.bulkFromRecord)))
+      setOpen({ kind: 'following', count: following, fromRecord });
     else if (!errors && locked > 0 && config.bulkLocked) setOpen({ kind: 'locked', count: locked });
     return errors;
   };
@@ -915,7 +917,7 @@ export function DataPage<
             <p>{config.bulkLocked(open.count)}</p>
           </AlertDialog>
         )}
-        {open?.kind === 'following' && config.bulkFollowing && (
+        {open?.kind === 'following' && (
           <AlertDialog
             tone="neutral"
             icon={CircleAlert}
@@ -927,7 +929,8 @@ export function DataPage<
               </Button>
             }
           >
-            <p>{config.bulkFollowing(open.count)}</p>
+            {open.count > 0 && config.bulkFollowing && <p>{config.bulkFollowing(open.count)}</p>}
+            {open.fromRecord > 0 && config.bulkFromRecord && <p>{config.bulkFromRecord(open.fromRecord)}</p>}
           </AlertDialog>
         )}
         {open?.kind === 'notUpdated' && (

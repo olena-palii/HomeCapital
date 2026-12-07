@@ -214,9 +214,9 @@ export const DATA: Record<string, string[][]> = {
   'taxes.csv': [
     [
       ...['date', 'institution', 'account_type', 'account', 'last_four', 'external', 'original_amount'],
-      ...['original_currency', 'country', 'type', 'withheld', 'year', 'description'],
+      ...['original_currency', 'country', 'type', 'base', 'withheld', 'year', 'description'],
     ],
-    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'Tax', 'Yes', '2025', 'Q4'],
+    ['2026-02-01', '', '', '', '', 'No', '96', 'EUR', 'UA', 'Tax', 'Incomes', 'Yes', '2025', 'Q4'],
   ],
   'commissions.csv': [
     [

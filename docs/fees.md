@@ -57,7 +57,9 @@ the taxes charged on it, and for a transfer the money that was lost in the excha
       types.
 - [ ] Linking changes no other value of the fee: its institution and type stay, and so does whether it is an
       investment, except that a commission linked to a dividend or to an investment becomes one; one linked to a
-      crypto investment keeps it as it was. Unlinking leaves whether it is an investment as it was.
+      crypto investment keeps it as it was. Unlinking leaves whether it is an investment as it was. A tax linked to
+      an income, a dividend, an investment, or a crypto investment takes the [base](taxes.md#global-rules) of the
+      record; unlinking leaves the base as it was.
 - [ ] Linking a fee that has a record replaces that record. Several fees are linked in one step.
 - [ ] A fee names at most one record: a second one is rejected with `A commission is linked to one record`
       (`A tax is linked to one record`). A record that does not exist is rejected as an id that is not found.

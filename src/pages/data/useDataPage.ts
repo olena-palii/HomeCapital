@@ -261,6 +261,11 @@ export type DataPageConfig<
    */
   bulkFollowing?: (count: number) => string;
   /**
+   * What the page says, next to `bulkFollowing`, after a bulk update that left the value some records take from the
+   * record they are linked to, such as the base of a tax; the backend answers how many as `fromRecord`.
+   */
+  bulkFromRecord?: (count: number) => string;
+  /**
    * What the page says after a bulk update that kept the values some records take from their transactions; the
    * backend answers how many such records as `locked`.
    */

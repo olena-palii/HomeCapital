@@ -12,8 +12,8 @@ here.
 ## Capabilities
 
 - [Single-tax CRUD](#single-tax-crud) — add, update, delete one tax at a time
-- [List and browse](#list-and-browse) — filter by country, type, and year, with a total
-- [Batch update](#batch-update) — change date, year, account, currency, country, type, withholding, or description on many taxes
+- [List and browse](#list-and-browse) — filter by country, type, base, and year, with a total
+- [Batch update](#batch-update) — change date, year, account, currency, country, type, base, withholding, or description on many taxes
 - [Batch delete](#batch-delete) — delete many taxes in one call
 - [Export](#export) — export selected taxes as a table with chosen columns
 - [Import](#import) — load taxes from a table file, row by row
@@ -26,7 +26,7 @@ here.
       transaction, and the filter Linked to a transaction keeps the taxes with one, or without one; see
       [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] A tax may have an account, by the rules of the [account of a record](expenses.md#shared-concept-account-of-a-record).
-- [ ] A tax has a date, an original amount, and an original currency; country, type, year, and description are optional.
+- [ ] A tax has a date, an original amount, and an original currency; country, type, base, year, and description are optional.
 - [ ] A tax is a withholding tax when it was withheld from a payment as it was made, such as the tax a broker keeps
       from a dividend. A tax that does not say so is not one: an advance, or a tax paid for a year.
 - [ ] The list filters the withholding taxes, or the others.
@@ -44,6 +44,15 @@ here.
       upper case whatever case was typed. A code that is not in the catalog is rejected with `Unknown country: XX`.
 - [ ] The type is one of `tax`, `social`, `medical`, `military`, and `unknown`; a tax without a type is `unknown`. Any
       other type is rejected with an error that lists the types.
+- [ ] The base is what the tax was charged on: one of `incomes`, `investments`, `dividends`, and `unknown`; a tax
+      without a base is `unknown`. Any other base is rejected with an error that lists the bases. A yearly tax paid
+      with one transfer for a salary and a sold ETF is two taxes, one of `incomes` and one of `investments`.
+- [ ] A tax linked to a record takes its base from the record: an income gives `incomes`, a dividend `dividends`, an
+      investment and a crypto investment `investments`. The base is written on every write of the tax, whatever is
+      sent, and a base sent with another value is rejected on `base` with `Follows the linked record`. A tax linked to a
+      transfer keeps the base it is given.
+- [ ] A tax whose link is removed, or whose record is deleted, keeps the base it has, and it can be changed again.
+- [ ] A linked tax return takes the base of its original, as its other [mirrored values](refunds.md#mirroring).
 - [ ] The year is the year the tax was paid for: a whole number from 1999 to the current year, or none. A year outside
       that range is rejected. A tax with no year is for the year of its date; that year is its tax year, and a tax with a
       year has that year as its tax year, whatever its date. Every listed tax has its tax year.
@@ -89,7 +98,7 @@ here.
 
 - [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the summary follow
       [Expenses](expenses.md#list-and-browse); taxes are listed by date descending, then newest added first.
-- [ ] The country and type filters each accept any number of values and show taxes with any selected value;
+- [ ] The country, type, and base filters each accept any number of values and show taxes with any selected value;
       selecting none shows all taxes.
 - [ ] The countries to filter by are those of every tax, whatever the year or the filters, each once, A→Z. Taxes
       without a country add none.
@@ -119,8 +128,11 @@ here.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model).
 - [ ] Before a batch update, the app can ask what the selected taxes share: for every field that can be changed in
       bulk, the value all of them have, or none when they differ or the value is empty.
-- [ ] Date, year, account, External, original currency, country, type, withholding, and description can be changed; changing the original amount on
+- [ ] Date, year, account, External, original currency, country, type, base, withholding, and description can be changed; changing the original amount on
       many taxes at once is rejected, as for expenses.
+- [ ] A tax that takes its base from a record or from its original keeps it and takes the rest of the update. The
+      answer counts the taxes linked to a record in `fromRecord`, and the linked returns, which keep their
+      [mirrored values](refunds.md#mirroring), in `following`.
 - [ ] Sending an empty year gives every selected tax no year, so the year of its date; sending an empty country gives
       no country; sending an empty description clears it; leaving a field out keeps each tax's value.
 - [ ] Changing the date or currency updates the converted amounts.
@@ -156,13 +168,13 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `withheld`, `year`,
+- [ ] Columns can be `date`, `institution`, `account_type`, `account`, `last_four`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `base`, `withheld`, `year`,
       and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` and `external` are `Yes` or `No`; `type` is written with a capital first letter (`Tax`, `Social`,
-      `Medical`, `Military`, `Unknown`).
+      `Medical`, `Military`, `Unknown`), and `base` too (`Incomes`, `Investments`, `Dividends`, `Unknown`).
 - [ ] A return is written with its minus, in the original and in the converted amount.
-- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `withheld`, and
-      `description` can be imported back as is.
+- [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `base`, `withheld`,
+      and `description` can be imported back as is.
 
 ---
 
@@ -174,7 +186,7 @@ again. Each row is validated on its own so bad rows never block the rest.
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `country`, `type`, `withheld`, `external`, `year`, and `description`, or says which file column holds each of them (see
+   optionally `country`, `type`, `base`, `withheld`, `external`, `year`, and `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -192,6 +204,7 @@ again. Each row is validated on its own so bad rows never block the rest.
       the catalog fails the row with `Unknown country: XX`.
 - [ ] A blank or missing year gives the tax no year; a year outside the range fails the row.
 - [ ] A type is read in any case, singular or plural (`Taxes`, `MILITARY`); a blank or missing type gives `unknown`.
+- [ ] A base is read in any case (`Incomes`, `DIVIDENDS`); a blank or missing base gives `unknown`.
 - [ ] Two taxes are the same when date, original amount (to 2 decimals), original currency, country, type, year, and
       description match.
 - [ ] Importing the same file twice adds nothing the second time, while several identical taxes in one file are all

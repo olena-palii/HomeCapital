@@ -1,6 +1,10 @@
 export const taxTypes = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
 export type TaxType = (typeof taxTypes)[number];
 
+/** What a tax was charged on. */
+export const taxBases = ['incomes', 'investments', 'dividends', 'unknown'] as const;
+export type TaxBase = (typeof taxBases)[number];
+
 export const commissionTypes = ['atm', 'banking', 'broker', 'unknown'] as const;
 export type CommissionType = (typeof commissionTypes)[number];
 

@@ -68,4 +68,17 @@ describe('TaxService tax returns', () => {
     expect(result).toMatchObject({ imported: 2, duplicates: 0 });
     expect(taxes.import([header, ['2026-03-10', '-50', 'EUR']])).toMatchObject({ imported: 0, duplicates: 1 });
   });
+
+  it('a tax return takes the base of its original, and a change of the base of the original reaches it', () => {
+    const { taxes } = newTaxServices();
+    const paid = addTax(taxes, { original_amount: 100, base: 'incomes' });
+    const back = addTax(taxes, { original_amount: -20, refund_of_id: paid.id, base: 'dividends' });
+    expect(back.base).toBe('incomes');
+    unwrap(taxes.update(paid.id, { base: 'investments' }));
+    expect(taxes.get(back.id)?.base).toBe('investments');
+    expect(taxes.update(back.id, { base: 'dividends' })).toEqual({
+      ok: false,
+      issues: [{ field: 'base', message: 'Follows the linked tax' }],
+    });
+  });
 });

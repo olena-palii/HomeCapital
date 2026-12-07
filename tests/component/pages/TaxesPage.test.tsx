@@ -27,6 +27,7 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   rate_match: 'exact',
   country: 'DE',
   type: 'social',
+  base: 'unknown',
   year: null,
   description: 'Contribution',
   tax_year: 2025,
@@ -143,7 +144,7 @@ const today = () => {
 };
 
 describe('Taxes page', () => {
-  it('shows "Total Taxes" and the columns Date, Year, Amount, Currency, Country, Type, Description; Type shows its label', async () => {
+  it('shows "Total Taxes" and the columns Date, Year, Amount, Currency, Country, Type, Base, Description; Type shows its label', async () => {
     installApi();
 
     const screen = await render(page());
@@ -157,12 +158,16 @@ describe('Taxes page', () => {
       .getByRole('columnheader')
       .elements()
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Date', 'Year', 'Account', 'Amount', 'Ccy', 'Country', 'Type', 'Withheld', 'Description']);
+    expect(headers).toEqual([
+      ...['Date', 'Year', 'Account', 'Amount', 'Ccy', 'Country', 'Type', 'Base', 'Withheld', 'Description'],
+    ]);
   });
 
   it('Type shows a badge with the icon of the type; "Unknown" has no icon', async () => {
     const types = ['tax', 'social', 'medical', 'military', 'unknown'] as const;
-    installApi({ taxes: { list: listStub(types.map((type, index) => tax(index + 1, { type }))) } });
+    installApi({
+      taxes: { list: listStub(types.map((type, index) => tax(index + 1, { type, base: 'incomes' }))) },
+    });
 
     const screen = await render(page());
 
@@ -275,6 +280,33 @@ describe('Taxes page filters', () => {
     await screen.getByRole('menuitemcheckbox', { name: 'Medical' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ type: ['medical'] });
   });
+
+  it('the table has the column Base after Type, and the filter Base', async () => {
+    const list = listStub([tax(1, { base: 'dividends' })]);
+    installApi({ taxes: { list } });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Taxes' });
+    await expect.element(table.getByText('Dividends', { exact: true })).toBeVisible();
+    const headers = table
+      .getByRole('columnheader')
+      .elements()
+      .map((header) => header.textContent);
+    expect(headers.slice(headers.indexOf('Type'), headers.indexOf('Type') + 2)).toEqual(['Type', 'Base']);
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    const bases = screen.getByRole('group', { name: 'Bases' }).getByRole('button');
+    await expect.element(bases).toHaveTextContent('All bases');
+    await bases.click();
+    expect(
+      screen
+        .getByRole('menuitemcheckbox')
+        .elements()
+        .map((item) => item.textContent)
+        .filter((name) => name !== 'Select all'),
+    ).toEqual(['Incomes', 'Investments', 'Dividends', 'Unknown']);
+    await screen.getByRole('menuitemcheckbox', { name: 'Investments' }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ base: ['investments'] });
+  });
 });
 
 /** Opens Add Tax. */
@@ -354,7 +386,7 @@ describe('Taxes page Year field', () => {
 });
 
 describe('Taxes page Bulk Update', () => {
-  it('offers Date, Year, Original Currency, Country, Type, and Description', async () => {
+  it('offers Date, Year, Original Currency, Country, Type, Base, and Description', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
@@ -374,6 +406,7 @@ describe('Taxes page Bulk Update', () => {
       'Original Currency',
       'Country',
       'Type',
+      'Base',
       'Withholding Tax',
       'Description',
     ]);
@@ -383,6 +416,44 @@ describe('Taxes page Bulk Update', () => {
     await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Select type...');
+  });
+
+  it('Bulk Update offers Base and reports the returns and the linked taxes it skipped, each on its own line', async () => {
+    const answers = [
+      { updated: 1, following: 1, fromRecord: 3 },
+      { updated: 0, fromRecord: 1 },
+    ];
+    let calls = 0;
+    const batchUpdate = vi.fn<Api['taxes']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: answers[calls++] }),
+    );
+    installApi({ taxes: { batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Contribution')).toBeVisible();
+    const updateBase = async () => {
+      await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+      await screen.getByRole('button', { name: 'Update' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+      await dialog.getByRole('checkbox', { name: 'Update Base' }).click();
+      const base = dialog.getByRole('combobox', { name: 'Base' });
+      await expect.element(base).toHaveTextContent('Select base...');
+      await base.click();
+      await screen.getByRole('option', { name: 'Incomes' }).click();
+      await dialog.getByRole('button', { name: 'Update' }).click();
+      return screen.getByRole('dialog', { name: 'Updated' });
+    };
+
+    const both = await updateBase();
+    await expect.poll(() => batchUpdate.mock.lastCall?.[1]).toEqual({ base: 'incomes' });
+    await expect
+      .element(both.getByText('1 return follows its linked tax: the values it shares with it were not changed.'))
+      .toBeVisible();
+    await expect.element(both.getByText('3 taxes take their base from a linked record.')).toBeVisible();
+    await both.getByRole('button', { name: 'OK' }).click();
+
+    const linked = await updateBase();
+    await expect.element(linked.getByText('1 tax takes its base from a linked record.')).toBeVisible();
+    expect(linked.getByText(/return/).elements()).toHaveLength(0);
   });
 
   it('a click on a row opens Tax Details with Year after Date: the year of the tax, or the year of its date', async () => {
@@ -415,6 +486,7 @@ describe('Taxes page Bulk Update', () => {
       ['Original Amount', '12.50 EUR'],
       ['Country', 'DE Germany'],
       ['Type', 'Social'],
+      ['Base', 'Unknown'],
       ['Withholding Tax', 'No'],
       ['Description', 'Set'],
     ]);
@@ -645,6 +717,75 @@ describe('Taxes page record of a tax', () => {
 
     await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ withheld: true });
   });
+
+  it('Add has the field Base after Type and sends it', async () => {
+    const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
+    installApi({ taxes: { create } });
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+    const base = dialog.getByRole('combobox', { name: 'Base' });
+
+    await expect.element(base).toHaveTextContent('Unknown');
+    const boxes = dialog.getByRole('combobox').elements();
+    const type = dialog.getByRole('combobox', { name: 'Type' }).element();
+    expect(boxes[boxes.indexOf(type) + 1]).toBe(base.element());
+    await dialog.getByRole('textbox', { name: /Amount/ }).fill('5');
+    await base.click();
+    await screen.getByRole('option', { name: 'Investments' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ base: 'investments' });
+  });
+
+  it('Add shows Type and Base in one row, below Country', async () => {
+    installApi();
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+    const top = (name: string) =>
+      Math.round(dialog.getByRole('combobox', { name }).element().getBoundingClientRect().top);
+
+    expect(top('Base')).toBe(top('Type'));
+    expect(top('Type')).toBeGreaterThan(top('Country'));
+  });
+
+  it('the Base dropdown shows the icon of each base before its name; Unknown has none', async () => {
+    installApi();
+    const screen = await render(page());
+    const dialog = await openAdd(screen);
+
+    await dialog.getByRole('combobox', { name: 'Base' }).click();
+    const iconOf = (name: string) =>
+      screen.getByRole('option', { name }).element().querySelector('svg')?.getAttribute('class') ?? '';
+
+    expect(iconOf('Incomes')).toContain('lucide-wallet');
+    expect(iconOf('Investments')).toContain('lucide-trending-up');
+    expect(iconOf('Dividends')).toContain('lucide-circle-dollar-sign');
+    expect(iconOf('Unknown')).not.toContain('lucide');
+  });
+
+  it('Edit of a tax linked to a record shows its base disabled', async () => {
+    const linked = tax(4, { withheld: true, income_id: 7, base: 'incomes', description: 'Salary' });
+    installApi({
+      taxes: { list: listStub([linked, tax(5, { withheld: true, transfer_id: 8, description: 'Moved' })]) },
+    });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Salary', { exact: true })).toBeVisible();
+    const edit = (description: string) =>
+      screen.getByRole('row').filter({ hasText: description }).getByRole('button', { name: 'Edit' }).click();
+
+    await edit('Salary');
+    const dialog = screen.getByRole('dialog', { name: 'Edit Tax' });
+    const base = dialog.getByRole('combobox', { name: 'Base' });
+    await expect.element(base).toHaveTextContent('Incomes');
+    await expect.element(base).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // A tax linked to a transfer keeps its own base.
+    await edit('Moved');
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Edit Tax' }).getByRole('combobox', { name: 'Base' }))
+      .toBeEnabled();
+  });
 });
 
 describe('Taxes page return', () => {
@@ -689,6 +830,18 @@ describe('Taxes page return', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.poll(() => update.mock.lastCall?.[1]).toMatchObject({ original_amount: 80 });
+  });
+
+  it('Edit of a tax return shows the base of its original disabled', async () => {
+    installApi({ taxes: { list: listStub([back({ refund_of_id: 1, base: 'dividends' })]) } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Refund')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const base = screen.getByRole('dialog', { name: 'Edit Tax' }).getByRole('combobox', { name: 'Base' });
+
+    await expect.element(base).toHaveTextContent('Dividends');
+    await expect.element(base).toBeDisabled();
   });
 
   it('Bulk Update has no Return field', async () => {

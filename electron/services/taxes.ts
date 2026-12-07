@@ -1,7 +1,7 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
-import { taxTypes } from '@db';
-import type { FilterOptions, ReadRepository, Repository, SortSpec, taxes } from '@db';
+import { taxBases, taxTypes } from '@db';
+import type { FilterOptions, ReadRepository, Repository, SortSpec, TaxBase, taxes } from '@db';
 import {
   BooleanField,
   CatalogCodeField,
@@ -9,6 +9,7 @@ import {
   transactionIdField,
   descriptionField,
   EnumField,
+  errorFollows,
   Field,
   TRANSACTION_DESCRIPTION,
 } from './core';
@@ -19,6 +20,8 @@ import type {
   FieldsOf,
   FilterDtoOf,
   RefundFilter,
+  Result,
+  UpdateResult,
   AmountRangeFilter,
   TransactionLinkFilter,
 } from './core';
@@ -27,8 +30,8 @@ import { externalAccountField } from './record-accounts';
 import type { AccountTypeFilter, AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
 import type { CurrencyService } from './currencies';
-import { FEE_COLUMNS, FeeLinks, feeRecordFields } from './fee-links';
-import type { LinkedFilter } from './fee-links';
+import { FEE_COLUMNS, FeeLinks, feeRecordFields, recordBaseOf, linkValues } from './fee-links';
+import type { FeeRecordTable, LinkedFilter } from './fee-links';
 import type { RateService } from './rates';
 import { WithheldFeeService } from './withheld-fees';
 
@@ -87,6 +90,8 @@ const fields = (
     country: new CatalogCodeField('country', countries.codes()).nullable(),
     // A tax without a type is `unknown`.
     type: new EnumField('type', taxTypes).default('unknown'),
+    // A tax without a base is `unknown`.
+    base: new EnumField('base', taxBases).default('unknown'),
     // A tax that does not say so is not a withholding tax.
     withheld: new BooleanField('withheld').optional(),
     // No year is `null`: the year of the date.
@@ -125,6 +130,7 @@ const EXPORT_COLUMNS = [
   'currency',
   'country',
   'type',
+  'base',
   'withheld',
   'year',
   'description',
@@ -146,7 +152,7 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
   protected override refunds = {
     noun: 'tax',
     name: 'return',
-    mirrored: ['type', 'country', 'year', 'withheld', ...FEE_COLUMNS],
+    mirrored: ['type', 'base', 'country', 'year', 'withheld', ...FEE_COLUMNS],
   };
   // A fee that is not a refund has a link of its own: the record it was charged on.
   protected override linkedByOriginal = false;
@@ -174,6 +180,7 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
       'original_currency',
       'country',
       'type',
+      'base',
       'withheld',
       'description',
     ];
@@ -206,6 +213,114 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
   }
 
   /**
+   * Stores a tax. A tax linked to a record that gives a base takes it, and no other base.
+   * @param input - tax values.
+   * @returns the stored tax, or the issues.
+   */
+  override create(input: Parameters<WithheldFeeService<TaxDto, TaxInsert, TaxFields>['create']>[0]) {
+    const base = this.recordBase(input);
+    if (!base) return super.create(input);
+    if (this.changesBase((input as { base?: unknown }).base, base)) return followsRecord();
+    return super.create({ ...input, base });
+  }
+
+  /**
+   * Updates a tax. A tax left linked to a record that gives a base takes it, and no other base.
+   * @param id - tax id.
+   * @param patch - partial tax values.
+   * @returns the updated tax, or the issues.
+   */
+  override update(id: number, patch: Parameters<WithheldFeeService<TaxDto, TaxInsert, TaxFields>['update']>[1]) {
+    const stored = this.get(id);
+    const parsed = this.parsePatch(patch);
+    if (!stored || !parsed.ok) return super.update(id, patch);
+    const after = { ...stored, ...parsed.data };
+    // A return that stops being one loses its original, as `ConvertedService.update` decides, and keeps its record.
+    const amount = typeof after.original_amount === 'number' ? after.original_amount : stored.original_amount;
+    if (parsed.data.refund_of_id === undefined && stored.refund_of_id !== null && amount >= 0)
+      after.refund_of_id = null;
+    // A tax that stops being withheld loses its record.
+    const base = after.withheld || after.external ? this.recordBase(after) : null;
+    if (!base) return super.update(id, patch);
+    if (this.changesBase(parsed.data.base, base)) return followsRecord();
+    return super.update(id, { ...patch, base });
+  }
+
+  /**
+   * Updates the selected taxes. A tax linked to a record that gives a base keeps it: it takes the rest of the patch
+   * and is counted in `fromRecord`; a tax return keeps it in `following`.
+   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
+   * @param patch - partial tax values.
+   * @returns the number of taxes updated, `following`: the returns that kept their mirrored values, and `fromRecord`:
+   * the taxes linked to a record that kept their base.
+   */
+  override batchUpdate(
+    selection: Parameters<WithheldFeeService<TaxDto, TaxInsert, TaxFields>['batchUpdate']>[0],
+    patch: Parameters<WithheldFeeService<TaxDto, TaxInsert, TaxFields>['batchUpdate']>[1],
+  ): Result<UpdateResult> {
+    if (patch.base === undefined) return super.batchUpdate(selection, patch);
+    const parsed = this.parsePatch(patch);
+    if (!parsed.ok) return super.batchUpdate(selection, patch);
+    const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] });
+    // Decided by the tax as the update leaves it: one that stops being withheld loses its record.
+    const keeps = (row: TaxDto) => {
+      const after = { ...row, ...parsed.data };
+      return (after.withheld || after.external) && this.recordBase(row) !== null;
+    };
+    const linked = rows.filter(keeps).map((row) => row.id);
+    if (linked.length === 0) return super.batchUpdate(selection, patch);
+    const free = rows.filter((row) => !keeps(row)).map((row) => row.id);
+    const rest = { ...patch, base: undefined };
+    const none: Result<UpdateResult> = { ok: true, data: { updated: 0 } };
+    // Run with no taxes too: it checks the patch, and an empty list changes nothing.
+    const first = super.batchUpdate(free, patch);
+    if (!first.ok) return first;
+    const second = Object.values(rest).some((value) => value !== undefined) ? super.batchUpdate(linked, rest) : none;
+    if (!second.ok) return second;
+    const sum = (key: keyof UpdateResult) => (first.data[key] ?? 0) + (second.data[key] ?? 0);
+    return {
+      ok: true,
+      data: {
+        updated: sum('updated'),
+        ...(sum('following') > 0 && { following: sum('following') }),
+        fromRecord: linked.length,
+        ...(sum('otherCurrency') > 0 && { otherCurrency: sum('otherCurrency') }),
+        ...(sum('locked') > 0 && { locked: sum('locked') }),
+      },
+    };
+  }
+
+  /**
+   * The base a tax with these values takes from its record; a tax return takes the one of its original instead.
+   * @param values - tax values.
+   * @returns the base; null when the values leave it to the tax.
+   */
+  private recordBase(values: Record<string, unknown>): TaxBase | null {
+    return typeof values.refund_of_id === 'number' ? null : recordBaseOf(values);
+  }
+
+  /**
+   * Whether a sent base is another one than the given base.
+   * @param sent - the base a write names; undefined, null, or blank for none.
+   * @param base - the base the tax takes.
+   */
+  private changesBase(sent: unknown, base: TaxBase): boolean {
+    if (sent == null || (typeof sent === 'string' && sent.trim() === '')) return false;
+    return this.matchKey('base', sent) !== this.matchKey('base', base);
+  }
+
+  /**
+   * A link to an income, a dividend, an investment, or a crypto investment gives a tax the base of the record, in the
+   * same write as the link, so the returns that follow the link take the base with it; unlinking leaves the base.
+   * @param link - the table and the id of the record; null for no record.
+   */
+  protected override linkWrite(link: { table: FeeRecordTable; id: number } | null): Record<string, unknown> {
+    const values = super.linkWrite(link);
+    const base = recordBaseOf(linkValues(link));
+    return base ? { ...values, base } : values;
+  }
+
+  /**
    * The service filter as repository options. With `yearBy: 'tax_year'`, a date range of whole years selects taxes by
    * the year they were paid for; any other range, such as a month, still selects by date.
    * @param filter - service filter DTO.
@@ -222,6 +337,9 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
     return { ...repo, ranges };
   }
 }
+
+/** The answer to a write that gives a tax linked to a record another base than the one of the record. */
+const followsRecord = () => ({ ok: false as const, issues: [{ field: 'base', message: errorFollows('record') }] });
 
 /**
  * The years of a date range that starts on January 1 and ends on December 31; either bound may be left out.

@@ -100,7 +100,14 @@ export type BatchDeleteResult<TRow> = { deleted: number; failed: number; errors:
  * skipped for the currency of their account, and the records made of a transaction that kept the values they take
  * from it.
  */
-export type UpdateResult = { updated: number; following?: number; otherCurrency?: number; locked?: number };
+export type UpdateResult = {
+  updated: number;
+  following?: number;
+  /** The taxes that kept their base, which they take from the record they are linked to. */
+  fromRecord?: number;
+  otherCurrency?: number;
+  locked?: number;
+};
 
 /**
  * Marks a validated patch as a manual edit. An empty patch is returned unchanged so it stays a no-op.

@@ -420,6 +420,23 @@ describe('Reconciliation page', () => {
     await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
   });
 
+  it('the Add dialog of a tax has the field Base', async () => {
+    const { stubs } = backend([transaction(1)]);
+    installFakeApi({
+      ...stubs,
+      taxes: { options: () => Promise.resolve([]), originalCurrencies: () => Promise.resolve(['EUR']) },
+      countries: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 1, page: 1, size: 0 }) },
+    } as never);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    await browser.getByRole('menuitem', { name: 'Tax' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
+
+    await expect.element(dialog.getByRole('combobox', { name: 'Base' })).toHaveTextContent('Unknown');
+  });
+
   it('a record that leaves the transaction pending keeps its details open with the new remainder', async () => {
     backend([transaction(1), transaction(2)]);
     const screen = await render(page());

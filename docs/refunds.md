@@ -93,7 +93,7 @@ really spent or received.
   | Incomes     | category, passive                                                           |
   | Dividends   | broker, stock                                                               |
   | Commissions | type, investment, withholding, institution, and the record it is charged on |
-  | Taxes       | type, country, year, withholding, and the record it is withheld of          |
+  | Taxes       | type, base, country, year, withholding, and the record it is withheld of    |
 
 - [ ] A refund of a commission with an account has the institution of its account, and a reversal of a dividend with
       an account the broker of its account: these two follow the original only for a refund without an account.

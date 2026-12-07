@@ -2859,6 +2859,7 @@ describe('Reports → Taxes & Fees', () => {
       currency: 'EUR',
       rate_match: 'exact' as const,
       type: 'tax' as const,
+      base: 'unknown' as const,
       country: 'UA',
       withheld: false,
       external: false,

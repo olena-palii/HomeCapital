@@ -438,4 +438,38 @@ describe('app migrations', () => {
     ]);
     db.close();
   });
+
+  it('the migration gives stored linked taxes the base of their records, and the others unknown', () => {
+    runMigrations(at(appMigrationsUpTo('0034_investment_amounts')));
+    const old = new Database(dbPath());
+    // The base comes from the column of the link alone: the records are left out.
+    old.pragma('foreign_keys = OFF');
+    const insert = old.prepare(
+      `INSERT INTO taxes (id, date, original_amount, original_currency, withheld, income_id, transfer_id,
+        investment_id, crypto_investment_id, dividend_id) VALUES (?, '2026-03-10', 1, 'EUR', 1, ?, ?, ?, ?, ?)`,
+    );
+    insert.run(1, 1, null, null, null, null);
+    insert.run(2, null, 1, null, null, null);
+    insert.run(3, null, null, 1, null, null);
+    insert.run(4, null, null, null, 1, null);
+    insert.run(5, null, null, null, null, 1);
+    insert.run(6, null, null, null, null, null);
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT id, base FROM taxes ORDER BY id').all()).toEqual([
+      { id: 1, base: 'incomes' },
+      { id: 2, base: 'unknown' },
+      { id: 3, base: 'investments' },
+      { id: 4, base: 'investments' },
+      { id: 5, base: 'dividends' },
+      { id: 6, base: 'unknown' },
+    ]);
+    const columnsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    expect(columnsOf('taxes_list')).toContain('base');
+    db.close();
+  });
 });
