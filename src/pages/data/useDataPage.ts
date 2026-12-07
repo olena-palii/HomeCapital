@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { noSelection } from '../../components/data';
 import type {
   BulkField,
+  CellValue,
   Column,
   ConfirmField,
   DownloadKind,
@@ -23,6 +24,19 @@ import type {
 import type { BatchDeleteResult, ImportResult, Relation, Result, TableSelection, UpdateResult } from '@services';
 import type { ImportMode } from '../../csv';
 import { useDataChanged } from '../shared/useDataChanged';
+
+/**
+ * The columns a table shows by the amounts toggle: with original amounts, a column with `original` shows that field.
+ * @param columns - the columns of the page.
+ * @param converted - whether the toggle shows converted amounts; any value but false does.
+ * @returns the same array with converted amounts, so the table keeps its column definitions.
+ */
+export function toggledColumns<TRow>(columns: Column<TRow>[], converted: boolean | undefined): Column<TRow>[] {
+  if (converted !== false) return columns;
+  return columns.map(({ original: field, ...column }) =>
+    field ? { ...column, value: (row: TRow) => row[field.id as keyof TRow] as CellValue } : column,
+  );
+}
 
 /** One page of rows and the number of matching records, as the backend's `list` returns them. */
 export type ListPage<TRow> = { items: TRow[]; total: number };
@@ -224,6 +238,13 @@ export type DataPageConfig<
    * locked fields. None for a record not made of a transaction.
    */
   locked?: (row: TRow) => readonly string[];
+  /** What Edit says above the locked fields; the notice of a record with an account when not given. */
+  lockedNotice?: string;
+  /**
+   * What the dialog of a new record made of a transaction disables, and what it says above them; the account, the
+   * date, and the currency, and their notice, when not given.
+   */
+  lockedOnAdd?: { fields: readonly string[]; notice: string };
   /** Changes a record; without it, no Edit button in the table or the details panel: records are never edited. */
   update?: (id: number, values: TValues) => Promise<Result<TRow>>;
   /** Fields of Bulk Update; without them or without `batchUpdate`, no Update button. */

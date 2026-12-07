@@ -29,7 +29,7 @@ export function investmentSetup() {
         stock: 'VT',
         operation,
         quantity,
-        price,
+        original_amount: Math.round(quantity * price * 100) / 100,
         original_currency: 'EUR',
         ...input,
       }),

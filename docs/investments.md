@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Record the buys and sales of stocks at a broker, with their quantity, price, and currency, and see their proceeds in
-one chosen currency, so the money put into stocks and taken out of them can be totalled.
+Record the buys and sales of stocks at a broker, with their quantity, the amount paid or received, and currency, and
+see their amounts in one chosen currency, so the money put into stocks and taken out of them can be totalled.
 
 ## Capabilities
 
@@ -19,14 +19,20 @@ one chosen currency, so the money put into stocks and taken out of them can be t
 
 ## Global rules
 
-- [ ] An investment has a date, a broker, a stock, an operation (`buy` or `sell`), a quantity, a price, and an
-      original currency; the description is optional.
-- [ ] The quantity is greater than 0; otherwise it is rejected with `Quantity must be greater than 0`. The price is 0
-      or greater; otherwise it is rejected with `Price must be 0 or greater`. Both have up to 6 decimals; more are
-      rejected with `Quantity must have 6 decimals or less` or `Price must have 6 decimals or less`. Any other
-      operation is rejected with `Invalid operation: <value>. Expected format: buy | sell`.
-- [ ] The original amount of an investment is its proceeds: quantity × price, rounded to cents. The app computes it on
-      every save; an original amount sent with an investment is ignored.
+- [ ] An investment has a date, a broker, a stock, an operation (`buy` or `sell`), a quantity, an original amount,
+      and an original currency; the description is optional.
+- [ ] The original amount is the money paid for a buy or received for a sale, without the commission: 0 or greater,
+      two decimals, as the amount of an [expense](expenses.md#global-rules). The quantity is greater than 0; otherwise
+      it is rejected with `Quantity must be greater than 0`. It has up to 6 decimals; more are rejected with
+      `Quantity must have 6 decimals or less`. Any other operation is rejected with
+      `Invalid operation: <value>. Expected format: buy | sell`.
+- [ ] The price is never stored: every investment is answered with the original amount divided by the quantity,
+      rounded to 6 decimals (`1000.00` for `7.3` is `136.986301`). A price sent with an investment is ignored, and a
+      split of the stock leaves the amount as it was.
+- [ ] An investment may be made of a transaction of an account of a broker on Reconciliation: it takes its date,
+      currency, broker, and operation, which stay locked while the transaction is there, and the amount it was made
+      with, which may change. The details show the transaction, and the filter Linked to a transaction keeps the
+      investments with one, or without one; see [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] Dates, original currencies, converted amounts, and the source of a record follow the rules of
       [Expenses](expenses.md#global-rules).
 - [ ] The broker and the stock follow the rules of [Dividends](dividends.md#global-rules): the broker is a broker of
@@ -51,16 +57,16 @@ The selection model of batch update, batch delete, and export is the
 
 **Workflow.**
 
-1. User adds a buy of 12 `VT` at 142.62 USD on `2026-03-10` at `IBKR`; its proceeds are 1,711.44 USD.
-2. User corrects the quantity to 10; the proceeds become 1,426.20 USD.
+1. User adds a buy of 7.3 `VT` for 1,000.00 USD on `2026-03-10` at `IBKR`; its price is 136.986301 USD.
+2. User corrects the quantity to 73 after a split; the amount stays 1,000.00 USD and the price becomes 13.69863 USD.
 3. User deletes an investment they no longer need.
 
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] Changing the quantity or the price computes the proceeds again from the new and the kept values.
-- [ ] Changing the date, quantity, price, or currency updates the converted amounts.
-- [ ] A missing broker, stock, quantity, or price is rejected with `<Field> is required`.
+- [ ] Changing the quantity or the amount changes the price; the other one is kept.
+- [ ] Changing the date, amount, or currency updates the converted amounts.
+- [ ] A missing broker, stock, quantity, or original amount is rejected with `<Field> is required`.
 - [ ] A stored investment is returned with the ticker of its stock.
 
 ---
@@ -83,13 +89,15 @@ much was bought and sold.
       [expenses](expenses.md#list-and-browse).
 - [ ] Each investment shows the code of its broker (its name when it has no code) and the ticker of its stock. In a
       default currency it also shows the current asset class of its stock, or none, and its price in that currency:
-      the converted proceeds divided by the quantity, empty when the proceeds could not be converted.
+      the converted amount divided by the quantity, empty when the amount could not be converted. The price is shown
+      in every currency.
+- [ ] Investments can be sorted by price and by price in the default currency.
 - [ ] The summary has two totals in the chosen currency: of the matching buys and of the matching sales. Each counts
       its own investments and those of them that could not be converted, which count as zero. In a currency that is
       not default, every matching buy and sale is unconverted.
 - [ ] The operation filter shows buys, sales, or both. The broker and stock filters, the options they offer, and
       sorting by broker or stock work as for [dividends](dividends.md#list-and-browse).
-- [ ] Search is a partial, case-insensitive match on the date, the proceeds, the ticker of the stock, and the
+- [ ] Search is a partial, case-insensitive match on the date, the original amount, the ticker of the stock, and the
       description.
 
 ---
@@ -110,6 +118,8 @@ much was bought and sold.
 - [ ] Date, broker, operation, original currency, and description can be changed; any other field is rejected with
       `Batch update is not supported for <field> field`.
 - [ ] The broker follows the [global rules](#global-rules).
+- [ ] An investment made of a transaction keeps its date, currency, broker, and operation; the app says how many
+      investments kept them.
 - [ ] Changing the date or currency updates the converted amounts.
 
 ---
@@ -144,8 +154,10 @@ currency.
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
 - [ ] Columns can be `date`, `broker`, `stock`, `operation`, `quantity`, `price`, `converted_price`,
-      `original_amount`, `original_currency`, `amount`, `currency`, `asset_class`, and `description`. An empty column
-      list, a repeated column, or any other column is rejected with a clear error.
+      `original_amount`, `original_currency`, `amount`, `currency`, `asset_class`, `description`, and
+      `bank_description`, the description of the transaction of an investment made of one. An empty column list, a
+      repeated column, or any other column is rejected with a clear error.
+- [ ] `price` is the original amount divided by the quantity, as the list shows it.
 - [ ] `broker` is the code of the broker, or its name when it has no code; `stock` is the ticker; `asset_class` is the
       current asset class of the stock, with a capital first letter (`Equities`).
 - [ ] `amount`, `currency`, `converted_price`, and `asset_class` are filled when a default currency was chosen;
@@ -161,8 +173,9 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 
 **Workflow.**
 
-1. User picks a table file whose header names the columns `date`, `broker`, `stock`, `operation`, `quantity`, `price`,
-   and `original_currency`, and optionally `description`, or says which file column holds each of them (see
+1. User picks a table file whose header names the columns `date`, `broker`, `stock`, `operation`, `quantity`,
+   `original_amount`, and `original_currency`, and optionally `description`, or says which file column holds each of
+   them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -174,12 +187,13 @@ loaded again. Each row is validated on its own so bad rows never block the rest.
 - [ ] Dates and numbers are read in the file's date and number format, given or recognised (see
       [Import formats](import.md)).
 - [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] An `original_amount` column is ignored: the proceeds are always computed. The columns `amount`, `currency`,
-      `converted_price`, and `asset_class` are ignored, as are columns whose header is not recognised.
+- [ ] A `price` column is ignored: the price is worked out of the amount. The columns `amount`, `currency`,
+      `converted_price`, `asset_class`, and `bank_description` are ignored, as are columns whose header is not
+      recognised.
 - [ ] The broker and the stock are read as for [dividends](dividends.md#import); a new ticker adds its stock once,
       and the result reports the number of stocks added.
 - [ ] The operation is `buy` or `sell` in any case.
-- [ ] Two investments are the same when date, broker, stock, operation, quantity and price (each to 6 decimals),
+- [ ] Two investments are the same when date, broker, stock, operation, quantity (to 6 decimals), original amount,
       original currency, and description (ignoring surrounding spaces; blank and missing are the same) match.
 - [ ] With some identical investments already stored and more in the file, only the extra ones are added: importing
       the same file twice adds nothing the second time, while several identical investments in one file are all kept.
@@ -200,11 +214,11 @@ over all time, at every broker or at one.
 **Rules.**
 
 - [ ] **Average cost.** The investments up to the day are taken by date, buys before sales on one day. A buy adds its
-      quantity and its converted proceeds to the cost of the stock. A sale takes its share of the cost; its realized
-      gain is its converted proceeds less that share, and the average cost of what is left does not change.
+      quantity and its converted amount to the cost of the stock. A sale takes its share of the cost; its realized
+      gain is its converted amount less that share, and the average cost of what is left does not change.
 - [ ] A stock sold out is closed, and a later buy starts a new average.
-- [ ] A sale of more than is held sells what is held; the rest is named as oversold, and its part of the proceeds is
-      in no gain.
+- [ ] A sale of more than is held sells what is held; the rest is named as oversold, and its part of the amount is in
+      no gain.
 - [ ] With every broker the buys of all brokers are one average; with one broker only its investments count. The
       cost and the gains of the brokers one by one do not add up to those of every broker; the quantities and the
       values do.

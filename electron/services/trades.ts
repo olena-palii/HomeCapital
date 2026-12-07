@@ -1,33 +1,22 @@
 import type { FilterOptions, InvestmentOperation, ReadRepository } from '@db';
 import type { ListSummary } from './core';
 
+/** The values a trade made of a transaction takes from it: its broker or its exchange besides the date and the currency. */
+export const tradeLockedFields = (institution: 'broker_id' | 'exchange_id') =>
+  ['date', 'original_currency', institution, 'operation'] as const;
+
 /** The totals of the matching trades: of the buys and of the sales, each counting its own trades. */
 export type TradeSummary = { buy: ListSummary; sell: ListSummary };
 
 /**
- * The proceeds of a trade of stocks or of crypto currencies: quantity × price, rounded to cents.
+ * The price of one unit of a trade: its amount divided by its quantity, rounded.
+ * @param amount - the money paid for a buy or received for a sale.
  * @param quantity - units bought or sold.
- * @param price - price of one unit.
+ * @param decimals - the most decimals of a price of the table.
  */
-export function proceeds(quantity: number, price: number): number {
-  return Math.round(quantity * price * 100) / 100;
-}
-
-/**
- * The proceeds an update writes: worked out again from the quantity and the price, the new ones or the stored.
- * @param patch - the values of the update.
- * @param stored - the trade as stored.
- * @returns the proceeds to write; none when the quantity or the price is not a number.
- */
-export function proceedsOf(
-  patch: { quantity?: unknown; price?: unknown },
-  stored: { quantity: number; price: number },
-): { original_amount?: number } {
-  const quantity = patch.quantity ?? stored.quantity;
-  const price = patch.price ?? stored.price;
-  return typeof quantity === 'number' && typeof price === 'number'
-    ? { original_amount: proceeds(quantity, price) }
-    : {};
+export function priceOf(amount: number, quantity: number, decimals: number): number {
+  const scale = 10 ** decimals;
+  return Math.round((amount / quantity) * scale) / scale;
 }
 
 /**

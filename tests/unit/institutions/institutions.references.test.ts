@@ -163,7 +163,7 @@ describe('InstitutionService with commissions', () => {
             stock: 'VT',
             operation,
             quantity: 1,
-            price: 10,
+            original_amount: 10,
             original_currency: 'USD',
           }),
         );
@@ -201,7 +201,7 @@ describe('InstitutionService: the kind of a crypto exchange', () => {
         asset: 'USDT',
         operation: 'buy',
         quantity: 100,
-        price: 1,
+        original_amount: 100,
         original_currency: 'EUR',
       }),
     );

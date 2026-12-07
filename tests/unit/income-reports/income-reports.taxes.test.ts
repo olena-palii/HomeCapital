@@ -55,7 +55,7 @@ describe('IncomeReportService expected tax and net income', () => {
         stock: 'VT',
         operation: 'buy',
         quantity: 1,
-        price: 100,
+        original_amount: 100,
       }),
     );
     tax(10, { withheld: true, investment_id: investment.id });

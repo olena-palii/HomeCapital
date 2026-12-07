@@ -177,7 +177,7 @@ describe('TaxesDueService.forTaxYear', () => {
         stock: 'VT',
         operation: 'buy',
         quantity: 1,
-        price: 100,
+        original_amount: 100,
       }),
     );
     const transfer = unwrap(

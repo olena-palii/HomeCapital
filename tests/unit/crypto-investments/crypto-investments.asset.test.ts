@@ -26,7 +26,7 @@ describe('CryptoInvestmentService asset', () => {
       asset: 'SOL',
       operation: 'buy',
       quantity: 0,
-      price: 1,
+      original_amount: 1,
       original_currency: 'EUR',
     });
 
@@ -51,7 +51,7 @@ describe('CryptoInvestmentService asset', () => {
         asset,
         operation: 'buy',
         quantity: 1,
-        price: 1,
+        original_amount: 1,
         original_currency: 'EUR',
       });
 

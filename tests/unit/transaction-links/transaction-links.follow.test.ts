@@ -12,6 +12,98 @@ function payment({ services, mono, black }: Setup, values: Partial<Record<string
   ]).statement_import_id as number;
 }
 
+/** Imports the buy TR-1 of 7.3 ACME on Gold of IBKR: by default -1000 USD on 2026-03-10; answers the statement import. */
+function buy({ services, ibkr, gold }: Setup, values: Partial<Record<string, string>> = {}) {
+  const cells: Record<string, string> = {
+    date: '2026-03-10',
+    original_amount: '-1000',
+    original_currency: 'USD',
+    bank_description: 'Buy ACME',
+    bank_transaction_id: 'TR-1',
+    bank_asset: 'ACME',
+    bank_quantity: '7.3',
+    ...values,
+  };
+  const header = Object.keys(cells);
+  return importInto(services, ibkr.id, gold.id, [header, header.map((key) => cells[key])])
+    .statement_import_id as number;
+}
+
+/** Links the buy TR-1 as an investment of 7.3 ACME for 1000 USD. */
+function linkBuy(setup: Setup) {
+  buy(setup);
+  return setup.link('Buy ACME', 'investments', { stock: 'ACME', quantity: 7.3, original_amount: 1000 });
+}
+
+describe('Trades follow their transaction', () => {
+  it('a later import that changes the date of a transaction changes the date of its investment', () => {
+    const setup = linksSetup();
+    const investment = linkBuy(setup);
+
+    buy(setup, { date: '2026-03-12' });
+
+    expect(setup.services.investments.get(investment.id)).toMatchObject({ date: '2026-03-12', original_amount: 1000 });
+  });
+
+  it('the only investment of an approved transaction takes its new amount, and its price follows', () => {
+    const setup = linksSetup();
+    const investment = linkBuy(setup);
+
+    buy(setup, { original_amount: '-730' });
+
+    expect(setup.services.investments.get(investment.id)).toMatchObject({ original_amount: 730, price: 100 });
+    expect(setup.statusOf(setup.tx('Buy ACME'))).toBe('approved');
+  });
+
+  it('a transaction moved to an account of another broker gives its investment that broker', () => {
+    const setup = linksSetup();
+    const { services, tx } = setup;
+    const investment = linkBuy(setup);
+    const freedom = unwrap(services.institutions.create({ name: 'Freedom', kind: 'broker', code: 'FF' }));
+    const silver = unwrap(services.accounts.create({ institution_id: freedom.id, name: 'Silver', currency: 'USD' }));
+
+    services.transactions.revert(new Map([[tx('Buy ACME'), { account_id: silver.id }]]));
+
+    expect(services.investments.get(investment.id)).toMatchObject({ broker_id: freedom.id, operation: 'buy' });
+  });
+
+  it('a transaction whose amount changed its sign leaves the investment as it is, and is pending', () => {
+    const setup = linksSetup();
+    const investment = linkBuy(setup);
+
+    buy(setup, { original_amount: '730', date: '2026-03-11' });
+
+    expect(setup.services.investments.get(investment.id)).toMatchObject({
+      date: '2026-03-11',
+      operation: 'buy',
+      original_amount: 1000,
+    });
+    expect(setup.statusOf(setup.tx('Buy ACME'))).toBe('pending');
+  });
+
+  it('deleting a transaction deletes its investments and crypto investments, and relations count them', () => {
+    const setup = linksSetup();
+    const { services, tx, link } = setup;
+    const investment = linkBuy(setup);
+    const kraken = unwrap(services.institutions.create({ name: 'Kraken', kind: 'exchange' }));
+    const spot = unwrap(services.accounts.create({ institution_id: kraken.id, name: 'Spot', currency: 'EUR' }));
+    importInto(services, kraken.id, spot.id, [HEADER, row({ bank_description: 'Buy BTC', original_amount: '-100' })]);
+    const crypto = link('Buy BTC', 'crypto_investments', { asset: 'BTC', quantity: 0.001, original_amount: 100 });
+    const ids = [tx('Buy ACME'), tx('Buy BTC')];
+    expect(services.transactions.relations(ids)).toEqual(
+      expect.arrayContaining([
+        { table: 'crypto_investments', count: 1, currencies: [] },
+        { table: 'investments', count: 1, currencies: [] },
+      ]),
+    );
+
+    expect(unwrap(services.transactions.batchDelete(ids))).toMatchObject({ deleted: 2, failed: 0 });
+
+    expect(services.investments.get(investment.id)).toBeNull();
+    expect(services.cryptoInvestments.get(crypto.id)).toBeNull();
+  });
+});
+
 describe('Records follow their transaction', () => {
   it('a later import that changes the date of a transaction changes the date of its records', () => {
     const setup = linksSetup();

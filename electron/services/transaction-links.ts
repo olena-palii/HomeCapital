@@ -12,10 +12,13 @@ import type { Issue, Result } from './core';
 import type { AccountService } from './accounts';
 import type { CategoryService } from './categories';
 import type { CommissionService } from './commissions';
+import type { CryptoCurrencyService } from './crypto-currencies';
+import type { CryptoInvestmentService } from './crypto-investments';
 import type { DividendService } from './dividends';
 import type { ExpenseService } from './expenses';
 import type { IncomeCategoryService } from './income-categories';
 import type { IncomeService } from './incomes';
+import type { InvestmentService } from './investments';
 import { STOCK_LABEL } from './stocks';
 import type { StockService } from './stocks';
 import type { TaxService } from './taxes';
@@ -72,13 +75,16 @@ export type LinkServices = {
   commissions: CommissionService;
   dividends: DividendService;
   transfers: TransferService;
+  investments: InvestmentService;
+  crypto_investments: CryptoInvestmentService;
 };
 
-/** What names the records of the six tables. */
+/** What names the records of the eight tables. */
 export type LinkLabels = {
   categories: CategoryService;
   incomeCategories: IncomeCategoryService;
   stocks: StockService;
+  cryptoCurrencies: CryptoCurrencyService;
   accounts: AccountService;
 };
 
@@ -86,8 +92,17 @@ export const errorTransactionIgnored = 'Transaction is ignored';
 export const errorTransactionApproved = 'Transaction is approved';
 export const errorExternalRecord = 'External record has no transaction';
 
-/** What a record of each table adds to its transaction, by the sign of its amount; a side of a transfer by its direction. */
-const SIGNS: Record<Exclude<LinkTable, 'transfers'>, 1 | -1> = {
+/** The tables of trades: a buy adds minus its amount to its transaction, a sale adds its amount. */
+type TradeTable = 'investments' | 'crypto_investments';
+
+/** The field of a trade that holds its broker or its exchange: the institution of the account of its transaction. */
+const TRADE_INSTITUTIONS: Record<TradeTable, string> = { investments: 'broker_id', crypto_investments: 'exchange_id' };
+
+/**
+ * What a record of each table adds to its transaction, by the sign of its amount; a side of a transfer by its
+ * direction, and a trade by its operation.
+ */
+const SIGNS: Record<Exclude<LinkTable, 'transfers' | TradeTable>, 1 | -1> = {
   expenses: -1,
   incomes: 1,
   taxes: -1,
@@ -181,9 +196,10 @@ export class TransactionLinkService {
   }
 
   /**
-   * Makes the records of changed transactions follow them: every record takes the new date, currency, and account;
-   * the only record of a transaction that added up to its amount takes the new amount, in the sign of its table.
-   * Other records keep their amounts.
+   * Makes the records of changed transactions follow them: every record takes the new date, currency, and account,
+   * a trade the institution of the account as its broker or exchange; the only record of a transaction that added up
+   * to its amount takes the new amount, in the sign of its table. A trade keeps its operation, so it takes the new
+   * amount only when the sign of the amount stayed. Other records keep their amounts.
    * @param changes - each transaction before and after.
    * @throws Error when a record cannot take the values: the change of the transactions is undone.
    */
@@ -194,8 +210,18 @@ export class TransactionLinkService {
       const rows = this.recordsOf([after.id]);
       const whole = rows.length === 1 && round2(rows[0].adds) === round2(before.original_amount);
       for (const row of rows) {
-        const result =
-          row.table === 'transfers'
+        const result = isTrade(row.table)
+          ? this.services[row.table].follow(row.record_id, {
+              date: after.date,
+              original_currency: after.original_currency,
+              ...this.institutionOf(row.table, after.account_id),
+              // A trade keeps its operation: an amount of the other sign is not one it can take.
+              ...(whole &&
+                Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
+                  original_amount: Math.abs(after.original_amount),
+                }),
+            })
+          : row.table === 'transfers'
             ? this.services.transfers.follow(
                 row.record_id,
                 this.sideValues(row.direction as TransferDirection, after, whole),
@@ -254,6 +280,18 @@ export class TransactionLinkService {
         },
       };
     }
+    if (isTrade(table))
+      return {
+        ok: true,
+        data: {
+          date: own.date,
+          original_currency: own.original_currency,
+          ...this.tradeValues(table, own.account_id, remainder),
+          original_amount: Math.abs(remainder),
+          ...(transaction.bank_quantity !== null && { quantity: Math.abs(transaction.bank_quantity) }),
+          ...this.assetOf(table, transaction.bank_asset),
+        },
+      };
     return {
       ok: true,
       data: { ...own, ...this.ownValues(table, own.account_id), original_amount: round2(SIGNS[table] * remainder) },
@@ -280,6 +318,19 @@ export class TransactionLinkService {
       original_currency: transaction.original_currency,
       account_id: transaction.account_id,
     };
+    if (isTrade(table)) {
+      const values = {
+        ...input,
+        date: own.date,
+        original_currency: own.original_currency,
+        ...this.tradeValues(table, own.account_id, round2(transaction.original_amount - transaction.linked_amount)),
+        transaction_id: transactionId,
+      };
+      const result = (this.services[table].create as (input: Record<string, unknown>) => Result<{ id: number }>)(
+        values,
+      );
+      return result.ok ? { ok: true, data: { id: result.data.id } } : result;
+    }
     if (table === 'transfers') {
       const side = SIDES[sideOf(round2(transaction.original_amount - transaction.linked_amount))];
       const result = this.services.transfers.create({
@@ -358,6 +409,41 @@ export class TransactionLinkService {
     };
   }
 
+  /**
+   * The values of a trade that follow its transaction besides the date and the currency: the institution of its
+   * account as the broker or the exchange, and a buy for money out, a sale for money in.
+   * @param table - the table of the trade.
+   * @param accountId - the account of the transaction.
+   * @param remainder - what is left of the transaction.
+   */
+  private tradeValues(table: TradeTable, accountId: number, remainder: number): Record<string, unknown> {
+    return { ...this.institutionOf(table, accountId), operation: remainder < 0 ? 'buy' : 'sell' };
+  }
+
+  /**
+   * The broker or the exchange of a trade: the institution of the account of its transaction.
+   * @param table - the table of the trade.
+   * @param accountId - the account of the transaction.
+   */
+  private institutionOf(table: TradeTable, accountId: number): Record<string, unknown> {
+    const account = this.labels.accounts.get(accountId);
+    return account ? { [TRADE_INSTITUTIONS[table]]: account.institution_id } : {};
+  }
+
+  /**
+   * What a new trade of a transaction trades: the stock whose ticker is the asset of the transaction, or the crypto
+   * currency whose code it is; an asset none has, as the bank wrote it, so Save adds it.
+   * @param table - the table of the trade.
+   * @param asset - the asset the bank named.
+   * @returns the ticker as `stock` or the code as `asset`; nothing without an asset.
+   */
+  private assetOf(table: TradeTable, asset: string | null): Record<string, unknown> {
+    const written = asset?.trim();
+    if (!written) return {};
+    if (table === 'investments') return { stock: this.labels.stocks.findByTicker(written)?.ticker ?? written };
+    return { asset: this.labels.cryptoCurrencies.findByCode(written)?.code ?? written };
+  }
+
   /** The values of a record that follow its account: the broker of a dividend. */
   private ownValues(table: LinkTable, accountId: number): Record<string, unknown> {
     if (table !== 'dividends') return {};
@@ -367,7 +453,8 @@ export class TransactionLinkService {
 
   /**
    * What names each record on its page: the category of an expense and an income, the type of a tax and a
-   * commission, the stock of a dividend, and the account of the other side of a transfer, or its type without one.
+   * commission, the stock of a dividend and of an investment, the code of the crypto currency of a crypto investment,
+   * and the account of the other side of a transfer, or its type without one.
    * @param rows - rows of `transaction_records`.
    * @returns a label per row.
    */
@@ -380,6 +467,12 @@ export class TransactionLinkService {
     };
     return rows.map((row) => {
       switch (row.table) {
+        case 'investments': {
+          const investment = this.services.investments.get(row.record_id);
+          return names('stocks', () => stocks.labelsBy(STOCK_LABEL)).get(investment?.stock_id ?? 0) ?? '';
+        }
+        case 'crypto_investments':
+          return this.services.crypto_investments.get(row.record_id)?.asset ?? '';
         case 'expenses': {
           const expense = this.services.expenses.get(row.record_id);
           return names('categories', () => categories.labelsBy('name')).get(expense?.category_id ?? 0) ?? '';
@@ -411,6 +504,11 @@ export class TransactionLinkService {
       }
     });
   }
+}
+
+/** Whether a table holds trades. */
+function isTrade(table: LinkTable): table is TradeTable {
+  return table === 'investments' || table === 'crypto_investments';
 }
 
 /** The side of a transfer that takes what is left of a transaction: below zero is money that left. */

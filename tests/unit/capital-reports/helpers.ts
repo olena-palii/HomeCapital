@@ -32,7 +32,15 @@ export function capitalSetup(now: () => Date = () => NOW) {
   /** A trade of VT at IBKR. */
   const trade = (operation: 'buy' | 'sell', quantity: number, price: number, input: Record<string, unknown> = {}) => {
     const created = unwrap(
-      services.investments.create({ ...values, broker_id: ibkr.id, stock: 'VT', operation, quantity, price, ...input }),
+      services.investments.create({
+        ...values,
+        broker_id: ibkr.id,
+        stock: 'VT',
+        operation,
+        quantity,
+        original_amount: Math.round(quantity * price * 100) / 100,
+        ...input,
+      }),
     );
     const vt = services.stocks.findByTicker('VT');
     if (vt && !vt.currency) unwrap(services.stocks.update(vt.id, { currency: 'EUR' }));
@@ -89,7 +97,7 @@ export function capitalSetup(now: () => Date = () => NOW) {
         asset: 'BTC',
         operation: 'buy',
         quantity,
-        price: proceeds / quantity,
+        original_amount: proceeds,
         original_currency: 'EUR',
       }),
     );

@@ -3,8 +3,8 @@
 ## Purpose
 
 Make the records of the app out of the transactions of imported statements: an expense, an income, a tax, a
-commission, a dividend, or a side of a transfer. Each such record knows the transaction it came from, takes its date,
-currency, and account from it, and the transaction shows whether its records add up to its amount, so the user sees
+commission, a dividend, a side of a transfer, an investment, or a crypto investment. Each such record knows the
+transaction it came from, takes its date, currency, and account or institution from it, and the transaction shows whether its records add up to its amount, so the user sees
 which transactions still wait.
 
 ## Capabilities
@@ -19,9 +19,9 @@ which transactions still wait.
 
 ## Global rules
 
-- [ ] Six tables take records made of a transaction: [expenses](expenses.md), [incomes](incomes.md),
-      [taxes](taxes.md), [commissions](commissions.md), [dividends](dividends.md), and each side of a
-      [transfer](transfers.md). Investments and crypto investments take none.
+- [ ] Eight tables take records made of a transaction: [expenses](expenses.md), [incomes](incomes.md),
+      [taxes](taxes.md), [commissions](commissions.md), [dividends](dividends.md), each side of a
+      [transfer](transfers.md), [investments](investments.md), and [crypto investments](crypto-investments.md).
 - [ ] A record is made of at most one transaction, set when the record is made and never changed. A record typed by
       hand has none, and is never linked later.
 - [ ] There is no unlink: a record keeps its transaction while both exist.
@@ -31,8 +31,12 @@ which transactions still wait.
 ## Shared concept: what a record adds
 
 What a record adds to its transaction, signed: an expense, a tax, and a commission add minus their amount; an income
-and a dividend add their amount; an outgoing side of a transfer adds minus its amount, an incoming side its amount. A
-refund has an amount below zero, so it adds the other way.
+and a dividend add their amount; an outgoing side of a transfer adds minus its amount, an incoming side its amount; a
+buy of an investment or a crypto investment adds minus its amount, a sale its amount. A refund has an amount below
+zero, so it adds the other way.
+
+A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy of `1000.00` and a commission of
+`2.00`.
 
 ---
 
@@ -72,6 +76,14 @@ refund has an amount below zero, so it adds the other way.
 - [ ] A transfer takes the outgoing side when what is left is below zero, the incoming side otherwise, with the
       amount without its sign.
 - [ ] A dividend is paid through the broker of the account of the transaction.
+- [ ] An investment is made through the broker of the account of the transaction, a crypto investment at its
+      exchange; an account of an institution of another kind answers `Broker must be a broker` or
+      `Exchange must be a crypto exchange`. New record offers Investment only for an account of a broker, Crypto
+      Investment only for an account of a crypto exchange.
+- [ ] A trade is a buy when what is left is below zero, a sale otherwise, with the amount without its sign, whatever
+      the dialog sends. It starts with the quantity of the transaction without its sign, and the stock whose ticker,
+      or the crypto currency whose code, is the asset of the transaction; an asset none has starts as the bank wrote
+      it, and Save adds it. A value the transaction lacks is left empty.
 - [ ] An approved transaction takes no record (`Transaction is approved`), an ignored one neither
       (`Transaction is ignored`).
 - [ ] An External tax or commission takes no transaction (`External record has no transaction`).
@@ -103,6 +115,8 @@ refund has an amount below zero, so it adds the other way.
 
 - [ ] The date, the currency, and the account of a linked record are locked: an update that changes one fails on
       that field (`Follows the linked transaction`). Sent as they are stored, they change nothing.
+- [ ] A linked trade locks its date, currency, broker or exchange, and operation instead; its quantity and its stock
+      or crypto currency change as any other value.
 - [ ] Every other value of a linked record changes as for any record.
 - [ ] The amount of a linked record changes as any other value; its transaction is pending or approved by what its
       records then add up to.
@@ -125,8 +139,11 @@ refund has an amount below zero, so it adds the other way.
 
 **Rules.**
 
-- [ ] When a later import changes a transaction, its records take the new date, currency, and account.
+- [ ] When a later import changes a transaction, its records take the new date, currency, and account; a trade takes
+      the institution of the account as its broker or exchange.
 - [ ] The only record of a transaction that added up to its amount takes the new amount, in the sign of its table.
+      A trade keeps its operation: when the amount changed its sign, the trade keeps its amount and the transaction is
+      pending.
 - [ ] Several records keep their amounts, and the transaction is pending when they no longer add up.
 - [ ] The undo of the import that changed a transaction gives its records the values of before, by the same rules.
 
@@ -144,7 +161,7 @@ refund has an amount below zero, so it adds the other way.
       of that side alone is deleted.
 - [ ] A fee or a refund that pointed at a deleted record stays, linked to nothing.
 - [ ] The warning of the delete names the records per table: `Also deletes 12 expenses, 2 commissions, and 1 side
-of a transfer.`
+of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] Remove All Data deletes the linked records and their transactions.
 
 ---

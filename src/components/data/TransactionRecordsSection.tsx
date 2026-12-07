@@ -5,7 +5,8 @@ import { classes, focusRing } from '../../styles/classes';
 import type { TransactionStatus } from './TransactionStatusBadge';
 
 /** The record tables that can be created from a transaction. */
-export type LinkTable = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers';
+export type LinkTable =
+  'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers' | 'investments' | 'crypto_investments';
 
 /** One record linked to a transaction, as shown in its Records section. */
 export type LinkedRecordItem = {
@@ -18,7 +19,7 @@ export type LinkedRecordItem = {
   /** Signed amount the record contributes to the transaction. */
   adds: number;
   description: string | null;
-  /** Category, type, stock, or the other account of a transfer. */
+  /** Category, type, stock, code of a crypto currency, or the other account of a transfer. */
   label: string;
 };
 
@@ -50,6 +51,8 @@ const tableLabels: Record<LinkTable, string> = {
   commissions: 'Commission',
   dividends: 'Dividend',
   transfers: 'Transfer',
+  investments: 'Investment',
+  crypto_investments: 'Crypto Investment',
 };
 
 function recordKindLabel(record: LinkedRecordItem): string {

@@ -50,7 +50,7 @@ async function buy(services: Services, currency: string): Promise<void> {
       stock: 'CDR',
       operation: 'buy',
       quantity: 1,
-      price: 100,
+      original_amount: 100,
       original_currency: currency,
     }),
   );

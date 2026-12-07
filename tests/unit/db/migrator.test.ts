@@ -400,4 +400,42 @@ describe('app migrations', () => {
     );
     db.close();
   });
+
+  it('the migration removes price and adds transaction_id on both tables, and keeps the amounts', () => {
+    runMigrations(at(appMigrationsUpTo('0033_transaction_links')));
+    const old = new Database(dbPath());
+    old
+      .prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'IBKR', 'broker'), (2, 'Kraken', 'exchange')")
+      .run();
+    old.prepare("INSERT INTO stocks (id, ticker) VALUES (1, 'VT')").run();
+    old.prepare("INSERT INTO crypto_currencies (id, code, name) VALUES (1, 'BTC', 'Bitcoin')").run();
+    old
+      .prepare(
+        "INSERT INTO investments (id, date, original_amount, original_currency, broker_id, stock_id, operation, quantity, price) VALUES (1, '2026-03-10', 1711.44, 'USD', 1, 1, 'buy', 12, 142.62)",
+      )
+      .run();
+    old
+      .prepare(
+        "INSERT INTO crypto_investments (id, date, original_amount, original_currency, exchange_id, asset_id, operation, quantity, price) VALUES (1, '2026-03-10', 90, 'USD', 2, 1, 'buy', 0.001, 90000)",
+      )
+      .run();
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    const columnsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    for (const table of ['investments', 'crypto_investments']) {
+      expect(columnsOf(table)).toContain('transaction_id');
+      expect(columnsOf(table)).not.toContain('price');
+    }
+    expect(db.prepare('SELECT original_amount, transaction_id FROM investments').all()).toEqual([
+      { original_amount: 1711.44, transaction_id: null },
+    ]);
+    expect(db.prepare('SELECT original_amount, transaction_id FROM crypto_investments').all()).toEqual([
+      { original_amount: 90, transaction_id: null },
+    ]);
+    db.close();
+  });
 });

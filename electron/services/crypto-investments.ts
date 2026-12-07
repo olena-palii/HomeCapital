@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { cryptoInvestments, FilterOptions, ReadRepository, Repository, SortSpec } from '@db';
 import { investmentOperations } from '@db';
@@ -6,10 +5,11 @@ import {
   ConvertedService,
   EnumField,
   ForeignIdField,
-  NonNegativeNumberField,
   PositiveNumberField,
   convertibleFields,
   descriptionField,
+  transactionIdField,
+  TRANSACTION_DESCRIPTION,
 } from './core';
 import type {
   AmountRangeFilter,
@@ -22,6 +22,7 @@ import type {
   Issue,
   Result,
   TableSelection,
+  TransactionLinkFilter,
   UpdateResult,
 } from './core';
 import { INSTITUTION_LABEL, institutionIdField } from './institutions';
@@ -29,7 +30,7 @@ import type { InstitutionService } from './institutions';
 import type { CryptoCurrencyService } from './crypto-currencies';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
-import { byAsset, proceeds, proceedsOf, tradeSummary, unconvertedTradeSummary } from './trades';
+import { byAsset, priceOf, tradeLockedFields, tradeSummary, unconvertedTradeSummary } from './trades';
 import type { TradeSummary } from './trades';
 
 /** The most decimals of a quantity and of a price: what a crypto exchange counts to. */
@@ -44,7 +45,7 @@ const fields = (
   cryptoCurrencies: CryptoCurrencyService,
   now: () => Date,
 ) => {
-  const { date, original_currency } = convertibleFields(currencyCodes, now);
+  const { date, original_amount, original_currency } = convertibleFields(currencyCodes, now);
   return {
     date,
     exchange_id: institutionIdField('exchange_id', institutions),
@@ -52,14 +53,18 @@ const fields = (
     asset_id: new ForeignIdField('asset_id', cryptoCurrencies, 'code').autoCreate(),
     operation: new EnumField('operation', investmentOperations),
     quantity: new PositiveNumberField('quantity', DECIMALS),
-    price: new NonNegativeNumberField('price', DECIMALS),
+    original_amount,
     original_currency,
     description: descriptionField(),
-  } as const satisfies Omit<FieldsOf<CryptoInvestmentDto>, 'original_amount'>;
+    transaction_id: transactionIdField(),
+  } as const satisfies FieldsOf<CryptoInvestmentDto>;
 };
 
-/** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
-type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
+/**
+ * The fields and the list filters `amount_range` and `transaction` (Linked to a transaction), which are not fields:
+ * they are only typed here, so the filter DTO names them.
+ */
+type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -83,14 +88,14 @@ const ALL = Number.MAX_SAFE_INTEGER;
 export type CryptoInvestmentDto = InferSelectModel<typeof cryptoInvestments>;
 export type CryptoInvestmentInsert = InferInsertModel<typeof cryptoInvestments>;
 /** Columns of the list view beyond the stored and the converted ones. */
-export type CryptoInvestmentListColumns = { converted_price: number | null };
+export type CryptoInvestmentListColumns = { price: number; converted_price: number | null };
 /** A column of a crypto investment; `asset` is the code of its crypto currency, `exchange` the name of its exchange. */
 export type CryptoInvestmentField =
   keyof CryptoInvestmentDto | keyof CryptoInvestmentListColumns | 'asset' | 'exchange';
-/** A crypto investment of the list view: with its converted proceeds and its price converted. */
+/** A crypto investment of the list view: with its converted amount, its price, and its price converted. */
 export type CryptoInvestmentListRow = CryptoInvestmentDto & ConvertedColumns & CryptoInvestmentListColumns;
-/** A crypto investment with the code of its crypto currency. */
-export type CryptoInvestmentWithAsset = CryptoInvestmentDto & { asset: string };
+/** A crypto investment with the code of its crypto currency and its price. */
+export type CryptoInvestmentWithAsset = CryptoInvestmentDto & { asset: string; price: number };
 
 /** The totals of the matching crypto investments: of the buys and of the sales, each counting its own. */
 export type CryptoInvestmentSummary = TradeSummary;
@@ -105,9 +110,9 @@ type BaseService = ConvertedService<
 
 /**
  * What a crypto investment is written with: the asset is the id of a crypto currency, or its code as typed, which
- * adds the crypto currency when new; an original amount sent is ignored.
+ * adds the crypto currency when new; a price sent is ignored.
  */
-type CryptoInvestmentInput<T> = T & { asset?: unknown; original_amount?: unknown };
+type CryptoInvestmentInput<T> = T & { asset?: unknown; price?: unknown };
 
 /** The filter of the list: the fields' filters, with the codes of the crypto currencies to keep. */
 type CryptoInvestmentFilter = Omit<FilterDtoOf<Fields>, 'asset_id'> & { asset?: string[] };
@@ -119,14 +124,14 @@ type CryptoInvestmentListOptions = Omit<BaseListOptions, 'sortBy'> & {
   sortBy?: BaseListOptions['sortBy'] | keyof CryptoInvestmentListColumns | 'asset';
 };
 type BaseList = ReturnType<BaseService['list']>;
-/** The answer of `list`: with a default currency, every row has the columns of the list view. */
+/** The answer of `list`: every row has its price; with a default currency, also the columns of the list view. */
 type CryptoInvestmentListResult = Omit<BaseList, 'items'> & {
-  items: (BaseList['items'][number] & Partial<CryptoInvestmentListColumns>)[];
+  items: (BaseList['items'][number] & Partial<CryptoInvestmentListColumns> & { price: number })[];
 };
 
 /**
- * Buys and sales of crypto currencies at a crypto exchange; the original amount is the proceeds, computed and never
- * entered.
+ * Buys and sales of crypto currencies at a crypto exchange; the price is worked out of the amount and the quantity,
+ * never stored.
  */
 export class CryptoInvestmentService extends ConvertedService<
   CryptoInvestmentDto,
@@ -143,16 +148,17 @@ export class CryptoInvestmentService extends ConvertedService<
     'asset_id',
     'operation',
     'quantity',
-    'price',
+    'original_amount',
     'original_currency',
     'description',
   ] as const;
   protected searchColumns: (keyof CryptoInvestmentDto)[] = ['date', 'original_amount', 'description'];
+  protected lockedFields: readonly string[] = tradeLockedFields('exchange_id');
   protected get batchFields(): string[] {
     return ['date', 'exchange_id', 'operation', 'original_currency', 'description'];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
   protected defaultSort: SortSpec<CryptoInvestmentDto>[] = [
     { column: 'date', order: 'desc' },
@@ -192,35 +198,37 @@ export class CryptoInvestmentService extends ConvertedService<
     return investment && this.withCode(investment);
   }
 
-  /** The asset is named by its code; a code no crypto currency has adds one. The proceeds are computed. */
+  /** The asset is named by its code; a code no crypto currency has adds one. A price sent is ignored. */
   override create(input: CryptoInvestmentInput<Partial<CreateInputOf<Fields>>>): Result<CryptoInvestmentWithAsset> {
+    const { price: ignored, ...rest } = input;
+    void ignored;
     // A crypto investment without an asset is answered as one with an empty code: "Asset is required".
-    const named = input.asset === undefined && input.asset_id === undefined ? { ...input, asset: '' } : input;
+    const named = rest.asset === undefined && rest.asset_id === undefined ? { ...rest, asset: '' } : rest;
     return this.cryptoCurrencies.withAsset(named, (resolved) =>
       this.codeOf(super.create(resolved as CreateInputOf<Fields>)),
     );
   }
 
-  /**
-   * The asset is named by its code; a code no crypto currency has adds one. The proceeds sent are ignored: they are
-   * computed from the quantity and the price, the stored ones or the new.
-   */
+  /** The asset is named by its code; a code no crypto currency has adds one. A price sent is ignored. */
   override update(
     id: number,
     patch: CryptoInvestmentInput<Partial<CreateInputOf<Fields>>>,
   ): Result<CryptoInvestmentWithAsset> {
-    const { original_amount: ignored, ...rest } = patch;
+    const { price: ignored, ...rest } = patch;
     void ignored;
-    return this.cryptoCurrencies.withAsset(rest, (resolved) => {
-      const stored = super.get(id);
-      if (!stored) return this.codeOf(super.update(id, resolved));
-      return this.codeOf(super.update(id, { ...resolved, ...proceedsOf(resolved, stored) }));
-    });
+    return this.cryptoCurrencies.withAsset(rest, (resolved) => this.codeOf(super.update(id, resolved)));
   }
 
-  /** Lists crypto investments; with a default currency, each row also has its converted price. */
+  /** Lists crypto investments with their prices; with a default currency, each row also has its converted price. */
   override list(options: CryptoInvestmentListOptions = {}): CryptoInvestmentListResult {
-    return super.list(options as BaseListOptions);
+    const result = super.list(options as BaseListOptions);
+    return { ...result, items: result.items.map((row) => ({ ...row, price: this.priceOf(row) })) };
+  }
+
+  /** The price is worked out. */
+  protected override formatField(column: string): (row: Record<string, unknown>) => string {
+    if (column === 'price') return (row) => String(this.priceOf(row as { original_amount: number; quantity: number }));
+    return super.formatField(column);
   }
 
   /**
@@ -252,14 +260,14 @@ export class CryptoInvestmentService extends ConvertedService<
     return [...super.rowIssues(row), ...this.exchangeIssues(row.exchange_id)];
   }
 
-  /** A crypto investment is made at a crypto exchange. */
+  /** A crypto investment is made at a crypto exchange; one made of a transaction keeps the values it takes from it, and is counted in `locked`. */
   override batchUpdate(
     selection: TableSelection<FilterDtoOf<Fields>, CryptoInvestmentDto>,
     patch: Partial<CreateInputOf<Fields>>,
   ): Result<UpdateResult> {
     const issues = this.exchangeIssues(patch.exchange_id);
     if (issues.length > 0) return { ok: false, issues };
-    return super.batchUpdate(selection, patch);
+    return this.skippingLocked(selection, patch, (rows, changes) => super.batchUpdate(rows, changes));
   }
 
   /**
@@ -338,16 +346,6 @@ export class CryptoInvestmentService extends ConvertedService<
     return held;
   }
 
-  /** An update also writes the proceeds `update` computed. */
-  protected override get updateSchema() {
-    return super.updateSchema.extend({ original_amount: z.number().optional() });
-  }
-
-  /** The proceeds are computed from the quantity and the price. */
-  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    return { ...row, original_amount: proceeds(row.quantity as number, row.price as number) };
-  }
-
   /**
    * Checks that the institution of a crypto investment is a crypto exchange.
    * @param exchange - the id, or in import the name; an institution that does not exist is reported elsewhere.
@@ -359,9 +357,18 @@ export class CryptoInvestmentService extends ConvertedService<
     return [{ field: 'exchange_id', message: errorNotExchange }];
   }
 
-  /** Adds the code of its crypto currency to a crypto investment. */
+  /** Adds the code of its crypto currency and its price to a crypto investment. */
   private withCode(investment: CryptoInvestmentDto): CryptoInvestmentWithAsset {
-    return { ...investment, asset: this.cryptoCurrencies.get(investment.asset_id)?.code ?? '' };
+    return {
+      ...investment,
+      asset: this.cryptoCurrencies.get(investment.asset_id)?.code ?? '',
+      price: this.priceOf(investment),
+    };
+  }
+
+  /** The price of a crypto investment: its amount divided by its quantity. */
+  private priceOf(investment: { original_amount: number; quantity: number }): number {
+    return priceOf(investment.original_amount, investment.quantity, DECIMALS);
   }
 
   /** Adds the code of its crypto currency to a written crypto investment. */

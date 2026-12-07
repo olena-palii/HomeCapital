@@ -23,7 +23,7 @@ export function binanceId(services: CryptoServices): number {
   return services.institutions.choices(['exchange']).find((i) => i.name === 'Binance')!.id;
 }
 
-/** Creates a buy on 2026-03-10 at Binance of 1,000 USDT at 0.92 EUR, with the given fields replaced. */
+/** Creates a buy on 2026-03-10 at Binance of 1,000 USDT for 920 EUR (0.92 each), with the given fields replaced. */
 export function addCryptoInvestment(services: CryptoServices, input: Record<string, unknown> = {}) {
   return unwrap(
     services.cryptoInvestments.create({
@@ -32,7 +32,7 @@ export function addCryptoInvestment(services: CryptoServices, input: Record<stri
       asset: 'USDT',
       operation: 'buy',
       quantity: 1000,
-      price: 0.92,
+      original_amount: 920,
       original_currency: 'EUR',
       ...input,
     }),

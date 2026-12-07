@@ -3,7 +3,7 @@ import type { InvestmentField } from '@services';
 import { unwrap } from '../helpers';
 import { newInvestmentServices, addInvestment, addUsdRate } from './helpers';
 
-/** A file with every column the import reads, and columns it ignores. */
+/** A file with every column the import reads, and columns it ignores: the price and the asset class. */
 const file = [
   [
     'date',
@@ -17,9 +17,9 @@ const file = [
     'asset_class',
     'description',
   ],
-  ['2026-03-10', 'ibkr', 'vt', 'Buy', '12', '142.62', '5', 'USD', 'Equities', 'Monthly'],
-  ['2026-03-11', 'Interactive Brokers', 'BNDX', 'SELL', '0.5', '50', '', 'EUR', '', ''],
-  ['2026-03-12', 'IBKR', 'bndx', 'buy', '1', '50', '', 'EUR', '', ''],
+  ['2026-03-10', 'ibkr', 'vt', 'Buy', '12', '5', '1711.44', 'USD', 'Equities', 'Monthly'],
+  ['2026-03-11', 'Interactive Brokers', 'BNDX', 'SELL', '0.5', '999', '25', 'EUR', '', ''],
+  ['2026-03-12', 'IBKR', 'bndx', 'buy', '1', '', '50', 'EUR', '', ''],
 ];
 
 const COLUMNS = [
@@ -42,7 +42,7 @@ describe('InvestmentService export', () => {
   it('writes the columns of an investment, with the broker by its code and the stock by its ticker', () => {
     const services = newInvestmentServices();
     addUsdRate(services);
-    const investment = addInvestment(services, { quantity: 10, price: 10, description: 'Monthly' });
+    const investment = addInvestment(services, { quantity: 10, original_amount: 100, description: 'Monthly' });
     unwrap(services.stocks.update(investment.stock_id, { asset_class: 'equities' }));
 
     expect(unwrap(services.investments.export({ currency: 'EUR' }, COLUMNS))).toEqual([
@@ -50,10 +50,57 @@ describe('InvestmentService export', () => {
       ['2026-03-10', 'IBKR', 'VT', 'Buy', '10', '10', '5', '100', 'USD', '50', 'EUR', 'Equities', 'Monthly'],
     ]);
   });
+
+  it('export writes the worked out price', () => {
+    const services = newInvestmentServices();
+    addInvestment(services, { quantity: 7.3, original_amount: 1000 });
+    const columns = ['stock', 'quantity', 'price', 'original_amount'] as InvestmentField[];
+
+    expect(unwrap(services.investments.export({}, columns))[1]).toEqual(['VT', '7.3', '136.986301', '1000']);
+    expect(unwrap(services.investments.export({ currency: 'EUR' }, columns))[1]).toEqual([
+      'VT',
+      '7.3',
+      '136.986301',
+      '1000',
+    ]);
+  });
+
+  it('the export of investments includes bank_description when asked', () => {
+    const services = newInvestmentServices();
+    const broker = services.institutions.choices(['broker']).find((i) => i.code === 'IBKR')!;
+    const account = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Gold', currency: 'USD' }));
+    const header = ['date', 'original_amount', 'original_currency', 'bank_description'];
+    services.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [header, ['2026-03-10', '-1000', 'USD', 'BUY 7.3 VT']],
+          columns: Object.fromEntries(header.map((column) => [column, column])),
+        },
+      ],
+      { institution_id: broker.id, account_id: account.id, file_name: 'statement.csv' },
+    );
+    const [transaction] = services.transactions.list().items;
+    unwrap(
+      services.transactionLinks.create(transaction.id, 'investments', {
+        stock: 'VT',
+        quantity: 7.3,
+        original_amount: 1000,
+      }),
+    );
+    addInvestment(services, { date: '2026-03-09' });
+    const columns = ['date', 'stock', 'bank_description'] as InvestmentField[];
+
+    expect(unwrap(services.investments.export({}, columns))).toEqual([
+      ['date', 'stock', 'bank_description'],
+      ['2026-03-10', 'VT', 'BUY 7.3 VT'],
+      ['2026-03-09', 'VT', ''],
+    ]);
+  });
 });
 
 describe('InvestmentService import', () => {
-  it('reads the columns of an investment, ignores the original amount and the asset class, and adds a new stock once', () => {
+  it('import reads the amount and does not read a column of prices', () => {
     const services = newInvestmentServices();
 
     const result = services.investments.import(file);
@@ -75,7 +122,7 @@ describe('InvestmentService import', () => {
         origin: 'imported',
       },
       { stock: 'BNDX', operation: 'sell', quantity: 0.5, price: 50, original_amount: 25 },
-      { stock: 'BNDX', operation: 'buy', quantity: 1, original_amount: 50 },
+      { stock: 'BNDX', operation: 'buy', quantity: 1, price: 50, original_amount: 50 },
     ]);
     expect(services.stocks.choices().map((s) => s.ticker)).toEqual(['BNDX', 'VT']);
   });
@@ -86,9 +133,9 @@ describe('InvestmentService import', () => {
 
     const result = services.investments.import(
       [
-        ['Date', 'Description', 'Transaction Type', 'Symbol', 'Quantity', 'Price', 'Price Currency', 'Broker'],
-        ['2025-12-12', 'VANGUARD TOT WORLD STK ETF', 'Buy', 'VT', '12.0', '142.62', 'USD', 'IBKR'],
-        ['2023-01-10', 'ISHARES GOLD TRUST', 'Buy', 'IAU', '8.0', '35.515', 'USD', 'IBKR'],
+        ['Date', 'Description', 'Transaction Type', 'Symbol', 'Quantity', 'Amount', 'Price Currency', 'Broker'],
+        ['2025-12-12', 'VANGUARD TOT WORLD STK ETF', 'Buy', 'VT', '12.0', '1711.44', 'USD', 'IBKR'],
+        ['2023-01-10', 'ISHARES GOLD TRUST', 'Buy', 'IAU', '8.0', '284.12', 'USD', 'IBKR'],
       ],
       {
         columns: {
@@ -96,7 +143,7 @@ describe('InvestmentService import', () => {
           'Transaction Type': 'operation',
           Symbol: 'stock',
           Quantity: 'quantity',
-          Price: 'price',
+          Amount: 'original_amount',
           'Price Currency': 'original_currency',
           Broker: 'broker_id',
         },
@@ -115,7 +162,7 @@ describe('InvestmentService import', () => {
     unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
 
     const result = services.investments.import([
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ['2026-03-10', 'IBKR', 'VT', 'buy', '', '1', 'USD'],
       ['2026-03-10', 'IBKR', 'BRK B', 'buy', '1', '1', 'USD'],
       ['2026-03-10', 'Monobank', 'VT', 'buy', '1', '1', 'USD'],
@@ -138,9 +185,23 @@ describe('InvestmentService import', () => {
     expect(services.investments.list().total).toBe(4);
   });
 
+  it('two rows that differ only in the amount are not duplicates', () => {
+    const services = newInvestmentServices();
+    const header = ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'];
+    services.investments.import([header, ['2026-03-10', 'IBKR', 'VT', 'buy', '1', '100', 'USD']]);
+
+    const second = services.investments.import([
+      header,
+      ['2026-03-10', 'IBKR', 'VT', 'buy', '1', '100.01', 'USD'],
+      ['2026-03-10', 'IBKR', 'VT', 'buy', '1', '100', 'USD'],
+    ]);
+
+    expect([second.imported, second.duplicates]).toEqual([1, 1]);
+  });
+
   it('investments that differ in the fourth decimal of the quantity are not duplicates', () => {
     const services = newInvestmentServices();
-    const header = ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'];
+    const header = ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'];
     services.investments.import([header, ['2026-03-10', 'IBKR', 'VT', 'buy', '0.0001', '100', 'USD']]);
 
     const second = services.investments.import([header, ['2026-03-10', 'IBKR', 'VT', 'buy', '0.0002', '100', 'USD']]);
@@ -152,7 +213,13 @@ describe('InvestmentService import', () => {
     const services = newInvestmentServices();
     addUsdRate(services);
     addInvestment(services, { description: 'Monthly' });
-    addInvestment(services, { date: '2026-03-11', stock: 'BNDX', operation: 'sell', quantity: 0.5, price: 50 });
+    addInvestment(services, {
+      date: '2026-03-11',
+      stock: 'BNDX',
+      operation: 'sell',
+      quantity: 0.5,
+      original_amount: 25,
+    });
     const exported = unwrap(services.investments.export({ currency: 'EUR' }, COLUMNS));
 
     const target = newInvestmentServices();

@@ -55,7 +55,7 @@ describe('StockService with investments', () => {
         stock: 'BNDX',
         operation: 'buy',
         quantity: 2,
-        price: 50,
+        original_amount: 100,
         original_currency: 'USD',
       }),
     );
@@ -78,7 +78,7 @@ describe('StockService with investments', () => {
         stock: 'VT',
         operation: 'buy',
         quantity: 1,
-        price: 1,
+        original_amount: 1,
         original_currency: 'USD',
       }),
     );

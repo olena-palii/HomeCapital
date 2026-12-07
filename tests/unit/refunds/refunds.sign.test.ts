@@ -58,6 +58,6 @@ describe('A refund is a record with a negative amount', () => {
     expect(services.transfers.create(received(white.id, { received_amount: -5 }))).toMatchObject({ ok: false });
     const bought = investment();
     expect(services.investments.update(bought.id, { quantity: -1 })).toMatchObject({ ok: false });
-    expect(services.investments.update(bought.id, { price: -1 })).toMatchObject({ ok: false });
+    expect(services.investments.update(bought.id, { original_amount: -1 })).toMatchObject({ ok: false });
   });
 });

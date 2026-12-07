@@ -65,7 +65,7 @@ export function newCashFlowServices() {
         stock: 'VT',
         operation,
         quantity: 1,
-        price: amount,
+        original_amount: amount,
         ...input,
       }),
     );

@@ -239,6 +239,13 @@
       "when": 1796630557302,
       "tag": "0033_transaction_links",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796640032236,
+      "tag": "0034_investment_amounts",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { AssetClass, FilterOptions, investments, ReadRepository, Repository, SortSpec } from '@db';
 import { assetClasses, investmentOperations } from '@db';
@@ -6,10 +5,11 @@ import {
   ConvertedService,
   EnumField,
   ForeignIdField,
-  NonNegativeNumberField,
   PositiveNumberField,
   convertibleFields,
   descriptionField,
+  transactionIdField,
+  TRANSACTION_DESCRIPTION,
 } from './core';
 import type {
   AmountRangeFilter,
@@ -22,6 +22,7 @@ import type {
   Issue,
   Result,
   TableSelection,
+  TransactionLinkFilter,
   UpdateResult,
 } from './core';
 import { errorInstitutionKind, INSTITUTION_LABEL, institutionIdField } from './institutions';
@@ -30,7 +31,7 @@ import { STOCK_LABEL } from './stocks';
 import type { StockService } from './stocks';
 import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
-import { byAsset, proceeds, proceedsOf, tradeSummary, unconvertedTradeSummary } from './trades';
+import { byAsset, priceOf, tradeLockedFields, tradeSummary, unconvertedTradeSummary } from './trades';
 import type { TradeSummary } from './trades';
 
 /** The most decimals of a quantity and of a price. */
@@ -42,7 +43,7 @@ const fields = (
   stocks: StockService,
   now: () => Date,
 ) => {
-  const { date, original_currency } = convertibleFields(currencyCodes, now);
+  const { date, original_amount, original_currency } = convertibleFields(currencyCodes, now);
   return {
     date,
     broker_id: institutionIdField('broker_id', institutions),
@@ -50,14 +51,18 @@ const fields = (
     stock_id: new ForeignIdField('stock_id', stocks, STOCK_LABEL).autoCreate(),
     operation: new EnumField('operation', investmentOperations),
     quantity: new PositiveNumberField('quantity', DECIMALS),
-    price: new NonNegativeNumberField('price', DECIMALS),
+    original_amount,
     original_currency,
     description: descriptionField(),
-  } as const satisfies Omit<FieldsOf<InvestmentDto>, 'original_amount'>;
+    transaction_id: transactionIdField(),
+  } as const satisfies FieldsOf<InvestmentDto>;
 };
 
-/** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
-type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
+/**
+ * The fields and the list filters `amount_range` and `transaction` (Linked to a transaction), which are not fields:
+ * they are only typed here, so the filter DTO names them.
+ */
+type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
 
 /** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
 const EXPORT_COLUMNS = [
@@ -85,13 +90,13 @@ const ALL = Number.MAX_SAFE_INTEGER;
 export type InvestmentDto = InferSelectModel<typeof investments>;
 export type InvestmentInsert = InferInsertModel<typeof investments>;
 /** Columns of the list view beyond the stored and the converted ones. */
-export type InvestmentListColumns = { asset_class: AssetClass | null; converted_price: number | null };
+export type InvestmentListColumns = { price: number; asset_class: AssetClass | null; converted_price: number | null };
 /** A column of an investment; `stock` is the ticker of its stock. */
 export type InvestmentField = keyof InvestmentDto | keyof InvestmentListColumns | 'stock';
-/** An investment of the list view: with its converted proceeds, the asset class of its stock, and its price converted. */
+/** An investment of the list view: with its converted amount, its price, the asset class of its stock, and its price converted. */
 export type InvestmentListRow = InvestmentDto & ConvertedColumns & InvestmentListColumns;
-/** An investment with the ticker of its stock. */
-export type InvestmentWithStock = InvestmentDto & { stock: string };
+/** An investment with the ticker of its stock and its price. */
+export type InvestmentWithStock = InvestmentDto & { stock: string; price: number };
 
 /** The totals of the matching investments: of the buys and of the sales, each counting its own investments. */
 export type InvestmentSummary = TradeSummary;
@@ -100,10 +105,10 @@ export type InvestmentSummary = TradeSummary;
 type BaseService = ConvertedService<InvestmentDto, InvestmentInsert, Fields, never, InvestmentSummary>;
 
 /**
- * What an investment is written with: the stock is its id, or its ticker as typed, which adds the stock when new; an
- * original amount sent is ignored.
+ * What an investment is written with: the stock is its id, or its ticker as typed, which adds the stock when new; a
+ * price sent is ignored.
  */
-type InvestmentInput<T> = T & { stock?: unknown; original_amount?: unknown };
+type InvestmentInput<T> = T & { stock?: unknown; price?: unknown };
 
 /** The filter of the list: the fields' filters, and the tickers of the stocks to keep. */
 type InvestmentFilter = FilterDtoOf<Fields> & { stock?: string[] };
@@ -115,12 +120,12 @@ type InvestmentListOptions = Omit<BaseListOptions, 'sortBy'> & {
   sortBy?: BaseListOptions['sortBy'] | keyof InvestmentListColumns | 'stock';
 };
 type BaseList = ReturnType<BaseService['list']>;
-/** The answer of `list`: with a default currency, every row has the columns of the list view. */
+/** The answer of `list`: every row has its price; with a default currency, also the columns of the list view. */
 type InvestmentListResult = Omit<BaseList, 'items'> & {
-  items: (BaseList['items'][number] & Partial<InvestmentListColumns>)[];
+  items: (BaseList['items'][number] & Partial<InvestmentListColumns> & { price: number })[];
 };
 
-/** Buys and sales of stocks at a broker; the original amount is the proceeds, computed and never entered. */
+/** Buys and sales of stocks at a broker; the price is worked out of the amount and the quantity, never stored. */
 export class InvestmentService extends ConvertedService<
   InvestmentDto,
   InvestmentInsert,
@@ -136,21 +141,23 @@ export class InvestmentService extends ConvertedService<
     'stock_id',
     'operation',
     'quantity',
-    'price',
+    'original_amount',
     'original_currency',
     'description',
   ] as const;
   protected searchColumns: (keyof InvestmentDto)[] = ['date', 'original_amount', 'description'];
+  protected lockedFields: readonly string[] = tradeLockedFields('broker_id');
   protected get batchFields(): string[] {
     return ['date', 'broker_id', 'operation', 'original_currency', 'description'];
   }
   protected exportColumns(): string[] {
-    return [...EXPORT_COLUMNS];
+    return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
 
-  /** The asset class of the stock is written as the Stocks page writes it: `Equities`. */
+  /** The asset class of the stock is written as the Stocks page writes it: `Equities`; the price is worked out. */
   protected override formatField(column: string): (row: Record<string, unknown>) => string {
     if (column === 'asset_class') return (row) => ASSET_CLASS.exportFormat(row.asset_class);
+    if (column === 'price') return (row) => String(this.priceOf(row as { original_amount: number; quantity: number }));
     return super.formatField(column);
   }
   protected defaultSort: SortSpec<InvestmentDto>[] = [
@@ -220,25 +227,20 @@ export class InvestmentService extends ConvertedService<
     return investment && this.withTicker(investment);
   }
 
-  /** The stock is named by its ticker; a ticker no stock has adds the stock. The proceeds are computed. */
+  /** The stock is named by its ticker; a ticker no stock has adds the stock. A price sent is ignored. */
   override create(input: InvestmentInput<Partial<CreateInputOf<Fields>>>): Result<InvestmentWithStock> {
+    const { price: ignored, ...rest } = input;
+    void ignored;
     // An investment without a stock is answered as one with an empty ticker: "Stock is required".
-    const named = input.stock === undefined && input.stock_id === undefined ? { ...input, stock: '' } : input;
+    const named = rest.stock === undefined && rest.stock_id === undefined ? { ...rest, stock: '' } : rest;
     return this.stocks.withStock(named, (resolved) => this.tickerOf(super.create(resolved as CreateInputOf<Fields>)));
   }
 
-  /**
-   * The stock is named by its ticker; a ticker no stock has adds the stock. The proceeds sent are ignored: they are
-   * computed from the quantity and the price, the stored ones or the new.
-   */
+  /** The stock is named by its ticker; a ticker no stock has adds the stock. A price sent is ignored. */
   override update(id: number, patch: InvestmentInput<Partial<CreateInputOf<Fields>>>): Result<InvestmentWithStock> {
-    const { original_amount: ignored, ...rest } = patch;
+    const { price: ignored, ...rest } = patch;
     void ignored;
-    return this.stocks.withStock(rest, (resolved) => {
-      const stored = super.get(id);
-      if (!stored) return this.tickerOf(super.update(id, resolved));
-      return this.tickerOf(super.update(id, { ...resolved, ...proceedsOf(resolved, stored) }));
-    });
+    return this.stocks.withStock(rest, (resolved) => this.tickerOf(super.update(id, resolved)));
   }
 
   /**
@@ -246,7 +248,8 @@ export class InvestmentService extends ConvertedService<
    * price, and the summary has the totals of the buys and of the sales.
    */
   override list(options: InvestmentListOptions = {}): InvestmentListResult {
-    return super.list(options as BaseListOptions);
+    const result = super.list(options as BaseListOptions);
+    return { ...result, items: result.items.map((row) => ({ ...row, price: this.priceOf(row) })) };
   }
 
   /**
@@ -278,14 +281,14 @@ export class InvestmentService extends ConvertedService<
     return [...super.rowIssues(row), ...this.brokerIssues(row.broker_id), ...this.stocks.tickerIssues(row.stock_id)];
   }
 
-  /** An investment is made through a broker. */
+  /** An investment is made through a broker; one made of a transaction keeps the values it takes from it, and is counted in `locked`. */
   override batchUpdate(
     selection: TableSelection<FilterDtoOf<Fields>, InvestmentDto>,
     patch: Partial<CreateInputOf<Fields>>,
   ): Result<UpdateResult> {
     const issues = this.brokerIssues(patch.broker_id);
     if (issues.length > 0) return { ok: false, issues };
-    return super.batchUpdate(selection, patch);
+    return this.skippingLocked(selection, patch, (rows, changes) => super.batchUpdate(rows, changes));
   }
 
   /**
@@ -344,16 +347,6 @@ export class InvestmentService extends ConvertedService<
     return this.repository.find({ broker_id: brokerId }).length > 0;
   }
 
-  /** An update also writes the proceeds `update` computed. */
-  protected override get updateSchema() {
-    return super.updateSchema.extend({ original_amount: z.number().optional() });
-  }
-
-  /** The proceeds are computed from the quantity and the price. */
-  protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    return { ...row, original_amount: proceeds(row.quantity as number, row.price as number) };
-  }
-
   /**
    * Checks that the broker of an investment is an institution of kind broker.
    * @param broker - the id, or in import the code or name; an institution that does not exist is reported elsewhere.
@@ -365,9 +358,18 @@ export class InvestmentService extends ConvertedService<
     return [{ field: 'broker_id', message: errorInstitutionKind('Broker', 'broker') }];
   }
 
-  /** Adds the ticker of its stock to an investment. */
+  /** Adds the ticker of its stock and its price to an investment. */
   private withTicker(investment: InvestmentDto): InvestmentWithStock {
-    return { ...investment, stock: this.stocks.get(investment.stock_id)?.ticker ?? '' };
+    return {
+      ...investment,
+      stock: this.stocks.get(investment.stock_id)?.ticker ?? '',
+      price: this.priceOf(investment),
+    };
+  }
+
+  /** The price of an investment: its amount divided by its quantity. */
+  private priceOf(investment: { original_amount: number; quantity: number }): number {
+    return priceOf(investment.original_amount, investment.quantity, DECIMALS);
   }
 
   /** Adds the ticker of its stock to a written investment. */

@@ -54,16 +54,20 @@ describe('ComboInput', () => {
     ).toEqual(names);
   });
 
-  it('reaching the field with Tab opens the list too', async () => {
+  it('the focus alone opens no list, so a dialog that focuses a filled field shows none; the down arrow opens it', async () => {
     const screen = await render(
       <div>
         <button type="button">Before</button>
-        <Harness />
+        <Harness initial="Bank A" />
       </div>,
     );
     await screen.getByRole('button', { name: 'Before' }).click();
     await userEvent.keyboard('{Tab}');
     await expect.element(screen.getByRole('combobox', { name: 'Name *' })).toHaveFocus();
+    expect(screen.getByRole('listbox').elements()).toEqual([]);
+
+    await userEvent.keyboard('{ArrowDown}');
+
     await expect.element(screen.getByRole('listbox')).toBeVisible();
   });
 

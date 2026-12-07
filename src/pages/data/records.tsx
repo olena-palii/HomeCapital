@@ -165,6 +165,13 @@ export type RecordPageSpec<
    */
   amountEntered?: boolean;
   /**
+   * The fields a record made of a transaction takes from it, and what Edit says of them; the account, the date, and
+   * the currency when not given.
+   */
+  locked?: { fields: readonly string[]; added: string; edited: string };
+  /** Ids of fields the dialog shows and never sends, such as the price of a trade worked out of other fields. */
+  shown?: string[];
+  /**
    * How the page names a record with an amount below zero, money that came back: "Refund", "Return", "Reversal". It
    * gives the page the checkbox after the amount row, which stands for the minus, the filter, and the names of the
    * amount and the currency of such a record in the details. A refund is linked to the record of the page it gives
@@ -655,8 +662,10 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       }),
     fields: following(spec.fields(recordFields<Values, CommonChoices & TOwnChoices>(today, spec.refund?.name))),
     // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
-    // A record made of a transaction takes its date, amount, currency, and account from it.
-    locked: (row) => ((row as RecordRow).transaction_id != null ? lockedRecordFields : []),
+    // A record made of a transaction takes the values of its locked fields from it.
+    locked: (row) => ((row as RecordRow).transaction_id != null ? (spec.locked?.fields ?? lockedRecordFields) : []),
+    lockedNotice: spec.locked?.edited,
+    lockedOnAdd: spec.locked && { fields: spec.locked.fields, notice: spec.locked.added },
     bulkLocked: (count) => `Skipped the locked fields of ${countOf(count, 'linked record')}`,
     create: (values) => refused(values) ?? api().create(toInput(values) as never),
     update: (id, values) => refused(values) ?? api().update(id, toInput(values) as never),
@@ -771,6 +780,7 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
   function toInput(values: Partial<Values>): Record<string, unknown> {
     const input = commonInput({ ...values, ...spec.own.toInput(values) });
     if (!amountEntered) delete input.original_amount;
+    for (const field of spec.shown ?? []) delete input[field];
     // A refund gets its minus; an amount of nothing has none.
     if ((values as RefundValue).refund && typeof input.original_amount === 'number' && input.original_amount > 0)
       input.original_amount = -input.original_amount;

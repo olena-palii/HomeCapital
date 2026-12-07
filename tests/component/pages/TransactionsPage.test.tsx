@@ -797,6 +797,74 @@ describe('Transactions page and the records of a transaction', () => {
   });
 });
 
+describe('Transactions page and trades', () => {
+  it('the details of a transaction list a linked investment read only', async () => {
+    const open = vi.fn();
+    installApi({
+      transactionLinks: {
+        records: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              status: 'approved' as const,
+              amount: -1000,
+              currency: 'USD',
+              linked: -1000,
+              remainder: 0,
+              records: [
+                {
+                  table: 'investments' as const,
+                  id: 7,
+                  original_amount: 1000,
+                  adds: -1000,
+                  description: null,
+                  label: 'ACME',
+                },
+              ],
+            },
+          }),
+      },
+    });
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    await screen.getByRole('table', { name: 'Transactions' }).getByText('Coffee').click();
+
+    const records = screen
+      .getByRole('complementary', { name: 'Transaction Details' })
+      .getByRole('region', { name: 'Linked Records' });
+    await expect.element(records.getByText('ACME')).toBeVisible();
+    await expect.element(records.getByText('Investment', { exact: true })).toBeVisible();
+    await expect.element(records.getByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    await expect.element(records.getByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    await records.getByRole('button', { name: /ACME/ }).click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/investments', filters: { transaction_id: ['1'] }, details: 7 });
+  });
+
+  it('deleting transactions with investments warns with their count', async () => {
+    const relations = vi.fn(() =>
+      Promise.resolve([
+        { table: 'crypto_investments', count: 1, currencies: [] },
+        { table: 'investments', count: 2, currencies: [] },
+        { table: 'statement_imports', count: 1, currencies: [] },
+      ]),
+    );
+    installApi({ transactions: { relations } });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    await expect.element(table.getByText('Coffee')).toBeVisible();
+
+    await table.getByRole('checkbox').last().click();
+    await screen.getByRole('button', { name: 'Delete' }).first().click();
+
+    await expect
+      .element(
+        screen
+          .getByRole('dialog', { name: 'Confirm Deletion' })
+          .getByText('Also deletes 1 crypto investment and 2 investments.'),
+      )
+      .toBeVisible();
+  });
+});
+
 describe('Transactions page import', () => {
   type StoredFormat = Awaited<ReturnType<Api['statementFormats']['all']>>[number];
 

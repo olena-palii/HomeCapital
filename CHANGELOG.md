@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.73.0] - 2026-12-07 - Investment Amounts
+
+### Added
+
+- Investments and crypto investments made from transactions of broker and exchange accounts.
+- Warning in trade dialogs when Save would add a new stock or crypto currency.
+
+### Changed
+
+- Investments and crypto investments keep the amount paid; the price is worked out from it.
+- Text fields with suggestions open their list on a click or typing, not on focus.
+
+### Fixed
+
+- The amounts toggle of the header now applies to the Reconciliation table.
+
 ## [0.72.0] - 2026-12-07 - Transaction Links
 
 ### Added

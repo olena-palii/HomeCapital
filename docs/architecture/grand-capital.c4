@@ -270,7 +270,7 @@ model {
         records -[types]-> market 'RateService type; passed in'
         links -[imports]-> records 'taxes, fee-links; the other records, and TransactionService, as types'
         links -[imports]-> accounts 'record-accounts'
-        links -[imports]-> reference 'stocks'
+        links -[imports]-> reference 'stocks; crypto-currencies as a type'
         links -[types]-> market 'RateService type; passed in'
         reports -[types]-> records 'types only'
         reports -[imports]-> reference 'institutions: the id of Cash; the others types only'

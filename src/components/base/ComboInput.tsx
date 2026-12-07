@@ -30,8 +30,8 @@ export function ComboInput({
   placeholder,
   suggestions,
 }: ComboInputProps) {
-  // The list opens when the field gets the focus or a click, on typing, or on the down arrow; it closes on a pick,
-  // Esc, or leaving the field.
+  // The list opens on a click, on typing, or on the down arrow, never on the focus alone, so a dialog that focuses a
+  // filled field shows no list; it closes on a pick, Esc, or leaving the field.
   const [open, setOpen] = useState(false);
   // Whether the text was typed since the list opened: an opened list offers every suggestion, a typed text narrows it.
   const [typed, setTyped] = useState(false);
@@ -89,7 +89,6 @@ export function ComboInput({
                 setTyped(true);
                 setHighlight(undefined);
               }}
-              onFocus={openList}
               onClick={openList}
               onBlur={() => setOpen(false)}
               onKeyDown={(event) => {

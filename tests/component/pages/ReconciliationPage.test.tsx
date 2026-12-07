@@ -5,6 +5,7 @@ import type { Api } from '@ipc/contract';
 import type { LinkedRecord, TransactionStatus } from '@services';
 import { ReconciliationPage } from '../../../src/pages/ReconciliationPage';
 import { installFakeApi } from '../fake-api';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 
 type TransactionRow = Awaited<ReturnType<Api['transactions']['list']>>['items'][number];
 type ListRequest = {
@@ -654,5 +655,239 @@ describe('Reconciliation page', () => {
 
     await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
     await expect.element(details(screen)).not.toBeInTheDocument();
+  });
+});
+
+describe('Reconciliation page and trades', () => {
+  /** The items of New record of the open details. */
+  const newRecordOffers = async (screen: Screen) => {
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    const items = browser
+      .getByRole('menuitem')
+      .elements()
+      .map((item) => item.textContent);
+    await userEvent.keyboard('{Escape}');
+    return items;
+  };
+
+  it('New record offers Investment on an account of a broker, Crypto Investment on an account of an exchange, and neither on an account of a bank', async () => {
+    await browser.viewport(1600, 900);
+    const six = ['Expense', 'Income', 'Tax', 'Commission', 'Dividend', 'Transfer'];
+    backend([
+      transaction(1),
+      transaction(2, { institution_kind: 'broker', institution_name: 'IBKR' }),
+      transaction(3, { institution_kind: 'exchange', institution_name: 'Kraken' }),
+    ]);
+    const screen = await render(page());
+
+    await openRow(screen, 'Payment 1');
+    expect(await newRecordOffers(screen)).toEqual(six);
+    await openRow(screen, 'Payment 2');
+    expect(await newRecordOffers(screen)).toEqual([...six, 'Investment']);
+    await openRow(screen, 'Payment 3');
+    expect(await newRecordOffers(screen)).toEqual([...six, 'Crypto Investment']);
+    await browser.viewport(414, 896);
+  });
+
+  /**
+   * The backend with the transaction 1 of 1000.00 USD out on the account Gold of IBKR, and the others given, and what
+   * trades need; a record made of a transaction is kept as the backend keeps an expense.
+   */
+  const tradeBackend = (others: TransactionRow[] = [], linked: Record<number, number[]> = {}) => {
+    const { stubs } = backend(
+      [
+        transaction(1, {
+          institution_kind: 'broker',
+          institution_name: 'IBKR',
+          account_name: 'Gold',
+          original_amount: -1000,
+          original_currency: 'USD',
+        }),
+        ...others,
+      ],
+      linked,
+    );
+    const api = {
+      ...stubs,
+      institutions: {
+        choices: () =>
+          Promise.resolve([
+            {
+              id: 1,
+              code: 'IBKR',
+              name: 'Interactive Brokers',
+              kind: 'broker',
+              created_at: 0,
+              updated_at: 0,
+              origin: 'manual',
+            },
+          ]),
+      },
+      stocks: { choices: () => Promise.resolve([]) },
+      investments: {
+        originalCurrencies: () => Promise.resolve(['USD']),
+        options: () => Promise.resolve([]),
+      },
+      transactionLinks: {
+        ...stubs.transactionLinks,
+        defaults: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              date: '2025-03-10',
+              original_currency: 'USD',
+              broker_id: 1,
+              operation: 'buy',
+              original_amount: 1000,
+              quantity: 7.3,
+              stock: 'ACME',
+            },
+          }),
+      },
+    };
+    installFakeApi(api as never);
+    return api;
+  };
+
+  it('Investment opens the Add dialog with the defaults, with Date, Currency, Broker, and Operation disabled', async () => {
+    tradeBackend();
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    await browser.getByRole('menuitem', { name: 'Investment' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Investment' });
+
+    await expect
+      .element(dialog.getByText('Date, Currency, Broker, and Operation follow the transaction.'))
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue('2025-03-10');
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Broker *' })).toHaveTextContent('IBKR');
+    await expect.element(dialog.getByRole('combobox', { name: 'Broker *' })).toBeDisabled();
+    await expect
+      .element(dialog.getByRole('group', { name: 'Operation' }).getByRole('radio', { name: 'Buy' }))
+      .toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Quantity *' })).toHaveValue('7.3');
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1000');
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' })).toHaveValue('ACME');
+    // The focused stock opens no list; no stock has the ticker, so Save adds it.
+    expect(browser.getByRole('listbox').elements()).toEqual([]);
+    await expect.element(dialog.getByText('ACME is not in Stocks: Save adds it.')).toBeVisible();
+  });
+
+  it('an investment that approves the transaction opens the first row left and shows Transaction approved', async () => {
+    const api = tradeBackend([transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    await browser.getByRole('menuitem', { name: 'Investment' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Investment' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1000');
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(api.transactionLinks.create).toHaveBeenCalledWith(1, 'investments', {
+      broker_id: 1,
+      stock: 'ACME',
+      operation: 'buy',
+      quantity: 7.3,
+      date: '2025-03-10',
+      original_amount: 1000,
+      original_currency: 'USD',
+      description: null,
+    });
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+  });
+
+  it('Linked Records lists an investment with Edit and Delete, and it opens on Investments', async () => {
+    await browser.viewport(1280, 800);
+    const api = tradeBackend();
+    const investment = {
+      id: 7,
+      date: '2025-03-10',
+      broker_id: 1,
+      stock_id: 1,
+      stock: 'ACME',
+      operation: 'buy',
+      quantity: 7.3,
+      original_amount: 1000,
+      original_currency: 'USD',
+      description: null,
+      transaction_id: 1,
+    };
+    const list = vi.fn(() => Promise.resolve({ items: [investment], total: 1, totalPages: 1, page: 1, size: 100 }));
+    installFakeApi({
+      ...api,
+      investments: { ...api.investments, list },
+      transactionLinks: {
+        ...api.transactionLinks,
+        records: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              status: 'approved' as const,
+              amount: -1000,
+              currency: 'USD',
+              linked: -1000,
+              remainder: 0,
+              records: [
+                {
+                  table: 'investments' as const,
+                  id: 7,
+                  original_amount: 1000,
+                  adds: -1000,
+                  description: null,
+                  label: 'ACME',
+                },
+              ],
+            },
+          }),
+      },
+    } as never);
+    const open = vi.fn();
+    const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
+    await openRow(screen, 'Payment 1');
+
+    const records = details(screen).getByRole('region', { name: 'Linked Records' });
+    await expect.element(records.getByText('ACME')).toBeVisible();
+    await expect.element(records.getByRole('button', { name: 'Delete Investment ACME' })).toBeVisible();
+    await records.getByRole('button', { name: 'Edit Investment ACME' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Investment' });
+    await expect
+      .element(
+        dialog.getByText('Date, Currency, Broker, and Operation follow the linked transaction.', { exact: true }),
+      )
+      .toBeVisible();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ transaction_id: [1] }));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await records.getByRole('button', { name: /ACME/ }).first().click();
+    expect(open).toHaveBeenCalledWith({ page: 'data/investments', filters: { transaction_id: ['1'] }, details: 7 });
+    await browser.viewport(414, 896);
+  });
+});
+
+describe('Reconciliation page and the amounts toggle', () => {
+  it('Amount and Currency show the amount converted to the header currency, or as entered', async () => {
+    backend([transaction(1, { original_amount: -1000, original_currency: 'CZK', amount: -40, currency: 'EUR' })]);
+    const view = (converted: boolean) => (
+      <ReconciliationPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted }} onWrite={() => {}} />
+    );
+    const screen = await render(view(true));
+    const row = table(screen).getByRole('row').nth(1);
+    await expect.element(row.getByText('-40.00', { exact: true })).toBeVisible();
+    expect(row.getByText('-1,000.00', { exact: true }).elements()).toEqual([]);
+    expect(row.getByText('CZK', { exact: true }).elements()).toEqual([]);
+
+    await screen.rerender(view(false));
+
+    await expect.element(row.getByText('-1,000.00', { exact: true })).toBeVisible();
+    expect(row.getByText('-40.00', { exact: true }).elements()).toEqual([]);
+    await expect.element(row.getByText('CZK', { exact: true }).first()).toBeVisible();
   });
 });

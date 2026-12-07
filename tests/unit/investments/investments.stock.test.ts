@@ -32,7 +32,7 @@ describe('InvestmentService stock', () => {
       broker_id: ibkrId(services),
       operation: 'buy',
       quantity: 1,
-      price: 1,
+      original_amount: 1,
       original_currency: 'USD',
     };
 
@@ -76,7 +76,7 @@ describe('InvestmentService and the sync of prices', () => {
     stock: 'VT',
     operation: 'buy',
     quantity: 1,
-    price: 100,
+    original_amount: 100,
     original_currency: 'USD',
   };
 
@@ -98,7 +98,7 @@ describe('InvestmentService and the sync of prices', () => {
     expect(client.calls[2]).toEqual({ ticker: 'VT', from: '2026-03-08', to: '2026-03-09' });
 
     services.investments.import([
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ['2026-03-13', 'IBKR', 'BNDX', 'buy', '1', '50', 'USD'],
     ]);
     await settled(services);

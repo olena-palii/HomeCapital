@@ -1,4 +1,13 @@
-import { ArrowLeftRight, CircleDollarSign, FileText, Receipt, Scale, Wallet } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ChartNoAxesCombined,
+  CircleDollarSign,
+  FileText,
+  Receipt,
+  Scale,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import type { LinkTable, TransactionStatus } from '@services';
 import type { ActionMenuItem } from '../../components/base';
 import type { PageId } from '../../layout/menu';
@@ -13,7 +22,12 @@ export const linkTables: readonly LinkTable[] = [
   'commissions',
   'dividends',
   'transfers',
+  'investments',
+  'crypto_investments',
 ];
+
+/** The tables offered only for a transaction on an account of an institution of a kind: trades of its kind. */
+const tradeKinds: Partial<Record<LinkTable, string>> = { investments: 'broker', crypto_investments: 'exchange' };
 
 /** A record of each table, as a title names it: "Add Expense". */
 export const recordNames: Record<LinkTable, string> = {
@@ -23,6 +37,8 @@ export const recordNames: Record<LinkTable, string> = {
   commissions: 'Commission',
   dividends: 'Dividend',
   transfers: 'Transfer',
+  investments: 'Investment',
+  crypto_investments: 'Crypto Investment',
 };
 
 /** The page of the records of each table. */
@@ -33,10 +49,12 @@ const recordPages: Record<LinkTable, PageId> = {
   commissions: 'data/commissions',
   dividends: 'data/dividends',
   transfers: 'data/transfers',
+  investments: 'data/investments',
+  crypto_investments: 'data/crypto-investments',
 };
 
 /** The items of New record: a record of each table. */
-export const newRecordItems: ActionMenuItem[] = linkTables.map((table) => ({
+const recordItems: ActionMenuItem[] = linkTables.map((table) => ({
   value: table,
   label: recordNames[table],
   icon: {
@@ -46,8 +64,22 @@ export const newRecordItems: ActionMenuItem[] = linkTables.map((table) => ({
     commissions: Scale,
     dividends: CircleDollarSign,
     transfers: ArrowLeftRight,
+    investments: TrendingUp,
+    crypto_investments: ChartNoAxesCombined,
   }[table],
 }));
+
+/**
+ * The items of New record of a transaction: a record of each of the six tables, and a trade on an account of a
+ * broker or an exchange.
+ * @param institutionKind - the kind of the institution of the account of the transaction.
+ */
+export function newRecordItems(institutionKind: string | undefined): ActionMenuItem[] {
+  return recordItems.filter((item) => {
+    const kind = tradeKinds[item.value as LinkTable];
+    return kind === undefined || kind === institutionKind;
+  });
+}
 
 /**
  * Where a record made of a transaction opens: its page, showing the records of the transaction, with its details.
@@ -76,6 +108,8 @@ const recordNouns: Record<string, string> = {
   commissions: 'commission',
   dividends: 'dividend',
   transfer_sides: 'side of a transfer',
+  investments: 'investment',
+  crypto_investments: 'crypto investment',
 };
 
 /**

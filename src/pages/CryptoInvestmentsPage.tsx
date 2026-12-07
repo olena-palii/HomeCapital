@@ -1,6 +1,14 @@
 import { useMemo } from 'react';
 import type { CryptoCurrencyDto, InstitutionDto } from '@services';
-import { AmountInput, ComboInput, MultiSelect, SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
+import {
+  AmountInput,
+  ComboInput,
+  MessageBox,
+  MultiSelect,
+  SearchMultiSelect,
+  SearchSelect,
+  ToggleGroup,
+} from '../components/base';
 import type { SearchOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
@@ -14,11 +22,16 @@ import {
   operationOption,
   operationOptions,
   operationToggles,
+  typedPrice,
 } from './shared/operations';
 import type { Operation } from './shared/operations';
 import { amountWithCurrency, recordPage } from './data/records';
 import type { CommonFilter } from './data/records';
 import { recordFees } from './fees/fees';
+import { RecordTransaction } from './transactions/RecordTransaction';
+import { tradeLocked } from './data/locked';
+import { valuePill } from './shared/pill';
+import { classes } from '../styles/classes';
 
 /** The own filters of Crypto Investments. */
 type CryptoInvestmentFilter = { operation: 'all' | Operation; exchange_id: string[]; asset: string[] };
@@ -81,7 +94,10 @@ const exact = (value: number, currency?: string) => (
 );
 
 /** The description of the page (user-interface.md 5.18). */
-const cryptoInvestmentsConfig = () =>
+// eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
+export const cryptoInvestmentsConfig = (
+  api: () => typeof window.api.cryptoInvestments = () => window.api.cryptoInvestments,
+) =>
   recordPage<
     typeof window.api.cryptoInvestments,
     CryptoInvestmentFilter,
@@ -89,14 +105,18 @@ const cryptoInvestmentsConfig = () =>
     CryptoInvestmentChoices
   >({
     // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-    api: () => window.api.cryptoInvestments,
+    api,
     title: 'Crypto Investments',
     total: [
       { label: 'Total Buy', noun: 'matching buy', part: 'buy' },
       { label: 'Total Sold', noun: 'matching sale', part: 'sell' },
     ],
-    // The proceeds are quantity × price, computed by the backend.
-    amountEntered: false,
+    // The price is worked out of the amount and the quantity: the dialog shows it and does not send it.
+    shown: ['price'],
+    locked: tradeLocked('exchange_id', 'Exchange'),
+    // The transaction the crypto investment was made of, with Open transaction.
+    detailsTransaction: (row, page) =>
+      row.transaction_id != null && <RecordTransaction table="crypto_investments" id={row.id} version={page.answer} />,
     recordName: 'crypto investment',
     fileName: 'crypto-investments',
     ...recordFees('crypto_investments', 'crypto investment'),
@@ -133,7 +153,8 @@ const cryptoInvestmentsConfig = () =>
         minWidth: 'min-w-0',
         detail: (row) => exact(row.quantity),
       },
-      // In the display currency, like the proceeds; the price as entered while the page shows original amounts.
+      // In the display currency, like the amount; the price worked out of the original amount while the page shows
+      // original amounts.
       {
         id: 'converted_price',
         header: 'Price',
@@ -143,18 +164,17 @@ const cryptoInvestmentsConfig = () =>
         original: { id: 'price', header: 'Price' },
         detail: (row) => exact(row.price, row.original_currency),
       },
-      // The proceeds are the amount of a crypto investment; the details write the code of their currency after them.
+      // The money paid or received; the details write the code of its currency after it.
       {
         ...amount,
-        header: 'Proceeds',
-        exportHeader: 'Converted Proceeds',
-        original: { id: 'original_amount', header: 'Proceeds' },
+        exportHeader: 'Converted Amount',
+        original: { id: 'original_amount', header: 'Amount' },
         detail: (row) => amountWithCurrency(row.original_amount, row.original_currency),
       },
       currency,
       description,
     ],
-    // Proceeds, which the dialog has no field for, stand where the table has them; Description is last.
+    // Price, which the dialog has no field for, stands where the table has it; Description is last.
     detailsOrder: [
       'date',
       'exchange',
@@ -221,13 +241,12 @@ const cryptoInvestmentsConfig = () =>
         asset: row.asset ?? '',
         operation: row.operation,
         quantity: String(row.quantity),
-        price: String(row.price),
+        price: '',
       }),
       // An empty exchange is `null`, so the backend answers that it is required; the asset goes as typed.
       toInput: (values) => ({
         ...('exchange_id' in values && { exchange_id: values.exchange_id ? Number(values.exchange_id) : null }),
         ...('quantity' in values && { quantity: numberInput(values.quantity ?? '') }),
-        ...('price' in values && { price: numberInput(values.price ?? '') }),
       }),
     },
     fields: ({ date, amount: [, currency], description }) => [
@@ -255,35 +274,43 @@ const cryptoInvestmentsConfig = () =>
         id: 'asset',
         label: 'Asset',
         defaultValue: '',
-        // Offers every crypto currency with its name after its code; a code none has adds one.
+        // Offers every crypto currency with its name after its code; a code none has is added by Save, which a warning
+        // says, so a code written otherwise is noticed.
         render: ({ value, onChange, error, disabled }, { choices }) => (
-          <ComboInput
-            label="Asset"
-            required
-            placeholder="USDT"
-            value={value}
-            onChange={onChange}
-            error={error}
-            disabled={disabled}
-            suggestions={(choices.allAssets ?? []).map((crypto) => ({
-              value: crypto.code,
-              description: crypto.name ?? undefined,
-            }))}
-          />
+          <div className="flex flex-col gap-2">
+            <ComboInput
+              label="Asset"
+              required
+              placeholder="USDT"
+              value={value}
+              onChange={onChange}
+              error={error}
+              disabled={disabled}
+              suggestions={(choices.allAssets ?? []).map((crypto) => ({
+                value: crypto.code,
+                description: crypto.name ?? undefined,
+              }))}
+            />
+            {choices.allAssets &&
+              value.trim() &&
+              !choices.allAssets.some((crypto) => crypto.code === value.trim().toUpperCase()) && (
+                <MessageBox kind="warning">{`${value.trim()} is not in Crypto Currencies: Save adds it.`}</MessageBox>
+              )}
+          </div>
         ),
       },
       {
         id: 'operation',
         label: 'Operation',
         defaultValue: 'buy',
-        render: ({ value, onChange }) => (
+        render: ({ value, onChange, disabled }) => (
           <ToggleGroup
             type="single"
             label="Operation"
             required
             value={value}
             onChange={onChange}
-            options={operationToggles}
+            options={operationToggles.map((option) => ({ ...option, disabled }))}
           />
         ),
       },
@@ -295,14 +322,29 @@ const cryptoInvestmentsConfig = () =>
         render: (control) => <AmountInput label="Quantity" required placeholder="100" {...control} />,
       },
       {
-        id: 'price',
+        id: 'original_amount',
         row: 'amount',
+        label: 'Amount',
+        defaultValue: '',
+        render: (control) => <AmountInput label="Amount" required placeholder="0.00" {...control} />,
+      },
+      // Quantity, Amount, and the currency share one row; the currency needs room for a code only.
+      { ...currency, track: '9rem' },
+      // Worked out as the quantity and the amount are typed; not a field of the crypto investment.
+      {
+        id: 'price',
         label: 'Price',
         defaultValue: '',
-        render: (control) => <AmountInput label="Price" required placeholder="0.00" {...control} />,
+        render: ({ values }) => {
+          const price = typedPrice(values.quantity, values.original_amount);
+          // As the rate of a transfer: one unit of the crypto currency in the currency of the amount.
+          return price === null ? null : (
+            <span className={classes(valuePill, 'w-fit')}>
+              {`1 ${values.asset.trim().toUpperCase() || 'unit'} = ${formatQuantity(price)} ${values.original_currency}`}
+            </span>
+          );
+        },
       },
-      // Quantity, Price, and the currency share one row; the currency needs room for a code only.
-      { ...currency, track: '9rem' },
       description,
     ],
     bulk: [
@@ -313,7 +355,7 @@ const cryptoInvestmentsConfig = () =>
       { field: 'description' },
     ],
     import: {
-      required: ['exchange_id', 'asset', 'operation', 'quantity', 'price'],
+      required: ['exchange_id', 'asset', 'operation', 'quantity'],
       optional: ['description'],
       // The exchange is the text of a file column, read as its name.
       labels: { exchange_id: 'Crypto Exchange' },

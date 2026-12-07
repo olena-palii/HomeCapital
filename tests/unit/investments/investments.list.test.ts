@@ -7,12 +7,24 @@ function setup() {
   const services = newInvestmentServices();
   addUsdRate(services);
   const other = unwrap(services.institutions.create({ name: 'Freedom Finance', code: 'FF', kind: 'broker' }));
-  addInvestment(services, { quantity: 10, price: 10, description: 'First' });
-  addInvestment(services, { date: '2026-03-11', stock: 'BNDX', quantity: 1, price: 50, original_currency: 'EUR' });
+  addInvestment(services, { quantity: 10, original_amount: 100, description: 'First' });
+  addInvestment(services, {
+    date: '2026-03-11',
+    stock: 'BNDX',
+    quantity: 1,
+    original_amount: 50,
+    original_currency: 'EUR',
+  });
   // No rate of GBP: not converted.
-  addInvestment(services, { date: '2026-03-12', quantity: 1, price: 30, original_currency: 'GBP' });
-  addInvestment(services, { date: '2026-03-13', operation: 'sell', quantity: 2, price: 20, broker_id: other.id });
-  addInvestment(services, { date: '2025-03-10', operation: 'sell', quantity: 1, price: 1000 });
+  addInvestment(services, { date: '2026-03-12', quantity: 1, original_amount: 30, original_currency: 'GBP' });
+  addInvestment(services, {
+    date: '2026-03-13',
+    operation: 'sell',
+    quantity: 2,
+    original_amount: 40,
+    broker_id: other.id,
+  });
+  addInvestment(services, { date: '2025-03-10', operation: 'sell', quantity: 1, original_amount: 1000 });
   return { services, other };
 }
 
@@ -29,6 +41,68 @@ describe('InvestmentService.list', () => {
 
     expect(usd.converted_price).toBeCloseTo(71.31);
     expect(gbp).toMatchObject({ amount: null, converted_price: null });
+  });
+
+  it('list answers price and converted_price, and sorts by each', () => {
+    const { services } = setup();
+    const listed = (sortBy: 'price' | 'converted_price', sortOrder: 'asc' | 'desc') =>
+      services.investments
+        .list({ currency: 'EUR', sortBy, sortOrder, date_from: '2026-01-01' })
+        .items.map((row) => [row.price, row.converted_price]);
+
+    expect(listed('price', 'asc')).toEqual([
+      [10, 5],
+      [20, 10],
+      [30, null],
+      [50, 50],
+    ]);
+    expect(listed('converted_price', 'desc').map(([price]) => price)).toEqual([50, 20, 10, 30]);
+  });
+
+  it('without a default currency the price is still answered', () => {
+    const { services } = setup();
+
+    const prices = (currency?: string) =>
+      services.investments.list({ currency, date_from: '2026-01-01' }).items.map((row) => row.price);
+
+    expect(prices()).toEqual([20, 30, 50, 10]);
+    expect(prices('GBP')).toEqual([20, 30, 50, 10]);
+  });
+
+  it('the filter Linked to a transaction keeps the investments with one, or without one', () => {
+    const { services } = setup();
+    const broker = services.institutions.choices(['broker']).find((i) => i.code === 'IBKR')!;
+    const account = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Gold', currency: 'USD' }));
+    services.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [
+            ['date', 'original_amount', 'original_currency', 'bank_description'],
+            ['2026-03-14', '-500', 'USD', 'Buy VT'],
+          ],
+          columns: {
+            date: 'date',
+            original_amount: 'original_amount',
+            original_currency: 'original_currency',
+            bank_description: 'bank_description',
+          },
+        },
+      ],
+      { institution_id: broker.id, account_id: account.id, file_name: 'statement.csv' },
+    );
+    const [transaction] = services.transactions.list().items;
+    const { id } = unwrap(
+      services.transactionLinks.create(transaction.id, 'investments', {
+        stock: 'VT',
+        quantity: 5,
+        original_amount: 500,
+      }),
+    );
+
+    expect(services.investments.list({ transaction: true }).items.map((row) => row.id)).toEqual([id]);
+    expect(services.investments.list({ transaction: false }).total).toBe(5);
+    expect(services.investments.list({ transaction_id: [transaction.id] }).items.map((row) => row.id)).toEqual([id]);
   });
 
   it('lists newest first and filters by date range, operation, stock, broker, and original currency', () => {

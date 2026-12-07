@@ -22,7 +22,7 @@ export function ibkrId(services: InvestmentServices): number {
   return services.institutions.choices(['broker']).find((i) => i.code === 'IBKR')!.id;
 }
 
-/** Creates a buy on 2026-03-10 at IBKR of 12 VT at 142.62 USD, with the given fields replaced. */
+/** Creates a buy on 2026-03-10 at IBKR of 12 VT for 1711.44 USD (142.62 each), with the given fields replaced. */
 export function addInvestment(services: InvestmentServices, input: Record<string, unknown> = {}) {
   return unwrap(
     services.investments.create({
@@ -31,7 +31,7 @@ export function addInvestment(services: InvestmentServices, input: Record<string
       stock: 'VT',
       operation: 'buy',
       quantity: 12,
-      price: 142.62,
+      original_amount: 1711.44,
       original_currency: 'USD',
       ...input,
     }),

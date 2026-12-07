@@ -29,6 +29,7 @@ const cryptoInvestment = (id: number, fields: Partial<CryptoInvestmentRow> = {})
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
+  transaction_id: null,
   ...fields,
 });
 
@@ -124,16 +125,7 @@ describe('Crypto Investments page', () => {
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Crypto Investments');
     const table = screen.getByRole('table', { name: 'Crypto Investments' });
     await expect.element(table.getByText('Savings')).toBeVisible();
-    expect(headers(table)).toEqual([
-      'Date',
-      'Asset',
-      'Operation',
-      'Quantity',
-      'Price',
-      'Proceeds',
-      'Ccy',
-      'Description',
-    ]);
+    expect(headers(table)).toEqual(['Date', 'Asset', 'Operation', 'Quantity', 'Price', 'Amount', 'Ccy', 'Description']);
 
     await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Exchange' }).click();
@@ -161,7 +153,7 @@ describe('Crypto Investments page', () => {
       ['Operation', 'Buy'],
       ['Quantity', '0.00123456'],
       ['Price', '90,000.12345678 USD'],
-      ['Proceeds', '111.11 USD'],
+      ['Amount', '111.11 USD'],
       ['Description', 'Savings'],
     ]);
     await browser.viewport(414, 896);
@@ -197,7 +189,7 @@ describe('Crypto Investments page', () => {
 });
 
 describe('Crypto Investments page Add', () => {
-  it('Asset suggests every crypto currency with its name after its code; Save sends the asset as typed', async () => {
+  it('Add of a crypto investment has Quantity and Amount and shows the price', async () => {
     const create = vi.fn<Api['cryptoInvestments']['create']>(() =>
       Promise.resolve({ ok: true as const, data: {} as never }),
     );
@@ -216,8 +208,10 @@ describe('Crypto Investments page Add', () => {
         .map((option) => option.getAttribute('aria-label')),
     ).toEqual(['BTC Bitcoin', 'SOL', 'USDT Tether']);
     await screen.getByRole('option', { name: 'USDT Tether' }).click();
-    await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('100.12345678');
-    await dialog.getByRole('textbox', { name: 'Price *' }).fill('0.92');
+    expect(dialog.getByRole('textbox', { name: 'Price *' }).elements()).toEqual([]);
+    await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('0.003');
+    await dialog.getByRole('textbox', { name: 'Amount *' }).fill('100');
+    await expect.element(dialog.getByText('1 USDT = 33,333.33333333 EUR')).toBeVisible();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
@@ -225,10 +219,27 @@ describe('Crypto Investments page Add', () => {
       exchange_id: 1,
       asset: 'USDT',
       operation: 'buy',
-      quantity: 100.12345678,
-      price: 0.92,
+      quantity: 0.003,
+      original_amount: 100,
       original_currency: 'EUR',
     });
+    expect(Object.keys(create.mock.lastCall?.[0] ?? {})).not.toContain('price');
+  });
+});
+
+describe('Crypto Investments page new crypto currency', () => {
+  it('a code no crypto currency has shows a warning that Save adds the crypto currency', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Crypto Investment' });
+    const asset = dialog.getByRole('combobox', { name: 'Asset *' });
+
+    await asset.fill('ETH');
+    await expect.element(dialog.getByText('ETH is not in Crypto Currencies: Save adds it.')).toBeVisible();
+
+    await asset.fill('usdt');
+    await expect.element(dialog.getByText(/is not in Crypto Currencies/)).not.toBeInTheDocument();
   });
 });
 
@@ -241,7 +252,9 @@ describe('Crypto Investments page import', () => {
       await screen.getByRole('button', { name: 'Import CSV' }).click();
       const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
       const file = new File(
-        [`Date,${header},Asset Type,Operation,Quantity,Price,Original Currency\n2026-03-10,Binance,USDT,buy,1,1,EUR\n`],
+        [
+          `Date,${header},Asset Type,Operation,Quantity,Amount,Original Currency\n2026-03-10,Binance,USDT,buy,1,1,EUR\n`,
+        ],
         'crypto.csv',
         { type: 'text/csv' },
       );
@@ -252,4 +265,33 @@ describe('Crypto Investments page import', () => {
       await expect.element(column('Asset')).toHaveTextContent('Asset Type');
     },
   );
+});
+
+describe('Crypto Investments page and the transactions of crypto investments', () => {
+  it('Edit of a linked crypto investment disables Date, Currency, Exchange, and Operation under the notice', async () => {
+    installApi({
+      cryptoInvestments: { list: listStub([cryptoInvestment(1, { transaction_id: 5 })]) },
+      transactionLinks: { of: () => Promise.resolve(null) },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Crypto Investment' });
+    await expect
+      .element(
+        dialog.getByText('Date, Currency, Exchange, and Operation follow the linked transaction.', { exact: true }),
+      )
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Crypto Exchange *' })).toBeDisabled();
+    for (const operation of ['Buy', 'Sell'])
+      await expect
+        .element(dialog.getByRole('group', { name: 'Operation' }).getByRole('radio', { name: operation }))
+        .toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Quantity *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Asset *' })).toBeEnabled();
+  });
 });

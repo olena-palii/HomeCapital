@@ -21,7 +21,7 @@ import { formatAmount, formatDate } from '../format/formatters';
 import { ReportShownContext } from '../components/reports/report-shown';
 import { classes } from '../styles/classes';
 import { PageTitle } from './shared/PageTitle';
-import { useDataPage } from './data/useDataPage';
+import { toggledColumns, useDataPage } from './data/useDataPage';
 import type { DataScope } from './data/useDataPage';
 import { usePageLinks } from './data/relations';
 import { editLockedNotice, lockedRecordFields, newLockedNotice } from './data/locked';
@@ -33,6 +33,8 @@ import { taxesConfig } from './TaxesPage';
 import { commissionsConfig } from './CommissionsPage';
 import { dividendsConfig } from './DividendsPage';
 import { transfersConfig } from './TransfersPage';
+import { investmentsConfig } from './InvestmentsPage';
+import { cryptoInvestmentsConfig } from './CryptoInvestmentsPage';
 import { LinkedRecords } from './transactions/LinkedRecords';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
@@ -103,15 +105,18 @@ const changedToast = (id: number): Moved => ({
   id,
 });
 
-/** The service of each table, for the records the details of a transaction list. */
-const recordApis = (): Record<LinkTable, { list: (options: never) => Promise<{ items: { id: number }[] }> }> => ({
-  expenses: window.api.expenses,
-  incomes: window.api.incomes,
-  taxes: window.api.taxes,
-  commissions: window.api.commissions,
-  dividends: window.api.dividends,
-  transfers: window.api.transfers,
-});
+/** The service of each table, for the records the details of a transaction list and their delete. */
+const recordApis = () =>
+  ({
+    expenses: window.api.expenses,
+    incomes: window.api.incomes,
+    taxes: window.api.taxes,
+    commissions: window.api.commissions,
+    dividends: window.api.dividends,
+    transfers: window.api.transfers,
+    investments: window.api.investments,
+    crypto_investments: window.api.cryptoInvestments,
+  }) satisfies Record<LinkTable, unknown>;
 
 /**
  * The config of the page of a table, whose Add makes a record of the transaction.
@@ -133,13 +138,18 @@ function linkConfig(table: LinkTable, transactionId: number): LinkConfig {
     commissions: () => commissionsConfig(linked(window.api.commissions)),
     dividends: () => dividendsConfig(linked(window.api.dividends)),
     transfers: () => transfersConfig(todayDate(), linked(window.api.transfers)),
+    investments: () => investmentsConfig(linked(window.api.investments)),
+    crypto_investments: () => cryptoInvestmentsConfig(linked(window.api.cryptoInvestments)),
   };
   return configs[table]() as LinkConfig;
 }
 
-/** The values a new record takes from its transaction, as the fields name them: the side of a transfer it gives. */
-function lockedOnAdd(table: LinkTable, defaults: Record<string, unknown>): string[] {
-  if (table !== 'transfers') return lockedRecordFields;
+/**
+ * The values a new record takes from its transaction, as the fields name them: those its page names, or the side of
+ * a transfer it gives.
+ */
+function lockedOnAdd(table: LinkTable, defaults: Record<string, unknown>, config: LinkConfig): readonly string[] {
+  if (table !== 'transfers') return config.lockedOnAdd?.fields ?? lockedRecordFields;
   return 'from_account_id' in defaults
     ? ['from_account_id', 'sent_date', 'sent_currency']
     : ['to_account_id', 'received_date', 'received_currency'];
@@ -227,6 +237,8 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const [writes, setWrites] = useState(0);
   const { filters, search } = state;
   const { year, currency, currencySymbol } = scope;
+  // With original amounts, Amount and Currency show the amount as entered, as on Transactions.
+  const columns = useMemo(() => toggledColumns(table.columns, scope.converted), [scope.converted]);
   useEffect(() => {
     let current = true;
     const filter = { ...tableQuery(filters, { year, currency, currencySymbol }), search };
@@ -338,7 +350,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
 
   /** Opens Edit of a record of the transaction, with the record as its page lists it. */
   const editRecord = async (transactionId: number, record: LinkedRecord) => {
-    const answer = await recordApis()[record.table].list({ transaction_id: [transactionId], size: 100 } as never);
+    const answer = await recordApis()[record.table].list({ transaction_id: [transactionId], size: 100 });
     const row = answer.items.find((item) => item.id === record.id);
     if (row)
       setOpen({
@@ -378,7 +390,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     actions = (
       <>
         <ActionMenu
-          items={newRecordItems}
+          items={newRecordItems(panelRow.institution_kind)}
           onSelect={(value) => void newRecord(panelRow.id, value as LinkTable)}
           trigger={
             <Button variant="primary" icon={Plus}>
@@ -466,7 +478,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
             />
             <DataTable
               label="Reconciliation"
-              columns={table.columns}
+              columns={columns}
               rows={state.rows}
               sort={state.sort}
               onSortChange={state.setSort}
@@ -534,8 +546,8 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           mode="add"
           title={`Add ${recordNames[open.table]}`}
           record={open.defaults}
-          locked={lockedOnAdd(open.table, open.defaults)}
-          notice={newLockedNotice}
+          locked={lockedOnAdd(open.table, open.defaults, open.config)}
+          notice={open.config.lockedOnAdd?.notice ?? newLockedNotice}
           onSaved={() => void recordWritten(open.transactionId)}
           onClose={() => setOpen(null)}
         />
@@ -547,7 +559,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           title={`Edit ${recordNames[open.record.table]}`}
           record={open.row}
           locked={open.config.locked?.(open.row as { id: number }) ?? []}
-          notice={editLockedNotice}
+          notice={open.config.lockedNotice ?? editLockedNotice}
           onSaved={() => void recordWritten(open.transactionId)}
           onClose={() => setOpen(null)}
         />
@@ -557,7 +569,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           count={1}
           name={`${recordNames[open.record.table]} ${open.record.label} (${formatAmount(open.record.original_amount)} ${open.currency})`}
           onDelete={async () => {
-            const result = await window.api[open.record.table].batchDelete([open.record.id] as never);
+            const result = await recordApis()[open.record.table].batchDelete([open.record.id] as never);
             if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
             await recordWritten(open.transactionId, 'deleted');
             return null;

@@ -31,6 +31,7 @@ const investment = (id: number, fields: Partial<InvestmentRow> = {}): Investment
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
+  transaction_id: null,
   ...fields,
 });
 
@@ -142,16 +143,7 @@ describe('Investments page', () => {
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Investments');
     const table = screen.getByRole('table', { name: 'Investments' });
     await expect.element(table.getByText('Monthly')).toBeVisible();
-    expect(headers(table)).toEqual([
-      'Date',
-      'Stock',
-      'Operation',
-      'Quantity',
-      'Price',
-      'Proceeds',
-      'Ccy',
-      'Description',
-    ]);
+    expect(headers(table)).toEqual(['Date', 'Stock', 'Operation', 'Quantity', 'Price', 'Amount', 'Ccy', 'Description']);
     const badgeIcon = (label: string) =>
       table.getByText(label, { exact: true }).element().closest('td')?.querySelector('svg');
     expect(badgeIcon('Buy')).not.toBeNull();
@@ -195,7 +187,7 @@ describe('Investments page', () => {
     await expect.element(screen.getByText('1 matching sale', { exact: true })).toBeVisible();
   });
 
-  it('Price and Proceeds follow the original amounts toggle', async () => {
+  it('the table and the details show Price and Amount', async () => {
     installApi();
 
     const converted = await render(page(true));
@@ -208,7 +200,7 @@ describe('Investments page', () => {
     await expect.element(table.getByText('142.62')).toBeVisible();
     await expect.element(table.getByText('1,711.44')).toBeVisible();
     await expect.element(table.getByText('USD')).toBeVisible();
-    expect(headers(table)).toContain('Proceeds');
+    expect(headers(table)).toEqual(expect.arrayContaining(['Price', 'Amount']));
   });
 
   it('the Operation and Brokers filters, in the order of the panel, send the chosen values', async () => {
@@ -249,7 +241,7 @@ describe('Investments page', () => {
 });
 
 describe('Investments page details', () => {
-  it('Investment Details list Asset Class after Stock, Original Currency before Proceeds with its code, and Description last', async () => {
+  it('Investment Details list Asset Class after Stock, Price and Amount with their code, and Description last', async () => {
     await browser.viewport(1280, 800);
     installApi();
     const screen = await render(page());
@@ -268,7 +260,7 @@ describe('Investments page details', () => {
       ['Operation', 'Buy'],
       ['Quantity', '12'],
       ['Price', '142.62 USD'],
-      ['Proceeds', '1,711.44 USD'],
+      ['Amount', '1,711.44 USD'],
       ['Description', 'Monthly'],
     ]);
     await browser.viewport(414, 896);
@@ -276,7 +268,7 @@ describe('Investments page details', () => {
 });
 
 describe('Investments page Add', () => {
-  it('opens with IBKR and Buy; Save sends the quantity and the price as numbers and no original amount', async () => {
+  it('Add has Quantity and Amount, shows the price worked out as they are typed, and sends no price', async () => {
     const create = vi.fn<Api['investments']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ investments: { create } });
     const screen = await render(page());
@@ -287,12 +279,15 @@ describe('Investments page Add', () => {
     await expect
       .element(dialog.getByRole('group', { name: 'Operation' }).getByRole('radio', { name: 'Buy' }))
       .toBeChecked();
-    expect(dialog.getByRole('textbox', { name: 'Original Amount *' }).elements()).toEqual([]);
+    expect(dialog.getByRole('textbox', { name: 'Price *' }).elements()).toEqual([]);
 
     await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('BNDX');
     await dialog.getByRole('group', { name: 'Operation' }).getByRole('radio', { name: 'Sell' }).click();
-    await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('0.5');
-    await dialog.getByRole('textbox', { name: 'Price *' }).fill('50');
+    await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('7.3');
+    await dialog.getByRole('textbox', { name: 'Amount *' }).fill('1000');
+    await expect.element(dialog.getByText('1 BNDX = 136.986301 EUR')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Quantity *' }).fill('73');
+    await expect.element(dialog.getByText('1 BNDX = 13.69863 EUR')).toBeVisible();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect.element(dialog).not.toBeInTheDocument();
@@ -301,11 +296,50 @@ describe('Investments page Add', () => {
       broker_id: 1,
       stock: 'BNDX',
       operation: 'sell',
-      quantity: 0.5,
-      price: 50,
+      quantity: 73,
+      original_amount: 1000,
       original_currency: 'EUR',
       description: null,
     });
+    expect(Object.keys(create.mock.calls[0][0])).not.toContain('price');
+  });
+
+  it('Edit opens with the amount of the investment', async () => {
+    await browser.viewport(1280, 800);
+    const update = vi.fn<Api['investments']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({ investments: { update } });
+    const screen = await render(page());
+    await screen.getByRole('table', { name: 'Investments' }).getByText('Monthly').click();
+    await screen
+      .getByRole('complementary', { name: 'Investment Details' })
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Investment' });
+
+    await expect.element(dialog.getByRole('textbox', { name: 'Quantity *' })).toHaveValue('12');
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1711.44');
+    await expect.element(dialog.getByText('1 VT = 142.62 USD')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Amount *' }).fill('1700');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ quantity: 12, original_amount: 1700 }));
+    expect(Object.keys(update.mock.calls[0][1])).not.toContain('price');
+    await browser.viewport(414, 896);
+  });
+
+  it('a ticker no stock has shows a warning that Save adds the stock', async () => {
+    installApi();
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Investment' });
+    const ticker = dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' });
+
+    await ticker.fill('WEBN.DE');
+    await expect.element(dialog.getByText('WEBN.DE is not in Stocks: Save adds it.')).toBeVisible();
+
+    await ticker.fill(' vt ');
+    await expect.element(dialog.getByText(/is not in Stocks/)).not.toBeInTheDocument();
   });
 
   it('picking a stock that has a trading currency sets Original Currency to it', async () => {
@@ -343,13 +377,13 @@ describe('Investments page Bulk Update', () => {
 });
 
 describe('Investments page import', () => {
-  it('the import wizard requires Broker, Stock, Operation, Quantity, and Price, and no Original Amount', async () => {
+  it('the import wizard requires Broker, Stock, Operation, Quantity, and Amount, and has no Price', async () => {
     installApi();
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Import CSV' }).click();
     const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
     const file = new File(
-      ['Date,Broker,Symbol,Operation,Quantity,Price,Currency,Description\n2025-03-10,IBKR,VT,Buy,1,2,USD,x\n'],
+      ['Date,Broker,Symbol,Operation,Quantity,Price,Amount,Currency,Description\n2025-03-10,IBKR,VT,Buy,1,2,2,USD,x\n'],
       'investments.csv',
       { type: 'text/csv' },
     );
@@ -360,9 +394,9 @@ describe('Investments page import', () => {
     await expect.element(column('Broker Ticker Symbol')).toHaveTextContent('Broker');
     await expect.element(column('Operation')).toHaveTextContent('Operation');
     await expect.element(column('Quantity')).toHaveTextContent('Quantity');
-    await expect.element(column('Price')).toHaveTextContent('Price');
+    await expect.element(column('Amount')).toHaveTextContent('Amount');
     await expect.element(column('Original Currency')).toHaveTextContent('Currency');
-    expect(column('Original Amount').elements()).toEqual([]);
+    expect(column('Price').elements()).toEqual([]);
   });
 });
 
@@ -402,5 +436,123 @@ describe('Investments page fees', () => {
     await expect.element(fees.getByRole('button', { name: 'Commission' })).toBeVisible();
     expect(of.mock.calls[0].slice(0, 1)).toEqual(['investments']);
     expect(of.mock.calls[0][2]).toBe('EUR');
+  });
+});
+
+describe('Investments page and the transactions of investments', () => {
+  /** No fees of the investment. */
+  const noFees = () => Promise.resolve({ ok: true as const, data: { items: [], percent: null } });
+
+  it('the details of a linked investment show the section Transaction', async () => {
+    await browser.viewport(1280, 800);
+    const of = vi.fn(() =>
+      Promise.resolve({
+        id: 5,
+        status: 'approved' as const,
+        bank_description: 'BUY 12 VT',
+        bank_counterparty: null,
+        bank_original_amount: -1711.44,
+        bank_original_currency: 'USD',
+      }),
+    );
+    installApi({
+      investments: { list: listStub([investment(1, { transaction_id: 5 })]) },
+      transactionLinks: { of },
+      fees: { of: noFees },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Investments' }).getByText('Monthly').click();
+
+    const section = screen
+      .getByRole('complementary', { name: 'Investment Details' })
+      .getByRole('region', { name: 'Transaction' });
+    await expect.element(section.getByText('BUY 12 VT')).toBeVisible();
+    await expect.element(section.getByRole('button', { name: 'Open transaction' })).toBeVisible();
+    expect(of).toHaveBeenCalledWith('investments', 1, undefined);
+    await browser.viewport(414, 896);
+  });
+
+  it('Edit of a linked investment disables Date, Currency, Broker, and Operation under the notice', async () => {
+    installApi({
+      investments: { list: listStub([investment(1, { transaction_id: 5 })]) },
+      transactionLinks: { of: () => Promise.resolve(null) },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Investment' });
+    await expect
+      .element(
+        dialog.getByText('Date, Currency, Broker, and Operation follow the linked transaction.', { exact: true }),
+      )
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Broker *' })).toBeDisabled();
+    for (const operation of ['Buy', 'Sell'])
+      await expect
+        .element(dialog.getByRole('group', { name: 'Operation' }).getByRole('radio', { name: operation }))
+        .toBeDisabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Quantity *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' })).toBeEnabled();
+  });
+
+  it('a stock with another trading currency leaves the locked currency of a linked investment as it is', async () => {
+    const update = vi.fn<Api['investments']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
+    installApi({
+      investments: {
+        list: listStub([investment(1, { transaction_id: 5, original_currency: 'EUR', stock: 'BNDX' })]),
+        update,
+      },
+      transactionLinks: { of: () => Promise.resolve(null) },
+    });
+    const screen = await render(page());
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Investment' });
+    const currency = dialog.getByRole('combobox', { name: 'Original Currency *' });
+    await expect.element(currency).toHaveTextContent('EUR');
+
+    await dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' }).fill('vt');
+    await dialog.getByRole('textbox', { name: 'Amount *' }).click();
+
+    await expect.element(currency).toHaveTextContent('EUR');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1]).not.toMatchObject({ original_currency: 'USD' });
+  });
+
+  it('the filter Linked to a transaction is offered', async () => {
+    const list = listStub();
+    installApi({ investments: { list } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Monthly')).toBeVisible();
+    await screen.getByRole('button', { name: 'Filters' }).click();
+
+    const group = screen
+      .getByRole('region', { name: 'Filters' })
+      .getByRole('group', { name: 'Linked to a transaction' });
+    await group.getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ transaction: true });
+  });
+
+  it('Bulk Update reports the linked investments whose locked fields it skipped', async () => {
+    const batchUpdate = vi.fn<Api['investments']['batchUpdate']>(() =>
+      Promise.resolve({ ok: true as const, data: { updated: 2, locked: 3 } }),
+    );
+    installApi({ investments: { batchUpdate } });
+    const screen = await render(page());
+    await expect.element(screen.getByText('Monthly')).toBeVisible();
+    await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
+    await screen.getByRole('button', { name: 'Update' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
+
+    await dialog.getByRole('checkbox', { name: 'Update Description' }).click();
+    await dialog.getByRole('button', { name: 'Update' }).click();
+
+    await expect.element(screen.getByText('Skipped the locked fields of 3 linked records')).toBeVisible();
   });
 });

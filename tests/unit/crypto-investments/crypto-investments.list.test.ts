@@ -8,18 +8,18 @@ function setup() {
   addEurRate(services);
   unwrap(services.cryptoCurrencies.create({ code: 'BTC', name: 'Bitcoin' }));
   const kraken = unwrap(services.institutions.create({ name: 'Kraken', kind: 'exchange' }));
-  addCryptoInvestment(services, { quantity: 100, price: 1, description: 'Top up' });
-  addCryptoInvestment(services, { date: '2026-03-11', asset: 'BTC', quantity: 0.001, price: 90000 });
+  addCryptoInvestment(services, { quantity: 100, original_amount: 100, description: 'Top up' });
+  addCryptoInvestment(services, { date: '2026-03-11', asset: 'BTC', quantity: 0.001, original_amount: 90 });
   // No rate of GBP: not converted.
-  addCryptoInvestment(services, { date: '2026-03-12', quantity: 10, price: 1, original_currency: 'GBP' });
+  addCryptoInvestment(services, { date: '2026-03-12', quantity: 10, original_amount: 10, original_currency: 'GBP' });
   addCryptoInvestment(services, {
     date: '2026-03-13',
     operation: 'sell',
     quantity: 20,
-    price: 1,
+    original_amount: 20,
     exchange_id: kraken.id,
   });
-  addCryptoInvestment(services, { date: '2025-03-10', operation: 'sell', quantity: 1, price: 1000 });
+  addCryptoInvestment(services, { date: '2025-03-10', operation: 'sell', quantity: 1, original_amount: 1000 });
   return { services, kraken };
 }
 

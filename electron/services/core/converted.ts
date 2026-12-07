@@ -100,14 +100,8 @@ export const errorTransactionKept = 'The transaction of a record is not changed'
 /** The export column of a record made of a transaction: the description of its transaction. No import reads it. */
 export const TRANSACTION_DESCRIPTION = 'bank_description';
 
-/** The values of a record made of a transaction that are those of the transaction. */
+/** The values of a record made of a transaction that are those of the transaction, unless its table names others. */
 export const LOCKED_FIELDS = ['date', 'original_currency', 'account_id'] as const;
-
-/**
- * The values a batch update leaves as they are on records made of a transaction: the locked ones, and the amount, so
- * a change of many amounts does not take many transactions off Approved unnoticed.
- */
-const BATCH_LOCKED_FIELDS = [...LOCKED_FIELDS, 'original_amount'] as const;
 
 /**
  * Type-only: the list filter `transaction` (Linked to a transaction), which the fields do not hold: the records
@@ -236,6 +230,8 @@ export abstract class ConvertedService<
   protected optionColumns: readonly (keyof TRow & string)[] = [];
   /** Set by a table whose refunds are linked to their originals; see `RefundLinking`. */
   protected refunds?: RefundLinking;
+  /** The values a record made of a transaction takes from it, and an update does not change. */
+  protected lockedFields: readonly string[] = LOCKED_FIELDS;
   /**
    * Whether the `linked` filter reads the original of a refund and nothing else. False in a table where another
    * record has a link of its own, which builds the filter itself.
@@ -774,7 +770,7 @@ export abstract class ConvertedService<
       parsed.data[key] !== undefined && this.matchKey(key, parsed.data[key]) !== this.matchKey(key, stored[key]);
     if (changes('transaction_id')) return [{ field: 'transaction_id', message: errorTransactionKept }];
     if (stored.transaction_id == null) return [];
-    return LOCKED_FIELDS.filter(changes).map((field) => ({ field, message: errorFollows('transaction') }));
+    return this.lockedFields.filter(changes).map((field) => ({ field, message: errorFollows('transaction') }));
   }
 
   /**
@@ -794,7 +790,8 @@ export abstract class ConvertedService<
     ) => Result<UpdateResult>,
   ): Result<UpdateResult> {
     const sent = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    const keys: string[] = BATCH_LOCKED_FIELDS.filter((key) => key in sent);
+    // The amount too, so a change of many amounts does not take many transactions off Approved unnoticed.
+    const keys: string[] = [...this.lockedFields, 'original_amount'].filter((key) => key in sent);
     if (!this.linksTransactions || keys.length === 0) return run(selection, patch);
     const rows = this.repository.export({ selection: this.toRepoSelection(selection), sort: [] }) as Record<
       string,

@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Record the buys and sales of crypto currencies at a crypto exchange, with their quantity, price, and currency, and see
-their proceeds in one chosen currency, so the money put into crypto currencies and taken out of them can be totalled.
+Record the buys and sales of crypto currencies at a crypto exchange, with their quantity, the amount paid or received,
+and currency, and see their amounts in one chosen currency, so the money put into crypto currencies and taken out of
+them can be totalled.
 
 ## Capabilities
 
@@ -19,14 +20,20 @@ their proceeds in one chosen currency, so the money put into crypto currencies a
 
 ## Global rules
 
-- [ ] A crypto investment has a date, an exchange, an asset, an operation (`buy` or `sell`), a quantity, a price, and
-      an original currency; the description is optional.
-- [ ] The quantity is greater than 0; otherwise it is rejected with `Quantity must be greater than 0`. The price is 0
-      or greater; otherwise it is rejected with `Price must be 0 or greater`. Both have up to 8 decimals; more are
-      rejected with `Quantity must have 8 decimals or less` or `Price must have 8 decimals or less`. Any other
-      operation is rejected with `Invalid operation: <value>. Expected format: buy | sell`.
-- [ ] The original amount of a crypto investment is its proceeds: quantity × price, rounded to cents. The app computes
-      it on every save; an original amount sent with a crypto investment is ignored.
+- [ ] A crypto investment has a date, an exchange, an asset, an operation (`buy` or `sell`), a quantity, an original
+      amount, and an original currency; the description is optional.
+- [ ] The original amount is the money paid for a buy or received for a sale, without the commission: 0 or greater,
+      two decimals, as the amount of an [expense](expenses.md#global-rules). The quantity is greater than 0; otherwise
+      it is rejected with `Quantity must be greater than 0`. It has up to 8 decimals; more are rejected with
+      `Quantity must have 8 decimals or less`. Any other operation is rejected with
+      `Invalid operation: <value>. Expected format: buy | sell`.
+- [ ] The price is never stored: every crypto investment is answered with the original amount divided by the
+      quantity, rounded to 8 decimals (`100.00` for `0.003` is `33333.33333333`). A price sent with a crypto investment
+      is ignored.
+- [ ] A crypto investment may be made of a transaction of an account of a crypto exchange on Reconciliation: it takes
+      its date, currency, exchange, and operation, which stay locked while the transaction is there, and the amount it
+      was made with, which may change. The details show the transaction, and the filter Linked to a transaction keeps
+      the crypto investments with one, or without one; see [Transaction Links](transaction-links.md#a-linked-record).
 - [ ] The original currency is a currency of the [catalog](currencies.md), never a crypto currency. A swap of one
       crypto currency for another is a sale and a buy, each priced in money.
 - [ ] Dates, original currencies, converted amounts, and the source of a record follow the rules of
@@ -39,7 +46,7 @@ their proceeds in one chosen currency, so the money put into crypto currencies a
       follows the rules of a crypto currency: `Invalid asset: <value>. Expected format: USDT`, and
       `<CODE> code is taken by a regular currency`.
 - [ ] A crypto currency with crypto investments cannot be deleted and keeps its code.
-- [ ] Crypto currencies have no prices: a crypto investment is worth its proceeds, and no report counts it.
+- [ ] Crypto currencies have no market prices: a crypto investment is worth its amount, and no report counts it.
 - [ ] Every crypto investment is kept converted into each default currency, as described in
       [converted amount](expenses.md#shared-concept-converted-amount).
 - [ ] A withholding commission or tax may be linked to a crypto investment, as described in [Fees](fees.md).
@@ -55,16 +62,16 @@ The selection model of batch update, batch delete, and export is the
 
 **Workflow.**
 
-1. User adds a buy of 1,000 `USDT` at 0.92 EUR on `2026-03-10` at `Binance`; its proceeds are 920.00 EUR.
-2. User corrects the quantity to 500; the proceeds become 460.00 EUR.
+1. User adds a buy of 1,000 `USDT` for 920.00 EUR on `2026-03-10` at `Binance`; its price is 0.92 EUR.
+2. User corrects the amount to 925.00 EUR; the price becomes 0.925 EUR.
 3. User deletes a crypto investment they no longer need.
 
 **Rules.**
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
-- [ ] Changing the quantity or the price computes the proceeds again from the new and the kept values.
-- [ ] Changing the date, quantity, price, or currency updates the converted amounts.
-- [ ] A missing exchange, asset, quantity, or price is rejected with `<Field> is required`.
+- [ ] Changing the quantity or the amount changes the price; the other one is kept.
+- [ ] Changing the date, amount, or currency updates the converted amounts.
+- [ ] A missing exchange, asset, quantity, or original amount is rejected with `<Field> is required`.
 - [ ] A stored crypto investment is returned with the code of its crypto currency.
 
 ---
@@ -86,8 +93,9 @@ how much was bought and sold.
 - [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the converted
       amount work as for [expenses](expenses.md#list-and-browse).
 - [ ] Each crypto investment shows the name of its exchange and the code of its crypto currency. In a default
-      currency it also shows its price in that currency: the converted proceeds divided by the quantity, empty when
-      the proceeds could not be converted.
+      currency it also shows its price in that currency: the converted amount divided by the quantity, empty when the
+      amount could not be converted. The price is shown in every currency.
+- [ ] Crypto investments can be sorted by price and by price in the default currency.
 - [ ] The summary has two totals in the chosen currency: of the matching buys and of the matching sales. Each counts
       its own crypto investments and those of them that could not be converted, which count as zero. In a currency
       that is not default, every matching buy and sale is unconverted.
@@ -95,7 +103,7 @@ how much was bought and sold.
       exchanges; the asset filter those of the chosen codes, in any case, and offers the codes of the crypto
       investments A to Z.
 - [ ] Sorting by exchange orders by its name; sorting by asset orders by the code.
-- [ ] Search is a partial, case-insensitive match on the date, the proceeds, the code and the name of the crypto
+- [ ] Search is a partial, case-insensitive match on the date, the original amount, the code and the name of the crypto
       currency, and the description.
 
 ---
@@ -116,6 +124,8 @@ how much was bought and sold.
 - [ ] Date, exchange, operation, original currency, and description can be changed; any other field is rejected with
       `Batch update is not supported for <field> field`.
 - [ ] The exchange follows the [global rules](#global-rules).
+- [ ] A crypto investment made of a transaction keeps its date, currency, exchange, and operation; the app says how
+      many crypto investments kept them.
 - [ ] Changing the date or currency updates the converted amounts.
 
 ---
@@ -151,8 +161,10 @@ chosen currency.
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
 - [ ] Columns can be `date`, `exchange`, `asset`, `operation`, `quantity`, `price`, `converted_price`,
-      `original_amount`, `original_currency`, `amount`, `currency`, and `description`. An empty column list, a
-      repeated column, or any other column is rejected with a clear error.
+      `original_amount`, `original_currency`, `amount`, `currency`, `description`, and `bank_description`, the
+      description of the transaction of a crypto investment made of one. An empty column list, a repeated column, or
+      any other column is rejected with a clear error.
+- [ ] `price` is the original amount divided by the quantity, as the list shows it.
 - [ ] `exchange` is the name of the exchange; `asset` is the code of the crypto currency.
 - [ ] `amount`, `currency`, and `converted_price` are filled when a default currency was chosen; `amount` and
       `converted_price` are empty when there is no rate.
@@ -168,7 +180,7 @@ file is loaded again. Each row is validated on its own so bad rows never block t
 **Workflow.**
 
 1. User picks a table file whose header names the columns `date`, `exchange`, `asset`, `operation`, `quantity`,
-   `price`, and `original_currency`, and optionally `description`, or says which file column holds each of them (see
+   `original_amount`, and `original_currency`, and optionally `description`, or says which file column holds each of them (see
    [Import formats](import.md)).
 2. The app validates each row.
 3. Rows already stored are skipped; the rest are added and converted.
@@ -180,13 +192,13 @@ file is loaded again. Each row is validated on its own so bad rows never block t
 - [ ] Dates and numbers are read in the file's date and number format, given or recognised (see
       [Import formats](import.md)).
 - [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] An `original_amount` column is ignored: the proceeds are always computed. The columns `amount`, `currency`, and
-      `converted_price` are ignored, as are columns whose header is not recognised.
+- [ ] A `price` column is ignored: the price is worked out of the amount. The columns `amount`, `currency`,
+      `converted_price`, and `bank_description` are ignored, as are columns whose header is not recognised.
 - [ ] The exchange is found by its name, ignoring case.
 - [ ] A new code adds its crypto currency once, and the result reports the number of crypto currencies added.
 - [ ] The operation is `buy` or `sell` in any case.
-- [ ] Two crypto investments are the same when date, exchange, asset, operation, quantity and price (each to 8
-      decimals), original currency, and description (ignoring surrounding spaces; blank and missing are the same)
+- [ ] Two crypto investments are the same when date, exchange, asset, operation, quantity (to 8 decimals), original
+      amount, original currency, and description (ignoring surrounding spaces; blank and missing are the same)
       match.
 - [ ] With some identical crypto investments already stored and more in the file, only the extra ones are added:
       importing the same file twice adds nothing the second time, while several identical crypto investments in one

@@ -20,7 +20,7 @@ export function cryptoSetup() {
         asset,
         operation,
         quantity,
-        price: 1,
+        original_amount: Math.round(quantity * 100) / 100,
         original_currency: 'EUR',
       }),
     );

@@ -325,7 +325,15 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(transactionService);
-  for (const records of [expenseService, incomeService, taxService, commissionService, dividendService])
+  for (const records of [
+    expenseService,
+    incomeService,
+    taxService,
+    commissionService,
+    dividendService,
+    investmentService,
+    cryptoInvestmentService,
+  ])
     records.setTransactionsSource((ids) => transactionService.descriptions(ids));
   const statementImportService = new StatementImportService(
     new StatementImportStore(statementImportRepo, new DrizzleReadRepository(db, statementImportsView)),
@@ -388,6 +396,8 @@ export function createServices(
       commissions: commissionService,
       dividends: dividendService,
       transfers: transferService,
+      investments: investmentService,
+      crypto_investments: cryptoInvestmentService,
     },
     transactionService,
     new DrizzleReadRepository(db, transactionRecordsView),
@@ -395,6 +405,7 @@ export function createServices(
       categories: categoryService,
       incomeCategories: incomeCategoryService,
       stocks: stockService,
+      cryptoCurrencies: cryptoCurrencyService,
       accounts: accountService,
     },
   );

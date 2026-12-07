@@ -231,4 +231,28 @@ describe('StatementImportService undo of transactions with records', () => {
     expect(services.expenses.get(expense.id)).toBeNull();
     expect(services.commissions.list().total).toBe(0);
   });
+
+  it('the undo of a statement import deletes the trades of its transactions, and undoCounts names them', () => {
+    const { services, ibkr, gold, link } = linksSetup();
+    const later = importInto(services, ibkr.id, gold.id, [
+      HEADER,
+      row({
+        bank_description: 'Buy VT',
+        original_amount: '-1002',
+        original_currency: 'USD',
+        bank_transaction_id: 'TR-2',
+      }),
+    ]).statement_import_id as number;
+    const investment = link('Buy VT', 'investments', { stock: 'VT', quantity: 10, original_amount: 1000 });
+    link('Buy VT', 'commissions', { original_amount: 2 });
+
+    expect(services.statementImports.undoCounts([later]).records).toEqual([
+      { table: 'commissions', count: 1, currencies: [] },
+      { table: 'investments', count: 1, currencies: [] },
+    ]);
+    unwrap(services.statementImports.batchDelete([later]));
+
+    expect(services.investments.get(investment.id)).toBeNull();
+    expect(services.commissions.list().total).toBe(0);
+  });
 });

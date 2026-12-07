@@ -71,7 +71,7 @@ export function addBuy(services: PriceServices, stock: string, date: string) {
       stock,
       operation: 'buy',
       quantity: 1,
-      price: 100,
+      original_amount: 100,
       original_currency: 'USD',
     }),
   );

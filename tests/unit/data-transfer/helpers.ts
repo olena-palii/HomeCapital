@@ -203,13 +203,13 @@ export const DATA: Record<string, string[][]> = {
     ['2026-03-05', 'IBKR', 'Account', 'Main', '', 'AAPL', '3.2', 'USD', ''],
   ],
   'investments.csv': [
-    ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency', 'description'],
-    ['2026-03-04', 'IBKR', 'AAPL', 'Buy', '2', '150.5', 'USD', 'First'],
-    ['2026-03-07', 'IBKR', 'BNDX', 'Sell', '0.5', '50', 'EUR', ''],
+    ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency', 'description'],
+    ['2026-03-04', 'IBKR', 'AAPL', 'Buy', '2', '301', 'USD', 'First'],
+    ['2026-03-07', 'IBKR', 'BNDX', 'Sell', '0.5', '25', 'EUR', ''],
   ],
   'crypto-investments.csv': [
-    ['date', 'exchange', 'asset', 'operation', 'quantity', 'price', 'original_currency', 'description'],
-    ['2026-03-14', 'Binance', 'USDT', 'Buy', '102.12345678', '0.93', 'EUR', 'Bought'],
+    ['date', 'exchange', 'asset', 'operation', 'quantity', 'original_amount', 'original_currency', 'description'],
+    ['2026-03-14', 'Binance', 'USDT', 'Buy', '102.12345678', '94.97', 'EUR', 'Bought'],
   ],
   'taxes.csv': [
     [

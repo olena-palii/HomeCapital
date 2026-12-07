@@ -42,7 +42,7 @@ import { editLockedNotice, lockedNotice, lockFields } from './locked';
 import { PageTitle } from '../shared/PageTitle';
 import { currencyControl, isCurrencyKey } from '../shared/currencyControl';
 import type { PageBack } from '../shared/PageTitle';
-import { useDataPage } from './useDataPage';
+import { toggledColumns, useDataPage } from './useDataPage';
 import type { DataPageConfig, DataScope, ListPage } from './useDataPage';
 
 export type DataPageProps<
@@ -449,15 +449,7 @@ export function DataPage<
   /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
   const original = scope?.converted === false;
   // One array per state, so the table keeps its column definitions and rows between renders.
-  const columns = useMemo(
-    () =>
-      original
-        ? config.columns.map(({ original: field, ...column }) =>
-            field ? { ...column, value: (row: TRow) => row[field.id as keyof TRow] as CellValue } : column,
-          )
-        : config.columns,
-    [config.columns, original],
-  );
+  const columns = useMemo(() => toggledColumns(config.columns, !original), [config.columns, original]);
 
   // The values of the details panel: the columns with the dialog field each one shows, in the order of the dialog
   // fields, then the columns without a field; or in the order the page gives.
@@ -576,7 +568,7 @@ export function DataPage<
   const { create, update } = config;
   /** The notice of Edit of a record made of a transaction; none for another record. */
   const editNotice = (row: TRow) =>
-    (config.locked?.(row) ?? []).length > 0 ? lockedNotice(editLockedNotice) : undefined;
+    (config.locked?.(row) ?? []).length > 0 ? lockedNotice(config.lockedNotice ?? editLockedNotice) : undefined;
 
   return (
     // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.

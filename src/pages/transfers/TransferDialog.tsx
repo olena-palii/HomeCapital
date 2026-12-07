@@ -21,6 +21,7 @@ import type { SelectOption } from '../../components/base';
 import { useSave } from '../../components/data';
 import type { SaveErrors } from '../../components/data';
 import { formatAmount, formatDate, formatRate } from '../../format/formatters';
+import { valuePill } from '../shared/pill';
 import { classes } from '../../styles/classes';
 import { accountOption } from '../accounts/accountOption';
 import { SIDE_VALUES, typeOf } from './transfers';
@@ -473,7 +474,6 @@ function summary(values: TransferValues): ReactNode {
  */
 function between(values: TransferValues, inverted: boolean, onInvert: () => void): ReactNode {
   const [sent, got] = [Number(values.sent_amount), Number(values.received_amount)];
-  const pill = 'font-numeric rounded-md border border-border-strong bg-surface-muted px-2 py-1 text-text';
   const amounts = sent > 0 && got > 0 && values.sent_currency !== '' && values.received_currency !== '';
   if (amounts && values.sent_currency !== values.received_currency) {
     // One unit of what was sent; a click turns it over.
@@ -481,14 +481,19 @@ function between(values: TransferValues, inverted: boolean, onInvert: () => void
       ? [values.received_currency, values.sent_currency, sent / got]
       : [values.sent_currency, values.received_currency, got / sent];
     return (
-      <button type="button" aria-label="Rate" className={classes(pill, 'cursor-pointer truncate')} onClick={onInvert}>
+      <button
+        type="button"
+        aria-label="Rate"
+        className={classes(valuePill, 'cursor-pointer truncate')}
+        onClick={onInvert}
+      >
         {`1 ${from} = ${formatRate(rate)} ${to}`}
       </button>
     );
   }
   if (amounts && sent !== got) {
     return (
-      <span className={pill}>
+      <span className={valuePill}>
         {`Diff: ${got > sent ? '+' : '-'}${formatAmount(Math.abs(got - sent))} ${values.sent_currency}`}
       </span>
     );

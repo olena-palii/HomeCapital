@@ -84,6 +84,8 @@ const tableSingular: Record<LinkTable, string> = {
   commissions: 'Commission',
   dividends: 'Dividend',
   transfers: 'Transfer',
+  investments: 'Investment',
+  crypto_investments: 'Crypto Investment',
 };
 
 /** Round to two decimals for transaction status comparison. */
@@ -347,6 +349,14 @@ const labelOptionsByTable: Record<LinkTable, { value: string; label: string }[]>
     { value: 'Wise Euro', label: 'Wise - Euro' },
     { value: 'Cash Wallet', label: 'Cash - Wallet' },
   ],
+  investments: [
+    { value: 'VWCE', label: 'VWCE' },
+    { value: 'AAPL', label: 'AAPL' },
+  ],
+  crypto_investments: [
+    { value: 'BTC', label: 'BTC' },
+    { value: 'ETH', label: 'ETH' },
+  ],
 };
 
 const labelFieldName: Record<LinkTable, string> = {
@@ -356,6 +366,8 @@ const labelFieldName: Record<LinkTable, string> = {
   commissions: 'Type',
   dividends: 'Stock',
   transfers: 'Other Account',
+  investments: 'Stock',
+  crypto_investments: 'Asset',
 };
 
 /** New record dialog opened from a transaction, with Date, Currency, and Account locked. */

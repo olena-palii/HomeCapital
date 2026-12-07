@@ -229,8 +229,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 
 - [ ] The percent is the sum of the fees of the record against the amount of the record, both brought into the
       chosen currency.
-- [ ] The amount of the record is the [whole amount](#external-fees) of an income or a dividend, the proceeds of an
-      investment or a crypto investment, and the sent amount of a transfer, or its only side.
+- [ ] The amount of the record is the [whole amount](#external-fees) of an income or a dividend, the original amount
+      of an investment or a crypto investment, and the sent amount of a transfer, or its only side.
 - [ ] An income of 800 EUR with an External tax of 200 EUR has fees of 20%, of 1,000 EUR; an income of 780 EUR with
       an External tax of 200 EUR, an External commission of 20 EUR, and a commission of 5 EUR on an account has
       fees of 22.5%. A dividend of 10 USD with a tax of 1.50 USD on an account, or of Unknown, has fees of 15%.
