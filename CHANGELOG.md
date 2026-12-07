@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.0] - 2026-12-07 - Parallel Development
+
+### Added
+
+- A development run from a git worktree keeps its database and logs in the worktree.
+
+### Changed
+
+- E2E tests run with the app window hidden; `npm run test:e2e:show` shows it.
+
 ## [0.75.0] - 2026-12-07 - Statement Time Zones
 
 ### Added

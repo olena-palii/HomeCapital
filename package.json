@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.75.0",
+  "version": "0.76.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "test:seed": "vitest run --config vitest.seed.config.ts",
     "test:performance": "vitest run --config vitest.performance.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:show": "playwright test --headed"
   },
   "dependencies": {
     "@tanstack/react-table": "~9.3.1",

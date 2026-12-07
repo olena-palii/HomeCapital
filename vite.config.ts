@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  // The data and logs of a development run from a git worktree are not source files.
+  server: { watch: { ignored: ['**/.dev-data/**', '**/.dev-logs/**'] } },
   plugins: [
     react(),
     tailwindcss(),

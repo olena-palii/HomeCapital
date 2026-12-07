@@ -18,14 +18,17 @@ npm run db:generate  # generate a Drizzle SQL migration from schema changes
 npm run rebuild      # rebuild native modules (better-sqlite3) for Electron
 npm test             # unit and component tests (Vitest, run once)
 npm run test:watch   # unit and component tests (Vitest, watch mode)
-npm run test:e2e     # end-to-end tests (Playwright); run `npm run build` first
+npm run test:e2e     # end-to-end tests (Playwright), app window hidden; run `npm run build` first
+npm run test:e2e:show # end-to-end tests with the app window shown
 ```
+
+A development run from a git worktree keeps its database in `.dev-data` and its logs in `.dev-logs` inside the worktree, so branches with different migrations do not share one database. A run from the main checkout uses the app folders of the system.
 
 ## Tests
 
 - **Unit** (`tests/unit/`, Vitest in Node): services on an in-memory database, checked through their method results; IPC handlers on a fake `ipcMain.handle`. `electron` is never imported.
 - **Component** (`tests/component/`, Vitest browser mode in Playwright Chromium): renderer components with a fake `window.api`. Needs `npx playwright install chromium` once.
-- **E2E** (`tests/e2e/`, Playwright): the built app with a fresh data folder, the whole chain renderer → preload → main → service. A few smoke tests and main flows, not every UI state.
+- **E2E** (`tests/e2e/`, Playwright): the built app with a fresh folder for its data and logs and a hidden window, the whole chain renderer → preload → main → service. A few smoke tests and main flows, not every UI state.
 
 ## Documentation
 

@@ -348,6 +348,9 @@ export default tseslint.config(
       'node_modules',
       // Git worktrees of other sessions nested in this checkout
       '.claude/worktrees',
+      // Data and logs of a development run from a git worktree
+      '.dev-data',
+      '.dev-logs',
       '**/*.js',
       '**/*.cjs',
       '**/*.mjs',

@@ -29,6 +29,7 @@
     }
   },
   "include": ["src", "electron", "scripts", "tests"],
+  "exclude": ["node_modules", ".dev-data", ".dev-logs"],
   "references": [
     {
       "path": "./tsconfig.node.json"

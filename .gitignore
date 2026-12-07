@@ -37,5 +37,9 @@ playwright-results
 # Vitest
 .vitest
 
+# App data and logs of a development run from a git worktree
+.dev-data
+.dev-logs
+
 # Claude Code browser preview
 .claude/launch.json

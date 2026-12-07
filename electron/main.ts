@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, net, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import fs from 'node:fs';
 import path from 'node:path';
 import dayjs from 'dayjs';
 import { createBackup, launchDatabase, openDb, restoreBackup, takeSnapshot } from '@db';
@@ -31,6 +32,26 @@ export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron');
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 // The app icon for development runs; a packaged app gets it from its bundle (electron-builder reads build/).
 const DEV_ICON = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'build/icon.png') : undefined;
+
+// E2E runs keep the window hidden and the app out of the Dock, so a test run does not take over the screen.
+// A packaged app always shows its window.
+const E2E_HIDDEN = !app.isPackaged && process.env['E2E_HIDDEN'] === '1';
+if (E2E_HIDDEN) app.dock?.hide();
+
+// Where a development run keeps its data and logs. The main checkout keeps the folders of the system.
+const GIT_PATH = path.join(process.env.APP_ROOT, '.git');
+if (!app.isPackaged) {
+  if (app.commandLine.hasSwitch('user-data-dir')) {
+    // A run given its data folder, as an E2E test is, logs there too: its logs go away with the folder and do not
+    // push the logs of real launches out.
+    app.setPath('logs', path.join(app.getPath('userData'), 'logs'));
+  } else if (fs.statSync(GIT_PATH, { throwIfNoEntry: false })?.isFile()) {
+    // A run from a git worktree, where `.git` is a file, keeps both in the worktree itself, so branches with
+    // different migrations do not share one database and both go away with the worktree.
+    app.setPath('userData', path.join(process.env.APP_ROOT, '.dev-data'));
+    app.setPath('logs', path.join(process.env.APP_ROOT, '.dev-logs'));
+  }
+}
 
 let win: BrowserWindow | null;
 
@@ -89,10 +110,14 @@ function createWindow() {
     }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
+      // A hidden window would otherwise slow its timers and animations down.
+      backgroundThrottling: !E2E_HIDDEN,
     },
   });
 
-  win.once('ready-to-show', () => win?.show());
+  win.once('ready-to-show', () => {
+    if (!E2E_HIDDEN) win?.show();
+  });
 
   win.webContents.on('console-message', (details) => {
     if (details.level === 'error')
