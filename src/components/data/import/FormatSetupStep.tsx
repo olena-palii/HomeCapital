@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { FileText, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { CsvSettings } from '../../../csv';
-import { Button, IconButton, Select, TextInput } from '../../base';
-import type { SelectOption } from '../../base';
+import { Button, IconButton, SearchSelect, Select, TextInput } from '../../base';
+import type { SearchOption, SelectOption } from '../../base';
 import { FileSettings } from './FileSettings';
 import { PreviewTable } from './PreviewTable';
 
@@ -33,6 +33,8 @@ export type FormatSetupStepProps = {
       };
   /** The chooser of the account of the file, under them. */
   account?: ReactNode;
+  /** The zone the files of the format write their dates and times in, under the account. */
+  timeZone?: { options: SearchOption[]; value: string; onChange: (value: string) => void };
   /** The file read, with its settings and its rows; none in the editor without a sample file. */
   file?: {
     name: string;
@@ -54,14 +56,15 @@ export type FormatSetupStepProps = {
 };
 
 /**
- * The Format step of the statement wizard and of the format editor: the format, its institution, and the account of
- * the file in a framed block; the file with how it is read and a preview of its table; or, without a file, its
+ * The Format step of the statement wizard and of the format editor: the format, its institution, the account of
+ * the file, and the time zone of its dates in a framed block; the file with how it is read and a preview of its table; or, without a file, its
  * columns typed.
  */
 export function FormatSetupStep({
   format,
   institution,
   account,
+  timeZone,
   file,
   onFile,
   fileError,
@@ -131,6 +134,15 @@ export function FormatSetupStep({
             {account}
             <p className="font-caption text-text-muted">Used for rows that get no account from their step</p>
           </div>
+        )}
+        {timeZone && (
+          <SearchSelect
+            label="Time zone"
+            value={timeZone.value}
+            options={timeZone.options}
+            searchPlaceholder="Search time zones..."
+            onChange={timeZone.onChange}
+          />
         )}
       </div>
       <div className="flex items-center gap-1">

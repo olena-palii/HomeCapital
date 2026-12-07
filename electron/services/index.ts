@@ -1,5 +1,6 @@
 export * from './core';
 export * from './catalogs';
+export * from './time-zones';
 export * from './categories';
 export * from './income-categories';
 export * from './institutions';

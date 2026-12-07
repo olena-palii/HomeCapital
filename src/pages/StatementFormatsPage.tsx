@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Download, PencilLine, Upload } from 'lucide-react';
 import type { InstitutionDto, Result } from '@services';
-import type { AccountChoice } from '@services';
+import type { AccountChoice, TimeZoneChoice } from '@services';
 import {
   AlertDialog,
   Button,
@@ -43,6 +43,7 @@ const columns: Column<FormatRow>[] = [
     render: (row) => <span className="font-numeric">{row.steps}</span>,
     detail: (row) => <span className="font-numeric">{row.steps}</span>,
   },
+  { id: 'time_zone', header: 'Time Zone', kind: 'text' },
   {
     id: 'last_used_at',
     header: 'Last Used',
@@ -69,7 +70,15 @@ const messageOf = (errors: SaveErrors) => [errors.message, ...Object.values(erro
 function rowOf(result: Result<StoredFormat> | undefined): Result<FormatRow> {
   if (!result) return { ok: false, issues: [{ message: 'No format to save' }] };
   if (!result.ok) return result;
-  const { id, name, institution_id: institutionId, account, steps, last_used_at: lastUsed } = result.data;
+  const {
+    id,
+    name,
+    institution_id: institutionId,
+    account,
+    steps,
+    time_zone: timeZone,
+    last_used_at: lastUsed,
+  } = result.data;
   return {
     ok: true,
     data: {
@@ -80,6 +89,7 @@ function rowOf(result: Result<StoredFormat> | undefined): Result<FormatRow> {
       account_id: account === undefined ? null : Number(account),
       account: null,
       steps: steps.length,
+      time_zone: timeZone ?? 'UTC',
       last_used_at: lastUsed,
     },
   };
@@ -102,6 +112,12 @@ function FormatDialog({
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<StatementFormat | null | undefined>(initial.id === undefined ? null : undefined);
+  const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
+  useEffect(() => {
+    void Promise.all([window.api.timeZones.choices(), window.api.timeZones.local()]).then(([choices, local]) =>
+      setZones({ choices, local }),
+    );
+  }, []);
   useEffect(() => {
     if (initial.id !== undefined)
       void window.api.statementFormats.get(initial.id).then((stored) => {
@@ -112,10 +128,12 @@ function FormatDialog({
         setFormat(rest);
       });
   }, [initial.id]);
-  if (format === undefined) return null;
+  if (format === undefined || !zones) return null;
   return (
     <StatementFormatEditor
       choices={page.choices}
+      timeZones={zones.choices}
+      localTimeZone={zones.local}
       {...(format ? { format } : {})}
       onSave={async (edited) => {
         const errors = await onSave({ ...initial, format: edited });

@@ -55,12 +55,14 @@ import {
   transactionsConverted,
   transactionsView,
   transactionRecordsView,
+  timeZones,
 } from '@db';
 import type { DrizzleDB } from '@db';
 import { ClientError } from './clients';
 import type { RatesClient, StockPricesClient } from './clients';
 import type { Transact } from './core';
 import { CatalogService } from './catalogs';
+import { TimeZoneService } from './time-zones';
 import { CategoryService } from './categories';
 import { IncomeCategoryService } from './income-categories';
 import { InstitutionService } from './institutions';
@@ -227,6 +229,11 @@ export function createServices(
   institutionService.addRecordsSource('exchange', (id) => cryptoInvestmentService.hasExchange(id));
   cryptoCurrencyService.setQuantitiesSource((date) => cryptoInvestmentService.quantitiesAt(date));
   const countryService = new CatalogService(new DrizzleRepository(db, countries));
+  const timeZoneService = new TimeZoneService(
+    new DrizzleReadRepository(db, timeZones),
+    new DrizzleReadRepository(db, countries),
+    now,
+  );
   const taxRepo = new DrizzleRepository(db, taxes);
   const taxService = new TaxService(
     taxRepo,
@@ -321,6 +328,7 @@ export function createServices(
     statementService,
     rateService,
     currencyService,
+    timeZoneService,
     transact,
     now,
   );
@@ -347,6 +355,7 @@ export function createServices(
     new DrizzleRepository(db, statementFormats),
     institutionService,
     accountService,
+    timeZoneService,
     fileService,
     transact,
     now,
@@ -497,6 +506,7 @@ export function createServices(
   );
   return {
     countries: countryService,
+    timeZones: timeZoneService,
     categories: categoryService,
     incomeCategories: incomeCategoryService,
     institutions: institutionService,

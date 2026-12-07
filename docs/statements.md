@@ -90,9 +90,9 @@ a transaction has a history.
 **Rules.**
 
 - [ ] A period that ends before it starts is rejected with `Statement To must not be before Statement From`.
-- [ ] A period that leaves out a transaction the statement created is rejected with
-      `Period must include every transaction the statement created`; a transaction it only updated or changed does
-      not hold the period.
+- [ ] The period is in the dates of the file: a period that leaves out the bank date of a transaction the statement
+      created is rejected with `Period must include every transaction the statement created`; a transaction it only
+      updated or changed does not hold the period.
 
 ---
 

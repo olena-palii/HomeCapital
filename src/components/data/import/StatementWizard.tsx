@@ -36,6 +36,8 @@ import type { StepState } from './StepIndicator';
 import { StepPreviews, StepsStep } from './StepsStep';
 import { StepView } from './StepView';
 import { UploadStep } from './UploadStep';
+import { UTC, timeZoneOptions } from './timeZones';
+import type { TimeZoneChoice } from './timeZones';
 
 /** What an import of a statement gets besides the rows of its steps. */
 export type StatementMore = {
@@ -46,6 +48,8 @@ export type StatementMore = {
   account?: string;
   /** The format applied; none for an import without a format. */
   formatId?: number;
+  /** The zone the file writes its dates and times in. */
+  timeZone: string;
   /** The answer to the question of the outcome before, when the import runs again after it. */
   answer?: string;
 };
@@ -62,6 +66,10 @@ export type StatementWizardProps = {
   institutions: { id: number; name: string; icon?: LucideIcon; mode?: string }[];
   /** The modes of Map: a step shows the groups of fields of the mode of the institution chosen on Format. */
   modes?: ImportMode[];
+  /** Every zone of the catalog, UTC first: the field Time zone of Format offers them. */
+  timeZones: TimeZoneChoice[];
+  /** The zone of the computer: a file no format fits starts with it. */
+  localTimeZone: string;
   onImport: (steps: StepRows[], more: StatementMore) => Promise<StatementOutcome>;
   /** Stores a new format, or with `id` replaces that one. */
   onSaveFormat: (format: StatementFormat, id?: number) => Promise<{ ok: true } | { ok: false; message: string }>;
@@ -104,6 +112,8 @@ type Draft = {
   steps: StatementFormat['steps'];
   /** What the control of the account of the file holds; none while the rows name their accounts. */
   account?: unknown;
+  /** The zone the file writes its dates and times in. */
+  timeZone: string;
 };
 
 /** What an import holds from Format on: the file, the draft, and the dates of Confirm. */
@@ -196,6 +206,8 @@ export function StatementWizard({
   confirmFields = [],
   confirmValues,
   modes,
+  timeZones,
+  localTimeZone,
   file,
 }: StatementWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
@@ -206,6 +218,7 @@ export function StatementWizard({
   const institutionKey = fields.find((field) => field.institution)?.key;
   const accountField = fields.find((field) => field.account);
   const labels = Object.fromEntries(fields.map((field) => [field.key, field.label]));
+  const zoneOptions = useMemo(() => timeZoneOptions(timeZones), [timeZones]);
 
   /** Reads a file and opens Format: with the format used last of those that fit it, or with no format. */
   const open = async (file: File) => {
@@ -223,7 +236,7 @@ export function StatementWizard({
     const loaded = { file, bytes, ...first, fitting };
     const session = fitting[0]
       ? { loaded: reread(loaded, fitting[0].headerRow), draft: draftOf(fitting[0].format), values: {} }
-      : { loaded, draft: { institution: '', steps: [] }, values: {} };
+      : { loaded, draft: { institution: '', steps: [], timeZone: localTimeZone }, values: {} };
     setStep({ kind: 'format', session });
   };
 
@@ -251,7 +264,7 @@ export function StatementWizard({
   const editTaken = useMemo(() => {
     if (!editing || !rows) return undefined;
     const { step: edited } = stepOf(editing, rows[0] ?? []);
-    return applyFormat(rows, formatOf({ institution: '', steps: [edited] }), keys).steps[0];
+    return applyFormat(rows, formatOf({ institution: '', steps: [edited], timeZone: UTC }), keys).steps[0];
   }, [editing, rows, keys]);
 
   /** What the account field reads the account of the file with: the institution of the draft. */
@@ -347,6 +360,7 @@ export function StatementWizard({
       values,
       ...(accountOf(draft) === undefined ? {} : { account: accountOf(draft) }),
       ...(draft.applied ? { formatId: draft.applied.id } : {}),
+      timeZone: draft.timeZone,
       ...(answer === undefined ? {} : { answer }),
     };
     // A quick import still shows its screen for a moment, so it does not flash.
@@ -386,6 +400,7 @@ export function StatementWizard({
       ...(account === undefined ? {} : { account }),
       header: loaded.rows[0] ?? [],
       steps: draft.steps,
+      time_zone: draft.timeZone,
     };
     let result: Awaited<ReturnType<typeof onSaveFormat>>;
     try {
@@ -530,6 +545,11 @@ export function StatementWizard({
                     }
               }
               account={accountInput(step)}
+              timeZone={{
+                options: zoneOptions,
+                value: step.session.draft.timeZone,
+                onChange: (timeZone) => withDraft(step, { ...step.session.draft, timeZone }),
+              }}
               file={{
                 name: step.session.loaded.file.name,
                 rows: step.session.loaded.rows,
@@ -735,9 +755,10 @@ function offersSave(
   return kept && (!session.draft.applied || isChanged(session.draft, session.loaded, accountOf));
 }
 
-/** Whether the import changed the format it applied: its institution, its account, or its steps. */
+/** Whether the import changed the format it applied: its institution, its account, its steps, or its time zone. */
 function isChanged(draft: Draft, loaded: Loaded, accountOf: (draft: Draft) => string | undefined): boolean {
   if (!draft.applied) return false;
+  if (draft.timeZone !== (draft.applied.time_zone ?? UTC)) return true;
   const header = loaded.rows[0] ?? [];
   // Compared by the columns of this file, so a header that differs only in its brackets is the same.
   const shape = (institution: string, account: string | undefined, steps: Draft['steps']) =>
@@ -791,6 +812,7 @@ function draftOf(format: StoredFormat): Draft {
     institution: String(format.institution_id),
     steps: format.steps,
     ...(format.account === undefined ? {} : { account: format.account }),
+    timeZone: format.time_zone ?? UTC,
   };
 }
 

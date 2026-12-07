@@ -9,8 +9,12 @@ import { RATE_MATCHES, convertibleTable, convertedTable } from './baseConverted'
  * file as the institution wrote it has the prefix `bank_`.
  */
 const transactionColumns = () => ({
-  /** `HH:mm:ss`; null when the file has no time. */
+  /** `HH:mm:ss` in UTC; null when the file has no time. */
   time: text('time'),
+  /** `YYYY-MM-DD` as the file wrote it, in the time zone of its format. */
+  bank_date: text('bank_date').notNull(),
+  /** `HH:mm:ss` as the file wrote it; null when the file has no time. */
+  bank_time: text('bank_time'),
   bank_description: text('bank_description'),
   bank_transaction_id: text('bank_transaction_id'),
   /** The payment symbols of a Czech bank: variabilní, konstantní, and specifický, as written, leading zeros kept. */
@@ -65,7 +69,7 @@ export const transactions = convertibleTable(
   },
   (t) => [
     index('transactions_account_bank_id').on(t.account_id, t.bank_transaction_id),
-    index('transactions_account_date').on(t.account_id, t.date),
+    index('transactions_account_bank_date').on(t.account_id, t.bank_date),
     check(
       'transactions_bank_original',
       sql`(${t.bank_original_amount} is null) = (${t.bank_original_currency} is null)`,

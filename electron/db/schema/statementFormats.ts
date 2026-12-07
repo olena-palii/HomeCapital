@@ -31,6 +31,8 @@ export const statementFormats = baseTable(
     account_id: integer('account_id').references(() => accounts.id),
     header: text('header', { mode: 'json' }).$type<string[]>().notNull(),
     steps: text('steps', { mode: 'json' }).$type<StoredFormatStep[]>().notNull(),
+    /** The zone the files write their dates and times in: a name of the catalog `time_zones`. */
+    time_zone: text('time_zone').notNull().default('UTC'),
     /** When a statement was last imported by the format, in seconds since the epoch. */
     last_used_at: integer('last_used_at'),
   },

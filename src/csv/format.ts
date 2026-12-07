@@ -30,6 +30,8 @@ export type StatementFormat = {
   /** The header names of the table, as the file the format was made from has them. */
   header: string[];
   steps: FormatStep[];
+  /** The zone the files write their dates and times in, a name of the catalog; `UTC` when not given. */
+  time_zone?: string;
 };
 
 /** A format as it is stored. */

@@ -26,6 +26,8 @@ export type { StatementMore, StatementOutcome, StatementWizardProps } from './im
 export { UnmatchedRows, StepList, StepPreviews, StepsStep } from './import/StepsStep';
 export type { UnmatchedRowsProps, StepListProps, StepPreviewsProps, StepsStepProps } from './import/StepsStep';
 export { FormatSetupStep } from './import/FormatSetupStep';
+export { timeZoneOptions } from './import/timeZones';
+export type { TimeZoneChoice } from './import/timeZones';
 export type { FormatSetupStepProps } from './import/FormatSetupStep';
 export { FileSettings } from './import/FileSettings';
 export type { FileSettingsProps } from './import/FileSettings';

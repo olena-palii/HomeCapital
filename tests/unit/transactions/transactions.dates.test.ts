@@ -51,4 +51,14 @@ describe('TransactionService.statementDates', () => {
       ]),
     ).toEqual({ dateFormat: 'YYYY-MM-DD', from: '2026-02-20', to: '2026-03-05' });
   });
+
+  it('statementDates answers the dates of the file', () => {
+    const { services } = setup();
+    const file = [HEADER, row({ date: '2026-01-01 00:30' }), row({ date: '2026-01-31 23:30' })];
+    expect(services.transactions.statementDates(oneStep(file))).toEqual({
+      dateFormat: 'YYYY-MM-DD',
+      from: '2026-01-01',
+      to: '2026-01-31',
+    });
+  });
 });

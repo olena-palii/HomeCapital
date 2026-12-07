@@ -294,7 +294,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
     if (period.to < period.from) return { ok: false, issues: [{ field: 'period', message: errorPeriodOrder }] };
     const outside = this.statements
       .createdBy(statementId)
-      .map((id) => this.transactions.get(id)?.date)
+      .map((id) => this.transactions.get(id)?.bank_date)
       .some((date) => date !== undefined && (date < period.from || date > period.to));
     if (outside) return { ok: false, issues: [{ field: 'period', message: errorPeriodCreated }] };
     this.statements.setPeriod(statementId, period);

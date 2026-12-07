@@ -253,6 +253,13 @@
       "when": 1796647139156,
       "tag": "0035_tax_base",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796649600763,
+      "tag": "0036_statement_time_zones",
+      "breakpoints": true
     }
   ]
 }

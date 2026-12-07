@@ -97,6 +97,7 @@ describe('StatementFormatService: formats as a file', () => {
           account: 'Current •• 1111',
           header: ['Date', 'Amount', 'Card'],
           steps: [{ ...steps[0], fixed: { account_id: 'Savings' } }],
+          time_zone: 'UTC',
         },
       ],
     });
@@ -235,5 +236,27 @@ describe('StatementFormatService: formats as a file', () => {
     expect(formatsOf(services.statementFormats.toFile())[0].steps).toEqual([
       { ...steps[0], fixed: { original_currency: 'EUR' } },
     ]);
+  });
+
+  it('exported formats are imported with their time zones, and a format of a file without one is read as UTC', async () => {
+    const { services, saved } = withFile();
+    const { north } = northbank(services);
+    unwrap(services.statementFormats.create(format(north.id, { time_zone: 'Europe/Prague' })));
+    unwrap(await services.statementFormats.exportFile({}));
+    expect(formatsOf(saved())[0].time_zone).toBe('Europe/Prague');
+
+    const clean = withFile().services;
+    northbank(clean);
+    unwrap(clean.statementFormats.importFile(saved()));
+    expect(clean.statementFormats.all().map((f) => f.time_zone)).toEqual(['Europe/Prague']);
+
+    const older = withFile().services;
+    northbank(older);
+    const withoutZone = formatsOf(saved()).map(({ time_zone: zone, ...rest }) => {
+      void zone;
+      return rest;
+    });
+    unwrap(older.statementFormats.importFile(JSON.stringify({ formats: withoutZone })));
+    expect(older.statementFormats.all().map((f) => f.time_zone)).toEqual(['UTC']);
   });
 });

@@ -472,4 +472,56 @@ describe('app migrations', () => {
     expect(columnsOf('taxes_list')).toContain('base');
     db.close();
   });
+
+  it('the migration fills time_zones, with UTC and Europe/Prague of Czechia', () => {
+    runMigrations(at(appFolder));
+    const db = new Database(dbPath());
+    const zones = db.prepare('SELECT name, country_code, origin FROM time_zones').all();
+    expect(zones).toContainEqual({ name: 'UTC', country_code: null, origin: 'preloaded' });
+    expect(zones).toContainEqual({ name: 'Europe/Prague', country_code: 'CZ', origin: 'preloaded' });
+    expect(zones).toHaveLength(419);
+    db.close();
+  });
+
+  it('the migration gives stored formats UTC', () => {
+    runMigrations(at(appMigrationsUpTo('0033_transaction_links')));
+    const old = new Database(dbPath());
+    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
+    old
+      .prepare("INSERT INTO statement_formats (name, institution_id, header, steps) VALUES ('Card', 1, '[]', '[]')")
+      .run();
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT name, time_zone FROM statement_formats').all()).toEqual([
+      { name: 'Card', time_zone: 'UTC' },
+    ]);
+    db.close();
+  });
+
+  it('the migration gives stored transactions their date as bank_date and their time as bank_time', () => {
+    runMigrations(at(appMigrationsUpTo('0033_transaction_links')));
+    const old = new Database(dbPath());
+    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
+    old.prepare("INSERT INTO accounts (id, institution_id, name) VALUES (1, 1, 'Card')").run();
+    const insert = old.prepare(
+      "INSERT INTO transactions (date, time, original_amount, original_currency, account_id) VALUES (?, ?, -10, 'EUR', 1)",
+    );
+    insert.run('2026-03-10', '17:44:31');
+    insert.run('2026-03-11', null);
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT date, time, bank_date, bank_time FROM transactions ORDER BY id').all()).toEqual([
+      { date: '2026-03-10', time: '17:44:31', bank_date: '2026-03-10', bank_time: '17:44:31' },
+      { date: '2026-03-11', time: null, bank_date: '2026-03-11', bank_time: null },
+    ]);
+    const columns = (db.prepare('PRAGMA table_info(transactions_list)').all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toEqual(expect.arrayContaining(['bank_date', 'bank_time']));
+    db.close();
+  });
 });

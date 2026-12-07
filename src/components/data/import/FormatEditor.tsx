@@ -22,6 +22,8 @@ import type { DownloadKind, DownloadOutcome } from './ResultStep';
 import { StepIndicator } from './StepIndicator';
 import { StepPreviews, StepsStep } from './StepsStep';
 import { StepView } from './StepView';
+import { UTC, timeZoneOptions } from './timeZones';
+import type { TimeZoneChoice } from './timeZones';
 
 export type FormatEditorProps = {
   /** Importable fields in the standard order, with the flags of the statement wizard. */
@@ -30,6 +32,10 @@ export type FormatEditorProps = {
   institutions: { id: number; name: string; icon?: LucideIcon; mode?: string }[];
   /** The modes of Map: a step shows the groups of fields of the mode of the institution of the format. */
   modes?: ImportMode[];
+  /** Every zone of the catalog, UTC first: the field Time zone of Format offers them. */
+  timeZones: TimeZoneChoice[];
+  /** The zone of the computer: a new format starts with it. */
+  localTimeZone: string;
   /** The stored format to edit; none for a new one. */
   format?: StatementFormat;
   /** Gives the format as edited; a failure shows its message and keeps the editor open. */
@@ -56,6 +62,8 @@ type Held = {
   /** The header row of the files of the format. */
   header: string[];
   steps: StatementFormat['steps'];
+  /** The zone the files of the format write their dates and times in. */
+  timeZone: string;
 };
 
 /** The steps of the editor, in order. */
@@ -72,7 +80,7 @@ const fromRows = 'From the rows';
 
 /**
  * The editor of a statement format, on the steps of the statement wizard without Upload and Result: Format (its
- * name, institution, account of the file, and columns or a sample file), Steps, and Confirm, which saves it. It
+ * name, institution, account of the file, time zone, and columns or a sample file), Steps, and Confirm, which saves it. It
  * imports nothing.
  */
 export function FormatEditor({
@@ -84,6 +92,8 @@ export function FormatEditor({
   oneOf = [],
   onDownload,
   modes,
+  timeZones,
+  localTimeZone,
   sample: given,
 }: FormatEditorProps) {
   const [held, setHeld] = useState<Held>(() => ({
@@ -92,6 +102,7 @@ export function FormatEditor({
     header: format?.header ?? [],
     steps: format?.steps ?? [],
     ...(format?.account === undefined ? {} : { account: format.account }),
+    timeZone: format ? (format.time_zone ?? UTC) : localTimeZone,
   }));
   const [phase, setPhase] = useState<Phase>('format');
   /** Next or Save was clicked on the step shown: its issues show from then on. */
@@ -282,6 +293,11 @@ export function FormatEditor({
                 error: checked && institutionMissing ? 'Institution is required' : undefined,
               }}
               account={accountInput()}
+              timeZone={{
+                options: timeZoneOptions(timeZones),
+                value: held.timeZone,
+                onChange: (timeZone) => setHeld({ ...held, timeZone }),
+              }}
               file={
                 sample
                   ? {
@@ -413,6 +429,7 @@ function formatOf(held: Held, steps: FormatStep[]): StatementFormat {
     institution_id: Number(held.institution),
     header: held.header,
     steps,
+    time_zone: held.timeZone,
   };
 }
 

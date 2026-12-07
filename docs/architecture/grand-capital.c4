@@ -234,7 +234,7 @@ model {
           description 'services.ts: the only place services are built, every service on one database'
         }
         reference = logic 'Reference data' {
-          description 'catalogs, categories, institutions, stocks, currencies, crypto-currencies'
+          description 'catalogs, time-zones, categories, institutions, stocks, currencies, crypto-currencies'
         }
         market = logic 'Rates and prices' {
           description 'rates, rate-coverage, stock-prices: stored rates and daily closes, and their sync from the online sources'
@@ -280,7 +280,7 @@ model {
         files -[types]-> links 'FeeService type; passed in'
       }
       core = logic 'Service core' {
-        description 'electron/services/core: generic read, CRUD, import, converted services; fields, periods, formats'
+        description 'electron/services/core: generic read, CRUD, import, converted services; fields, periods, formats, time zones'
       }
       clients = logic 'API clients' {
         description 'electron/services/clients: http, one request queue per origin, rates and stock price clients'

@@ -107,6 +107,8 @@ describe('TransactionService.list', () => {
     const bank = (columns: string[]) => columns.filter((column) => column.startsWith('bank_') || column === 'time');
     expect(bank(services.transactions.filledColumns({}))).toEqual([
       'time',
+      'bank_date',
+      'bank_time',
       'bank_description',
       'bank_transaction_id',
       'bank_status',
@@ -114,11 +116,39 @@ describe('TransactionService.list', () => {
     ]);
     expect(bank(services.transactions.filledColumns({ institution_id: [ibkr.id] }))).toEqual([
       'time',
+      'bank_date',
+      'bank_time',
       'bank_description',
       'bank_status',
     ]);
-    expect(bank(services.transactions.filledColumns({ search: 'Rent' }))).toEqual(['bank_description', 'bank_status']);
+    expect(bank(services.transactions.filledColumns({ search: 'Rent' }))).toEqual([
+      'bank_date',
+      'bank_description',
+      'bank_status',
+    ]);
     expect(bank(services.transactions.filledColumns({ search: 'nothing matches' }))).toEqual([]);
+  });
+
+  it('list filters and sorts by bank_date and bank_time, and search finds a transaction by its bank_date', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'time'];
+    importInto(
+      services,
+      mono.id,
+      black.id,
+      [
+        header,
+        [...row({ bank_description: 'Night', date: '2026-03-11' }), '00:30'],
+        [...row({ bank_description: 'Morning', date: '2026-03-10' }), '09:00'],
+        [...row({ bank_description: 'Evening', date: '2026-03-10' }), '20:00'],
+      ],
+      { time_zone: 'Europe/Prague' },
+    );
+    expect(listed(services, { bank_date_from: '2026-03-11', bank_date_to: '2026-03-11' })).toEqual(['Night']);
+    expect(listed(services, { date_from: '2026-03-11', date_to: '2026-03-11' })).toEqual([]);
+    expect(listed(services, { sortBy: 'bank_time', sortOrder: 'asc' })).toEqual(['Night', 'Morning', 'Evening']);
+    expect(listed(services, { sortBy: 'bank_date', sortOrder: 'desc' })[0]).toBe('Night');
+    expect(listed(services, { search: '2026-03-11' })).toEqual(['Night']);
   });
 
   it('gives the statuses of the stored transactions, each once', () => {

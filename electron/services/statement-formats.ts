@@ -8,6 +8,8 @@ import type { AccountDto } from './accounts';
 import { errorAccountOfInstitution } from './transactions';
 import type { InstitutionService } from './institutions';
 import type { AccountService } from './accounts';
+import { UTC, errorTimeZone } from './time-zones';
+import type { TimeZoneService } from './time-zones';
 
 /** A filter on a column, named by its header: the shape of `FormatFilter` of the renderer. */
 export type FormatFilter =
@@ -32,10 +34,12 @@ export type StatementFormat = {
   account?: string;
   header: string[];
   steps: FormatStep[];
+  /** The zone the files write their dates and times in, a name of the catalog; `UTC` when not given. */
+  time_zone?: string;
 };
 
 /** A stored format. */
-export type StoredFormat = StatementFormat & { id: number; last_used_at: number | null };
+export type StoredFormat = StatementFormat & { id: number; time_zone: string; last_used_at: number | null };
 
 /** A format as the page lists it. */
 export type StatementFormatRow = {
@@ -48,6 +52,7 @@ export type StatementFormatRow = {
   account: string | null;
   /** The number of steps. */
   steps: number;
+  time_zone: string;
   last_used_at: number | null;
 };
 
@@ -80,6 +85,7 @@ const FORMATS_FILE = z.object({
           sign: z.enum(['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive']),
         }),
       ),
+      time_zone: z.string().optional(),
     }),
   ),
 });
@@ -143,6 +149,7 @@ function formatOf(row: StatementFormatDto): StoredFormat {
     ...(row.account_id === null ? {} : { account: String(row.account_id) }),
     header: row.header,
     steps: row.steps as FormatStep[],
+    time_zone: row.time_zone,
     last_used_at: row.last_used_at,
   };
 }
@@ -202,6 +209,7 @@ export class StatementFormatService {
     private readonly repository: Repository<StatementFormatDto, StatementFormatInsert>,
     private readonly institutions: InstitutionService,
     private readonly accounts: AccountService,
+    private readonly timeZones: TimeZoneService,
     private readonly files: FileService,
     private readonly transact: Transact,
     private readonly now: () => Date = () => new Date(),
@@ -238,6 +246,7 @@ export class StatementFormatService {
         account_id: row.account_id,
         account: row.account_id === null ? null : (accounts.get(row.account_id) ?? null),
         steps: row.steps.length,
+        time_zone: row.time_zone,
         last_used_at: row.last_used_at,
       })),
     };
@@ -463,6 +472,8 @@ export class StatementFormatService {
     if (!format.steps?.length) return [{ field: 'steps', message: errorNoStep }];
     if (!this.institutions.get(format.institution_id))
       return [{ field: 'institution_id', message: errorNotFound(format.institution_id) }];
+    if (format.time_zone !== undefined && !this.timeZones.has(format.time_zone))
+      return [{ field: 'time_zone', message: errorTimeZone }];
     if (format.account) {
       const account = this.accounts.get(Number(format.account));
       if (!account) return [{ field: 'account', message: errorNotFound(Number(format.account)) }];
@@ -502,6 +513,7 @@ export class StatementFormatService {
       account_id: format.account ? Number(format.account) : null,
       header: format.header,
       steps: format.steps,
+      time_zone: format.time_zone ?? UTC,
       last_used_at: null,
     };
   }

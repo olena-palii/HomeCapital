@@ -6,6 +6,7 @@ import type {
   StatementImportResult,
   StatementOperation,
   StatementStep,
+  TimeZoneChoice,
   TransactionHistoryEntry,
   TransactionStatus,
 } from '@services';
@@ -149,6 +150,18 @@ const amountColumn = (id: keyof TransactionRow, header: string): Column<Transact
 const columns: Column<TransactionRow>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   { ...textColumn('time', 'Time'), kind: 'text' },
+  // What the file wrote, before the date and the time were read in the time zone of its format.
+  {
+    ...textColumn('bank_date', 'Bank Date'),
+    kind: 'date',
+    // The details name them only where they differ from the date and the time in UTC.
+    detail: (row) => (row.bank_date === row.date ? null : formatDate(row.bank_date)),
+  },
+  {
+    ...textColumn('bank_time', 'Bank Time'),
+    kind: 'text',
+    detail: (row) => (row.bank_time === row.time ? null : row.bank_time),
+  },
   {
     id: 'account',
     header: 'Account',
@@ -325,7 +338,10 @@ const accountMessage = 'Please map account through Account or Account Number';
 const accountNeeds = [[{ name: 'account', fields: ['account_id', 'account_number'] }]];
 
 /** The fields of a transaction in the order of the table, without the account. */
-const tableOrder = columns.map((column) => column.original?.id ?? column.id).filter((id) => id !== 'account');
+const tableOrder = columns
+  .map((column) => column.original?.id ?? column.id)
+  // The date and the time the file wrote are set by the import, never mapped.
+  .filter((id) => !['account', 'bank_date', 'bank_time'].includes(id));
 
 /** The sections of a mode: the account, the main fields, and every other field in Other, in the order of the table. */
 const sectionsOf = (main: string[]) => [
@@ -741,16 +757,22 @@ function institutionOf(steps: StepRows[]): number {
  */
 function StatementImport({ fields, choices, onImported, onDownload, onClose }: ImportDialogProps<TransactionChoices>) {
   const [formats, setFormats] = useState<StoredFormat[] | null>(null);
+  const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
   const load = () => window.api.statementFormats.all().then(setFormats);
   useEffect(() => {
     void window.api.statementFormats.all().then(setFormats);
+    void Promise.all([window.api.timeZones.choices(), window.api.timeZones.local()]).then(([choices, local]) =>
+      setZones({ choices, local }),
+    );
   }, []);
-  if (!formats) return null;
+  if (!formats || !zones) return null;
   return (
     <StatementWizard
       fields={flagged(fields)}
       formats={formats.map((format) => withKnownAccounts(format, choices.accounts ?? []))}
       institutions={statementInstitutions(choices)}
+      timeZones={zones.choices}
+      localTimeZone={zones.local}
       modes={importModes}
       oneOf={accountGroups}
       confirmFields={[
@@ -768,6 +790,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
           file_name: more.fileName,
           period: { from: more.values.period_from || undefined, to: more.values.period_to || undefined },
           ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
+          time_zone: more.timeZone,
           ...(more.answer === CREATE ? { unknownAccounts: 'create' as const } : {}),
         };
         try {

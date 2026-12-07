@@ -70,6 +70,7 @@ export const methods = {
   refunds: ['of', 'candidates', 'link', 'unlink'],
   transactionLinks: ['records', 'defaults', 'create', 'of'],
   countries: ['list'],
+  timeZones: ['choices', 'local'],
   currencies: ['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'],
   cryptoCurrencies: [
     'list',

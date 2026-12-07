@@ -46,12 +46,21 @@ const cardFormat: StatementFormat = {
   ],
 };
 
+/** Zones of the catalog as the app answers them: UTC first, then by country and city. */
+const timeZones: FormatEditorProps['timeZones'] = [
+  { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
+  { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
+  { name: 'Europe/Kyiv', country: 'Ukraine', region: 'Europe', city: 'Kyiv', offsets: ['+02:00', '+03:00'] },
+];
+
 /** An editor of a new format unless one is given; the callbacks are spies unless given. */
 async function editor(props: Partial<FormatEditorProps> = {}) {
   const screen = await render(
     <FormatEditor
       fields={fields}
       institutions={institutions}
+      timeZones={timeZones}
+      localTimeZone="Europe/Kyiv"
       onSave={vi.fn(() => Promise.resolve({ ok: true as const }))}
       onCancel={vi.fn()}
       {...props}
@@ -395,6 +404,7 @@ describe('FormatEditor', () => {
       name: 'Northbank card 2026',
       account: 'Black',
       steps: [cardFormat.steps[0]],
+      time_zone: 'UTC',
     });
   });
 
@@ -559,5 +569,23 @@ describe('FormatEditor: the account of a step', () => {
         .elements()
         .map((option) => option.textContent),
     ).toEqual(['Black', 'White']);
+  });
+});
+
+describe('FormatEditor: time zone', () => {
+  it('the format editor has the field Time zone, and a new format starts with the zone of the computer', async () => {
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await editor({ format: { ...cardFormat, time_zone: 'Europe/Prague' }, onSave });
+    await expect.element(dialog.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Prague');
+    await dialog.getByRole('combobox', { name: 'Time zone' }).click();
+    await page.getByRole('option').filter({ hasText: 'Kyiv' }).click();
+    await toSteps(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ time_zone: 'Europe/Kyiv' }));
+    await cleanup();
+
+    const added = await editor();
+    await expect.element(added.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Kyiv');
   });
 });

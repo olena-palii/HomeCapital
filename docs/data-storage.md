@@ -224,9 +224,10 @@ of an existing installation.
 - [ ] Seeded rows follow the same validation as imported rows.
 - [ ] Each data set is loaded on its own; if one fails, the others still
       load and the app still starts.
-- [ ] Fixed catalogs every installation needs (such as the currency list
-      and the built-in Unknown category) are not seed data: they are part of
-      the schema changes and reach existing installations too.
+- [ ] Fixed catalogs every installation needs (such as the currency list,
+      the time zones, and the built-in Unknown category) are not seed data:
+      they are part of the schema changes and reach existing installations
+      too.
 
 ---
 

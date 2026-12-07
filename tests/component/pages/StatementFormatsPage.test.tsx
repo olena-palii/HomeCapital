@@ -27,6 +27,7 @@ const cardFormat: StoredFormat = {
     { name: 'Cards', filters: [], columns: { Date: 'date', Amount: 'original_amount' }, fixed: {}, sign: 'as-is' },
     { name: 'Fees', filters: [], columns: { Date: 'date', Amount: 'original_amount' }, fixed: {}, sign: 'invert' },
   ],
+  time_zone: 'UTC',
   last_used_at: USED,
 };
 
@@ -38,6 +39,7 @@ const cardRow: FormatRow = {
   account_id: 4,
   account: 'Current •• 1111',
   steps: 2,
+  time_zone: 'UTC',
   last_used_at: USED,
 };
 
@@ -49,6 +51,7 @@ const savingsRow: FormatRow = {
   account_id: null,
   account: null,
   steps: 1,
+  time_zone: 'UTC',
   last_used_at: null,
 };
 
@@ -86,11 +89,22 @@ const listOf = (items: FormatRow[]) =>
   );
 
 /** Sets `window.api` with the institutions, the accounts, and these stubs. */
+/** The zones of the catalog and the zone of the computer, as the format editor loads them. */
+const timeZones: ApiStubs['timeZones'] = {
+  choices: () =>
+    Promise.resolve([
+      { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
+      { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
+    ]),
+  local: () => Promise.resolve('Europe/Prague'),
+};
+
 const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
   installFakeApi({
     statementFormats: { list: listOf([cardRow, savingsRow]), get: () => Promise.resolve(cardFormat), ...stubs },
     institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
     accounts: { choices: () => Promise.resolve([account]) },
+    timeZones,
   });
 
 /** The text of the cells of the table, row by row. */
@@ -112,7 +126,7 @@ async function detailsButton(screen: Awaited<ReturnType<typeof render>>, row: st
 }
 
 describe('Statement Formats page', () => {
-  it('the page lists name, institution, account, steps, and last used', async () => {
+  it('the page lists name, institution, account, steps, time zone, and last used', async () => {
     installApi();
     const screen = await render(<StatementFormatsPage />);
     const table = screen.getByRole('table', { name: 'Statement Formats' });
@@ -122,12 +136,25 @@ describe('Statement Formats page', () => {
       'Institution',
       'Account',
       'Steps',
+      'Time Zone',
       'Last Used',
     ]);
     expect(cells(table)).toEqual([
-      ['Northbank card', 'Northbank', 'Current •• 1111', '2', formatDateTime(USED)],
+      ['Northbank card', 'Northbank', 'Current •• 1111', '2', 'UTC', formatDateTime(USED)],
       // A format without an account of the file, never used: those cells are empty.
-      ['Savings', 'Northbank', '1'],
+      ['Savings', 'Northbank', '1', 'UTC'],
+    ]);
+  });
+
+  it('Statement Formats lists the time zone of a format', async () => {
+    installApi({ list: listOf([{ ...cardRow, time_zone: 'Europe/Prague' }, savingsRow]) });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await expect.element(table.getByText('Northbank card')).toBeVisible();
+    await expect.element(table.getByRole('columnheader', { name: 'Time Zone' })).toBeVisible();
+    expect(cells(table)).toEqual([
+      ['Northbank card', 'Northbank', 'Current •• 1111', '2', 'Europe/Prague', formatDateTime(USED)],
+      ['Savings', 'Northbank', '1', 'UTC'],
     ]);
   });
 
@@ -145,7 +172,10 @@ describe('Statement Formats page', () => {
 
   it('Add opens the format editor, and Save adds the format to the list', async () => {
     const create = vi.fn<Api['statementFormats']['create']>((format) =>
-      Promise.resolve({ ok: true, data: { ...format, id: 3, last_used_at: null } }),
+      Promise.resolve({
+        ok: true,
+        data: { ...format, id: 3, time_zone: format.time_zone ?? 'UTC', last_used_at: null },
+      }),
     );
     const list = listOf([cardRow]);
     installApi({ create, list });
@@ -182,6 +212,7 @@ describe('Statement Formats page', () => {
       statementFormats: { list: listOf([cardRow]) },
       institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
       accounts: { choices: () => Promise.resolve([account]) },
+      timeZones,
       files: { saveCsv },
     });
     const screen = await render(<StatementFormatsPage />);
@@ -207,6 +238,7 @@ describe('Statement Formats page', () => {
       statementFormats: { list: listOf([cardRow]) },
       institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
       accounts: { choices: () => Promise.resolve([account]) },
+      timeZones,
       currencies: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 0, defaultCount: 0 }),
         defaultCodes: () => Promise.resolve([]),
@@ -228,7 +260,7 @@ describe('Statement Formats page', () => {
 
   it('Edit opens the editor with the format, and Save replaces it', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, last_used_at: USED } }),
+      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } }),
     );
     installApi({ update });
     const screen = await render(<StatementFormatsPage />);
@@ -279,7 +311,7 @@ describe('Statement Formats page', () => {
       Promise.resolve(
         format.name === 'Savings'
           ? { ok: false, issues: [{ field: 'name', message: 'A format with this name already exists' }] }
-          : { ok: true, data: { ...format, id, last_used_at: USED } },
+          : { ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } },
       ),
     );
     installApi({ update });

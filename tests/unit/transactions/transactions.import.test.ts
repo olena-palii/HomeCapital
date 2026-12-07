@@ -329,4 +329,14 @@ describe('TransactionService.importStatement', () => {
       { bank_counterparty_amount: null, bank_external_commission: '20,00 USD, 0,00 USD, 0,00 USD' },
     ]);
   });
+
+  it('the export of Transactions offers bank_date and bank_time', () => {
+    const { services } = setup();
+    expect(services.transactions.describe().exportColumns.slice(0, 4)).toEqual([
+      'date',
+      'time',
+      'bank_date',
+      'bank_time',
+    ]);
+  });
 });

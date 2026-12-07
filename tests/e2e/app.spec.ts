@@ -140,6 +140,65 @@ test('a statement of a sample file is imported by its format through the wizard'
   await expect(table.getByText('Salary', { exact: true })).toBeVisible();
 });
 
+test('a statement of a sample file in Europe/Prague is imported through the wizard, and its night row is listed on the day before', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+    });
+    if (!account.ok) throw new Error('No account');
+    const format = await window.api.statementFormats.create({
+      name: 'Northbank Prague',
+      institution_id: bank.data.id,
+      account: String(account.data.id),
+      header: ['Date', 'Time', 'Description', 'Amount'],
+      steps: [
+        {
+          name: 'Transactions',
+          filters: [],
+          columns: { Date: 'date', Time: 'time', Description: 'bank_description', Amount: 'original_amount' },
+          fixed: {},
+          sign: 'as-is',
+        },
+      ],
+      time_zone: 'Europe/Prague',
+    });
+    if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the account exists: open it again from another page.
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Import Statement' });
+  await wizard
+    .getByLabel('CSV file')
+    .setInputFiles(path.join(process.cwd(), 'tests/fixtures/statements/night-row.csv'));
+  await expect(wizard.getByRole('combobox', { name: 'Format' })).toHaveText('Northbank Prague');
+  await expect(wizard.getByRole('combobox', { name: 'Time zone' })).toHaveText('Europe, Prague');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await expect(wizard.getByRole('textbox', { name: 'Statement From' })).toHaveValue('2026-03-01');
+  await wizard.getByRole('button', { name: 'Import' }).click();
+
+  await expect(wizard.getByText('Import Successful!')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+  const table = page.getByRole('table', { name: 'Transactions' });
+  await expect(table.getByRole('row').filter({ hasText: 'Night taxi' })).toContainText('2026-02-28');
+  await expect(table.getByRole('row').filter({ hasText: 'Lunch' })).toContainText('2026-03-01');
+  const stored = await page.evaluate(
+    async () => (await window.api.transactions.list({ sortBy: 'id', sortOrder: 'asc' })).items,
+  );
+  expect(stored.map(({ date, time, bank_date, bank_time }) => [date, time, bank_date, bank_time])).toEqual([
+    ['2026-02-28', '23:30:00', '2026-03-01', '00:30:00'],
+    ['2026-03-01', '13:00:00', '2026-03-01', '14:00:00'],
+  ]);
+});
+
 test('a transaction of an imported statement is made an expense on Reconciliation and is approved', async ({
   window: page,
 }) => {

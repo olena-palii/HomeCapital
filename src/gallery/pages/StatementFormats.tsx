@@ -21,9 +21,28 @@ import {
   StepsStep,
   StepView,
   UploadStep,
+  timeZoneOptions,
 } from '../../components/data';
-import type { StatementOutcome, StepCounts, WizardField } from '../../components/data';
+import type { StatementOutcome, StepCounts, TimeZoneChoice, WizardField } from '../../components/data';
 import { Section } from '../chrome';
+
+/** Zones of the catalog as the app answers them: UTC first, then in the alphabetical order of region and city. */
+const timeZones: TimeZoneChoice[] = [
+  { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
+  {
+    name: 'America/New_York',
+    country: 'United States',
+    region: 'America',
+    city: 'New York',
+    offsets: ['-05:00', '-04:00'],
+  },
+  { name: 'Asia/Dubai', country: 'United Arab Emirates', region: 'Asia', city: 'Dubai', offsets: ['+04:00'] },
+  { name: 'Europe/Kyiv', country: 'Ukraine', region: 'Europe', city: 'Kyiv', offsets: ['+02:00', '+03:00'] },
+  { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
+];
+
+/** The field of the time zone of a Format screen, set to this zone. */
+const timeZoneField = (value: string) => ({ options: timeZoneOptions(timeZones), value, onChange: () => undefined });
 
 /** Invented institutions, with the icons the app gives a bank and a broker. */
 const institutions = [
@@ -681,6 +700,8 @@ export function StatementWizardPage() {
             formats={formats}
             institutions={institutions}
             modes={modes}
+            timeZones={timeZones}
+            localTimeZone="Europe/Prague"
             oneOf={accountGroups}
             file={fileOf(scenario)}
             confirmFields={[
@@ -708,6 +729,7 @@ export function StatementWizardPage() {
               format={{ kind: 'choose', options: cardFormats, value: String(card.id), found: true, onChange: noop }}
               institution={institutionText(card.institution_id)}
               account={accountInput(String(card.institution_id), card.account)}
+              timeZone={timeZoneField('UTC')}
               file={formatFile(cardFile)}
               onFile={noop}
             />
@@ -717,6 +739,7 @@ export function StatementWizardPage() {
               format={{ kind: 'choose', options: cardFormats, value: String(card.id), found: true, onChange: noop }}
               institution={institutionText(card.institution_id)}
               account={accountInput(String(card.institution_id), card.account)}
+              timeZone={timeZoneField('UTC')}
               file={formatFile(cardFile)}
               onFile={noop}
               fileError="The file has no rows to import."
@@ -733,6 +756,7 @@ export function StatementWizardPage() {
                 error: 'Institution is required',
               }}
               account={accountInput('', undefined)}
+              timeZone={timeZoneField('Europe/Prague')}
               file={formatFile(readScenario('untaken'))}
               onFile={noop}
             />
@@ -935,6 +959,8 @@ export function FormatEditorPage() {
             fields={fields}
             institutions={institutions}
             modes={modes}
+            timeZones={timeZones}
+            localTimeZone="Europe/Prague"
             oneOf={accountGroups}
             format={format}
             sample={sample === noSample ? undefined : fileOf(sample)}
@@ -953,6 +979,7 @@ export function FormatEditorPage() {
               format={{ kind: 'name', value: '', onChange: noop }}
               institution={{ kind: 'choose', options: institutionOptions(), value: '', onChange: noop }}
               account={accountInput('', undefined)}
+              timeZone={timeZoneField('Europe/Prague')}
               onFile={noop}
               onRemoveFile={noop}
               columns={{ text: '', onChange: noop }}
@@ -968,6 +995,7 @@ export function FormatEditorPage() {
                 onChange: noop,
               }}
               account={accountInput(String(card.institution_id), card.account)}
+              timeZone={timeZoneField('UTC')}
               file={formatFile(cardFile)}
               onFile={noop}
               onRemoveFile={noop}

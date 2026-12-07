@@ -28,3 +28,4 @@ export * from './statements';
 export * from './transactions';
 export * from './transactionRecords';
 export * from './statementFormats';
+export * from './timeZones';

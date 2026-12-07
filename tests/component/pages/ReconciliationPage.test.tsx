@@ -22,6 +22,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   id,
   date: '2025-03-10',
   time: null,
+  bank_date: '2025-03-10',
+  bank_time: null,
   account_id: 1,
   institution_id: 1,
   institution_name: 'Monobank',
@@ -402,6 +404,28 @@ describe('Reconciliation page', () => {
     await expect.element(panel.getByRole('region', { name: 'Linked Records' })).toBeVisible();
     await expect.element(panel.getByText('Related Records')).not.toBeInTheDocument();
     await expect.element(panel.getByText('History')).not.toBeInTheDocument();
+  });
+
+  it('Reconciliation offers the two columns and lists them in the details the same way', async () => {
+    backend([transaction(1, { time: '23:30:00', bank_date: '2025-03-11', bank_time: '00:30:00' }), transaction(2)]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    const items = browser
+      .getByRole('menuitemcheckbox')
+      .elements()
+      .map((item) => item.textContent);
+    expect(items.slice(items.indexOf('Time'), items.indexOf('Time') + 3)).toEqual(['Time', 'Bank Date', 'Bank Time']);
+    await userEvent.keyboard('{Escape}');
+
+    const labels = () => [...details(screen).element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    await openRow(screen, 'Payment 1');
+    expect(labels()).toEqual(expect.arrayContaining(['Time', 'Bank Date', 'Bank Time']));
+    await userEvent.keyboard('{Escape}');
+    await openRow(screen, 'Payment 2');
+    expect(labels()).not.toContain('Bank Date');
+    expect(labels()).not.toContain('Bank Time');
   });
 
   it('New record opens the Add dialog of the table with the defaults, with account, date, and currency disabled under the notice of locked fields', async () => {

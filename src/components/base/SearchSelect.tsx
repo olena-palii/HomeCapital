@@ -21,6 +21,8 @@ export type SearchOption = {
   description?: string;
   /** What the trigger shows for the chosen option when it is not the label: a code with its name, "CZ Czechia". */
   chosenLabel?: string;
+  /** Words the search also finds the option by, never shown: the country and the name of a time zone. */
+  keywords?: string;
 } & OptionMark;
 
 export type SearchSelectProps = Omit<FieldProps, 'className'> & {

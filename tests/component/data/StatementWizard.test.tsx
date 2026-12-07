@@ -61,6 +61,21 @@ const cardFormat: StoredFormat = {
   last_used_at: 100,
 };
 
+/** Zones of the catalog as `timeZones.choices` answers them: UTC first, then by country and city. */
+const timeZones: StatementWizardProps['timeZones'] = [
+  { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
+  { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
+  { name: 'Europe/Kyiv', country: 'Ukraine', region: 'Europe', city: 'Kyiv', offsets: ['+02:00', '+03:00'] },
+  { name: 'Asia/Dubai', country: 'United Arab Emirates', region: 'Asia', city: 'Dubai', offsets: ['+04:00'] },
+  {
+    name: 'America/New_York',
+    country: 'United States',
+    region: 'America',
+    city: 'New York',
+    offsets: ['-05:00', '-04:00'],
+  },
+];
+
 /** An outcome of an import with these per step counts. */
 const outcome = (steps: StatementOutcome['steps'] = []): StatementOutcome => ({
   imported: steps.reduce((sum, step) => sum + step.imported, 0),
@@ -78,6 +93,8 @@ function wizard(props: Partial<StatementWizardProps> = {}) {
       fields={fields}
       formats={[cardFormat]}
       institutions={institutions}
+      timeZones={timeZones}
+      localTimeZone="Europe/Kyiv"
       onImport={vi.fn(() => Promise.resolve(outcome()))}
       onSaveFormat={vi.fn(() => Promise.resolve({ ok: true as const }))}
       onDownload={vi.fn(() => Promise.resolve({ ok: true as const }))}
@@ -668,7 +685,7 @@ describe('StatementWizard: without a format', () => {
           columns: { Booked: 'day', Value: 'sum', bank: 'bank' },
         },
       ],
-      { fileName: 'statement.csv', values: {} },
+      { fileName: 'statement.csv', values: {}, timeZone: 'Europe/Kyiv' },
     );
   });
 });
@@ -815,7 +832,7 @@ describe('StatementWizard: Preview and Result', () => {
       ],
       columns: { Date: 'day', 'Amount (EUR)': 'sum', ccy: 'ccy', bank: 'bank' },
     });
-    expect(more).toEqual({ fileName: 'statement.csv', values: {}, account: 'Black', formatId: 1 });
+    expect(more).toEqual({ fileName: 'statement.csv', values: {}, account: 'Black', formatId: 1, timeZone: 'UTC' });
   });
 
   it('the preview of a step that takes no row shows the empty state of a table under its header', async () => {
@@ -895,6 +912,7 @@ describe('StatementWizard: Preview and Result', () => {
       institution_id: 8,
       header: ['Booked', 'Value', 'Text'],
       steps: [{ name: 'Operations', filters: [], columns: { Booked: 'day', Value: 'sum' }, fixed: {}, sign: 'as-is' }],
+      time_zone: 'Europe/Kyiv',
     });
     await expect.element(dialog.getByText('Format "Southbank" saved')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
@@ -957,6 +975,7 @@ describe('StatementWizard: Preview and Result', () => {
         institution_id: 7,
         header: cardFormat.header,
         steps: [cardFormat.steps[0], { ...cardFormat.steps[1], filters: [] }],
+        time_zone: 'UTC',
       },
       1,
     );
@@ -1276,5 +1295,62 @@ describe('StatementWizard: field groups by mode', () => {
     await expect
       .element(dialog.getByRole('combobox', { name: 'Column for Description' }))
       .toHaveTextContent('Description');
+  });
+});
+
+describe('StatementWizard: time zone', () => {
+  it('the step Format has the field Time zone, with UTC first', async () => {
+    const dialog = await opened();
+    const block = dialog.getByRole('group', { name: 'Format and account' });
+    await block.getByRole('combobox', { name: 'Time zone' }).click();
+    const options = page.getByRole('listbox', { name: 'Time zone' }).getByRole('option');
+    await expect.element(options.first()).toHaveTextContent('UTC');
+  });
+
+  it('an option reads Europe, Prague with UTC+01:00 / +02:00, and a zone with one offset shows one', async () => {
+    const dialog = await opened();
+    await dialog.getByRole('combobox', { name: 'Time zone' }).click();
+    const list = page.getByRole('listbox', { name: 'Time zone' });
+    const prague = list.getByRole('option').filter({ hasText: 'Prague' });
+    await expect.element(prague).toHaveTextContent('Europe, PragueUTC+01:00 / +02:00');
+    const offsets = prague.getByText('UTC+01:00 / +02:00', { exact: true }).element();
+    expect(getComputedStyle(offsets).color).not.toBe(
+      getComputedStyle(prague.getByText('Europe, Prague').element()).color,
+    );
+    await expect
+      .element(list.getByRole('option').filter({ hasText: 'Dubai' }))
+      .toHaveTextContent('Asia, DubaiUTC+04:00');
+    expect(list.getByRole('option').first().element().textContent).toBe('UTC');
+  });
+
+  it('the search finds a zone by its country, its city, and its name', async () => {
+    const dialog = await opened();
+    await dialog.getByRole('combobox', { name: 'Time zone' }).click();
+    const search = page.getByRole('textbox', { name: 'Search time zones...' });
+    const found = async (text: string) => {
+      await search.fill(text);
+      return page
+        .getByRole('listbox', { name: 'Time zone' })
+        .getByRole('option')
+        .elements()
+        .map((option) => option.firstChild?.textContent);
+    };
+    expect(await found('czechia')).toEqual(['Europe, Prague']);
+    expect(await found('new york')).toEqual(['America, New York']);
+    expect(await found('Europe/Kyiv')).toEqual(['Europe, Kyiv']);
+    expect(await found('asia')).toEqual(['Asia, Dubai']);
+  });
+
+  it('a file no format fits starts with the zone of the computer', async () => {
+    const dialog = await opened(southCsv);
+    await expect.element(dialog.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Kyiv');
+  });
+
+  it('a format that fits the file fills its time zone', async () => {
+    const dialog = await opened(cardCsv, { formats: [{ ...cardFormat, time_zone: 'Europe/Prague' }] });
+    await expect.element(dialog.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Prague');
+    await cleanup();
+    const plain = await opened(cardCsv);
+    await expect.element(plain.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('UTC');
   });
 });

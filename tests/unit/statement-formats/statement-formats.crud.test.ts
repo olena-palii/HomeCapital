@@ -19,7 +19,7 @@ describe('StatementFormatService', () => {
       ],
     });
     const created = unwrap(services.statementFormats.create(input));
-    expect(created).toEqual({ ...input, id: created.id, last_used_at: null });
+    expect(created).toEqual({ ...input, id: created.id, time_zone: 'UTC', last_used_at: null });
     expect(services.statementFormats.get(created.id)).toEqual(created);
   });
 
@@ -42,6 +42,7 @@ describe('StatementFormatService', () => {
           account_id: null,
           account: null,
           steps: 1,
+          time_zone: 'UTC',
           last_used_at: null,
         },
         {
@@ -52,6 +53,7 @@ describe('StatementFormatService', () => {
           account_id: current.id,
           account: 'Current •• 1111',
           steps: 2,
+          time_zone: 'UTC',
           last_used_at: null,
         },
       ],
@@ -188,9 +190,12 @@ describe('StatementFormatService', () => {
     expect(unwrap(services.statementFormats.update(stored.id, replacement))).toEqual({
       ...replacement,
       id: stored.id,
+      time_zone: 'UTC',
       last_used_at: lastUsed,
     });
-    expect(services.statementFormats.all()).toEqual([{ ...replacement, id: stored.id, last_used_at: lastUsed }]);
+    expect(services.statementFormats.all()).toEqual([
+      { ...replacement, id: stored.id, time_zone: 'UTC', last_used_at: lastUsed },
+    ]);
   });
 
   it('update with another name renames the format, and a taken name is refused', () => {
@@ -224,5 +229,39 @@ describe('StatementFormatService', () => {
     unwrap(services.statementFormats.create(format(north.id, { name: 'Cash' })));
     expect(unwrap(services.statementFormats.batchDelete({ search: 'b', excludeIds: [] })).deleted).toBe(1);
     expect(services.statementFormats.all().map((stored) => stored.name)).toEqual(['Cash']);
+  });
+
+  it('a format keeps its time zone, and one created without it has UTC', () => {
+    const { services, north } = setup();
+    const prague = unwrap(services.statementFormats.create(format(north.id, { time_zone: 'Europe/Prague' })));
+    expect(services.statementFormats.get(prague.id)?.time_zone).toBe('Europe/Prague');
+    const plain = unwrap(services.statementFormats.create(format(north.id, { name: 'Plain' })));
+    expect(services.statementFormats.get(plain.id)?.time_zone).toBe('UTC');
+    const updated = unwrap(services.statementFormats.update(prague.id, format(north.id, { time_zone: 'Europe/Kyiv' })));
+    expect(updated.time_zone).toBe('Europe/Kyiv');
+  });
+
+  it('a time zone the catalog does not have is refused on time_zone', () => {
+    const { services, north } = setup();
+    const issue = { field: 'time_zone', message: 'Time zone is not recognized' };
+    expect(services.statementFormats.create(format(north.id, { time_zone: 'Europe/Atlantis' }))).toEqual({
+      ok: false,
+      issues: [issue],
+    });
+    const stored = unwrap(services.statementFormats.create(format(north.id)));
+    expect(services.statementFormats.update(stored.id, format(north.id, { time_zone: 'Etc/GMT+5' }))).toEqual({
+      ok: false,
+      issues: [issue],
+    });
+  });
+
+  it('list answers the time zone of every format', () => {
+    const { services, north } = setup();
+    unwrap(services.statementFormats.create(format(north.id, { time_zone: 'Europe/Prague' })));
+    unwrap(services.statementFormats.create(format(north.id, { name: 'Savings' })));
+    expect(services.statementFormats.list().items.map((row) => [row.name, row.time_zone])).toEqual([
+      ['Card', 'Europe/Prague'],
+      ['Savings', 'UTC'],
+    ]);
   });
 });

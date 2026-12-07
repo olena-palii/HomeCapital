@@ -226,6 +226,8 @@ export abstract class ConvertedService<
   protected readonly converter: Converter;
   /** Fields that make two imported records the same; rows already stored are counted. */
   protected abstract duplicateKey: readonly (keyof TInsert & keyof TFields & string)[];
+  /** The date of `duplicateKey`, by whose range the stored records are read. */
+  protected duplicateDate: keyof TInsert & keyof TRow & string = 'date' as keyof TInsert & keyof TRow & string;
   /** Columns `options` answers for; none by default. */
   protected optionColumns: readonly (keyof TRow & string)[] = [];
   /** Set by a table whose refunds are linked to their originals; see `RefundLinking`. */
@@ -530,10 +532,10 @@ export abstract class ConvertedService<
     rows: TInsert[],
     skip: ReadonlySet<number> = new Set(),
   ): { fresh: TInsert[]; stored: [TInsert, TRow][] } {
-    const dates = rows.map((r) => (r as { date: string }).date).sort();
+    const dates = rows.map((r) => (r as Record<string, string>)[this.duplicateDate]).sort();
     const stored = this.repository
       .export({
-        selection: { ranges: [{ column: 'date', gte: dates[0], lte: dates[dates.length - 1] }] },
+        selection: { ranges: [{ column: this.duplicateDate, gte: dates[0], lte: dates[dates.length - 1] }] },
         sort: [],
       })
       .filter((row) => !skip.has(row.id));

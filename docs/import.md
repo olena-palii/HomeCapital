@@ -90,3 +90,22 @@ every import (categories, rates, expenses).
       recognised.
 - [ ] Export is not affected: it always writes `YYYY-MM-DD` and `1234.5`
       with field names as the header.
+
+## Time zones
+
+A statement writes the date and the time of an operation in the time zone of its institution. A statement format and
+the import of a statement name that zone; see [Transactions](transactions.md#statement-import) for how a row is read
+in it.
+
+- [ ] The zones are a fixed catalog the app provides, from the tz database: one zone per row of its `zone.tab` with
+      its country, and `UTC` without a country. The catalog has no page and the user adds no zone.
+- [ ] A zone of the catalog is offered first by `UTC`, then in the alphabetical order of its region and city. An
+      option reads `Europe, Prague` with `UTC+01:00 / +02:00` after it: what the zone is ahead of UTC on 1 January and
+      on 1 July of this year, the lower first, each once (`UTC+04:00` for a zone without summer time). `UTC` reads
+      `UTC` alone.
+- [ ] The offsets are worked out on every read and never stored.
+- [ ] The search of the field finds a zone by its region, its city, its country, and its name.
+- [ ] A statement format keeps its zone; one stored without it, or read from a file of formats without one, has
+      `UTC`. A zone the catalog does not have is refused with `Time zone is not recognized`.
+- [ ] A file no stored format fits, and a new format in the format editor, start with the zone of the computer, or
+      `UTC` when the catalog does not have it.

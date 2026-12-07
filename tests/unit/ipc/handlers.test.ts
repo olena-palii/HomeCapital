@@ -127,6 +127,8 @@ describe('registerHandlers', () => {
         ...['cashFlow', 'capital'].map((m) => `comparisonReports:${m}`),
         'files:saveCsv',
         'countries:list',
+        'timeZones:choices',
+        'timeZones:local',
         ...[
           'list',
           'create',

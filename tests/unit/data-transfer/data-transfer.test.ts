@@ -649,6 +649,28 @@ describe('DataTransferService.removeAll', () => {
 });
 
 describe('DataTransferService and the records made of transactions', () => {
+  it('Export All writes bank_date and bank_time in transactions.csv, and Import All reads date and time as they are', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    fill(source);
+    await source.dataTransfer.exportAll();
+
+    const [header, first] = readCsv(folder, 'transactions.csv');
+    expect(header.slice(0, 4)).toEqual(['Date', 'Time', 'Bank Date', 'Bank Time']);
+    expect(first.slice(0, 4)).toEqual(['2026-03-10', '17:44:31', '2026-03-10', '19:44:31']);
+
+    const services = newDataTransferServices(folder);
+    unwrap(await services.dataTransfer.importAll());
+    expect(
+      services.transactions
+        .list({ sortBy: 'id', sortOrder: 'asc' })
+        .items.map(({ date, time, bank_date, bank_time }) => [date, time, bank_date, bank_time]),
+    ).toEqual([
+      ['2026-03-10', '17:44:31', '2026-03-10', '19:44:31'],
+      ['2026-03-11', null, '2026-03-11', null],
+    ]);
+  });
+
   it('Export All writes ignored in transactions.csv, and Import All reads it and links nothing', async () => {
     const folder = newFolder();
     const source = newDataTransferServices(folder);

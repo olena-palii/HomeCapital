@@ -18,6 +18,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   id,
   date: '2025-03-10',
   time: null,
+  bank_date: '2025-03-10',
+  bank_time: null,
   account_id: 1,
   institution_id: 1,
   institution_name: 'Monobank',
@@ -165,6 +167,15 @@ const installApi = (stubs: ApiStubs = {}) =>
       ...stubs.transactions,
     },
     statementImports: { choices: () => Promise.resolve([]), ...stubs.statementImports },
+    timeZones: {
+      choices: () =>
+        Promise.resolve([
+          { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
+          { name: 'Europe/Kyiv', country: 'Ukraine', region: 'Europe', city: 'Kyiv', offsets: ['+02:00', '+03:00'] },
+        ]),
+      local: () => Promise.resolve('Europe/Kyiv'),
+      ...stubs.timeZones,
+    },
   });
 
 /** The page for 2025 in EUR. */
@@ -236,6 +247,37 @@ describe('Transactions page', () => {
         'Bank Category',
       ]);
     await expect.element(table.getByText('Done')).toBeVisible();
+  });
+
+  it('Transactions offers the columns Bank Date and Bank Time after Time, hidden by default', async () => {
+    const filledColumns = vi.fn<Api['transactions']['filledColumns']>(() =>
+      Promise.resolve(['time', 'bank_date', 'bank_time', 'bank_description']),
+    );
+    installApi({
+      transactions: {
+        list: listStub([transaction(1, { time: '23:30:00', bank_date: '2025-03-11', bank_time: '00:30:00' })]),
+        filledColumns,
+      },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    await expect.element(table.getByText('Coffee')).toBeVisible();
+    const headers = () =>
+      table
+        .getByRole('columnheader')
+        .elements()
+        .map((header) => header.textContent)
+        .filter(Boolean);
+    expect(headers()).toEqual(['Date', 'Account', 'Amount', 'Currency', 'Description']);
+
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Columns with data' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect
+      .poll(headers)
+      .toEqual(['Date', 'Time', 'Bank Date', 'Bank Time', 'Account', 'Amount', 'Currency', 'Description']);
+    await expect.element(table.getByText('2025-03-11')).toBeVisible();
+    await expect.element(table.getByText('00:30:00')).toBeVisible();
   });
 
   it('Columns with data shows the default columns and those with a value in a matching transaction, and names the trigger so', async () => {
@@ -577,6 +619,41 @@ describe('Transactions page', () => {
     expect(labels).not.toContain('Balance After');
   });
 
+  it('the details list Bank Date and Bank Time when they differ from Date and Time, and not when they are the same', async () => {
+    installApi({
+      transactions: {
+        list: listStub([
+          transaction(1, { date: '2025-03-10', time: '23:30:00', bank_date: '2025-03-11', bank_time: '00:30:00' }),
+          transaction(2, {
+            bank_description: 'Tea',
+            date: '2025-03-10',
+            time: '09:15:00',
+            bank_date: '2025-03-10',
+            bank_time: '09:15:00',
+          }),
+        ]),
+      },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    const panel = screen.getByRole('complementary', { name: 'Transaction Details' });
+    const details = () =>
+      Object.fromEntries(
+        [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+      );
+
+    await table.getByText('Coffee').click();
+    await expect.element(panel.getByText('Institution')).toBeVisible();
+    expect(details()).toMatchObject({ Time: '23:30:00', 'Bank Date': '2025-03-11', 'Bank Time': '00:30:00' });
+    await userEvent.keyboard('{Escape}');
+
+    await table.getByText('Tea').click();
+    await expect.element(panel.getByText('Institution')).toBeVisible();
+    expect(Object.keys(details())).toContain('Time');
+    expect(Object.keys(details())).not.toContain('Bank Date');
+    expect(Object.keys(details())).not.toContain('Bank Time');
+  });
+
   it('a commission without its own currency shows the currency of the transaction', async () => {
     installApi({
       transactions: {
@@ -884,6 +961,7 @@ describe('Transactions page import', () => {
         sign: 'as-is',
       },
     ],
+    time_zone: 'UTC',
     last_used_at: null,
   };
 
@@ -962,7 +1040,32 @@ describe('Transactions page import', () => {
       file_name: 'march.csv',
       period: { from: '2025-03-01', to: '2025-03-31' },
       format_id: 10,
+      time_zone: 'UTC',
     });
+  });
+
+  it('the import sends the chosen time zone', async () => {
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({ imported: 2 }) }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([cardFormat]) },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve({ dateFormat: 'YYYY-MM-DD', from: '2025-03-01', to: '2025-03-04' }),
+        importStatement,
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('combobox', { name: 'Time zone' }).click();
+    await browser.getByRole('option').filter({ hasText: 'Kyiv' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+    expect(importStatement.mock.lastCall?.[1]).toMatchObject({ time_zone: 'Europe/Kyiv' });
   });
 
   it('a step whose account no longer exists opens with its account empty, to be chosen again', async () => {
@@ -1008,7 +1111,7 @@ describe('Transactions page import', () => {
   it('Save format on Result stores the format, and the next file finds it', async () => {
     const stored: StoredFormat[] = [];
     const create = vi.fn<Api['statementFormats']['create']>((format) => {
-      const saved = { ...format, id: 11, last_used_at: null };
+      const saved = { ...format, id: 11, time_zone: format.time_zone ?? 'UTC', last_used_at: null };
       stored.push(saved);
       return Promise.resolve({ ok: true, data: saved });
     });
@@ -1066,7 +1169,7 @@ describe('Transactions page import', () => {
 
   it('Update on Result replaces the applied format', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, last_used_at: 1 } }),
+      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: 1 } }),
     );
     installApi({
       statementFormats: { all: () => Promise.resolve([cardFormat]), update },
@@ -1092,6 +1195,53 @@ describe('Transactions page import', () => {
     await wizard.getByRole('button', { name: 'Update' }).click();
     await expect.element(wizard.getByText('Format "Monobank card" updated')).toBeVisible();
     expect(update.mock.lastCall).toEqual([10, expect.objectContaining({ name: 'Monobank card', account: '2' })]);
+  });
+
+  it('Save format on Result stores the time zone, and Update replaces it', async () => {
+    const create = vi.fn<Api['statementFormats']['create']>((format) =>
+      Promise.resolve({
+        ok: true,
+        data: { ...format, id: 11, time_zone: format.time_zone ?? 'UTC', last_used_at: null },
+      }),
+    );
+    const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
+      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: 1 } }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([cardFormat]), create, update },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve(null),
+        importStatement: () =>
+          Promise.resolve({
+            ok: true,
+            data: importResult({
+              imported: 2,
+              steps: [{ name: 'Cards', imported: 2, updated: 0, changed: 0, duplicates: 0, failed: 0 }],
+            }),
+          }),
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    // Only the zone of the format applied changes: Update and Save as new are offered.
+    const changeZone = async (dialog: typeof wizard) => {
+      await dialog.getByRole('combobox', { name: 'Time zone' }).click();
+      await browser.getByRole('option').filter({ hasText: 'Kyiv' }).click();
+      await importFrom(dialog);
+      await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVisible();
+    };
+    await changeZone(wizard);
+    await wizard.getByRole('button', { name: 'Update' }).click();
+    await expect.element(wizard.getByText('Format "Monobank card" updated')).toBeVisible();
+    expect(update.mock.lastCall).toEqual([10, expect.objectContaining({ time_zone: 'Europe/Kyiv' })]);
+    await wizard.getByRole('button', { name: 'Close' }).last().click();
+
+    const again = await openWizard(screen);
+    await changeZone(again);
+    await again.getByRole('button', { name: 'Save as new' }).click();
+    await expect.element(again.getByText(/saved$/)).toBeVisible();
+    expect(create.mock.lastCall?.[0]).toMatchObject({ time_zone: 'Europe/Kyiv' });
   });
 
   it('unknown account numbers ask to create the accounts, and the answer runs the import again', async () => {
