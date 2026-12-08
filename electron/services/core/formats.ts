@@ -148,7 +148,13 @@ const POPULAR_DATE_FORMATS = [
   'DD.MM.YYYY', // Germany, Switzerland, Ukraine
   'DD-MM-YYYY',
   'D MMMM YYYY', // 5 December 2023
+  'DD MMMM YYYY', // 05 December 2023
   'MMMM D, YYYY', // December 5, 2023
+  'MMMM DD, YYYY', // December 05, 2023
+  'D MMM YYYY', // 5 Dec 2023
+  'DD MMM YYYY', // 05 Dec 2023
+  'MMM D, YYYY', // Dec 5, 2023
+  'MMM DD, YYYY', // Dec 05, 2023
   'D/M/YYYY',
   'M/D/YYYY',
   'MM/DD/YY',

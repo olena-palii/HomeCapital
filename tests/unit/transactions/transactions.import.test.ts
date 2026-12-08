@@ -42,6 +42,22 @@ describe('TransactionService.importStatement', () => {
     ]);
   });
 
+  it('reads a date with a short month name, with or without a time', () => {
+    const { services, mono, black } = setup();
+    const result = importInto(services, mono.id, black.id, [
+      HEADER,
+      row({ date: '12 Feb 2024' }),
+      row({ date: '1 Mar 2024 09:30' }),
+      row({ date: '5 May 2024' }),
+    ]);
+    expect([result.imported, result.failed]).toEqual([3, 0]);
+    expect(picked(services, ['date', 'time'])).toEqual([
+      { date: '2024-02-12', time: null },
+      { date: '2024-03-01', time: '09:30:00' },
+      { date: '2024-05-05', time: null },
+    ]);
+  });
+
   it('an account of another institution or an id of no account rejects the import; a closed account is taken', () => {
     const { services, mono, black } = setup();
     const privat = addBank(services, 'Privatbank');

@@ -79,6 +79,71 @@ describe('RateService.import guessed date format', () => {
     expect(guessedDateFormat(['10 December 2023', '5 January 2024'])).toBe('D MMMM YYYY');
   });
 
+  it('should guess MMM D, YYYY format', () => {
+    expect(guessedDateFormat(['Dec 31, 2023', 'Jan 5, 2024'])).toBe('MMM D, YYYY');
+  });
+
+  it('should guess D MMM YYYY format', () => {
+    expect(guessedDateFormat(['10 Dec 2023', '5 Jan 2024'])).toBe('D MMM YYYY');
+  });
+
+  it('should guess DD MMM YYYY format', () => {
+    expect(guessedDateFormat(['02 Feb 2024', '12 Feb 2024', '05 Mar 2024'])).toBe('DD MMM YYYY');
+  });
+
+  it('should guess DD MMMM YYYY format', () => {
+    expect(guessedDateFormat(['02 February 2024', '12 February 2024', '05 March 2024'])).toBe('DD MMMM YYYY');
+  });
+
+  it('should guess MMMM DD, YYYY format', () => {
+    expect(guessedDateFormat(['February 02, 2024', 'February 12, 2024', 'March 05, 2024'])).toBe('MMMM DD, YYYY');
+  });
+
+  it('should guess MMM DD, YYYY format', () => {
+    expect(guessedDateFormat(['Feb 02, 2024', 'Feb 12, 2024', 'Mar 05, 2024'])).toBe('MMM DD, YYYY');
+  });
+
+  it('reads May, the same in both forms, next to short month names', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['12 May 2024', 'USD', 'UAH', '41.5'],
+      ['5 May 2024', 'USD', 'UAH', '41.6'],
+      ['1 Mar 2024', 'USD', 'UAH', '41.7'],
+    ]);
+    expect(res).toMatchObject({ imported: 3, failed: 0, dateFormat: 'D MMM YYYY' });
+    expect(service.list().items.map((r) => r.date)).toEqual(['2024-05-12', '2024-05-05', '2024-03-01']);
+  });
+
+  it('a column mixing long and short month names is read in the form most of its dates have', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['12 Feb 2024', 'USD', 'UAH', '41.5'],
+      ['1 Mar 2024', 'USD', 'UAH', '41.6'],
+      ['5 April 2024', 'USD', 'UAH', '41.7'],
+      ['7 May 2024', 'USD', 'UAH', '41.8'],
+    ]);
+    expect(res).toMatchObject({ imported: 3, failed: 1, dateFormat: 'D MMM YYYY' });
+    expect(res.failedRows.slice(1)).toEqual([
+      ['5 April 2024', 'USD', 'UAH', '41.7', 'Invalid date: 5 April 2024. Cannot recognize the date format'],
+    ]);
+  });
+
+  it('a short month name with a dot is not read, and the other dates keep their format', () => {
+    const service = newRateService();
+    const res = service.import([
+      HEADER,
+      ['12 Feb 2024', 'USD', 'UAH', '41.5'],
+      ['1 Mar 2024', 'USD', 'UAH', '41.6'],
+      ['5 Apr. 2024', 'USD', 'UAH', '41.7'],
+    ]);
+    expect(res).toMatchObject({ imported: 2, failed: 1, dateFormat: 'D MMM YYYY' });
+    expect(res.failedRows.slice(1)).toEqual([
+      ['5 Apr. 2024', 'USD', 'UAH', '41.7', 'Invalid date: 5 Apr. 2024. Cannot recognize the date format'],
+    ]);
+  });
+
   it('should guess YYYY-MM-DDTHH:mm:ss format', () => {
     expect(guessedDateFormat(['2023-12-31T23:59:59', '2024-01-05T10:00:00'])).toBe('YYYY-MM-DDTHH:mm:ss');
   });

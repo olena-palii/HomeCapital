@@ -37,7 +37,12 @@ every import (categories, rates, expenses).
       values. Other columns of the same kind are read in the same format.
 - [ ] Recognised date formats include `YYYY-MM-DD`, `DD/MM/YYYY`,
       `MM/DD/YYYY`, `DD.MM.YYYY`, `DD-MM-YYYY`, `5 December 2023`,
-      `December 5, 2023`, two-digit years, and one-digit days and months.
+      `December 5, 2023`, `5 Dec 2023`, `Dec 5, 2023`, two-digit years, and
+      one-digit days and months. A day before or after a month name may
+      have a leading zero: `05 December 2023`, `Dec 05, 2023`.
+- [ ] A month name is read in English, as a full name (`December`) or its
+      first three letters (`Dec`), starting with a capital letter and
+      without a dot. A column is read in one of the two forms.
 - [ ] A date may be followed by a time, in any of these formats:
       `31.12.2025 02:00`, `30.09.2026 07:38:10`, `2026-11-24 17:12:35`,
       `2026-11-24T17:12:35`, `12/31/2025 2:05 PM`, with or without a
