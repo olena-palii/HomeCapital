@@ -26,6 +26,11 @@ export abstract class CategoryServiceBase<
     return 'categories';
   }
 
+  /** A category a result of a rule points at names the rules, not their results. */
+  protected override referencedMessage(referencedBy: string): string {
+    return super.referencedMessage(referencedBy === 'rule_results' ? 'rules' : referencedBy);
+  }
+
   /** A category another service's import adds gets a color of its own, unlike the other categories. */
   override createImported(input: CreateInputOf<TFields>): Result<TRow> {
     return super.createImported(this.withColors([input])[0]);

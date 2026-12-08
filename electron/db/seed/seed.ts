@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Papa from 'papaparse';
-import type { CategoryService, CryptoCurrencyService, ImportResult, InstitutionService, RateService } from '@services';
+import type {
+  CategoryService,
+  CryptoCurrencyService,
+  ImportResult,
+  InstitutionService,
+  RateService,
+  RuleService,
+  RulesImport,
+} from '@services';
 import { log } from '@logger';
 
 // The only db module that uses services: seeds go through the services' import validation.
@@ -13,9 +21,13 @@ export type SeedServices = {
   institutions: InstitutionService;
   cryptoCurrencies: CryptoCurrencyService;
   rates: RateService;
+  rules: RuleService;
 };
 
-/** Seed files in load order; each is plain CSV in the service's import format. */
+/** What a seed loaded: the counts of a CSV seed, or of the rules file. */
+type SeedResults = Partial<Record<Exclude<keyof SeedServices, 'rules'>, ImportResult>> & { rules?: RulesImport };
+
+/** CSV seed files in load order; each is plain CSV in the service's import format. */
 const SEEDS = [
   { file: 'categories.csv', service: 'categories' },
   { file: 'institutions.csv', service: 'institutions' },
@@ -30,8 +42,8 @@ const SEEDS = [
  * @param seedDir - folder holding the seed CSV files.
  * @returns import counts per seeded service; a failed seed has no entry.
  */
-export function loadSeeds(services: SeedServices, seedDir: string): Partial<Record<keyof SeedServices, ImportResult>> {
-  const results: Partial<Record<keyof SeedServices, ImportResult>> = {};
+export function loadSeeds(services: SeedServices, seedDir: string): SeedResults {
+  const results: SeedResults = {};
   for (const { file, service } of SEEDS) {
     try {
       const csv = fs.readFileSync(path.join(seedDir, file), 'utf8');
@@ -47,5 +59,29 @@ export function loadSeeds(services: SeedServices, seedDir: string): Partial<Reco
       log.error(`Seed ${file} failed`, err);
     }
   }
+  loadRules(services.rules, seedDir, results);
   return results;
+}
+
+/** The seed of the rules: a rules file, after the categories it may name; a stored name is kept. */
+const RULES_SEED = 'rules.json';
+
+/**
+ * Loads the rules seed through the rules file import; a failure is logged and stops nothing.
+ * @param rules - the rules service.
+ * @param seedDir - folder holding the seed files.
+ * @param results - what the seeds loaded; gets the counts of the rules.
+ */
+function loadRules(rules: RuleService, seedDir: string, results: SeedResults): void {
+  try {
+    const result = rules.importNew(fs.readFileSync(path.join(seedDir, RULES_SEED), 'utf8'), 'preloaded');
+    if (!result.ok) {
+      log.error(`Seed ${RULES_SEED} failed: ${result.issues.map((issue) => issue.message).join('; ')}`);
+      return;
+    }
+    results.rules = result.data;
+    log.info(`Seed ${RULES_SEED} loaded: ${result.data.imported} imported, ${result.data.failed.length} failed`);
+  } catch (err) {
+    log.error(`Seed ${RULES_SEED} failed`, err);
+  }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { LinkedRecord, TransactionStatus } from '@services';
+import type { LinkedRecord, Proposal, TransactionStatus } from '@services';
 import { ReconciliationPage } from '../../../src/pages/ReconciliationPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
@@ -72,6 +72,7 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   created_at: 0,
   updated_at: 0,
   origin: 'imported',
+  proposal: null,
   ...fields,
 });
 
@@ -381,7 +382,7 @@ describe('Reconciliation page', () => {
     await expect.element(table(screen).getByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     await expect.element(table(screen).getByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     await table(screen).getByRole('checkbox').last().click();
-    await screen.getByRole('button', { name: 'Ignore (1)' }).click();
+    await screen.getByRole('button', { name: 'Ignore', exact: true }).click();
     await expect.poll(() => (stubs.transactions.ignore as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
 
     await screen.getByRole('tab', { name: /Ignored/ }).click();
@@ -930,5 +931,395 @@ describe('Reconciliation page and the amounts toggle', () => {
     await expect.element(row.getByText('-1,000.00', { exact: true })).toBeVisible();
     expect(row.getByText('-40.00', { exact: true }).elements()).toEqual([]);
     await expect.element(row.getByText('CZK', { exact: true }).first()).toBeVisible();
+  });
+});
+
+type Match = Proposal['matches'][number];
+
+/** A match of a rule: by default Expense of Food, Sure, from the rule 5 `Groceries`. */
+const match = (values: Partial<Match> = {}): Match => ({
+  key: 'create|expenses|1',
+  action: 'create',
+  table: 'expenses',
+  label: 'Expense · Food',
+  level: 'sure',
+  record: { category_id: 1 },
+  rules: [{ id: 5, name: 'Groceries', lines: ['Description contains "PAYMENT"', 'Institution is one of "Monobank"'] }],
+  ...values,
+});
+
+/** The match of Ignore of the rule 6 `Zero amount`. */
+const ignoreMatch = match({
+  key: 'ignore',
+  action: 'ignore',
+  table: null,
+  label: 'Ignore',
+  level: 'suggestion',
+  record: {},
+  rules: [{ id: 6, name: 'Zero amount', lines: ['Amount equals 0'] }],
+});
+
+/** The proposal of a row with these matches, as `transactions.list` gives it: several are a Choice or a Conflict. */
+const proposalOf = (matches: Match[], choice = false): TransactionRow['proposal'] => {
+  if (matches.length === 1) {
+    const [{ action, table: resultTable, label, level }] = matches;
+    return { action, table: resultTable, label, level: level === 'sure' ? 'sure' : 'suggestion' };
+  }
+  if (matches.length === 0) return { action: null, table: null, label: null, level: 'unmatched' };
+  return {
+    action: null,
+    table: null,
+    label: choice ? `${matches.length} options` : 'Several matches',
+    level: choice ? 'choice' : 'conflict',
+  };
+};
+
+/**
+ * The backend of the page with the proposals of the transactions: `of` answers the matches of each, `approve` and
+ * `batchApprove` are spies. A row with `none` has no proposal, as a pending transaction with records.
+ */
+function proposalsBackend(
+  rows: { row: TransactionRow; matches: Match[]; choice?: boolean; none?: boolean }[],
+  approve = vi.fn(),
+) {
+  const { stubs, list } = backend(
+    rows.map(({ row, matches, choice, none }) => ({ ...row, proposal: none ? null : proposalOf(matches, choice) })),
+  );
+  const byId = new Map(rows.map(({ row, matches, choice }) => [row.id, { matches, choice }]));
+  const proposals = {
+    of: vi.fn((id: number) => {
+      const { matches = [], choice } = byId.get(id) ?? {};
+      const proposal = proposalOf(matches, choice);
+      return Promise.resolve({
+        ok: true as const,
+        data: proposal && { label: proposal.label, level: proposal.level, matches },
+      });
+    }),
+    approve,
+    batchApprove: vi.fn(),
+  };
+  installFakeApi({ ...stubs, proposals } as never);
+  return { stubs, list, proposals };
+}
+
+/** The headers of the table. */
+const headers = (screen: Screen) =>
+  [...table(screen).element().querySelectorAll('thead th')].map((cell) => cell.textContent).filter(Boolean);
+
+describe('Reconciliation page: proposals', () => {
+  it('the tab Pending has the columns Proposal and Level and the filters Proposal and Level, and the other tabs do not', async () => {
+    const { list } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    expect(headers(screen).slice(-2)).toEqual(['Proposal', 'Level']);
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Proposal' }).getByRole('button').click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Ignore' }).click();
+    await userEvent.keyboard('{Escape}');
+    await screen.getByRole('group', { name: 'Level' }).getByRole('button').click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Conflict' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ proposal: ['ignore'], level: ['conflict'] });
+
+    await screen.getByRole('tab', { name: /Approved/ }).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['approved'] });
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('proposal');
+    expect(headers(screen)).not.toContain('Proposal');
+    expect(headers(screen)).not.toContain('Level');
+    await expect.element(screen.getByRole('group', { name: 'Institutions' })).toBeVisible();
+    await expect.element(screen.getByRole('group', { name: 'Proposal' })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('group', { name: 'Level' })).not.toBeInTheDocument();
+  });
+
+  it('Level shows Sure, Suggestion, Conflict for Several matches, Unmatched without matches, and nothing for a transaction with records', async () => {
+    proposalsBackend([
+      { row: transaction(1), matches: [match()] },
+      { row: transaction(2), matches: [match({ level: 'suggestion' })] },
+      { row: transaction(3), matches: [match(), ignoreMatch] },
+      { row: transaction(4), matches: [] },
+      { row: { ...transaction(5), records: 1 }, matches: [], none: true },
+    ]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    const rows = [...table(screen).element().querySelectorAll('tbody tr')]
+      .map((row) => row.textContent ?? '')
+      .filter((text) => text.includes('Payment'));
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toMatch(/Expense · FoodSure$/);
+    expect(rows[1]).toMatch(/Expense · FoodSuggestion$/);
+    expect(rows[2]).toMatch(/Several matchesConflict$/);
+    expect(rows[3]).toMatch(/Unmatched$/);
+    expect(rows[3]).not.toContain('Expense');
+    expect(rows[4]).not.toMatch(/Unmatched|Sure|Suggestion|Conflict|Choice/);
+  });
+
+  it('the details show the section Proposal under New record and Ignore: a card with the result, the level, the lines of the conditions, and the names of the rules', async () => {
+    proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const section = details(screen).getByRole('region', { name: 'Proposal' });
+    await expect.element(section.getByRole('heading', { name: 'Proposal', exact: true })).toBeVisible();
+    const card = section.getByRole('listitem', { name: 'Expense · Food' });
+    await expect.element(card.getByText('Sure')).toBeVisible();
+    await expect.element(card.getByText('Description contains "PAYMENT"')).toBeVisible();
+    await expect.element(card.getByText('Institution is one of "Monobank"')).toBeVisible();
+    await expect.element(card.getByText('Groceries', { exact: true })).toBeVisible();
+    const top = (element: Element) => element.getBoundingClientRect().top;
+    const ignore = details(screen).getByRole('button', { name: 'Ignore', exact: true }).element();
+    const linked = details(screen).getByRole('region', { name: 'Linked Records' }).element();
+    expect(top(section.element())).toBeGreaterThan(top(ignore));
+    expect(top(section.element())).toBeLessThan(top(linked));
+  });
+
+  it('the details of a transaction without a proposal have no section Proposal', async () => {
+    const { proposals } = proposalsBackend([{ row: transaction(1), matches: [] }]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await expect.element(details(screen).getByRole('region', { name: 'Linked Records' })).toBeVisible();
+    await expect.element(details(screen).getByRole('region', { name: 'Proposal' })).not.toBeInTheDocument();
+    expect(proposals.of).not.toHaveBeenCalled();
+  });
+
+  it('Approve in the details approves the transaction and shows Transaction approved, and Approve of an Ignore shows Transaction ignored', async () => {
+    const approve = vi.fn<Api['proposals']['approve']>(() =>
+      Promise.resolve({ ok: true as const, data: { status: 'approved' } }),
+    );
+    proposalsBackend(
+      [
+        { row: transaction(1), matches: [match()] },
+        { row: transaction(2), matches: [ignoreMatch] },
+      ],
+      approve,
+    );
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' }).click();
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    expect(approve).toHaveBeenLastCalledWith(1);
+
+    approve.mockImplementation(() => Promise.resolve({ ok: true as const, data: { status: 'ignored' } }));
+    // The details open the first row left on the tab.
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' }).click();
+    await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
+    expect(approve).toHaveBeenLastCalledWith(2);
+  });
+
+  it('Edit opens the dialog of New record with the values of the match, and a match of Ignore has no Edit', async () => {
+    proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Food');
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('45');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await screen.unmount();
+
+    proposalsBackend([{ row: transaction(2), matches: [ignoreMatch] }]);
+    const other = await render(page());
+    await openRow(other, 'Payment 2');
+    const section = details(other).getByRole('region', { name: 'Proposal' });
+    await expect.element(section.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await expect.element(section.getByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('Several matches has the heading Proposal · Several matches and a card for each match, and Approve of one sends its match', async () => {
+    const approve = vi.fn<Api['proposals']['approve']>(() =>
+      Promise.resolve({ ok: true as const, data: { status: 'ignored' } }),
+    );
+    proposalsBackend([{ row: transaction(1), matches: [match(), ignoreMatch] }], approve);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const section = details(screen).getByRole('region', { name: 'Proposal' });
+    await expect.element(section.getByRole('heading', { name: 'Proposal · Several matches' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Approve' }).elements()).toHaveLength(2);
+    await section.getByRole('listitem', { name: 'Ignore' }).getByRole('button', { name: 'Approve' }).click();
+
+    await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
+    expect(approve).toHaveBeenCalledWith(1, 'ignore');
+  });
+
+  it('a Choice shows 3 options and the level Choice in the color of Suggestion, and the filter Level offers Choice', async () => {
+    const options = [match(), match({ key: 'create|expenses|2', label: 'Expense · Home' }), ignoreMatch];
+    const { list } = proposalsBackend([
+      { row: transaction(1), matches: options, choice: true },
+      { row: transaction(2), matches: [match({ level: 'suggestion' })] },
+    ]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    const rows = [...table(screen).element().querySelectorAll('tbody tr')]
+      .map((row) => row.textContent ?? '')
+      .filter((text) => text.includes('Payment'));
+    expect(rows[0]).toMatch(/3 optionsChoice$/);
+    const badge = (name: string) => table(screen).getByText(name, { exact: true }).element().closest('span')?.className;
+    expect(badge('Choice')).toBe(badge('Suggestion'));
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Level' }).getByRole('button').click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Choice' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ level: ['choice'] });
+  });
+
+  it('the details of a Choice have the heading Proposal · 3 options and a card per option in its order, and Approve sends the key of its match', async () => {
+    const approve = vi.fn<Api['proposals']['approve']>(() =>
+      Promise.resolve({ ok: true as const, data: { status: 'approved' } }),
+    );
+    const home = match({ key: 'create|expenses|2', label: 'Expense · Home', level: 'choice' });
+    proposalsBackend(
+      [{ row: transaction(1), matches: [ignoreMatch, match({ level: 'choice' }), home], choice: true }],
+      approve,
+    );
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const section = details(screen).getByRole('region', { name: 'Proposal' });
+    await expect.element(section.getByRole('heading', { name: 'Proposal · 3 options' })).toBeVisible();
+    const cards = section
+      .getByRole('listitem')
+      .elements()
+      .filter((item) => item.getAttribute('aria-label'));
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+      'Ignore',
+      'Expense · Food',
+      'Expense · Home',
+    ]);
+    await section.getByRole('listitem', { name: 'Expense · Home' }).getByRole('button', { name: 'Approve' }).click();
+
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    expect(approve).toHaveBeenCalledWith(1, 'create|expenses|2');
+  });
+
+  it('a double click on Approve approves the transaction once and opens no New record', async () => {
+    // The first Approve answers only once the second click came; any later one is refused.
+    let answer: (value: Awaited<ReturnType<Api['proposals']['approve']>>) => void = () => {};
+    const approve = vi.fn<Api['proposals']['approve']>();
+    approve
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockResolvedValue({ ok: false, issues: [{ message: 'The transaction has no proposal' }] });
+    proposalsBackend([{ row: transaction(1), matches: [match()] }], approve);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const button = details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' });
+    await button.click();
+    await button.click();
+    answer({ ok: true, data: { status: 'approved' } });
+
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Add Expense' }).query()).toBeNull();
+  });
+
+  it('a refusal of Approve opens the dialog of New record with the values of the match and the message', async () => {
+    const approve = vi.fn(() => Promise.resolve({ ok: false as const, issues: [{ message: 'Account is closed' }] }));
+    proposalsBackend([{ row: transaction(1), matches: [match()] }], approve);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    await expect.element(dialog.getByText('Account is closed')).toBeVisible();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Food');
+  });
+
+  it('Approve for the selection shows 12 approved, 3 ignored. 5 left for review., with 2 failed. when a table refused', async () => {
+    const { proposals } = proposalsBackend([
+      { row: transaction(1), matches: [match()] },
+      { row: transaction(2), matches: [match()] },
+    ]);
+    proposals.batchApprove.mockImplementation(() =>
+      Promise.resolve({ ok: true, data: { approved: 12, ignored: 3, left: 5, failed: 0 } }),
+    );
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    await table(screen).getByRole('checkbox').last().click();
+    const approve = screen.getByRole('button', { name: 'Approve', exact: true });
+    const ignore = screen.getByRole('button', { name: 'Ignore', exact: true });
+    expect(approve.element().getBoundingClientRect().left).toBeLessThan(ignore.element().getBoundingClientRect().left);
+    await approve.click();
+    await expect
+      .element(screen.getByRole('status').getByText('12 approved, 3 ignored. 5 left for review.', { exact: true }))
+      .toBeVisible();
+    expect(proposals.batchApprove).toHaveBeenCalledWith([2]);
+
+    proposals.batchApprove.mockImplementation(() =>
+      Promise.resolve({ ok: true, data: { approved: 12, ignored: 3, left: 5, failed: 2 } }),
+    );
+    await table(screen).getByRole('checkbox').last().click();
+    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect
+      .element(screen.getByRole('status').getByText('12 approved, 3 ignored. 5 left for review. 2 failed.'))
+      .toBeVisible();
+  });
+});
+
+describe('Reconciliation page: Approve for a selection', () => {
+  it('Open of the toast shows Ignored when the selection was only ignored, and a toast of nothing moved has no Open and loads nothing again', async () => {
+    const { proposals, list } = proposalsBackend([
+      { row: transaction(1), matches: [ignoreMatch] },
+      { row: transaction(2), matches: [ignoreMatch] },
+    ]);
+    proposals.batchApprove.mockImplementation(() =>
+      Promise.resolve({ ok: true, data: { approved: 0, ignored: 3, left: 0, failed: 0 } }),
+    );
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    await table(screen).getByRole('checkbox').last().click();
+    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await screen.getByRole('status').getByRole('button', { name: 'Open' }).click();
+    await expect.element(screen.getByRole('tab', { name: /Ignored/ })).toHaveAttribute('aria-selected', 'true');
+
+    proposals.batchApprove.mockImplementation(() =>
+      Promise.resolve({ ok: true, data: { approved: 0, ignored: 0, left: 2, failed: 0 } }),
+    );
+    await screen.getByRole('tab', { name: /Pending/ }).click();
+    await table(screen).getByRole('checkbox').last().click();
+    const loads = list.mock.calls.length;
+    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect.element(screen.getByRole('status').getByText('2 left for review.')).toBeVisible();
+    expect(screen.getByRole('status').getByRole('button', { name: 'Open' }).query()).toBeNull();
+    expect(list.mock.calls.length).toBe(loads);
+  });
+
+  it('the details stay on a transaction that is still on Pending after Approve of the selection', async () => {
+    const { proposals, list } = proposalsBackend([
+      { row: transaction(1), matches: [match({ level: 'suggestion' })] },
+      { row: transaction(2), matches: [match()] },
+    ]);
+    proposals.batchApprove.mockImplementation(() =>
+      Promise.resolve({ ok: true, data: { approved: 1, ignored: 0, left: 0, failed: 0 } }),
+    );
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+    await table(screen).getByRole('checkbox').last().click();
+    await openRow(screen, 'Payment 1');
+    const loads = list.mock.calls.length;
+
+    // The first Approve is of the selection bar, which the details cover in the window of the test; the details have
+    // their own in the section Proposal.
+    (screen.getByRole('button', { name: 'Approve', exact: true }).first().element() as HTMLElement).click();
+    await expect.element(screen.getByRole('status').getByText('1 approved.')).toBeVisible();
+    expect(proposals.batchApprove).toHaveBeenCalledWith([2]);
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
+    await expect.element(table(screen).getByText('Payment 2')).toBeVisible();
+
+    // The details of another transaction would show once its records loaded.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect.element(details(screen).getByText('Payment 1')).toBeVisible();
+    expect(details(screen).getByText('Payment 2').query()).toBeNull();
   });
 });

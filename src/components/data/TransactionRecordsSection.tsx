@@ -1,4 +1,4 @@
-import { SquarePen, Trash2 } from 'lucide-react';
+import { ArrowUpRight, SquarePen, Trash2 } from 'lucide-react';
 import { CutText, RowIconButton, Tooltip } from '../base';
 import { formatAmount } from '../../format/formatters';
 import { classes, focusRing } from '../../styles/classes';
@@ -74,9 +74,92 @@ function linkedSummary(amount: number, linked: number, currency: string): string
   return `Linked ${formatAmount(shownLinked)} of ${formatAmount(shownAmount)} ${currency}`;
 }
 
+export type LinkedItemCardProps = {
+  /** Small caption above the label (e.g. "Expense", "Account", "Transaction"). */
+  kind: string;
+  /** Primary title of the linked item. */
+  label: string;
+  /** Optional secondary detail line. */
+  description?: string | null;
+  /** Optional formatted amount shown on the right. */
+  amount?: string;
+  /** Card background: `muted` (default, on elevated panel) or `surface` (nested inside a muted section). */
+  surface?: 'muted' | 'surface';
+  /** Opens the linked item via an ArrowUpRight icon button on the right. */
+  onOpen?: () => void;
+  /** Opens the Edit dialog via a SquarePen icon button on the right. */
+  onEdit?: () => void;
+  /** Asks to delete via a Trash2 icon button on the right. */
+  onDelete?: () => void;
+};
+
 /**
- * The Records section of a Transaction's details panel: every record linked to the transaction, each clickable to open
- * its own details with quick Edit and Delete buttons, followed by how much of the transaction's amount is linked and
+ * A compact card for a linked record, transaction, or account: shows its kind, label, optional description and
+ * amount, and right-side icon actions (Open with ArrowUpRight, plus optional Edit and Delete).
+ */
+export function LinkedItemCard({
+  kind,
+  label,
+  description,
+  amount,
+  surface = 'muted',
+  onOpen,
+  onEdit,
+  onDelete,
+}: LinkedItemCardProps) {
+  return (
+    <div
+      className={classes(
+        'group flex items-center gap-2 rounded-md border border-border px-3 py-2 hover:border-border-strong',
+        surface === 'surface' ? 'bg-surface' : 'bg-surface-muted',
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+        {onOpen ? (
+          <button
+            type="button"
+            aria-label={`Open ${kind} ${label}`}
+            onClick={onOpen}
+            className={classes(
+              'font-caption inline-flex w-fit cursor-pointer items-center gap-0.5 rounded-xs text-text-muted hover:text-heading',
+              focusRing,
+            )}
+          >
+            <span>{kind}</span>
+            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
+          </button>
+        ) : (
+          <span className="font-caption text-text-muted">{kind}</span>
+        )}
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
+          <CutText className="font-label text-heading">{label}</CutText>
+          {amount && (
+            <span className="font-numeric shrink-0 font-semibold whitespace-nowrap text-heading">{amount}</span>
+          )}
+        </div>
+        {description && <span className="font-caption line-clamp-2 break-words text-text-muted">{description}</span>}
+      </div>
+      {(onEdit || onDelete) && (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onEdit && (
+            <Tooltip content="Edit">
+              <RowIconButton icon={SquarePen} label={`Edit ${kind} ${label}`} onClick={onEdit} />
+            </Tooltip>
+          )}
+          {onDelete && (
+            <Tooltip content="Delete">
+              <RowIconButton icon={Trash2} label={`Delete ${kind} ${label}`} onClick={onDelete} />
+            </Tooltip>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The Records section of a Transaction's details panel: every record linked to the transaction, each with an Open
+ * link button (and optional Edit and Delete buttons), followed by how much of the transaction's amount is linked and
  * what is left.
  */
 export function TransactionRecordsSection({
@@ -104,61 +187,17 @@ export function TransactionRecordsSection({
             const key = `${record.table}-${record.id}-${record.direction ?? ''}`;
             const kind = recordKindLabel(record);
             const formattedAmount = `${formatAmount(record.original_amount)} ${currency}`;
-            const body = (
-              <>
-                <span className="flex min-w-0 flex-col gap-0.5 text-left">
-                  <span className="font-caption text-text-muted">{kind}</span>
-                  <CutText className="font-label text-heading">{record.label}</CutText>
-                  {record.description && (
-                    <span className="font-caption break-words text-text-muted">{record.description}</span>
-                  )}
-                </span>
-                <span className="font-numeric shrink-0 font-semibold whitespace-nowrap text-heading">
-                  {formattedAmount}
-                </span>
-              </>
-            );
             return (
-              <li
-                key={key}
-                className="group flex items-center gap-2 rounded-md border border-border bg-surface-muted px-3 py-2 hover:border-border-strong"
-              >
-                {onOpenRecord ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenRecord(record)}
-                    className={classes(
-                      'flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-sm',
-                      focusRing,
-                    )}
-                  >
-                    {body}
-                  </button>
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center justify-between gap-3">{body}</div>
-                )}
-                {(onEditRecord || onDeleteRecord) && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {onEditRecord && (
-                      <Tooltip content="Edit">
-                        <RowIconButton
-                          icon={SquarePen}
-                          label={`Edit ${kind} ${record.label}`}
-                          onClick={() => onEditRecord(record)}
-                        />
-                      </Tooltip>
-                    )}
-                    {onDeleteRecord && (
-                      <Tooltip content="Delete">
-                        <RowIconButton
-                          icon={Trash2}
-                          label={`Delete ${kind} ${record.label}`}
-                          onClick={() => onDeleteRecord(record)}
-                        />
-                      </Tooltip>
-                    )}
-                  </div>
-                )}
+              <li key={key}>
+                <LinkedItemCard
+                  kind={kind}
+                  label={record.label}
+                  description={record.description}
+                  amount={formattedAmount}
+                  onOpen={onOpenRecord ? () => onOpenRecord(record) : undefined}
+                  onEdit={onEditRecord ? () => onEditRecord(record) : undefined}
+                  onDelete={onDeleteRecord ? () => onDeleteRecord(record) : undefined}
+                />
               </li>
             );
           })}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Result } from '@services';
+import { MessageBox } from '../../components/base';
 import { RecordDialog } from '../../components/data';
 import type { SaveErrors } from '../../components/data';
 import type { DataPageConfig, ListPage } from '../data/useDataPage';
@@ -27,6 +28,8 @@ export type LinkedRecordDialogProps = {
   locked: readonly string[];
   /** What the notice above the form says of them. */
   notice: string;
+  /** Why the record was not made without the dialog, shown above the form: a refusal of Approve of a proposal. */
+  message?: string;
   /** Called after a save; the dialog is closed by the caller. */
   onSaved: () => void;
   onClose: () => void;
@@ -95,6 +98,7 @@ export function LinkedRecordDialog({
   record,
   locked,
   notice,
+  message,
   onSaved,
   onClose,
 }: LinkedRecordDialogProps) {
@@ -119,6 +123,12 @@ export function LinkedRecordDialog({
   }, [config]);
   if (!choices) return null;
   const page = { choices, scope: undefined };
+  const shown = (
+    <>
+      {lockedNotice(notice)}
+      {message && <MessageBox kind="error">{message}</MessageBox>}
+    </>
+  );
   const initial =
     mode === 'add' ? initialValues(config, choices, record) : (config.valuesOf?.(record as { id: number }) ?? record);
   const save = async (values: Record<string, unknown>) => {
@@ -131,14 +141,14 @@ export function LinkedRecordDialog({
     return errors;
   };
   return (
-    config.dialog?.({ mode, initial, locked, notice: lockedNotice(notice), page, onSave: save, onClose }) ?? (
+    config.dialog?.({ mode, initial, locked, notice: shown, page, onSave: save, onClose }) ?? (
       <RecordDialog
         title={title}
         mode={mode}
         fields={lockFields(config.fields, locked)}
         page={page}
         initial={initial}
-        notice={lockedNotice(notice)}
+        notice={shown}
         onSave={save}
         onClose={onClose}
       />

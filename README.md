@@ -43,6 +43,7 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 - [Transactions](docs/transactions.md) — every operation of an imported bank or broker statement, on its account.
 - [Statements](docs/statements.md) — every imported statement file, what it wrote, and its undo.
 - [Transaction Links](docs/transaction-links.md): records made of transactions, the status of a transaction, and Reconciliation.
+- [Classification Rules](docs/classification-rules.md): rules that propose a record or Ignore for every pending transaction, the proposals, and Approve.
 - [Investments](docs/investments.md) — record buys and sales of stocks by broker, with their proceeds.
 - [Dividends](docs/dividends.md) — record dividends by broker and stock.
 - [Stocks](docs/stocks.md) — the stocks records name, with their asset class and currency.

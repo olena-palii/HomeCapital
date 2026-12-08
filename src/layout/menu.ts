@@ -16,6 +16,7 @@ import {
   HandCoins,
   Landmark,
   ListChecks,
+  ListFilter,
   Percent,
   PiggyBank,
   Repeat2,
@@ -56,6 +57,7 @@ export type PageId =
   | 'data/institutions'
   | 'data/transactions'
   | 'data/reconciliation'
+  | 'data/classification-rules'
   | 'data/statements'
   | 'data/statement-formats'
   | 'reports/cash-flow'
@@ -90,6 +92,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/transactions', 'Transactions', ScrollText),
         dataItem('data/reconciliation', 'Reconciliation', ListChecks),
+        dataItem('data/classification-rules', 'Classification Rules', ListFilter),
         dataItem('data/statements', 'Statements', FileStack),
         dataItem('data/statement-formats', 'Statement Formats', FileCog),
       ],

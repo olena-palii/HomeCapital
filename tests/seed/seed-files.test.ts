@@ -22,12 +22,22 @@ function newCryptoCurrencies() {
   return createServices(memoryDb(), new FakeRatesClient(), () => NOW).cryptoCurrencies;
 }
 
+function newRules() {
+  return createServices(memoryDb(), new FakeRatesClient(), () => NOW).rules;
+}
+
 describe('seedNewDatabase with the real seed files', () => {
   it('seedNewDatabase loads the categories.csv', () => {
     const cats = newCategories();
     const rates = newRateService();
     const results = loadSeeds(
-      { categories: cats, institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      {
+        categories: cats,
+        institutions: newInstitutions(),
+        cryptoCurrencies: newCryptoCurrencies(),
+        rates,
+        rules: newRules(),
+      },
       SEED_DIR,
     );
     expect(results.categories).toMatchObject({ imported: 18, failed: 0 });
@@ -54,6 +64,7 @@ describe('seedNewDatabase with the real seed files', () => {
         institutions: newInstitutions(),
         cryptoCurrencies: newCryptoCurrencies(),
         rates: newRateService(),
+        rules: newRules(),
       },
       SEED_DIR,
     );
@@ -65,7 +76,13 @@ describe('seedNewDatabase with the real seed files', () => {
   it('seedNewDatabase loads the rates.csv', () => {
     const rates = newRateService(() => new Date(2026, 0, 1, 12, 0, 0));
     const results = loadSeeds(
-      { categories: newCategories(), institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      {
+        categories: newCategories(),
+        institutions: newInstitutions(),
+        cryptoCurrencies: newCryptoCurrencies(),
+        rates,
+        rules: newRules(),
+      },
       SEED_DIR,
     );
     expect(results.rates).toMatchObject({ failed: 0 });

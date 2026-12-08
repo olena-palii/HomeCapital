@@ -3,6 +3,7 @@ import { createServices } from '@services';
 import { DrizzleRepository, incomes, memoryDb } from '@db';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 import { unwrap } from '../helpers';
+import { newBalanceServices } from '../balances/helpers';
 
 const IN_USE = 'Categories with related incomes cannot be deleted.\nPlease delete or reassign the incomes first.';
 
@@ -51,5 +52,25 @@ describe('IncomeCategoryService.relations', () => {
       { table: 'incomes', count: 1, currencies: ['EUR'] },
     ]);
     expect(services.incomeCategories.relations(ids.get('Unused')!)).toEqual([]);
+  });
+
+  it('a category a rule points at is not deleted, and the reason names rules', () => {
+    const services = newBalanceServices();
+    const category = unwrap(services.incomeCategories.create({ name: 'Salary' }));
+    unwrap(
+      services.rules.create({
+        name: 'Salary rule',
+        conditions: [{ field: 'description', operator: 'contains', values: ['x'] }],
+        results: [{ action: 'create', table: 'incomes', income_category_id: category.id }],
+      }),
+    );
+
+    expect(services.incomeCategories.delete(category.id)).toEqual({
+      ok: false,
+      issues: [
+        { message: 'Categories with related rules cannot be deleted.\nPlease delete or reassign the rules first.' },
+      ],
+    });
+    expect(services.incomeCategories.get(category.id)).not.toBeNull();
   });
 });

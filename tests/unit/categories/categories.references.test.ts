@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
+import { newBalanceServices } from '../balances/helpers';
 import { newExpenseServices, categoryId, stored } from '../expenses/helpers';
 import type { ExpenseServices } from '../expenses/helpers';
 
@@ -54,6 +55,26 @@ describe('ExpenseService.delete', () => {
     unwrap(services.expenses.delete(e.id));
     expect(services.expenses.list({ currency: 'UAH' }).total).toBe(0);
     expect(services.expenses.list({ currency: 'EUR' }).total).toBe(0);
+  });
+
+  it('a category a rule points at is not deleted, and the reason names rules', () => {
+    const services = newBalanceServices();
+    const category = unwrap(services.categories.create({ name: 'Groceries' }));
+    unwrap(
+      services.rules.create({
+        name: 'Groceries rule',
+        conditions: [{ field: 'description', operator: 'contains', values: ['x'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: category.id }],
+      }),
+    );
+
+    expect(services.categories.delete(category.id)).toEqual({
+      ok: false,
+      issues: [
+        { message: 'Categories with related rules cannot be deleted.\nPlease delete or reassign the rules first.' },
+      ],
+    });
+    expect(services.categories.get(category.id)).not.toBeNull();
   });
 });
 

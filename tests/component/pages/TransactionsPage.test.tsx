@@ -68,6 +68,7 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   created_at: 0,
   updated_at: 0,
   origin: 'imported',
+  proposal: null,
   ...fields,
 });
 

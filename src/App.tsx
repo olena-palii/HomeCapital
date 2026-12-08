@@ -25,6 +25,7 @@ import { TransactionsPage } from './pages/TransactionsPage';
 import { ReconciliationPage } from './pages/ReconciliationPage';
 import { StatementsPage } from './pages/StatementsPage';
 import { StatementFormatsPage } from './pages/StatementFormatsPage';
+import { ClassificationRulesPage } from './pages/ClassificationRulesPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { CashFlowReportPage } from './pages/CashFlowReportPage';
 import { ExpensesReportPage } from './pages/ExpensesReportPage';
@@ -466,6 +467,7 @@ function Page({
   if (page === 'data/cards') return <CardsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
   if (page === 'data/statement-formats') return <StatementFormatsPage />;
+  if (page === 'data/classification-rules') return <ClassificationRulesPage />;
   if (page === 'data/stocks') return <StocksPage />;
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;

@@ -94,8 +94,33 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent)
-        .slice(0, 3),
-    ).toEqual(['Transactions', 'Reconciliation', 'Statements']);
+        .slice(0, 2),
+    ).toEqual(['Transactions', 'Reconciliation']);
+  });
+
+  it('the page is in the menu after Reconciliation', async () => {
+    installShellApi({
+      rules: {
+        list: () => Promise.resolve(emptyList()),
+        conditionFields: () => Promise.resolve([]),
+      },
+      institutions: { choices: () => Promise.resolve([]) },
+      accounts: { choices: () => Promise.resolve([]) },
+      categories: { choices: () => Promise.resolve([]) },
+      incomeCategories: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+    expect(
+      screen
+        .getByRole('region', { name: 'Statements' })
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent)
+        .slice(1, 3),
+    ).toEqual(['Reconciliation', 'Classification Rules']);
+    await menuItem(screen, 'Statements', 'Classification Rules').click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Classification Rules');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Classification Rules' })).toBeVisible();
   });
 
   it('Open transaction shows Reconciliation on the tab of its status, with its details', async () => {
@@ -214,7 +239,7 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent),
-    ).toEqual(['Transactions', 'Reconciliation', 'Statements', 'Statement Formats']);
+    ).toEqual(['Transactions', 'Reconciliation', 'Classification Rules', 'Statements', 'Statement Formats']);
     await menuItem(screen, 'Statements', 'Statement Formats').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Statement Formats');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Statement Formats' })).toBeVisible();

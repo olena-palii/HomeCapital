@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { ButtonsPage } from './pages/Buttons';
 import { DataTablePage, DetailsPanelPage, TotalBlockPage } from './pages/Data';
+import { ClassificationRulesPage } from './pages/ClassificationRules';
 import { TransactionLinksPage } from './pages/TransactionLinks';
 import { DialogsPage, RecordDialogsPage } from './pages/Dialogs';
 import { TransferCardsPage } from './pages/TransferCards';
@@ -81,6 +82,7 @@ export const galleryGroups: GalleryGroup[] = [
       { id: 'data/table', label: 'Data table & toolbar', component: DataTablePage },
       { id: 'data/details', label: 'Details panel', component: DetailsPanelPage },
       { id: 'data/transaction-links', label: 'Transaction links', component: TransactionLinksPage },
+      { id: 'data/classification-rules', label: 'Classification rules', component: ClassificationRulesPage },
     ],
   },
   {

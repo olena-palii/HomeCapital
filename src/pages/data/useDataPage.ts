@@ -149,8 +149,13 @@ export type DataPageConfig<
     hides?: (value: TFilter) => string[];
   };
   /**
+   * False for a page whose rows open only by their Edit button: a click on a row, or Enter on a focused one, then
+   * opens nothing. True by default.
+   */
+  rowOpens?: boolean;
+  /**
    * What the details panel of the page does differently (user-interface.md 4.1, Details Panel). Every page has the
-   * panel: a click on a row, or Enter on a focused one, opens it.
+   * panel: a click on a row, or Enter on a focused one, opens it, unless `rowOpens` is false.
    */
   details?: {
     /** Title of the panel when it is not the record name and "Details": "Category Details" for an income category. */

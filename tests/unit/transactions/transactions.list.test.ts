@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { TransactionListOptions, TransactionProposal } from '@services';
 import { unwrap } from '../helpers';
 import { addAccount, addRate, HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
@@ -153,6 +154,121 @@ describe('TransactionService.list', () => {
   it('gives the statuses of the stored transactions, each once', () => {
     const { services } = withTransactions();
     expect(services.transactions.options('bank_status')).toEqual(['Done', 'Pending']);
+  });
+
+  it('list rows carry the proposal with its label and one of the four levels, and the filters proposal and level keep them', () => {
+    const { services, food, tx, link } = linksSetup();
+    const rule = (name: string, values: Record<string, unknown>) =>
+      unwrap(
+        services.rules.create({
+          name,
+          conditions: [],
+          results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+          ...values,
+        }),
+      );
+    rule('Groceries', {
+      conditions: [{ field: 'description', operator: 'is', values: ['groceries'] }],
+      level: 'sure',
+    });
+    rule('Purchase', { conditions: [{ field: 'description', operator: 'is', values: ['purchase'] }] });
+    rule('Zero', {
+      conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
+      results: [{ action: 'ignore' }],
+    });
+    rule('Card check', {
+      conditions: [{ field: 'description', operator: 'is', values: ['card check'] }],
+      results: [
+        {
+          action: 'create',
+          table: 'incomes',
+          income_category_id: unwrap(services.incomeCategories.create({ name: 'Other' })).id,
+        },
+      ],
+    });
+    link('To savings', 'expenses', { original_amount: 300, category_id: food.id });
+    const proposals = (options: TransactionListOptions = {}): Record<string, TransactionProposal | null> =>
+      Object.fromEntries(
+        services.transactions
+          .list({ size: 100, ...options })
+          .items.map((item): [string, TransactionProposal | null] => [item.bank_description ?? '', item.proposal]),
+      );
+
+    expect(proposals({ currency: 'EUR' })).toEqual({
+      Groceries: { action: 'create', table: 'expenses', label: 'Expense · Food', level: 'sure' },
+      Purchase: { action: 'create', table: 'expenses', label: 'Expense · Food', level: 'suggestion' },
+      'Card check': { action: null, table: null, label: 'Several matches', level: 'conflict' },
+      Salary: { action: null, table: null, label: null, level: 'unmatched' },
+      'Money back': { action: null, table: null, label: null, level: 'unmatched' },
+      Dividend: { action: null, table: null, label: null, level: 'unmatched' },
+      'To savings': null,
+    });
+    expect(Object.keys(proposals({ proposal: ['expenses'] })).sort()).toEqual(['Groceries', 'Purchase']);
+    expect(Object.keys(proposals({ currency: 'EUR', proposal: ['ignore'] }))).toEqual(['Card check']);
+    expect(Object.keys(proposals({ level: ['conflict', 'sure'] })).sort()).toEqual(['Card check', 'Groceries']);
+    expect(Object.keys(proposals({ currency: 'EUR', level: ['unmatched'] })).sort()).toEqual([
+      'Dividend',
+      'Money back',
+      'Salary',
+    ]);
+    expect(proposals({ id: [tx('Purchase')] })).toEqual({
+      Purchase: { action: 'create', table: 'expenses', label: 'Expense · Food', level: 'suggestion' },
+    });
+  });
+
+  it('the filter proposal keeps a transaction when any of its matches is of it, and the filter level keeps Choice', () => {
+    const { services, food } = linksSetup();
+    unwrap(
+      services.rules.create({
+        name: 'Shop',
+        conditions: [{ field: 'description', operator: 'is', values: ['purchase'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }, { action: 'ignore' }],
+      }),
+    );
+    unwrap(
+      services.rules.create({
+        name: 'Groceries',
+        conditions: [{ field: 'description', operator: 'is', values: ['groceries'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+      }),
+    );
+    const listed = (options: TransactionListOptions) =>
+      services.transactions
+        .list({ size: 100, ...options })
+        .items.map((item) => item.bank_description)
+        .sort();
+
+    expect(listed({ proposal: ['ignore'] })).toEqual(['Purchase']);
+    expect(listed({ currency: 'EUR', proposal: ['expenses'] })).toEqual(['Groceries', 'Purchase']);
+    expect(listed({ currency: 'EUR', proposal: ['incomes'] })).toEqual([]);
+    expect(listed({ currency: 'EUR', level: ['choice'] })).toEqual(['Purchase']);
+  });
+
+  it('the filter proposal keeps a transaction by the matches of the rules that count only', () => {
+    const { services, food } = linksSetup();
+    unwrap(
+      services.rules.create({
+        name: 'Money out',
+        conditions: [{ field: 'amount', operator: 'less than', values: [0] }],
+        results: [{ action: 'ignore' }],
+      }),
+    );
+    unwrap(
+      services.rules.create({
+        name: 'Groceries',
+        conditions: [{ field: 'description', operator: 'is', values: ['groceries'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+        priority: 10,
+      }),
+    );
+    const listed = (options: TransactionListOptions) =>
+      services.transactions
+        .list({ currency: 'EUR', size: 100, ...options })
+        .items.map((item) => item.bank_description)
+        .sort();
+
+    expect(listed({ proposal: ['ignore'] })).toEqual(['Purchase', 'To savings']);
+    expect(listed({ proposal: ['expenses'] })).toEqual(['Groceries']);
   });
 });
 

@@ -91,9 +91,24 @@ export { ForSection } from './ForSection';
 export type { ForSectionProps } from './ForSection';
 export { TransactionStatusBadge } from './TransactionStatusBadge';
 export type { TransactionStatus, TransactionStatusBadgeProps } from './TransactionStatusBadge';
-export { TransactionRecordsSection } from './TransactionRecordsSection';
-export type { LinkTable, LinkedRecordItem, TransactionRecordsSectionProps } from './TransactionRecordsSection';
+export { LinkedItemCard, TransactionRecordsSection } from './TransactionRecordsSection';
+export type {
+  LinkTable,
+  LinkedItemCardProps,
+  LinkedRecordItem,
+  TransactionRecordsSectionProps,
+} from './TransactionRecordsSection';
 export { RecordTransactionSection } from './RecordTransactionSection';
 export type { LinkedTransactionInfo, RecordTransactionSectionProps } from './RecordTransactionSection';
 export { LockedFieldsNotice } from './LockedFieldsNotice';
 export type { LockedFieldsNoticeProps } from './LockedFieldsNotice';
+export { LevelBadge } from './LevelBadge';
+export type { LevelBadgeProps, ProposalLevel } from './LevelBadge';
+export { ProposalSection } from './ProposalSection';
+export type { ProposalMatchItem, ProposalSectionProps } from './ProposalSection';
+export { ConditionRowEditor, TextTagInput } from './ConditionRowEditor';
+export type { ConditionRowEditorProps, TextTagInputProps } from './ConditionRowEditor';
+export { NUMBER_OPERATORS, startOperator, valueKind } from './conditions';
+export type { ConditionDraft, ConditionFieldKind, ConditionFieldOption } from './conditions';
+export { ResultCardEditor } from './ResultCardEditor';
+export type { ResultCardEditorProps, ResultDraft, ResultKind, ResultOptions } from './ResultCardEditor';

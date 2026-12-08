@@ -296,3 +296,93 @@ export type LinkTable = (typeof linkTables)[number];
 /** The status of a transaction: worked out from its records, apart from ignored. */
 export const transactionStatuses = ['pending', 'approved', 'ignored'] as const;
 export type TransactionStatus = (typeof transactionStatuses)[number];
+
+/** What a classification rule does with a transaction it fits: makes a record of a table, or ignores it. */
+export const ruleActions = ['create', 'ignore'] as const;
+export type RuleAction = (typeof ruleActions)[number];
+
+/** The tables a rule of `create` makes a record of. */
+export const ruleTables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'] as const;
+export type RuleTable = (typeof ruleTables)[number];
+
+/** How sure a rule is: a Sure proposal is approved for a selection, a Suggestion only one by one. */
+export const ruleLevels = ['sure', 'suggestion'] as const;
+export type RuleLevel = (typeof ruleLevels)[number];
+
+/** The values of a transaction a condition of a rule reads. */
+export const ruleFields = [
+  'description',
+  'counterparty',
+  'counterparty_account',
+  'bank_category',
+  'transaction_type',
+  'direction',
+  'bank_status',
+  'reference',
+  'transaction_id',
+  'variable_symbol',
+  'constant_symbol',
+  'specific_symbol',
+  'commission_type',
+  'commission_description',
+  'external_commission',
+  'asset',
+  'amount',
+  'bank_original_amount',
+  'exchange_rate',
+  'balance_after',
+  'commission',
+  'counterparty_amount',
+  'quantity',
+  'price',
+  'institution',
+  'account',
+  'currency',
+  'bank_original_currency',
+  'commission_currency',
+  'counterparty_currency',
+  'date',
+  'bank_date',
+] as const;
+export type RuleField = (typeof ruleFields)[number];
+
+/** How a condition of a rule compares the value of a transaction with its own values. */
+export const ruleOperators = [
+  'is',
+  'is not',
+  'contains',
+  'does not contain',
+  'starts with',
+  'ends with',
+  'is one of',
+  'is not one of',
+  'is empty',
+  'is not empty',
+  'contains one of',
+  'does not contain any of',
+  'does not start with',
+  'starts with one of',
+  'does not start with any of',
+  'does not end with',
+  'ends with one of',
+  'does not end with any of',
+  'equals',
+  'does not equal',
+  'greater than',
+  'less than',
+  'between',
+  'before',
+  'after',
+] as const;
+export type RuleOperator = (typeof ruleOperators)[number];
+
+/** The level of a rule as it is listed: its own, or `choice` for a rule of several results. */
+export const ruleListLevels = ['sure', 'suggestion', 'choice'] as const;
+export type RuleListLevel = (typeof ruleListLevels)[number];
+
+/**
+ * The level of the proposal of a transaction: of its one result, `choice` for several results its rules agree on,
+ * `conflict` for rules that do not agree, `unmatched` for none.
+ */
+export const proposalLevels = ['sure', 'suggestion', 'choice', 'conflict', 'unmatched'] as const;
+export type ProposalLevel = (typeof proposalLevels)[number];

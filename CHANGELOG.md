@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.80.0] - 2026-12-08 - Classification Rules
+
+### Added
+
+- Classification Rules page: rules of conditions that propose a record, Ignore, or several to choose from.
+- Rule priority: a narrower rule covers a general one instead of a conflict.
+- Proposal and Level of every pending transaction on Reconciliation, with their filters.
+- Approve of a proposal for one transaction or for a selection.
+- Rules as a JSON file: export, import, and Export All and Import All.
+- A new database starts with the rule Zero amount.
+
+### Changed
+
+- Linked records in the transaction details open by the arrow beside their kind.
+
 ## [0.79.1] - 2026-12-08 - Short Month Dates
 
 ### Added

@@ -15,7 +15,7 @@ which transactions still wait.
 - [A linked record](#a-linked-record): what is locked, and what can still change
 - [The transaction changes](#the-transaction-changes): a later import or its undo
 - [The transaction goes away](#the-transaction-goes-away): its records go with it
-- [Reconciliation](#reconciliation): the page where transactions are reviewed
+- [Reconciliation](#reconciliation): the page where transactions are reviewed and proposals approved
 
 ## Global rules
 
@@ -181,7 +181,17 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 
 - [ ] Approved and Ignored show the transaction whose status changed last first.
 - [ ] The table has the columns, the search, and the filters of Transactions, without Status; a row has no actions.
-- [ ] Ignore is offered for the selection on Pending, Restore on Ignored.
+- [ ] Pending also has the columns Proposal and Level and the filters Proposal and Level of the
+      [proposal](classification-rules.md#proposal); `Several matches` is in the color of an error, and Choice in the
+      color of Suggestion.
+- [ ] Approve and Ignore are offered for the selection on Pending, without a count, Restore on Ignored; Approve
+      follows [Approve for a selection](classification-rules.md#approve).
+- [ ] The details of a pending transaction with a proposal have the section Proposal under New record and Ignore,
+      above Linked Records: `Proposal`, `Proposal · 3 options`, or `Proposal · Several matches`, with a card per
+      match, in the order of the matches, with its result, its level, the lines of the conditions of its rules, the
+      names of its rules, Approve, and Edit (none for Ignore). Edit opens New record with the values of the match.
+- [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
+      the description under them, two lines at most.
 - [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.
 - [ ] The details close when the tab is left empty.
 - [ ] The toasts read `Transaction approved`, `Transaction ignored`, `Transaction restored`,

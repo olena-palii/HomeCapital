@@ -567,31 +567,32 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Data tab**
 
-| Section     | Item               | Icon                  |
-| ----------- | ------------------ | --------------------- |
-| STATEMENTS  | Transactions       | `ScrollText`          |
-|             | Reconciliation     | `ListChecks`          |
-|             | Statements         | `FileStack`           |
-|             | Statement Formats  | `FileCog`             |
-| EXPENSES    | Expenses           | `Receipt`             |
-|             | Categories         | `Tag`                 |
-| EARNINGS    | Incomes            | `Wallet`              |
-|             | Categories         | `Tag`                 |
-| ACCOUNTS    | Balances           | `PiggyBank`           |
-|             | Transfers          | `Repeat2`             |
-|             | Accounts           | `WalletCards`         |
-|             | Cards              | `CreditCard`          |
-|             | Banks & Brokers    | `Building2`           |
-| INVESTMENTS | Investments        | `TrendingUp`          |
-|             | Dividends          | `CircleDollarSign`    |
-|             | Stocks             | `ChartCandlestick`    |
-|             | Stock Prices       | `ChartLine`           |
-| CRYPTO      | Crypto Investments | `ChartNoAxesCombined` |
-|             | Crypto Currencies  | `Bitcoin`             |
-| RATES       | Currencies         | `Coins`               |
-|             | Rates              | `ArrowLeftRight`      |
-| FEES        | Taxes              | `FileText`            |
-|             | Commissions        | `Scale`               |
+| Section     | Item                 | Icon                  |
+| ----------- | -------------------- | --------------------- |
+| STATEMENTS  | Transactions         | `ScrollText`          |
+|             | Reconciliation       | `ListChecks`          |
+|             | Classification Rules | `ListFilter`          |
+|             | Statements           | `FileStack`           |
+|             | Statement Formats    | `FileCog`             |
+| EXPENSES    | Expenses             | `Receipt`             |
+|             | Categories           | `Tag`                 |
+| EARNINGS    | Incomes              | `Wallet`              |
+|             | Categories           | `Tag`                 |
+| ACCOUNTS    | Balances             | `PiggyBank`           |
+|             | Transfers            | `Repeat2`             |
+|             | Accounts             | `WalletCards`         |
+|             | Cards                | `CreditCard`          |
+|             | Banks & Brokers      | `Building2`           |
+| INVESTMENTS | Investments          | `TrendingUp`          |
+|             | Dividends            | `CircleDollarSign`    |
+|             | Stocks               | `ChartCandlestick`    |
+|             | Stock Prices         | `ChartLine`           |
+| CRYPTO      | Crypto Investments   | `ChartNoAxesCombined` |
+|             | Crypto Currencies    | `Bitcoin`             |
+| RATES       | Currencies           | `Coins`               |
+|             | Rates                | `ArrowLeftRight`      |
+| FEES        | Taxes                | `FileText`            |
+|             | Commissions          | `Scale`               |
 
 **Reports tab**
 
@@ -2174,9 +2175,11 @@ Where transactions are reviewed and records are made of them ([Transaction Links
 
 **Tabs** at the left under the title, each with its count: **Pending (3)** (warning, `Clock`), **Approved (12)** (success, `CircleCheck`), **Ignored (0)** (neutral, `EyeOff`). Pending opens first, oldest first; Approved and Ignored show the transaction whose status changed last first. A tab opens on page 1 with nothing selected.
 
-**Table**: the columns of [Transactions](#519-transactions) without Status, with Columns with data and Default columns, its search, and its filters without Status. A row has no actions. **Selection bar**: **Ignore (n)** on Pending, **Restore (n)** on Ignored; Approved takes no selection.
+**Table**: the columns of [Transactions](#519-transactions) without Status, with Columns with data and Default columns, its search, and its filters without Status. A row has no actions. Pending also has the columns **Proposal** (the label of the [proposal](../classification-rules.md#proposal): `Expense · Groceries`, `Ignore` in `text-muted`, `3 options` for a Choice, `Several matches` in `danger-text`) and **Level** (a `LevelBadge`: Sure success, Suggestion and Choice warning, Conflict error, Unmatched neutral; empty for a transaction with records, which has no proposal), and the filters **Proposal** (Expense, Income, Tax, Commission, Dividend, Ignore; a transaction is kept when any of its matches is of a chosen one) and **Level** (Sure, Suggestion, Choice, Conflict, Unmatched); another tab starts without these filters. **Selection bar**: **Approve** (success, `CircleCheck`) and **Ignore** on Pending, without a count, **Restore (n)** on Ignored; Approved takes no selection. Approve of the selection says `12 approved, 3 ignored. 5 left for review.` in a success toast, with `2 failed.` when a table refused; the toast is a warning when a table refused or nothing was approved or ignored, and its **Open** shows Approved, else Ignored when transactions were only ignored. When nothing was approved or ignored, the toast has no **Open** and the rows stay as they are. The open details stay on their transaction while it is still on Pending.
 
-**Details panel** "Transaction Details", with the status badge: every bank field that has a value, Bank Date and Bank Time only where they differ from Date and Time; on Pending a Primary **New record** button with a menu (Expense, Income, Tax, Commission, Dividend, Transfer, then Investment for a transaction on an account of a broker, or Crypto Investment for one on an account of a crypto exchange) and **Ignore**, disabled for a transaction with records; on Ignored **Restore**; then [Linked Records](#linked-records-and-transaction), each record with Edit and Delete. No Related Records and no History.
+**Details panel** "Transaction Details", with the status badge: every bank field that has a value, Bank Date and Bank Time only where they differ from Date and Time; on Pending a Primary **New record** button with a menu (Expense, Income, Tax, Commission, Dividend, Transfer, then Investment for a transaction on an account of a broker, or Crypto Investment for one on an account of a crypto exchange) and **Ignore**, disabled for a transaction with records; on Ignored **Restore**; then, for a pending transaction with a proposal, the section **Proposal** (`ProposalSection`), headed `Proposal`, `Proposal · 3 options`, or `Proposal · Several matches`, with a card per match, in the order of the matches: its result and its `LevelBadge`, the lines of the conditions of its rules each with a `success` check, the names of its rules in `text-muted`, and **Approve** (success) and **Edit** (secondary; none for Ignore); then [Linked Records](#linked-records-and-transaction), each record a `LinkedItemCard`: its kind with an `ArrowUpRight` that opens it, the label and the amount on one line, the description under them in two lines at most, and Edit and Delete. The card itself is not a button. No Related Records and no History.
+
+**Approve** of a match does what it says and moves the transaction with the toast `Transaction approved`, or `Transaction ignored` for Ignore. **Edit** of a match, and a refusal of Approve by the table, open the Add dialog of the table with the values of the match, the refusal in an error message box under the notice of locked fields.
 
 **New record** opens the Add dialog of the table with the date, the currency, the account, and the amount that is left. Account, Date, and Currency are disabled under the [notice of locked fields](#2-components): "Account, Date, and Currency follow the transaction."; the amount may be changed before saving. On a transfer the side made of the transaction is the only one the dialog opens with. An Investment opens with the broker of the account, Buy for money out or Sell for money in, the amount that is left without its sign, the quantity of the transaction, and the stock of its asset, or the asset as the bank wrote it when no stock has it; Date, Original Currency, Broker, and Operation are disabled under "Date, Currency, Broker, and Operation follow the transaction.". A Crypto Investment opens the same way with its exchange and the crypto currency of the asset, under "Date, Currency, Exchange, and Operation follow the transaction.".
 
@@ -2189,6 +2192,25 @@ Where transactions are reviewed and records are made of them ([Transaction Links
 | Ignored to Pending                    | `Transaction restored`                         | `RotateCcw`   |
 | Approved to Pending, a record changed | `Record changed: transaction moved to Pending` | `RotateCcw`   |
 | Approved to Pending, a record deleted | `Record deleted: transaction moved to Pending` | `RotateCcw`   |
+
+### 5.23 Classification Rules
+
+The rules of the user that propose a record or Ignore for every pending transaction ([Classification Rules](../classification-rules.md)). In the menu section Statements, after Reconciliation. Does not depend on the year.
+
+| Property     | Value                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| Record name  | Rule (in texts: "rule")                                                      |
+| Year         | **Does not depend on the year.** The year filter is shown but has no effect. |
+| Default sort | Name, A→Z                                                                    |
+| Total        | None                                                                         |
+
+**Title row**: **Add**, then **Import JSON** and **Export JSON** (secondary). Export JSON saves every rule as `rules-{today}.json`. Import JSON reads such a file: a rule of a name that is stored asks "Replace 2 rules?" with the names, and **Replace** replaces them; **Cancel** stores nothing. The rules of the file that were not stored are listed in an alert dialog, `Rule 2 "Pets": Category "Pets" is not found`, under "1 rule was not imported". No toast.
+
+**Columns**, each sortable, one line a row: Name, Enabled (a check or a cross, as Mandatory of Expenses), Priority (a number), Result (`Expense · Groceries`; `Ignore` in `text-muted`; `3 options` for a rule of several results), Level (a `LevelBadge`: Sure, Suggestion, or Choice for a rule of several results), Pending, Conflicts (`danger-text` above 0). A disabled rule is dimmed. A click on a row opens nothing: a rule opens by its Edit button. The selection offers Delete only.
+
+**Filters**: Result (multi-select: Expense, Income, Tax, Commission, Dividend, Ignore; a rule is kept when any of its results is of a chosen one), Level (multi-select: Sure, Suggestion, Choice), Enabled (All, Enabled, Disabled). **Search** looks at the name and the values of the conditions.
+
+**Add / Edit dialog** "Add Rule" / "Edit Rule" (wide): Name with Priority (a signed number box, 0 for a new rule, its message under it) and the switch Enabled beside it; then **Conditions** with "Matches when all conditions fit", each a card `Condition N` (`ConditionRowEditor`): Field (a dropdown with search, sorted by name), Operator (the operators of the field: for a text field the text operators then the number ones, for a number field the number ones then the text ones), and the value by the operator: a text box, a signed number box for a number operator on any field, a date picker, a list of typed values added on Enter, on Add, or on leaving the box for every text operator of a list, or a multi-select of institutions, accounts, or currencies, where a deleted one is `Deleted`; a remove button on every card but the only one; **Add condition**. Then **Results** with "Several results are offered to choose from", each a card `Result N` (`ResultCardEditor`): Result (Expense, Income, Tax, Commission, Dividend, Ignore) with its values: Category, Income Category, Tax Type and Tax Base, Commission Type, none for Dividend and Ignore; a remove button on every card but the only one; **Add result**. Then Level (Sure, Suggestion), shown only with one result. A message of the service is shown under Name, one of the conditions in an error message box under the heading Conditions, and one of the results in an error message box under the heading Results.
 
 ## 6. Report Pages
 

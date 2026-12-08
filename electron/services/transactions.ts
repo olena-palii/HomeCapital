@@ -4,6 +4,9 @@ import type {
   FilterOptions,
   OneOfSpec,
   Origin,
+  ProposalLevel,
+  RuleAction,
+  RuleTable,
   RateMatch,
   ReadRepository,
   Relation,
@@ -285,7 +288,26 @@ export type TransactionFilters = {
   status?: TransactionStatus[];
   /** These transactions: the one a page opens with its details. */
   id?: number[];
+  /** By the results of the proposal: a table, or `ignore`, of any of its matches. */
+  proposal?: (RuleTable | 'ignore')[];
+  /** By the level of the proposal. */
+  level?: ProposalLevel[];
 };
+
+/**
+ * The proposal of a pending transaction without records, as the view `transactions_list` works it out: the action,
+ * the table, and the label of its one match, or `Several matches`, and the level; none for a transaction without a
+ * candidate, which is `unmatched`.
+ */
+export type TransactionProposal = {
+  action: RuleAction | null;
+  table: RuleTable | null;
+  label: string | null;
+  level: ProposalLevel;
+};
+
+/** The columns of the view that hold the proposal. */
+const PROPOSAL_COLUMNS = ['proposal_action', 'proposal_table', 'proposal_label', 'proposal_level'] as const;
 
 /** What a selection of transactions filters by. */
 type TransactionSelectionFilter = FilterDtoOf<Fields> & TransactionFilters;
@@ -317,12 +339,22 @@ export type TransactionListRow = TransactionDto &
   Omit<ConvertedColumns, 'rate_match'> & { rate_match: RateMatch | null } & RecordAccountColumns &
   TransactionStatusColumns;
 
+/** A row of the view `transactions_list` with the columns of the proposal. */
+export type TransactionViewRow = TransactionListRow & {
+  proposal_action: RuleAction | null;
+  proposal_table: RuleTable | null;
+  proposal_label: string | null;
+  proposal_level: ProposalLevel | null;
+};
+
 type TransactionList = ConvertedService<TransactionDto, TransactionInsert, Fields, never, TransactionSummary>['list'];
 /** What `TransactionService.list` takes: filters, sort, pagination, and the currency to convert into. */
 export type TransactionListOptions = Omit<NonNullable<Parameters<TransactionList>[0]>, 'sortBy'> &
   TransactionFilters & { sortBy?: keyof (TransactionDto & ConvertedColumns & TransactionStatusColumns) };
 export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> & {
-  items: (ReturnType<TransactionList>['items'][number] & RecordAccountColumns & TransactionStatusColumns)[];
+  items: (ReturnType<TransactionList>['items'][number] &
+    RecordAccountColumns &
+    TransactionStatusColumns & { proposal: TransactionProposal | null })[];
 };
 
 /** A step of a statement: its rows, header first, and the field each header is read as. */
@@ -460,7 +492,7 @@ export class TransactionService extends ConvertedService<
 
   constructor(
     repository: Repository<TransactionDto, TransactionInsert>,
-    readRepository: ReadRepository<TransactionListRow>,
+    readRepository: ReadRepository<TransactionViewRow>,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly accounts: AccountService,
     private readonly cards: CardService,
@@ -1230,6 +1262,8 @@ export class TransactionService extends ConvertedService<
 
   /** Called before transactions are deleted, with their ids. */
   private readonly deletingListeners: ((ids: number[]) => void)[] = [];
+  /** Called after an import or its undo wrote transactions. */
+  private readonly writtenListeners: ((ids: number[]) => void)[] = [];
   /** Called after an import or its undo changed transactions. */
   private readonly changedListeners: ((changes: TransactionChange[]) => void)[] = [];
   /** The records made of transactions, which the links service knows. */
@@ -1242,6 +1276,33 @@ export class TransactionService extends ConvertedService<
    */
   onDeleting(listener: (ids: number[]) => void): void {
     this.deletingListeners.push(listener);
+  }
+
+  /**
+   * Adds a listener that is told which transactions an import or the undo of one wrote, created or changed, in the
+   * database transaction of the write.
+   * @param listener - called with the ids of the transactions.
+   */
+  onWritten(listener: (ids: number[]) => void): void {
+    this.writtenListeners.push(listener);
+  }
+
+  /** The transactions with a proposal any of whose matches is of one of the kinds; none until a source is set. */
+  private proposalKinds: (kinds: string[]) => number[] = () => [];
+
+  /**
+   * Sets what the filter `proposal` reads: the proposals are worked out by `ProposalService`, which sets it.
+   * @param source - the ids of the transactions with a match of any of the kinds, tables and `ignore`.
+   */
+  setProposalKinds(source: (kinds: string[]) => number[]): void {
+    this.proposalKinds = source;
+  }
+
+  /** Converts the written transactions, then tells the listeners which they are. */
+  protected override afterWrite(rows: TransactionDto[]): void {
+    super.afterWrite(rows);
+    const ids = rows.map((row) => row.id);
+    for (const listener of this.writtenListeners) listener(ids);
   }
 
   /**
@@ -1317,7 +1378,45 @@ export class TransactionService extends ConvertedService<
     const result = super.list(
       options as Parameters<ConvertedService<TransactionDto, TransactionInsert, Fields>['list']>[0],
     );
-    return { ...result, items: withAccountColumns(this.withStatus(result.items), this.accounts) };
+    const items = withAccountColumns(this.withStatus(result.items), this.accounts);
+    return { ...result, items: this.withProposal(items) };
+  }
+
+  /**
+   * Listed rows with their proposal as one value: read from the view, rows listed from the table get it there.
+   * @param rows - listed rows.
+   */
+  private withProposal<R extends { id: number }>(rows: R[]): (R & { proposal: TransactionProposal | null })[] {
+    if (rows.length === 0) return [];
+    const fromView = rows.every((row) => 'proposal_level' in row);
+    const [currency] = this.currencies.defaultCodes();
+    const viewRows = fromView
+      ? new Map<number, TransactionViewRow>()
+      : new Map(
+          (
+            this.statusView().export({
+              selection: { filter: { currency }, oneOf: [{ column: 'id', values: rows.map((row) => row.id) }] },
+              sort: [],
+            }) as TransactionViewRow[]
+          ).map((row) => [row.id, row]),
+        );
+    return rows.map((row) => {
+      const view = (fromView ? row : viewRows.get(row.id)) as Partial<TransactionViewRow> | undefined;
+      const own = Object.fromEntries(
+        Object.entries(row).filter(([key]) => !(PROPOSAL_COLUMNS as readonly string[]).includes(key)),
+      ) as R;
+      const level = view?.proposal_level ?? null;
+      const proposal =
+        level === null
+          ? null
+          : {
+              action: view?.proposal_action ?? null,
+              table: view?.proposal_table ?? null,
+              label: view?.proposal_label ?? null,
+              level,
+            };
+      return { ...own, proposal };
+    });
   }
 
   /**
@@ -1388,6 +1487,8 @@ export class TransactionService extends ConvertedService<
       operation: operations,
       status: statuses,
       id: ids,
+      proposal: proposals,
+      level: levels,
       ...own
     } = filter ?? {};
     const options = accountInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, institutionIds);
@@ -1404,6 +1505,21 @@ export class TransactionService extends ConvertedService<
       // Only the ids: one group per transaction of the status.
       const ids = this.statusView()
         .sum({ filter: { currency }, oneOf: [{ column: 'status', values: statuses }], column: 'id', groupBy: ['id'] })
+        .map((row) => row.id);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
+    if (proposals?.length) {
+      const ids = this.proposalKinds(proposals);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
+    const byProposal = [
+      ...(levels?.length ? [{ column: 'proposal_level', values: levels }] : []),
+    ] as unknown as OneOfSpec<TransactionDto>[];
+    if (byProposal.length > 0 && view) options.oneOf = [...(options.oneOf ?? []), ...byProposal];
+    else if (byProposal.length > 0) {
+      const [currency] = this.currencies.defaultCodes();
+      const ids = this.statusView()
+        .sum({ filter: { currency }, oneOf: byProposal, column: 'id', groupBy: ['id'] })
         .map((row) => row.id);
       options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
     }

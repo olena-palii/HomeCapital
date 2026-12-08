@@ -45,7 +45,7 @@ describe('TransactionRecordsSection', () => {
     const region = screen.getByRole('region', { name: 'Linked Records' });
     const lines = [...region.element().querySelectorAll('li')].map((line) => line.textContent);
     expect(lines).toEqual([
-      'IncomeSalaryNovember salary1,000.00 EUR',
+      'IncomeSalary1,000.00 EURNovember salary',
       'TaxIncome150.00 EUR',
       'Transfer (outgoing)Savings20.00 EUR',
     ]);
@@ -72,5 +72,22 @@ describe('TransactionRecordsSection', () => {
     expect(onEditRecord).toHaveBeenCalledWith(records[1]);
     await screen.getByRole('button', { name: 'Delete Transfer (outgoing) Savings' }).click();
     expect(onDeleteRecord).toHaveBeenCalledWith(records[2]);
+  });
+
+  it('a linked record opens by the arrow beside its kind, and shows its description under the label and the amount', async () => {
+    const onOpenRecord = vi.fn();
+    const screen = await render(section({ onOpenRecord }));
+
+    const card = screen.getByRole('listitem').first();
+    const open = card.getByRole('button', { name: 'Open Income Salary' });
+    await expect.element(open).toHaveTextContent('Income');
+    expect(open.element().querySelector('.lucide-arrow-up-right')).not.toBeNull();
+    expect(card.getByRole('button').elements()).toHaveLength(1);
+    await open.click();
+    expect(onOpenRecord).toHaveBeenCalledWith(records[0]);
+
+    const top = (text: string) => card.getByText(text, { exact: true }).element().getBoundingClientRect();
+    expect(top('Salary').top).toBe(top('1,000.00 EUR').top);
+    expect(top('November salary').top).toBeGreaterThanOrEqual(top('Salary').bottom);
   });
 });

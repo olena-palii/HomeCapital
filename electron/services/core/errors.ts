@@ -60,6 +60,10 @@ export function errorNonNegative(name: string): string {
   return `${readable(name)} must be 0 or greater`;
 }
 
+export function errorWholeNumber(name: string): string {
+  return `${readable(name)} must be a whole number`;
+}
+
 export function errorMaxDecimals(name: string, max: number): string {
   return `${readable(name)} must have ${max} decimals or less`;
 }

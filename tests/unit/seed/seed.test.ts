@@ -92,12 +92,46 @@ describe('loadSeeds', () => {
     expect(names.filter((name) => name === 'Taxes' || name === 'Commissions')).toEqual([]);
   });
 
+  it('the seed gives a new database the rule Zero amount: amount equals 0, Ignore, Sure, priority 100', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
+    fs.copyFileSync('electron/db/seed/rules.json', path.join(dir, 'rules.json'));
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
+    loadSeeds(services, dir);
+    expect(
+      services.rules.list().items.map(({ name, enabled, conditions, results, level, priority, origin }) => ({
+        name,
+        enabled,
+        conditions,
+        results: results.map(({ action, table }) => ({ action, table })),
+        level,
+        priority,
+        origin,
+      })),
+    ).toEqual([
+      {
+        name: 'Zero amount',
+        enabled: true,
+        conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
+        results: [{ action: 'ignore', table: null }],
+        level: 'sure',
+        priority: 100,
+        origin: 'preloaded',
+      },
+    ]);
+  });
+
   it('skips a failed seed and continues with the next file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.writeFileSync(path.join(dir, 'rates.csv'), 'date,from_currency,to_currency,rate\n2025-12-31,USD,UAH,42.3\n');
     const rates = newRateService();
     const results = loadSeeds(
-      { categories: newCategories(), institutions: newInstitutions(), cryptoCurrencies: newCryptoCurrencies(), rates },
+      {
+        categories: newCategories(),
+        institutions: newInstitutions(),
+        cryptoCurrencies: newCryptoCurrencies(),
+        rates,
+        rules: createServices(memoryDb(), new FakeRatesClient(), () => NOW).rules,
+      },
       dir,
     );
     expect(results.categories).toBeUndefined();

@@ -10,6 +10,7 @@ import {
   errorPositive,
   errorMaxDecimals,
   errorNonNegative,
+  errorWholeNumber,
   errorUnsupportedCurrency,
   errorUnknownCode,
   errorUnrecognized,
@@ -397,6 +398,13 @@ export class PositiveNumberField extends NumberField {
 export class SignedNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema, decimals);
+  }
+}
+
+/** A whole number: negative, zero, or positive. */
+export class WholeNumberField extends NumberField {
+  constructor(name: string) {
+    super(name, (schema) => schema.int(errorWholeNumber(name)));
   }
 }
 

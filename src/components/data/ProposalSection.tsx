@@ -1,0 +1,73 @@
+import { Check, SquarePen } from 'lucide-react';
+import { Button, CutText } from '../base';
+import { LevelBadge } from './LevelBadge';
+
+/** One match of a proposal as its card shows it. */
+export type ProposalMatchItem = {
+  /** Tells the cards apart. */
+  key: string;
+  /** The result: `Expense · Groceries`, `Ignore`. */
+  label: string;
+  level: 'sure' | 'suggestion' | 'choice';
+  /** The conditions of its rules, a line each: `Description contains "SILPO"`. */
+  lines: string[];
+  /** The names of its rules: `Silpo groceries, Silpo-Food counterparty`. */
+  rules: string;
+  /** Whether Edit opens the record of the match: none for Ignore. */
+  editable: boolean;
+};
+
+export type ProposalSectionProps = {
+  /** What the heading adds after `Proposal ·` for several matches: `3 options`, `Several matches`; none for one. */
+  options?: string;
+  matches: ProposalMatchItem[];
+  onApprove: (match: ProposalMatchItem) => void;
+  onEdit: (match: ProposalMatchItem) => void;
+};
+
+/**
+ * The section Proposal of the details of a transaction: a card per match, in the order given, with its result and
+ * level, the lines of the conditions of its rules, each with a check, the names of its rules, and Approve and Edit.
+ */
+export function ProposalSection({ options, matches, onApprove, onEdit }: ProposalSectionProps) {
+  return (
+    <section aria-label="Proposal" className="flex flex-col gap-3 border-t border-border p-5">
+      <h3 className="font-overline text-text-muted uppercase">{options ? `Proposal · ${options}` : 'Proposal'}</h3>
+      <ul className="flex flex-col gap-2">
+        {matches.map((match) => (
+          <li
+            key={match.key}
+            aria-label={match.label}
+            className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <CutText className="font-label text-heading">{match.label}</CutText>
+              <LevelBadge level={match.level} />
+            </div>
+            {match.lines.length > 0 && (
+              <ul className="flex flex-col gap-1.5 rounded-md border border-border bg-surface px-3 py-2">
+                {match.lines.map((line, index) => (
+                  <li key={`${index}-${line}`} className="flex items-start justify-between gap-2">
+                    <span className="font-caption min-w-0 break-words text-text">{line}</span>
+                    <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <CutText className="font-caption text-text-muted">{match.rules}</CutText>
+            <div className="flex items-center gap-2 pt-0.5">
+              <Button variant="success" icon={Check} onClick={() => onApprove(match)}>
+                Approve
+              </Button>
+              {match.editable && (
+                <Button variant="secondary" icon={SquarePen} onClick={() => onEdit(match)}>
+                  Edit
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

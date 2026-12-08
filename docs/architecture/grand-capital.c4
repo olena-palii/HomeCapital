@@ -248,6 +248,9 @@ model {
         links = logic 'Links across records' {
           description 'fees, refunds, transaction-links: the fees of a record, the original of a refund, and the transaction a record was made of, across the tables of records'
         }
+        rules = logic 'Classification rules' {
+          description 'rules, rule-conditions, proposals: RuleService, the rules of the user with their conditions and the rules file; ProposalService, which reads RuleService and TransactionService, keeps the candidates of the rules, and writes the records of Approve through TransactionLinkService'
+        }
         reports = logic 'Reports and years' {
           description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, taxes-due, portfolio-valuation, account-balances, years: read only'
         }
@@ -260,6 +263,7 @@ model {
         build -[imports]-> accounts 'builds'
         build -[imports]-> records 'builds'
         build -[imports]-> links 'builds'
+        build -[imports]-> rules 'builds'
         build -[imports]-> reports 'builds'
         build -[imports]-> files 'builds'
 
@@ -272,6 +276,11 @@ model {
         links -[imports]-> accounts 'record-accounts'
         links -[imports]-> reference 'stocks; crypto-currencies as a type'
         links -[types]-> market 'RateService type; passed in'
+        rules -[types]-> links 'TransactionLinkService type: Approve makes records through it; passed in'
+        rules -[types]-> records 'TransactionService type: candidates of what an import wrote, and Ignore; categories as types'
+        rules -[imports]-> accounts 'record-accounts: how a rules file names an account; AccountService type'
+        rules -[types]-> reference 'institutions, stocks, currencies as types'
+        rules -[types]-> files 'FileService type: saving the rules file; passed in'
         reports -[types]-> records 'types only'
         reports -[imports]-> reference 'institutions: the id of Cash; the others types only'
         reports -[types]-> accounts 'AccountService type; passed in'
@@ -412,7 +421,7 @@ views {
     style app.main.services.records {
       color teal
     }
-    style app.main.services.links {
+    style app.main.services.links, app.main.services.rules {
       color indigo
     }
     style app.main.services.reports, app.main.services.files {

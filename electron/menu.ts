@@ -1,6 +1,6 @@
 import { Menu, dialog, shell } from 'electron';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
-import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES, FORMATS_FILE } from '@services';
+import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES, FORMATS_FILE, RULES_FILE } from '@services';
 import type { ExportAllResult, ImportAllResult, Result, Services } from '@services';
 import { log } from '@logger';
 
@@ -49,6 +49,7 @@ export function exportLines(result: Extract<ExportAllResult, { saved: true }>): 
       (table) => `${DATA_TRANSFER_FILES[table]}: ${result.rows[table]} exported`,
     ),
     `${FORMATS_FILE}: ${result.formats} exported`,
+    `${RULES_FILE}: ${result.rules} exported`,
   ];
 }
 
@@ -66,12 +67,21 @@ export function importLines(result: Extract<ImportAllResult, { opened: true }>):
       `${DATA_TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
     ];
   });
-  const { formats } = result;
-  if (!formats) return tables;
-  const line = formats.ok
-    ? `${formats.data.imported} imported, ${formats.data.existing.length} skipped`
-    : formats.issues.map((issue) => issue.message).join('; ');
-  return [...tables, `${FORMATS_FILE}: ${line}`];
+  const { formats, rules } = result;
+  const lines = [...tables];
+  if (formats) {
+    const line = formats.ok
+      ? `${formats.data.imported} imported, ${formats.data.existing.length} skipped`
+      : formats.issues.map((issue) => issue.message).join('; ');
+    lines.push(`${FORMATS_FILE}: ${line}`);
+  }
+  if (rules) {
+    const line = rules.ok
+      ? `${rules.data.imported} imported, ${rules.data.existing.length + rules.data.duplicates} skipped, ${rules.data.failed.length} failed`
+      : rules.issues.map((issue) => issue.message).join('; ');
+    lines.push(`${RULES_FILE}: ${line}`);
+  }
+  return lines;
 }
 
 /** Runs an export and shows its result. */

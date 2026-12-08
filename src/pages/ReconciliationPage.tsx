@@ -1,22 +1,25 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, CircleCheck, Clock, EyeOff, Plus, RotateCcw } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, Plus, RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { LinkedRecord, LinkTable, TransactionStatus } from '@services';
-import { ActionMenu, Button, Tabs, Toast, useLoadingIndicator } from '../components/base';
-import type { Tab, ToastTone } from '../components/base';
+import type { LinkedRecord, LinkTable, Proposal, ProposalMatch, TransactionStatus } from '@services';
+import { ActionMenu, Button, MultiSelect, Tabs, Toast, useLoadingIndicator } from '../components/base';
+import type { SelectOption, Tab, ToastTone } from '../components/base';
 import {
   ConfirmDeleteDialog,
   DataTable,
   DataToolbar,
   DetailsPanel,
+  FilterGroup,
+  LevelBadge,
   Pagination,
   PanelLoadsContext,
+  ProposalSection,
   TransactionStatusBadge,
   useHeldRecord,
   usePanelReveal,
 } from '../components/data';
-import type { Column, Detail, Selection } from '../components/data';
+import type { Column, Detail, ProposalMatchItem, Selection } from '../components/data';
 import { formatAmount, formatDate } from '../format/formatters';
 import { ReportShownContext } from '../components/reports/report-shown';
 import { classes } from '../styles/classes';
@@ -50,6 +53,84 @@ const table = transactionTable(false);
 type TableQuery = NonNullable<typeof table.query>;
 const tableQuery = table.query as TableQuery;
 
+/** The filters of the tab Pending besides those of the table: the result and the level of the proposal. */
+type ProposalFilter = { proposal: string[]; level: string[] };
+
+/** The filters of the page: those of the table, and those of the proposal, which only Pending sends. */
+type PageFilter = Parameters<typeof table.filters.render>[0] & ProposalFilter;
+
+const proposalOptions: SelectOption<string>[] = [
+  { value: 'expenses', label: 'Expense' },
+  { value: 'incomes', label: 'Income' },
+  { value: 'taxes', label: 'Tax' },
+  { value: 'commissions', label: 'Commission' },
+  { value: 'dividends', label: 'Dividend' },
+  { value: 'ignore', label: 'Ignore' },
+];
+
+const levelOptions: SelectOption<string>[] = [
+  { value: 'sure', label: 'Sure' },
+  { value: 'suggestion', label: 'Suggestion' },
+  { value: 'choice', label: 'Choice' },
+  { value: 'conflict', label: 'Conflict' },
+  { value: 'unmatched', label: 'Unmatched' },
+];
+
+/** The columns of the tab Pending besides those of the table: the proposal and its level. */
+const proposalColumns: Column<TransactionRow>[] = [
+  {
+    id: 'proposal',
+    header: 'Proposal',
+    kind: 'text',
+    render: (row) => {
+      const proposal = row.proposal;
+      if (!proposal?.label) return null;
+      const color =
+        proposal.level === 'conflict'
+          ? 'font-label text-danger-text'
+          : proposal.action === 'ignore'
+            ? 'font-body text-text-muted'
+            : 'font-body text-heading';
+      return <span className={color}>{proposal.label}</span>;
+    },
+  },
+  {
+    id: 'level',
+    header: 'Level',
+    kind: 'text',
+    // A pending transaction with records has no proposal, and no level.
+    render: (row) => (row.proposal ? <LevelBadge level={row.proposal.level} /> : null),
+  },
+];
+
+/** What the toast of Approve for a selection says: `12 approved, 3 ignored. 5 left for review. 2 failed.` */
+function approvedText(counts: { approved: number; ignored: number; left: number; failed: number }): string {
+  const done = [
+    ...(counts.approved > 0 ? [`${counts.approved} approved`] : []),
+    ...(counts.ignored > 0 ? [`${counts.ignored} ignored`] : []),
+  ];
+  const parts = [
+    ...(done.length > 0 ? [`${done.join(', ')}.`] : []),
+    ...(counts.left > 0 ? [`${counts.left} left for review.`] : []),
+    ...(counts.failed > 0 ? [`${counts.failed} failed.`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' ') : 'Nothing approved.';
+}
+
+/** A match of a proposal as its card shows it. */
+const matchItem = (match: ProposalMatch): ProposalMatchItem => ({
+  key: match.key,
+  label: match.label,
+  level: match.level,
+  lines: match.rules.flatMap((rule) => rule.lines),
+  rules: match.rules.map((rule) => rule.name).join(', '),
+  editable: match.action === 'create',
+});
+
+/** The match of a card among the matches of the proposal. */
+const matchOf = (proposal: Proposal, item: ProposalMatchItem) =>
+  proposal.matches.find((match) => match.key === item.key);
+
 /** The rows of a tab: the page shows no summary, so it asks for none. */
 const listWithoutSummary: typeof table.list = (request) =>
   window.api.transactions.list({ ...(request as object), summary: false });
@@ -66,7 +147,7 @@ const sortOf = (tab: TransactionStatus) =>
   tab === 'pending' ? { column: 'date', order: 'asc' as const } : { column: 'status_at', order: 'desc' as const };
 
 /** What a toast says of a transaction that left its tab, and the tab it went to. */
-type Moved = { message: string; tone: ToastTone; icon: LucideIcon; tab: TransactionStatus; id?: number };
+type Moved = { message: string; tone: ToastTone; icon: LucideIcon; tab?: TransactionStatus; id?: number };
 
 const approvedToast = (id: number): Moved => ({
   message: 'Transaction approved',
@@ -157,7 +238,15 @@ function lockedOnAdd(table: LinkTable, defaults: Record<string, unknown>, config
 
 /** The dialog the page shows, if any. */
 type Open =
-  | { kind: 'new'; table: LinkTable; transactionId: number; defaults: Record<string, unknown>; config: LinkConfig }
+  | {
+      kind: 'new';
+      table: LinkTable;
+      transactionId: number;
+      defaults: Record<string, unknown>;
+      config: LinkConfig;
+      /** Why Approve of the proposal made no record. */
+      message?: string;
+    }
   | { kind: 'edit'; record: LinkedRecord; transactionId: number; row: Record<string, unknown>; config: LinkConfig }
   | { kind: 'delete'; record: LinkedRecord; transactionId: number; status: TransactionStatus; currency: string }
   | null;
@@ -194,6 +283,34 @@ function detailsOf(columns: Column<TransactionRow>[], row: TransactionRow): Deta
   return details;
 }
 
+/** The groups of the filters of the proposal, on Pending only. */
+function proposalFilters<T extends ProposalFilter>(value: T, onChange: (value: T) => void) {
+  return (
+    <>
+      <FilterGroup title="Proposal" changed={value.proposal.length > 0}>
+        <MultiSelect
+          aria-label="Proposal"
+          value={value.proposal}
+          onChange={(proposal) => onChange({ ...value, proposal })}
+          options={proposalOptions}
+          placeholder="All proposals"
+          allLabel="All proposals"
+        />
+      </FilterGroup>
+      <FilterGroup title="Level" changed={value.level.length > 0}>
+        <MultiSelect
+          aria-label="Level"
+          value={value.level}
+          onChange={(level) => onChange({ ...value, level })}
+          options={levelOptions}
+          placeholder="All levels"
+          allLabel="All levels"
+        />
+      </FilterGroup>
+    </>
+  );
+}
+
 export type ReconciliationPageProps = {
   /** The header's year and currency. */
   scope: DataScope;
@@ -211,14 +328,28 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const [tab, setTab] = useState<TransactionStatus>(opened ?? 'pending');
   // The rows of the tab: the query of Transactions with the status of the tab.
   const query = useMemo(
-    () =>
-      (...args: Parameters<TableQuery>) => ({ ...tableQuery(...args), status: [tab] }),
+    () => (filters: PageFilter, scope: Parameters<TableQuery>[1]) => ({
+      ...tableQuery(filters, scope),
+      status: [tab],
+      ...(tab === 'pending' && filters.proposal.length > 0 && { proposal: filters.proposal }),
+      ...(tab === 'pending' && filters.level.length > 0 && { level: filters.level }),
+    }),
     [tab],
   );
   // The sort the page opens with is that of the tab it opens on.
   const [startTab] = useState(tab);
   const config = useMemo(
-    () => ({ ...table, list: listWithoutSummary, query, defaultSort: sortOf(startTab) }),
+    () => ({
+      ...table,
+      list: listWithoutSummary,
+      // The filters of the proposal ride along with those of the table, which the data page holds as they are.
+      query: query as unknown as TableQuery,
+      defaultSort: sortOf(startTab),
+      filters: {
+        ...table.filters,
+        defaults: { ...table.filters.defaults, proposal: [], level: [] } as typeof table.filters.defaults,
+      },
+    }),
     [query, startTab],
   );
   const state = useDataPage(config, scope);
@@ -238,7 +369,8 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const { filters, search } = state;
   const { year, currency, currencySymbol } = scope;
   // With original amounts, Amount and Currency show the amount as entered, as on Transactions.
-  const columns = useMemo(() => toggledColumns(table.columns, scope.converted), [scope.converted]);
+  const allColumns = useMemo(() => [...table.columns, ...(tab === 'pending' ? proposalColumns : [])], [tab]);
+  const columns = useMemo(() => toggledColumns(allColumns, scope.converted), [allColumns, scope.converted]);
   useEffect(() => {
     let current = true;
     const filter = { ...tableQuery(filters, { year, currency, currencySymbol }), search };
@@ -255,8 +387,9 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const [detailsId, setDetailsId] = useState<number | null>(links.details ?? null);
   const [own, setOwn] = useState<TransactionRow | null>(null);
   // Set by an action that moved the transaction off its tab: the details show the first row of the tab once the rows
-  // load again, or close when it is empty.
-  const [openFirst, setOpenFirst] = useState<number | null>(null);
+  // load again, or close when it is empty. With `maybe`, the action may have left it, and the details stay on it while
+  // it is still among the rows.
+  const [openFirst, setOpenFirst] = useState<{ id: number; maybe: boolean } | null>(null);
   // Set by Left or Right with the details open: the details show the first row of the page asked for once it loads.
   const [stepFirst, setStepFirst] = useState(false);
   // The transaction the details show in this render: the one asked for once the rows it waits for loaded, so the
@@ -264,8 +397,11 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   let shownId = detailsId;
   if (openFirst !== null && !state.loading) {
     setOpenFirst(null);
-    shownId = state.rows.find((row) => row.id !== openFirst)?.id ?? null;
-    setDetailsId(shownId);
+    const { id, maybe } = openFirst;
+    if (!maybe || !state.rows.some((row) => row.id === id)) {
+      shownId = state.rows.find((row) => row.id !== id)?.id ?? null;
+      setDetailsId(shownId);
+    }
   }
   if (stepFirst && !state.loading) {
     setStepFirst(false);
@@ -301,9 +437,34 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   // The values of the details change with Linked Records: the transaction before stays until they loaded for this one.
   const panelRow = useHeldRecord(detailsRow, ready);
 
+  // The proposal of the transaction of the details, while it has one with matches; loaded again after every load.
+  const proposed =
+    panelRow?.status === 'pending' && panelRow.proposal && panelRow.proposal.level !== 'unmatched' ? panelRow.id : null;
+  const [proposal, setProposal] = useState<{ id: number; data: Proposal } | null>(null);
+  useEffect(() => {
+    if (proposed === null) return;
+    let current = true;
+    void window.api.proposals.of(proposed).then((answer) => {
+      if (current && answer.ok && answer.data) setProposal({ id: proposed, data: answer.data });
+    });
+    return () => {
+      current = false;
+    };
+  }, [proposed, state.answer]);
+  const shownProposal = proposed !== null && proposal?.id === proposed ? proposal.data : null;
+  // Set while Approve of a match runs, and after an approval until the rows load again: a second click does nothing.
+  const approving = useRef(false);
+  useEffect(() => {
+    approving.current = false;
+  }, [state.answer]);
+
   /** Shows a tab with its sort, from page 1 and with nothing selected. */
   const showTab = (next: TransactionStatus, details: number | null = null) => {
     setTab(next);
+    // The filters of the proposal belong to Pending: another tab starts without them.
+    const own = state.filters as PageFilter;
+    if (next !== 'pending' && (own.proposal.length > 0 || own.level.length > 0))
+      state.setFilters({ ...own, proposal: [], level: [] } as typeof state.filters);
     state.setSelection(noSelection);
     state.setSort(sortOf(next));
     state.setPage(1);
@@ -318,10 +479,13 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     onWrite();
   };
 
-  /** A transaction left its tab: the rows load again, the first row left opens, and the toast says where it went. */
-  const moved = (id: number | undefined, toastOf: Moved) => {
+  /**
+   * A transaction left its tab: the rows load again, the first row left opens, and the toast says where it went.
+   * @param maybe - the transaction may have stayed: its details stay open while it is still on the tab.
+   */
+  const moved = (id: number | undefined, toastOf: Moved, maybe = false) => {
     written();
-    if (id !== undefined && id === detailsId) setOpenFirst(id);
+    if (id !== undefined && id === detailsId) setOpenFirst({ id, maybe });
     setToast({ ...toastOf, key: Date.now() });
   };
 
@@ -341,11 +505,72 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     moved(one ?? detailsId ?? undefined, restoredToast(result.restored === 1 ? one : undefined));
   };
 
-  /** Opens the dialog of a new record of a table, with what the transaction gives it. */
-  const newRecord = async (transactionId: number, table: LinkTable) => {
+  /**
+   * Opens the dialog of a new record of a table, with what the transaction gives it.
+   * @param values - the values of a match of the proposal over the defaults.
+   * @param message - why Approve of the match made no record.
+   */
+  const newRecord = async (
+    transactionId: number,
+    table: LinkTable,
+    values: Record<string, unknown> = {},
+    message?: string,
+  ) => {
     const defaults = await window.api.transactionLinks.defaults(transactionId, table);
     if (defaults.ok)
-      setOpen({ kind: 'new', table, transactionId, defaults: defaults.data, config: linkConfig(table, transactionId) });
+      setOpen({
+        kind: 'new',
+        table,
+        transactionId,
+        defaults: { ...defaults.data, ...values },
+        config: linkConfig(table, transactionId),
+        ...(message ? { message } : {}),
+      });
+  };
+
+  /**
+   * Approves a match of the proposal of a transaction: a refusal of its table opens New record with the values of
+   * the match and the reason.
+   */
+  const approveMatch = async (transactionId: number, data: Proposal, match: ProposalMatch) => {
+    if (approving.current) return;
+    approving.current = true;
+    const several = data.matches.length > 1;
+    const result = await (several
+      ? window.api.proposals.approve(transactionId, match.key)
+      : window.api.proposals.approve(transactionId));
+    // After an approval the section stays until the rows load again: another click waits for them.
+    if (!result.ok) approving.current = false;
+    if (result.ok)
+      return moved(
+        transactionId,
+        result.data.status === 'ignored' ? ignoredToast(transactionId) : approvedToast(transactionId),
+      );
+    if (match.table)
+      await newRecord(transactionId, match.table, match.record, result.issues.map((issue) => issue.message).join('\n'));
+  };
+
+  /** Approves the Sure proposals of the selection; the toast counts what was done and what was left. */
+  const approve = async (selection: number[] | object) => {
+    const result = await window.api.proposals.batchApprove(selection);
+    if (!result.ok) return;
+    state.setSelection(noSelection);
+    const { approved, ignored, failed } = result.data;
+    const message = approvedText(result.data);
+    // Nothing moved: the rows stay as they are, and the warning has no Open.
+    if (approved === 0 && ignored === 0)
+      return setToast({ message, tone: 'warning', icon: CircleAlert, key: Date.now() });
+    // Open shows where the transactions went; a toast of a refusal is a warning.
+    moved(
+      detailsId ?? undefined,
+      {
+        message,
+        tone: failed === 0 ? 'success' : 'warning',
+        icon: failed === 0 ? CircleCheck : CircleAlert,
+        tab: approved > 0 ? 'approved' : 'ignored',
+      },
+      true,
+    );
   };
 
   /** Opens Edit of a record of the transaction, with the record as its page lists it. */
@@ -427,7 +652,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                 search: state.search,
                 onSearchChange: state.setSearch,
                 columns: {
-                  all: table.columns,
+                  all: allColumns,
                   hidden: state.hidden,
                   onChange: state.chooseColumns,
                   defaults: { hidden: state.defaultHidden, onReset: state.showDefaultColumns },
@@ -441,7 +666,13 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                   ],
                 },
                 filters: {
-                  content: table.filters.render(state.filters, state.setFilters, { choices: state.choices, scope }),
+                  content: (
+                    <>
+                      {table.filters.render(state.filters, state.setFilters, { choices: state.choices, scope })}
+                      {tab === 'pending' &&
+                        proposalFilters(state.filters as PageFilter, state.setFilters as (value: PageFilter) => void)}
+                    </>
+                  ),
                   changed: state.filtersChanged,
                   onReset: state.resetFilters,
                 },
@@ -454,14 +685,24 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                       onChange: state.setSelection,
                       actions:
                         tab === 'pending' ? (
-                          <Button
-                            variant="secondary"
-                            toolbar
-                            icon={EyeOff}
-                            onClick={() => void ignore(state.selected())}
-                          >
-                            {`Ignore (${selectedCount})`}
-                          </Button>
+                          <>
+                            <Button
+                              variant="success"
+                              toolbar
+                              icon={CircleCheck}
+                              onClick={() => void approve(state.selected())}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              toolbar
+                              icon={EyeOff}
+                              onClick={() => void ignore(state.selected())}
+                            >
+                              Ignore
+                            </Button>
+                          </>
                         ) : (
                           <Button
                             variant="secondary"
@@ -522,6 +763,20 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               actions={actions}
               onClose={() => setDetailsId(null)}
             >
+              {shownProposal && shownProposal.matches.length > 0 && (
+                <ProposalSection
+                  options={shownProposal.matches.length > 1 ? (shownProposal.label ?? undefined) : undefined}
+                  matches={shownProposal.matches.map(matchItem)}
+                  onApprove={(item) => {
+                    const match = matchOf(shownProposal, item);
+                    if (match) void approveMatch(panelRow.id, shownProposal, match);
+                  }}
+                  onEdit={(item) => {
+                    const match = matchOf(shownProposal, item);
+                    if (match?.table) void newRecord(panelRow.id, match.table, match.record);
+                  }}
+                />
+              )}
               <LinkedRecords
                 id={detailsRow.id}
                 version={state.answer}
@@ -548,6 +803,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           record={open.defaults}
           locked={lockedOnAdd(open.table, open.defaults, open.config)}
           notice={open.config.lockedOnAdd?.notice ?? newLockedNotice}
+          message={open.message}
           onSaved={() => void recordWritten(open.transactionId)}
           onClose={() => setOpen(null)}
         />
@@ -583,7 +839,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           tone={toast.tone}
           icon={toast.icon}
           message={toast.message}
-          action={{ label: 'Open', onClick: () => showTab(toast.tab, toast.id ?? null) }}
+          action={toast.tab && { label: 'Open', onClick: () => toast.tab && showTab(toast.tab, toast.id ?? null) }}
           onClose={() => setToast(null)}
         />
       )}

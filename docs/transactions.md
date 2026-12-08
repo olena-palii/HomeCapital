@@ -206,6 +206,10 @@ to date when the institution changed it.
 - [ ] Flow Money In shows the transactions with an amount of 0 or more, Money Out those below zero.
 - [ ] Every transaction comes with its [status](transaction-links.md#status-of-a-transaction): Pending, Approved, or
       Ignored, and the status filter keeps those of the chosen ones.
+- [ ] A pending transaction without records comes with its [proposal](classification-rules.md#proposal): the
+      result, its label (`Expense · Groceries`, `Ignore`, `3 options`, `Several matches`), and its level (Sure,
+      Suggestion, Choice, Conflict, Unmatched); the filter by the result of the proposal keeps those with any match
+      of the chosen ones, and the filter by its level those of the chosen levels.
 - [ ] The bank statuses to filter by are those of every stored transaction, each once.
 - [ ] The original amount filter keeps transactions whose original amount, without its minus, is between the two
       bounds, as for [expenses](expenses.md#list-and-browse).

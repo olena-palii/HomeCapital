@@ -164,6 +164,18 @@ describe('registerHandlers', () => {
         ...['records', 'defaults', 'create', 'of'].map((m) => `transactionLinks:${m}`),
         ...[
           'list',
+          'get',
+          'conditionFields',
+          'create',
+          'update',
+          'delete',
+          'batchDelete',
+          'exportFile',
+          'importFile',
+        ].map((m) => `rules:${m}`),
+        ...['of', 'approve', 'batchApprove'].map((m) => `proposals:${m}`),
+        ...[
+          'list',
           'history',
           'relations',
           'importStatement',

@@ -528,4 +528,35 @@ describe('app migrations', () => {
     expect(columns).toEqual(expect.arrayContaining(['bank_date', 'bank_time']));
     db.close();
   });
+
+  it('the migration creates the three tables and leaves stored transactions without candidates', () => {
+    runMigrations(at(appMigrationsUpTo('0037_accounts_and_cards')));
+    const old = new Database(dbPath());
+    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
+    old.prepare("INSERT INTO accounts (id, institution_id, name) VALUES (1, 1, 'Card')").run();
+    old
+      .prepare(
+        "INSERT INTO transactions (date, bank_date, original_amount, original_currency, account_id) VALUES ('2026-03-10', '2026-03-10', 0, 'EUR', 1)",
+      )
+      .run();
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    const columnsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    expect(columnsOf('rules')).toEqual(expect.arrayContaining(['name', 'enabled', 'level']));
+    expect(columnsOf('rule_results')).toEqual(expect.arrayContaining(['rule_id', 'position', 'action', 'table']));
+    expect(columnsOf('rule_conditions')).toEqual(
+      expect.arrayContaining(['rule_id', 'position', 'field', 'operator', 'values']),
+    );
+    expect(columnsOf('proposal_candidates')).toEqual(expect.arrayContaining(['transaction_id', 'rule_id']));
+    expect(db.prepare('SELECT * FROM proposal_candidates').all()).toEqual([]);
+    expect(db.prepare('SELECT * FROM rules').all()).toEqual([]);
+    expect(db.prepare('SELECT DISTINCT proposal_level FROM transactions_list').all()).toEqual([
+      { proposal_level: 'unmatched' },
+    ]);
+    db.close();
+  });
 });

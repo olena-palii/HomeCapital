@@ -57,6 +57,14 @@ import {
   transactionsView,
   transactionRecordsView,
   timeZones,
+  rules,
+  ruleConditions,
+  ruleResults,
+  ruleResultLabelsView,
+  rulesView,
+  rulesWithConditionsView,
+  proposalCandidates,
+  transactionProposalKindsView,
 } from '@db';
 import type { DrizzleDB } from '@db';
 import { ClientError } from './clients';
@@ -105,6 +113,8 @@ import { YearService } from './years';
 import { FileService } from './files';
 import type { ChooseSavePath } from './files';
 import { DataTransferService } from './data-transfer';
+import { RuleService, RuleStore } from './rules';
+import { ProposalService } from './proposals';
 import type { ChooseFolder } from './data-transfer';
 
 /** A source of stock prices that is never reached. */
@@ -425,6 +435,35 @@ export function createServices(
       accounts: accountService,
     },
   );
+  const ruleService = new RuleService(
+    new RuleStore(
+      new DrizzleRepository(db, rules),
+      new DrizzleRepository(db, ruleConditions),
+      new DrizzleRepository(db, ruleResults),
+      new DrizzleReadRepository(db, rulesView),
+      transact,
+    ),
+    new DrizzleReadRepository(db, rulesWithConditionsView),
+    new DrizzleReadRepository(db, ruleResultLabelsView),
+    categoryService,
+    incomeCategoryService,
+    institutionService,
+    accountService,
+    fileService,
+    transact,
+    now,
+  );
+  const proposalService = new ProposalService(
+    new DrizzleRepository(db, proposalCandidates),
+    new DrizzleReadRepository(db, transactionProposalKindsView),
+    new DrizzleReadRepository(db, transactions),
+    ruleService,
+    transactionService,
+    transactionLinkService,
+    stockService,
+    accountService,
+    currencyService,
+  );
   const taxesDueService = new TaxesDueService(
     new DrizzleReadRepository(db, incomesView),
     new DrizzleReadRepository(db, taxesView),
@@ -492,6 +531,7 @@ export function createServices(
       transactions: transactionService,
     },
     statementFormatService,
+    ruleService,
     chooseFolder,
     transact,
     takeSnapshot,
@@ -541,6 +581,8 @@ export function createServices(
     fees: feeService,
     refunds: refundService,
     transactionLinks: transactionLinkService,
+    rules: ruleService,
+    proposals: proposalService,
     taxesDue: taxesDueService,
     accountBalances: accountBalanceService,
     portfolio: portfolioService,

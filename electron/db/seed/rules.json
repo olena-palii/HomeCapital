@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Zero amount",
+    "conditions": [{ "field": "amount", "operator": "equals", "values": [0] }],
+    "results": [{ "action": "ignore" }],
+    "level": "sure",
+    "priority": 100
+  }
+]

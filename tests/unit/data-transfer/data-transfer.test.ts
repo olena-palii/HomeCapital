@@ -63,7 +63,7 @@ describe('DataTransferService.exportAll', () => {
 
     const result = unwrap(await services.dataTransfer.exportAll());
 
-    expect(filesOf(folder)).toEqual([...FILES, 'statement_formats.json'].sort());
+    expect(filesOf(folder)).toEqual([...FILES, 'statement_formats.json', 'rules.json'].sort());
     expect(result).toEqual({
       saved: true,
       path: folder,
@@ -90,6 +90,7 @@ describe('DataTransferService.exportAll', () => {
         transfers: 2,
       },
       formats: 0,
+      rules: 0,
     });
   });
 
@@ -710,6 +711,7 @@ describe('DataTransferService.removeAll', () => {
       path: folder,
       rows: Object.fromEntries(TABLES.map((table) => [table, 0])),
       formats: 0,
+      rules: 0,
     });
   });
 
@@ -851,5 +853,54 @@ describe('DataTransferService and the records made of transactions', () => {
 
     expect(services.transactions.list({}).total).toBe(0);
     expect(services.expenses.list({}).total).toBe(0);
+  });
+});
+
+describe('DataTransferService: rules', () => {
+  /** Stores the rule Food at Monobank: the institution Monobank and the account Black, an expense of Food. */
+  function addRule(services: Services) {
+    const id = (name: string, items: { id: number; name: string }[]) =>
+      items.find((item) => item.name === name)?.id as number;
+    return unwrap(
+      services.rules.create({
+        name: 'Food at Monobank',
+        conditions: [
+          { field: 'institution', operator: 'is one of', values: [id('Monobank', services.institutions.choices())] },
+          { field: 'account', operator: 'is one of', values: [id('Black', services.accounts.choices())] },
+        ],
+        results: [{ action: 'create', table: 'expenses', category_id: id('Food', services.categories.choices()) }],
+        level: 'sure',
+      }),
+    );
+  }
+
+  it('Export All writes rules.json, and Import All reads it after the categories, the institutions, and the accounts', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    fill(source);
+    addRule(source);
+    expect(unwrap(await source.dataTransfer.exportAll())).toMatchObject({ rules: 1 });
+    const file = JSON.parse(readFileSync(path.join(folder, 'rules.json'), 'utf8')) as { name: string }[];
+    expect(file.map((rule) => rule.name)).toEqual(['Food at Monobank']);
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ rules: { ok: true, data: { imported: 1, failed: [] } } });
+    const [rule] = services.rules.list({}).items;
+    const black = services.accounts.choices().find((account) => account.name === 'Black');
+    expect(rule).toMatchObject({ name: 'Food at Monobank', result: 'Expense · Food', level: 'sure' });
+    expect(rule.conditions[1]).toEqual({ field: 'account', operator: 'is one of', values: [black?.id] });
+  });
+
+  it('Remove All Data removes the rules', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    addRule(services);
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.rules.list({}).total).toBe(0);
+    expect(services.categories.choices().map((category) => category.name)).toEqual(['Unknown']);
   });
 });

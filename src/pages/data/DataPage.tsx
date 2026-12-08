@@ -700,7 +700,7 @@ export function DataPage<
             }
             onEdit={config.update && ((row) => setOpen({ kind: 'edit', row }))}
             onDelete={(row) => askDelete(row)}
-            onRowClick={(row) => setDetailsId(row.id)}
+            onRowClick={config.rowOpens === false ? undefined : (row) => setDetailsId(row.id)}
             activeId={shownId}
             onPageStep={stepPage}
           />

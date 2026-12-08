@@ -72,6 +72,27 @@ export interface FormatsSource {
   batchDelete(selection: object): Result<unknown>;
 }
 
+/** File of the rules inside the folder: JSON, as the page Classification Rules exports them. */
+export const RULES_FILE = 'rules.json';
+
+/** What Import All answers of the rules file. */
+export type RulesImportResult = Result<{
+  imported: number;
+  replaced: number;
+  duplicates: number;
+  failed: { place: number; name: string; message: string }[];
+  existing: string[];
+}>;
+
+/** What the transfer needs from the rules. */
+export interface RulesSource {
+  /** Every rule as the text of a rules file. */
+  toFile(): string;
+  /** Stores the rules of a file whose names are not stored. */
+  importNew(text: string): RulesImportResult;
+  batchDelete(selection: object): Result<unknown>;
+}
+
 /** What the transfer needs from the service of a table. */
 export interface DataTransferSource {
   describe(): ServiceDescription;
@@ -82,7 +103,14 @@ export interface DataTransferSource {
 
 /** The folder written and the number of rows per table, or that the user canceled. */
 export type ExportAllResult =
-  { saved: false } | { saved: true; path: string; rows: Partial<Record<DataTransferTable, number>>; formats: number };
+  | { saved: false }
+  | {
+      saved: true;
+      path: string;
+      rows: Partial<Record<DataTransferTable, number>>;
+      formats: number;
+      rules: number;
+    };
 
 /** The folder read and the import result of every table that has a file, or that the user canceled. */
 export type ImportAllResult =
@@ -93,10 +121,12 @@ export type ImportAllResult =
       tables: Partial<Record<DataTransferTable, ImportResult>>;
       /** The statement formats of the folder stored, and the stored names skipped; none without the file. */
       formats?: Result<{ imported: number; replaced: number; existing: string[] }>;
+      /** The rules of the folder stored, and the stored names skipped; none without the file. */
+      rules?: RulesImportResult;
     };
 
 /** Rows of the files of the tables found in a folder, header first. */
-type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>>; formats?: string };
+type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>>; formats?: string; rules?: string };
 
 /**
  * A column name in title case.
@@ -125,6 +155,7 @@ export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
     private readonly formats: FormatsSource,
+    private readonly rules: RulesSource,
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
     private readonly takeSnapshot: () => void,
@@ -162,7 +193,11 @@ export class DataTransferService {
     const written = await write(FORMATS_FILE, formats);
     if (!written.ok) return written;
     const count = (JSON.parse(formats) as { formats: unknown[] }).formats.length;
-    return { ok: true, data: { saved: true, path: folder, rows, formats: count } };
+    const rules = this.rules.toFile();
+    const rulesWritten = await write(RULES_FILE, rules);
+    if (!rulesWritten.ok) return rulesWritten;
+    const ruleCount = (JSON.parse(rules) as unknown[]).length;
+    return { ok: true, data: { saved: true, path: folder, rows, formats: count, rules: ruleCount } };
   }
 
   /**
@@ -178,7 +213,11 @@ export class DataTransferService {
     if (folder === null) return { ok: true, data: { opened: false } };
     const read = await this.readFolder(folder);
     if (!read.ok) return read;
-    if (Object.keys(read.data.tables).length === 0 && read.data.formats === undefined) {
+    if (
+      Object.keys(read.data.tables).length === 0 &&
+      read.data.formats === undefined &&
+      read.data.rules === undefined
+    ) {
       return { ok: false, issues: [{ message: `No data files found in ${folder}` }] };
     }
     return { ok: true, data: { opened: true, path: folder, ...this.importTables(read.data) } };
@@ -196,8 +235,9 @@ export class DataTransferService {
       return { ok: false, issues: [{ message: `The snapshot failed: ${messageOf(error)}` }] };
     }
     this.transact(() => {
-      // The formats point at institutions and accounts, so they go first.
+      // The formats and the rules point at institutions, accounts, and categories, so they go first.
       this.formats.batchDelete({});
+      this.rules.batchDelete({});
       // Reverse order: a table is emptied before the tables it points at.
       for (const table of [...DATA_TRANSFER_TABLES].reverse()) this.sources[table].batchDelete({});
     });
@@ -222,25 +262,36 @@ export class DataTransferService {
       if (!rows.ok) return rows;
       if (rows.data) data.tables[table] = rows.data;
     }
-    try {
-      data.formats = await readFile(path.join(folder, FORMATS_FILE), 'utf8');
-    } catch (error) {
-      if (!isMissing(error))
-        return { ok: false, issues: [{ message: `Cannot read ${FORMATS_FILE}: ${messageOf(error)}` }] };
+    for (const [key, file] of [
+      ['formats', FORMATS_FILE],
+      ['rules', RULES_FILE],
+    ] as const) {
+      try {
+        data[key] = await readFile(path.join(folder, file), 'utf8');
+      } catch (error) {
+        if (!isMissing(error)) return { ok: false, issues: [{ message: `Cannot read ${file}: ${messageOf(error)}` }] };
+      }
     }
     return { ok: true, data };
   }
 
-  /** Imports the read files in table order, and the statement formats after the cards of the accounts. */
-  private importTables(data: FolderData): Pick<Extract<ImportAllResult, { opened: true }>, 'tables' | 'formats'> {
+  /**
+   * Imports the read files in table order, the rules after the categories, the institutions, and the accounts, and
+   * the statement formats after the cards of the accounts.
+   */
+  private importTables(
+    data: FolderData,
+  ): Pick<Extract<ImportAllResult, { opened: true }>, 'tables' | 'formats' | 'rules'> {
     const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
     let formats: Extract<ImportAllResult, { opened: true }>['formats'];
+    let rules: RulesImportResult | undefined;
     for (const table of DATA_TRANSFER_TABLES) {
       const rows = data.tables[table];
       if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
+      if (table === 'accounts' && data.rules !== undefined) rules = this.rules.importNew(data.rules);
       if (table === 'cards' && data.formats !== undefined) formats = this.formats.importNew(data.formats);
     }
-    return { tables, ...(formats ? { formats } : {}) };
+    return { tables, ...(formats ? { formats } : {}), ...(rules ? { rules } : {}) };
   }
 
   /**
