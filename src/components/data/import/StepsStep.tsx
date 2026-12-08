@@ -14,11 +14,11 @@ import {
   Tooltip,
 } from '../../base';
 import type { StepRows } from '../../../csv';
-import { ConfirmStep } from './ConfirmStep';
-import { mappingOf, previewTitle } from './formatSteps';
 import type { StepAccount, StepDetails } from './formatSteps';
 import type { WizardField } from './MapStep';
 import { PreviewTable } from './PreviewTable';
+import { StepPreview } from './StepPreview';
+import type { PreviewAmounts } from './StepPreview';
 
 export type StepsStepProps = StepListProps & {
   /** The rows no step takes, header first; none without a file. */
@@ -231,6 +231,7 @@ function StepDetailsList({ details }: { details: StepDetails }) {
             <Pill>
               <strong className="font-semibold text-heading">{details.sign}</strong>
             </Pill>
+            {details.includesCommission && <Pill>Includes commission</Pill>}
           </DetailsFooter>
         }
       >
@@ -369,15 +370,17 @@ export type StepPreviewsProps = {
   steps: StepRows[];
   /** The rows no step takes, header first. */
   untaken: string[][];
+  /** The amounts of a step whose amount includes the commission, as the import stores them. */
+  previewAmounts?: PreviewAmounts;
 };
 
 /** Confirm of the statement wizard and of the format editor: the preview of every step, then of the rows no step takes. */
-export function StepPreviews({ fields, steps, untaken }: StepPreviewsProps) {
+export function StepPreviews({ fields, steps, untaken, previewAmounts }: StepPreviewsProps) {
   return (
     <>
       {steps.map((each) => (
         <section key={each.name} aria-label={each.name} className="flex flex-col gap-2">
-          <ConfirmStep fields={fields} rows={each.rows} title={previewTitle(each.name)} mapping={mappingOf(each)} />
+          <StepPreview fields={fields} step={each} previewAmounts={previewAmounts} />
         </section>
       ))}
       <UnmatchedRows rows={untaken} />

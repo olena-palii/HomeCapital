@@ -31,6 +31,10 @@ export type ConfirmStepProps = {
   onValuesChange?: (values: Record<string, string>) => void;
   /** The question the import asked, above the dates; its buttons are in the footer. */
   question?: ImportQuestion;
+  /** The amount of each row as the import stores it, in place of the amount cell; a `null` keeps the cell. */
+  amounts?: (number | null)[];
+  /** A line beside the row count about how the import reads the rows shown; none by default. */
+  note?: string;
 };
 
 /**
@@ -48,12 +52,16 @@ export function ConfirmStep({
   values = {},
   onValuesChange,
   question,
+  amounts,
+  note,
 }: ConfirmStepProps) {
   const indexOf = new Map(Object.entries(mapping).map(([index, key]) => [key, Number(index)]));
   const valueOf = new Map(fixedFields(fixed, fields).map(({ field, value }) => [field.key, value]));
   const shown = fields.filter((field) => !field.handOnly && (indexOf.has(field.key) || valueOf.has(field.key)));
-  /** The cell of a field in a row: of its column, or the value set by hand. */
-  const cell = (row: string[], field: WizardField) => {
+  /** The cell of a field in a data row: the amount as the import stores it, of its column, or the value set by hand. */
+  const cell = (row: string[], at: number, field: WizardField) => {
+    const amount = field.amount ? amounts?.[at] : undefined;
+    if (amount !== undefined && amount !== null) return String(amount);
     const index = indexOf.get(field.key);
     return index === undefined ? (valueOf.get(field.key) ?? '') : (row[index] ?? '');
   };
@@ -83,13 +91,17 @@ export function ConfirmStep({
         <h3 className="font-subheading text-heading">{title}</h3>
         <PreviewTable
           columns={shown.map((field) => field.label)}
-          rows={rows.slice(1, 6).map((row) => shown.map((field) => cell(row, field)))}
+          rows={rows.slice(1, 6).map((row, at) => shown.map((field) => cell(row, at, field)))}
         />
-        {total === undefined ? (
-          <p className="font-body text-text-muted">{`${countOf(rows.length - 1, 'row')} to import`}</p>
-        ) : (
-          <RowCount kept={rows.length - 1} total={total} />
-        )}
+        {/* The note stands to the right of the count, which keeps its place. */}
+        <div className="flex items-baseline justify-between gap-4">
+          {total === undefined ? (
+            <p className="font-body text-text-muted">{`${countOf(rows.length - 1, 'row')} to import`}</p>
+          ) : (
+            <RowCount kept={rows.length - 1} total={total} />
+          )}
+          {note && <p className="font-caption text-text-muted">{note}</p>}
+        </div>
       </div>
     </div>
   );

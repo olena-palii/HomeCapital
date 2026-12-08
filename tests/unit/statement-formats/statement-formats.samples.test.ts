@@ -214,6 +214,130 @@ const samples: Record<string, Sample> = {
       },
     ],
   },
+  'amount that includes the commission': {
+    file: 'amount-includes-commission.csv',
+    format: (accounts) => ({
+      ...ofCurrent(accounts),
+      header: ['Date', 'Description', 'Amount', 'Commission'],
+      steps: [
+        step(
+          'Card',
+          {
+            Date: 'date',
+            Description: 'bank_description',
+            Amount: 'original_amount',
+            Commission: 'bank_commission_amount',
+          },
+          { amount_includes_commission: true },
+        ),
+        step(
+          'Fees',
+          { Date: 'date', Commission: 'original_amount' },
+          {
+            filters: [{ column: 'Commission', condition: 'not-one-of', values: ['', '0.00'] }],
+            fixed: { bank_description: 'Commission' },
+            sign: 'invert',
+          },
+        ),
+      ],
+    }),
+    stored: () => [
+      { date: '2026-03-02', original_amount: -1000, bank_commission_amount: 10, bank_description: 'Grocery Store' },
+      { date: '2026-03-04', original_amount: -25, bank_commission_amount: 0, bank_description: 'Bookshop' },
+      { date: '2026-03-06', original_amount: 1000, bank_commission_amount: 10, bank_description: 'Transfer received' },
+      { date: '2026-03-02', original_amount: -10, bank_commission_amount: null, bank_description: 'Commission' },
+      { date: '2026-03-06', original_amount: -10, bank_commission_amount: null, bank_description: 'Commission' },
+    ],
+  },
+  'money out written positive, with an amount that includes the commission': {
+    file: 'amount-includes-commission-inverted.csv',
+    format: (accounts) => ({
+      ...ofCurrent(accounts),
+      header: ['Date', 'Description', 'Amount', 'Fee'],
+      steps: [
+        step(
+          'Card',
+          { Date: 'date', Description: 'bank_description', Amount: 'original_amount', Fee: 'bank_commission_amount' },
+          { sign: 'invert', amount_includes_commission: true },
+        ),
+        step(
+          'Fees',
+          { Date: 'date', Fee: 'original_amount' },
+          {
+            filters: [{ column: 'Fee', condition: 'not-one-of', values: [''] }],
+            fixed: { bank_description: 'Fee' },
+          },
+        ),
+      ],
+    }),
+    stored: () => [
+      { date: '2026-03-02', original_amount: -3000, bank_commission_amount: -0.25, bank_description: 'Hotel' },
+      { date: '2026-03-05', original_amount: 50, bank_commission_amount: null, bank_description: 'Refund' },
+      { date: '2026-03-02', original_amount: -0.25, bank_commission_amount: null, bank_description: 'Fee' },
+    ],
+  },
+  'money out and money in in their own columns, both with the commission in them': {
+    file: 'amount-includes-commission-two-columns.csv',
+    format: (accounts) => ({
+      ...ofCurrent(accounts),
+      header: ['Date', 'Description', 'Money out', 'Money in', 'Fee'],
+      steps: [
+        step(
+          'Money out',
+          {
+            Date: 'date',
+            Description: 'bank_description',
+            'Money out': 'original_amount',
+            Fee: 'bank_commission_amount',
+          },
+          {
+            filters: [{ column: 'Money out', condition: 'not-one-of', values: [''] }],
+            sign: 'invert',
+            amount_includes_commission: true,
+          },
+        ),
+        step(
+          'Money in',
+          {
+            Date: 'date',
+            Description: 'bank_description',
+            'Money in': 'original_amount',
+            Fee: 'bank_commission_amount',
+          },
+          {
+            filters: [{ column: 'Money in', condition: 'not-one-of', values: [''] }],
+            amount_includes_commission: true,
+          },
+        ),
+        step(
+          'Fees',
+          { Date: 'date', Fee: 'original_amount' },
+          {
+            filters: [{ column: 'Fee', condition: 'not-one-of', values: [''] }],
+            fixed: { bank_description: 'Fee' },
+            sign: 'invert',
+          },
+        ),
+      ],
+    }),
+    stored: () => [
+      {
+        date: '2026-03-03',
+        original_amount: -510.3,
+        bank_commission_amount: 2.1,
+        bank_description: 'Exchanged to EUR',
+      },
+      {
+        date: '2026-03-03',
+        original_amount: 20410.5,
+        bank_commission_amount: 0.43,
+        bank_description: 'Exchanged from USD',
+      },
+      { date: '2026-03-07', original_amount: 100, bank_commission_amount: null, bank_description: 'Top-up' },
+      { date: '2026-03-03', original_amount: -2.1, bank_commission_amount: null, bank_description: 'Fee' },
+      { date: '2026-03-03', original_amount: -0.43, bank_commission_amount: null, bank_description: 'Fee' },
+    ],
+  },
   'rows no step takes': {
     file: 'rows-no-step-takes.csv',
     format: (accounts) => ({
@@ -371,7 +495,7 @@ describe('StatementFormatService: sample files', () => {
       const read = applyFormat(rows, fitting.format, { amount: 'original_amount', currency: 'original_currency' });
       const result = unwrap(
         services.transactions.importStatement(
-          read.steps.map(({ name, rows: taken, columns }) => ({ name, rows: taken, columns })),
+          read.steps.map(({ rows: taken, ...each }) => ({ ...each, rows: taken })),
           {
             institution_id: accounts.north.id,
             ...(fitting.format.account ? { account_id: Number(fitting.format.account) } : {}),

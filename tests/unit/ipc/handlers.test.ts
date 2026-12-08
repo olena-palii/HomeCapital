@@ -168,6 +168,7 @@ describe('registerHandlers', () => {
           'relations',
           'importStatement',
           'statementDates',
+          'statementAmounts',
           'export',
           'batchDelete',
           'describe',

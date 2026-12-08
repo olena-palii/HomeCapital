@@ -19,6 +19,8 @@ export type FormatStep = {
   fixed: Record<string, string>;
   /** What the step does with the sign of the amount: `AmountSign` of the wizard. */
   sign: AmountSign;
+  /** The amount of a row includes its commission, which the import takes out; absent is false. */
+  amount_includes_commission?: boolean;
 };
 
 /** How the files of one kind of one institution are read. */
@@ -99,6 +101,8 @@ export type StepRows = {
   rows: string[][];
   /** Header of the file -> field key. */
   columns: Record<string, string>;
+  /** The amount of a row includes its commission, which the import takes out; absent is false. */
+  amount_includes_commission?: boolean;
 };
 
 /** The field keys a format reads in a special way: the amount, for its sign, and the currency. */
@@ -136,6 +140,7 @@ export function applyFormat(
     return {
       name: each.name,
       ...withFixed([header, ...signed], columns, { ...headerCurrency(), ...given(each.fixed) }),
+      ...(each.amount_includes_commission ? { amount_includes_commission: true } : {}),
     };
   });
   return { steps, untaken: [header, ...rows.slice(1).filter((row) => !taken.has(row))] };

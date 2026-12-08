@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { distinctValues } from '../../../csv';
 import type { AmountSign, ColumnFilter } from '../../../csv';
-import { Button, IconButton, MultiSelect, Select, TextInput } from '../../base';
+import { Button, Checkbox, IconButton, MultiSelect, Select, TextInput } from '../../base';
 import type { SelectOption } from '../../base';
 import { signLabels } from './formatSteps';
 import { RowCount } from './RowCount';
@@ -43,6 +43,8 @@ export type FilterStepProps = {
   /** What the import does with the sign of the amount; without it the file has no amount column to read. */
   sign?: AmountSign;
   onSignChange: (sign: AmountSign) => void;
+  /** Whether the amount includes the commission, under Amount; none hides the checkbox. */
+  includesCommission?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
   /** The filters, in the order they were added. */
   filters: ColumnFilter[];
   onFiltersChange: (filters: ColumnFilter[]) => void;
@@ -64,6 +66,7 @@ export function FilterStep({
   rows,
   sign,
   onSignChange,
+  includesCommission,
   filters,
   onFiltersChange,
   kept,
@@ -121,6 +124,21 @@ export function FilterStep({
   return (
     <div className="flex flex-col gap-4">
       {sign !== undefined && <Select label="Amount" value={sign} options={signOptions} onChange={onSignChange} />}
+      {includesCommission && (
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            label="Amount includes commission"
+            checked={includesCommission.checked}
+            disabled={includesCommission.disabled}
+            onChange={includesCommission.onChange}
+          />
+          <p className="font-caption text-text-muted">
+            {includesCommission.disabled
+              ? 'Not available while Amount removes the minus.'
+              : 'The commission is taken out of the amount: -1010 with a commission of 10 is imported as -1000.'}
+          </p>
+        </div>
+      )}
       <div className="@container flex flex-col items-start gap-2">
         <h3 className="font-subheading text-heading">Filters</h3>
         {filters.map((filter, index) => {

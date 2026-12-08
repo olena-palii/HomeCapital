@@ -318,4 +318,58 @@ describe('StatementFormatService', () => {
       expect(stored).not.toHaveProperty('card');
     }
   });
+
+  it('a step whose amount includes the commission is read back with the flag; one with it false, without it', () => {
+    const { services, north, current } = setup();
+    const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+    const created = unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [
+            step({ name: 'Card', columns, amount_includes_commission: true }),
+            step({ name: 'Fees', columns, amount_includes_commission: false }),
+          ],
+        }),
+      ),
+    );
+    expect(services.statementFormats.get(created.id)?.steps).toEqual([
+      step({ name: 'Card', columns, amount_includes_commission: true }),
+      step({ name: 'Fees', columns }),
+    ]);
+  });
+
+  it('a step whose amount includes the commission and that gives no commission is refused and named', () => {
+    const { services, north, current } = setup();
+    const steps = [step({ name: 'Card', amount_includes_commission: true })];
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps }))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Card" maps no commission' }],
+    });
+    // A commission set by hand gives it too.
+    const fixed = step({ name: 'Card', amount_includes_commission: true, fixed: { bank_commission_amount: '1' } });
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps: [fixed] })).ok).toBe(
+      true,
+    );
+  });
+
+  it('a step whose amount includes the commission takes only a sign rule that keeps the sign', () => {
+    const { services, north, current } = setup();
+    const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+    const steps = (['absolute', 'negative', 'non-positive'] as const).map((sign) =>
+      step({ name: sign, columns, sign, amount_includes_commission: true }),
+    );
+    const message = (name: string) =>
+      `Step "${name}": Amount includes commission needs As is, Invert, Only positive, or Non-negative`;
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps }))).toEqual({
+      ok: false,
+      issues: ['absolute', 'negative', 'non-positive'].map((name) => ({ field: 'steps', message: message(name) })),
+    });
+    const kept = (['as-is', 'invert', 'positive', 'non-negative'] as const).map((sign) =>
+      step({ name: sign, columns, sign, amount_includes_commission: true }),
+    );
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps: kept })).ok).toBe(
+      true,
+    );
+  });
 });

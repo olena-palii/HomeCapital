@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { NOW } from '../rates/helpers';
-import { HEADER, addAccount, addBank, importSteps, picked, row, setup, stepOf, stored } from './helpers';
+import { HEADER, addAccount, addBank, errorOf, importSteps, picked, row, setup, stepOf, stored } from './helpers';
 
 describe('TransactionService.importStatement: steps', () => {
   it('two steps of one file are stored as one statement import', () => {
@@ -231,5 +231,131 @@ describe('TransactionService.importStatement: steps', () => {
     );
     importSteps(services, mono.id, black.id, [stepOf([HEADER, row()], 'Cards')], { format_id: format.id });
     expect(services.statementFormats.get(format.id)?.last_used_at).toBe(Math.floor(NOW.getTime() / 1000));
+  });
+});
+
+describe('TransactionService.importStatement: amount includes commission', () => {
+  /** A file of a card: the amount with the commission in it, and the commission on its own. */
+  const COLUMNS = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+  const HEAD = ['Date', 'Amount', 'Commission'];
+
+  /** A step of the card file whose amount includes the commission. */
+  const included = (rows: string[][], name = 'Card') => ({
+    ...stepOf([HEAD, ...rows], name, COLUMNS),
+    amount_includes_commission: true,
+  });
+
+  it('a step whose amount includes the commission stores the amount without it and keeps the commission as written', () => {
+    const { services, mono, black } = setup();
+    importSteps(services, mono.id, black.id, [
+      included([
+        ['2026-03-10', '-1010', '10'],
+        ['2026-03-11', '-3000.25', '-0.25'],
+      ]),
+    ]);
+    expect(picked(services, ['original_amount', 'bank_commission_amount'])).toEqual([
+      { original_amount: -1000, bank_commission_amount: 10 },
+      { original_amount: -3000, bank_commission_amount: -0.25 },
+    ]);
+  });
+
+  it('money in with a commission held back is stored with the commission added back', () => {
+    const { services, mono, black } = setup();
+    importSteps(services, mono.id, black.id, [included([['2026-03-10', '990', '10']])]);
+    expect(picked(services, ['original_amount'])).toEqual([{ original_amount: 1000 }]);
+  });
+
+  it('a row with a blank, dash, or zero commission keeps its amount', () => {
+    const { services, mono, black } = setup();
+    importSteps(services, mono.id, black.id, [
+      included([
+        ['2026-03-10', '-25', ''],
+        ['2026-03-11', '-26', '-'],
+        ['2026-03-12', '-27', '0'],
+      ]),
+    ]);
+    expect(picked(services, ['original_amount'])).toEqual([
+      { original_amount: -25 },
+      { original_amount: -26 },
+      { original_amount: -27 },
+    ]);
+  });
+
+  it('a commission read in the number format of the file, with the currency of the row, is taken out without a float error', () => {
+    const { services, mono, main } = setup();
+    const columns = { ...COLUMNS, Currency: 'original_currency' };
+    importSteps(services, mono.id, main.id, [
+      {
+        ...stepOf(
+          [
+            [...HEAD, 'Currency'],
+            ['2026-03-10', '-1 010,00', '10,00 UAH', 'UAH'],
+            ['2026-03-11', '-1,10', '0,20', 'UAH'],
+          ],
+          'Card',
+          columns,
+        ),
+        amount_includes_commission: true,
+      },
+    ]);
+    expect(picked(services, ['original_amount', 'bank_commission_amount', 'bank_commission_currency'])).toEqual([
+      { original_amount: -1000, bank_commission_amount: 10, bank_commission_currency: 'UAH' },
+      { original_amount: -0.9, bank_commission_amount: 0.2, bank_commission_currency: null },
+    ]);
+  });
+
+  it('a commission in another currency than the row, by its cell or its currency column, fails the row', () => {
+    const { services, mono, black } = setup();
+    const result = importSteps(services, mono.id, black.id, [
+      {
+        ...stepOf(
+          [
+            [...HEAD, 'Commission Currency'],
+            ['2026-03-10', '-1010', '3.00 USD', ''],
+            ['2026-03-11', '-1010', '3.00', 'USD'],
+            ['2026-03-12', '-1010', '10', 'EUR'],
+          ],
+          'Card',
+          { ...COLUMNS, 'Commission Currency': 'bank_commission_currency' },
+        ),
+        amount_includes_commission: true,
+      },
+    ]);
+    expect(result.failed).toBe(2);
+    expect([errorOf(result.failedRows, 1), errorOf(result.failedRows, 2)]).toEqual([
+      'Commission in USD cannot be taken out of an amount in EUR',
+      'Commission in USD cannot be taken out of an amount in EUR',
+    ]);
+    expect(picked(services, ['original_amount'])).toEqual([{ original_amount: -1000 }]);
+  });
+
+  it('a zero commission in another currency than the row keeps the amount of the row', () => {
+    const { services, mono, black } = setup();
+    const result = importSteps(services, mono.id, black.id, [
+      {
+        ...stepOf(
+          [
+            [...HEAD, 'Commission Currency'],
+            ['2026-03-10', '-25', '0.00 USD', ''],
+            ['2026-03-11', '-26', '0', 'USD'],
+          ],
+          'Card',
+          { ...COLUMNS, 'Commission Currency': 'bank_commission_currency' },
+        ),
+        amount_includes_commission: true,
+      },
+    ]);
+    expect(result.failed).toBe(0);
+    expect(picked(services, ['original_amount'])).toEqual([{ original_amount: -25 }, { original_amount: -26 }]);
+  });
+
+  it('a step without the flag stores the amount as written next to its commission, in the same call as one with it', () => {
+    const { services, mono, black } = setup();
+    const file: string[][] = [['2026-03-10', '-1010', '10']];
+    importSteps(services, mono.id, black.id, [included(file, 'Card'), stepOf([HEAD, ...file], 'As written', COLUMNS)]);
+    expect(picked(services, ['original_amount', 'bank_commission_amount'])).toEqual([
+      { original_amount: -1000, bank_commission_amount: 10 },
+      { original_amount: -1010, bank_commission_amount: 10 },
+    ]);
   });
 });

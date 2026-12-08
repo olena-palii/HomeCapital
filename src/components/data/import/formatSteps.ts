@@ -22,6 +22,8 @@ export type StepSetup = {
   held: Record<string, unknown>;
   sign: AmountSign;
   filters: ColumnFilter[];
+  /** The amount of a row includes its commission; written to the step only while `commissionOffered` gives true and the sign keeps the minus. */
+  amount_includes_commission?: boolean;
 };
 
 /**
@@ -57,18 +59,47 @@ export function setupOf(step: FormatStep, header: string[]): StepSetup {
     held: { ...step.fixed },
     sign: step.sign,
     filters: columnFilters(step.filters, header),
+    amount_includes_commission: step.amount_includes_commission === true,
   };
 }
 
+/** The rules of the sign that remove the minus of money out: the commission cannot be taken out of their amounts. */
+export const unsignedRules: AmountSign[] = ['absolute', 'negative', 'non-positive'];
+
 /**
- * A step of a format from what Map and Filter hold.
- * @param header - the header row of the file.
+ * Whether Filter of a step offers that its amount includes the commission: while the step maps the amount to a column
+ * and gives the commission by a column or a value set by hand.
+ * @param fields - the fields of the statement: the amount and the commission among them.
  */
-export function stepOf(setup: StepSetup, header: string[]): { step: FormatStep } {
+export function commissionOffered(setup: StepSetup, fields: WizardField[]): boolean {
+  const amount = fields.find((field) => field.amount)?.key;
+  const commission = fields.find((field) => field.commission)?.key;
+  if (amount === undefined || commission === undefined) return false;
+  const mapped = Object.values(setup.mapping);
+  return mapped.includes(amount) && (mapped.includes(commission) || (setup.fixed[commission] ?? '').trim() !== '');
+}
+
+/**
+ * A step of a format from what Map and Filter hold; the amount includes the commission only while Filter offers it.
+ * @param header - the header row of the file.
+ * @param fields - the fields of the statement.
+ */
+export function stepOf(setup: StepSetup, header: string[], fields: WizardField[] = []): { step: FormatStep } {
   const columns = Object.fromEntries(Object.entries(setup.mapping).map(([index, key]) => [header[Number(index)], key]));
   const fixed = Object.fromEntries(Object.entries(setup.fixed).filter(([, value]) => value.trim() !== ''));
+  const included =
+    setup.amount_includes_commission === true &&
+    commissionOffered(setup, fields) &&
+    !unsignedRules.includes(setup.sign);
   return {
-    step: { name: setup.name.trim(), filters: formatFilters(setup.filters, header), columns, fixed, sign: setup.sign },
+    step: {
+      name: setup.name.trim(),
+      filters: formatFilters(setup.filters, header),
+      columns,
+      fixed,
+      sign: setup.sign,
+      ...(included ? { amount_includes_commission: true } : {}),
+    },
   };
 }
 
@@ -159,6 +190,8 @@ export type StepDetails = {
   columns: { column: string; field: string }[];
   /** The name of the rule of the sign. */
   sign: string;
+  /** The amount includes the commission, which the import takes out. */
+  includesCommission: boolean;
   /** The filters: the column, the name of the condition, and its values (the text of a text condition). */
   filters: { column: string; condition: string; values: string[] }[];
 };
@@ -190,6 +223,7 @@ export function stepDetails(
       .map(([key, value]) => ({ field: labels[key] ?? key, value: short(key, value) })),
     columns: Object.entries(step.columns).map(([column, key]) => ({ column, field: labels[key] ?? key })),
     sign: signs[step.sign],
+    includesCommission: step.amount_includes_commission === true,
     filters: step.filters.map((each) => ({
       column: each.column,
       condition: conditionLabels[each.condition],

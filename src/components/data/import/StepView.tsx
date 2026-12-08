@@ -3,13 +3,14 @@ import { missingGroups, missingRequired } from '../../../csv';
 import type { FieldGroup, ImportMode, StepRows } from '../../../csv';
 import { FileText } from 'lucide-react';
 import { Button, DialogBody, DialogFooter, EmptyState, TextInput } from '../../base';
-import { ConfirmStep } from './ConfirmStep';
 import { FilterStep } from './FilterStep';
-import { mappingOf, nameIssue, previewTitle } from './formatSteps';
+import { commissionOffered, nameIssue, unsignedRules } from './formatSteps';
 import type { StepSetup } from './formatSteps';
 import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
 import { StepIndicator } from './StepIndicator';
+import { StepPreview } from './StepPreview';
+import type { PreviewAmounts } from './StepPreview';
 
 /** The views of a step, in order. */
 const phases = [
@@ -45,6 +46,8 @@ export type StepViewProps = {
   onBack: () => void;
   /** Keeps the step as edited, from Confirm. */
   onDone: () => void;
+  /** The amounts of a step whose amount includes the commission, as the import stores them, for Confirm. */
+  previewAmounts?: PreviewAmounts;
 };
 
 /**
@@ -65,6 +68,7 @@ export function StepView({
   context,
   onBack,
   onDone,
+  previewAmounts,
 }: StepViewProps) {
   const [phase, setPhase] = useState<Phase>('map');
   /** Next was clicked on Map with something missing: the issues show from then on. */
@@ -136,6 +140,15 @@ export function StepView({
                   amountKey !== undefined && Object.values(setup.mapping).includes(amountKey) ? setup.sign : undefined
                 }
                 onSignChange={(sign) => onChange({ ...setup, sign })}
+                {...(commissionOffered(setup, fields)
+                  ? {
+                      includesCommission: {
+                        checked: setup.amount_includes_commission === true,
+                        disabled: unsignedRules.includes(setup.sign),
+                        onChange: (checked: boolean) => onChange({ ...setup, amount_includes_commission: checked }),
+                      },
+                    }
+                  : {})}
                 filters={setup.filters}
                 onFiltersChange={(filters) => onChange({ ...setup, filters })}
                 typed={!hasFile}
@@ -147,12 +160,7 @@ export function StepView({
           )}
           {phase === 'confirm' &&
             (hasFile ? (
-              <ConfirmStep
-                fields={fields}
-                rows={taken.rows}
-                title={previewTitle(setup.name)}
-                mapping={mappingOf(taken)}
-              />
+              <StepPreview fields={fields} step={{ ...taken, name: setup.name }} previewAmounts={previewAmounts} />
             ) : (
               <EmptyState icon={FileText} text="The preview is available only with a sample file." className="py-16" />
             ))}

@@ -907,6 +907,15 @@ export abstract class ImportService<
 const DASH_ONLY = /^[-\u2012\u2013\u2014\u2015\u2212]$/;
 
 /**
+ * A cell as import reads it: trimmed, and empty for a dash alone.
+ * @param cell - file cell.
+ */
+export function importCell(cell: string | undefined): string {
+  const trimmed = (cell ?? '').trim();
+  return DASH_ONLY.test(trimmed) ? '' : trimmed;
+}
+
+/**
  * Converts a row from an array to an object by field key.
  * @example
  * toRecord(['date', 'amount', 'category'], ['2026-10-01', ' 12.50 ', '—']);
@@ -916,12 +925,7 @@ const DASH_ONLY = /^[-\u2012\u2013\u2014\u2015\u2212]$/;
  * @returns the trimmed cells by field key; empty for a missing cell and for a dash alone.
  */
 function toRecord(keys: string[], rawRow: string[]): Record<string, string> {
-  return Object.fromEntries(
-    keys.map((key, i) => {
-      const cell = (rawRow[i] ?? '').trim();
-      return [key, DASH_ONLY.test(cell) ? '' : cell];
-    }),
-  );
+  return Object.fromEntries(keys.map((key, i) => [key, importCell(rawRow[i])]));
 }
 
 /**

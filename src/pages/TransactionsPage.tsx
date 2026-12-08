@@ -752,13 +752,17 @@ const modeOfKind = Object.fromEntries(Object.entries(modeKinds).map(([mode, kind
 /** The groups of fields that name the account of a row, of which every step gives one while the file has none. */
 const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }];
 
-/** The flags of the statement wizard on the fields of a statement: the institution, the account, and the currency. */
+/**
+ * The flags of the statement wizard on the fields of a statement: the institution, the account, the currency, and the
+ * commission of the amount.
+ */
 const flagged = (fields: WizardField[]): WizardField[] =>
   fields.map((field) => ({
     ...field,
     institution: field.key === 'institution_id' || undefined,
     account: field.key === 'account_id' || undefined,
     currency: field.key === 'original_currency' || undefined,
+    commission: field.key === 'bank_commission_amount' || undefined,
   }));
 
 /**
@@ -803,6 +807,9 @@ function statementInstitutions(choices: Partial<Pick<TransactionChoices, 'instit
  * hand in every step and the import takes as an option.
  * @param step - the rows and columns of a step as the wizard hands them.
  */
+/** The amount of each row of a step as the import stores it, for the preview of a step whose amount includes the commission. */
+const previewAmounts = (step: StepRows) => window.api.transactions.statementAmounts(withoutInstitution(step));
+
 function withoutInstitution(step: StepRows): StatementStep {
   const [header = []] = step.rows;
   const keep = header.map((name) => step.columns[name] !== 'institution_id');
@@ -810,6 +817,7 @@ function withoutInstitution(step: StepRows): StatementStep {
     name: step.name,
     rows: step.rows.map((row) => row.filter((_, index) => keep[index])),
     columns: Object.fromEntries(Object.entries(step.columns).filter(([, key]) => key !== 'institution_id')),
+    ...(step.amount_includes_commission ? { amount_includes_commission: true } : {}),
   };
 }
 
@@ -853,6 +861,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
         { key: 'period_from', label: 'Statement From' },
         { key: 'period_to', label: 'Statement To' },
       ]}
+      previewAmounts={previewAmounts}
       confirmValues={async (steps): Promise<Record<string, string>> => {
         const dates = await window.api.transactions.statementDates(steps.map(withoutInstitution));
         return dates ? { period_from: dates.from, period_to: dates.to } : {};
@@ -925,6 +934,7 @@ export function StatementFormatEditor({
       institutions={statementInstitutions(choices)}
       modes={importModes}
       oneOf={accountGroups}
+      previewAmounts={previewAmounts}
       {...props}
     />
   );

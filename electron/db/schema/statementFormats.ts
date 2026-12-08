@@ -15,6 +15,8 @@ export type StoredFormatStep = {
   columns: Record<string, string>;
   fixed: Record<string, string>;
   sign: string;
+  /** The amount of a row includes its commission; absent is false. */
+  amount_includes_commission?: boolean;
 };
 
 /**

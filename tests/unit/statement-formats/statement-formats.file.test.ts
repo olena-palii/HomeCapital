@@ -285,4 +285,30 @@ describe('StatementFormatService: formats as a file', () => {
       issues: [{ field: 'formats', message: 'Format "Card": Card "Black UAH •• 0727" is not found' }],
     });
   });
+
+  it('exported formats are imported with the flag of their steps, written only on a step that has it', () => {
+    const { services } = withFile();
+    const { north, current } = northbank(services);
+    const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+    unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [step({ name: 'Card', columns, amount_includes_commission: true }), step({ name: 'Fees' })],
+        }),
+      ),
+    );
+    const text = services.statementFormats.toFile();
+    const steps = formatsOf(text)[0].steps as Record<string, unknown>[];
+    expect(steps.map((each) => each.amount_includes_commission)).toEqual([true, undefined]);
+    expect('amount_includes_commission' in steps[1]).toBe(false);
+
+    const clean = withFile().services;
+    northbank(clean);
+    unwrap(clean.statementFormats.importFile(text));
+    expect(clean.statementFormats.all()[0].steps.map((each) => each.amount_includes_commission)).toEqual([
+      true,
+      undefined,
+    ]);
+  });
 });

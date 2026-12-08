@@ -73,6 +73,15 @@ describe('IPC logging', () => {
     );
   });
 
+  it('logs an error of statementAmounts called without a step, with no step in its arguments', async () => {
+    await newIpc()
+      .call('transactions:statementAmounts')
+      .catch(() => undefined);
+    expect(logLines()[0]).toMatch(
+      /^\[ERROR\] transactions:statementAmounts failed args=steps=\[\] options=\{\}: TypeError/,
+    );
+  });
+
   it('logs import arguments as the row count, the header, and the options, without the cells', async () => {
     await newIpc().call(
       'categories:import',
@@ -92,7 +101,7 @@ describe('IPC logging', () => {
     expect(line).not.toContain('Food');
   });
 
-  it('logs a statement import like an import, with its counts, and no dates read', async () => {
+  it('logs a statement import like an import, with its counts, and no dates or amounts read', async () => {
     const ipc = newIpc();
     const file = [
       ['date', 'account_number', 'original_amount', 'original_currency'],
@@ -103,6 +112,7 @@ describe('IPC logging', () => {
     const options = { institution_id: bank.id, file_name: 'mono.csv' };
     const steps = [{ name: 'Cards', rows: file, columns: Object.fromEntries(file[0].map((h) => [h, h])) }];
     await ipc.call('transactions:statementDates', steps);
+    await ipc.call('transactions:statementAmounts', steps[0]);
     await ipc.call('transactions:importStatement', steps, options);
     const lines = logLines().filter((l) => l.includes('transactions:'));
     expect(lines).toHaveLength(1);

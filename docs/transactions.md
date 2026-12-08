@@ -26,7 +26,8 @@ account can be checked against what the institution says, and browse them in one
       operation id, the reference, the status, the transaction type, the direction, the counterparty and its
       account, the amount and currency of the purchase or payment, the exchange rate, the balance after, the
       category, the commission with its currency, type (OUR, SHA), and description, the amount and currency the counterparty sent
-      with the external commission taken on the way, and the asset, quantity, and price of a trade.
+      with the external commission taken on the way, and the asset, quantity, and price of a trade. The amount of a
+      step whose amount includes the commission is stored without it.
 - [ ] A transaction of an account with a currency is in that currency; another currency fails its row with
       `EUR Account is selected`. A multi-currency account takes any currency.
 - [ ] A transaction is in a currency of the catalog.
@@ -104,6 +105,21 @@ account can be checked against what the institution says, and browse them in one
       fails.
 - [ ] A commission without a currency is kept without one and shown in the currency of the transaction; a
       commission currency without a commission fails its row.
+- [ ] A step of a statement format may say that its amount includes the commission, for a bank that writes no amount
+      without it. A row of such a step is stored with the amount of the operation: the amount, after the sign rule of
+      the step, plus the commission without its sign. `-1010` with a commission of `10` or `-10` is stored as `-1000`;
+      `990` received with a commission of `10` as `1000`; `1010` of a file that writes money out without a minus, read
+      with Invert, as `-1000`. The commission is kept as the file wrote it.
+- [ ] The filters and the sign rule of the step read the amount as the file wrote it, the commission included.
+- [ ] A row of such a step with a blank, dash, or zero commission keeps its amount; a commission that is not a number
+      fails the row as any commission does.
+- [ ] The commission of such a row is in the currency the commission cell writes, else in its commission currency,
+      else in the currency of the row; one in another currency than the row fails it with
+      `Commission in USD cannot be taken out of an amount in EUR`.
+- [ ] A step whose amount includes the commission and that gives no commission is refused with
+      `Step "Card" maps no commission`, and one whose sign rule removes the minus (Absolute, Only negative,
+      Non-positive) with `Step "Card": Amount includes commission needs As is, Invert, Only positive, or Non-negative`.
+- [ ] A formats file keeps that the amount of a step includes the commission, and writes it only on such a step.
 - [ ] The asset, quantity, and price are read from the file of any institution.
 - [ ] A period side that is not a `YYYY-MM-DD` date rejects the import with `Period must be YYYY-MM-DD dates`, and a
       start after the end with `Statement To must not be before Statement From`.

@@ -22,6 +22,7 @@ import type { DownloadKind, DownloadOutcome } from './ResultStep';
 import { StepIndicator } from './StepIndicator';
 import { StepPreviews, StepsStep } from './StepsStep';
 import { StepView } from './StepView';
+import type { PreviewAmounts } from './StepPreview';
 import { UTC, timeZoneOptions } from './timeZones';
 import type { TimeZoneChoice } from './timeZones';
 
@@ -50,6 +51,8 @@ export type FormatEditorProps = {
   onDownload?: (kind: DownloadKind, rows: string[][]) => Promise<DownloadOutcome>;
   /** A sample file to start with, read at once as if it was opened. For the gallery. */
   sample?: File;
+  /** The amounts of a step whose amount includes the commission, as the import stores them, for its preview. */
+  previewAmounts?: PreviewAmounts;
 };
 
 /** The format as the editor holds it. */
@@ -95,6 +98,7 @@ export function FormatEditor({
   timeZones,
   localTimeZone,
   sample: given,
+  previewAmounts,
 }: FormatEditorProps) {
   const [held, setHeld] = useState<Held>(() => ({
     name: format?.name ?? '',
@@ -214,7 +218,7 @@ export function FormatEditor({
   /** Puts the step of the step view back in its place, or adds it after the others. */
   const done = (current: Edit) => {
     setEdit(null);
-    const { step } = stepOf(current, held.header);
+    const { step } = stepOf(current, held.header, fields);
     const steps =
       current.target < held.steps.length
         ? held.steps.map((each, index) => (index === current.target ? step : each))
@@ -256,13 +260,14 @@ export function FormatEditor({
           setup={edit}
           onChange={(setup) => setEdit({ ...edit, ...setup })}
           others={held.steps.filter((_, index) => index !== edit.target).map((step) => step.name)}
-          taken={applyFormat(rows, formatOf(held, [stepOf(edit, held.header).step]), keys).steps[0]}
+          taken={applyFormat(rows, formatOf(held, [stepOf(edit, held.header, fields).step]), keys).steps[0]}
           checkRequired
           oneOf={needed}
           mode={modeOf(institutions, modes, held.institution)}
           context={accountValues}
           onBack={() => setEdit(null)}
           onDone={() => done(edit)}
+          previewAmounts={previewAmounts}
         />
       </Dialog>
     );
@@ -369,7 +374,12 @@ export function FormatEditor({
               )}
               {saveError && <MessageBox kind="error">{saveError}</MessageBox>}
               {sample && read ? (
-                <StepPreviews fields={fields} steps={read.steps} untaken={read.untaken} />
+                <StepPreviews
+                  fields={fields}
+                  steps={read.steps}
+                  untaken={read.untaken}
+                  previewAmounts={previewAmounts}
+                />
               ) : (
                 <EmptyState
                   icon={FileText}

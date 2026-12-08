@@ -26,6 +26,8 @@ export type FormatStep = {
   fixed: Record<string, string>;
   /** What the step does with the sign of the amount: `AmountSign` of the renderer. */
   sign: 'as-is' | 'absolute' | 'invert' | 'negative' | 'positive' | 'non-negative' | 'non-positive';
+  /** The amount of a row includes its commission, taken out on import; absent is false. */
+  amount_includes_commission?: boolean;
 };
 
 /** How the files of one kind of one institution are read: the shape of `StatementFormat` of the renderer. */
@@ -92,6 +94,7 @@ const FORMATS_FILE = z.object({
           columns: z.record(z.string(), z.string()),
           fixed: z.record(z.string(), z.string()),
           sign: z.enum(['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive']),
+          amount_includes_commission: z.boolean().optional(),
         }),
       ),
       time_zone: z.string().optional(),
@@ -173,6 +176,11 @@ export const errorNoStep = 'Add at least one step';
 export const errorNameTaken = 'A format with this name already exists';
 
 export const errorStepMaps = (step: string, field: string) => `Step "${step}" maps no ${field}`;
+export const errorCommissionSign = (step: string) =>
+  `Step "${step}": Amount includes commission needs As is, Invert, Only positive, or Non-negative`;
+
+/** The sign rules that remove the minus of money out: the commission cannot be taken out of their amounts. */
+const UNSIGNED: FormatStep['sign'][] = ['absolute', 'negative', 'non-positive'];
 
 /** The fields every step gives, with the names the issues use. */
 const REQUIRED = [
@@ -534,9 +542,15 @@ export class StatementFormatService {
       const given = givenFields(step);
       const missing: string[] = REQUIRED.filter(([key]) => !given.has(key)).map(([, label]) => label);
       if (!format.account && !ACCOUNT_FIELDS.some((key) => given.has(key))) missing.push('account');
+      // The commission taken out of the amount is one the step gives.
+      if (step.amount_includes_commission && !given.has('bank_commission_amount')) missing.push('commission');
       return missing.map((label) => ({ field: 'steps', message: errorStepMaps(step.name, label) }));
     });
     if (stepIssues.length > 0) return stepIssues;
+    const signIssues = format.steps
+      .filter((step) => step.amount_includes_commission && UNSIGNED.includes(step.sign))
+      .map((step) => ({ field: 'steps', message: errorCommissionSign(step.name) }));
+    if (signIssues.length > 0) return signIssues;
     const taken = nameTaken && this.repository.find({}).some((row) => row.id !== id && row.name.toLowerCase() === name);
     if (taken) return [{ field: 'name', message: errorNameTaken }];
     return [];
@@ -553,7 +567,10 @@ export class StatementFormatService {
       account_id: format.account ? Number(format.account) : null,
       card_id: format.card ? Number(format.card) : null,
       header: format.header,
-      steps: format.steps,
+      // A step keeps the flag only when it is set: absent is false.
+      steps: format.steps.map(({ amount_includes_commission: included, ...rest }) =>
+        included ? { ...rest, amount_includes_commission: true } : rest,
+      ),
       time_zone: format.time_zone ?? UTC,
       last_used_at: null,
     };

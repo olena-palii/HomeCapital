@@ -25,6 +25,8 @@ import {
   errorUnrecognized,
   errorUnsupportedCurrency,
   guessDateFormat,
+  guessNumberFormat,
+  importCell,
   inTransaction,
   readDate,
   readNumber,
@@ -103,6 +105,8 @@ const TIME_CELL = '\u0000time';
 export const errorCurrencyRequired = 'Currency is required';
 export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
+export const errorCommissionCurrency = (commission: string, amount: string) =>
+  `Commission in ${commission} cannot be taken out of an amount in ${amount}`;
 export const errorStepAccountGone = (step: string) => `Step "${step}": the account no longer exists`;
 export const errorSeveralAccounts = (lastFour: string) => `Several accounts end with ${lastFour}`;
 export const errorAccountNumberNotFound = (cell: string) => `Account "${cell}" not found`;
@@ -151,6 +155,9 @@ class TimeField extends Field {
     return typeof value === 'string' ? value : '';
   }
 }
+
+/** A sum of amounts rounded to 8 decimal places: without the float error, with every amount a statement writes. */
+const withoutFloatError = (sum: number) => Math.round(sum * 1e8) / 1e8;
 
 /** An amount with the currency the cell may write after it: `3762,00 USD`. */
 type AmountCell = { amount: number; currency?: string };
@@ -325,6 +332,8 @@ export type StatementStep = {
   rows: string[][];
   /** Header -> field key; a header not listed is not read. */
   columns: Record<string, string>;
+  /** The amount of a row includes its commission: the amount of the operation is stored without it. */
+  amount_includes_commission?: boolean;
 };
 
 export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
@@ -630,7 +639,7 @@ export class TransactionService extends ConvertedService<
         const readRows: TransactionInsert[] = [];
         const written: (StatementWrite & { account_id: number })[] = [];
         try {
-          for (const { header, rows, keys, setAt, cardAt, numberAt } of read) {
+          for (const { step, header, rows, keys, setAt, cardAt, numberAt } of read) {
             // A time from its own column, or else from the date cell.
             const dateAt = keys.indexOf('date');
             const timeFromDate = !keys.includes('time') && dateAt >= 0;
@@ -655,6 +664,7 @@ export class TransactionService extends ConvertedService<
               [CURRENCY_CELL]: 'original_currency',
               ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
             };
+            this.commissionIncluded = step.amount_includes_commission === true;
             try {
               const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
                 ...options,
@@ -665,6 +675,7 @@ export class TransactionService extends ConvertedService<
               });
               results.push(withoutAddedColumns(result, header.length, added.length));
             } finally {
+              this.commissionIncluded = false;
               readRows.push(...this.readRows);
               written.push(...this.writtenRows);
               for (const write of this.writtenRows) this.callWritten.add(write.transaction_id);
@@ -739,6 +750,9 @@ export class TransactionService extends ConvertedService<
   /** The zone the running statement import reads dates and times in; none outside one. */
   private importZone: string | null = null;
 
+  /** The amount of each row of the running step of a statement import includes its commission. */
+  private commissionIncluded = false;
+
   /**
    * Why the period given to a statement import cannot be: a side that is not a `YYYY-MM-DD` date, or a start after
    * the end.
@@ -773,6 +787,29 @@ export class TransactionService extends ConvertedService<
       .filter((date): date is string => date !== undefined)
       .sort();
     return dates.length === 0 ? null : { dateFormat, from: dates[0], to: dates[dates.length - 1] };
+  }
+
+  /**
+   * The amount of each row of a step as a statement import stores it: with the commission taken out when the amount
+   * of the step includes it. The number format is guessed from the amount column, as the import guesses it; the
+   * currency of the commission is checked only by the import. Writes nothing.
+   * @param step - the step, with its rows, header first, and its columns.
+   * @returns the amount of each data row; `null` for a row whose amount or commission does not read.
+   */
+  statementAmounts(step: StatementStep): (number | null)[] {
+    const [header = [], ...rows] = step.rows;
+    const columnOf = (key: string) => header.findIndex((h) => step.columns[h] === key);
+    const [amountAt, commissionAt] = [columnOf('original_amount'), columnOf('bank_commission_amount')];
+    const cellOf = (row: string[], at: number) => (at < 0 ? '' : importCell(row[at]));
+    const format = guessNumberFormat(rows.map((row) => cellOf(row, amountAt)));
+    return rows.map((row) => {
+      const amount = readNumber(cellOf(row, amountAt), format);
+      if (amount === undefined) return null;
+      const commission = cellOf(row, commissionAt);
+      if (step.amount_includes_commission !== true || commission === '') return amount;
+      const read = readAmountCell(commission, format);
+      return read === undefined ? null : withoutFloatError(amount + Math.abs(read.amount));
+    });
   }
 
   /**
@@ -819,6 +856,14 @@ export class TransactionService extends ConvertedService<
     const account = accountOfCell(row.account_id, (id) => accounts.get(id) ?? null);
     if (!account.ok) return [...issues, ...account.issues];
     issues.push(...this.currencyIssues(account.data, row.original_currency as string | undefined));
+    // A commission is taken out of an amount only in the currency of the amount; a zero one takes nothing out.
+    if (this.commissionIncluded) {
+      const commission = row.bank_commission_amount as AmountCell | null | undefined;
+      const theirs = commission?.currency ?? (row.bank_commission_currency as string | null | undefined);
+      const ours = (row.original_currency as string | undefined) || account.data.currency;
+      if (commission && commission.amount !== 0 && theirs && ours && theirs !== ours)
+        issues.push({ field: 'bank_commission_amount', message: errorCommissionCurrency(theirs, ours) });
+    }
     // A currency an amount cell writes after the amount is one of the catalog, as one in its own column is.
     const { catalog } = this.lookups();
     for (const key of ['bank_counterparty_amount', 'bank_commission_amount'] as const) {
@@ -888,6 +933,9 @@ export class TransactionService extends ConvertedService<
         out[amount] = value.amount;
         if (value.currency && !out[currency]) out[currency] = value.currency;
       }
+      // The amount of the operation is the amount as the money moves, with the commission taken out of it.
+      if (this.commissionIncluded && typeof out.bank_commission_amount === 'number')
+        out.original_amount = withoutFloatError((out.original_amount as number) + Math.abs(out.bank_commission_amount));
       return out;
     });
   }

@@ -54,6 +54,7 @@ export const methods = {
     'relations',
     'importStatement',
     'statementDates',
+    'statementAmounts',
     'export',
     'batchDelete',
     'describe',

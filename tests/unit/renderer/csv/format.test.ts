@@ -158,6 +158,15 @@ describe('applyFormat', () => {
     ]);
   });
 
+  it('a step whose amount includes the commission hands the flag on with its rows, which the sign rule alone makes', () => {
+    const included = step({ Date: 'day', Amount: 'sum' }, { name: 'Card', amount_includes_commission: true });
+    const plain = step({ Date: 'day', Amount: 'sum' }, { name: 'Other', sign: 'invert' });
+    const [withCommission, other] = applyFormat(card, cardFormat([included, plain]), keys).steps;
+    expect(withCommission.amount_includes_commission).toBe(true);
+    expect(withCommission.rows).toEqual(card);
+    expect('amount_includes_commission' in other).toBe(false);
+  });
+
   it('a value set by hand comes as a column of its own with that value in every row', () => {
     const fees = step(
       { Date: 'day', Amount: 'sum' },

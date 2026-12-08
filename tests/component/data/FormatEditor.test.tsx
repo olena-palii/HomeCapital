@@ -589,3 +589,97 @@ describe('FormatEditor: time zone', () => {
     await expect.element(added.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Kyiv');
   });
 });
+
+describe('FormatEditor: amount includes commission', () => {
+  /** The fields with the commission of the amount. */
+  const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
+  /** The card format with a column of the commission, which no step maps yet. */
+  const feeFormat: StatementFormat = { ...cardFormat, header: [...cardFormat.header, 'Fee'] };
+  const checkbox = (dialog: Locator) => dialog.getByRole('checkbox', { name: 'Amount includes commission' });
+
+  it('Filter of a step offers it while the step maps the amount and the commission, keeps it, and saves it', async () => {
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await editor({ format: feeFormat, fields: withFee, onSave });
+    await toSteps(dialog);
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toBeVisible();
+    await expect.element(checkbox(dialog)).not.toBeInTheDocument();
+
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await choose(dialog, 'Column for Commission', 'Fee');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect
+      .element(
+        dialog.getByText(
+          'The commission is taken out of the amount: -1010 with a commission of 10 is imported as -1000.',
+        ),
+      )
+      .toBeVisible();
+    await checkbox(dialog).click();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(checkbox(dialog)).toBeChecked();
+    await finishStep(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        steps: [
+          {
+            ...cardFormat.steps[0],
+            columns: { ...cardFormat.steps[0].columns, Fee: 'fee' },
+            amount_includes_commission: true,
+          },
+          cardFormat.steps[1],
+        ],
+      }),
+    );
+  });
+
+  it('is disabled under Absolute, Only negative, and Non-positive, and the step is saved without it then', async () => {
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await editor({ format: feeFormat, fields: withFee, onSave });
+    await toSteps(dialog);
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await choose(dialog, 'Column for Commission', 'Fee');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await checkbox(dialog).click();
+    for (const sign of ['Absolute', 'Only negative', 'Non-positive']) {
+      await choose(dialog, 'Amount', sign);
+      await expect.element(checkbox(dialog)).toBeDisabled();
+      await expect.element(checkbox(dialog)).toBeChecked();
+      await expect.element(dialog.getByText('Not available while Amount removes the minus.')).toBeVisible();
+    }
+    await finishStep(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    const [saved] = onSave.mock.lastCall as unknown as [StatementFormat];
+    expect(saved.steps[0]).not.toHaveProperty('amount_includes_commission');
+    expect(saved.steps[0].sign).toBe('non-positive');
+  });
+
+  it('the details of a step in the steps list show Includes commission next to its sign', async () => {
+    const included: StatementFormat = {
+      ...feeFormat,
+      steps: [
+        {
+          ...cardFormat.steps[0],
+          columns: { ...cardFormat.steps[0].columns, Fee: 'fee' },
+          amount_includes_commission: true,
+        },
+        cardFormat.steps[1],
+      ],
+    };
+    const dialog = await editor({ format: included, fields: withFee });
+    await toSteps(dialog);
+    const footer = async (name: string) => {
+      const line = dialog.getByRole('table', { name: 'Steps' }).getByRole('row').filter({ hasText: name });
+      await line.getByRole('cell', { name, exact: true }).click();
+      const opened = dialog.element().querySelector('tr[data-expanded-key]') as HTMLElement;
+      return opened.querySelector('[role="group"][aria-label="Filter"] footer')?.textContent;
+    };
+    expect(await footer('Operations')).toBe('Sign:As isIncludes commission');
+    expect(await footer('Fees')).toBe('Sign:Invert');
+  });
+});

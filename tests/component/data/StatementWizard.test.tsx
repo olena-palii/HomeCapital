@@ -1354,3 +1354,41 @@ describe('StatementWizard: time zone', () => {
     await expect.element(plain.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('UTC');
   });
 });
+
+describe('StatementWizard: amount includes commission', () => {
+  it('the import gets the flag of a step, and Preview of that step shows the amounts without the commission', async () => {
+    const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
+    const feeCsv = ['Date,Kind,Amount (EUR),Fee', '2026-03-01,Card,-1010.00,10.00', '2026-03-02,Fee,-1.00,'].join('\n');
+    const feeFormat: StoredFormat = {
+      ...cardFormat,
+      header: ['Date', 'Kind', 'Amount (EUR)', 'Fee'],
+      steps: [
+        {
+          ...cardFormat.steps[0],
+          columns: { Date: 'day', 'Amount (EUR)': 'sum', Fee: 'fee' },
+          amount_includes_commission: true,
+        },
+        cardFormat.steps[1],
+      ],
+    };
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const previewAmounts = vi.fn(() => Promise.resolve([-1000]));
+    const dialog = await opened(feeCsv, { fields: withFee, formats: [feeFormat], onImport, previewAmounts });
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const note = 'Commission was deducted from the amount';
+    const operations = dialog.getByRole('region', { name: 'Operations' });
+    await expect.element(operations.getByText(note)).toBeVisible();
+    await expect.element(operations.getByRole('cell', { name: '-1000', exact: true })).toBeVisible();
+    await expect.element(operations.getByRole('cell', { name: '-1010.00' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('region', { name: 'Fees' }).getByText(note)).not.toBeInTheDocument();
+    expect(previewAmounts).toHaveBeenCalledTimes(1);
+    expect(previewAmounts.mock.calls[0]).toEqual([expect.objectContaining({ name: 'Operations' })]);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    const [steps] = onImport.mock.calls[0] as unknown as Parameters<StatementWizardProps['onImport']>;
+    expect(steps[0].amount_includes_commission).toBe(true);
+    expect(steps[1]).not.toHaveProperty('amount_includes_commission');
+  });
+});

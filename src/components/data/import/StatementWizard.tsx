@@ -35,6 +35,7 @@ import { StepIndicator } from './StepIndicator';
 import type { StepState } from './StepIndicator';
 import { StepPreviews, StepsStep } from './StepsStep';
 import { StepView } from './StepView';
+import type { PreviewAmounts } from './StepPreview';
 import { UploadStep } from './UploadStep';
 import { UTC, timeZoneOptions } from './timeZones';
 import type { TimeZoneChoice } from './timeZones';
@@ -92,6 +93,8 @@ export type StatementWizardProps = {
   confirmValues?: (steps: StepRows[]) => Promise<Record<string, string>>;
   /** A file to start with, read at once as if it was dropped. For the gallery. */
   file?: File;
+  /** The amounts of a step whose amount includes the commission, as the import stores them, for its preview. */
+  previewAmounts?: PreviewAmounts;
 };
 
 /** The file read: its bytes, the settings it was read with, its rows from the header row on, and its top rows. */
@@ -211,6 +214,7 @@ export function StatementWizard({
   timeZones,
   localTimeZone,
   file,
+  previewAmounts,
 }: StatementWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -271,9 +275,9 @@ export function StatementWizard({
   const editing = step.kind === 'step' ? step.edit : undefined;
   const editTaken = useMemo(() => {
     if (!editing || !rows) return undefined;
-    const { step: edited } = stepOf(editing, rows[0] ?? []);
+    const { step: edited } = stepOf(editing, rows[0] ?? [], fields);
     return applyFormat(rows, formatOf({ institution: '', steps: [edited], timeZone: UTC }), keys).steps[0];
-  }, [editing, rows, keys]);
+  }, [editing, rows, keys, fields]);
 
   /** What the account field reads the account of the file with: the institution of the draft. */
   const accountValues = (draft: Draft) => (institutionKey === undefined ? {} : { [institutionKey]: draft.institution });
@@ -346,7 +350,7 @@ export function StatementWizard({
 
   /** The draft with the step of the step view put back in its place, or added after the others. */
   const done = ({ session, edit }: Extract<Step, { kind: 'step' }>) => {
-    const { step: edited } = stepOf(edit, session.loaded.rows[0] ?? []);
+    const { step: edited } = stepOf(edit, session.loaded.rows[0] ?? [], fields);
     const steps =
       edit.target < session.draft.steps.length
         ? session.draft.steps.map((each, index) => (index === edit.target ? edited : each))
@@ -511,6 +515,7 @@ export function StatementWizard({
           context={accountValues(step.session.draft)}
           onBack={() => setStep({ kind: 'steps', session: step.session })}
           onDone={() => done(step)}
+          previewAmounts={previewAmounts}
         />
       </Dialog>
     );
@@ -641,7 +646,12 @@ export function StatementWizard({
                   ))}
                 </FormRow>
               )}
-              <StepPreviews fields={fields} steps={importSteps(step.session)} untaken={read.untaken} />
+              <StepPreviews
+                fields={fields}
+                steps={importSteps(step.session)}
+                untaken={read.untaken}
+                previewAmounts={previewAmounts}
+              />
             </div>
           )}
           {step.kind === 'running' && <RunningStep fileName={step.fileName} rowCount={step.rowCount} />}

@@ -1012,6 +1012,44 @@ describe('Transactions page import', () => {
     await expect.element(wizard.getByText('Monobank', { exact: true })).toBeVisible();
   });
 
+  it('Commission Amount is the commission of a step whose amount includes it, Preview shows the amounts of the service, and the import sends the flag', async () => {
+    const statementAmounts = vi.fn<Api['transactions']['statementAmounts']>(() => Promise.resolve([-1000]));
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({ imported: 1 }) }),
+    );
+    const feeFormat: StoredFormat = {
+      ...cardFormat,
+      header: ['Date', 'Amount', 'Commission'],
+      steps: [
+        {
+          ...cardFormat.steps[0],
+          columns: { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' },
+          amount_includes_commission: true,
+        },
+      ],
+    };
+    installApi({
+      statementFormats: { all: () => Promise.resolve([feeFormat]) },
+      transactions: { list: listStub(), importStatement, statementAmounts },
+    });
+    const screen = await render(page());
+    const file = new File(['Date,Amount,Commission\n2025-03-01,-1010,10\n'], 'march.csv', { type: 'text/csv' });
+    const wizard = await openWizard(screen, file);
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Edit' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await expect.element(wizard.getByRole('checkbox', { name: 'Amount includes commission' })).toBeChecked();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await expect.element(wizard.getByRole('cell', { name: '-1000', exact: true })).toBeVisible();
+    expect(statementAmounts.mock.lastCall?.[0]).toMatchObject({ name: 'Cards', amount_includes_commission: true });
+    await wizard.getByRole('button', { name: 'Done' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => importStatement.mock.calls.length).toBe(1);
+    const [steps] = importStatement.mock.lastCall ?? [];
+    expect(steps?.[0].amount_includes_commission).toBe(true);
+  });
+
   it('the import sends the steps with the institution, the account of the file, the period, and the format', async () => {
     const statementDates = vi.fn<Api['transactions']['statementDates']>(() =>
       Promise.resolve({ dateFormat: 'YYYY-MM-DD', from: '2025-03-01', to: '2025-03-04' }),

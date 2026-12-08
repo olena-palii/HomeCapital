@@ -60,6 +60,8 @@ export type WizardField = ImportField & {
   institution?: true;
   /** The account of a statement: Steps picks the account of the file with the control of this field. */
   account?: true;
+  /** The commission of the amount: a step of a statement format may take an amount that includes it. */
+  commission?: true;
 };
 
 export type MapStepProps = {
