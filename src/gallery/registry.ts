@@ -4,6 +4,7 @@ import { DataTablePage, DetailsPanelPage, TotalBlockPage } from './pages/Data';
 import { TransactionLinksPage } from './pages/TransactionLinks';
 import { DialogsPage, RecordDialogsPage } from './pages/Dialogs';
 import { TransferCardsPage } from './pages/TransferCards';
+import { StartBalancesPage } from './pages/StartBalances';
 import { DropdownsPage } from './pages/Dropdowns';
 import { BadgesPage, IndicatorsPage, MessagesPage, RefreshPillPage } from './pages/Feedback';
 import { FieldsPage } from './pages/Fields';
@@ -67,6 +68,7 @@ export const galleryGroups: GalleryGroup[] = [
       { id: 'dialogs/base', label: 'Dialogs & alerts', component: DialogsPage },
       { id: 'dialogs/records', label: 'Record dialogs', component: RecordDialogsPage },
       { id: 'dialogs/transfer-cards', label: 'Transfer cards', component: TransferCardsPage },
+      { id: 'dialogs/start-balances', label: 'Start balances', component: StartBalancesPage },
       { id: 'dialogs/import', label: 'Import wizard', component: ImportWizardPage },
       { id: 'dialogs/statement-wizard', label: 'Statement wizard', component: StatementWizardPage },
       { id: 'dialogs/format-editor', label: 'Format editor', component: FormatEditorPage },

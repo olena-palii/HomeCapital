@@ -26,6 +26,7 @@ src/
       pill.ts              # the look of a value worked out of others in a form: the rate of a transfer, the price of a trade
       operations.ts        # the operations of a trade on Investments and Crypto Investments, the price of a trade as typed, and a number as typed
     accounts/            # accounts and institutions as other pages show and pick them: labels, options, filters, parts in a file
+      StartBalancesField.tsx # the block Start Balances of the account dialog (user-interface.md 5.12); start-balances.ts holds its rows and what the backend takes of them
       recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in a file; a page places them
     fees/                # the links of fees and records
       RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
@@ -71,7 +72,7 @@ A folder of the tree that does not exist yet is created with its first file.
 - A `className` prop of a component in `components/` is for layout only (margins, width), never colors or text styles.
 - Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
 - A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
-- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer; it imports nothing else of `pages/`. Lint lets it import `pages/transfers` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
+- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer and the start balances of an account; it imports nothing else of `pages/`. Lint lets it import `pages/transfers` and `pages/accounts` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
 
 ## Tests
 

@@ -4,7 +4,7 @@
 
 Keep one list of the accounts where money is held: the accounts of banks, brokers, and crypto exchanges, and the
 places of cash. Balances point at the account they were taken from. A card only leads to an account (see
-[Cards](cards.md)).
+[Cards](cards.md)). An account says what it held before its first imported transaction, per currency.
 
 ## Capabilities
 
@@ -16,6 +16,7 @@ places of cash. Balances point at the account they were taken from. A card only 
 - [Import](#import) — load accounts from a table file, row by row
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Cards of an account](#cards-of-an-account) — what the cards of an account keep it from
+- [Start balances](#start-balances) — what an account held, per currency, before its first imported transaction
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
 - [Related records](#related-records) — the balances, transfers, transactions, and records that point at an account
@@ -74,6 +75,7 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 - [ ] Update accepts a partial set of fields; fields not included keep their current values.
 - [ ] Sending an empty currency, account number, or IBAN in an update clears it.
+- [ ] An account is added and updated together with its [start balances](#start-balances), when they are sent.
 - [ ] An account with related records in other currencies cannot take one currency:
       `Account has records in other currencies`. It can take the currency all its related records have: its
       balances, its sides of transfers, its [transactions](transactions.md), and its expenses, incomes, taxes,
@@ -116,6 +118,9 @@ Batch update, batch delete, and export pick their accounts as described in the
       [Single-account CRUD](#single-account-crud).
 - [ ] An institution is rejected for every account when one of them has related records, with the reason of the
       [global rules](#global-rules).
+- [ ] A currency is rejected for every account when one of them has a [start balance](#start-balances) in another
+      currency: `Account has start balances in other currencies`.
+- [ ] Start balances cannot be changed in bulk: `Batch update is not supported for start_balances field`.
 - [ ] An institution or a name that would make two accounts the same is rejected as a "Duplicate entry": accounts
       renamed together must differ in their shown number. Accounts moved to Cash are compared without their
       numbers.
@@ -141,7 +146,11 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 **Rules.**
 
-- [ ] Columns can be `institution`, `name`, `currency`, `account_number`, `iban`, and `status`.
+- [ ] Columns can be `institution`, `name`, `currency`, `account_number`, `iban`, `status`, `start_date`,
+      `start_amount`, and `start_currency`.
+- [ ] With `start_date`, `start_amount`, or `start_currency` among the columns, an account is one row per
+      [start balance](#start-balances), by currency A→Z, or one row with these columns blank when it has none.
+      Without them, an account is one row.
 - [ ] `institution` shows the code of the institution, or its name when it has no code; `currency` shows
       `Multi-currency` for an account without a currency; the numbers are written whole, as stored; the status is
       written with a capital letter (`Closed`).
@@ -156,11 +165,25 @@ Batch update, batch delete, and export pick their accounts as described in the
 
 **Rules.**
 
-- [ ] `Institution` and `Name` are required; `Currency`, `Account Number`, `IBAN`, and `Status` are optional.
+- [ ] `Institution` and `Name` are required; `Currency`, `Account Number`, `IBAN`, `Status`, `Start Date`,
+      `Start Amount`, and `Start Currency` are optional.
 - [ ] The institution is found by its code or its name, ignoring case; a row whose institution matches none fails.
 - [ ] A blank currency, or `Multi-currency` in any case, is no currency.
 - [ ] A number that breaks a rule of the [global rules](#global-rules) fails its row with that reason.
-- [ ] A row whose account is already stored, or appears earlier in the file, is a duplicate and skipped.
+- [ ] A row whose account is already stored, or appears earlier in the file, is a duplicate and skipped, unless it
+      brings a [start balance](#start-balances).
+- [ ] A row may bring one start balance of its account: a file names an account once per start balance. With a start
+      date, a start amount, or a start currency, the row needs the date and the amount:
+      `Start Date is required with a start balance`, `Start Amount is required with a start balance`.
+- [ ] A blank start currency is the currency of the account; on a multi-currency account the row fails with
+      `Start Currency is required for a multi-currency account`. The account is the stored one the row names, else
+      the one an earlier row of the file added, else the one the row adds.
+- [ ] A start currency other than the currency of its account fails the row with
+      `Start balance must be in CZK, the currency of its account`.
+- [ ] A row of a stored account, or of an account of an earlier row, adds the start balance of a new currency
+      (counted as imported) or changes the one of a currency to another date or amount (counted as updated). A row
+      that brings the same date and the same amount, to 2 decimals, is a duplicate.
+- [ ] The dates and the amounts of the start columns are read in the formats of the file, guessed when not given.
 - [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
 
 ---
@@ -189,6 +212,46 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] An account with cards does not move to Cash: `Accounts with cards cannot move to Cash`.
 - [ ] Deleting an account deletes its cards; cards are not related records and do not keep it.
 - [ ] Account Details lists the cards of the account, active first, then by name.
+
+---
+
+### Start balances
+
+**Purpose.** Say what was on an account before its first imported transaction, so a balance counted from its
+transactions starts from the right amount, in each currency of the account.
+
+**Workflow.**
+
+1. User opens Add or Edit of the account Main of Wise, a multi-currency account.
+2. User adds a start balance of 1,200.00 EUR from `2023-06-01`, and one of 300.00 USD from `2023-09-14`.
+3. User saves: the account and its start balances are stored together.
+4. Account Details lists the start balances.
+
+**Rules.**
+
+- [ ] A start balance has a date, an amount, and a currency; each is required: `Date is required`,
+      `Amount is required`, `Currency is required`.
+- [ ] The amount is what the account held in that currency before its first operation of that date, by the dates
+      of the bank: the opening balance of a statement that starts on that day.
+- [ ] The amount is any number: below zero for money owed, zero for an account that held nothing.
+- [ ] The date is a valid `YYYY-MM-DD` date; the currency is one of the catalog of [currencies](currencies.md).
+- [ ] An account has one start balance per currency; a second one of a currency is rejected with
+      `Duplicate currency: EUR`.
+- [ ] A start balance of an account with a currency is in that currency, so the account has one at most; another
+      currency is rejected with `Start balance must be in CZK, the currency of its account`. A multi-currency
+      account takes any currency.
+- [ ] An account of Cash and a closed account take start balances like any other.
+- [ ] The start balances sent with an account replace the ones it has: a currency left out loses its start balance,
+      and an empty list removes them all. An update that does not send them keeps them.
+- [ ] An issue of a start balance is reported under its place in the list and its field. Nothing is stored when the
+      account or one of its start balances has an issue: neither the account nor a start balance changes.
+- [ ] An account with a start balance in another currency cannot take one currency, unless the same update sends
+      start balances in that currency: `Account has start balances in other currencies`.
+- [ ] Every listed account comes with its start balances, by currency A→Z.
+- [ ] Deleting an account deletes its start balances. They are not related records: they do not keep an account
+      from being deleted or from moving to another institution.
+- [ ] No balance is worked out from the start balances yet: what an account held on a day is still read from
+      [Balances](balances.md#balance-on-a-day).
 
 ---
 

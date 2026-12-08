@@ -365,8 +365,18 @@ describe('DataTransferService.importAll', () => {
     unwrap(source.cards.create({ account_id: uah.id, name: 'Black', currency: 'UAH', last_four: '0727' }));
     await source.dataTransfer.exportAll();
     expect(readCsv(folder, 'accounts.csv')).toEqual([
-      ['Institution', 'Name', 'Currency', 'Account Number', 'Iban', 'Status'],
-      ['Monobank', 'UAH', 'UAH', '', 'UA44 1234 5600 0000 0012 3456 0005', 'Active'],
+      [
+        'Institution',
+        'Name',
+        'Currency',
+        'Account Number',
+        'Iban',
+        'Status',
+        'Start Date',
+        'Start Amount',
+        'Start Currency',
+      ],
+      ['Monobank', 'UAH', 'UAH', '', 'UA44 1234 5600 0000 0012 3456 0005', 'Active', '', '', ''],
     ]);
     expect(readCsv(folder, 'cards.csv')).toEqual([
       ['Institution', 'Account', 'Account Number', 'Name', 'Currency', 'Last Four', 'Status'],
@@ -379,6 +389,39 @@ describe('DataTransferService.importAll', () => {
     expect(result).toMatchObject({ tables: { cards: { imported: 1, failed: 0 } } });
     expect(services.cards.list().items).toMatchObject([{ name: 'Black', last_four: '0727', currency: 'UAH' }]);
     expect(services.cards.list().items[0].account_id).toBe(services.accounts.list().items[0].id);
+  });
+
+  it('Export All writes the start balances in accounts.csv, Import All reads them, and Remove All Data deletes them', async () => {
+    const folder = newFolder();
+    const source = newDataTransferServices(folder);
+    const wise = unwrap(source.institutions.create({ name: 'Wise', kind: 'bank' }));
+    const startBalances = [
+      { date: '2023-06-01', amount: 1200, currency: 'EUR' },
+      { date: '2023-09-14', amount: -300.5, currency: 'USD' },
+    ];
+    unwrap(source.accounts.create({ institution_id: wise.id, name: 'Main', start_balances: startBalances }));
+    const exported = unwrap(await source.dataTransfer.exportAll());
+    expect(exported).toMatchObject({ rows: { accounts: 2 } });
+    expect(readCsv(folder, 'accounts.csv').map((row) => row.slice(-3))).toEqual([
+      ['Start Date', 'Start Amount', 'Start Currency'],
+      ['2023-06-01', '1200', 'EUR'],
+      ['2023-09-14', '-300.5', 'USD'],
+    ]);
+    const services = newDataTransferServices(folder);
+
+    const result = unwrap(await services.dataTransfer.importAll());
+
+    expect(result).toMatchObject({ tables: { accounts: { imported: 2, failed: 0 } } });
+    expect(services.accounts.list().items.map((account) => account.start_balances)).toEqual([startBalances]);
+
+    unwrap(services.dataTransfer.removeAll());
+    unwrap(services.institutions.create({ name: 'Wise', kind: 'bank' }));
+    // An account that takes the id of the removed one would list the start balances left behind.
+    unwrap(await services.dataTransfer.importAll());
+    unwrap(services.accounts.update(services.accounts.list().items[0].id, { start_balances: [] }));
+    unwrap(services.dataTransfer.removeAll());
+    unwrap(await services.dataTransfer.exportAll());
+    expect(readCsv(folder, 'accounts.csv')).toHaveLength(1);
   });
 
   it('an import ignores link files of the folder and reports no links', async () => {
@@ -440,13 +483,23 @@ describe('DataTransferService.importAll', () => {
       ['', 'Wise', 'Bank'],
     ];
     const accounts = [
-      ['institution', 'name', 'currency', 'account_number', 'iban', 'status'],
-      ['Monobank', 'Black', 'UAH', '26201234', '', 'Active'],
-      ['Cash', 'Home', 'Multi-currency', '', '', 'Active'],
-      ['Monobank', 'Black', 'UAH', '', 'UA21 3223 1300 0000 0000 7777', 'Closed'],
-      ['IBKR', 'Cash', 'USD', '', '', 'Active'],
-      ['Privatbank', 'Euro', 'Multi-currency', '', '', 'Active'],
-      ['Wise', 'Personal', 'Multi-currency', '5500119089/TESTUS33', '', 'Closed'],
+      [
+        'institution',
+        'name',
+        'currency',
+        'account_number',
+        'iban',
+        'status',
+        'start_date',
+        'start_amount',
+        'start_currency',
+      ],
+      ['Monobank', 'Black', 'UAH', '26201234', '', 'Active', '2024-01-01', '1500.5', 'UAH'],
+      ['Cash', 'Home', 'Multi-currency', '', '', 'Active', '', '', ''],
+      ['Monobank', 'Black', 'UAH', '', 'UA21 3223 1300 0000 0000 7777', 'Closed', '', '', ''],
+      ['IBKR', 'Cash', 'USD', '', '', 'Active', '', '', ''],
+      ['Privatbank', 'Euro', 'Multi-currency', '', '', 'Active', '', '', ''],
+      ['Wise', 'Personal', 'Multi-currency', '5500119089/TESTUS33', '', 'Closed', '2023-06-01', '-20', 'EUR'],
     ];
     const balances = [
       [...DATA['balances.csv'][0]],

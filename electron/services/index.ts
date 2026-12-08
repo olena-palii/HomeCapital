@@ -7,6 +7,7 @@ export * from './institutions';
 export * from './stocks';
 export * from './stock-prices';
 export * from './accounts';
+export * from './account-start-balances';
 export * from './cards';
 export * from './currencies';
 export * from './crypto-currencies';

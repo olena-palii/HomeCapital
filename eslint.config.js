@@ -100,8 +100,9 @@ const zones = [
     files: ['src/gallery/**/*.{ts,tsx}'],
     forbid: [
       {
-        regex: '^(\\.\\./)+pages(/(?!transfers(/|$)).*)?$',
-        message: 'The gallery shows only what pages/ draws from props alone: of pages/ it imports pages/transfers.',
+        regex: '^(\\.\\./)+pages(/(?!(transfers|accounts)(/|$)).*)?$',
+        message:
+          'The gallery shows only what pages/ draws from props alone: of pages/ it imports pages/transfers and pages/accounts.',
       },
       {
         regex: '^(\\.\\./)+(layout|App|main)(/|$)',

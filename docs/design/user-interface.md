@@ -1799,28 +1799,30 @@ The accounts where money is held: accounts and cards of banks, brokers, and cryp
 | Total        | None                                                                         |
 | Export file  | `accounts-{today}.csv`                                                       |
 
-**Columns**: Institution (the kind icon and the name), Name, Number (the shown number: the account number as its first 2 characters, `••••`, and its last 4, `47••••3344`, else the IBAN as its first 4 characters, `••••`, and its last 4, `UA44••••0005`; empty without numbers; an export writes Account Number and IBAN in its place), Account Number and IBAN (whole; hidden until ticked in Columns), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot).
+**Columns**: Institution (the kind icon and the name), Name, Number (the shown number: the account number as its first 2 characters, `••••`, and its last 4, `47••••3344`, else the IBAN as its first 4 characters, `••••`, and its last 4, `UA44••••0005`; empty without numbers; an export writes Account Number and IBAN in its place), Account Number and IBAN (whole; hidden until ticked in Columns), Currency (the code, or `Multi-currency`), Status (a dot and its name as plain text: `Active` with a `success-light` dot, the green of a switch that is on; `Closed` with a `text-faint` dot), Start Balances (each as `1,200.00 EUR`, by currency, with commas between; hidden until ticked in Columns; an export writes Start Date, Start Amount, and Start Currency in its place, a row per start balance).
 
 **Filters**: Institutions (multi-select with search, Cash first, each with its kind icon), Status (toggle group `Active / Closed`, multiple choice). None selected shows all.
 
 **Search** looks at Name, the account number, the IBAN, and the name of the institution.
 
-**Add / Edit dialog**: five rows.
+**Add / Edit dialog**: five rows and the block Start Balances.
 
 - Institution (required; dropdown with search, Cash first; "Select institution...").
 - Name (required, up to 20 characters, "Enter name") and Currency in one row. Currency is the currency dropdown with one more option before the currencies: Multi-currency, with the `Layers` icon on a `surface-muted` row, chosen in a new account.
 - Status (required; toggle group `Active / Closed`; Active).
 - Account Number (optional; "Enter account number"), and under it IBAN (optional; "Enter IBAN"), each in a row of its own. Neither is shown when the institution is Cash. A number another account of the institution has shows the reason under its field: `Account number "4711223344" is used by account "Main"`, `IBAN "UA44..." is used by account "UAH"`; an IBAN of another shape shows `IBAN must be 2 letters, 2 digits, and 11 to 30 letters or digits`.
 
+- **Start Balances**, under IBAN (under Status for an account of Cash): the heading, then a row per start balance with Date (required; the date field), Amount (required; the amount field, which here also keeps a minus before the digits; "0.00"), Currency (required; the currency dropdown with search, "Select..."), and a `Trash2` icon button that removes the row ("Remove start balance 1"). Under the rows, the secondary button `Add Start Balance` with the `Plus` icon adds a blank row. Without rows the block says "No start balances" in `text-faint`. On an account with a currency the Currency of the row shows the currency of the account and is disabled, and `Add Start Balance` is disabled once there is a row; changing the Currency of the account changes the row. A row with neither a date nor an amount is not saved. The reason of a row is shown under its field: `Date is required`, `Amount is required`, `Currency is required`, `Duplicate currency: EUR`, `Start balance must be in CZK, the currency of its account`; every such reason clears when the block changes. Save stores the account and its start balances together.
+
 An account with the same institution, name, and shown number as another shows "Duplicate entry". A currency that the records of the account do not have shows the reason under Currency, "Account has records in other currencies"; a currency its cards do not have, "Account has cards in other currencies". Cash for an account with cards shows "Accounts with cards cannot move to Cash" under Institution.
 
-**Bulk update**: Institution, Name (starts with the name the accounts share, for example to rename accounts that differ in their numbers), Currency (Multi-currency), Status (Active). Currency has no empty value: it starts with Multi-currency when the accounts differ in it.
+**Bulk update**: Institution, Name (starts with the name the accounts share, for example to rename accounts that differ in their numbers), Currency (Multi-currency), Status (Active). Currency has no empty value: it starts with Multi-currency when the accounts differ in it. A currency that a start balance of one of the accounts is not in shows "Account has start balances in other currencies" under Currency. Start balances are not offered.
 
 **Delete constraints**: "**Cannot delete N account/accounts:** Name1, Name2. Accounts with related records cannot be deleted." An account is named as `Fio - Main 47••••3344`. Deleting an account deletes its cards.
 
-**Details panel**: the columns, with Account Number and IBAN whole and no Number. Related records: balances (opens Balances filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account). Then the section **Cards**, when the account has cards: each card as `Black UAH •• 0727` with the dot and the name of its status, active first, then by name; a click opens Cards filtered by the account.
+**Details panel**: the columns, with Account Number and IBAN whole and no Number. Related records: balances (opens Balances filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account). Then the section **Start Balances**, when the account has them: a line per currency with the date on the left and the amount with its currency on the right (`1,200.00 EUR`), by currency. Then the section **Cards**, when the account has cards: each card as `Black UAH •• 0727` with the dot and the name of its status, active first, then by name; a click opens Cards filtered by the account.
 
-**CSV import**: Institution and Name required; Currency, Account Number, IBAN, and Status optional. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency.
+**CSV import**: Institution and Name required; Currency, Account Number, IBAN, Status, Start Date, Start Amount, and Start Currency optional. A file names an account once per start balance. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency.
 
 #### Cards
 

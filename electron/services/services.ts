@@ -2,6 +2,7 @@ import {
   DrizzleReadRepository,
   DrizzleRepository,
   accounts,
+  accountStartBalances,
   cards,
   categories,
   commissions,
@@ -154,8 +155,10 @@ export function createServices(
   const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
   const accountService = new AccountService(
     new DrizzleRepository(db, accounts),
+    new DrizzleRepository(db, accountStartBalances),
     institutionService,
     currencyService,
+    transact,
     now,
   );
   const cardService = new CardService(new DrizzleRepository(db, cards), accountService, currencyService, now);

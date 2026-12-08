@@ -8,7 +8,10 @@ import {
   errorDuplicate,
   Field,
   ForeignIdField,
+  guessDateFormat,
+  guessNumberFormat,
   ImportService,
+  inTransaction,
   StringField,
 } from './core';
 import type {
@@ -23,9 +26,28 @@ import type {
   ImportResult,
   Issue,
   Result,
+  ServiceDescription,
   TableSelection,
+  Transact,
   UpdateResult,
+  WriteCounts,
 } from './core';
+import {
+  AccountStartBalances,
+  errorStartAmountRequired,
+  errorStartBalanceCurrency,
+  errorStartBalancesInOtherCurrencies,
+  errorStartCurrencyRequired,
+  errorStartDateRequired,
+  sameStartBalance,
+  START_COLUMNS,
+} from './account-start-balances';
+import type {
+  AccountStartBalanceDto,
+  AccountStartBalanceInsert,
+  StartBalance,
+  StartColumn,
+} from './account-start-balances';
 import { CASH_INSTITUTION_ID, institutionIdField } from './institutions';
 import type { InstitutionDto, InstitutionService } from './institutions';
 import type { CurrencyService } from './currencies';
@@ -144,6 +166,8 @@ type Fields = ReturnType<typeof fields>;
 export type AccountDto = InferSelectModel<typeof accounts>;
 export type AccountInsert = InferInsertModel<typeof accounts>;
 export type AccountField = keyof AccountDto;
+/** What `create` and `update` take: the fields of an account, and its start balances, which replace the stored ones. */
+export type AccountInput = Partial<CreateInputOf<Fields>> & { start_balances?: unknown };
 
 /** An account as the account fields of the records offer it. */
 export type AccountChoice = AccountDto & {
@@ -183,7 +207,10 @@ export type AccountListOptions = NonNullable<Parameters<AccountList>[0]>;
 /** What `AccountService.list` returns: rows with the name and kind of their institution. */
 /** The name and kind of the institution of an account, which listed and reported accounts carry. */
 export type AccountInstitutionColumns = { institution_name: string; institution_kind: InstitutionKind };
-export type AccountListResult = ReturnType<AccountList> & { items: AccountInstitutionColumns[] };
+/** A listed account: with the name and kind of its institution, and its start balances by currency. */
+export type AccountListRow = ReturnType<AccountList>['items'][number] &
+  AccountInstitutionColumns & { start_balances: StartBalance[] };
+export type AccountListResult = Omit<ReturnType<AccountList>, 'items'> & { items: AccountListRow[] };
 
 /** Page size that lists every row of a small table. */
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -216,6 +243,20 @@ const RELATION_ORDER = [
   'transactions',
   'statement_imports',
 ];
+
+/** What an import knows while it runs. */
+type ImportState = {
+  origin: Origin;
+  /** The stored accounts by what makes an account the same as another. */
+  stored: Map<string, AccountDto>;
+  /** The currency of each new account of the file, by the same key, as its first row gives it. */
+  added: Map<string, string | null>;
+  /** The start balances the rows bring, kept until the accounts of the file are written. */
+  pending: { key: string; balance: StartBalance; counts: 'imported' | 'updated' | null }[];
+};
+
+/** The start balance of a row of a file, as its columns give it; a blank cell is none. */
+type StartCells = { start_date?: string | null; start_amount?: number | null; start_currency?: string | null };
 
 /** What accounts ask of the statement imports, which register themselves. */
 export type StatementImportsSource = {
@@ -302,33 +343,81 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     { column: 'name', order: 'asc' },
   ];
   private readonly currencyCodes: string[];
+  private readonly startBalances: AccountStartBalances;
   private transferCount?: (accountId: number) => number;
   private cardCurrencies?: (accountId: number) => (string | null)[];
   private statementImports?: StatementImportsSource;
   /** The accounts of the rows of the running import read so far; none outside an import. */
   private importing?: Pick<AccountDto, 'institution_id' | 'name' | 'account_number' | 'iban'>[];
+  /** What the running import knows about start balances; none outside an import. */
+  private importState?: ImportState;
+  /** Whether the running export writes a row per start balance. */
+  private exportsStartBalances = false;
 
   /**
    * @param repository - storage of accounts.
+   * @param startBalanceRepository - storage of their start balances.
    * @param institutions - the institutions accounts belong to.
    * @param currencies - the supported currencies.
+   * @param transact - the transaction runner of the database.
    * @param now - clock of the import.
    */
   constructor(
     repository: Repository<AccountDto, AccountInsert>,
+    startBalanceRepository: Repository<AccountStartBalanceDto, AccountStartBalanceInsert>,
     private readonly institutions: InstitutionService,
     currencies: CurrencyService,
+    private readonly transact: Transact,
     now?: () => Date,
   ) {
     super(repository, now);
     this.currencyCodes = currencies.list({ size: ALL }).items.map((c) => c.code);
+    this.startBalances = new AccountStartBalances(startBalanceRepository, this.currencyCodes);
     this.fields = fields(this.currencyCodes, institutions);
   }
 
-  /** Lists accounts; each row also has the name and kind of its institution. */
+  /** Lists accounts; each row also has the name and kind of its institution, and its start balances. */
   override list(options: AccountListOptions = {}): AccountListResult {
     const result = super.list(options);
-    return { ...result, items: this.withInstitution(result.items) };
+    const startBalances = this.startBalances.all();
+    return {
+      ...result,
+      items: this.withInstitution(result.items).map((row) => ({ ...row, start_balances: startBalances(row.id) })),
+    };
+  }
+
+  /** Adds an account, with the start balances it is given: both are stored, or neither. */
+  override create(input: AccountInput): Result<AccountDto> {
+    const { start_balances: rows, ...fields } = input;
+    return this.withStartBalances(rows, fields.currency, null, () => super.create(fields));
+  }
+
+  /**
+   * Writes an account and replaces its start balances with the ones given, in one transaction: an issue of either
+   * keeps both as they were. Without start balances, only the account is written.
+   * @param rows - the start balances given; undefined when the write does not name them.
+   * @param currency - the currency the write gives the account, as sent.
+   * @param stored - the currency of the stored account; null for a new or a multi-currency account.
+   * @param write - the write of the account.
+   */
+  private withStartBalances(
+    rows: unknown,
+    currency: unknown,
+    stored: string | null,
+    write: () => Result<AccountDto>,
+  ): Result<AccountDto> {
+    if (rows === undefined) return write();
+    return inTransaction(this.transact, () => {
+      const written = write();
+      // A failed write still names the issues of the rows, by the currency the account was asked to have.
+      const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+      const asked = this.currencyCodes.includes(code) ? code : currency === undefined ? stored : null;
+      const parsed = this.startBalances.parse(rows, written.ok ? written.data.currency : asked);
+      if (!written.ok || !parsed.ok)
+        return { ok: false, issues: [...(written.ok ? [] : written.issues), ...(parsed.ok ? [] : parsed.issues)] };
+      this.startBalances.replace(written.data.id, parsed.data, 'manual');
+      return written;
+    });
   }
 
   /** One reason for an account that records point at. */
@@ -417,10 +506,67 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
    * one stored, or read before (institution, name, and shown number), is left to be skipped as a duplicate.
    */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const issues = super.rowIssues(row);
     const institutionId =
       typeof row.institution_id === 'string' ? this.institutionOf(row.institution_id)?.id : row.institution_id;
-    if (typeof institutionId !== 'number' || institutionId === CASH_INSTITUTION_ID) return issues;
+    const { issues, account } = this.numberRowIssues(row, institutionId);
+    if (this.importState && typeof institutionId === 'number')
+      issues.push(...this.startRowIssues(row, institutionId, issues.length === 0));
+    // A row that fails is not written, so its numbers stay free for the rows after it.
+    if (account && issues.length === 0) this.importing?.push(account);
+    return issues;
+  }
+
+  /**
+   * Why the start balance of a row of a file cannot be stored: a date without an amount or the other way, no
+   * currency on a multi-currency account, or another currency than the one of its account, which is the stored
+   * account of the row, else the account an earlier row of the file added, else the account the row adds.
+   * @param row - the row, with its start columns.
+   * @param institutionId - the institution the row names.
+   * @param valid - whether the row has no other issue, so it adds its account when it is new.
+   */
+  private startRowIssues(row: Record<string, unknown>, institutionId: number, valid: boolean): Issue[] {
+    const state = this.importState as ImportState;
+    const key = this.rowKey({
+      institution_id: institutionId,
+      name: String(row.name),
+      ...(institutionId === CASH_INSTITUTION_ID
+        ? NO_NUMBERS
+        : {
+            account_number: (row.account_number as string | null | undefined) || null,
+            iban: (row.iban as string | null | undefined) || null,
+          }),
+    });
+    const stored = state.stored.get(key);
+    const accountCurrency = stored
+      ? stored.currency
+      : state.added.has(key)
+        ? (state.added.get(key) as string | null)
+        : ((row.currency as string | null | undefined) ?? null);
+    const { start_date: date, start_amount: amount, start_currency: currency } = row as StartCells;
+    const issues: Issue[] = [];
+    if (date != null || amount != null || currency != null) {
+      if (date == null) issues.push({ field: 'start_date', message: errorStartDateRequired });
+      if (amount == null) issues.push({ field: 'start_amount', message: errorStartAmountRequired });
+      if (issues.length === 0 && !currency && !accountCurrency)
+        issues.push({ field: 'start_currency', message: errorStartCurrencyRequired });
+      if (currency && accountCurrency && currency !== accountCurrency)
+        issues.push({ field: 'start_currency', message: errorStartBalanceCurrency(accountCurrency) });
+    }
+    if (valid && issues.length === 0 && !stored && !state.added.has(key)) state.added.set(key, accountCurrency);
+    return issues;
+  }
+
+  /**
+   * The issues of the numbers of an account: no other account of the institution has them.
+   * @returns the issues, and the account with its numbers, which an import counts for the rows after it; none for
+   * an account of Cash, which has no numbers.
+   */
+  private numberRowIssues(
+    row: Record<string, unknown>,
+    institutionId: unknown,
+  ): { issues: Issue[]; account?: Pick<AccountDto, 'institution_id' | 'name' | 'account_number' | 'iban'> } {
+    const issues = super.rowIssues(row);
+    if (typeof institutionId !== 'number' || institutionId === CASH_INSTITUTION_ID) return { issues };
     const importing = this.importing;
     const account = {
       institution_id: institutionId,
@@ -436,21 +582,118 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
       ...(importing ?? []).filter((other) => other.institution_id === institutionId),
     ].filter((other) => !sameAccount(other));
     issues.push(...numberIssues(account, others));
-    if (importing && issues.length === 0) importing.push(account);
-    return issues;
+    return { issues, account };
   }
 
-  /** An import checks the numbers of each row against the rows read before it too. */
+  /**
+   * An import checks the numbers of each row against the rows read before it too. A row may also bring a start
+   * balance, under `start_date`, `start_amount`, and `start_currency`: a file names an account once per start
+   * balance. A row of a stored account adds the start balance of a new currency or updates a changed one, and is a
+   * duplicate when it brings nothing new.
+   */
   protected override importRows(
     data: string[][],
     opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
+    const [header = [], ...rows] = data;
+    const columns = opts.columns as Record<string, string> | undefined;
+    const cells = (column: StartColumn) => {
+      const index = header.findIndex((name) => (columns ? (columns[name] ?? '') : name) === column);
+      return rows.map((row) => (row[index] ?? '').trim());
+    };
     this.importing = [];
+    this.importState = {
+      origin: opts.origin,
+      stored: new Map(this.repository.find({}).map((account) => [this.rowKey(account), account])),
+      added: new Map(),
+      pending: [],
+    };
     try {
-      return super.importRows(data, opts);
+      return this.transact(() =>
+        super.importRows(data, {
+          ...opts,
+          dateFormat: opts.dateFormat ?? guessDateFormat(cells('start_date'), this.today()),
+          numberFormat: opts.numberFormat ?? guessNumberFormat(cells('start_amount')),
+        }),
+      );
     } finally {
       this.importing = undefined;
+      this.importState = undefined;
     }
+  }
+
+  protected override importSchema(formats: Formats): z.ZodObject<z.ZodRawShape> {
+    const fields = this.startBalances.fileFields;
+    return super
+      .importSchema(formats)
+      .extend(Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.schemaImport(formats)])));
+  }
+
+  /** Import also reads the start columns, and exports write them. */
+  override describe(): ServiceDescription {
+    const description = super.describe();
+    const { required, optional } = description.importFields;
+    return { ...description, importFields: { required, optional: [...optional, ...Object.keys(START_COLUMNS)] } };
+  }
+
+  /** With a start column among the columns, an account is one row per start balance, or one row without them. */
+  override export(
+    selection: TableSelection<FilterDtoOf<Fields>, AccountDto>,
+    columns: (AccountField | StartColumn)[],
+  ): Result<string[][]> {
+    this.exportsStartBalances = columns.some((column) => column in START_COLUMNS);
+    try {
+      return super.export(selection, columns as AccountField[]);
+    } finally {
+      this.exportsStartBalances = false;
+    }
+  }
+
+  protected override exportColumns(): string[] {
+    return [...super.exportColumns(), ...Object.keys(START_COLUMNS)];
+  }
+
+  protected override exportRows(selection: TableSelection<FilterDtoOf<Fields>, AccountDto>): object[] {
+    const rows = super.exportRows(selection) as AccountDto[];
+    if (!this.exportsStartBalances) return rows;
+    const startBalances = this.startBalances.all();
+    return rows.flatMap((row) => {
+      const balances = startBalances(row.id);
+      if (balances.length === 0) return [row];
+      return balances.map((balance) => ({
+        ...row,
+        start_date: balance.date,
+        start_amount: balance.amount,
+        start_currency: balance.currency,
+      }));
+    });
+  }
+
+  protected override formatField(column: string): (row: Record<string, unknown>) => string {
+    if (!(column in START_COLUMNS)) return super.formatField(column);
+    const field = this.startBalances.fileFields[column as StartColumn];
+    return (row) => field.exportFormat(row[column]);
+  }
+
+  /** Writes the accounts, then the start balances the rows of the import brought. */
+  protected override write(
+    rows: AccountInsert[],
+    onDuplicate: DuplicatePolicy,
+  ): WriteCounts<AccountDto, AccountInsert> {
+    const written = super.write(rows, onDuplicate);
+    const state = this.importState;
+    if (!state) return written;
+    const ids = new Map(this.repository.find({}).map((account) => [this.rowKey(account), account.id]));
+    for (const { key, balance } of state.pending) {
+      const id = ids.get(key);
+      if (id !== undefined) this.startBalances.set(id, balance, state.origin);
+    }
+    const count = (counts: 'imported' | 'updated') => state.pending.filter((p) => p.counts === counts).length;
+    return {
+      ...written,
+      imported: written.imported + count('imported'),
+      updated: written.updated + count('updated'),
+    };
   }
 
   /** An account of Cash has no numbers. */
@@ -579,14 +822,19 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
    * The currency stays while records need it; an account with records stays with its institution. An account of
    * Cash has no numbers.
    */
-  override update(id: number, patch: Partial<CreateInputOf<Fields>>): Result<AccountDto> {
+  override update(id: number, input: AccountInput): Result<AccountDto> {
+    const { start_balances: rows, ...patch } = input;
     const stored = this.get(id);
     if (!stored) return super.update(id, patch);
-    const kept = this.currencyIssue(stored, patch.currency) ?? this.institutionIssue(stored, patch.institution_id);
-    if (kept) return { ok: false, issues: [kept] };
-    const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : stored.institution_id;
-    if (institutionId !== CASH_INSTITUTION_ID) return super.update(id, patch);
-    return super.update(id, { ...patch, account_number: '', iban: '' });
+    return this.withStartBalances(rows, patch.currency, stored.currency, () => {
+      const kept =
+        this.currencyIssue(stored, patch.currency, rows === undefined) ??
+        this.institutionIssue(stored, patch.institution_id);
+      if (kept) return { ok: false, issues: [kept] };
+      const institutionId = typeof patch.institution_id === 'number' ? patch.institution_id : stored.institution_id;
+      if (institutionId !== CASH_INSTITUTION_ID) return super.update(id, patch);
+      return super.update(id, { ...patch, account_number: '', iban: '' });
+    });
   }
 
   /** Like `update` for every selected account; accounts must still differ after the change. */
@@ -657,7 +905,46 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
         fresh.push(row);
       }
     }
-    return { fresh, taken };
+    return { fresh, taken: this.withoutStartRows(rows, taken) };
+  }
+
+  /**
+   * In an import, a row whose account is taken still counts when it brings the start balance of a new currency, or
+   * another start balance of a currency: it is not a duplicate then. The start balances of the rows are kept until
+   * the accounts are written.
+   * @param rows - the rows of the file, in order.
+   * @param taken - the rows whose account is stored or named by a row before.
+   * @returns the taken rows that bring nothing new.
+   */
+  private withoutStartRows(rows: Record<string, unknown>[], taken: Record<string, unknown>[]) {
+    const state = this.importState;
+    if (!state) return taken;
+    const duplicates = new Set(taken);
+    // What every account has by now: the stored start balances, then those of the rows before.
+    const known = new Map<string, Map<string, Omit<StartBalance, 'currency'>>>();
+    const startBalances = this.startBalances.all();
+    const balancesOf = (key: string) => {
+      if (!known.has(key)) {
+        const stored = state.stored.get(key);
+        known.set(key, new Map((stored ? startBalances(stored.id) : []).map((balance) => [balance.currency, balance])));
+      }
+      return known.get(key) as Map<string, Omit<StartBalance, 'currency'>>;
+    };
+    for (const row of rows) {
+      const { start_date: date, start_amount: amount, start_currency } = row as StartCells;
+      if (date == null || amount == null) continue;
+      const key = this.rowKey(row as AccountDto);
+      const stored = state.stored.get(key);
+      const currency = start_currency ?? (stored ? stored.currency : state.added.get(key));
+      if (!currency) continue;
+      const before = balancesOf(key).get(currency);
+      if (before && sameStartBalance(before, { date, amount })) continue;
+      balancesOf(key).set(currency, { date, amount });
+      const counts = !duplicates.has(row) ? null : before === undefined ? 'imported' : 'updated';
+      state.pending.push({ key, balance: { currency, amount, date }, counts });
+      duplicates.delete(row);
+    }
+    return taken.filter((row) => duplicates.has(row));
   }
 
   /** Search also finds an account by the name of its institution. */
@@ -713,12 +1000,13 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   }
 
   /**
-   * Why an account cannot take a currency: it has records or cards in other currencies.
+   * Why an account cannot take a currency: it has records, cards, or start balances in other currencies.
    * @param account - the stored account.
    * @param currency - the currency a patch gives it; nothing for none.
+   * @param startBalances - whether the stored start balances count; not when the write replaces them.
    * @returns the issue, or undefined when the account can take it.
    */
-  private currencyIssue(account: AccountDto, currency: unknown): Issue | undefined {
+  private currencyIssue(account: AccountDto, currency: unknown, startBalances = true): Issue | undefined {
     const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
     if (!this.currencyCodes.includes(code)) return undefined;
     const used = this.relations(account.id).flatMap((relation) => relation.currencies);
@@ -726,6 +1014,8 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
       return { field: 'currency', message: 'Account has records in other currencies' };
     if ((this.cardCurrencies?.(account.id) ?? []).some((currency) => currency !== code))
       return { field: 'currency', message: 'Account has cards in other currencies' };
+    if (startBalances && this.startBalances.of(account.id).some((balance) => balance.currency !== code))
+      return { field: 'currency', message: errorStartBalancesInOtherCurrencies };
     return undefined;
   }
 }

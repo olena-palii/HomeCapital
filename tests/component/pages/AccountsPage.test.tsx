@@ -23,6 +23,7 @@ const account = (id: number, fields: Partial<AccountRow> = {}): AccountRow => ({
   created_at: 0,
   updated_at: 0,
   origin: 'manual',
+  start_balances: [],
   ...fields,
 });
 
@@ -166,6 +167,7 @@ describe('Accounts page Add', () => {
       account_number: '4711223344/2010',
       iban: 'CZ65 0800 0000 1920 0014 5399',
       status: 'active',
+      start_balances: [],
     });
 
     await screen.getByRole('button', { name: 'Add' }).click();
@@ -442,5 +444,222 @@ describe('Accounts page import', () => {
     const panel = screen.getByRole('complementary', { name: 'Account Details' });
     await expect.element(panel.getByText('No relations')).toBeVisible();
     expect(panel.getByRole('region', { name: 'Cards' }).query()).toBeNull();
+  });
+});
+
+describe('Accounts page Start Balances', () => {
+  const saved = () => Promise.resolve({ ok: true as const, data: {} as never });
+  const EUR = { date: '2023-06-01', amount: 1200, currency: 'EUR' };
+  const USD = { date: '2023-09-14', amount: -300.5, currency: 'USD' };
+
+  /** Opens Add and fills the institution and the name. */
+  async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
+    await screen.getByRole('button', { name: 'Add' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Account' });
+    await dialog.getByRole('combobox', { name: 'Institution *' }).click();
+    await screen.getByRole('option', { name: 'Monobank' }).click();
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Main');
+    return dialog;
+  }
+
+  it('Add has the block Start Balances with No start balances, and Add Start Balance adds a row', async () => {
+    installApi({});
+    const screen = await render(<AccountsPage />);
+    const dialog = await openAdd(screen);
+    const block = dialog.getByRole('region', { name: 'Start Balances' });
+
+    await expect.element(block.getByText('No start balances')).toBeVisible();
+    await block.getByRole('button', { name: 'Add Start Balance' }).click();
+    const row = block.getByRole('group', { name: 'Start balance 1' });
+    await expect.element(row.getByRole('textbox', { name: 'Date *' })).toBeVisible();
+    await expect.element(row.getByRole('textbox', { name: 'Amount *' })).toBeVisible();
+    await expect.element(row.getByRole('combobox', { name: 'Currency *' })).toBeVisible();
+    expect(block.getByText('No start balances').query()).toBeNull();
+    await row.getByRole('button', { name: 'Remove start balance 1' }).click();
+    await expect.element(block.getByText('No start balances')).toBeVisible();
+  });
+
+  it('Add sends the filled rows with the account and leaves out a blank row', async () => {
+    const create = vi.fn<Api['accounts']['create']>(saved);
+    installApi({ create });
+    const screen = await render(<AccountsPage />);
+    const dialog = await openAdd(screen);
+    const block = dialog.getByRole('region', { name: 'Start Balances' });
+    const add = block.getByRole('button', { name: 'Add Start Balance' });
+    await add.click();
+    await add.click();
+    await add.click();
+    const first = block.getByRole('group', { name: 'Start balance 1' });
+    await first.getByRole('textbox', { name: 'Date *' }).fill('2023-06-01');
+    await first.getByRole('textbox', { name: 'Amount *' }).fill('1200');
+    await first.getByRole('combobox', { name: 'Currency *' }).click();
+    await screen.getByRole('option', { name: 'EUR EUR' }).click();
+    // The second row stays blank; the third is below zero.
+    const third = block.getByRole('group', { name: 'Start balance 3' });
+    await third.getByRole('textbox', { name: 'Date *' }).fill('2023-09-14');
+    await third.getByRole('textbox', { name: 'Amount *' }).fill('-300,5');
+    await third.getByRole('combobox', { name: 'Currency *' }).click();
+    await screen.getByRole('option', { name: 'USD USD' }).click();
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create.mock.lastCall?.[0]).toMatchObject({ name: 'Main', currency: null, start_balances: [EUR, USD] });
+  });
+
+  it('on an account with a currency the row has that currency disabled, and Add Start Balance is disabled after one row', async () => {
+    const create = vi.fn<Api['accounts']['create']>(saved);
+    installApi({ create });
+    const screen = await render(<AccountsPage />);
+    const dialog = await openAdd(screen);
+    await dialog.getByRole('combobox', { name: 'Currency *' }).first().click();
+    await screen.getByRole('option', { name: 'USD USD' }).click();
+    const block = dialog.getByRole('region', { name: 'Start Balances' });
+    const add = block.getByRole('button', { name: 'Add Start Balance' });
+    await add.click();
+
+    const row = block.getByRole('group', { name: 'Start balance 1' });
+    await expect.element(row.getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('USD');
+    await expect.element(row.getByRole('combobox', { name: 'Currency *' })).toBeDisabled();
+    await expect.element(add).toBeDisabled();
+    await row.getByRole('textbox', { name: 'Date *' }).fill('2024-01-01');
+    await row.getByRole('textbox', { name: 'Amount *' }).fill('10');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create.mock.lastCall?.[0]).toMatchObject({
+      currency: 'USD',
+      start_balances: [{ date: '2024-01-01', amount: 10, currency: 'USD' }],
+    });
+  });
+
+  it('Edit shows the stored start balances, and a removed row is not sent', async () => {
+    const update = vi.fn<Api['accounts']['update']>(saved);
+    installApi({ list: listStub([account(1, { start_balances: [EUR, USD] })]), update });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
+    const block = dialog.getByRole('region', { name: 'Start Balances' });
+    const first = block.getByRole('group', { name: 'Start balance 1' });
+    await expect.element(first.getByRole('textbox', { name: 'Date *' })).toHaveValue('2023-06-01');
+    await expect.element(first.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1200');
+    await expect.element(first.getByRole('combobox', { name: 'Currency *' })).toHaveTextContent('EUR');
+    const second = block.getByRole('group', { name: 'Start balance 2' });
+    await expect.element(second.getByRole('textbox', { name: 'Amount *' })).toHaveValue('-300.5');
+
+    await first.getByRole('button', { name: 'Remove start balance 1' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1]).toMatchObject({ start_balances: [USD] });
+  });
+
+  it('an issue of a row is shown under its field', async () => {
+    const update = vi.fn<Api['accounts']['update']>(() =>
+      Promise.resolve({
+        ok: false as const,
+        issues: [{ field: 'start_balances.1.currency', message: 'Duplicate currency: EUR' }],
+      }),
+    );
+    installApi({ list: listStub([account(1, { start_balances: [EUR, USD] })]), update });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    const second = dialog.getByRole('group', { name: 'Start balance 2' });
+    await expect.element(second.getByText('Duplicate currency: EUR')).toBeVisible();
+    // Said under the field only, not at the top of the dialog.
+    expect(dialog.getByText('Duplicate currency: EUR').elements()).toHaveLength(1);
+    await second.getByRole('textbox', { name: 'Amount *' }).fill('5');
+    await expect.element(dialog.getByText('Duplicate currency: EUR')).not.toBeInTheDocument();
+  });
+
+  it('a change of the currency of the account clears the issues of the rows', async () => {
+    const update = vi.fn<Api['accounts']['update']>(() =>
+      Promise.resolve({
+        ok: false as const,
+        issues: [{ field: 'start_balances.1.currency', message: 'Duplicate currency: EUR' }],
+      }),
+    );
+    installApi({ list: listStub([account(1, { start_balances: [EUR, USD] })]), update });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Account' });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog.getByText('Duplicate currency: EUR')).toBeVisible();
+
+    await dialog.getByRole('combobox', { name: 'Currency *' }).first().click();
+    await screen.getByRole('option', { name: 'USD USD' }).click();
+    await expect.element(dialog.getByText('Duplicate currency: EUR')).not.toBeInTheDocument();
+  });
+
+  it('Account Details lists the start balances', async () => {
+    installApi({
+      list: listStub([account(1, { start_balances: [EUR, USD] })]),
+      relations: () => Promise.resolve([]),
+    });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    const section = panel.getByRole('region', { name: 'Start Balances' });
+    await expect.element(section).toBeVisible();
+    expect(
+      section
+        .getByRole('listitem')
+        .elements()
+        .map((item) => item.textContent),
+    ).toEqual(['2023-06-011,200.00 EUR', '2023-09-14-300.50 USD']);
+  });
+
+  it('Account Details of an account without start balances has no such section', async () => {
+    installApi({ relations: () => Promise.resolve([]) });
+    const screen = await render(<AccountsPage />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByText('Black').click();
+    const panel = screen.getByRole('complementary', { name: 'Account Details' });
+    await expect.element(panel.getByText('Monobank')).toBeVisible();
+    expect(panel.getByRole('region', { name: 'Start Balances' }).query()).toBeNull();
+  });
+
+  it('the export offers Start Date, Start Amount, and Start Currency, and the import wizard maps them', async () => {
+    const exported = vi.fn<Api['accounts']['export']>(() => Promise.resolve({ ok: true as const, data: [[]] }));
+    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+      Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
+    );
+    installFakeApi({
+      currencies: currencyApi,
+      institutions: { choices: institutionChoices },
+      accounts: { list: listStub([account(1, { start_balances: [EUR] })]), export: exported },
+      cards: { cardsOf: () => Promise.resolve([]) },
+      files: { saveCsv },
+    });
+    const screen = await render(<AccountsPage />);
+    const table = screen.getByRole('table', { name: 'Accounts' });
+    await expect.element(table.getByText('Black')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+    await expect.poll(() => exported.mock.lastCall?.[1]).not.toContain('start_date');
+
+    await screen.getByRole('button', { name: 'Default columns' }).click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Start Balances' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(table.getByText('1,200.00 EUR')).toBeVisible();
+    await screen.getByRole('button', { name: 'Export CSV' }).click();
+    await expect
+      .poll(() => saveCsv.mock.lastCall?.[1]?.[0].slice(-3))
+      .toEqual(['Start Date', 'Start Amount', 'Start Currency']);
+    expect(exported.mock.lastCall?.[1].slice(-3)).toEqual(['start_date', 'start_amount', 'start_currency']);
+
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
+    const file = new File(
+      ['Institution,Name,Start Date,Start Amount,Start Currency\nWise,Main,2023-06-01,1200,EUR\n'],
+      'accounts.csv',
+      { type: 'text/csv' },
+    );
+    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
+    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
+    for (const field of ['Start Date', 'Start Amount', 'Start Currency'])
+      await expect.element(column(field)).toHaveTextContent(field);
   });
 });

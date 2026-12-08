@@ -16,6 +16,11 @@ export type FieldControl<V, TValues = unknown> = {
   values: TValues;
   onChange: (value: V) => void;
   error?: string;
+  /**
+   * The errors of the parts of a value that is a list, by what follows the id of the field in the field an error
+   * names: `0.date` for `start_balances.0.date`. All of them clear when the field changes. Add / Edit only.
+   */
+  errors?: Partial<Record<string, string>>;
   disabled: boolean;
   /**
    * Sets several fields at once, for example a category and its flags, and clears their errors; in Bulk Update only

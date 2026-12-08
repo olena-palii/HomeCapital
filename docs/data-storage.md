@@ -262,6 +262,8 @@ instead of one file dialog per table.
       icon of a category is written as stored (`shopping-cart`). Import reads such a value in any case.
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and
       one row for a category without taxes.
+- [ ] `accounts.csv` has a row per start balance of an account, with its date, amount, and currency, and one row
+      for an account without start balances ([Accounts](accounts.md#start-balances)).
 - [ ] A file can be edited, or imported on its own on the page of its table.
 - [ ] An empty table gets a file with the header only.
 - [ ] Export overwrites a file of the same name and leaves the other files of the folder alone.

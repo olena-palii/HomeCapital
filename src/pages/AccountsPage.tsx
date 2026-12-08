@@ -1,5 +1,9 @@
 import type { AccountListResult, BatchDeleteResult, InstitutionDto, Result } from '@services';
 import { SearchMultiSelect, SearchSelect, TextButton, TextInput, ToggleGroup } from '../components/base';
+import { formatAmount, formatDate } from '../format/formatters';
+import { StartBalancesField } from './accounts/StartBalancesField';
+import { linesOf, startBalancesOf } from './accounts/start-balances';
+import type { StartBalanceLine } from './accounts/start-balances';
 import { FilterGroup, usePanelLoad } from '../components/data';
 import { usePageLinks } from './data/relations';
 import { DataPage } from './data/DataPage';
@@ -37,7 +41,11 @@ type AccountValues = {
   status: AccountStatus;
   account_number: string;
   iban: string;
+  start_balances: StartBalanceLine[];
 };
+
+/** The fields of the import wizard: a file row may also bring a start balance of its account. */
+type AccountImport = AccountValues & { start_date: string; start_amount: string; start_currency: string };
 
 /** The lists of the page. */
 type AccountChoices = {
@@ -49,28 +57,41 @@ type AccountChoices = {
 /** The value of Cash, whose accounts have no numbers. */
 const CASH = '0';
 
-/** Form values as the backend takes them: the id as a number, Multi-currency as none. */
+/** The currency of an account as the backend has it: none for Multi-currency. */
+const currencyOf = (value: string | undefined) => (value === MULTI_CURRENCY || !value ? null : value);
+
+/**
+ * Form values as the backend takes them: the id as a number, Multi-currency as none, and the filled rows of Start
+ * Balances, in the currency of an account that has one.
+ */
 function toInput(values: Partial<AccountValues>): Record<string, unknown> {
   return {
     ...values,
     ...('institution_id' in values && {
       institution_id: values.institution_id ? Number(values.institution_id) : null,
     }),
-    ...('currency' in values && { currency: values.currency === MULTI_CURRENCY ? null : values.currency }),
+    ...('currency' in values && { currency: currencyOf(values.currency) }),
+    ...(values.start_balances && {
+      start_balances: startBalancesOf(values.start_balances, currencyOf(values.currency)),
+    }),
   };
 }
+
+/** A start balance as lists show it: `1,200.00 EUR`. */
+const startBalanceText = (balance: { amount: number; currency: string }) =>
+  `${formatAmount(balance.amount)} ${balance.currency}`;
 
 const config: DataPageConfig<
   AccountRow,
   AccountFilter,
-  AccountValues,
+  AccountImport,
   ListPage<AccountRow>,
   AccountQuery,
   AccountChoices
 > = {
   title: 'Accounts',
   // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-  list: (request) => window.api.accounts.list(request as never) as unknown as Promise<ListPage<AccountRow>>,
+  list: (request) => window.api.accounts.list(request as never),
   query: ({ institution_id, status }) => ({ institution_id: institution_id.map(Number), status }),
   columns: [
     // The backend sorts accounts by the name of the institution.
@@ -135,6 +156,20 @@ const config: DataPageConfig<
         </span>
       ),
     },
+    // Shown when ticked in Columns; a file then has a row per start balance. The panel has a section of them.
+    {
+      id: 'start_balances',
+      header: 'Start Balances',
+      kind: 'text',
+      hidden: true,
+      value: (row) => row.start_balances.map(startBalanceText).join(', '),
+      detailRows: [],
+      exportColumns: [
+        { id: 'start_date', header: 'Start Date' },
+        { id: 'start_amount', header: 'Start Amount' },
+        { id: 'start_currency', header: 'Start Currency' },
+      ],
+    },
   ],
   defaultSort: { column: 'institution', order: 'asc' },
   choices: {
@@ -180,7 +215,12 @@ const config: DataPageConfig<
       // The page of formats is filtered by institution: the formats of the institution of the account.
       statement_formats: (_id: number, row: AccountRow) => ({ institution_id: [String(row.institution_id)] }),
     },
-    extra: (row, { answer }) => <AccountCards id={row.id} answer={answer} />,
+    extra: (row, { answer }) => (
+      <>
+        <AccountStartBalances row={row} />
+        <AccountCards id={row.id} answer={answer} />
+      </>
+    ),
   },
   recordName: 'account',
   rowName: (row) => [`${row.institution_name} - ${row.name}`, shownNumber(row)].filter(Boolean).join(' '),
@@ -216,12 +256,13 @@ const config: DataPageConfig<
       label: 'Currency',
       defaultValue: MULTI_CURRENCY,
       // Multi-currency first, then every currency, searched by its code or name.
-      render: ({ value, onChange, error, disabled }, { choices }) => (
+      render: ({ value, values, setValues, error, disabled }, { choices }) => (
         <SearchSelect
           label="Currency"
           required
           value={value}
-          onChange={onChange}
+          // The rows of Start Balances take the currency of the account, so their errors go with the old one.
+          onChange={(currency) => setValues({ currency, start_balances: values.start_balances })}
           error={error}
           disabled={disabled}
           options={[
@@ -266,15 +307,41 @@ const config: DataPageConfig<
       render: ({ values, ...control }) =>
         values.institution_id !== CASH && <TextInput label="IBAN" placeholder="Enter IBAN" {...control} />,
     },
-  ],
-  valuesOf: (row) => ({
-    institution_id: String(row.institution_id),
-    name: row.name,
-    currency: row.currency ?? MULTI_CURRENCY,
-    status: row.status,
-    account_number: row.account_number ?? '',
-    iban: row.iban ?? '',
-  }),
+    // What the account held before its first imported transaction, per currency.
+    {
+      id: 'start_balances',
+      label: 'Start Balances',
+      defaultValue: [],
+      render: ({ value, onChange, errors, disabled, values }, { choices }) => (
+        <StartBalancesField
+          value={value}
+          onChange={onChange}
+          errors={errors}
+          disabled={disabled}
+          accountCurrency={currencyOf(values.currency)}
+          currencies={choices.currencies ?? []}
+        />
+      ),
+    },
+  ] as DataPageConfig<
+    AccountRow,
+    AccountFilter,
+    AccountImport,
+    ListPage<AccountRow>,
+    AccountQuery,
+    AccountChoices
+  >['fields'],
+  valuesOf: (row) =>
+    ({
+      institution_id: String(row.institution_id),
+      name: row.name,
+      currency: row.currency ?? MULTI_CURRENCY,
+      status: row.status,
+      account_number: row.account_number ?? '',
+      iban: row.iban ?? '',
+      // Bulk Update asks for the values of rows that are not accounts of the list: they have no start balances.
+      start_balances: linesOf(row.start_balances ?? []),
+    }) as AccountImport,
   // A write answers with the stored account, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.accounts.create(toInput(values)) as Promise<Result<AccountRow>>,
   update: (id, values) => window.api.accounts.update(id, toInput(values)) as Promise<Result<AccountRow>>,
@@ -288,7 +355,9 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.accounts.export(selection as never, columns as never),
   import: {
     required: ['institution_id', 'name'],
-    optional: ['currency', 'account_number', 'iban', 'status'],
+    // A file names an account once per start balance.
+    optional: ['currency', 'account_number', 'iban', 'status', 'start_date', 'start_amount', 'start_currency'],
+    labels: { start_date: 'Start Date', start_amount: 'Start Amount', start_currency: 'Start Currency' },
     aliases: { currency: ['CCY'] },
     // A file names an institution by its name, and no currency and a status as the table does.
     cells: {
@@ -327,6 +396,24 @@ function AccountCards({ id, answer }: { id: number; answer: unknown }) {
           <span className="text-text-muted">{statusName(card.status)}</span>
         </TextButton>
       ))}
+    </section>
+  );
+}
+
+/** The start balances of an account in its details panel, by currency; no section without them. */
+function AccountStartBalances({ row }: { row: AccountRow }) {
+  if (row.start_balances.length === 0) return null;
+  return (
+    <section aria-label="Start Balances" className="flex flex-col gap-2 border-t border-border p-5">
+      <h3 className="font-overline text-text-muted uppercase">Start Balances</h3>
+      <ul className="flex flex-col gap-2">
+        {row.start_balances.map((balance) => (
+          <li key={balance.currency} className="flex items-baseline justify-between gap-4">
+            <span className="font-body text-text-muted">{formatDate(balance.date)}</span>
+            <span className="font-numeric text-text">{startBalanceText(balance)}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

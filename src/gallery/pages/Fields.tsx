@@ -151,6 +151,12 @@ const kinds: Kind[] = [
     render: (props) => <AmountInput {...props} placeholder="0.00" />,
   },
   {
+    name: 'Signed amount',
+    value: '-4000.50',
+    error: 'Amount is required',
+    render: (props) => <AmountInput {...props} signed placeholder="0.00" />,
+  },
+  {
     name: 'Dropdown',
     value: 'EUR',
     error: 'This field is required',

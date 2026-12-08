@@ -11,7 +11,7 @@ export type SaveState = {
   message: string | null;
   /** Runs the save and keeps its errors. */
   save: () => Promise<void>;
-  /** Clears the error of a field, as soon as it changes. */
+  /** Clears the error of a field and of its parts, as soon as it changes. */
   clearError: (field: string) => void;
 };
 
@@ -43,7 +43,16 @@ export function useSave(run: () => Promise<SaveErrors | null>): SaveState {
       setMessage(errors.message);
     },
     // The backend checks the new value on the next save.
-    clearError: (field) => setFieldErrors((current) => ({ ...current, [field]: undefined })),
+    clearError: (field) =>
+      setFieldErrors((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([key, error]) => [
+            key,
+            // The errors of the parts of a field go with it: `start_balances.0.date` with `start_balances`.
+            key === field || key.startsWith(`${field}.`) ? undefined : error,
+          ]),
+        ),
+      ),
   };
 }
 

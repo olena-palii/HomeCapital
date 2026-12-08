@@ -33,6 +33,16 @@ function rowsOf<TFields extends { row?: string }[]>(fields: TFields): TFields[nu
   return rows;
 }
 
+/** The errors of the parts of a field: those named `<id>.<part>`, by the part. */
+function partErrors(fieldErrors: SaveErrors['fields'], id: string): Partial<Record<string, string>> {
+  const prefix = `${id}.`;
+  return Object.fromEntries(
+    Object.entries(fieldErrors).flatMap(([key, error]) =>
+      error && key.startsWith(prefix) ? [[key.slice(prefix.length), error]] : [],
+    ),
+  );
+}
+
 /** Add / Edit dialog of [user-interface.md 4.2](../../../docs/design/user-interface.md#42-add--edit-dialog). */
 export function RecordDialog<TValues, TChoices = object>({
   title,
@@ -66,6 +76,7 @@ export function RecordDialog<TValues, TChoices = object>({
               for (const id of Object.keys(patch)) clearError(id);
             },
             error: fieldErrors[field.id],
+            errors: partErrors(fieldErrors, field.id),
             disabled: saving,
             mode,
           },
@@ -73,7 +84,9 @@ export function RecordDialog<TValues, TChoices = object>({
         ),
       }))
       .filter(({ control }) => control !== null && control !== undefined && control !== false);
-    seen.push(...shown.map(({ field }) => String(field.id)));
+    // A shown field says the errors of its parts itself.
+    for (const { field } of shown)
+      seen.push(field.id, ...Object.keys(partErrors(fieldErrors, field.id)).map((part) => `${field.id}.${part}`));
     const controls = shown.map(({ field, control }) => <Fragment key={field.id}>{control}</Fragment>);
     if (row.length === 1) return controls;
     // A row keeps two halves unless one of its fields asks for a width.
