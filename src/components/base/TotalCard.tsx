@@ -4,7 +4,7 @@ import { classes, focusRing } from '../../styles/classes';
 import { Tooltip } from './Tooltip';
 
 export type TotalCardProps = {
-  /** Card heading, e.g. "Total Expenses" or "Total Balances". */
+  /** Card heading, e.g. "Total Expenses" or "Total Buy". */
   title: string;
   /** Total amount in the selected currency. */
   amount: number;

@@ -116,8 +116,8 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent)
-        .slice(1, 3),
-    ).toEqual(['Reconciliation', 'Classification Rules']);
+        .slice(1, 4),
+    ).toEqual(['Reconciliation', 'Balance Check', 'Classification Rules']);
     await menuItem(screen, 'Statements', 'Classification Rules').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Classification Rules');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Classification Rules' })).toBeVisible();
@@ -239,7 +239,14 @@ describe('application window', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent),
-    ).toEqual(['Transactions', 'Reconciliation', 'Classification Rules', 'Statements', 'Statement Formats']);
+    ).toEqual([
+      'Transactions',
+      'Reconciliation',
+      'Balance Check',
+      'Classification Rules',
+      'Statements',
+      'Statement Formats',
+    ]);
     await menuItem(screen, 'Statements', 'Statement Formats').click();
     await expect.element(pageTitle(screen)).toHaveTextContent('Statement Formats');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Statement Formats' })).toBeVisible();
@@ -311,7 +318,35 @@ describe('application window', () => {
     await expect.element(menuItem(screen, 'Earnings', 'Categories')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('ACCOUNTS shows Balances, Transfers, Accounts, Cards, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+  it('the menu has Balance Check in the section Statements, after Reconciliation, and not in the section Accounts', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+    const items = (section: string) =>
+      screen
+        .getByRole('region', { name: section })
+        .getByRole('button')
+        .elements()
+        .map((item) => item.textContent);
+
+    await expect.element(menuItem(screen, 'Statements', 'Balance Check')).toBeVisible();
+    expect(items('Statements').slice(1, 3)).toEqual(['Reconciliation', 'Balance Check']);
+    expect(items('Accounts')).not.toContain('Balance Check');
+    expect(items('Accounts')).not.toContain('Balances');
+  });
+
+  it('the page has the title Balance Check', async () => {
+    installShellApi({
+      accounts: { choices: () => Promise.resolve([]) },
+      balanceChecks: { list: () => Promise.resolve({ items: [], total: 0 }) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Statements', 'Balance Check').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Balance Check');
+  });
+
+  it('ACCOUNTS shows Transfers, Accounts, Cards, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
     installShellApi({
       institutions: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
@@ -323,7 +358,7 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Balances', 'Transfers', 'Accounts', 'Cards', 'Banks & Brokers']);
+    expect(items).toEqual(['Transfers', 'Accounts', 'Cards', 'Banks & Brokers']);
 
     await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
 
@@ -3336,9 +3371,7 @@ describe('Investments Report navigation and Back to Investments Report', () => {
 
 describe('Capital Report navigation and Back to Capital Report', () => {
   function capitalReportStubs(overrides?: Parameters<typeof installShellApi>[0]) {
-    const balancesList = vi.fn<Api['balances']['list']>(() =>
-      Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
-    );
+    const balancesList = vi.fn<Api['balanceChecks']['list']>(() => Promise.resolve({ items: [], total: 0 }));
     const accountChoices: Api['accounts']['choices'] = () =>
       Promise.resolve([
         {
@@ -3361,12 +3394,8 @@ describe('Capital Report navigation and Back to Capital Report', () => {
       ...overrides,
       years: { list: () => Promise.resolve([{ year: 2025, from: '2025-01-01', to: '2025-12-31' }]) },
       accounts: { choices: accountChoices },
-      balances: {
-        list: balancesList,
-        originalCurrencies: () => Promise.resolve([]),
-        options: () => Promise.resolve([]),
-        ...overrides?.balances,
-      },
+      balanceChecks: { list: balancesList, ...overrides?.balanceChecks },
+      balances: { ...overrides?.balances },
       capitalReports: {
         summary: () =>
           Promise.resolve({
@@ -3581,44 +3610,52 @@ describe('Capital Report navigation and Back to Capital Report', () => {
   });
 
   it('a link from Capital Report opens Balances with filter and Back to Capital Report restores tab, year, currency, and scroll, while a write or other navigation forgets the way back', async () => {
-    const balanceRow = {
-      id: 1,
-      date: '2025-12-31',
-      original_amount: 40000,
-      original_currency: 'EUR',
-      amount: 40000,
-      currency: 'EUR',
-      rate_match: 'exact' as const,
+    const checkRow = {
+      account_id: 1,
+      account_name: 'Main',
+      account_number: null,
+      iban: null,
+      account_currency: null,
+      account_status: 'active' as const,
       institution_id: 2,
       institution_name: 'Monobank',
       institution_kind: 'bank' as const,
-      account_id: 1,
-      account_name: 'Main',
-      account: 'Monobank - Main',
-      account_currency: null,
-      account_number: null,
-      iban: null,
-      description: '',
-      created_at: 0,
-      updated_at: 0,
-      origin: 'manual' as const,
+      currency: 'EUR',
+      balance: 40000,
+      last_transaction: '2025-12-31',
+      written: 40000,
+      written_on: '2025-12-31',
+      on_that_day: 40000,
+      difference: 0,
+      coverage: 'covered' as const,
     };
-    const { balancesList } = capitalReportStubs({
+    const list = vi.fn<Api['balanceChecks']['list']>(() => Promise.resolve({ items: [checkRow], total: 1 }));
+    capitalReportStubs({
+      balanceChecks: {
+        list,
+        details: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              coverage: 'covered' as const,
+              stretches: [],
+              written: [
+                { id: 1, date: '2025-12-31', amount: 40000, description: null, on_that_day: 40000, difference: 0 },
+              ],
+            },
+          }),
+      },
       balances: {
-        list: vi.fn<Api['balances']['list']>(() =>
-          Promise.resolve({ items: [balanceRow], total: 1, totalPages: 1, page: 1, size: 10 }),
-        ),
         batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }),
       },
     });
-    void balancesList;
     const screen = await render(<App />);
 
     await screen.getByRole('tab', { name: 'Reports' }).click();
     await menuItem(screen, 'Reports', 'Capital').click();
 
     await screen.getByText('Monobank').first().click();
-    const balLink = screen.getByRole('button', { name: 'View in Data → Balances' });
+    const balLink = screen.getByRole('button', { name: 'View in Data → Balance Check' });
     await expect.element(balLink).toBeVisible();
     const main = screen.getByRole('main').element();
     balLink.element().scrollIntoView({ block: 'center' });
@@ -3626,11 +3663,9 @@ describe('Capital Report navigation and Back to Capital Report', () => {
 
     await balLink.click();
 
-    await expect.element(pageTitle(screen)).toHaveTextContent('Balances');
-    await expect
-      .poll(() => (window.api.balances.list as ReturnType<typeof vi.fn>).mock.calls.length)
-      .toBeGreaterThanOrEqual(1);
-    expect((window.api.balances.list as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ account_id: [1] });
+    await expect.element(pageTitle(screen)).toHaveTextContent('Balance Check');
+    await expect.poll(() => list.mock.calls.some(([request]) => request?.page)).toBe(true);
+    expect(list.mock.calls.find(([request]) => request?.page)?.[0]).toMatchObject({ account_id: [1] });
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
 
     // Back restores Overview tab, year, currency, and scroll position
@@ -3641,7 +3676,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
 
     // Other navigation forgets the way back
-    await screen.getByRole('button', { name: 'View in Data → Balances' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
     await menuItem(screen, 'Expenses', 'Expenses').click();
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
@@ -3650,9 +3685,10 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     await screen.getByRole('tab', { name: 'Reports' }).click();
     await menuItem(screen, 'Reports', 'Capital').click();
     await screen.getByText('Monobank').first().click();
-    await screen.getByRole('button', { name: 'View in Data → Balances' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
-    await screen.getByRole('table', { name: 'Balances' }).getByRole('button', { name: 'Delete' }).click();
+    await screen.getByRole('table', { name: 'Balance Check' }).getByText('Main').click();
+    await screen.getByRole('button', { name: /^Delete written balance/ }).click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
   });

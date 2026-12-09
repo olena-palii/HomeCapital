@@ -608,13 +608,13 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('Total', { exact: true })).toBeVisible();
     await expect.element(screen.getByText('Taxes Due')).not.toBeInTheDocument();
 
-    // Switch back to All, expand Monobank account, check drill-down, View in Data -> Balances, and Close
+    // Switch back to All, expand Monobank account, check drill-down, View in Data -> Balance Check, and Close
     await screen.getByRole('radio', { name: 'All' }).click();
     await screen.getByText('Monobank').first().click();
     await expect.element(screen.getByText('Original Balance')).toBeVisible();
     await expect.element(screen.getByText('Converted', { exact: true })).toBeVisible();
     await expect.element(screen.getByText('30,000.00 EUR')).toBeVisible();
-    await screen.getByRole('button', { name: 'View in Data → Balances' }).click();
+    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
     expect(onOpenData).toHaveBeenCalledTimes(1);
     expect(onOpenData.mock.calls[0][0]).toEqual({ page: 'data/balances', filters: { account_id: ['1'] } });
     expect(typeof (onOpenData.mock.calls[0][1] as { scrollTop: number }).scrollTop).toBe('number');

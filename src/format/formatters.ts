@@ -125,6 +125,14 @@ export function formatSignedCompactAmount(value: number, symbol: string): string
   return `${plus(value)}${withSymbol(formatCompactAmount(value), symbol)}`;
 }
 
+/**
+ * A difference between two amounts, with `+` above zero: `+150.00`, `-50.00`, `0.00`.
+ * @param value - the difference, at two decimals.
+ */
+export function formatDifference(value: number): string {
+  return `${plus(value)}${formatAmount(value)}`;
+}
+
 /** The sign a formatted number lacks: `+` above zero. */
 function plus(value: number): string {
   return value > 0 ? '+' : '';
@@ -175,6 +183,15 @@ export function filePercent(value: number): string {
  */
 export function formatDate(isoDate: string): string {
   return dayjs(isoDate).format(formatConfigs.date);
+}
+
+/**
+ * A day of a stretch of days, short: `1 Jan`, or `1 Jan 2026` with its year.
+ * @param isoDate - a stored date, `YYYY-MM-DD`.
+ * @param withYear - true when the days around it are of several years.
+ */
+export function formatDay(isoDate: string, withYear: boolean): string {
+  return dayjs(isoDate).format(withYear ? formatConfigs.dayWithYear : formatConfigs.day);
 }
 
 /**

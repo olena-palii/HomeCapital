@@ -26,6 +26,13 @@ a transaction has a history.
 
 ---
 
+## Shared concept: coverage
+
+The periods of the statements of an account tell which days they cover. [Balance Check](balances.md#coverage) shows
+which days of a year are covered and where the gaps are, and opens the statements of a covered stretch.
+
+---
+
 ### Recording an import
 
 **Purpose.** Remember what each imported file did.
@@ -68,8 +75,9 @@ a transaction has a history.
 - [ ] Related Records list the transactions of a statement once per operation that has any, with their count, and
       open Transactions filtered by the statement and the operation.
 - [ ] The Related Records of an account and of a transaction open Statements with the statements of that account or
-      that wrote that transaction; such a filter has no control in the filter panel, and Reset or Clear search and
-      filters clears it.
+      that wrote that transaction, and [Balance Check](balances.md#details-of-a-row) opens it with the imports of a
+      covered stretch; such a filter has no control in the filter panel, and Reset or Clear search and filters clears
+      it.
 
 ---
 

@@ -3,6 +3,7 @@ import { CASH_INSTITUTION_ID } from '@services';
 import { unwrap } from '../unit/helpers';
 import { days } from '../unit/rates/helpers';
 import { newBalanceServices } from '../unit/balances/helpers';
+import { storeAccountHistory } from './stored';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
@@ -49,7 +50,7 @@ describe('Comparison reports on 10 years of data', () => {
   const reports = services.comparisonReports;
 
   beforeAll(() => {
-    const { rates, stocks, stockPrices, incomes, expenses, investments, balances } = services;
+    const { rates, stocks, stockPrices, incomes, expenses, investments } = services;
     rates.import([
       ['date', 'from_currency', 'to_currency', 'rate'],
       ...DATES.flatMap((date) => [
@@ -65,20 +66,11 @@ describe('Comparison reports on 10 years of data', () => {
       ['Interactive Brokers', 'IBKR', 'broker'],
     ] as const)
       institutions.set(name, unwrap(services.institutions.create({ name, code, kind })).id);
-    for (const [institution, name] of ACCOUNTS)
-      unwrap(services.accounts.create({ institution_id: institutions.get(institution), name }));
-    // A balance of every account at the end of every month; every third account also holds USD.
-    expect(
-      balances.import([
-        ['date', 'institution', 'account', 'original_amount', 'original_currency'],
-        ...MONTH_ENDS.flatMap((date, m) =>
-          ACCOUNTS.flatMap(([institution, name], a) => [
-            [date, institution, name, String(1000 + a * 10 + m), 'EUR'],
-            ...(a % 3 === 0 ? [[date, institution, name, String(500 + m), 'USD']] : []),
-          ]),
-        ),
-      ]),
-    ).toMatchObject({ failed: 0 });
+    const accountIds = ACCOUNTS.map(
+      ([institution, name]) =>
+        unwrap(services.accounts.create({ institution_id: institutions.get(institution), name })).id,
+    );
+    storeAccountHistory(services, accountIds, MONTH_ENDS);
     stocks.import([['ticker', 'currency'], ...STOCKS.map((ticker, s) => [ticker, s % 3 === 0 ? 'EUR' : 'USD'])]);
     stockPrices.import([
       ['date', 'stock', 'close'],
@@ -86,14 +78,14 @@ describe('Comparison reports on 10 years of data', () => {
     ]);
     // Three buys of 2 for each sale of 1 per stock: positions only grow.
     investments.import([
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [
         dayOf(n, INVESTMENTS),
         'IBKR',
         STOCKS[n % 50],
         Math.floor(n / 50) % 4 === 3 ? 'sell' : 'buy',
         Math.floor(n / 50) % 4 === 3 ? '1' : '2',
-        String(50 + (n % 50)),
+        String((50 + (n % 50)) * (Math.floor(n / 50) % 4 === 3 ? 1 : 2)),
         n % 5 === 0 ? 'EUR' : 'USD',
       ]),
     ]);

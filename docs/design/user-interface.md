@@ -300,7 +300,7 @@ All icons come from the Lucide icon set.
 | `Receipt`                                                         | Expenses (data, report, comparison)                                                                                                                                                                           |
 | `Tag`                                                             | Categories                                                                                                                                                                                                    |
 | `Wallet`                                                          | Incomes; the Incomes base of a tax                                                                                                                                                                            |
-| `PiggyBank`                                                       | Balances                                                                                                                                                                                                      |
+| `PiggyBank`                                                       | Balance Check                                                                                                                                                                                                 |
 | `TrendingUp`                                                      | Investments (data, report, comparison); the Investments base of a tax                                                                                                                                         |
 | `CircleDollarSign`                                                | Dividends; the Dividends base of a tax                                                                                                                                                                        |
 | `Coins`                                                           | Currencies                                                                                                                                                                                                    |
@@ -571,6 +571,7 @@ Menu items are grouped under section titles in Overline style. The item for the 
 | ----------- | -------------------- | --------------------- |
 | STATEMENTS  | Transactions         | `ScrollText`          |
 |             | Reconciliation       | `ListChecks`          |
+|             | Balance Check        | `PiggyBank`           |
 |             | Classification Rules | `ListFilter`          |
 |             | Statements           | `FileStack`           |
 |             | Statement Formats    | `FileCog`             |
@@ -578,8 +579,7 @@ Menu items are grouped under section titles in Overline style. The item for the 
 |             | Categories           | `Tag`                 |
 | EARNINGS    | Incomes              | `Wallet`              |
 |             | Categories           | `Tag`                 |
-| ACCOUNTS    | Balances             | `PiggyBank`           |
-|             | Transfers            | `Repeat2`             |
+| ACCOUNTS    | Transfers            | `Repeat2`             |
 |             | Accounts             | `WalletCards`         |
 |             | Cards                | `CreditCard`          |
 |             | Banks & Brokers      | `Building2`           |
@@ -610,7 +610,7 @@ Menu items are grouped under section titles in Overline style. The item for the 
 
 **Year list.** All pages use the same year list. The backend builds it:
 
-1. It looks at every table whose records have a currency and are converted for display: Expenses, Incomes, Balances, Investments, Crypto Investments, Dividends, Taxes, and Commissions. Categories, Currencies, Rates, and Stock Prices are not used: they are reference data, not the user's own financial records.
+1. It looks at every table whose records have a currency and are converted for display: Expenses, Incomes, Written Balances, Investments, Crypto Investments, Dividends, Taxes, and Commissions. Categories, Currencies, Rates, and Stock Prices are not used: they are reference data, not the user's own financial records.
 2. For each of these tables it finds the year of the earliest and the latest record date.
 3. Across all tables it takes the smallest and the largest of these years.
 4. The list contains **every year from the smallest to the largest**, including years in between that have no records at all. Example: expenses in 2021–2022 and incomes in 2025 give 2021, 2022, 2023, 2024, 2025.
@@ -741,7 +741,7 @@ The selection bar replaces the toolbar **while at least one row is selected**. I
 
 #### Total
 
-Every page whose records have amounts converted to the display currency shows a total block (Expenses, Incomes, Balances, Transfers, Investments, Dividends, Taxes, Commissions). Categories, Currencies, Rates, and Stock Prices have no total. The total block sits between the page title and the toolbar. It is a standalone card at least 320px (`min-w-80 self-start`) wide, so it keeps a constant width regardless of the window width and from `0.00 €` to `100,000,000.00 CHF` with the warning icon: `surface-muted`, a `border` border, Large radius, padding 16px. It has three lines:
+Every page whose records have amounts converted to the display currency shows a total block (Expenses, Incomes, Transfers, Investments, Dividends, Taxes, Commissions). Categories, Currencies, Rates, and Stock Prices have no total. The total block sits between the page title and the toolbar. It is a standalone card at least 320px (`min-w-80 self-start`) wide, so it keeps a constant width regardless of the window width and from `0.00 €` to `100,000,000.00 CHF` with the warning icon: `surface-muted`, a `border` border, Large radius, padding 16px. It has three lines:
 
 | Line   | Example                                                                      | Style                                     |
 | ------ | ---------------------------------------------------------------------------- | ----------------------------------------- |
@@ -751,7 +751,7 @@ Every page whose records have amounts converted to the display currency shows a 
 
 - The amount is the sum of **all matching records**, not only the current page, converted to the currency selected in the header.
 - "Matching records" means everything left after the year, the filter panel, and the search are applied. The block updates as soon as any of them changes.
-- The top-right count is the count of matching records (or what the page card names, e.g. `balance(s)` on Balances), following [1.5 Texts and Plurals](#15-texts-and-plurals): "1 record", "248 records".
+- The top-right count is the count of matching records (or what the page card names, e.g. `matching buy` on Investments), following [1.5 Texts and Plurals](#15-texts-and-plurals): "1 record", "248 records".
 - The bottom scope line shows `{year} · {currency} · Table in converted currency` (or `Table in original currency` when the header's amounts toggle is off, and `All years` when "All" is selected in the year filter).
 - The amount is followed by the symbol of the header's currency (`€`, `$`, `₴`); the warning names the currency by its code.
 - If nothing matches, the block shows `0.00 {symbol}` and "0 records".
@@ -842,7 +842,7 @@ Every data page has a details panel: the values of one record and, where other r
   - **Icon alone**: what the table shows as an icon or a swatch alone has its value in words 8px after it: "Yes" or "No" after a flag, "Bank" or "Broker" after the icon of a kind, the hex code after a color, written as the color field of the Add / Edit dialog writes it: lowercase, in Numeric style and `text-secondary`.
   - **Empty value**: an em dash in `text-faint`.
   - **Long value**: a text is whole in the panel, not cut at the length the table cuts it at. The value of a long text column, such as a Description or a Name, stands right of its name while it fits there on one line; a longer one, or one with line breaks, stands under its name, 4px below it, across the whole width of the panel and aligned to the left, on as many lines as it needs, keeping the line breaks it was written with. Any other value stays on one line; one that does not fit the room right of its name is cut with "..." and shown whole, as text without icons, in a tooltip. The name of the value is never cut.
-  - **Several values in one column**: a column that shows several values has a row for each: the Account column of Balances gives "Institution" and "Account".
+  - **Several values in one column**: a column that shows several values has a row for each: an account column gives "Institution" and "Account".
   - **Groups of values**: a page may list the values in groups with a `border` line between two groups, such as what was sent and what was received of a transfer.
   - **A value the table does not show**: a page may add a row after a column for a value computed from it, such as "Expected Taxes (6%)" under the Category of an income; its name may carry something of the record. The row is left out for a record without that value.
 - A page may show the status of the record after the title, as a status badge: "Linked" or "Unlinked" for a transfer.
@@ -1542,7 +1542,7 @@ After every write the header loads the default currencies and the sync indicator
 
 ### Record Pages
 
-Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5.1](#51-expenses)). Each card below lists only what differs; everything else is as for Expenses:
+Incomes, Dividends, Taxes, and Commissions are built like Expenses ([5.1](#51-expenses)). Each card below lists only what differs; everything else is as for Expenses:
 
 - **Year**: depends on the year, as for Expenses. **Default sort**: Date, newest first. **Delete constraints**: none. **Export file**: `{file}-{year}-{today}.csv` / `{file}-{today}.csv`.
 - **Columns** Date, Amount, Currency, and Description, with Amount and Currency following the amounts toggle and an unconverted record shown with empty cells.
@@ -1596,29 +1596,34 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 An exported file has the columns Color, Icon, Name, Passive, Year, and Tax %, one row per year of a category, and its name has no year.
 
-### 5.7 Balances
+### 5.7 Balance Check
 
-| Property    | Value                                                   |
-| ----------- | ------------------------------------------------------- |
-| Record name | Balance (in texts: "balance")                           |
-| Total       | Yes. Label: "Total balance"; counts accounts, see below |
-| Export file | `balances-{year}-{today}.csv` / `balances-{today}.csv`  |
+What every account holds by its transactions, checked against the balances written down from the bank, and the days its statements cover ([Balances](../balances.md)). A row is an account and a currency.
 
-**Account.** A balance is money held in one account of [Accounts](#512-accounts). In the total, an account and an original currency count as one account: a multi-currency account with balances in UAH and USD counts twice.
+| Property     | Value                                                                              |
+| ------------ | ---------------------------------------------------------------------------------- |
+| Record name  | Written Balance                                                                    |
+| Year         | The count ends on the last day of the year of the header, or today; All ends today |
+| Default sort | Institution, account, then currency                                                |
+| Total        | None                                                                               |
+| Export file  | `balance-check-{year}-{today}.csv` / `balance-check-{today}.csv`                   |
 
-**Total**: for every account, the latest date with a balance in the shown year, up to the end of the period; all balances of the account on that date are summed. An account without a balance in the year does not count, so a closed account needs no zero. With a month, the period ends on its last day and counts dates of that year only; with All, the shown year is the latest year that has balances. The filters and the search apply as usual. The scope line counts accounts: "1 account", "3 accounts"; the warning counts the accounts whose total could not be converted. Example: one Monobank account with UAH 30,000 and 47,000 on 2025-12-31 and a Revolut account with USD 4,000 on 2022-12-31 give UAH 77,000 for 2025, and Revolut only for 2022.
+**Title row**: only **Export CSV**: no **Add** and no **Import CSV**. The table has no selection, no Edit, and no Delete.
 
-**Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account, then in `text-muted` the currency of an account with one and its shown number: `Fio - Main CZK 47••••3344`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then shown number. In an exported file the Account column is three columns, Institution, Account Name, and Account Number (the account number, else the IBAN, whole), so the file tells the accounts apart.
+**Institution and Account columns**: Institution has the kind icon and the name; Account has the name of the account, then in `text-muted` the currency of an account with one and its shown number, as on [Cards](#cards): `Main CZK 47••••3344`. In an exported file Institution is a column and Account is two, Account Name and Account Number (the account number, else the IBAN, whole).
 
-**Filters**: Months, Institutions (multi-select with search of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Accounts (multi-select with search of the accounts of every balance, named as in the Add / Edit dialog), Original Amount, Original Currency. The Accounts filter offers only the accounts of the chosen institutions; a chosen account that is no longer offered is dropped.
+**Columns**: Institution, Account, Currency, Balance, Last transaction, Written, Written on (the two columns of dates are hidden until they are ticked in Columns), On that day, Difference (with `+` above zero; other than 0.00 in `warning-text`), Coverage (a status dot: Covered `success`, Partly `warning`, None `error`; empty without coverage). The amounts are in the currency of the row. A row without a written balance has Written, Written on, On that day, and Difference empty.
 
-**Add / Edit dialog**: Date, Account (required; dropdown with search of every account as the Account column shows it, so a multi-currency account has no currency, `Monobank - White •• 5678`: active accounts first, then closed ones, each with "Closed" after it in Caption style, `text-muted`; "Select account..."), Original Amount and Original Currency, Description. In Add, choosing an account with a currency sets Original Currency to it and disables the field; a multi-currency account leaves it open. In Edit, Account and Original Currency are set on their own: a new account leaves Original Currency as it is and open. Saving a balance in another currency than its account shows "UAH Original Currency must be set" under Account and "UAH Account is selected" under Original Currency; a change of either field clears both errors.
+**Filters**: Institutions and Accounts (multi-selects with search of the institutions and accounts that have a row in any year, Cash first, then A→Z; Accounts offers only the accounts of the chosen institutions, and a chosen account that is no longer offered is dropped), Status (of the account), Coverage, and the switch With a difference.
 
-**Bulk update**: Date, Account, Original Currency, Description. An account with a currency is set together with Original Currency: without it "UAH Original Currency must be set" shows under Account, and with another currency the errors of Edit show under both fields. A change of either field clears both errors.
+**Search** looks at the account name, its account number, its IBAN, and the institution name.
 
-**Details panel**: the Account column gives two rows: "Institution" (the kind icon and the name) and "Account" (the name with a card icon for a card, the currency, and the number).
+**Details panel** "Balance Check Details", with the coverage as its badge: Institution, Account, Status, Currency; Balance and Last Transaction; and for a row with a written balance Written, Written On, On That Day, and Difference. A second click on the row closes it. Two sections follow:
 
-**Search** also looks at the institution name, the account name, and the numbers of the account.
+- **Coverage** ("Coverage 2026", or "Coverage" with all years, with the status at the right): a bar of the days checked, each stretch as wide as its days, covered in `success` and gaps in `warning-light`, with a tooltip `1 Apr - 14 Apr · Gap (14 days)`; under it "259 / 365 days covered" and "2 gaps"; then the stretches, oldest first, a covered one with **Statements**, whose tooltip names its files, and a gap with "Gap". The dates carry the year only with all years. A row without coverage says "No days to check in this period."
+- **Written Balances** with **Add**: a card per written balance, newest first, with its description, date and amount, "On that day", and a check mark for no difference or a "Difference" line in `danger-text`; **Delete** on a card asks to confirm with the amount and the date. Without any, "No written balances".
+
+**Add Written Balance** dialog: the account, Date (today), Amount in the currency of the row (it may be below zero), and Description; **Cancel** and **Add**. An error of the write is shown under its field and the dialog stays open.
 
 ### 5.8 Dividends
 
@@ -1753,7 +1758,7 @@ An account with the same institution, name, and shown number as another shows "D
 
 **Delete constraints**: "**Cannot delete N account/accounts:** Name1, Name2. Accounts with related records cannot be deleted." An account is named as `Fio - Main 47••••3344`. Deleting an account deletes its cards.
 
-**Details panel**: the columns, with Account Number and IBAN whole and no Number. Related records: balances (opens Balances filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account). Then the section **Start Balances**, when the account has them: a line per currency with the date on the left and the amount with its currency on the right (`1,200.00 EUR`), by currency. Then the section **Cards**, when the account has cards: each card as `Black UAH •• 0727` with the dot and the name of its status, active first, then by name; a click opens Cards filtered by the account.
+**Details panel**: the columns, with Account Number and IBAN whole and no Number. Related records: balances (opens Balance Check filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account). Then the section **Start Balances**, when the account has them: a line per currency with the date on the left and the amount with its currency on the right (`1,200.00 EUR`), by currency. Then the section **Cards**, when the account has cards: each card as `Black UAH •• 0727` with the dot and the name of its status, active first, then by name; a click opens Cards filtered by the account.
 
 #### Cards
 
@@ -1909,9 +1914,9 @@ Money moved between own accounts, to and from cash, and between currencies. A tr
 
 **Total**: two blocks, as on [Investments](#514-investments). "Total Sent" is the sum of the sent amounts of the matching transfers sent in the period, converted, with the count "{N} outgoing transfer(s)". "Total Received" is the sum of the received amounts of the matching transfers received in the period, converted, with the count "{N} incoming transfer(s)". A transfer sent in the period and received after it is counted in Total Sent only.
 
-**Columns**: Type (a grey badge with the icon of the type: Transfer `Repeat2`, ATM `BanknoteArrowDown`, FX `ArrowLeftRight`), then the values of the two sides in pairs, so what was sent stands next to what was received: Sent Date, Received Date, From Account, To Account (an account as the [Balances](#57-balances) table shows it; not sortable), Sent Amount, Sent Ccy, Received Amount, Received Ccy, Sent Description, Received Description. The columns of a side that does not exist are empty. The amounts and their currencies follow the amounts toggle: converted amounts with the code of the display currency, or the amounts as entered with their own currencies. Sorting by Sent Date orders the transfers by their date, so a transfer that was only received stands by its received date.
+**Columns**: Type (a grey badge with the icon of the type: Transfer `Repeat2`, ATM `BanknoteArrowDown`, FX `ArrowLeftRight`), then the values of the two sides in pairs, so what was sent stands next to what was received: Sent Date, Received Date, From Account, To Account (an account as the [Balance Check](#57-balance-check) table shows it; not sortable), Sent Amount, Sent Ccy, Received Amount, Received Ccy, Sent Description, Received Description. The columns of a side that does not exist are empty. The amounts and their currencies follow the amounts toggle: converted amounts with the code of the display currency, or the amounts as entered with their own currencies. Sorting by Sent Date orders the transfers by their date, so a transfer that was only received stands by its received date.
 
-**Filters**: Months (a transfer sent or received in the month), Show (toggle group `All / Sent / Received`; All), Link Status (toggle group `All / Linked / Unlinked`; All: a linked transfer has both sides, an unlinked one has one), Type (toggle group `Transfer / ATM / FX`, multiple choice), then the account of either side as on [Balances](#57-balances): Institutions (multi-select with search of the institutions of the accounts of every transfer, Cash first), and Accounts (multi-select with search of the accounts of every transfer, of the chosen institutions, named as in the Add / Edit dialog; a change of the institutions or the types drops the chosen accounts that are no longer offered), Amount (an amount range, [Filter Panel](#filter-panel): a transfer whose sent or received amount is in it; with Show Sent or Received, only the amount of that side), Currency (the currencies of every transfer, on either side, multiple choice: a toggle group of up to 4 currencies, or past that a multi-select dropdown without Select all with the placeholder "Any currency").
+**Filters**: Months (a transfer sent or received in the month), Show (toggle group `All / Sent / Received`; All), Link Status (toggle group `All / Linked / Unlinked`; All: a linked transfer has both sides, an unlinked one has one), Type (toggle group `Transfer / ATM / FX`, multiple choice), then the account of either side as on [Balance Check](#57-balance-check): Institutions (multi-select with search of the institutions of the accounts of every transfer, Cash first), and Accounts (multi-select with search of the accounts of every transfer, of the chosen institutions, named as in the Add / Edit dialog; a change of the institutions or the types drops the chosen accounts that are no longer offered), Amount (an amount range, [Filter Panel](#filter-panel): a transfer whose sent or received amount is in it; with Show Sent or Received, only the amount of that side), Currency (the currencies of every transfer, on either side, multiple choice: a toggle group of up to 4 currencies, or past that a multi-select dropdown without Select all with the placeholder "Any currency").
 
 **Show**: Sent keeps the transfers that have what was sent and hides the columns of what was received, which are empty or beside the point there; Received does the same for what was received. All shows every transfer and every column Show hid; a column hidden in Columns stays hidden. With Link Status it finds the transfers still to be linked: Sent with Unlinked is what was sent and not yet matched.
 
@@ -2003,11 +2008,11 @@ The operations of the bank and broker statements, as the institutions wrote them
 
 **Title row**: no **Add**; **Import CSV** and **Export CSV**. The table has no edit column, the details panel no Edit, and the selection bar only **Delete**.
 
-**Columns**: Date, Account (as on [Balances](#57-balances)), Amount and Currency (in the currency of the header, or as entered, with its sign: below zero is money out, while the [amounts toggle](#32-header) shows original amounts; empty for a transaction that is not converted), Description. Date and Time are in UTC. Every other field is a column hidden until ticked in Columns, and takes this place among them: Date, Time, Bank Date, Bank Time (the date and the time as the file wrote them), Account, Transaction Type, Direction, Asset, Quantity, Price, Amount, Currency, Bank Original Amount, Bank Original Currency, Exchange Rate, Balance After, Description, Transaction ID, Variable Symbol, Constant Symbol, Specific Symbol, Reference, Status, Bank Category, Commission Amount, Commission Currency (the currency of the transaction when the file gives none), Commission Type, Commission Description, Counterparty Amount, Counterparty Currency, Counterparty, Counterparty Account, External Commission.
+**Columns**: Date, Account (as on [Balance Check](#57-balance-check)), Amount and Currency (in the currency of the header, or as entered, with its sign: below zero is money out, while the [amounts toggle](#32-header) shows original amounts; empty for a transaction that is not converted), Description. Date and Time are in UTC. Every other field is a column hidden until ticked in Columns, and takes this place among them: Date, Time, Bank Date, Bank Time (the date and the time as the file wrote them), Account, Transaction Type, Direction, Asset, Quantity, Price, Amount, Currency, Bank Original Amount, Bank Original Currency, Exchange Rate, Balance After, Description, Transaction ID, Variable Symbol, Constant Symbol, Specific Symbol, Reference, Status, Bank Category, Commission Amount, Commission Currency (the currency of the transaction when the file gives none), Commission Type, Commission Description, Counterparty Amount, Counterparty Currency, Counterparty, Counterparty Account, External Commission.
 
 **Total**: Money In sums the converted amounts of 0 and more, Money Out those below zero as an amount above zero.
 
-**Filters**: Institutions, Accounts (as on Balances), Flow (toggle group `Money In / Money Out`, multiple choice), Original Amount and Original Currency (as on [Expenses](#51-expenses)), Status (multi-select with search of the statuses of every stored transaction), Statement (multi-select with search of the [statements](#520-statements), newest first, each with the date and the time of its import at the right, one under another; shown while there are any), and Operation (toggle group `Created / Updated / Changed`, multiple choice; shown only while a statement is chosen, and cleared with the last one).
+**Filters**: Institutions, Accounts (as on Balance Check), Flow (toggle group `Money In / Money Out`, multiple choice), Original Amount and Original Currency (as on [Expenses](#51-expenses)), Status (multi-select with search of the statuses of every stored transaction), Statement (multi-select with search of the [statements](#520-statements), newest first, each with the date and the time of its import at the right, one under another; shown while there are any), and Operation (toggle group `Created / Updated / Changed`, multiple choice; shown only while a statement is chosen, and cleared with the last one).
 
 **Columns dropdown** has Columns with data ([Toolbar](#toolbar)).
 
@@ -2043,7 +2048,7 @@ The statement files imported on Transactions, one row per file ([Statements](../
 
 **Columns**: Imported (the [time](#14-value-formats) of the import), File Name, Institution, Accounts (the account of a file with one account, as `Fio - Main CZK 47••••3344`, or "3 accounts"), Period From and Period To (the earliest start and the latest end of its accounts), Created, Updated, and Changed (the counts of transactions, plain numbers in Numeric style).
 
-**Filters**: Institutions (multi-select with search). The account and the transaction set by the related records of Accounts and Transactions have no control ([Details Panel](#details-panel)).
+**Filters**: Institutions (multi-select with search). The account and the transaction set by the related records of Accounts and Transactions, and the imports set by Statements of Balance Check, have no control ([Details Panel](#details-panel)).
 
 **Search** looks at the file name.
 
@@ -2319,7 +2324,7 @@ Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](
    - **Investment Portfolio**: market value, its change, and `{n} stocks`.
    - **Capital Runway**: runway of net worth (`"N months"` under 12 months, `"N years"` for multiples of 12, `"X.Y years"` otherwise, `"No end"`, or `"No expenses in the last 12 months"`), monthly spending, and its change in the same format with a sign.
 2. **Capital Composition**: toggle `By Type` (default), `By Institution`, `By Currency`, and `Donut` (default) or `Ranked Bars`; the subtitle names the group (`Grouped by type`, `Grouped by institution`, `Grouped by currency`). Negative slices are not drawn and are named below (`"{name} {amount} is not shown"`). **Export PNG** downloads `capital-composition-{group}-{year}-{currency}.png`.
-3. **Accounts & Cash Balances**: sortable table with filter `All` (default), `Banks`, `Cash`, columns Institution, Account, Currency (`Multi-currency` for multi-currency accounts), Balance, Share; `Taxes Due` (`Taxes Due ({tax year})` when multiple years) rows and bold **Net Total** for `All` when due, or bold **Total** for `Banks`, `Cash`, or when nothing is due. Row drill-down shows original currencies (Original Balance, Converted, Share of Account), **View in Data → Balances** (that account), and Close. **Export CSV** downloads `capital-accounts-{year}.csv`.
+3. **Accounts & Cash Balances**: sortable table with filter `All` (default), `Banks`, `Cash`, columns Institution, Account, Currency (`Multi-currency` for multi-currency accounts), Balance, Share; `Taxes Due` (`Taxes Due ({tax year})` when multiple years) rows and bold **Net Total** for `All` when due, or bold **Total** for `Banks`, `Cash`, or when nothing is due. Row drill-down shows original currencies (Original Balance, Converted, Share of Account), **View in Data → Balance Check** (that account), and Close. **Export CSV** downloads `capital-accounts-{year}.csv`.
 
 #### Tab 2: Insights
 
@@ -2468,8 +2473,8 @@ Each item brings the shared part of every data page and its Categories part, so 
 - [x] **Dividends page** ([5.8](#58-dividends)).
 - [x] **Taxes page** ([5.9](#59-taxes)).
 - [x] **Commissions page** ([5.10](#510-commissions)).
-- [x] **Balances page** ([5.7](#57-balances)).
-- [x] **Text field with suggestions.** Balance names and dividend stocks offer the stored values ([2](#2-components), [5.7](#57-balances), [5.8](#58-dividends)).
+- [x] **Balances page** ([5.7](#57-balance-check)).
+- [x] **Text field with suggestions.** Balance names and dividend stocks offer the stored values ([2](#2-components), [5.7](#57-balance-check), [5.8](#58-dividends)).
 - [x] **Delete in a row.** A Delete button after Edit in every row, with Confirm Deletion naming the record ([Table Layout](#table-layout), [4.4](#44-deletion)).
 - [x] **Category colors.** New and imported categories get a color of their own, with a dice to pick another; Category badges of Expenses and Incomes show it ([Category Colors](#category-colors)).
 

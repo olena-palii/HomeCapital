@@ -2,6 +2,9 @@
 export const formatConfigs = {
   /** Day.js pattern. */
   date: 'YYYY-MM-DD',
+  /** Day.js patterns of a day of a stretch of days, without and with its year. */
+  day: 'D MMM',
+  dayWithYear: 'D MMM YYYY',
   /** Day.js pattern of a time, such as the time of an import. */
   dateTime: 'YYYY-MM-DD HH:mm',
   decimalSeparator: '.',

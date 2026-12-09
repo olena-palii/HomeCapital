@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CASH_INSTITUTION_ID } from '@services';
+import { importOperations, setStartBalance } from '../account-balances/statements';
 import { capitalSetup, unwrap, YEAR } from './helpers';
 
 /**
@@ -88,5 +89,16 @@ describe('CapitalReportService.accounts', () => {
       ['EUR', 0],
     ]);
     expect(unwrap(reports.summary(YEAR)).accounts).toBe(1);
+  });
+
+  it('an account item carries the date of its last transaction', () => {
+    const { services, reports, black } = capitalSetup();
+    setStartBalance(services, black.id, { date: '2025-01-01', amount: 100, currency: 'EUR' });
+    importOperations(services, black.id, [
+      { date: '2025-03-04', amount: 1 },
+      { date: '2025-08-09', amount: 1 },
+    ]);
+    const { rows } = unwrap(reports.accounts(YEAR));
+    expect(rows[0].currencies.map((currency) => currency.date)).toEqual(['2025-08-09']);
   });
 });

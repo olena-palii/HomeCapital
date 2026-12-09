@@ -564,7 +564,7 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies }: Capit
                           <div className="flex items-center gap-4">
                             {onOpenData && (
                               <TextButton onClick={() => openAccountInBalances(source.account_id)}>
-                                View in Data → Balances
+                                View in Data → Balance Check
                               </TextButton>
                             )}
                             <TextButton onClick={() => setExpanded(null)}>Close</TextButton>

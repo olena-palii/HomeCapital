@@ -1,5 +1,6 @@
 import { CASH_INSTITUTION_ID, createServices } from '@services';
 import { memoryDb } from '@db';
+import { accountHolder } from '../account-balances/statements';
 import { unwrap } from '../helpers';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
@@ -26,9 +27,10 @@ export function capitalSetup(now: () => Date = () => NOW) {
   const salary = unwrap(services.incomeCategories.create({ name: 'Salary' }));
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const values = { date: '2025-06-10', original_currency: 'EUR' };
-  /** A balance of an account. */
-  const balance = (accountId: number, date: string, original_amount: number, input: Record<string, unknown> = {}) =>
-    unwrap(services.balances.create({ ...values, date, original_amount, account_id: accountId, ...input }));
+  const hold = accountHolder(services);
+  /** What an account holds from a date on. */
+  const balance = (accountId: number, date: string, amount: number, input: { original_currency?: string } = {}) =>
+    hold(accountId, date, amount, input.original_currency ?? values.original_currency);
   /** A trade of VT at IBKR. */
   const trade = (operation: 'buy' | 'sell', quantity: number, price: number, input: Record<string, unknown> = {}) => {
     const created = unwrap(

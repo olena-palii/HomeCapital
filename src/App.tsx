@@ -641,6 +641,7 @@ function Page({
     return (
       <BalancesPage
         scope={scope}
+        period={selection.years.find((period) => period.year === scope.year)}
         initialFilters={initialFilters}
         back={reportBack}
         onWrite={() => {

@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { balances, FilterOptions, Origin, ReadRepository, Repository, SortSpec } from '@db';
-import { ConvertedService, convertibleFields, descriptionField } from './core';
+import type { balances, Origin, ReadRepository, Repository, SortSpec } from '@db';
+import { ConvertedService, convertibleFields, descriptionField, SignedNumberField } from './core';
 import type {
   AmountRangeFilter,
   ConvertedColumns,
@@ -13,7 +13,6 @@ import type {
   ImportOptions,
   ImportResult,
   Issue,
-  ListSummary,
   Result,
   ServiceDescription,
   TableSelection,
@@ -29,6 +28,8 @@ import type { RateService } from './rates';
 const fields = (currencyCodes: readonly string[], accounts: AccountService, now: () => Date) =>
   ({
     ...convertibleFields(currencyCodes, now),
+    // Below zero for money owed.
+    original_amount: new SignedNumberField('original_amount'),
     account_id: accountIdField('account_id', accounts),
     description: descriptionField(),
   }) as const satisfies FieldsOf<BalanceDto>;
@@ -305,45 +306,5 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     const result = super.list(options);
     const items = withAccountColumns(result.items, this.accounts);
     return { ...result, items };
-  }
-
-  /**
-   * The total of Balances, by account: an account and an original currency. The period ends on the last day of
-   * the date range and starts on January 1 of that year; with no date range it is the latest year of the matching
-   * balances. Of every account with a balance in the period, all balances of its latest date in it count.
-   * @param filter - repository filter of the list view, with the chosen currency.
-   * @returns the sum of the counted amounts, the accounts with an amount that could not be converted, and the number
-   * of accounts.
-   */
-  protected override summary(filter: FilterOptions<BalanceDto & ConvertedColumns>): ListSummary {
-    const dateRange = filter.ranges?.find((range) => range.column === 'date');
-    const end = (dateRange?.lte ?? dateRange?.gte) as string | undefined;
-    const others = (filter.ranges ?? []).filter((range) => range !== dateRange);
-    const rows = this.readRepository.export({
-      selection: { ...filter, ranges: end ? [...others, { column: 'date', lte: end }] : others },
-      sort: [{ column: 'date', order: 'desc' }],
-    });
-    const start = rows.length > 0 ? `${(end ?? rows[0].date).slice(0, 4)}-01-01` : '';
-    const latest = new Map<string, string>();
-    const counted = new Map<string, { amount: number; unconverted: boolean }>();
-    for (const row of rows) {
-      if (row.date < start) break;
-      const account = `${row.account_id}|${row.original_currency}`;
-      const date = latest.get(account) ?? row.date;
-      if (row.date !== date) continue;
-      latest.set(account, date);
-      const total = counted.get(account) ?? { amount: 0, unconverted: false };
-      counted.set(account, {
-        amount: total.amount + (row.amount ?? 0),
-        unconverted: total.unconverted || row.amount === null,
-      });
-    }
-    const accounts = [...counted.values()];
-    return {
-      totalAmount: accounts.reduce((sum, account) => sum + account.amount, 0),
-      currency: String(filter.filter?.currency),
-      unconverted: accounts.filter((account) => account.unconverted).length,
-      count: accounts.length,
-    };
   }
 }

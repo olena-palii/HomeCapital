@@ -24,10 +24,15 @@ import { institutionOption, institutionsByName } from './accounts/institutions';
 type StatementRow = Awaited<ReturnType<typeof window.api.statementImports.list>>['items'][number];
 
 /**
- * The filters of the page (user-interface.md 5.20): the institutions of the panel, and the account and the transaction
- * that only a related-records link sets.
+ * The filters of the page (user-interface.md 5.20): the institutions of the panel, and the account, the transaction, and
+ * the imports that only a link sets.
  */
-type StatementFilter = { institution_id: string[]; account_id: string[]; transaction_id: string[] };
+type StatementFilter = {
+  institution_id: string[];
+  account_id: string[];
+  transaction_id: string[];
+  import_id: string[];
+};
 
 type StatementChoices = { institutions: InstitutionDto[] };
 
@@ -100,17 +105,18 @@ const statementsConfig = (): DataPageConfig<
   recordName: 'statement',
   fileName: 'statements',
   list: (request) => window.api.statementImports.list(request as never),
-  query: ({ institution_id, account_id, transaction_id }, scope) => ({
+  query: ({ institution_id, account_id, transaction_id, import_id }, scope) => ({
     ...(scope && scope.year !== 'all' ? { period: { from: `${scope.year}-01-01`, to: `${scope.year}-12-31` } } : {}),
     institution_id: institution_id.map(Number),
     ...(account_id.length > 0 ? { account_id: account_id.map(Number) } : {}),
     ...(transaction_id.length > 0 ? { transaction_id: transaction_id.map(Number) } : {}),
+    ...(import_id.length > 0 ? { import_id: import_id.map(Number) } : {}),
   }),
   defaultSort: { column: 'imported_at', order: 'desc' },
   columns,
   choices: { institutions: () => window.api.institutions.choices() },
   filters: {
-    defaults: { institution_id: [], account_id: [], transaction_id: [] },
+    defaults: { institution_id: [], account_id: [], transaction_id: [], import_id: [] },
     render: (value, onChange, { choices }) => (
       <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
         <SearchMultiSelect

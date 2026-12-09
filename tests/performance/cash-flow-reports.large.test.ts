@@ -137,14 +137,14 @@ describe('Cash flow reports on 10 years of data', () => {
     ]);
     // Three buys of 2 for each sale of 1 per stock: positions only grow.
     investments.import([
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [
         dayOf(n, INVESTMENTS),
         'IBKR',
         STOCKS[n % 50],
         Math.floor(n / 50) % 4 === 3 ? 'sell' : 'buy',
         Math.floor(n / 50) % 4 === 3 ? '1' : '2',
-        String(50 + (n % 50)),
+        String((50 + (n % 50)) * (Math.floor(n / 50) % 4 === 3 ? 1 : 2)),
         n % 5 === 0 ? 'EUR' : 'USD',
       ]),
     ]);

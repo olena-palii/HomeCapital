@@ -246,3 +246,48 @@ test('a transaction of an imported statement is made an expense on Reconciliatio
   const stored = await page.evaluate(async () => (await window.api.expenses.list({ transaction: true })).items);
   expect(stored).toMatchObject([{ date: '2026-03-10', original_amount: 45, original_currency: 'EUR' }]);
 });
+
+test('Balance Check shows a row of an imported statement, and a written balance added in the details gives its difference', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+      start_balances: [{ date: '2026-01-01', amount: 100, currency: 'EUR' }],
+    });
+    if (!account.ok) throw new Error('No account');
+    const imported = await window.api.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [
+            ['Date', 'Amount', 'Description'],
+            ['2026-03-10', '-45', 'Groceries'],
+          ],
+          columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+        },
+      ],
+      { institution_id: bank.data.id, account_id: account.data.id, file_name: 'march.csv' },
+    );
+    if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
+  });
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Balance Check' }).click();
+  const row = page.getByRole('table', { name: 'Balance Check' }).getByRole('row').filter({ hasText: 'Current' });
+  await expect(row.getByRole('cell', { name: '55.00' })).toBeVisible();
+  await row.getByText('Northbank').click();
+
+  const details = page.getByRole('complementary', { name: 'Balance Check Details' });
+  await details.getByRole('button', { name: 'Add' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Written Balance' });
+  await dialog.getByRole('textbox', { name: 'Date *' }).fill('2026-03-31');
+  await dialog.getByRole('textbox', { name: 'Amount (EUR) *' }).fill('50');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(row.getByRole('cell', { name: '+5.00' })).toBeVisible();
+  await expect(details.getByText('+5.00 EUR')).toBeVisible();
+});

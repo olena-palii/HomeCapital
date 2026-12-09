@@ -39,7 +39,7 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 - [Categories](docs/categories.md) — classify expenses.
 - [Incomes](docs/incomes.md) — record incomes and see them in one chosen currency.
 - [Income Categories](docs/income-categories.md) — classify incomes.
-- [Balances](docs/balances.md) — record balances; the total adds the latest value of every balance.
+- [Balances](docs/balances.md): account balances from transactions, checked against written balances and statements.
 - [Transactions](docs/transactions.md) — every operation of an imported bank or broker statement, on its account.
 - [Statements](docs/statements.md) — every imported statement file, what it wrote, and its undo.
 - [Transaction Links](docs/transaction-links.md): records made of transactions, the status of a transaction, and Reconciliation.

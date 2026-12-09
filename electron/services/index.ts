@@ -27,6 +27,7 @@ export * from './comparison-reports';
 export * from './taxes-due';
 export * from './portfolio-valuation';
 export * from './account-balances';
+export * from './balance-checks';
 export * from './incomes';
 export * from './taxes';
 export * from './commissions';

@@ -79,7 +79,7 @@ export type {
   HistoryEntry,
   RelationLink,
 } from './DetailsPanel';
-export { useSave } from './useSave';
+export { topMessage, useSave } from './useSave';
 export type { SaveState } from './useSave';
 export { FeesSection } from './FeesSection';
 export type { FeeKindName, FeeLine, FeesSectionProps } from './FeesSection';

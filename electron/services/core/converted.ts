@@ -41,7 +41,7 @@ export type ListSummary = {
   totalAmount: number;
   currency: string;
   unconverted: number;
-  /** What the total counts when it is not the matching records: the balances of Balances. */
+  /** What the total counts when it is not the matching records: the buys of a total of the buys. */
   count?: number;
 };
 

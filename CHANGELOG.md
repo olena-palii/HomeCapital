@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.82.0] - 2026-12-09 - Balance Check
+
+### Added
+
+- Balance Check: every account and currency against its latest written balance.
+- Statement coverage of every account, with the covered stretches and gaps.
+- Written balances added and deleted in the details of a Balance Check row.
+
+### Changed
+
+- Account balances in reports come from start balances and transactions.
+- The page Balances is now Balance Check, in the section Statements.
+- Written balances may be below zero.
+
+### Removed
+
+- The total of balances, and adding and editing balances on their page.
+
 ## [0.81.0] - 2026-12-09 - One Import Wizard
 
 ### Removed

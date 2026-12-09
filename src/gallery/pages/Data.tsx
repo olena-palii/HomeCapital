@@ -419,16 +419,16 @@ export function TotalBlockPage() {
             className="min-w-80 self-start"
           />
         </div>
-        {/* A total that counts balances, not matching records. */}
+        {/* A total that counts the buys, not every matching record. */}
         <div className="flex flex-wrap gap-12">
           <TotalCard
-            title="Total Balances"
+            title="Total Buy"
             amount={15200}
             currency="EUR"
             currencySymbol="€"
             count={3}
             unconverted={0}
-            noun="balance"
+            noun="matching buy"
             footer="All years · EUR · Table in converted currency"
             className="min-w-80 self-start"
           />

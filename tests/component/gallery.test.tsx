@@ -25,3 +25,16 @@ describe('component gallery', () => {
     },
   );
 });
+
+describe('Balance Check page of the gallery', () => {
+  it('the gallery renders the table and the details of Balance Check in their states', async () => {
+    const screen = await render(<Gallery initialPage="data/balance-check" />);
+
+    await expect.element(screen.getByRole('group', { name: 'Rows' }).getByText('Revolut')).toBeVisible();
+    await expect
+      .element(screen.getByRole('group', { name: 'No matching rows' }).getByText('No matching records'))
+      .toBeVisible();
+    expect(screen.getByRole('complementary', { name: 'Balance Check Details' }).elements()).toHaveLength(4);
+    await expect.element(screen.getByText('No days to check in this period.')).toBeVisible();
+  });
+});

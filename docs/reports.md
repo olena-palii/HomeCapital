@@ -273,7 +273,7 @@ From them:
   equal to the [trailing monthly average](#trailing-monthly-average) of the day.
 - An account **with a balance** holds something other than 0 in an original currency; an account that holds 0 in
   every currency has none.
-- What the portfolio and the balances could not convert counts as 0 and is named, each once.
+- What the portfolio and the accounts could not convert counts as 0 and is named: an account once per currency.
 
 Example: stocks worth 10,000, 5,000 in banks, 500 in cash, and 2,000 of taxes due give a liquid cash of 3,500 and a
 net worth of 13,500.
@@ -988,10 +988,10 @@ worth 1,000 more give a cash flow of 1,780, a market gain of 220, and a final ne
 - [ ] Every account [with a balance](#shared-concept-capital) on the last day is listed, largest first, with its institution, whether it is a
       bank or cash, what it holds, and its share of the accounts.
 - [ ] An account gives the currency it holds, or none when it holds several; each currency of it, also one of 0, has its original
-      amount, its converted amount, its share of the account, and the date of its balances, largest first.
+      amount, its converted amount, its share of the account, and its date, largest first.
 - [ ] The report gives the totals of the banks and of the cash, the taxes due, and the total after them, with its
       sign.
-- [ ] The balances without a rate are named.
+- [ ] The accounts without a rate are named.
 
 ---
 

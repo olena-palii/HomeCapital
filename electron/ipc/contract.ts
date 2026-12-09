@@ -44,6 +44,7 @@ export const methods = {
   taxes: [...crud, 'originalCurrencies', 'options'],
   commissions: [...crud, 'originalCurrencies', 'options'],
   balances: [...crud, 'originalCurrencies', 'options'],
+  balanceChecks: ['list', 'export', 'details'],
   transfers: [...crud, 'originalCurrencies', 'options', 'candidates', 'merge', 'split'],
   // A transaction comes only from an import, and a statement import only from the import of a statement.
   transactions: [

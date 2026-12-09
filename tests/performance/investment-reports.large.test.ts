@@ -66,14 +66,14 @@ describe('Investment reports on 10 years of data', () => {
     ]);
     // Per stock and broker, three buys of 2 for each sale of 1: positions only grow.
     const investmentIds = importedIds(investments, [
-      ['date', 'broker', 'stock', 'operation', 'quantity', 'price', 'original_currency'],
+      ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [
         dayOf(n, INVESTMENTS),
         BROKERS[n % 3],
         STOCKS[n % 50],
         Math.floor(n / 150) % 4 === 3 ? 'sell' : 'buy',
         Math.floor(n / 150) % 4 === 3 ? '1' : '2',
-        String(50 + (n % 50)),
+        String((50 + (n % 50)) * (Math.floor(n / 150) % 4 === 3 ? 1 : 2)),
         n % 5 === 0 ? 'EUR' : 'USD',
       ]),
     ]);

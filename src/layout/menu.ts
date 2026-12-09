@@ -92,6 +92,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/transactions', 'Transactions', ScrollText),
         dataItem('data/reconciliation', 'Reconciliation', ListChecks),
+        dataItem('data/balances', 'Balance Check', PiggyBank),
         dataItem('data/classification-rules', 'Classification Rules', ListFilter),
         dataItem('data/statements', 'Statements', FileStack),
         dataItem('data/statement-formats', 'Statement Formats', FileCog),
@@ -112,7 +113,6 @@ export const menu: Record<MenuTab, MenuSection[]> = {
     {
       title: 'Accounts',
       items: [
-        dataItem('data/balances', 'Balances', PiggyBank),
         dataItem('data/transfers', 'Transfers', Repeat2),
         dataItem('data/accounts', 'Accounts', WalletCards),
         dataItem('data/cards', 'Cards', CreditCard),

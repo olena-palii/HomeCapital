@@ -64,13 +64,6 @@ describe('Capital in several reports', () => {
     expect(unwrap(reports.summary(YEAR)).end.taxes_due).toBeCloseTo(1880, 9);
   });
 
-  it('for a year whose balances are all dated December 31 the liquid cash before taxes is equal to the total balance of that year of BalanceService', () => {
-    const { services, reports } = capitalData();
-    const balances = services.balances.list({ currency: 'EUR', date_from: '2025-01-01', date_to: '2025-12-31' });
-    expect(reports.totals('2025-12-31', 'EUR').liquid_before_taxes).toBeCloseTo(balances.summary?.totalAmount ?? 0, 9);
-    expect(balances.summary?.totalAmount ?? 0).toBeCloseTo(5250, 9);
-  });
-
   it('the last month of the timeline, the year of the history, and the totals of the accounts are equal to the summary', () => {
     const { reports } = capitalData();
     const summary = unwrap(reports.summary(YEAR));

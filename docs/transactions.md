@@ -202,7 +202,7 @@ to date when the institution changed it.
 - [ ] The list filters and sorts by the bank date and the bank time too, and search finds a transaction by its bank
       date.
 - [ ] Every transaction comes with its account and the institution of the account, as for
-      [balances](balances.md#list-and-browse).
+      [balances](balances.md#list).
 - [ ] Flow Money In shows the transactions with an amount of 0 or more, Money Out those below zero.
 - [ ] Every transaction comes with its [status](transaction-links.md#status-of-a-transaction): Pending, Approved, or
       Ignored, and the status filter keeps those of the chosen ones.

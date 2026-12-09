@@ -454,6 +454,18 @@ describe('Statements page', () => {
     await expect.element(screen.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   });
 
+  it('a filter of imports set by a link asks for those imports, and Clear filters drops it', async () => {
+    const list = listOf([]);
+    installApi({ statementImports: { list } });
+    const screen = await render(
+      <PageLinksContext value={{ open: vi.fn(), filters: { import_id: ['2', '5'] } }}>{page()}</PageLinksContext>,
+    );
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ import_id: [2, 5] });
+
+    await (await shown(screen.getByRole('button', { name: 'Clear search and filters' }))).click();
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('import_id');
+  });
+
   it('the page has no Add and no Import', async () => {
     installApi();
     const screen = await render(page());

@@ -122,6 +122,16 @@ describe('StatementImportService.list', () => {
     expect(namesOf(services, { transaction_id: [transaction.id] })).toEqual(['again.csv', 'black.csv']);
   });
 
+  it('filters by the imports asked for, and an empty list filters nothing', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    const first = importBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
+    importBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'two.csv' });
+    const third = importBlack(services, ids, { bank_transaction_id: 'T3' }, { file_name: 'three.csv' });
+    expect(namesOf(services, { import_id: [first, third] })).toEqual(['three.csv', 'one.csv']);
+    expect(namesOf(services, { import_id: [] })).toEqual(['three.csv', 'two.csv', 'one.csv']);
+  });
+
   it('an empty list of accounts or of transactions filters nothing', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };

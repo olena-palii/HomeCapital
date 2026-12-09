@@ -1,4 +1,5 @@
-import type { balancesView, ReadRepository } from '@db';
+import type { AccountStatus, InstitutionKind, ReadRepository, transactions } from '@db';
+import type { AccountListRow, AccountService } from './accounts';
 import type { RateLookup, UnconvertedSummary } from './core';
 import { CASH_INSTITUTION_ID } from './institutions';
 import type { RateService } from './rates';
@@ -19,8 +20,18 @@ export type AccountBalance = {
   original_amount: number;
   /** Converted at the rate of the day asked; 0 without a rate. */
   amount: number;
-  /** The date of the records used. */
+  /** The date of the last transaction up to the day; of the start balance without one. */
   date: string;
+};
+
+/** What one account held in one currency on a day, not converted. */
+export type HeldBalance = Omit<AccountBalance, 'amount'> & {
+  institution_kind: InstitutionKind;
+  account_status: AccountStatus;
+  /** The date of the first transaction up to the day; null without one. */
+  first_transaction: string | null;
+  /** The date of the last transaction up to the day; null without one. */
+  last_transaction: string | null;
 };
 
 /** What every account held on a day. */
@@ -31,36 +42,42 @@ export type AccountBalances = {
   banks: number;
   cash: number;
   total: number;
-  /** The records whose currency has no rate into the report currency on the day: counted as 0. */
+  /** The items whose currency has no rate into the report currency on the day: counted as 0. */
   unconverted: UnconvertedSummary;
 };
 
-/** A record of a balance of the balances view, with its account and institution. */
-export type BalanceViewRow = (typeof balancesView)['$inferSelect'];
+/** A transaction as the rule reads it. */
+export type TransactionRow = (typeof transactions)['$inferSelect'];
 
-/** A record of a balance as the rule reads it. */
-type Row = Pick<
-  BalanceViewRow,
-  | 'id'
-  | 'date'
-  | 'account_id'
-  | 'original_amount'
-  | 'original_currency'
-  | 'institution_id'
-  | 'institution_name'
-  | 'account_name'
-  | 'account_number'
-  | 'iban'
-  | 'account_currency'
->;
+/** What the transactions of one account and currency added on one date of the bank. */
+type Day = { date: string; sum: number };
+
+/** One account and currency: its start balance, when it has one, and what its transactions added. */
+type Ledger = {
+  account: AccountListRow;
+  currency: string;
+  start: { date: string; amount: number } | undefined;
+  /** Oldest first. */
+  days: Day[];
+  /** The running sums of `days`: at `i`, what the first `i` of them added. */
+  sums: number[];
+};
+
+/** Page size that lists every row of a small table. */
+const ALL = Number.MAX_SAFE_INTEGER;
+
+/** A sum without the noise adding decimals leaves; crypto amounts keep their 8 places. */
+const withoutFloatError = (sum: number) => Math.round(sum * 1e8) / 1e8 || 0;
 
 /**
- * What an account held on a day, the one place of the rule every report reads. Reads only, through the balances and
- * the stored rates; the caller checks the report currency.
+ * What an account held on a day, the one place of the rule: its start balance of a currency plus its transactions of
+ * that currency from the date of the start balance to the day; without a start balance, all of them from 0. Reads
+ * only, through the accounts, the transactions, and the stored rates; the caller checks the report currency.
  */
 export class AccountBalanceService {
   constructor(
-    private readonly view: ReadRepository<BalanceViewRow>,
+    private readonly accounts: AccountService,
+    private readonly transactions: ReadRepository<TransactionRow>,
     private readonly rates: RateService,
   ) {}
 
@@ -74,81 +91,148 @@ export class AccountBalanceService {
   }
 
   /**
-   * What every account held on several days, in one read of the balances.
+   * What every account held on several days, in one read of the transactions.
    * @param days - the days, in any order.
    * @param currency - a default currency the caller has checked.
    * @returns what `on` gives for each day, oldest first.
    */
   onDays(days: string[], currency: string): AccountBalances[] {
-    if (days.length === 0) return [];
     const sorted = [...new Set(days)].sort((a, b) => a.localeCompare(b));
-    const rows = this.view.export({
-      selection: {
-        filter: { currency },
-        ranges: [{ column: 'date', gte: `${Number(sorted[0].slice(0, 4)) - 1}-01-01`, lte: sorted[sorted.length - 1] }],
-      },
-      sort: [
-        { column: 'date', order: 'asc' },
-        { column: 'id', order: 'asc' },
-      ],
-    });
-    const byAccount = new Map<number, Row[]>();
-    for (const row of rows) {
-      const list = byAccount.get(row.account_id) ?? [];
-      list.push(row);
-      byAccount.set(row.account_id, list);
-    }
     const rates = this.rates.storedRates(true);
-    return sorted.map((day) => balancesOn([...byAccount.values()], day, currency, rates));
+    return this.heldOnDays(sorted).map((held, index) => converted(held, sorted[index], currency, rates));
+  }
+
+  /**
+   * Every account and currency with what it held on a day, in no currency but its own.
+   * @param day - the day.
+   * @returns by institution, account, then currency.
+   */
+  held(day: string): HeldBalance[] {
+    return this.heldOnDays([day])[0];
+  }
+
+  /**
+   * What `held` gives for several days, in one read of the transactions.
+   * @param days - the days, each once, oldest first.
+   * @returns one list per day, in the order of the days.
+   */
+  heldOnDays(days: string[]): HeldBalance[][] {
+    if (days.length === 0) return [];
+    const ledgers = this.ledgers(days[days.length - 1]);
+    return days.map((day) => ledgers.flatMap((ledger) => heldBy(ledger, day) ?? []));
+  }
+
+  /**
+   * Every account and currency that has a start balance or a transaction, by institution, account, then currency.
+   * @param lastDay - transactions after it are not read.
+   */
+  private ledgers(lastDay: string): Ledger[] {
+    const accounts = this.accounts.list({ size: ALL }).items;
+    const byKey = new Map<string, Ledger>();
+    const ledger = (account: AccountListRow, currency: string) => {
+      const key = `${account.id} ${currency}`;
+      const found = byKey.get(key) ?? { account, currency, start: undefined, days: [], sums: [] };
+      byKey.set(key, found);
+      return found;
+    };
+    for (const account of accounts)
+      for (const start of account.start_balances) ledger(account, start.currency).start = start;
+    const byId = new Map(accounts.map((account) => [account.id, account]));
+    const sums = this.transactions.sum({
+      ranges: [{ column: 'bank_date', lte: lastDay }],
+      column: 'original_amount',
+      groupBy: ['account_id', 'original_currency', 'bank_date'],
+    });
+    for (const row of sums)
+      ledger(byId.get(row.account_id)!, row.original_currency).days.push({ date: row.bank_date, sum: row.sum ?? 0 });
+    for (const entry of byKey.values()) {
+      entry.days.sort((a, b) => a.date.localeCompare(b.date));
+      entry.sums = [0];
+      for (const { sum } of entry.days) entry.sums.push(entry.sums[entry.sums.length - 1] + sum);
+    }
+    return [...byKey.values()].sort(
+      (a, b) =>
+        a.account.institution_name.localeCompare(b.account.institution_name) ||
+        a.account.institution_id - b.account.institution_id ||
+        a.account.name.localeCompare(b.account.name) ||
+        a.account.id - b.account.id ||
+        a.currency.localeCompare(b.currency),
+    );
   }
 }
 
 /**
- * What every account held on a day, by the rule of one account and original currency.
- * @param accounts - the records of each account, oldest first.
+ * What an account held in one currency on a day.
+ * @returns undefined when it has neither a start balance nor a transaction on or before the day.
+ */
+function heldBy({ account, currency, start, days, sums }: Ledger, day: string): HeldBalance | undefined {
+  const upTo = countBefore(days, (entry) => entry.date <= day);
+  const started = start !== undefined && start.date <= day;
+  const last = upTo > 0 ? days[upTo - 1].date : null;
+  const date = last ?? (started ? start.date : undefined);
+  if (date === undefined) return undefined;
+  let amount = 0;
+  // Before the date of its start balance an account holds 0.
+  if (start === undefined) amount = sums[upTo];
+  else if (started) amount = start.amount + sums[upTo] - sums[countBefore(days, (entry) => entry.date < start.date)];
+  return {
+    account_id: account.id,
+    account: account.name,
+    account_number: account.account_number,
+    iban: account.iban,
+    account_currency: account.currency,
+    account_status: account.status,
+    institution_id: account.institution_id,
+    institution: account.institution_name,
+    institution_kind: account.institution_kind,
+    kind: account.institution_id === CASH_INSTITUTION_ID ? 'cash' : 'bank',
+    original_currency: currency,
+    original_amount: withoutFloatError(amount),
+    date,
+    first_transaction: upTo > 0 ? days[0].date : null,
+    last_transaction: last,
+  };
+}
+
+/**
+ * How many entries at the start of a list hold a test that never holds again after it first fails.
+ * @param entries - the list, ordered by what is tested.
+ * @param holds - the test.
+ */
+function countBefore<T>(entries: T[], holds: (entry: T) => boolean): number {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (holds(entries[middle])) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * What every account held on a day, converted into the report currency at the rates of that day.
+ * @param held - the balances of the day.
  * @param day - the day.
  * @param currency - the report currency.
  * @param rates - the stored rates.
  */
-function balancesOn(accounts: Row[][], day: string, currency: string, rates: RateLookup): AccountBalances {
-  const year = Number(day.slice(0, 4));
+function converted(held: HeldBalance[], day: string, currency: string, rates: RateLookup): AccountBalances {
   const missing = new Set<string>();
   let unconverted = 0;
-  const latest = accounts.flatMap((records) => {
-    const held = latestOfYear(records, day);
-    return held.length > 0 ? held : latestOfYear(records, `${year - 1}-12-31`);
-  });
-  const items = latest.map(({ date, rows: records }) => {
-    const [first] = records;
-    const original_amount = records.reduce((sum, record) => sum + record.original_amount, 0);
-    const rate = rates.rate(first.original_currency, currency, day);
+  const items = held.map((balance): AccountBalance => {
+    const { account_status, institution_kind, first_transaction, last_transaction, ...item } = balance;
+    void account_status;
+    void institution_kind;
+    void first_transaction;
+    void last_transaction;
+    const rate = rates.rate(item.original_currency, currency, day);
     if (!rate) {
-      unconverted += records.length;
-      missing.add(first.original_currency);
+      unconverted += 1;
+      missing.add(item.original_currency);
     }
-    return {
-      account_id: first.account_id,
-      account: first.account_name,
-      account_number: first.account_number,
-      iban: first.iban,
-      account_currency: first.account_currency,
-      institution_id: first.institution_id,
-      institution: first.institution_name,
-      kind: first.institution_id === CASH_INSTITUTION_ID ? ('cash' as const) : ('bank' as const),
-      original_currency: first.original_currency,
-      original_amount,
-      amount: rate ? original_amount * rate.rate : 0,
-      date,
-    };
+    return { ...item, amount: rate ? item.original_amount * rate.rate : 0 };
   });
-  items.sort(
-    (a, b) =>
-      a.institution.localeCompare(b.institution) ||
-      a.institution_id - b.institution_id ||
-      a.account.localeCompare(b.account) ||
-      a.account_id - b.account_id ||
-      a.original_currency.localeCompare(b.original_currency),
-  );
   const sum = (kind: AccountBalance['kind']) =>
     items.filter((item) => item.kind === kind).reduce((total, item) => total + item.amount, 0);
   const banks = sum('bank');
@@ -161,23 +245,4 @@ function balancesOn(accounts: Row[][], day: string, currency: string, rates: Rat
     total: banks + cash,
     unconverted: { count: unconverted, currencies: [...missing].sort((a, b) => a.localeCompare(b)) },
   };
-}
-
-/**
- * The records of an account that hold on a day: per original currency, those of its latest date in the year of the
- * day and not after the day.
- * @param records - the records of one account, oldest first.
- * @param day - the day.
- * @returns per original currency the date and its records; empty when the year has no record up to the day.
- */
-function latestOfYear(records: Row[], day: string): { date: string; rows: Row[] }[] {
-  const from = `${day.slice(0, 4)}-01-01`;
-  const latest = new Map<string, { date: string; rows: Row[] }>();
-  for (const row of records) {
-    if (row.date < from || row.date > day) continue;
-    const found = latest.get(row.original_currency);
-    if (found?.date === row.date) found.rows.push(row);
-    else latest.set(row.original_currency, { date: row.date, rows: [row] });
-  }
-  return [...latest.values()];
 }

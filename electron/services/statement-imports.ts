@@ -53,6 +53,8 @@ export type StatementImportDetails = StatementImportRow & {
 
 /** Filters of statement imports besides those of their fields. */
 export type StatementImportFilters = {
+  /** Only these imports; set only by the link of a covered stretch of Balance Check. */
+  import_id?: number[];
   /** Imports whose period has a day in the range: the year of the header. */
   period?: { from: string; to: string };
   /** Imports with a statement of any of these accounts; set only by a link of Related Records. */
@@ -448,11 +450,18 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   protected override toRepoFilter(
     filter: FilterDtoOf<Fields> & StatementImportFilters,
   ): FilterOptions<StatementImportViewRow> {
-    const { period, account_id: accountIds, transaction_id: transactionIds, ...own } = filter ?? {};
+    const {
+      period,
+      import_id: importIds,
+      account_id: accountIds,
+      transaction_id: transactionIds,
+      ...own
+    } = filter ?? {};
     const options = super.toRepoFilter(own);
     const ranges = [...(options.ranges ?? [])];
     if (period) ranges.push({ column: 'period_from', lte: period.to }, { column: 'period_to', gte: period.from });
     const oneOf = [...(options.oneOf ?? [])];
+    if (importIds?.length) oneOf.push({ column: 'id', values: importIds });
     // An empty list filters nothing, as on Transactions.
     if (accountIds?.length || transactionIds?.length) {
       const ids = this.statements.importIdsOf({ accountIds, transactionIds });

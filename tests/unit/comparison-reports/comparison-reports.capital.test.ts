@@ -97,6 +97,7 @@ describe('ComparisonReportService.capital', () => {
     rate('2025-12-31', 'USD', 'EUR', 0.9);
     balance(black.id, '2024-12-31', 100, { original_currency: 'GBP' });
     balance(black.id, '2025-12-31', 200, { original_currency: 'USD' });
+    balance(black.id, '2025-12-31', 0, { original_currency: 'GBP' });
     const { by_currency } = unwrap(comparisons.capital(YEARS));
     expect(by_currency.map(({ key, name, first, second }) => [key, name, first, second])).toEqual([
       ['EUR', 'EUR', 1700, 2050],
@@ -112,12 +113,12 @@ describe('ComparisonReportService.capital', () => {
   it('the warnings of the portfolio and what has no rate are given per side', () => {
     const { comparisons, black, balance, sell, buy } = twoYears();
     sell(1, 10, { stock: 'DDD', date: '2024-05-01' });
-    balance(black.id, '2024-12-31', 70, { original_currency: 'CHF' });
+    balance(black.id, '2025-12-31', 70, { original_currency: 'CHF' });
     buy(2, 50, { stock: 'CCC', date: '2025-03-01' });
     const capital = unwrap(comparisons.capital(YEARS));
     expect(capital.unconverted).toEqual({
-      first: { count: 1, currencies: ['CHF'] },
-      second: { count: 0, currencies: [] },
+      first: { count: 0, currencies: [] },
+      second: { count: 1, currencies: ['CHF'] },
     });
     expect(capital.warnings.first.oversold.map((row) => row.ticker)).toEqual(['DDD']);
     expect(capital.warnings.first.missing_prices.map((row) => row.ticker)).not.toContain('CCC');

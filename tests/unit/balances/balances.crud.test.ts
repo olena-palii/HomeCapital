@@ -4,6 +4,15 @@ import { addAccount, addBalance, addBank, newBalanceServices } from './helpers';
 
 const base = { date: '2026-03-10', original_amount: 10, original_currency: 'EUR' };
 
+describe('BalanceService amount', () => {
+  it('a balance may be below zero, for money owed', () => {
+    const services = newBalanceServices();
+    const card = addAccount(services, { institution_id: addBank(services, 'Monobank').id, name: 'Credit' });
+    const created = unwrap(services.balances.create({ ...base, original_amount: -250.5, account_id: card.id }));
+    expect(services.balances.get(created.id)).toMatchObject({ original_amount: -250.5 });
+  });
+});
+
 describe('BalanceService account', () => {
   it('a balance needs an account and is listed with its institution and account, with a currency chosen and without one', () => {
     const services = newBalanceServices();

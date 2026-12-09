@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CASH_INSTITUTION_ID } from '@services';
-import { capitalSetup } from './helpers';
+import { importOperations, setStartBalance } from '../account-balances/statements';
+import { capitalSetup, unwrap } from './helpers';
 
 describe('CapitalReportService.on', () => {
   it('gives the capital of a day with its composition by type, by institution, and by currency, its monthly expenses, and its runway', () => {
@@ -53,5 +54,24 @@ describe('CapitalReportService.on', () => {
     });
     expect(capital.unconverted).toEqual({ count: 0, currencies: [] });
     expect(capital.oversold).toEqual([]);
+  });
+
+  it('the capital of a day counts what the accounts held by their start balances and transactions', () => {
+    const { services, reports, black, wallet } = capitalSetup();
+    setStartBalance(services, black.id, { date: '2025-01-01', amount: 1000, currency: 'EUR' });
+    importOperations(services, black.id, [
+      { date: '2025-03-01', amount: -250 },
+      { date: '2026-01-05', amount: 9999 },
+    ]);
+    importOperations(services, wallet.id, [{ date: '2025-06-01', amount: 40 }]);
+    unwrap(
+      services.balances.create({
+        date: '2025-12-31',
+        original_amount: 5,
+        original_currency: 'EUR',
+        account_id: black.id,
+      }),
+    );
+    expect(reports.on('2025-12-31', 'EUR').totals).toMatchObject({ banks: 750, cash: 40, net_worth: 790 });
   });
 });

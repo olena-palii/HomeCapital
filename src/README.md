@@ -31,6 +31,7 @@ src/
     fees/                # the links of fees and records
       RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
       feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
+    balances/            # the parts of Balance Check (user-interface.md 5.7), drawn from props alone: columns.tsx the table, BalanceCheckDetailsPanel.tsx with CoverageSection.tsx and WrittenBalancesSection.tsx, AddWrittenBalanceDialog.tsx
     refunds/
       RefundLinks.tsx      # the links of a refund in the details panel (user-interface.md 4.1, Refunds): the record it gives back with its chooser, and the refunds of a record; records.tsx wires it into every page with refunds
     transfers/           # the dialog of a transfer, the dialog and the cards of its other side, and the values they hold
@@ -64,7 +65,7 @@ A folder of the tree that does not exist yet is created with its first file.
 - `components/data` and `components/reports` never import each other; what both need is in `components/base`.
 - `layout/` and `pages/` know the app (the menu, the open page, `window.api`) and take their controls from `components/`. `layout/` never imports `pages/`, and neither imports `gallery/` or `App`.
 - `npm run lint` checks the import rules of this section (the boundary zones in `eslint.config.js`). For the gallery it checks which folder of `pages/` is imported, not whether a component is drawn from its props alone.
-- Imports inside `pages/` go one way: a page imports the folders, never the other way. `shared/` imports no other folder; `accounts/`, `fees/`, and `reports/` import only `shared/`; `refunds/` also `fees/`; `transfers/` also `accounts/`; `data/` imports `shared/`, `accounts/`, and `refunds/`; `transactions/` imports `shared/`, `accounts/`, and `data/`.
+- Imports inside `pages/` go one way: a page imports the folders, never the other way. `shared/` imports no other folder; `accounts/`, `fees/`, and `reports/` import only `shared/`; `refunds/` also `fees/`; `transfers/` and `balances/` also `accounts/`; `data/` imports `shared/`, `accounts/`, and `refunds/`; `transactions/` imports `shared/`, `accounts/`, and `data/`.
 - Colors only through role classes from `styles/index.css` (`bg-surface`, `text-text-muted`, `border-border-strong`). No Tailwind palette classes (`bg-gray-50`) and no hex values in components; chart colors only from `styles/chart-colors.ts`, category colors as the backend returns them.
 - Text styles only through the `font-*` utilities (`font-title`, `font-body`, `font-numeric`, ...). A text style has no color; set it next to the style. No theme font family is named after a text style.
 - Values shown to the user only through `format/formatters.ts`; components never format numbers or dates themselves.
@@ -72,7 +73,7 @@ A folder of the tree that does not exist yet is created with its first file.
 - A `className` prop of a component in `components/` is for layout only (margins, width), never colors or text styles.
 - Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
 - A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
-- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer and the start balances of an account; it imports nothing else of `pages/`. Lint lets it import `pages/transfers` and `pages/accounts` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
+- The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer and the start balances of an account; it imports nothing else of `pages/`. Lint lets it import `pages/transfers`, `pages/accounts`, and `pages/balances` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
 
 ## Tests
 

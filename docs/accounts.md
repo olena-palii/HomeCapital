@@ -218,8 +218,9 @@ transactions starts from the right amount, in each currency of the account.
 - [ ] Every listed account comes with its start balances, by currency A→Z.
 - [ ] Deleting an account deletes its start balances. They are not related records: they do not keep an account
       from being deleted or from moving to another institution.
-- [ ] No balance is worked out from the start balances yet: what an account held on a day is still read from
-      [Balances](balances.md#balance-on-a-day).
+- [ ] What an account [held on a day](balances.md#balance-on-a-day) is worked out from its start balance and its
+      transactions, and the days its [coverage](balances.md#coverage) is checked from begin with its earliest start
+      balance or first statement.
 
 ---
 
