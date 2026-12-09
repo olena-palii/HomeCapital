@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.82.0",
+  "version": "0.82.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" \"docs/**/*.md\" \"*.md\"",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
-    "check:circular": "madge --circular --extensions ts,tsx --ts-config tsconfig.json src electron",
+    "check:circular": "dpdm --no-warning --no-tree --exit-code circular:1 --tsconfig tsconfig.json 'src/**/*.{ts,tsx}' 'electron/**/*.ts'",
     "preview": "vite preview",
     "tokens": "tokenomics --html",
     "rebuild": "electron-rebuild -f -w better-sqlite3",
@@ -59,6 +59,7 @@
     "@typescript-eslint/parser": "~8.71.0",
     "@vitejs/plugin-react": "~6.1.1",
     "@vitest/browser-playwright": "^5.1.0",
+    "dpdm": "^4.3.0",
     "drizzle-kit": "^0.31.11",
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
@@ -69,7 +70,6 @@
     "eslint-plugin-react-refresh": "0.5.7",
     "globals": "^17.13.0",
     "likec4": "1.61.0",
-    "madge": "^8.0.0",
     "prettier": "^3.9.9",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
@@ -84,9 +84,6 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.0"
-    },
-    "madge": {
-      "typescript": "$typescript"
     }
   },
   "main": "dist-electron/main.js"
