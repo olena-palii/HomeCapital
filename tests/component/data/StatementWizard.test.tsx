@@ -719,6 +719,25 @@ async function importedCard(changed: boolean, props: Partial<StatementWizardProp
 }
 
 describe('StatementWizard: Preview and Result', () => {
+  it('while the import runs, X is disabled and Esc does not close the wizard', async () => {
+    let finish: (result: StatementOutcome) => void = () => undefined;
+    const onImport = vi.fn(() => new Promise<StatementOutcome>((resolve) => (finish = resolve)));
+    const onClose = vi.fn();
+    const dialog = await atSteps(cardCsv, { onImport, onClose });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.element(dialog.getByText('Importing data...')).toBeVisible();
+
+    await expect.element(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+
+    finish(outcome(oneImported));
+    await shown(dialog.getByText('Import Successful!'));
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('Preview shows the rows of every step under its name', async () => {
     const dialog = await atSteps();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -1226,7 +1245,6 @@ describe('StatementWizard: field groups by mode', () => {
   const modes: StatementWizardProps['modes'] = [
     {
       key: 'bank',
-      label: 'Bank',
       fields: [],
       sections: [
         { name: 'Account', fields: ['acct', 'acct_no'] },
@@ -1237,7 +1255,6 @@ describe('StatementWizard: field groups by mode', () => {
     },
     {
       key: 'broker',
-      label: 'Broker',
       fields: [],
       sections: [
         { name: 'Account', fields: ['acct', 'acct_no'] },

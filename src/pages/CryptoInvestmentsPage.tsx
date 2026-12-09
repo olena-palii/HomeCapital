@@ -15,12 +15,10 @@ import type { Sort } from '../components/data';
 import { formatQuantity } from '../format/formatters';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { labelCell } from './shared/options';
 import {
   numberInput,
   operationFilterOptions,
   operationOption,
-  operationOptions,
   operationToggles,
   typedPrice,
 } from './shared/operations';
@@ -122,8 +120,8 @@ export const cryptoInvestmentsConfig = (
     ...recordFees('crypto_investments', 'crypto investment'),
     columns: ({ date, amount, currency, description }) => [
       date,
-      // Most people use one exchange, so the column is shown only when asked for. The details, the dialog, and the
-      // import wizard have room for the full name.
+      // Most people use one exchange, so the column is shown only when asked for. The details and the dialog have
+      // room for the full name.
       {
         id: 'exchange',
         header: 'Exchange',
@@ -354,18 +352,6 @@ export const cryptoInvestmentsConfig = (
       { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
-    import: {
-      required: ['exchange_id', 'asset', 'operation', 'quantity'],
-      optional: ['description'],
-      // The exchange is the text of a file column, read as its name.
-      labels: { exchange_id: 'Crypto Exchange' },
-      aliases: { exchange_id: ['Exchange', 'Crypto Exchange'], asset: ['Asset', 'Asset Type'] },
-      // A file names an exchange by its name, and an operation by its label.
-      cells: {
-        operation: labelCell(operationOptions),
-        exchange_id: (id: string, choices) => choices.exchanges?.find((e) => String(e.id) === id)?.name ?? '',
-      },
-    },
   });
 
 export type CryptoInvestmentsPageProps = {

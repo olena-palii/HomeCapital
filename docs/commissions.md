@@ -12,7 +12,6 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 - [Batch update](#batch-update) — change date, currency, type, investment, withholding, institution, or description on many commissions
 - [Batch delete](#batch-delete) — delete many commissions in one call
 - [Export](#export) — export selected commissions as a table with chosen columns
-- [Import](#import) — load commissions from a table file, row by row
 
 ## Global rules
 
@@ -25,7 +24,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       A commission without a type is stored as `unknown`.
 - [ ] A commission is marked as an investment when it was paid for investing. A Broker commission, and a commission
       linked to a dividend or to an investment, is always an investment, whatever was sent when adding, changing,
-      batch updating, importing, or linking it; any other commission is an investment only when marked, and is not one
+      batch updating, or linking it; any other commission is an investment only when marked, and is not one
       when left unmarked. A commission that loses its link to a dividend or to an investment stays an investment until
       it is changed.
 - [ ] A commission is a withholding commission when it was charged on a payment or a trade as it was made, such as
@@ -62,7 +61,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
       `Only a withholding commission is linked to a record`, and a commission that stops being a withholding
       commission loses its record. The list filters the commissions with a record, or without one; both leave out the
       commissions that are not withholding commissions, so those without a record are the ones waiting for their
-      record. Each listed commission carries its record. A file, an import, and a batch update neither read nor write
+      record. Each listed commission carries its record. A file and a batch update neither read nor write
       the link.
 - [ ] Batch update, batch delete, and export pick commissions by the
       [shared selection model](expenses.md#shared-concept-selection-model).
@@ -186,40 +185,3 @@ chosen currency.
       chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `type`, `investment`, `withheld`,
       `institution`, and `description` can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load commissions from a table file without creating duplicates when the same file is
-loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `type`, `investment`, `withheld`, `institution`, `external`, and `description`, or says which file column holds each of them (see
-   [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, a table of the rows skipped as
-   duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Dates and amounts, missing columns, and bad rows follow the rules of the
-      [Expenses import](expenses.md#import).
-- [ ] A type is read ignoring case and singular or plural: `atm` and `ATMs` are both ATM. A blank or missing type
-      cell gives `unknown`; a type that matches none of the four is a failed row.
-- [ ] Investment is read as yes or no; a blank or missing cell is no, and yes for a Broker commission.
-- [ ] Withheld is read as yes or no; a blank or missing cell is yes, unlike for taxes, where it is no. An External
-      row is a withholding commission whatever `withheld` says. `withheld` is not part of what makes two commissions
-      the same.
-- [ ] Institution is found by code or name ignoring case, without adding one: an unknown institution is a failed row,
-      as is one of the wrong kind for the type.
-- [ ] The account of a row is looked up only when the row gives `account` or `account_number`, together with its
-      institution; a row with the institution alone has the institution and the account Unknown.
-- [ ] Two commissions are the same when date, original amount (to 2 decimals), original currency, type, institution,
-      and description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical commissions already stored and more in the file, only the extra ones are added: importing
-      the same file twice adds nothing the second time.
-- [ ] An imported commission never replaces a stored one, so the updated count is always zero.

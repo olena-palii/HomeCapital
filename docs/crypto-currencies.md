@@ -11,7 +11,6 @@ name what they bought and sold, and show how much of each is held. A crypto curr
 - [List and browse](#list-and-browse) — sort, search, paginate
 - [Batch delete](#batch-delete) — delete many crypto currencies in one call
 - [Export](#export) — export selected crypto currencies as a table with chosen columns
-- [Import](#import) — load crypto currencies from a table file, row by row
 - [Quantity](#quantity) — what is held of a crypto currency
 - [Related records](#related-records) — the crypto investments that have a crypto currency
 
@@ -94,21 +93,6 @@ Batch delete and export pick their crypto currencies as described in the
 - [ ] With a year the quantity is of the end of that year, and rows sorted by quantity follow it, as in the list.
       Without a year it is over every year.
 - [ ] Rows follow the order of the list.
-
----
-
-### Import
-
-**Purpose.** Load crypto currencies from a table file.
-
-**Rules.**
-
-- [ ] A file needs the column `code`, and may have `name`; any other column, `quantity` too, is not read.
-- [ ] A row whose code is already stored, ignoring case, is a duplicate and is skipped.
-- [ ] A row that breaks a rule of the code or the name fails with its reason, and the other rows are imported.
-- [ ] An exported file imports back into an empty list as the same crypto currencies.
-
----
 
 ### Quantity
 

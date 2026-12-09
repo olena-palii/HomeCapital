@@ -134,7 +134,7 @@ const config: DataPageConfig<PriceRow, PriceFilter, PriceValues, PriceListPage, 
     },
     {
       id: 'stock',
-      // The table, its filter, and Columns call it Stock; a dialog and the import wizard have room for the full name.
+      // The table, its filter, and Columns call it Stock; a dialog has room for the full name.
       label: 'Stock Ticker Symbol',
       defaultValue: '',
       render: ({ value, onChange, error, disabled }, { choices }) => (
@@ -164,13 +164,6 @@ const config: DataPageConfig<PriceRow, PriceFilter, PriceValues, PriceListPage, 
   batchDelete: (selection) => window.api.stockPrices.batchDelete(selection as never) as Promise<never>,
   fileName: 'stock-prices',
   export: (selection, columns) => window.api.stockPrices.export(selection as never, columns as never),
-  import: {
-    required: ['date', 'stock', 'close'],
-    optional: [],
-    // A file of a broker or of a price source names the stock Symbol or Ticker, and the close Price.
-    aliases: { stock: ['Stock', 'Symbol', 'Ticker', 'Ticker Symbol'], close: ['Close', 'Price', 'Closing Price'] },
-    run: (rows, columns) => window.api.stockPrices.import(rows, { columns: columns }),
-  },
 };
 
 export type StockPricesPageProps = {

@@ -12,7 +12,6 @@ and icon to use in the UI.
 - [Batch update](#batch-update) — change fields on many categories in one call
 - [Batch delete](#batch-delete) — delete many categories in one call
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
-- [Import](#import) — load categories from a table file (CSV, Excel), row by row
 - [Unknown category](#unknown-category) — built-in category of expenses without a category
 - [Choices](#choices) — every category the expense Category field offers
 - [Related records](#related-records) — the expenses that point at a category
@@ -37,7 +36,7 @@ reassign the expenses first.`
 - [ ] The icon is one of a fixed list of category icons, each the name of a
       Lucide icon (`shopping-cart`, `utensils`, `house`, ...); any other value is
       rejected with `Invalid icon: <value>. Expected format: one of the category
-  icons`.
+icons`.
 - [ ] A new installation comes with preloaded default categories (see
       [Seed data](data-storage.md#seed-data)).
 
@@ -194,62 +193,6 @@ other table format.
       only, with no data rows and no error.
 - [ ] An empty column list, a repeated column, or an unknown column is
       rejected with a clear error before anything is exported.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-add categories from a table file (CSV,
-Excel, …). Each row is validated on its own so bad rows never block the
-rest.
-
-**Workflow.**
-
-1. User picks a table file (CSV, Excel, …). The header row names the
-   columns; `Name` is required, `mandatory`, `regular`, `color`, and
-   `icon` are optional. Alternatively, the user says which file column
-   holds which field (see [Import formats](import.md)).
-2. The app validates each row independently. Valid rows are inserted. Rows
-   whose name duplicates an existing category are skipped; when a file
-   repeats a name, only one of those rows is imported. Invalid rows are
-   collected into an error report.
-3. The app reports how many rows were imported, how many were skipped as
-   duplicates, and how many failed, plus a downloadable table of the rows
-   skipped as duplicates and a downloadable error table with the original
-   failed rows and a human-readable reason for each.
-
-**Rules.**
-
-- [ ] The header row names the columns; `Name` is required,
-      `mandatory`, `regular`, `color`, and `icon` are optional.
-- [ ] The icon is read ignoring case and surrounding spaces (`Shopping-Cart`
-      is `shopping-cart`); a blank or missing icon is `tag`.
-- [ ] Columns whose header is not recognised are ignored, unless the user
-      assigned them to a field (see [Import formats](import.md)).
-- [ ] Boolean columns accept `yes`/`no`, `y`/`n`, `true`/`false`, `1`/`0`
-      (case-insensitive); blank cells fall back to the default.
-- [ ] A category imported with a blank or missing colour gets a colour of its own: a clear, not grey colour whose hue is far from the colours of the other categories; so does a category an expense import creates. A category created without a colour any other way gets `#2563eb`.
-- [ ] The app gives a new colour for a category on request, by the same rule, so the Add dialog can start with one and offer another on demand.
-- [ ] A row with fewer cells than the header is treated as if the missing
-      trailing cells were blank; defaults apply where applicable rather than
-      failing the row.
-- [ ] A row whose `Name` matches an existing category (see the uniqueness
-      rule above) is counted as a duplicate and not inserted; the existing
-      category is left unchanged. When a file repeats a name, only one of
-      those rows is imported; the others count as duplicates.
-- [ ] A row that fails validation (missing name, name too long, invalid
-      boolean/colour/icon) is not inserted; the import continues with the
-      next row.
-- [ ] Import returns counts for imported, updated, duplicate, and failed
-      rows, and an error table containing each failed row exactly as the user provided
-      it, with one extra `Error` column describing why that row failed.
-- [ ] An empty input (header only, or nothing at all) succeeds with all
-      counts at zero and no error.
-- [ ] The updated count is always zero for categories, because an existing
-      category is never changed by import.
-- [ ] Files with thousands of rows import in one go.
-
----
 
 ### Unknown category
 

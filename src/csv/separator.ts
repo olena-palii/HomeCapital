@@ -25,7 +25,7 @@ function score(text: string, separator: Separator): number {
 }
 
 /**
- * The separator of a file ([user-interface.md 4.5](../../docs/design/user-interface.md#step-2-map)).
+ * The separator of a file ([user-interface.md 4.5](../../docs/design/user-interface.md#file-settings)).
  * @param text - the decoded file.
  * @returns the separator that splits the most of the rows after the header like it; a tie goes to `,` `;` Tab `|`,
  * and `,` when none splits the header.

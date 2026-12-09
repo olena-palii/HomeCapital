@@ -84,53 +84,9 @@ export function missingGroups(
     .map((group) => ({ name: group.name, fields: fields.filter((field) => group.fields.includes(field.key)) }));
 }
 
-/**
- * The rows and the backend mapping of an import: the file's rows, plus one column per field set by hand that holds
- * its value in every row.
- * @param rows - the rows read, header first.
- * @param mapping - column index -> field key.
- * @param fields - the importable fields.
- * @param fixed - the values set by hand.
- * @returns the rows to import and the mapping header -> field key. A column added for a value is headed by the label
- * of its field, with a number when the file already has that header.
- */
-export function importInput(
-  rows: string[][],
-  mapping: Mapping,
-  fields: ImportField[],
-  fixed: FixedValues = {},
-): { rows: string[][]; columns: Record<string, string> } {
-  const [header = [], ...data] = rows;
-  const columns: Record<string, string> = Object.fromEntries(
-    Object.entries(mapping).map(([index, key]) => [header[Number(index)], key]),
-  );
-  // A field takes its column or its value, never both.
-  const set = fixedFields(fixed, fields).filter(({ field }) => !Object.values(mapping).includes(field.key));
-  if (set.length === 0) return { rows, columns };
-  const used = new Set(header.map((name) => name.toLowerCase()));
-  const added = set.map(({ field, value }) => {
-    let name = field.label;
-    for (let count = 2; used.has(name.toLowerCase()); count++) name = `${field.label} (${count})`;
-    used.add(name.toLowerCase());
-    columns[name] = field.key;
-    return { name, value };
-  });
-  const values = added.map(({ value }) => value);
-  return {
-    rows: [
-      [...header, ...added.map(({ name }) => name)],
-      // A row shorter than the header is filled, so each value stays under its own header.
-      ...data.map((row) => [...header.map((_, i) => row[i] ?? ''), ...values]),
-    ],
-    columns,
-  };
-}
-
 /** A way to map a file: the fields it shows, and what makes its mapping complete. */
 export type ImportMode = {
   key: string;
-  /** Its name on the toggle: "One side". */
-  label: string;
   /** Keys of the fields shown first, in field order. */
   fields: string[];
   /** Fields shown after them under a heading each, such as the fields of the sent side under "Sent". */
@@ -142,12 +98,10 @@ export type ImportMode = {
   needs: FieldGroup[][];
   /** What Map asks while the mapping is not complete, in place of "Please map: account, date". */
   message?: string;
-  /** Pairs of fields whose columns and values set by hand Swap exchanges; a mode without them has no Swap. */
-  swap?: [string, string][];
 };
 
 /** The keys of every field a mode shows, its sections included. */
-export function modeFields(mode: ImportMode): string[] {
+function modeFields(mode: ImportMode): string[] {
   return [...mode.fields, ...(mode.sections ?? []).flatMap((section) => section.fields)];
 }
 
@@ -167,21 +121,6 @@ export function missingNeeds(
   return ways.reduce((closest, way) => (way.length < closest.length ? way : closest));
 }
 
-/**
- * The mode a file opens in: the one under which the most of its columns are mapped, the first of those as many.
- * @returns the mode and its mapping.
- */
-export function pickMode(
-  header: string[],
-  fields: ImportField[],
-  modes: ImportMode[],
-): { mode: ImportMode; mapping: Mapping } {
-  const mapped = modes.map((mode) => ({ mode, mapping: autoMapMode(header, fields, mode) }));
-  return mapped.reduce((best, next) =>
-    Object.keys(next.mapping).length > Object.keys(best.mapping).length ? next : best,
-  );
-}
-
 /** Maps the columns of a file to the fields a mode shows, as `autoMap` does. */
 export function autoMapMode(header: string[], fields: ImportField[], mode: ImportMode): Mapping {
   const shown = new Set(modeFields(mode));
@@ -189,44 +128,4 @@ export function autoMapMode(header: string[], fields: ImportField[], mode: Impor
     header,
     fields.filter((field) => shown.has(field.key)),
   );
-}
-
-/**
- * The mapping and the values set by hand of another mode: the fields both modes show keep theirs, the others lose
- * them, and each field of the new mode still without one takes the column its name matches, if no field has it.
- * @returns the new mapping, values set by hand, and what their controls hold.
- */
-export function switchMode<T>(
-  header: string[],
-  fields: ImportField[],
-  mode: ImportMode,
-  current: { mapping: Mapping; fixed: FixedValues; held: Record<string, T> },
-): { mapping: Mapping; fixed: FixedValues; held: Record<string, T> } {
-  const shown = new Set(modeFields(mode));
-  const keep = <V>(record: Record<string, V>) =>
-    Object.fromEntries(Object.entries(record).filter(([key]) => shown.has(key)));
-  const mapping: Mapping = Object.fromEntries(Object.entries(current.mapping).filter(([, key]) => shown.has(key)));
-  const fixed = keep(current.fixed);
-  const given = new Set([...Object.values(mapping), ...Object.keys(fixed)]);
-  for (const [index, key] of Object.entries(autoMapMode(header, fields, mode)))
-    if (mapping[Number(index)] === undefined && !given.has(key)) mapping[Number(index)] = key;
-  return { mapping, fixed, held: keep(current.held) };
-}
-
-/**
- * Exchanges the columns and the values set by hand of each pair of fields.
- * @returns the new mapping, values set by hand, and what their controls hold.
- */
-export function swapFields<T>(
-  pairs: [string, string][],
-  current: { mapping: Mapping; fixed: FixedValues; held: Record<string, T> },
-): { mapping: Mapping; fixed: FixedValues; held: Record<string, T> } {
-  const other = new Map(pairs.flatMap(([a, b]) => [[a, b] as const, [b, a] as const]));
-  const swapKeys = <V>(record: Record<string, V>) =>
-    Object.fromEntries(Object.entries(record).map(([key, value]) => [other.get(key) ?? key, value]));
-  return {
-    mapping: Object.fromEntries(Object.entries(current.mapping).map(([index, key]) => [index, other.get(key) ?? key])),
-    fixed: swapKeys(current.fixed),
-    held: swapKeys(current.held),
-  };
 }

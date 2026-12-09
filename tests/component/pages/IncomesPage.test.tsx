@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page as browser, userEvent } from 'vitest/browser';
+import { page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import { IncomesPage } from '../../../src/pages/IncomesPage';
 import type { IncomesPageProps } from '../../../src/pages/IncomesPage';
@@ -425,22 +425,5 @@ describe('Incomes page reversal', () => {
     await expect.element(fees.getByRole('button', { name: 'Remove Tax 12.00 EUR' })).toBeVisible();
     expect(fees.getByRole('listitem').elements()).toHaveLength(2);
     expect(fees.getByRole('button', { name: /^Remove/ }).elements()).toHaveLength(1);
-  });
-});
-
-describe('Incomes page import', () => {
-  it('the import wizard offers Passive among the optional columns', async () => {
-    installApi();
-    const screen = await render(page());
-    await expect.element(screen.getByText('March pay')).toBeVisible();
-
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Date,Amount,Currency,Category,Passive\n2025-03-10,5,EUR,Interest,yes\n'], 'i.csv', {
-      type: 'text/csv',
-    });
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    await expect.element(wizard.getByRole('combobox', { name: 'Column for Passive' })).toHaveTextContent('Passive');
   });
 });

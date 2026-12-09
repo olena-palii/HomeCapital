@@ -15,7 +15,6 @@ import {
   accountChoices,
   accountColumn,
   accountField,
-  accountImport,
   accountInput,
   accountQuery,
   accountRequired,
@@ -223,7 +222,7 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
       date,
       {
         id: 'stock',
-        // The table, its filter, and Columns call it Stock; a dialog and the import wizard have room for the full name.
+        // The table, its filter, and Columns call it Stock; a dialog has room for the full name.
         label: 'Stock Ticker Symbol',
         defaultValue: '',
         // Offers every stock of Stocks.
@@ -251,22 +250,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
       { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
-    import: {
-      required: ['broker_id', 'stock'],
-      optional: [...accountImport(false).optional, 'description'],
-      // A dropdown names the broker Broker; here it is the text of a file column, read as a ticker symbol or a name.
-      labels: { broker_id: 'Broker Ticker Symbol', ...accountImport(false).labels },
-      // A file of a broker names the stock Symbol or Ticker.
-      aliases: { ...accountImport(false).aliases, broker_id: ['Broker'], stock: ['Symbol', 'Ticker', 'Ticker Symbol'] },
-      controls: accountImport(false).controls,
-      // A file names a broker by its code, or its name when it has none.
-      cells: {
-        broker_id: (id: string, choices) => {
-          const broker = choices.brokers?.find((b) => String(b.id) === id);
-          return broker ? (broker.code ?? broker.name) : '';
-        },
-      },
-    },
   });
 
 export type DividendsPageProps = {

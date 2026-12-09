@@ -5,8 +5,7 @@ import { CurrencyValueSelect } from './CurrencyValueSelect';
 export const isCurrencyKey = (key: string) => key === 'currency' || key.endsWith('_currency');
 
 /**
- * The control of a currency set by hand in an import, for a field the page has no dialog field of: a dropdown of
- * every currency, not a typed text.
+ * The control of a currency set by hand in an import: a dropdown of every currency, not a typed text.
  * @param label - the name of the field.
  */
 export function currencyControl(label: string): ValueControl {

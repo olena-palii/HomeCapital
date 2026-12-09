@@ -146,7 +146,7 @@ model {
       }
       dataParts = control 'Data components' {
         technology 'TanStack Table'
-        description 'src/components/data: table, toolbar, record dialogs, CSV import wizard'
+        description 'src/components/data: table, toolbar, record dialogs, CSV statement wizard'
       }
       reportParts = control 'Report components' {
         technology 'Recharts'

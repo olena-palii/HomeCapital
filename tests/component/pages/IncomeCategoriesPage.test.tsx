@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page as browser, userEvent } from 'vitest/browser';
+import { page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import type { IncomeCategoryDto } from '@services';
 import { IncomeCategoriesPage } from '../../../src/pages/IncomeCategoriesPage';
@@ -389,7 +389,7 @@ describe('Income Categories page', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the import wizard reads Name, Color, Icon, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
+  it('the export holds Name, Color, Icon, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
     const exported = vi.fn<Api['incomeCategories']['export']>(() => Promise.resolve({ ok: true, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
@@ -415,14 +415,5 @@ describe('Income Categories page', () => {
       .toEqual(['Color', 'Icon', 'Name', 'Passive', 'Year', 'Tax %']);
     // The file holds the rates of every year: its name has no year.
     expect(saveCsv.mock.lastCall?.[0]).toMatch(/^income-categories-\d{4}-\d{2}-\d{2}\.csv$/);
-
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Color,Icon,Name,Passive,Year,Tax %\n#2563eb,briefcase,Salary,no,2025,19.5\n'], 'c.csv', {
-      type: 'text/csv',
-    });
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    for (const field of ['Name', 'Color', 'Icon', 'Passive', 'Year', 'Tax %'])
-      await expect.element(wizard.getByRole('combobox', { name: `Column for ${field}` })).toHaveTextContent(field);
   });
 });

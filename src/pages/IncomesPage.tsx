@@ -14,7 +14,6 @@ import {
   accountColumn,
   accountField,
   accountFilterDefaults,
-  accountImport,
   accountInput,
   accountQuery,
   accountRequired,
@@ -193,18 +192,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
       { field: 'passive' },
       { field: 'description' },
     ],
-    import: {
-      required: [],
-      // A blank or missing Category gives Unknown; a blank or missing Passive takes the one of the category.
-      optional: [...accountImport().optional, 'category_id', 'passive', 'description'],
-      labels: accountImport().labels,
-      aliases: accountImport().aliases,
-      controls: accountImport().controls,
-      // A file names a category by its name.
-      cells: {
-        category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',
-      },
-    },
   });
 
 export type IncomesPageProps = {

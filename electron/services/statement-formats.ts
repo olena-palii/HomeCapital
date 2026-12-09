@@ -105,8 +105,8 @@ const FORMATS_FILE = z.object({
 /** What `importFile` stored, or the stored names it would replace. */
 export type FormatsImport = { imported: number; replaced: number; existing: string[] };
 
-/** What a formats file does with a name that is stored: asks, replaces it, or keeps the stored format. */
-type StoredNames = 'ask' | 'replace' | 'skip';
+/** What a formats file does with a name that is stored: asks, or replaces it. */
+type StoredNames = 'ask' | 'replace';
 
 export const errorFormatsFile = 'The file is not a file of statement formats';
 export const errorInstitutionNotFound = (name: string) => `Institution "${name}" is not found`;
@@ -383,15 +383,6 @@ export class StatementFormatService {
   }
 
   /**
-   * Stores the formats of a formats file whose names are not stored; the stored ones stay.
-   * @param text - the text of the file.
-   * @returns the formats stored, and the names that were stored already.
-   */
-  importNew(text: string): Result<FormatsImport> {
-    return this.read(text, 'skip');
-  }
-
-  /**
    * Reads a formats file and stores its formats in one transaction.
    * @param text - the text of the file.
    * @param stored - what a name that is stored does.
@@ -432,13 +423,12 @@ export class StatementFormatService {
       let replaced = 0;
       for (const format of formats) {
         const id = storedId(format);
-        if (id !== undefined && stored === 'skip') continue;
         const written = id === undefined ? this.create(format) : this.update(id, format);
         if (!written.ok) return written;
         if (id === undefined) imported += 1;
         else replaced += 1;
       }
-      return { ok: true, data: { imported, replaced, existing: stored === 'skip' ? existing : [] } };
+      return { ok: true, data: { imported, replaced, existing: [] } };
     });
   }
 

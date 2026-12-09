@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { CategoryDto, ImportResult } from '@services';
+import type { CategoryDto } from '@services';
 import { CategoriesPage } from '../../../src/pages/CategoriesPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
-import { shown } from '../wait';
 
 /** A `randomColor` that answers a fresh color each call. */
 const randomColor = vi.fn(() => Promise.resolve('#c2410c'));
@@ -587,66 +585,13 @@ describe('Categories page export', () => {
   });
 });
 
-/** An `ImportResult` with these counts and nothing failed or skipped unless given. */
-const importResult = (fields: Partial<ImportResult> = {}): ImportResult => ({
-  imported: 0,
-  updated: 0,
-  duplicates: 0,
-  duplicateRows: [],
-  failed: 0,
-  failedRows: [],
-  dateFormat: 'YYYY-MM-DD',
-  numberFormat: { decimal: '.', group: '' },
-  created: {},
-  ...fields,
-});
-
-/** A CSV file with this text, encoded as UTF-8. */
-const csvFile = (text: string, name = 'categories.csv') => new File([text], name, { type: 'text/csv' });
-
-describe('Categories page import', () => {
-  it('Import CSV goes through Map, Confirm, and Import and shows how many categories were imported', async () => {
-    const importRows = vi.fn<Api['categories']['import']>(() => Promise.resolve(importResult({ imported: 2 })));
-    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]), import: importRows } });
+describe('Categories page toolbar', () => {
+  it('offers Export CSV and no Import CSV', async () => {
+    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]) } });
     const screen = await render(<CategoriesPage />);
+    await expect.element(screen.getByText('Food')).toBeVisible();
 
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile('Name,Type\nFood,expenses\nVat,taxes\n'));
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    await expect.element(wizard.getByText('Successfully imported 2 records')).toBeVisible();
-    expect(importRows).toHaveBeenCalledWith(
-      [
-        ['Name', 'Type'],
-        ['Food', 'expenses'],
-        ['Vat', 'taxes'],
-      ],
-      // A Type column matches no field and is not imported.
-      { columns: { Name: 'name' } },
-    );
-  });
-
-  it('an exported Categories file maps all its columns automatically', async () => {
-    const importRows = vi.fn<Api['categories']['import']>(() => Promise.resolve(importResult({ imported: 1 })));
-    installFakeApi({ categories: { randomColor, list: listStub([category(1, 'Food')]), import: importRows } });
-    const screen = await render(<CategoriesPage />);
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const exported = '\uFEFFColor,Name,Mandatory,Regular\n#2563eb,Food,No,No\n';
-
-    await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(exported));
-    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.poll(() => importRows.mock.calls.length).toBe(1);
-    expect(importRows.mock.lastCall?.[1]).toEqual({
-      columns: { Color: 'color', Name: 'name', Mandatory: 'mandatory', Regular: 'regular' },
-    });
+    await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Import CSV' }).elements()).toHaveLength(0);
   });
 });

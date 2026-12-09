@@ -2,13 +2,12 @@ import { useMemo } from 'react';
 import { BanknoteArrowDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { InstitutionDto } from '@services';
-import { Checkbox, MultiSelect, SearchMultiSelect, SearchSelect, Select, ToggleGroup } from '../components/base';
-import type { SearchOption } from '../components/base';
+import { Checkbox, MultiSelect, SearchMultiSelect, Select, ToggleGroup } from '../components/base';
 import { FilterGroup } from '../components/data';
 import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
-import { enumOptions, labelCell, yesNoAll } from './shared/options';
+import { enumOptions, yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
 import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
@@ -23,7 +22,6 @@ import {
   accountChoices,
   accountColumn,
   accountField,
-  accountImport,
   accountInput,
   accountQuery,
   accountRequired,
@@ -50,15 +48,11 @@ export type CommissionInitialFilter = Partial<CommonFilter & CommissionFilter> &
   sort?: Sort;
 };
 
-/**
- * The own Add / Edit values. The institution of a commission is the one of its account; the form has no field of
- * it, and only the import wizard sets it by hand.
- */
+/** The own Add / Edit values. The institution of a commission is the one of its account; the form has no field of it. */
 type CommissionValues = RecordAccountValues & {
   type: CommissionType;
   investment: boolean;
   withheld: boolean;
-  institution_id?: string;
   /** Whether the commission is linked to a dividend or to an investment; its link is set in the details, not here. */
   linked?: boolean;
 };
@@ -82,12 +76,6 @@ const typeIcons: Partial<Record<CommissionType, LucideIcon>> = {
 };
 
 const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
-
-/** The first option of the Institution of the import wizard: no institution. */
-const NO_INSTITUTION: SearchOption = { value: '', label: 'No institution' };
-
-/** The parts of an import file that name the account of a commission, and whether it is External. */
-const fileAccount = accountImport(false, true);
 
 /**
  * Whether a commission on this account may be a Broker commission: the account is one of a broker, or the commission
@@ -295,13 +283,9 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         linked: row.dividend_id != null || row.investment_id != null,
         ...accountValuesOf(row),
       }),
-      // No institution is `null`.
       toInput: (values) => ({
         ...('type' in values && { type: values.type }),
         ...accountInput(values, true),
-        ...('institution_id' in values && {
-          institution_id: values.institution_id ? Number(values.institution_id) : null,
-        }),
         // The link is set in the details panel: the dialog does not send it.
         linked: undefined,
       }),
@@ -392,39 +376,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
       { field: 'withheld' },
       { field: 'description' },
     ],
-    import: {
-      required: [],
-      optional: ['type', 'investment', 'withheld', 'institution_id', ...fileAccount.optional, 'description'],
-      // The institution is not a field of the dialog: a file names it next to the account.
-      labels: { institution_id: 'Institution', ...fileAccount.labels },
-      aliases: fileAccount.aliases,
-      // A file names an institution by its name; a Broker commission is an investment, as its checkbox shows.
-      cells: {
-        type: labelCell(typeOptions),
-        investment: (investment: boolean, _choices, values) => (investment || values.type === 'broker' ? 'Yes' : 'No'),
-        // An External commission is a withholding commission, as its checkbox shows.
-        withheld: (withheld: boolean, _choices, values) =>
-          withheld || values.account_id === EXTERNAL_ACCOUNT ? 'Yes' : 'No',
-        institution_id: (id: string, choices) =>
-          (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
-      },
-      controls: {
-        ...fileAccount.controls,
-        institution_id: ({ choices }) => ({
-          start: '',
-          render: ({ value, onChange }) => (
-            <SearchSelect
-              label="Institution"
-              value={value as string}
-              onChange={onChange}
-              options={[NO_INSTITUTION, ...(choices.institutions ?? []).map((i) => institutionOption(i))]}
-              searchPlaceholder="Search institution..."
-            />
-          ),
-          text: (id) => (choices.institutions ?? []).find((i) => String(i.id) === id)?.name ?? '',
-        }),
-      },
-    },
   });
 
 export type CommissionsPageProps = {

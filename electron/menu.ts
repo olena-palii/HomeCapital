@@ -1,7 +1,7 @@
 import { Menu, dialog, shell } from 'electron';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
 import { DATA_TRANSFER_FILES, DATA_TRANSFER_TABLES, FORMATS_FILE, RULES_FILE } from '@services';
-import type { ExportAllResult, ImportAllResult, Result, Services } from '@services';
+import type { ExportAllResult, Services } from '@services';
 import { log } from '@logger';
 
 /** What the File menu needs of the database file: its backups and the folder of its snapshots. */
@@ -18,11 +18,11 @@ export type BackupMenu = {
   reopen: () => void;
 };
 
-/** What the File menu needs: the transfer of all data, the backups, and a way to show changed data. */
+/** What the File menu needs: the export and removal of all data, the backups, and a way to show changed data. */
 export type DataMenu = {
   dataTransfer: Services['dataTransfer'];
   backup: BackupMenu;
-  /** Called after an import or a removal changed stored data. */
+  /** Called after a removal or a restore changed stored data. */
   onDataChanged: () => void;
 };
 
@@ -53,37 +53,6 @@ export function exportLines(result: Extract<ExportAllResult, { saved: true }>): 
   ];
 }
 
-/**
- * Lines of an import result, one per table that had a file.
- * @param result - a finished import.
- * @returns for example `expenses.csv: 412 imported, 3 duplicates, 0 failed`.
- */
-export function importLines(result: Extract<ImportAllResult, { opened: true }>): string[] {
-  const tables = DATA_TRANSFER_TABLES.flatMap((table) => {
-    const counts = result.tables[table];
-    if (!counts) return [];
-    const updated = counts.updated > 0 ? `, ${counts.updated} updated` : '';
-    return [
-      `${DATA_TRANSFER_FILES[table]}: ${counts.imported} imported${updated}, ${counts.duplicates} duplicates, ${counts.failed} failed`,
-    ];
-  });
-  const { formats, rules } = result;
-  const lines = [...tables];
-  if (formats) {
-    const line = formats.ok
-      ? `${formats.data.imported} imported, ${formats.data.existing.length} skipped`
-      : formats.issues.map((issue) => issue.message).join('; ');
-    lines.push(`${FORMATS_FILE}: ${line}`);
-  }
-  if (rules) {
-    const line = rules.ok
-      ? `${rules.data.imported} imported, ${rules.data.existing.length + rules.data.duplicates} skipped, ${rules.data.failed.length} failed`
-      : rules.issues.map((issue) => issue.message).join('; ');
-    lines.push(`${RULES_FILE}: ${line}`);
-  }
-  return lines;
-}
-
 /** Runs an export and shows its result. */
 async function exportAll(data: DataMenu): Promise<void> {
   const result = await data.dataTransfer.exportAll();
@@ -92,16 +61,6 @@ async function exportAll(data: DataMenu): Promise<void> {
   const lines = exportLines(result.data);
   log.info(`Exported all data to ${result.data.path}: ${lines.join('; ')}`);
   await show({ type: 'info', message: 'Data exported', detail: [result.data.path, '', ...lines].join('\n') });
-}
-
-/** Shows the result of an import, after the app window loaded the imported data. */
-async function showImported(data: DataMenu, result: Result<ImportAllResult>): Promise<void> {
-  if (!result.ok) return showIssues('Import', result);
-  if (!result.data.opened) return;
-  data.onDataChanged();
-  const lines = importLines(result.data);
-  log.info(`Imported all data from ${result.data.path}: ${lines.join('; ')}`);
-  await show({ type: 'info', message: 'Data imported', detail: [result.data.path, '', ...lines].join('\n') });
 }
 
 /** Asks to confirm, then removes all data and shows the empty pages. */
@@ -160,7 +119,7 @@ function run(title: string, action: () => Promise<void>): void {
 }
 
 /**
- * Sets the native app menu: the standard sections, File with the export, import, and removal of all data and the
+ * Sets the native app menu: the standard sections, File with the export and removal of all data and the
  * backups of the database, and Help -> Open Logs Folder.
  * @param logsPath - folder the log files are written to.
  * @param data - what the File menu works with.
@@ -172,10 +131,6 @@ export function setAppMenu(logsPath: string, data: DataMenu): void {
       label: 'File',
       submenu: [
         { label: 'Export All Data...', click: () => run('Export', () => exportAll(data)) },
-        {
-          label: 'Import All Data...',
-          click: () => run('Import', async () => showImported(data, await data.dataTransfer.importAll())),
-        },
         { label: 'Remove All Data...', click: () => run('Remove', () => removeAll(data)) },
         { type: 'separator' },
         { label: 'Create Backup...', click: () => run('Backup', () => createBackup(data.backup)) },

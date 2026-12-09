@@ -8,7 +8,7 @@ import type { Sort } from '../components/data';
 import { DataPage } from './data/DataPage';
 import { countOf } from '../format/formatters';
 import type { DataScope } from './data/useDataPage';
-import { catalogOptions, enumOptions, labelCell } from './shared/options';
+import { catalogOptions, enumOptions } from './shared/options';
 import { recordPage } from './data/records';
 import { RecordTransaction } from './transactions/RecordTransaction';
 import type { CommonFilter } from './data/records';
@@ -21,7 +21,6 @@ import {
   accountColumn,
   accountField,
   accountFilterDefaults,
-  accountImport,
   accountInput,
   accountQuery,
   accountRequired,
@@ -130,9 +129,6 @@ function CountryName({ code }: { code: string }) {
   const name = found?.code === code ? found.name : undefined;
   return <>{name ? `${code} ${name}` : code}</>;
 }
-
-/** The parts of an import file that name the account of a tax, and whether it is External. */
-const fileAccount = accountImport(true, true);
 
 /**
  * Whether a tax of the form stays linked to a record that gives it its base when saved: one that stops being a
@@ -410,15 +406,6 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       { field: 'withheld' },
       { field: 'description' },
     ],
-    import: {
-      required: [],
-      optional: [...fileAccount.optional, 'year', 'country', 'type', 'withheld', 'description'],
-      labels: fileAccount.labels,
-      aliases: fileAccount.aliases,
-      controls: fileAccount.controls,
-      // A type set by hand reads as in the table.
-      cells: { type: labelCell(typeOptions), withheld: (withheld: boolean) => (withheld ? 'Yes' : 'No') },
-    },
   }),
   // A tax linked to an income, a dividend, an investment, or a crypto investment keeps the base of the record.
   bulkFromRecord: (count: number) =>

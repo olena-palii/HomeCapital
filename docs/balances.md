@@ -12,7 +12,6 @@ currency, for any year or month.
 - [Batch update](#batch-update) — change date, account, currency, or description on many balances
 - [Batch delete](#batch-delete) — delete many balances in one call
 - [Export](#export) — export selected balances as a table with chosen columns
-- [Import](#import) — load balances from a table file, row by row
 - [Balance on a day](#balance-on-a-day) — what every account held on a day, for reports
 
 ## Global rules
@@ -171,42 +170,6 @@ currency.
       and `account_number` its account number, else its IBAN, whole.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no
       rate or no default currency was chosen.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load balances from a table file without creating duplicates when the same file is
-loaded again.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `institution`, `account`, `account_number`, and `description`, or says which file column
-   holds each of them (see [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, with a table of each.
-
-**Rules.**
-
-- [ ] Formats, missing columns, ignored columns, and failed rows work as for [expenses](expenses.md#import).
-- [ ] A row names its account by `institution`, `account` (the name of the account), and `account_number`. None
-      of them is required: any of them that names one account is enough. A row with none of them
-      fails with `Account is required`.
-- [ ] The account of a row is found among the stored accounts as described in
-      [Finding an account](accounts.md#finding-an-account). A row whose account is not found, or that matches
-      several accounts, fails with that reason.
-- [ ] An import adds no accounts and no institutions.
-- [ ] A row in another currency than the currency of its account fails with the reason of the
-      [global rules](#global-rules).
-- [ ] Two balances are the same when date, account, original amount (to 2 decimals), original currency, and
-      description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical balances already stored and more in the file, only the extra ones are added: importing the
-      same file twice adds nothing the second time.
-- [ ] An imported balance never replaces a stored one, so the updated count is always zero.
-
----
 
 ### Balance on a day
 

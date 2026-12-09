@@ -243,30 +243,6 @@ describe('Crypto Investments page new crypto currency', () => {
   });
 });
 
-describe('Crypto Investments page import', () => {
-  it.each(['Exchange', 'Crypto Exchange'])(
-    'names the exchange Crypto Exchange and maps a column %s to it; a column Asset Type to Asset',
-    async (header) => {
-      installApi();
-      const screen = await render(page());
-      await screen.getByRole('button', { name: 'Import CSV' }).click();
-      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-      const file = new File(
-        [
-          `Date,${header},Asset Type,Operation,Quantity,Amount,Original Currency\n2026-03-10,Binance,USDT,buy,1,1,EUR\n`,
-        ],
-        'crypto.csv',
-        { type: 'text/csv' },
-      );
-      await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-      const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-      await expect.element(column('Crypto Exchange')).toHaveTextContent(header);
-      await expect.element(column('Asset')).toHaveTextContent('Asset Type');
-    },
-  );
-});
-
 describe('Crypto Investments page and the transactions of crypto investments', () => {
   it('Edit of a linked crypto investment disables Date, Currency, Exchange, and Operation under the notice', async () => {
     installApi({

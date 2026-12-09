@@ -13,7 +13,6 @@ source and still usable offline, so holdings can later be valued on any day.
 - [List and browse](#list-and-browse) — sort, filter by stock and source, search, paginate
 - [Batch delete](#batch-delete) — delete many prices in one call
 - [Export](#export) — export selected prices as a table with chosen columns
-- [Import](#import) — load prices from a table file, row by row
 
 ## Global rules
 
@@ -202,29 +201,3 @@ changes.
       exported.
 - [ ] An export with the columns `date`, `stock`, and `close` can be imported back as is.
 - [ ] The source is exported as `Entered`, `Fetched`, or `Imported`.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load prices from a table file. Each row is validated on its own so bad rows never block
-the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `stock`, and `close`, or says which file column holds
-   each of them (see [Import formats](import.md)).
-2. The app validates each row. New prices are added, changed prices replace the stored ones, and rows equal to what is
-   stored are skipped.
-3. The app reports the counts and tables as [Rates](rates.md#import) do, plus the number of stocks it added.
-4. Columns the import does not read, such as `currency` and `origin`, are ignored.
-
-**Rules.**
-
-- [ ] The stock is read by ticker, ignoring case. A ticker no stock has adds the stock, as for
-      [stocks named by records](stocks.md#stocks-named-by-records).
-- [ ] A row whose close differs from the stored price of that stock and day replaces it, whatever the stored price's
-      source.
-- [ ] A row equal to the stored price is counted as a duplicate.
-- [ ] A row with a bad date, a bad number, or a ticker in the wrong format is not imported; the import continues with
-      the next row.

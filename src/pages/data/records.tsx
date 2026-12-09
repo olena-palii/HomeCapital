@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { Link2, Unlink2 } from 'lucide-react';
-import type { BatchDeleteResult, ImportResult, RefundTable, Result, UpdateResult } from '@services';
+import type { BatchDeleteResult, RefundTable, Result, UpdateResult } from '@services';
 import {
   AmountInput,
   Checkbox,
@@ -16,15 +16,7 @@ import {
 } from '../../components/base';
 import type { SelectOption } from '../../components/base';
 import { FilterGroup } from '../../components/data';
-import type {
-  BulkField,
-  Column,
-  FieldControl,
-  FormField,
-  FormFields,
-  PageContext,
-  ValueControl,
-} from '../../components/data';
+import type { BulkField, Column, FieldControl, FormField, FormFields, PageContext } from '../../components/data';
 import { countOf, formatAmount, formatDate } from '../../format/formatters';
 import { RefundLinks } from '../refunds/RefundLinks';
 import { CurrencyFilter } from '../shared/CurrencyFilter';
@@ -115,7 +107,6 @@ export type RecordApi = {
   batchValues: (selection: never) => Promise<Result<Record<string, unknown>>>;
   batchDelete: (selection: never) => Promise<Result<BatchDeleteResult<unknown>>>;
   export: (selection: never, columns: never) => Promise<Result<string[][]>>;
-  import: (rows: string[][], options: never) => Promise<ImportResult>;
   originalCurrencies: () => Promise<string[]>;
 };
 
@@ -160,7 +151,7 @@ export type RecordPageSpec<
    */
   total: TotalConfig | TotalConfig[];
   /**
-   * False when the app computes the original amount (the proceeds of Investments): it is neither sent nor imported.
+   * False when the app computes the original amount (the proceeds of Investments): it is not sent.
    * Default true.
    */
   amountEntered?: boolean;
@@ -231,32 +222,6 @@ export type RecordPageSpec<
   choices?: { [K in keyof TOwnChoices]: () => Promise<TOwnChoices[K]> };
   /** Bulk fields in dialog order, the common ones included by id. */
   bulk: BulkField<CommonValues & TOwnValues, CommonChoices & TOwnChoices>[];
-  /** Import fields after Date, Original Amount, and Original Currency, which every page requires. */
-  import: {
-    required: string[];
-    /** In the wizard's order; include `description` where it goes. */
-    optional: string[];
-    /** Groups of fields of which at least one has to take a column or a value; `name` is what they name. */
-    oneOf?: { name: string; fields: string[] }[];
-    /** Names in the wizard of the fields that are not fields of the dialog. */
-    labels?: Record<string, string>;
-    /** Other headers an own field is mapped from when no column has its key or name. */
-    aliases?: Record<string, string[]>;
-    /**
-     * A value set by hand as a cell of the file, for a field whose value is not that text, such as an id, or whose
-     * cell another value set by hand decides (`values`).
-     */
-    cells?: Record<
-      string,
-      (
-        value: never,
-        choices: Partial<CommonChoices & TOwnChoices>,
-        values: Partial<CommonValues & TOwnValues>,
-      ) => string
-    >;
-    /** The controls of the values set by hand of the fields that are not fields of the dialog. */
-    controls?: Record<string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>;
-  };
   /**
    * What the form itself asks of the values before they are sent, for a rule the backend does not have: a choice the
    * dialog wants made by hand. Runs for Add, Edit, and Bulk Update, on the values each of them sends.
@@ -360,7 +325,7 @@ function recordColumns<TRow extends RecordRow>(refund?: string, past?: string): 
     amount: {
       id: 'amount',
       header: 'Amount',
-      // Named so in a file, so converted amounts are never imported as entered ones by accident.
+      // Named so in a file, so converted amounts of a file are never read as entered ones.
       exportHeader: 'Converted Amount',
       kind: 'amount',
       sortable: true,
@@ -735,39 +700,6 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
     deleteNote: spec.deleteNote,
     fileName: spec.fileName,
     export: (selection, columns) => api().export(selection as never, columns as never),
-    import: {
-      // A page may name import fields that are not values of its form, such as the parts that name an account.
-      required: [
-        'date',
-        ...(amountEntered ? ['original_amount'] : []),
-        'original_currency',
-        ...spec.import.required,
-      ] as (keyof Values & string)[],
-      optional: spec.import.optional as (keyof Values & string)[],
-      oneOf: spec.import.oneOf as { name: string; fields: (keyof Values & string)[] }[] | undefined,
-      labels: spec.import.labels as Partial<Record<keyof Values & string, string>> | undefined,
-      // The fields are named like the table columns, so a file exported from the page is mapped: its converted
-      // Amount and Currency match no field. A file from another app names them Amount and Currency, or CCY.
-      aliases: {
-        original_amount: ['Amount'],
-        original_currency: ['Currency', 'CCY'],
-        ...spec.import.aliases,
-      } as Partial<Record<keyof Values & string, string[]>>,
-      cells: spec.import.cells as NonNullable<
-        DataPageConfig<
-          RowOf<TApi>,
-          CommonFilter & TOwnFilter,
-          Values,
-          PageOf<TApi>,
-          object,
-          CommonChoices & TOwnChoices
-        >['import']
-      >['cells'],
-      controls: spec.import.controls as Partial<
-        Record<keyof Values & string, (page: PageContext<CommonChoices & TOwnChoices>) => ValueControl>
-      >,
-      run: (rows, columns) => api().import(rows, { columns } as never),
-    },
   };
 
   /** The answer of a write the form does not send: the issues of its own rule; nothing when the values pass it. */

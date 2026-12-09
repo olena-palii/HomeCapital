@@ -16,7 +16,6 @@ offline.
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, and the currencies with stored rates
 - [Batch delete](#batch-delete) — delete many rates in one call
 - [Export](#export) — export selected rates as a table with chosen columns
-- [Import](#import) — load rates from a table file, row by row
 
 ## Global rules
 
@@ -326,41 +325,3 @@ columns.
       and `rate` can be imported back as is.
 - [ ] The source is exported as `Entered`, `Fetched`, `Imported`, or
       `Preloaded`.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load rates from a table file, for example
-rates exported from a bank's website. Each row is validated on its own so
-bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`,
-   `from_currency`, `to_currency`, and `rate`, or says which file column
-   holds each of them (see [Import formats](import.md)).
-2. The app validates each row. New rates are added, changed rates replace
-   the stored ones, and rows equal to what is stored are skipped.
-3. The app reports how many rows were imported, updated, skipped as
-   duplicates, and failed, plus a table of the rows skipped as duplicates,
-   an error table with each failed row and the reason, and the date and
-   number formats it read the file with.
-
-**Rules.**
-
-- [ ] Dates and rates are read in the file's date and number format, given
-      or recognised (see [Import formats](import.md)).
-- [ ] Columns whose header is not recognised are ignored, unless the user
-      assigned them to a field (see [Import formats](import.md)). A source
-      column is always ignored.
-- [ ] A row whose rate differs from the stored rate for that date and
-      direction replaces it, whether the stored rate was entered, imported,
-      preloaded, or fetched.
-- [ ] A row equal to the stored rate is counted as a duplicate.
-- [ ] When a file repeats a date and direction, only one of those rows is
-      imported; the others count as duplicates.
-- [ ] A row with a bad date, a bad number, an unknown currency, or the same
-      currency on both sides is not imported; the import continues with the
-      next row.
-- [ ] Files with tens of thousands of rows import in one go.

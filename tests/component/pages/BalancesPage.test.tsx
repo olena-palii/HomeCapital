@@ -460,7 +460,7 @@ describe('Balances page Bulk Update starts', () => {
   });
 });
 
-describe('Balances page export and import', () => {
+describe('Balances page export', () => {
   it('the Account column exports the institution, name, and number of the account', async () => {
     const exported = vi.fn<Api['balances']['export']>(() => Promise.resolve({ ok: true as const, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
@@ -486,94 +486,5 @@ describe('Balances page export and import', () => {
         'Converted Currency',
         'Description',
       ]);
-  });
-
-  it('a file names the parts of an account by the exported headers', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(
-      [
-        'Date,Institution,Account Name,Account Number,Original Amount,Original Currency\n2026-03-10,Monobank,Black,26202234,10,UAH\n',
-      ],
-      'balances.csv',
-      { type: 'text/csv' },
-    );
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    await expect.element(column('Institution')).toHaveTextContent('Institution');
-    await expect.element(column('Account Name')).toHaveTextContent('Account Name');
-    await expect.element(column('Account Number')).toHaveTextContent('Account Number');
-    // Any part that names one account is enough, so no part of the account is required.
-    await expect.element(wizard.getByText('Account Name *', { exact: true })).not.toBeInTheDocument();
-  });
-
-  it('a file with no part of an account mapped asks for at least one account field', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(
-      ['Date,Original Amount,Original Currency,Bank\n2026-03-10,10,UAH,Monobank\n'],
-      'balances.csv',
-      {
-        type: 'text/csv',
-      },
-    );
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    const message = 'Please map at least one account field: Institution, Account Name, Account Number';
-    await expect.element(wizard.getByText(message)).toBeVisible();
-    await wizard.getByRole('combobox', { name: 'Column for Institution', exact: true }).click();
-    await screen.getByRole('option', { name: 'Bank' }).click();
-    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
-    await expect.element(wizard.getByText(message)).not.toBeInTheDocument();
-  });
-
-  it('a value set by hand offers the institutions and the account names of the accounts, and the number as its field', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(['Date,Amount,Currency\n2026-03-10,10,UAH\n'], 'balances.csv', { type: 'text/csv' });
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    const setValue = async (field: string) => {
-      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
-      await screen.getByRole('option', { name: 'Set a value' }).click();
-      return wizard.getByRole('group', { name: `Value for ${field}` });
-    };
-    const optionNames = () =>
-      screen
-        .getByRole('option')
-        .elements()
-        .map((option) => option.textContent);
-
-    const institution = await setValue('Institution');
-    await institution.getByRole('combobox', { name: 'Institution' }).click();
-    expect(optionNames()).toEqual(['Cash', 'Interactive Brokers', 'Monobank']);
-    await screen.getByRole('option', { name: 'Monobank' }).click();
-
-    // The names of the accounts of the institution set by hand; any other name can be typed.
-    const account = await setValue('Account Name');
-    await account.getByRole('combobox', { name: 'Account Name' }).click();
-    expect(optionNames()).toEqual(['Black', 'Old', 'White']);
-    await screen.getByRole('option', { name: 'White' }).click();
-
-    const number = await setValue('Account Number');
-    await number.getByRole('textbox', { name: 'Account Number' }).fill('4711223344/2010');
-
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    const table = wizard.getByRole('table').element();
-    expect([...table.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual([
-      '2026-03-10',
-      '10',
-      'UAH',
-      'Monobank',
-      'White',
-      '4711223344/2010',
-    ]);
   });
 });

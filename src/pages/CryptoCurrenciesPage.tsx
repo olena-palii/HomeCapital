@@ -78,11 +78,6 @@ const config: DataPageConfig<
     >,
   fileName: 'crypto-currencies',
   export: (selection, columns) => window.api.cryptoCurrencies.export(selection as never, columns as never),
-  import: {
-    required: ['code'],
-    optional: ['name'],
-    run: (rows, columns) => window.api.cryptoCurrencies.import(rows, { columns: columns }),
-  },
 };
 
 export type CryptoCurrenciesPageProps = {

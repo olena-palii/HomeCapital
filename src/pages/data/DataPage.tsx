@@ -10,7 +10,6 @@ import {
   DataTable,
   DataToolbar,
   DetailsPanel,
-  ImportWizard,
   Pagination,
   PanelLoadsContext,
   RecordDialog,
@@ -26,7 +25,6 @@ import type {
   Detail,
   DetailDivider,
   FormFields,
-  ImportSetup,
   PageContext,
   SaveErrors,
   Sort,
@@ -165,12 +163,6 @@ async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveEr
   return { fields, message: others.length > 0 ? others.join('\n') : null };
 }
 
-/** What a field of the dialog holds, as a cell of an import file: a flag as Yes or No, anything else as text. */
-function cellText(value: unknown): string {
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-}
-
 /** The messages of a failed `Result`, one per line. */
 function messageOf(issues: { message: string }[]): string {
   return issues.map((issue) => issue.message).join('\n');
@@ -252,8 +244,6 @@ export function DataPage<
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids by their text: a render builds a new list
   }, [hidesKey]);
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
-  /** How the last import was set, while the page is open: a file with the same columns opens set the same way. */
-  const [lastImport, setLastImport] = useState<ImportSetup>();
   // What changes outside the page loads the rows again, without a notice: the page shows what is stored.
   const { reloadOn } = config;
   const [reloadPending, setReloadPending] = useState(false);
@@ -400,51 +390,26 @@ export function DataPage<
     return errors;
   };
 
-  /**
-   * The control of a value set by hand in the import wizard: the control the page gives for the field, or the field
-   * of the dialog. A dialog field sees the other fields that have a value set by hand, and sets only its own value.
-   */
+  /** The control of a value set by hand of an import field: the one the page gives, or the pick of a currency. */
   const valueControl = (key: keyof TValues & string): ValueControl | undefined => {
     const own = config.import?.controls?.[key];
     if (own) return own(context);
-    const field = config.fields.find((candidate) => candidate.id === key);
-    // A currency the dialog does not have is picked from every currency, not typed.
-    if (!field && isCurrencyKey(key)) return currencyControl(config.import?.labels?.[key] ?? key);
-    if (!field) return undefined;
-    const cell = config.import?.cells?.[key];
-    return {
-      start: field.initialValue?.(context.choices) ?? field.defaultValue,
-      render: ({ value, onChange, values }) =>
-        field.render(
-          {
-            value: value as never,
-            values: values as TValues,
-            onChange,
-            setValues: (patch) => {
-              if (field.id in patch) onChange(patch[field.id]);
-            },
-            disabled: false,
-            mode: 'bulk',
-          },
-          context,
-        ),
-      text: (value, values) =>
-        cell ? cell(value as never, context.choices, values as Partial<TValues>) : cellText(value),
-    };
+    // A currency without a control of its own is picked from every currency, not typed.
+    return isCurrencyKey(key) ? currencyControl(config.import?.labels?.[key] ?? key) : undefined;
   };
 
-  /** The wizard's fields: the required, then the optional ones, with their import labels or those of the dialog. */
+  /** The fields of the import dialog: the required, then the optional ones, with their import labels. */
   const importFields: WizardField[] = [
     ...(config.import?.required ?? []).map((key) => ({ key, required: true })),
     ...(config.import?.optional ?? []).map((key) => ({ key, required: false })),
   ].map(({ key, required }) => ({
     key,
     required,
-    label: config.import?.labels?.[key] ?? config.fields.find((field) => field.id === key)?.label ?? key,
+    label: config.import?.labels?.[key] ?? key,
     aliases: config.import?.aliases?.[key],
     control: valueControl(key),
     // The amount of a record: the wizard offers what to do with the sign of its column.
-    amount: key === (config.import?.amount ?? 'original_amount') || undefined,
+    amount: key === 'original_amount' || undefined,
     handOnly: config.import?.handOnly?.includes(key) || undefined,
   }));
 
@@ -866,34 +831,13 @@ export function DataPage<
           </AlertDialog>
         )}
         {open?.kind === 'import' &&
-          config.import?.dialog?.({
+          config.import?.dialog({
             fields: importFields,
             choices: state.choices,
             onImported: afterImport,
             onDownload: (kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows),
             onClose: close,
           })}
-        {open?.kind === 'import' && config.import?.run && (
-          <ImportWizard
-            recordName={config.recordName}
-            fields={importFields}
-            oneOf={config.import.oneOf}
-            modes={config.import.modes}
-            onImport={(rows, columns, more) =>
-              (config.import?.run as NonNullable<NonNullable<typeof config.import>['run']>)(
-                rows,
-                columns,
-                more,
-              ).finally(afterImport)
-            }
-            confirmFields={config.import.confirmFields}
-            confirmValues={config.import.confirmValues}
-            onDownload={(kind, rows) => window.api.files.saveCsv(`${config.fileName}-${kind}-${today()}.csv`, rows)}
-            remembered={lastImport}
-            onRemember={setLastImport}
-            onClose={close}
-          />
-        )}
         {open?.kind === 'kept' && (
           <CannotDeleteDialog
             recordName={config.recordName}

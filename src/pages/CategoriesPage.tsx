@@ -141,11 +141,6 @@ const config: DataPageConfig<
   batchDelete: (selection) => window.api.categories.batchDelete(selection),
   fileName: 'categories',
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),
-  import: {
-    required: ['name'],
-    optional: ['color', 'icon', 'mandatory', 'regular'],
-    run: (rows, columns) => window.api.categories.import(rows, { columns: columns }),
-  },
 };
 
 /** Data → Categories (user-interface.md 5.2). */

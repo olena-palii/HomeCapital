@@ -390,32 +390,6 @@ describe('Dividends page without an income category', () => {
   });
 });
 
-describe('Dividends page import', () => {
-  it('the import wizard names the stock Stock Ticker Symbol and maps it from a Stock, Symbol, or Ticker column', async () => {
-    for (const header of ['Stock', 'Symbol', 'Ticker']) {
-      installApi();
-      const screen = await render(page());
-      await screen.getByRole('button', { name: 'Import CSV' }).click();
-      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-      const text = `Date,Broker,${header},Amount,Currency\n2025-03-10,IBKR,AAPL,3.20,USD\n`;
-      await userEvent.upload(
-        wizard.getByLabelText('CSV file'),
-        new File([text], 'dividends.csv', { type: 'text/csv' }),
-      );
-
-      await expect
-        .element(wizard.getByRole('combobox', { name: 'Column for Stock Ticker Symbol' }))
-        .toHaveTextContent(header);
-      await expect.element(wizard.getByText('Stock Ticker Symbol *', { exact: true })).toBeVisible();
-      // The broker is named by what the file holds of it; a column Broker is still mapped.
-      await expect
-        .element(wizard.getByRole('combobox', { name: 'Column for Broker Ticker Symbol' }))
-        .toHaveTextContent('Broker');
-      await screen.unmount();
-    }
-  });
-});
-
 describe('Dividends page fees', () => {
   it('the details show the fees of the dividend, asked for in the currency of the header', async () => {
     const of = vi.fn<Api['fees']['of']>(() =>

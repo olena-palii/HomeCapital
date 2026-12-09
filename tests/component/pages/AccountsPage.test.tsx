@@ -248,26 +248,7 @@ describe('Accounts page Bulk Update of the name', () => {
   });
 });
 
-describe('Accounts page import', () => {
-  it('a file exported from the page is mapped back, with Account Number and IBAN', async () => {
-    installApi({});
-    const screen = await render(<AccountsPage />);
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(
-      ['Institution,Name,Account Number,IBAN,Currency,Status\nFio,Main,4711223344/2010,,CZK,active\n'],
-      'accounts.csv',
-      { type: 'text/csv' },
-    );
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    for (const field of ['Institution', 'Name', 'Account Number', 'IBAN', 'Currency', 'Status'])
-      await expect.element(column(field)).toHaveTextContent(field);
-    await expect.element(wizard.getByText('Institution *', { exact: true })).toBeVisible();
-    await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
-  });
-
+describe('Accounts page Related Records', () => {
   it('Related Records list the records of the five tables, and each link asks for its page filtered by the account', async () => {
     const tables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'];
     const relations = () =>
@@ -621,7 +602,7 @@ describe('Accounts page Start Balances', () => {
     expect(panel.getByRole('region', { name: 'Start Balances' }).query()).toBeNull();
   });
 
-  it('the export offers Start Date, Start Amount, and Start Currency, and the import wizard maps them', async () => {
+  it('the export offers Start Date, Start Amount, and Start Currency', async () => {
     const exported = vi.fn<Api['accounts']['export']>(() => Promise.resolve({ ok: true as const, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
@@ -649,17 +630,5 @@ describe('Accounts page Start Balances', () => {
       .poll(() => saveCsv.mock.lastCall?.[1]?.[0].slice(-3))
       .toEqual(['Start Date', 'Start Amount', 'Start Currency']);
     expect(exported.mock.lastCall?.[1].slice(-3)).toEqual(['start_date', 'start_amount', 'start_currency']);
-
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(
-      ['Institution,Name,Start Date,Start Amount,Start Currency\nWise,Main,2023-06-01,1200,EUR\n'],
-      'accounts.csv',
-      { type: 'text/csv' },
-    );
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    for (const field of ['Start Date', 'Start Amount', 'Start Currency'])
-      await expect.element(column(field)).toHaveTextContent(field);
   });
 });

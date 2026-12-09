@@ -16,7 +16,6 @@ them can be totalled.
   investments
 - [Batch delete](#batch-delete) — delete many crypto investments in one call
 - [Export](#export) — export selected crypto investments as a table with chosen columns
-- [Import](#import) — load crypto investments from a table file, row by row
 
 ## Global rules
 
@@ -169,38 +168,3 @@ chosen currency.
 - [ ] `amount`, `currency`, and `converted_price` are filled when a default currency was chosen; `amount` and
       `converted_price` are empty when there is no rate.
 - [ ] An exported file can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load crypto investments from a table file without creating duplicates when the same
-file is loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `exchange`, `asset`, `operation`, `quantity`,
-   `original_amount`, and `original_currency`, and optionally `description`, or says which file column holds each of them (see
-   [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, a table of the rows skipped as
-   duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Dates and numbers are read in the file's date and number format, given or recognised (see
-      [Import formats](import.md)).
-- [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] A `price` column is ignored: the price is worked out of the amount. The columns `amount`, `currency`,
-      `converted_price`, and `bank_description` are ignored, as are columns whose header is not recognised.
-- [ ] The exchange is found by its name, ignoring case.
-- [ ] A new code adds its crypto currency once, and the result reports the number of crypto currencies added.
-- [ ] The operation is `buy` or `sell` in any case.
-- [ ] Two crypto investments are the same when date, exchange, asset, operation, quantity (to 8 decimals), original
-      amount, original currency, and description (ignoring surrounding spaces; blank and missing are the same)
-      match.
-- [ ] With some identical crypto investments already stored and more in the file, only the extra ones are added:
-      importing the same file twice adds nothing the second time, while several identical crypto investments in one
-      file are all kept.
-- [ ] An imported crypto investment never replaces a stored one, so the updated count is always zero.

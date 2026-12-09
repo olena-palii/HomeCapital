@@ -13,7 +13,6 @@ places of cash. Balances point at the account they were taken from. A card only 
 - [Batch update](#batch-update) — change institution, name, currency, or status on many accounts
 - [Batch delete](#batch-delete) — delete many accounts in one call
 - [Export](#export) — export selected accounts as a table with chosen columns
-- [Import](#import) — load accounts from a table file, row by row
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Cards of an account](#cards-of-an-account) — what the cards of an account keep it from
 - [Start balances](#start-balances) — what an account held, per currency, before its first imported transaction
@@ -156,37 +155,6 @@ Batch update, batch delete, and export pick their accounts as described in the
       written with a capital letter (`Closed`).
 - [ ] The file is saved as `accounts-{today}.csv`.
 - [ ] An export can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Bulk-add accounts from a table file.
-
-**Rules.**
-
-- [ ] `Institution` and `Name` are required; `Currency`, `Account Number`, `IBAN`, `Status`, `Start Date`,
-      `Start Amount`, and `Start Currency` are optional.
-- [ ] The institution is found by its code or its name, ignoring case; a row whose institution matches none fails.
-- [ ] A blank currency, or `Multi-currency` in any case, is no currency.
-- [ ] A number that breaks a rule of the [global rules](#global-rules) fails its row with that reason.
-- [ ] A row whose account is already stored, or appears earlier in the file, is a duplicate and skipped, unless it
-      brings a [start balance](#start-balances).
-- [ ] A row may bring one start balance of its account: a file names an account once per start balance. With a start
-      date, a start amount, or a start currency, the row needs the date and the amount:
-      `Start Date is required with a start balance`, `Start Amount is required with a start balance`.
-- [ ] A blank start currency is the currency of the account; on a multi-currency account the row fails with
-      `Start Currency is required for a multi-currency account`. The account is the stored one the row names, else
-      the one an earlier row of the file added, else the one the row adds.
-- [ ] A start currency other than the currency of its account fails the row with
-      `Start balance must be in CZK, the currency of its account`.
-- [ ] A row of a stored account, or of an account of an earlier row, adds the start balance of a new currency
-      (counted as imported) or changes the one of a currency to another date or amount (counted as updated). A row
-      that brings the same date and the same amount, to 2 decimals, is a duplicate.
-- [ ] The dates and the amounts of the start columns are read in the formats of the file, guessed when not given.
-- [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
-
----
 
 ### Accounts of Cash
 

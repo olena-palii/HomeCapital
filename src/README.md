@@ -12,7 +12,7 @@ src/
   assets/fonts/          # Inter and JetBrains Mono (variable TTF) with their licenses
   components/            # know nothing about the app; every one is in the gallery
     base/                # general controls of user-interface.md 2: buttons, text link, refresh pill, dropdowns, form fields and their layout, search field, checkbox, toggles, tabs, menu item, tooltip, messages, dialog frame and alert dialog, sync badge, total card, the open row of a table with its details
-    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, Resync), details panel, the Fees and For sections and the choosers of fees and of records, CSV import wizard (import/: a page may give it fields set by hand only, dates of Confirm, a question in the outcome of its import, and more lines and downloads of the result)
+    data/                # parts of data pages (user-interface.md 4.1-4.6), built from base: data table, pagination, toolbar with filter panel and selection bar, record dialogs (Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, Resync), details panel, the Fees and For sections and the choosers of fees and of records, the statement wizard and the format editor (import/: a page gives the wizard its fields, some set by hand only, dates of Preview, and more lines and downloads of the result)
     reports/             # parts of report pages (user-interface.md 4.7-4.8, 6), built from base
     settings/            # the Settings dialog (user-interface.md 3.5), built from base; the gallery shows it from its own header
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator
@@ -27,7 +27,7 @@ src/
       operations.ts        # the operations of a trade on Investments and Crypto Investments, the price of a trade as typed, and a number as typed
     accounts/            # accounts and institutions as other pages show and pick them: labels, options, filters, parts in a file
       StartBalancesField.tsx # the block Start Balances of the account dialog (user-interface.md 5.12); start-balances.ts holds its rows and what the backend takes of them
-      recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in a file; a page places them
+      recordAccount.tsx    # the optional account of a record on Expenses, Incomes, Taxes, Commissions, and Dividends: its field, column, filters, and parts in an exported file; a page places them
     fees/                # the links of fees and records
       RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
       feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
@@ -37,7 +37,7 @@ src/
     transactions/        # what Transactions, Reconciliation, and the pages of records share about records made of transactions: Linked Records of a transaction, the section Transaction of a record, the Add and Edit dialog of a linked record from the config of its page, and the targets of their links
     data/                # the shared data page (user-interface.md 4.1): useDataPage holds its state and loads it, DataPage lays it out; a page passes its description; records.tsx builds a record page (Expenses, Incomes, ...) from what it adds to the shared columns, filters, and fields; locked.tsx disables the values of a record that follow its transaction, under the notice of locked fields
     reports/             # the shared report page (user-interface.md 4.7): useReport loads the calls of a report page and says when background rate changes made them stale; useYearReport does it for a page of one year: it reads the year list once per load (reportYears gives the ranges) and keeps the currency of every answer; ReportFrame lays out the title, the period bar, the tabs, and the empty state of a tab; useRowDrilldown holds the expanded row of a breakdown table; useReportExport saves a section as PNG or CSV; report-helpers maps report data to the props of charts and of the period bar; the columns of report tables
-  csv/                   # reading CSV files for the import wizard: decoding, separator, encoding, and header row detection, unique headers, column mapping, row filters and the sign of the amount
+  csv/                   # reading CSV files for the statement wizard and the format editor: decoding, separator, encoding, and header row detection, unique headers, column mapping, row filters, the sign of the amount, and reading a file by a statement format
   format/
     configs.ts           # how dates, amounts, and percentages are shown: the only place to change it
     formatters.ts        # formatAmount, formatPercent, formatDate, countOf

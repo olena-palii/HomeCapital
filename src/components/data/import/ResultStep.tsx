@@ -108,14 +108,12 @@ export type ResultStepProps = {
   steps?: StepCounts[];
   /** The saving of the format the import read the file by; none when nothing is offered. */
   save?: FormatSave;
-  /** The rows of the file the Filter step left out; its line shows when there are any. */
-  filteredOut?: number;
   /** The download that could not be saved last, with the reason; its error shows under the result. */
   notSaved: NotSaved | null;
 };
 
-/** Step 5 of the import wizard: what the import did. Its downloads are in the footer, before Close. */
-export function ResultStep({ result, steps, save, filteredOut = 0, notSaved }: ResultStepProps) {
+/** Step 5 of the statement wizard: what the import did. Its downloads are in the footer, before Close. */
+export function ResultStep({ result, steps, save, notSaved }: ResultStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <ResultPanel
@@ -129,7 +127,6 @@ export function ResultStep({ result, steps, save, filteredOut = 0, notSaved }: R
             <p key={`${noun} ${verb}`}>{`${countOf(count, noun)} ${verb}`}</p>
           ))}
         {result.duplicates > 0 && <p>{`${countOf(result.duplicates, 'duplicate')} skipped`}</p>}
-        {filteredOut > 0 && <p>{`${countOf(filteredOut, 'row')} filtered out`}</p>}
         {result.failed > 0 && <p>{`${countOf(result.failed, 'error')} occurred`}</p>}
       </ResultPanel>
       {steps && steps.length > 0 && (

@@ -2,19 +2,16 @@
 
 ## Purpose
 
-Let the user import table files exported from other apps as they are,
-without fixing dates, numbers, or column names by hand first. Applies to
-every import (categories, rates, expenses).
+How the app reads the dates, numbers, and column names of an imported
+table: a statement imported on [Transactions](transactions.md#statement-import).
+A statement exported by a bank is read as it is, without fixing dates,
+numbers, or column names by hand first.
 
 ## Workflow
 
-1. User picks a table file. Optionally, the user says which file column
-   holds which field, and in which date or number format the file is
-   written.
-2. The app reads the columns, and for each format the user did not give it
-   recognises the format from the file.
-3. The app imports the rows and reports, along with the counts, the date
-   and number formats it read the file with.
+1. User imports a statement and says which file column holds which field.
+2. The app recognises the date and number formats of a statement.
+3. The app imports the rows and reports the counts.
 
 ## Rules
 

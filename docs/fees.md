@@ -65,7 +65,7 @@ the taxes charged on it, and for a transfer the money that was lost in the excha
       (`A tax is linked to one record`). A record that does not exist is rejected as an id that is not found.
 - [ ] A record that is deleted leaves its fees: they stay, linked to nothing. The same holds for a batch delete.
 - [ ] Before a deletion the app says how many commissions and taxes of the records stay.
-- [ ] The files of Commissions and Taxes, their import, and their bulk update neither read nor write the link.
+- [ ] The files of Commissions and Taxes and their bulk update neither read nor write the link.
 
 ---
 
@@ -87,8 +87,8 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       `External record cannot have an account`, also when an account is set on a stored External fee, alone or in
       a batch update, unless the same update ends its being External.
 - [ ] External is not the account Unknown. A fee of Unknown waits for its account; an External fee needs none.
-- [ ] An External fee is always a withholding fee, whatever was sent when adding, changing, batch updating, or
-      importing it. A fee that stops being External stays a withholding fee.
+- [ ] An External fee is always a withholding fee, whatever was sent when adding, changing, or batch updating it.
+      A fee that stops being External stays a withholding fee.
 - [ ] An External commission takes the institution its type takes, as any commission without an account.
 - [ ] The account filter of Taxes and of Commissions accepts External next to Unknown and the accounts: External
       shows the External fees, and Unknown the fees without an account that are not External. The institution filter
@@ -96,9 +96,7 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 - [ ] Sorted by account, the fees of Unknown come first, then the External fees, then the accounts in their order.
 - [ ] Before a batch update, fees that are all External share External; External and Unknown fees together share
       no account.
-- [ ] A file has the column `external`, written `Yes` or `No`; the account columns of an External fee are empty. In
-      an import a blank cell, or no such column, is no, and a row that is External and names an account fails with
-      the reason above. `external` is not part of what makes two rows the same.
+- [ ] A file has the column `external`, written `Yes` or `No`; the account columns of an External fee are empty.
 - [ ] The **whole amount** of an income or a dividend is what was paid before anything was taken outside the
       accounts: the amount of the record plus the External fees linked to it that are charges, those with an amount
       above zero. The [percent](#percent) and the [candidates](#candidates) measure fees against it.
@@ -308,5 +306,4 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
 
 **Rules.**
 
-- [ ] The export of all data writes the commissions and the taxes without their links to records, and the import of
-      all data links none: a fee imported this way is linked to no record.
+- [ ] The export of all data writes the commissions and the taxes without their links to records.

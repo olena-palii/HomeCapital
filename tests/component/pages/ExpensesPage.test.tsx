@@ -6,7 +6,6 @@ import { ExpensesPage } from '../../../src/pages/ExpensesPage';
 import type { ExpensesPageProps } from '../../../src/pages/ExpensesPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
-import { shown } from '../wait';
 
 type ExpenseRow = Awaited<ReturnType<Api['expenses']['list']>>['items'][number];
 
@@ -824,147 +823,6 @@ describe('Expenses page categories named after another table', () => {
   });
 });
 
-/** Opens the import wizard with this CSV text, on the Map step. */
-async function openWizard(screen: Awaited<ReturnType<typeof render>>, text: string) {
-  await screen.getByRole('button', { name: 'Import CSV' }).click();
-  const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-  await userEvent.upload(wizard.getByLabelText('CSV file'), new File([text], 'expenses.csv', { type: 'text/csv' }));
-  return wizard;
-}
-
-describe('Expenses page import', () => {
-  it('the import wizard maps Amount/Currency aliases to Original Amount/Currency, makes Category optional, and skips Converted columns', async () => {
-    installApi();
-    const screen = await render(page());
-
-    const wizard = await openWizard(
-      screen,
-      'Date,Amount,Currency,Converted Amount,Converted Currency,Category\n2025-03-10,12.50,USD,11.00,EUR,Food\n',
-    );
-
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    await expect.element(column('Date')).toHaveTextContent('Date');
-    await expect.element(column('Original Amount')).toHaveTextContent('Amount');
-    await expect.element(column('Original Amount')).not.toHaveTextContent('Converted');
-    await expect.element(column('Original Currency')).toHaveTextContent('Currency');
-    await expect.element(column('Original Currency')).not.toHaveTextContent('Converted');
-    await expect.element(wizard.getByText('Not imported: Converted Amount, Converted Currency')).toBeVisible();
-    await expect.element(column('Category')).toHaveTextContent('Category');
-    await expect.element(wizard.getByText('Original Currency *', { exact: true })).toBeVisible();
-    await expect.element(wizard.getByText('Category *', { exact: true })).not.toBeInTheDocument();
-  });
-
-  it('the import wizard maps a CCY column to Original Currency', async () => {
-    installApi();
-    const screen = await render(page());
-
-    const wizard = await openWizard(screen, 'Date,Amount,CCY\n2025-03-10,12.50,USD\n');
-
-    await expect
-      .element(wizard.getByRole('combobox', { name: 'Column for Original Currency' }))
-      .toHaveTextContent('CCY');
-  });
-
-  it('a value set by hand takes the field of the Add dialog: the currency, a category by its name, a flag as Yes or No', async () => {
-    installApi();
-    const screen = await render(page());
-    const wizard = await openWizard(screen, 'Date,Amount\n2025-03-10,12.50\n');
-    const setValue = async (field: string) => {
-      await wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true }).click();
-      await screen.getByRole('option', { name: 'Set a value' }).click();
-      return wizard.getByRole('group', { name: `Value for ${field}` });
-    };
-
-    // Original Currency starts with the currency of a new expense, so it is mapped at once.
-    await expect.element(wizard.getByText('Please map all required fields: Original Currency')).toBeVisible();
-    await setValue('Original Currency');
-    await expect.element(wizard.getByText('All required fields are mapped')).toBeVisible();
-    const category = await setValue('Category');
-    await category.getByRole('combobox', { name: 'Category *' }).click();
-    await screen.getByRole('option', { name: 'Rent' }).click();
-    const mandatory = await setValue('Mandatory');
-    await expect.element(mandatory.getByRole('checkbox', { name: 'Mandatory' })).not.toBeChecked();
-
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    const table = wizard.getByRole('table').element();
-    expect([...table.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual([
-      'Date',
-      'Original Amount',
-      'Original Currency',
-      'Category',
-      'Mandatory',
-    ]);
-    expect([...table.querySelectorAll('tbody td')].map((cell) => cell.textContent)).toEqual([
-      '2025-03-10',
-      '12.50',
-      'EUR',
-      'Rent',
-      'No',
-    ]);
-  });
-
-  it('after an import the categories and the original currencies load again', async () => {
-    const categories = categoriesStub();
-    const originalCurrencies = vi.fn<Api['expenses']['originalCurrencies']>(() => Promise.resolve(['EUR']));
-    const run = vi.fn<Api['expenses']['import']>(() =>
-      Promise.resolve({
-        imported: 1,
-        updated: 0,
-        duplicates: 0,
-        duplicateRows: [],
-        failed: 0,
-        failedRows: [],
-        dateFormat: 'YYYY-MM-DD',
-        numberFormat: { decimal: '.', group: '' },
-        created: {},
-      }),
-    );
-    installApi({ categories: { choices: categories }, expenses: { originalCurrencies, import: run } });
-    const screen = await render(page());
-    await expect.poll(() => [categories.mock.calls.length, originalCurrencies.mock.calls.length]).toEqual([1, 1]);
-
-    const wizard = await openWizard(screen, 'Date,Amount,Currency,Category\n2025-03-10,12.50,PLN,Travel\n');
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    await expect.poll(() => [categories.mock.calls.length, originalCurrencies.mock.calls.length]).toEqual([2, 2]);
-  });
-
-  it('Amount "Only negative" on Filter imports the rows of money spent only, without the minus', async () => {
-    const run = vi.fn<Api['expenses']['import']>(() =>
-      Promise.resolve({
-        imported: 1,
-        updated: 0,
-        duplicates: 0,
-        duplicateRows: [],
-        failed: 0,
-        failedRows: [],
-        dateFormat: 'YYYY-MM-DD',
-        numberFormat: { decimal: '.', group: '' },
-        created: {},
-      }),
-    );
-    installApi({ expenses: { import: run } });
-    const screen = await render(page());
-
-    const wizard = await openWizard(screen, 'Date,Amount,Currency\n2025-03-10,-12.50,PLN\n2025-03-11,900,PLN\n');
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('combobox', { name: 'Amount' }).click();
-    await screen.getByRole('option', { name: 'Only negative' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-
-    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
-    expect(run.mock.lastCall?.[0]).toEqual([
-      ['Date', 'Amount', 'Currency'],
-      ['2025-03-10', '12.50', 'PLN'],
-    ]);
-  });
-});
-
 describe('Expenses page export', () => {
   it('Export CSV saves expenses-{year}-{today}.csv with the shown columns', async () => {
     const exportRows = vi.fn<Api['expenses']['export']>((_selection, columns) =>
@@ -1391,7 +1249,7 @@ describe('Expenses page account', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the pages of records and Balances have no Account Type filter, and their import sets the account by Institution, Account Name, and Account Number', async () => {
+  it('the pages of records and Balances have no Account Type filter', async () => {
     const list = listStub();
     installApi({
       expenses: { list, options: () => Promise.resolve(['11', '12']) },
@@ -1421,16 +1279,6 @@ describe('Expenses page account', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [2], account_id: [null, 12] });
     expect(list.mock.lastCall?.[0]).not.toHaveProperty('account_type');
     await userEvent.keyboard('{Escape}');
-
-    const wizard = await openWizard(
-      screen,
-      'Date,Institution,Account Name,Account Number,Amount,Currency\n2025-03-10,Monobank,Black,26201234,12.5,EUR\n',
-    );
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    for (const field of ['Institution', 'Account Name', 'Account Number'])
-      await expect.element(column(field)).toHaveTextContent(field);
-    expect(wizard.getByRole('combobox', { name: 'Column for Account Type' }).query()).toBeNull();
-    expect(wizard.getByRole('combobox', { name: 'Column for Last Four Digits' }).query()).toBeNull();
   });
 
   it('Bulk Update sets an account, or Unknown to clear it; after an update that skipped expenses an alert says how many were not changed for their currency', async () => {
@@ -1540,5 +1388,15 @@ describe('Expenses page and the transactions of expenses', () => {
     await group.getByRole('radio', { name: 'Yes' }).click();
 
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ transaction: true });
+  });
+});
+
+describe('Expenses page toolbar', () => {
+  it('offers Export CSV and no Import CSV', async () => {
+    installApi();
+    const screen = await render(page());
+    await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
+
+    expect(screen.getByRole('button', { name: 'Import CSV' }).elements()).toHaveLength(0);
   });
 });

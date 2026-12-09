@@ -376,30 +376,6 @@ describe('Investments page Bulk Update', () => {
   });
 });
 
-describe('Investments page import', () => {
-  it('the import wizard requires Broker, Stock, Operation, Quantity, and Amount, and has no Price', async () => {
-    installApi();
-    const screen = await render(page());
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-    const file = new File(
-      ['Date,Broker,Symbol,Operation,Quantity,Price,Amount,Currency,Description\n2025-03-10,IBKR,VT,Buy,1,2,2,USD,x\n'],
-      'investments.csv',
-      { type: 'text/csv' },
-    );
-    await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    await expect.element(column('Stock Ticker Symbol')).toHaveTextContent('Symbol');
-    await expect.element(column('Broker Ticker Symbol')).toHaveTextContent('Broker');
-    await expect.element(column('Operation')).toHaveTextContent('Operation');
-    await expect.element(column('Quantity')).toHaveTextContent('Quantity');
-    await expect.element(column('Amount')).toHaveTextContent('Amount');
-    await expect.element(column('Original Currency')).toHaveTextContent('Currency');
-    expect(column('Price').elements()).toEqual([]);
-  });
-});
-
 describe('Investments page fees', () => {
   it('the details show the fees of the investment, asked for in the currency of the header', async () => {
     const of = vi.fn<Api['fees']['of']>(() =>

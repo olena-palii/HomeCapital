@@ -13,7 +13,6 @@ import { FilterGroup, ResyncDialog } from '../components/data';
 import { SyncPricesButton } from './shared/SyncButtons';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { labelCell } from './shared/options';
 import { currencyChoices } from './shared/currency-choices';
 import { assetClassOption, assetClassOptions } from './stocks';
 import type { AssetClass } from './stocks';
@@ -270,21 +269,6 @@ const config: DataPageConfig<StockDto, StockFilter, StockValues, ListPage<StockD
   batchDelete: (selection) => window.api.stocks.batchDelete(selection),
   fileName: 'stocks',
   export: (selection, columns) => window.api.stocks.export(selection, columns as (keyof StockDto)[]),
-  import: {
-    required: ['ticker'],
-    optional: ['sync_symbol', 'asset_class', 'currency', 'description'],
-    // A file of a broker names the ticker Symbol, and the currency by any of its names.
-    aliases: {
-      ticker: ['Symbol', 'Ticker Symbol', 'Stock'],
-      currency: ['Currency', 'Ccy', 'Quote Currency', 'Listing Currency', 'Price Currency', 'Currency of Quotation'],
-    },
-    // A value set by hand shows as the dropdown names it; nothing chosen is an empty cell.
-    cells: {
-      asset_class: (value: string) => (value === NONE ? '' : labelCell(assetClassOptions)(value as AssetClass)),
-      currency: (value: string) => (value === NONE ? '' : value),
-    },
-    run: (rows, columns) => window.api.stocks.import(rows, { columns: columns }),
-  },
 };
 
 /** Investments → Stocks (user-interface.md 5.13). */

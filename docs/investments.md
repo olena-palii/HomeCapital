@@ -13,7 +13,6 @@ see their amounts in one chosen currency, so the money put into stocks and taken
 - [Batch update](#batch-update) — change date, broker, operation, currency, or description on many investments
 - [Batch delete](#batch-delete) — delete many investments in one call
 - [Export](#export) — export selected investments as a table with chosen columns
-- [Import](#import) — load investments from a table file, row by row
 - [Portfolio value and gains](#portfolio-value-and-gains) — what the stocks cost, what they are worth, and what they
   gained, for reports
 
@@ -163,43 +162,6 @@ currency.
 - [ ] `amount`, `currency`, `converted_price`, and `asset_class` are filled when a default currency was chosen;
       `amount` and `converted_price` are empty when there is no rate.
 - [ ] An exported file can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load investments from a table file without creating duplicates when the same file is
-loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `broker`, `stock`, `operation`, `quantity`,
-   `original_amount`, and `original_currency`, and optionally `description`, or says which file column holds each of
-   them (see
-   [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, a table of the rows skipped as
-   duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Dates and numbers are read in the file's date and number format, given or recognised (see
-      [Import formats](import.md)).
-- [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] A `price` column is ignored: the price is worked out of the amount. The columns `amount`, `currency`,
-      `converted_price`, `asset_class`, and `bank_description` are ignored, as are columns whose header is not
-      recognised.
-- [ ] The broker and the stock are read as for [dividends](dividends.md#import); a new ticker adds its stock once,
-      and the result reports the number of stocks added.
-- [ ] The operation is `buy` or `sell` in any case.
-- [ ] Two investments are the same when date, broker, stock, operation, quantity (to 6 decimals), original amount,
-      original currency, and description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical investments already stored and more in the file, only the extra ones are added: importing
-      the same file twice adds nothing the second time, while several identical investments in one file are all kept.
-- [ ] An imported investment never replaces a stored one, so the updated count is always zero.
-
----
 
 ### Portfolio value and gains
 

@@ -7,7 +7,6 @@ import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { AccountLabel, CardIcon } from './accounts/AccountLabel';
 import { KindIcon } from './accounts/KindIcon';
 import { accountOption } from './accounts/accountOption';
-import { accountParts } from './accounts/accountImport';
 import {
   accountStatusOptions,
   cardLabel,
@@ -19,7 +18,6 @@ import {
 } from './accounts/accounts';
 import type { AccountStatus } from './accounts/accounts';
 import { institutionsByName, kindIcons } from './accounts/institutions';
-import { labelCell } from './shared/options';
 import { currencyChoices } from './shared/currency-choices';
 
 /** A listed card: the stored row with its account and the institution of that account. */
@@ -31,14 +29,14 @@ type CardFilter = { institution_id: string[]; account_id: string[]; status: Acco
 /** The filters as the backend's `list` takes them. */
 type CardQuery = { institution_id: number[]; account_id: number[]; status: AccountStatus[] };
 
-/** The values of the Add / Edit form, as the form holds them; a file also names the account by its parts. */
+/** The values of the Add / Edit form, as the form holds them. */
 type CardValues = {
   account_id: string;
   name: string;
   currency: string;
   last_four: string;
   status: AccountStatus;
-} & Partial<Record<'institution' | 'account' | 'account_number', string>>;
+};
 
 /** The lists of the page. */
 type CardChoices = {
@@ -149,7 +147,7 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
       sortable: true,
       sortBy: 'account_id',
       value: (row) => row.account,
-      // Everything that names the account, so an exported file is imported back into the same accounts.
+      // Everything that names the account, so an exported file tells the accounts apart.
       exportColumns: [
         { id: 'institution', header: 'Institution' },
         { id: 'account', header: 'Account Name' },
@@ -340,18 +338,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
     window.api.cards.batchDelete(selection as never) as Promise<Result<BatchDeleteResult<CardRow>>>,
   fileName: 'cards',
   export: (selection, columns) => window.api.cards.export(selection as never, columns as never),
-  import: {
-    required: ['name', 'last_four'],
-    optional: ['institution', 'account', 'account_number', 'currency', 'status'],
-    labels: accountParts,
-    aliases: { last_four: ['Number'] },
-    // A file names no currency and a status as the table does.
-    cells: {
-      currency: (code: string) => (code === MULTI_CURRENCY ? MULTI_CURRENCY_LABEL : code),
-      status: labelCell(accountStatusOptions),
-    },
-    run: (rows, columns) => window.api.cards.import(rows, { columns: columns }),
-  },
 };
 
 /** Accounts → Cards (user-interface.md 5.12). */

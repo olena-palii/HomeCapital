@@ -120,7 +120,7 @@ export function StepView({
                 recordName="statement"
                 fields={mapped}
                 oneOf={oneOf}
-                {...(shown ? { modes: [shown], mode: shown.key } : {})}
+                mode={shown}
                 rows={rows}
                 mapping={setup.mapping}
                 fixed={setup.fixed}
@@ -154,7 +154,6 @@ export function StepView({
                 typed={!hasFile}
                 dashBlank
                 kept={taken.rows.length - 1}
-                checked={false}
               />
             </div>
           )}

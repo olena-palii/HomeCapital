@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { ImportResult, Relation, Result } from '@services';
+import type { Relation, Result } from '@services';
 import { TextInput } from '../../../src/components/base';
 import { installFakeApi } from '../fake-api';
 import { DataPage } from '../../../src/pages/data/DataPage';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 import { usePanelLoad } from '../../../src/components/data';
 import type { Column } from '../../../src/components/data';
-import type { DataPageConfig, DataScope, ListPage } from '../../../src/pages/data/useDataPage';
+import type { DataPageConfig, DataScope, ImportDialogProps, ListPage } from '../../../src/pages/data/useDataPage';
 import { shown } from '../wait';
 
 /** A record of the test page. */
@@ -24,31 +24,50 @@ const row = (id: number, name: string): Row => ({ id, name });
 const listStub = (items: Row[], total = items.length) =>
   vi.fn<(request: object) => Promise<ListPage<Row>>>(() => Promise.resolve({ items, total }));
 
-/** An import that imported nothing, with these fields. */
-const importResult = (fields: Partial<ImportResult> = {}): ImportResult => ({
-  imported: 0,
-  updated: 0,
-  duplicates: 0,
-  duplicateRows: [],
-  failed: 0,
-  failedRows: [],
-  dateFormat: 'YYYY-MM-DD',
-  numberFormat: { decimal: '.', group: '' },
-  created: {},
-  ...fields,
-});
+/** The tables the dialog of the test page saves. */
+const duplicateRows = [['Name'], ['Apple']];
+const failedRows = [
+  ['Name', 'Error'],
+  ['', 'Name is required'],
+];
 
-const csvFile = (text: string) => new File([text], 'things.csv', { type: 'text/csv' });
+/**
+ * The import dialog of the test page: it lists its fields as given, Report import says an import ran, and the
+ * downloads save a table.
+ */
+const importDialog = ({ fields, onImported, onDownload, onClose }: ImportDialogProps<object>) => (
+  <div role="dialog" aria-label="Import things">
+    <ul>
+      {fields.map((field) => (
+        <li key={field.key}>{field.required ? `${field.label} *` : field.label}</li>
+      ))}
+    </ul>
+    <button type="button" onClick={onImported}>
+      Report import
+    </button>
+    <button type="button" onClick={() => void onDownload('duplicates', duplicateRows)}>
+      Download Duplicates
+    </button>
+    <button type="button" onClick={() => void onDownload('errors', failedRows)}>
+      Download Errors
+    </button>
+    <button type="button" onClick={onClose}>
+      Close
+    </button>
+  </div>
+);
 
-/** Imports this CSV text through the wizard, with the mapping it offers, and closes it. */
-async function importCsv(screen: Awaited<ReturnType<typeof render>>, text: string) {
+/** Opens the import dialog of the test page. */
+async function openImport(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('button', { name: 'Import CSV' }).click();
-  const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-  await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(text));
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByRole('button', { name: 'Import' }).click();
-  return wizard;
+  return screen.getByRole('dialog', { name: 'Import things' });
+}
+
+/** Opens the import dialog, reports an import, and closes the dialog. */
+async function runImport(screen: Awaited<ReturnType<typeof render>>) {
+  const dialog = await openImport(screen);
+  await dialog.getByRole('button', { name: 'Report import' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
 }
 
 /** The test page's config; `TChoices` are the lists its filters and fields choose from. */
@@ -81,7 +100,7 @@ function testConfig<TChoices extends object = object>(
     batchDelete: () => Promise.resolve({ ok: true, data: { deleted: 1, errors: [] } }),
     fileName: 'things',
     export: () => Promise.resolve({ ok: true, data: [['Name']] }),
-    import: { required: ['name'], optional: [], run: () => Promise.resolve(importResult()) },
+    import: { required: ['name'], optional: [], dialog: importDialog },
     ...overrides,
   } as TestConfig<TChoices>;
 }
@@ -758,7 +777,7 @@ describe('DataPage choices', () => {
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.poll(loads).toEqual([5, 5]);
 
-    await importCsv(screen, 'Name\nPlum\n');
+    await runImport(screen);
     await expect.poll(loads).toEqual([6, 6]);
   });
 
@@ -853,7 +872,7 @@ describe('DataPage writes', () => {
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.poll(() => onWrite.mock.calls.length).toBe(4);
 
-    await importCsv(screen, 'Name\nPlum\n');
+    await runImport(screen);
     await expect.poll(() => onWrite.mock.calls.length).toBe(5);
   });
 
@@ -879,51 +898,26 @@ describe('DataPage writes', () => {
   });
 });
 
-/** The test page with a second field, Size, that the import may name otherwise. */
-const sizedConfig = (importOverrides: object) =>
-  testConfig({
-    fields: [testConfig().fields[0], { id: 'size', label: 'Size', defaultValue: '', render: () => null }],
-    import: { required: ['name'], optional: ['size'], run: () => Promise.resolve(importResult()), ...importOverrides },
-  } as unknown as Partial<DataPageConfig<Row, Filter, Values>>);
-
-/** Opens the import wizard with this CSV text, on the Map step. */
-async function openWizard(screen: Awaited<ReturnType<typeof render>>, text: string) {
-  await screen.getByRole('button', { name: 'Import CSV' }).click();
-  const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-  await userEvent.upload(wizard.getByLabelText('CSV file'), csvFile(text));
-  return wizard;
-}
-
 describe('DataPage import', () => {
-  it('while the page is open, a file with the columns of the last import opens the wizard as that import was set', async () => {
-    const screen = await render(<DataPage config={sizedConfig({})} />);
-    const wizard = await openWizard(screen, 'Name,Size\nBolt,M\n');
-    await wizard.getByRole('combobox', { name: 'Column for Size' }).click();
-    await screen.getByRole('option', { name: 'Do not import', exact: true }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Next' }).click();
-    await wizard.getByRole('button', { name: 'Import' }).click();
-    await wizard.getByRole('button', { name: 'Close' }).click();
+  it('the import dialog gets the required, then the optional fields, named by import.labels', async () => {
+    const config = testConfig({
+      import: {
+        required: ['name'],
+        optional: ['size' as 'name'],
+        labels: { name: 'Thing Name' },
+        dialog: importDialog,
+      },
+    });
+    const screen = await render(<DataPage config={config} />);
 
-    const again = await openWizard(screen, 'Name,Size\nNut,S\n');
-    await expect.element(again.getByRole('combobox', { name: 'Column for Size' })).toHaveTextContent('Do not import');
-  });
+    const dialog = await openImport(screen);
 
-  it('the import wizard names its fields by import.labels, falling back to the dialog labels', async () => {
-    const screen = await render(<DataPage config={sizedConfig({ labels: { size: 'Size Code' } })} />);
-
-    const wizard = await openWizard(screen, 'Name,Size Code\nApple,L\n');
-
-    await expect.element(wizard.getByText('Name *', { exact: true })).toBeVisible();
-    await expect.element(wizard.getByRole('combobox', { name: 'Column for Size Code' })).toHaveTextContent('Size Code');
-  });
-
-  it("a file with an alias header and no column of the field's name is mapped to that field in the wizard", async () => {
-    const screen = await render(<DataPage config={sizedConfig({ aliases: { size: ['Dimension'] } })} />);
-
-    const wizard = await openWizard(screen, 'Name,Dimension\nApple,L\n');
-
-    await expect.element(wizard.getByRole('combobox', { name: 'Column for Size' })).toHaveTextContent('Dimension');
+    expect(
+      dialog
+        .getByRole('listitem')
+        .elements()
+        .map((item) => item.textContent),
+    ).toEqual(['Thing Name *', 'size']);
   });
 });
 
@@ -964,20 +958,13 @@ describe('DataPage file names', () => {
   });
 
   it('Download Duplicates and Download Errors of a page with a scope and a selected year have no year', async () => {
-    const duplicateRows = [['Name'], ['Apple']];
-    const failedRows = [
-      ['Name', 'Error'],
-      ['', 'Name is required'],
-    ];
-    const run = () => Promise.resolve(importResult({ duplicates: 1, duplicateRows, failed: 1, failedRows }));
     const saveCsv = savedStub();
     installFakeApi({ files: { saveCsv } });
-    const config = testConfig({ import: { required: ['name'], optional: [], run } });
-    const screen = await render(<DataPage config={config} scope={scope} />);
+    const screen = await render(<DataPage config={testConfig()} scope={scope} />);
 
-    const wizard = await importCsv(screen, 'Name\nApple\n\n');
-    await (await shown(wizard.getByRole('button', { name: 'Download Duplicates' }))).click();
-    await wizard.getByRole('button', { name: 'Download Errors' }).click();
+    const dialog = await openImport(screen);
+    await dialog.getByRole('button', { name: 'Download Duplicates' }).click();
+    await dialog.getByRole('button', { name: 'Download Errors' }).click();
 
     await expect
       .poll(() => saveCsv.mock.calls)
@@ -1486,18 +1473,15 @@ describe('DataPage export edge cases', () => {
 });
 
 describe('DataPage import lifecycle', () => {
-  it.each([
-    ['an import that worked', 'close after', () => Promise.resolve(importResult({ imported: 2 }))],
-    ['a rejected import', 'close after', () => Promise.reject(new Error('database is locked'))],
-    ['an import Esc was pressed during', 'Esc during', () => Promise.resolve(importResult({ imported: 2 }))],
-  ] as const)('after %s, the table reloads on page 1 with the selection cleared', async (_case, when, answer) => {
+  it('after the dialog reports an import, even once closed, the table reloads on page 1 with the selection cleared', async () => {
     const list = pagedStub();
-    let settle: () => void = () => undefined;
-    const run = vi.fn(
-      () => new Promise<ImportResult>((resolve, reject) => (settle = () => void answer().then(resolve, reject))),
-    );
+    let report: () => void = () => undefined;
+    const dialog = (props: ImportDialogProps<object>) => {
+      report = props.onImported;
+      return importDialog(props);
+    };
     const screen = await render(
-      <DataPage config={testConfig({ list, import: { required: ['name'], optional: [], run } })} />,
+      <DataPage config={testConfig({ list, import: { required: ['name'], optional: [], dialog } })} />,
     );
     const table = screen.getByRole('table', { name: 'Things' });
     await screen.getByRole('button', { name: 'Next page' }).click();
@@ -1505,20 +1489,14 @@ describe('DataPage import lifecycle', () => {
     await table.getByRole('checkbox', { name: 'Select row' }).first().click();
     await expect.element(screen.getByText('1 selected')).toBeVisible();
 
-    const wizard = await importCsv(screen, 'Name\nApple\n');
-    await expect.element(wizard.getByText('Importing data...')).toBeVisible();
-    if (when === 'Esc during') await userEvent.keyboard('{Escape}');
+    await (await openImport(screen)).getByRole('button', { name: 'Close' }).click();
     const calls = list.mock.calls.length;
-    settle();
-    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
-    await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+    report();
 
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
     await expect.element(screen.getByText('1-10 of 25')).toBeVisible();
     await expect.element(screen.getByText('1 selected')).not.toBeInTheDocument();
     expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1 });
-
-    await screen.getByRole('button', { name: 'Import CSV' }).click();
-    await expect.element(wizard.getByText('Drop your CSV file here')).toBeVisible();
   });
 });
 

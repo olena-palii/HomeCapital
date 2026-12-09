@@ -12,7 +12,6 @@ Accounts belong to an institution, and dividends and investments point at their 
 - [List and browse](#list-and-browse) — sort, filter by kind, search, paginate
 - [Batch delete](#batch-delete) — delete many institutions in one call
 - [Export](#export) — export selected institutions as a table with chosen columns
-- [Import](#import) — load institutions from a table file, row by row
 - [Cash](#cash) — built-in institution of money held outside any bank or broker
 - [Picking an institution](#picking-an-institution) — the lists the fields of the records offer
 - [Related records](#related-records) — the accounts, commissions, dividends, and investments that point at an institution
@@ -104,23 +103,6 @@ Batch delete and export pick their institutions as described in the
       without a code has an empty code.
 - [ ] The file is saved as `institutions-{today}.csv`.
 - [ ] An export can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Bulk-add institutions from a table file.
-
-**Rules.**
-
-- [ ] `Name` and `Kind` are required. `Code` is required for a broker row and not read for a row of another
-      kind.
-- [ ] The kind is read ignoring case: `Broker` is `broker`. A row with another kind, `cash` included, fails with the
-      reason of the [global rules](#global-rules).
-- [ ] A row whose name or code is already stored, or appears earlier in the file, is a duplicate and skipped.
-- [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
-
----
 
 ### Cash
 

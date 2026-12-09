@@ -16,7 +16,6 @@ here.
 - [Batch update](#batch-update) — change date, year, account, currency, country, type, base, withholding, or description on many taxes
 - [Batch delete](#batch-delete) — delete many taxes in one call
 - [Export](#export) — export selected taxes as a table with chosen columns
-- [Import](#import) — load taxes from a table file, row by row
 - [Taxes due](#taxes-due) — what the incomes of a tax year are expected to pay, less the taxes paid for them, for reports
 
 ## Global rules
@@ -175,42 +174,6 @@ currency.
 - [ ] A return is written with its minus, in the original and in the converted amount.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `country`, `type`, `base`, `withheld`,
       and `description` can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load taxes from a table file without creating duplicates when the same file is loaded
-again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `country`, `type`, `base`, `withheld`, `external`, `year`, and `description`, or says which file column holds each of them (see
-   [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, with a table of each.
-
-**Rules.**
-
-- [ ] `withheld` and `external` are read as yes or no, as the flags of [Expenses](expenses.md#import) are; a blank
-      cell, or no such column, is no. An External row is a withholding tax whatever `withheld` says, and one that
-      names an account fails (see [External fees](fees.md#external-fees)).
-- [ ] Dates, amounts, missing columns, and bad rows are handled as for [Expenses](expenses.md#import), but an amount
-      with a minus is read as a tax return and not rejected.
-- [ ] A return and a payment that differ only in sign are two taxes, not duplicates.
-- [ ] A country code is read in any case; a blank or missing country gives the tax no country; a code that is not in
-      the catalog fails the row with `Unknown country: XX`.
-- [ ] A blank or missing year gives the tax no year; a year outside the range fails the row.
-- [ ] A type is read in any case, singular or plural (`Taxes`, `MILITARY`); a blank or missing type gives `unknown`.
-- [ ] A base is read in any case (`Incomes`, `DIVIDENDS`); a blank or missing base gives `unknown`.
-- [ ] Two taxes are the same when date, original amount (to 2 decimals), original currency, country, type, year, and
-      description match.
-- [ ] Importing the same file twice adds nothing the second time, while several identical taxes in one file are all
-      kept.
-
----
 
 ### Taxes due
 

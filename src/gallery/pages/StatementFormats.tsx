@@ -16,6 +16,8 @@ import {
   StatementWizard,
   stepAccount,
   stepDetails,
+  FailedStep,
+  RunningStep,
   StepIndicator,
   StepPreviews,
   StepsStep,
@@ -147,11 +149,10 @@ const fields: WizardField[] = [
  * broker among its main fields.
  */
 const modes: ImportMode[] = [
-  { key: 'bank', label: 'Bank', main: ['day', 'sum', 'ccy', 'memo'], other: ['kind'] },
-  { key: 'broker', label: 'Broker', main: ['day', 'kind', 'sum', 'ccy', 'memo'], other: [] },
-].map(({ key, label, main, other }) => ({
+  { key: 'bank', main: ['day', 'sum', 'ccy', 'memo'], other: ['kind'] },
+  { key: 'broker', main: ['day', 'kind', 'sum', 'ccy', 'memo'], other: [] },
+].map(({ key, main, other }) => ({
   key,
-  label,
   fields: [],
   sections: [
     { name: 'Account', fields: ['acct', 'acct_no'] },
@@ -644,7 +645,6 @@ function TypedFilter() {
         onFiltersChange={setFilters}
         typed
         kept={0}
-        checked={false}
       />
     </div>
   );
@@ -871,6 +871,9 @@ export function StatementWizardPage() {
               />
             </div>
           </Screen>
+          <Screen title="Result: the import runs" steps={wizardSteps} current={4}>
+            <RunningStep fileName="northbank-card.csv" rowCount={4} />
+          </Screen>
           <Screen title="Result: the counts of every step" steps={wizardSteps} current={4}>
             <ResultStep result={cardResult} steps={cardResult.steps} notSaved={null} />
           </Screen>
@@ -910,6 +913,9 @@ export function StatementWizardPage() {
               }}
               notSaved={null}
             />
+          </Screen>
+          <Screen title="Result: the import could not run" steps={wizardSteps} current={4}>
+            <FailedStep message="SQLITE_BUSY: database is locked" />
           </Screen>
         </div>
       </Section>

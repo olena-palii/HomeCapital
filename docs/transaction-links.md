@@ -25,7 +25,7 @@ which transactions still wait.
 - [ ] A record is made of at most one transaction, set when the record is made and never changed. A record typed by
       hand has none, and is never linked later.
 - [ ] There is no unlink: a record keeps its transaction while both exist.
-- [ ] Export All writes no links, and Import All links nothing; `transactions.csv` keeps whether a transaction is
+- [ ] Export All writes no links; `transactions.csv` keeps whether a transaction is
       ignored.
 
 ## Shared concept: what a record adds

@@ -17,7 +17,6 @@ import {
   accountColumn,
   accountField,
   accountFilterDefaults,
-  accountImport,
   accountInput,
   accountQuery,
   accountRequired,
@@ -257,18 +256,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       { field: 'subscription' },
       { field: 'description' },
     ],
-    import: {
-      required: [],
-      // A blank or missing Category gives Unknown; missing Subscription defaults to false.
-      optional: [...accountImport().optional, 'category_id', 'description', 'mandatory', 'regular', 'subscription'],
-      labels: accountImport().labels,
-      aliases: { ...accountImport().aliases, subscription: ['Sub', 'Subs', 'Subscriptions'] },
-      controls: accountImport().controls,
-      // A file names a category by its name.
-      cells: {
-        category_id: (id: string, choices) => choices.categories?.find((c) => String(c.id) === id)?.name ?? '',
-      },
-    },
   });
 
 export type ExpensesPageProps = {

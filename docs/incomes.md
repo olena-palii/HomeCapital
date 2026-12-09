@@ -14,7 +14,6 @@ with a passive flag in place of the mandatory and regular flags; the rules below
 - [Batch update](#batch-update) — change date, currency, category, or description on many incomes
 - [Batch delete](#batch-delete) — delete many incomes in one call
 - [Export](#export) — export selected incomes as a table with chosen columns
-- [Import](#import) — load incomes from a table file, row by row
 
 ## Global rules
 
@@ -148,38 +147,3 @@ currency.
       and `amount` is empty when there is no rate or no default currency was chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `passive`, and
       `description` can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load incomes from a table file without creating duplicates when the same file is
-loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `category`, `passive`, and `description`, or says which file column holds each of them (see
-   [Import formats](import.md)).
-2. The app validates each row. Income categories are found by name, and one that does not exist yet is created; a
-   row without a category gets Unknown.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, how many income categories were
-   created, a table of the rows skipped as duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Date and number formats, required columns, ignored columns, and the handling of bad rows follow
-      [Import](expenses.md#import) of expenses.
-- [ ] A category name matches an existing income category regardless of case, surrounding spaces, or singular and
-      plural.
-- [ ] A category name that matches no income category creates one with default values, once per name; it is marked as
-      imported.
-- [ ] Blank or missing passive cells take the value of the row's category.
-- [ ] A blank or missing category cell gives the row the Unknown category. A category name that matches Unknown
-      (`unknown`) gives Unknown too and creates no category.
-- [ ] Two incomes are the same when date, original amount (to 2 decimals), original currency, category, and
-      description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical incomes already stored and more in the file, only the extra ones are added: importing the
-      same file twice adds nothing the second time, while several identical incomes in one file are all kept.
-- [ ] An imported income never replaces a stored one, so the updated count is always zero.

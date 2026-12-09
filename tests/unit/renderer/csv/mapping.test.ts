@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  autoMap,
-  importInput,
-  missingGroups,
-  missingNeeds,
-  missingRequired,
-  pickMode,
-  swapFields,
-  switchMode,
-} from '../../../../src/csv';
+import { autoMap, missingGroups, missingNeeds, missingRequired } from '../../../../src/csv';
 import type { ImportField, ImportMode } from '../../../../src/csv';
 
 const fields: ImportField[] = [
@@ -111,54 +102,6 @@ describe('values set by hand', () => {
     ]);
     expect(missingRequired(mapping, incomeFields, { original_currency: 'USD' })).toEqual([]);
   });
-
-  it('without a value set by hand the rows go as they are, mapped by header', () => {
-    const rows = [
-      ['Date', 'Amount (USD)'],
-      ['2026-03-10', '100'],
-    ];
-    expect(importInput(rows, { 0: 'date', 1: 'original_amount' }, incomeFields, { description: ' ' })).toEqual({
-      rows,
-      columns: { Date: 'date', 'Amount (USD)': 'original_amount' },
-    });
-  });
-
-  it('a value set by hand is a column of every row, headed by the label of its field, after the columns of the file', () => {
-    const rows = [
-      ['Date', 'Amount (USD)', 'Note'],
-      ['2026-03-10', '100', 'Salary'],
-      ['2026-03-11', '5'],
-    ];
-    const fixed = { original_currency: ' USD ', description: 'Bank export' };
-    expect(importInput(rows, { 0: 'date', 1: 'original_amount' }, incomeFields, fixed)).toEqual({
-      rows: [
-        ['Date', 'Amount (USD)', 'Note', 'Original Currency', 'Description'],
-        ['2026-03-10', '100', 'Salary', 'USD', 'Bank export'],
-        ['2026-03-11', '5', '', 'USD', 'Bank export'],
-      ],
-      columns: {
-        Date: 'date',
-        'Amount (USD)': 'original_amount',
-        'Original Currency': 'original_currency',
-        Description: 'description',
-      },
-    });
-  });
-
-  it('the column of a value gets a number when the file has a column of that name, and a mapped field keeps its column', () => {
-    const rows = [
-      ['Date', 'Original Currency', 'original amount'],
-      ['2026-03-10', 'EUR', '100'],
-    ];
-    const fixed = { original_currency: 'USD', original_amount: '7' };
-    expect(importInput(rows, { 0: 'date', 2: 'original_amount' }, incomeFields, fixed)).toEqual({
-      rows: [
-        ['Date', 'Original Currency', 'original amount', 'Original Currency (2)'],
-        ['2026-03-10', 'EUR', '100', 'USD'],
-      ],
-      columns: { Date: 'date', 'original amount': 'original_amount', 'Original Currency (2)': 'original_currency' },
-    });
-  });
 });
 
 describe('import modes', () => {
@@ -171,20 +114,8 @@ describe('import modes', () => {
     { key: 'received_amount', label: 'Received Amount', required: false },
     { key: 'received_currency', label: 'Received Currency', required: false },
   ];
-  const one: ImportMode = {
-    key: 'one',
-    label: 'One side',
-    fields: ['type', 'amount', 'currency'],
-    needs: [
-      [
-        { name: 'amount', fields: ['amount'] },
-        { name: 'currency', fields: ['currency'] },
-      ],
-    ],
-  };
   const both: ImportMode = {
     key: 'both',
-    label: 'Both sides',
     fields: ['type'],
     sections: [
       { name: 'Sent', fields: ['sent_amount', 'sent_currency'] },
@@ -200,48 +131,12 @@ describe('import modes', () => {
         { name: 'currency', fields: ['received_currency'] },
       ],
     ],
-    swap: [
-      ['sent_amount', 'received_amount'],
-      ['sent_currency', 'received_currency'],
-    ],
   };
-
-  it('a file opens in the mode that maps the most of its columns, the first mode on a tie', () => {
-    expect(pickMode(['Sent Amount', 'Received Currency', 'Amount'], sideFields, [one, both])).toEqual({
-      mode: both,
-      mapping: { 0: 'sent_amount', 1: 'received_currency' },
-    });
-    expect(pickMode(['Note'], sideFields, [one, both]).mode).toBe(one);
-  });
 
   it('a mode needs every group of one of its ways; what is missing is named from the way closest to complete', () => {
     expect(missingNeeds({}, sideFields, both)).toEqual(['amount', 'currency']);
     expect(missingNeeds({ 0: 'received_amount' }, sideFields, both)).toEqual(['currency']);
     expect(missingNeeds({ 0: 'received_amount' }, sideFields, both, { received_currency: 'EUR' })).toEqual([]);
     expect(missingNeeds({ 0: 'sent_amount' }, sideFields, both, { received_currency: 'EUR' })).toEqual(['currency']);
-  });
-
-  it('another mode keeps the fields both show, drops the others, and maps its own fields by name', () => {
-    const switched = switchMode(['Type', 'Amount', 'Sent Amount'], sideFields, both, {
-      mapping: { 1: 'amount' },
-      fixed: { currency: 'EUR', type: 'Bank' },
-      held: { currency: 'EUR' },
-    });
-    // Type keeps its value set by hand, so its column is left alone.
-    expect(switched).toEqual({ mapping: { 2: 'sent_amount' }, fixed: { type: 'Bank' }, held: {} });
-  });
-
-  it('Swap exchanges the columns and the values set by hand of each pair', () => {
-    expect(
-      swapFields(both.swap ?? [], {
-        mapping: { 0: 'type', 1: 'sent_amount' },
-        fixed: { received_currency: 'EUR' },
-        held: { received_currency: 'EUR' },
-      }),
-    ).toEqual({
-      mapping: { 0: 'type', 1: 'received_amount' },
-      fixed: { sent_currency: 'EUR' },
-      held: { sent_currency: 'EUR' },
-    });
   });
 });

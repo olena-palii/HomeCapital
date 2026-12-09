@@ -12,7 +12,6 @@ work like [expense categories](categories.md) with a Passive flag in place of th
 - [Batch update](#batch-update) — change the colour, icon, and passive of many categories in one call
 - [Batch delete](#batch-delete) — delete many categories in one call
 - [Export](#export) — export selected categories as a table (CSV, Excel) with chosen columns
-- [Import](#import) — load categories from a table file (CSV, Excel), row by row
 - [Unknown category](#unknown-category) — built-in category of incomes without a category
 - [Related records](#related-records) — the incomes that point at an income category
 - [Taxes by year](#taxes-by-year) — the share of the incomes of a category expected to go to taxes, a rate per year
@@ -101,26 +100,6 @@ Batch update, batch delete, and export pick their categories as described in the
 - [ ] With Year or Tax % among the columns, a category has one row per year that has a rate, by year ascending, and
       a category without taxes has one row with both blank. Without them a category is one row.
 - [ ] The file is saved as `income-categories-{today}.csv`.
-
----
-
-### Import
-
-**Purpose.** Bulk-add income categories from a table file.
-
-**Rules.**
-
-- [ ] `Name` is required, and `Color`, `Icon`, `Passive`, `Year`, and `Tax %` are optional; a blank `Passive` is not passive; a category imported with a blank colour, or created by an income import, gets a colour of its own: a clear, not grey colour whose hue is as far as possible from the colours of the other categories.
-- [ ] A row with a Year and a Tax % also sets the rate of that year for its category, so a file names a category
-      once per year. A row has both or neither: a year without a tax rate fails with `Tax % is required with a year`,
-      a tax rate without a year with `Year is required with a tax rate`. The tax rate is read in the number format of
-      the file.
-- [ ] A row of a category that is already stored, or named by an earlier row, is imported when it brings the rate of
-      a new year, updated when it brings another rate for a year, and a duplicate when it brings nothing new.
-- [ ] Rows are validated one by one, duplicates are skipped, and the result is reported, as for
-      [Categories](categories.md#import).
-
----
 
 ### Unknown category
 

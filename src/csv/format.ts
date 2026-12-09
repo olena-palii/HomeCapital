@@ -1,4 +1,4 @@
-import { blankDash, filterRows } from './filter';
+import { blankDash, signedRow } from './filter';
 import type { AmountSign } from './filter';
 import { HEADER_ROW_CHOICES } from './header';
 import { uniqueHeaders } from './read';
@@ -173,7 +173,7 @@ function takenRows(rows: string[][], format: StatementFormat, keys: FormatKeys) 
     const amountColumn = amount === undefined ? undefined : columnIndex(header, amount);
     const kept = data.filter(takes(step.filters)).flatMap((row) => {
       // The sign rule of the wizard, row by row: a row it leaves out is not taken by the step.
-      const [signed] = filterRows([header, row], { amountColumn, sign: step.sign, filters: [] }).rows.slice(1);
+      const signed = amountColumn === undefined ? row : signedRow(row, amountColumn, step.sign);
       return signed ? [{ row, signed }] : [];
     });
     return { step, amountColumn, kept };

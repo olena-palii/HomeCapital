@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import type { InstitutionDto } from '@services';
 import { InstitutionsPage } from '../../../src/pages/InstitutionsPage';
@@ -118,25 +118,6 @@ describe('Banks & Brokers page Add', () => {
     await screen.getByRole('button', { name: 'Filters' }).click();
     await screen.getByRole('region', { name: 'Filters' }).getByRole('button', { name: 'Crypto Exchange' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ kind: ['exchange'] });
-  });
-
-  it('the import wizard names the code Ticker Symbol and maps it from a Code or Ticker Symbol column', async () => {
-    for (const header of ['Code', 'Ticker Symbol']) {
-      installApi({ list: listStub(rows) });
-      const screen = await render(<InstitutionsPage />);
-      await screen.getByRole('button', { name: 'Import CSV' }).click();
-      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-      const text = `Kind,Name,${header}\nBroker,Freedom Finance,FFIN\n`;
-      await userEvent.upload(
-        wizard.getByLabelText('CSV file'),
-        new File([text], 'institutions.csv', { type: 'text/csv' }),
-      );
-
-      await expect
-        .element(wizard.getByRole('combobox', { name: 'Column for Ticker Symbol' }))
-        .toHaveTextContent(header);
-      await screen.unmount();
-    }
   });
 
   it('a click on a row opens Institution Details, which links to Accounts of the institution and to Dividends of the broker', async () => {

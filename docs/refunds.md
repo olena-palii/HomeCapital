@@ -68,7 +68,7 @@ classified as that record is, so reports stay clean without sorting every refund
 - [ ] The list filters the refunds with an original, or without one. On Commissions and Taxes the same filter also
       reads the record of a fee that is not a refund ([Fees](fees.md#linking)); any other record is in neither
       answer.
-- [ ] A file, an import, and a batch update of a table neither read nor write the link.
+- [ ] A file and a batch update of a table neither read nor write the link.
 
 ---
 
@@ -152,9 +152,8 @@ really spent or received.
 
 ### All data
 
-**Purpose.** Keep the refunds when all data is exported and imported.
+**Purpose.** Keep the refunds when all data is exported.
 
 **Rules.**
 
-- [ ] The export of all data writes a refund with its amount below zero and without the link to its original, and
-      the import of all data links none: a refund imported this way is linked to no original.
+- [ ] The export of all data writes a refund with its amount below zero and without the link to its original.

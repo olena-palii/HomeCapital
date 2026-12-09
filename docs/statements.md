@@ -135,7 +135,7 @@ a transaction has a history.
 
 **Rules.**
 
-- [ ] A transaction imported before statements were recorded, or by Import All Data, has no history.
+- [ ] A transaction imported before statements were recorded, has no history.
 - [ ] Its Related Records count the statements that wrote it.
 
 ---
@@ -148,5 +148,4 @@ a transaction has a history.
 
 - [ ] Export CSV of the page and `statements.csv` of Export All Data have the time of the import, the file name, the
       institution, the accounts, the period, and the counts, one row per statement.
-- [ ] Import All Data does not read `statements.csv`: the transactions it stores have no statement and no history.
 - [ ] Remove All Data deletes the statements with the transactions, with no undo.

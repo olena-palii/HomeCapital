@@ -12,7 +12,6 @@ currency, so spending in several currencies can be compared and totalled. Bank e
 - [Batch update](#batch-update) — change category, flags, date, currency, or description on many expenses
 - [Batch delete](#batch-delete) — delete many expenses in one call
 - [Export](#export) — export selected expenses as a table with chosen columns
-- [Import](#import) — load expenses from a table file, row by row
 
 ## Global rules
 
@@ -230,45 +229,3 @@ currency.
       `amount` is empty when there is no rate or no default currency was chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `mandatory`, `regular`,
       `subscription`, and `description` can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load expenses from a table file, for example a bank export, without creating
-duplicates when the same file is loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, and `original_currency`, and
-   optionally `category`, `mandatory`, `regular`, `subscription`, and `description`, or says which file column holds each of them
-   (see [Import formats](import.md)).
-2. The app validates each row. Categories are found by name, and a category that does not exist yet is created; a
-   row without a category gets Unknown.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, how many categories were created,
-   a table of the rows skipped as duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Dates and amounts are read in the file's date and number format, given or recognised (see
-      [Import formats](import.md)).
-- [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] Columns `amount` and `currency` are ignored, as are columns whose header is not recognised.
-- [ ] A category name matches an existing category regardless of case, surrounding spaces, or singular and plural
-      (`coffee`, `Coffees` and `Coffee` are one category).
-- [ ] A category name that matches no category creates one with default values, once per name; it is marked as
-      imported. A row that fails validation creates no category. A row whose new category is not a valid category
-      (for example, a name over 100 characters) fails with the reason from Categories.
-- [ ] A blank or missing category cell gives the row the Unknown category. A category name that matches Unknown
-      (`unknown`) gives Unknown too and creates no category.
-- [ ] Blank or missing mandatory and regular cells take the value of the row's category.
-- [ ] A blank or missing subscription cell makes the row not a subscription.
-- [ ] Two expenses are the same when date, original amount (to 2 decimals), original currency, category, and
-      description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical expenses already stored and more in the file, only the extra ones are added: importing the
-      same file twice adds nothing the second time, while several identical purchases in one file are all kept.
-- [ ] An imported expense never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad, too early, or future date, a bad amount, or an unknown currency is not imported; the import
-      continues with the next row. The error table lists all of these problems of the row at once.
-- [ ] Files covering ten years of daily expenses import in one go.

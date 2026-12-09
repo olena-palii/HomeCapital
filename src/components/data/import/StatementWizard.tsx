@@ -521,7 +521,7 @@ export function StatementWizard({
     );
 
   return (
-    <Dialog title="Import Statement" size="wide" onClose={onClose}>
+    <Dialog title="Import Statement" size="wide" busy={step.kind === 'running'} onClose={onClose}>
       <DialogBody>
         {/*
           The whole dialog is at least 300px high, which the smallest window (400px) has room for: the header, the

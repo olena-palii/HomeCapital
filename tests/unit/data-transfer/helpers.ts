@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Papa from 'papaparse';
@@ -34,18 +34,6 @@ export function newDataTransferServices(
   );
 }
 
-/** Writes rows as a CSV file of the folder, as an export writes it. */
-export function writeCsv(folder: string, file: string, rows: string[][]): void {
-  writeFileSync(path.join(folder, file), `\uFEFF${Papa.unparse(rows)}`, 'utf8');
-}
-
-/** A new folder that holds `DATA`, as an export of a filled database writes it. */
-export function dataFolder(): string {
-  const folder = newFolder();
-  for (const file of FILES) writeCsv(folder, file, DATA[file]);
-  return folder;
-}
-
 /** Rows of a CSV file of the folder, header first, without the byte order mark. */
 export function readCsv(folder: string, file: string): string[][] {
   const text = readFileSync(path.join(folder, file), 'utf8').replace(/^\uFEFF/, '');
@@ -57,7 +45,7 @@ export function filesOf(folder: string): string[] {
   return readdirSync(folder).sort();
 }
 
-/** Every file of an exported folder, in import order. */
+/** Every file of an exported folder, in table order. */
 export const FILES = [
   'rates.csv',
   'categories.csv',

@@ -82,26 +82,7 @@ describe('IPC logging', () => {
     );
   });
 
-  it('logs import arguments as the row count, the header, and the options, without the cells', async () => {
-    await newIpc().call(
-      'categories:import',
-      [
-        ['name', 'type'],
-        ['Food', 'expenses'],
-        ['Rent', 'expenses'],
-      ],
-      {
-        columns: { type: 'type' },
-      },
-    );
-    const line = logLines().find((l) => l.includes('categories:import')) ?? '';
-    expect(line).toMatch(
-      /^\[INFO\] categories:import args=rows=2 header=\["name","type"\] options=\{"columns":\{"type":"type"\}\} -> /,
-    );
-    expect(line).not.toContain('Food');
-  });
-
-  it('logs a statement import like an import, with its counts, and no dates or amounts read', async () => {
+  it('logs a statement import with its step names, its counts, and no dates or amounts read', async () => {
     const ipc = newIpc();
     const file = [
       ['date', 'account_number', 'original_amount', 'original_currency'],
@@ -147,17 +128,13 @@ describe('IPC logging', () => {
 
   it('logs a result object as its top-level numbers and array lengths', async () => {
     const ipc = newIpc();
-    await ipc.call('categories:import', [['name'], ['Food'], ['Food'], ['']]);
-    const ids = ipc.services.categories.list().items.map((r) => r.id);
-    await ipc.call('categories:batchDelete', ids);
+    const food = unwrap(ipc.services.categories.create({ name: 'Food' }));
+    await ipc.call('categories:batchDelete', [food.id]);
     expect(
       logLines()
         .filter((l) => l.includes('categories:'))
         .map((l) => l.split(' -> ')[1]),
-    ).toEqual([
-      'imported=1 updated=0 duplicates=1 duplicateRows=2 failed=1 failedRows=2',
-      'deleted=1 failed=0 errors=0',
-    ]);
+    ).toEqual(['deleted=1 failed=0 errors=0']);
   });
 
   it('logs a successful Status without data as ok', async () => {

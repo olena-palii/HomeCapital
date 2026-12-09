@@ -12,7 +12,6 @@ one chosen currency, so dividends in several currencies can be compared and tota
 - [Batch update](#batch-update) — change date, broker, stock, currency, or description on many dividends
 - [Batch delete](#batch-delete) — delete many dividends in one call
 - [Export](#export) — export selected dividends as a table with chosen columns
-- [Import](#import) — load dividends from a table file, row by row
 
 ## Global rules
 
@@ -156,42 +155,3 @@ currency.
       or no default currency was chosen.
 - [ ] An export with the columns `date`, `broker`, `stock`, `original_amount`, `original_currency`, and
       `description` can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load dividends from a table file, for example a broker statement, without creating
-duplicates when the same file is loaded again. Each row is validated on its own so bad rows never block the rest.
-
-**Workflow.**
-
-1. User picks a table file whose header names the columns `date`, `original_amount`, `original_currency`, `broker`,
-   and `stock`, and optionally `description`, or says which file column holds each of them (see
-   [Import formats](import.md)).
-2. The app validates each row.
-3. Rows already stored are skipped; the rest are added and converted.
-4. The app reports how many rows were imported, skipped as duplicates, and failed, a table of the rows skipped as
-   duplicates, and an error table with each failed row and the reason.
-
-**Rules.**
-
-- [ ] Dates and amounts are read in the file's date and number format, given or recognised (see
-      [Import formats](import.md)).
-- [ ] A missing required column fails every row with `<Field> is required`.
-- [ ] Columns `amount` and `currency` are ignored, as are columns whose header is not recognised.
-- [ ] The broker is found by its code or its name, ignoring case: `ibkr` and `interactive brokers` are both IBKR. A
-      code wins over a name. A row whose broker matches no institution fails with `Unknown broker: <value>`; a row
-      whose broker is a bank fails with `Broker must be a broker`.
-- [ ] The account of a row is looked up only when the row gives `account` or `account_number`, among the accounts of its
-      broker; a row with the broker alone has the account Unknown.
-- [ ] The stock is read ignoring case: `aapl` is `AAPL`. A row with an invalid stock fails with the reason of the
-      [global rules](#global-rules). A ticker no stock has adds the stock, and the result reports how many stocks
-      the import added.
-- [ ] Two dividends are the same when date, broker, stock, original amount (to 2 decimals), original currency, and
-      description (ignoring surrounding spaces; blank and missing are the same) match.
-- [ ] With some identical dividends already stored and more in the file, only the extra ones are added: importing the
-      same file twice adds nothing the second time, while several identical dividends in one file are all kept.
-- [ ] An imported dividend never replaces a stored one, so the updated count is always zero.
-- [ ] A row with a bad, too early, or future date, a bad amount, or an unknown currency is not imported;
-      the import continues with the next row. The error table lists all of these problems of the row at once.

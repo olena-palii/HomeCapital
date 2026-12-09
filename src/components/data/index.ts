@@ -19,8 +19,6 @@ export { CannotDeleteDialog, ConfirmDeleteDialog } from './DeleteDialogs';
 export type { CannotDeleteDialogProps, ConfirmDeleteDialogProps } from './DeleteDialogs';
 export { ResyncDialog } from './ResyncDialog';
 export type { ResyncDialogProps } from './ResyncDialog';
-export { ImportWizard } from './import/ImportWizard';
-export type { ImportMore, ImportSetup, ImportWizardProps } from './import/ImportWizard';
 export { StatementWizard } from './import/StatementWizard';
 export type { StatementMore, StatementOutcome, StatementWizardProps } from './import/StatementWizard';
 export { UnmatchedRows, StepList, StepPreviews, StepsStep } from './import/StepsStep';

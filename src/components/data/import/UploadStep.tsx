@@ -15,7 +15,7 @@ export type UploadStepProps = {
 /** True for a file name ending in `.csv`, ignoring case. */
 const isCsv = (file: File) => file.name.toLowerCase().endsWith('.csv');
 
-/** Step 1 of the import wizard: the drop area and Browse Files. */
+/** Step 1 of the statement wizard: the drop area and Browse Files. */
 export function UploadStep({ onFile, error, onError }: UploadStepProps) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);

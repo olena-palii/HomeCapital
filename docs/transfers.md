@@ -13,7 +13,6 @@ expense or an income, with what was sent and what was received each kept on its 
 - [Batch update](#batch-update) — change the type or an account on many transfers
 - [Batch delete](#batch-delete) — delete many transfers in one call
 - [Export](#export) — export selected transfers as a table with chosen columns
-- [Import](#import) — load transfers from a table file, row by row
 
 ## Global rules
 
@@ -206,42 +205,3 @@ into one transfer, and undo a wrong join.
       so an exported file is imported back into the same accounts.
 - [ ] `sent_converted`, `received_converted`, and `currency` hold the converted amounts in a default currency of the
       selection, and are empty without one.
-
----
-
-### Import
-
-**Purpose.** Let the user bulk-load transfers from a table file without creating duplicates when the same file is
-loaded again.
-
-**Rules.**
-
-- [ ] Every exported column except `sent_converted`, `received_converted`, and `currency` is read, and each is
-      optional as a column (see [Import formats](import.md)).
-- [ ] A row may also give one side by the columns of no side, as a row of a bank statement does: `date`, `amount`,
-      `amount_currency`, `description`, and the account by `institution`, `account`, and `account_number`. Its `direction` says which side they are: `outgoing` or `incoming`, in any case; any other value
-      is rejected with `Invalid direction: <value>. Expected format: outgoing | incoming`.
-- [ ] With a direction the sign of `amount` is dropped: `-75` incoming is 75 received.
-- [ ] Without a direction the sign of `amount` says it: an amount that is negative or zero is outgoing, any other
-      incoming. The amount is then taken without its sign, so a zero amount fails as an amount of a side does.
-- [ ] A direction alone, with none of these columns, gives no side.
-- [ ] A value of a side given by its own column stands; the columns of no side fill only what the row leaves blank
-      there. A row may so give one side as a statement does and the other side by its own columns.
-- [ ] A row has a side when any cell of that side is not blank; the side then follows the rules of a side.
-- [ ] A side of a row with no date of its own takes the `date` of no side, else the date of the other side: a file
-      with one date column gives both sides that date. A `date` alone gives no side.
-- [ ] A side of a row with no description of its own takes the `description` of no side: a file with one
-      description column gives it to both sides. A `description` alone gives no side.
-- [ ] A row with no side fails with `A transfer needs at least one side`.
-- [ ] The account of a side is the stored account its four cells name, found as
-      [Accounts](accounts.md#finding-an-account) describes, with the roles `from account` and `to account`.
-- [ ] A side whose cells name no account, or several, fails the row with the reason:
-      `Couldn't find the from account by institution=Monobank, name=Blak`. Each such side gives its own reason.
-- [ ] Nothing is added: neither an account nor an institution.
-- [ ] A row keeps every rule of a transfer.
-- [ ] A row with both sides is already stored when the type and every value of both sides match a stored transfer,
-      whatever parts name the accounts.
-- [ ] A row with one side is already stored when a stored transfer has that side with the same account, date,
-      amount, currency, and description, whatever its other side and its type are: a statement loaded again adds
-      nothing after its transfers were linked.
-- [ ] Rows are counted: of N identical rows, those already stored are skipped.

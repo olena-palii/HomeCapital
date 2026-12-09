@@ -19,7 +19,6 @@ import {
   statusName,
 } from './accounts/accounts';
 import type { AccountStatus } from './accounts/accounts';
-import { labelCell } from './shared/options';
 import { shownNumber } from './shared/shown-number';
 import { institutionOption } from './accounts/institutions';
 import { currencyChoices } from './shared/currency-choices';
@@ -43,9 +42,6 @@ type AccountValues = {
   iban: string;
   start_balances: StartBalanceLine[];
 };
-
-/** The fields of the import wizard: a file row may also bring a start balance of its account. */
-type AccountImport = AccountValues & { start_date: string; start_amount: string; start_currency: string };
 
 /** The lists of the page. */
 type AccountChoices = {
@@ -84,7 +80,7 @@ const startBalanceText = (balance: { amount: number; currency: string }) =>
 const config: DataPageConfig<
   AccountRow,
   AccountFilter,
-  AccountImport,
+  AccountValues,
   ListPage<AccountRow>,
   AccountQuery,
   AccountChoices
@@ -326,22 +322,21 @@ const config: DataPageConfig<
   ] as DataPageConfig<
     AccountRow,
     AccountFilter,
-    AccountImport,
+    AccountValues,
     ListPage<AccountRow>,
     AccountQuery,
     AccountChoices
   >['fields'],
-  valuesOf: (row) =>
-    ({
-      institution_id: String(row.institution_id),
-      name: row.name,
-      currency: row.currency ?? MULTI_CURRENCY,
-      status: row.status,
-      account_number: row.account_number ?? '',
-      iban: row.iban ?? '',
-      // Bulk Update asks for the values of rows that are not accounts of the list: they have no start balances.
-      start_balances: linesOf(row.start_balances ?? []),
-    }) as AccountImport,
+  valuesOf: (row) => ({
+    institution_id: String(row.institution_id),
+    name: row.name,
+    currency: row.currency ?? MULTI_CURRENCY,
+    status: row.status,
+    account_number: row.account_number ?? '',
+    iban: row.iban ?? '',
+    // Bulk Update asks for the values of rows that are not accounts of the list: they have no start balances.
+    start_balances: linesOf(row.start_balances ?? []),
+  }),
   // A write answers with the stored account, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.accounts.create(toInput(values)) as Promise<Result<AccountRow>>,
   update: (id, values) => window.api.accounts.update(id, toInput(values)) as Promise<Result<AccountRow>>,
@@ -353,21 +348,6 @@ const config: DataPageConfig<
     window.api.accounts.batchDelete(selection as never) as Promise<Result<BatchDeleteResult<AccountRow>>>,
   fileName: 'accounts',
   export: (selection, columns) => window.api.accounts.export(selection as never, columns as never),
-  import: {
-    required: ['institution_id', 'name'],
-    // A file names an account once per start balance.
-    optional: ['currency', 'account_number', 'iban', 'status', 'start_date', 'start_amount', 'start_currency'],
-    labels: { start_date: 'Start Date', start_amount: 'Start Amount', start_currency: 'Start Currency' },
-    aliases: { currency: ['CCY'] },
-    // A file names an institution by its name, and no currency and a status as the table does.
-    cells: {
-      institution_id: (id: string, choices) =>
-        choices.institutions?.find((institution) => String(institution.id) === id)?.name ?? '',
-      currency: (code: string) => (code === MULTI_CURRENCY ? MULTI_CURRENCY_LABEL : code),
-      status: labelCell(accountStatusOptions),
-    },
-    run: (rows, columns) => window.api.accounts.import(rows, { columns: columns }),
-  },
 };
 
 /**

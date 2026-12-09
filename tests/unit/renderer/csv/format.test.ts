@@ -130,6 +130,49 @@ describe('applyFormat', () => {
     expect(applyFormat(file, format, keys).steps[0].rows).toEqual([file[0], file[1], file[2]]);
   });
 
+  /** The data rows of this one-column file that a step with these filters takes. */
+  const taken = (cells: string[], filters: FormatStep['filters']) => {
+    const file = [['Kind'], ...cells.map((cell) => [cell])];
+    const format = { ...cardFormat([step({ Kind: 'kind' }, { filters })]), header: file[0] };
+    return applyFormat(file, format, keys)
+      .steps[0].rows.slice(1)
+      .map(([cell]) => cell);
+  };
+
+  it('"one-of" keeps the rows whose trimmed cell is one of the values, "not-one-of" the others', () => {
+    const cells = ['Card', ' Transfer ', '', 'Fee'];
+    const values = ['Transfer', ''];
+    expect(taken(cells, [{ column: 'Kind', condition: 'one-of', values }])).toEqual([' Transfer ', '']);
+    expect(taken(cells, [{ column: 'Kind', condition: 'not-one-of', values }])).toEqual(['Card', 'Fee']);
+  });
+
+  it('"contains" keeps the rows whose cell contains the trimmed text, ignoring case; "not-contains" the others', () => {
+    const cells = ['ATM withdrawal fee', 'Groceries', 'Monthly FEE'];
+    expect(taken(cells, [{ column: 'Kind', condition: 'contains', text: ' Fee ' }])).toEqual([
+      'ATM withdrawal fee',
+      'Monthly FEE',
+    ]);
+    expect(taken(cells, [{ column: 'Kind', condition: 'not-contains', text: 'fee' }])).toEqual(['Groceries']);
+  });
+
+  it('a filter with no values, or with a blank text, is not applied', () => {
+    const filters: FormatStep['filters'] = [
+      { column: 'Kind', condition: 'one-of', values: [] },
+      { column: 'Kind', condition: 'not-one-of', values: [] },
+      { column: 'Kind', condition: 'contains', text: ' ' },
+      { column: 'Kind', condition: 'not-contains', text: '' },
+    ];
+    for (const filter of filters) expect(taken(['Card', 'Fee'], [filter]), filter.condition).toEqual(['Card', 'Fee']);
+  });
+
+  it('a row is taken only when it passes every filter', () => {
+    const filters: FormatStep['filters'] = [
+      { column: 'Kind', condition: 'contains', text: 'card' },
+      { column: 'Kind', condition: 'not-contains', text: 'transfer' },
+    ];
+    expect(taken(['Card', 'Card transfer', 'Fee'], filters)).toEqual(['Card']);
+  });
+
   it('a row taken by two steps is in both', () => {
     const operation = step({ Date: 'day', Amount: 'sum' }, { name: 'Operations' });
     const fee = step(

@@ -148,9 +148,7 @@ when the transaction cannot tell, as at a shop that sells everything.
 - [ ] A text that is not a JSON list of rules is rejected (`The file is not a file of rules`), and nothing is
       stored.
 - [ ] An institution or an account deleted after the rule was saved is left out of the export.
-- [ ] Export All writes `rules.json`; Import All reads it after the categories, the income categories, the
-      institutions, and the accounts, stores the rules whose names are not stored, and leaves the stored ones. Remove
-      All Data removes the rules.
+- [ ] Export All writes `rules.json`. Remove All Data removes the rules.
 
 ---
 

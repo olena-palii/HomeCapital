@@ -301,29 +301,6 @@ describe('Stocks page related investments', () => {
   });
 });
 
-describe('Stocks page import', () => {
-  it.each(['Trading Currency', 'Currency', 'Ccy', 'Quote Currency', 'Listing Currency', 'Price Currency'])(
-    'a column named %s is mapped to Trading Currency; Symbol to Ticker',
-    async (header) => {
-      installApi({});
-      const screen = await render(<StocksPage />);
-      await screen.getByRole('button', { name: 'Import CSV' }).click();
-      const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-      const file = new File([`Symbol,Asset Class,${header},Description\nVT,equities,USD,World\n`], 'stocks.csv', {
-        type: 'text/csv',
-      });
-      await userEvent.upload(wizard.getByLabelText('CSV file'), file);
-
-      const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-      await expect.element(column('Trading Currency')).toHaveTextContent(header);
-      await expect.element(column('Ticker Symbol')).toHaveTextContent('Symbol');
-      await expect.element(column('Asset Class')).toHaveTextContent('Asset Class');
-      await expect.element(column('Description')).toHaveTextContent('Description');
-      await expect.element(wizard.getByText('Ticker Symbol *', { exact: true })).toBeVisible();
-    },
-  );
-});
-
 describe('Stocks page price status', () => {
   const rows = [
     stock(1, { ticker: 'VT' }),

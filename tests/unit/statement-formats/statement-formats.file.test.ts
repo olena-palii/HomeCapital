@@ -275,12 +275,12 @@ describe('StatementFormatService: formats as a file', () => {
     const card = unwrap(
       other.services.cards.create({ account_id: target.current.id, name: 'Black', currency: 'UAH', last_four: '0727' }),
     );
-    expect(other.services.statementFormats.importNew(saved())).toMatchObject({ ok: true, data: { imported: 1 } });
+    expect(other.services.statementFormats.importFile(saved())).toMatchObject({ ok: true, data: { imported: 1 } });
     expect(other.services.statementFormats.all()[0]).toMatchObject({ card: String(card.id) });
 
     const missing = withFile();
     northbank(missing.services);
-    expect(missing.services.statementFormats.importNew(saved())).toEqual({
+    expect(missing.services.statementFormats.importFile(saved())).toEqual({
       ok: false,
       issues: [{ field: 'formats', message: 'Format "Card": Card "Black UAH •• 0727" is not found' }],
     });

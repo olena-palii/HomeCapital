@@ -12,7 +12,6 @@ stays on, also after the card is issued again with other digits.
 - [Batch update](#batch-update) — change account, currency, or status on many cards
 - [Batch delete](#batch-delete) — delete many cards in one call
 - [Export](#export) — export selected cards as a table with chosen columns
-- [Import](#import) — load cards from a table file, row by row
 - [Picking a card](#picking-a-card) — the list the card fields offer
 
 ## Global rules
@@ -114,24 +113,6 @@ Batch update, batch delete, and export pick their cards as described in the
 - [ ] `currency` shows `Multi-currency` for a card without a currency; the status is written with a capital letter.
 - [ ] The file is saved as `cards-{today}.csv`.
 - [ ] An export can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Bulk-add cards from a table file.
-
-**Rules.**
-
-- [ ] `Name` and `Last Four Digits` are required; the parts of the account, `Currency`, and `Status` are optional.
-- [ ] The account of a row is the stored account its institution, account name, and account number name, as
-      [Finding an account](accounts.md#finding-an-account) finds it; a row that names none, or several, fails with
-      that reason. Nothing is added.
-- [ ] A blank currency, or `Multi-currency` in any case, is no currency.
-- [ ] A row whose card is already stored, or appears earlier in the file, is a duplicate and skipped.
-- [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
-
----
 
 ### Picking a card
 

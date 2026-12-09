@@ -57,11 +57,9 @@ export type FilterStepProps = {
   typed?: boolean;
   /** A cell of a dash alone is a blank value among the choices, as a statement format reads it. */
   dashBlank?: boolean;
-  /** True after Next with no row to import: the count line is an error then, while no row passes. */
-  checked: boolean;
 };
 
-/** Step 3 of the import wizard: which rows of the file are imported. */
+/** Filter of a step of a statement format: which rows of the file the step takes. */
 export function FilterStep({
   rows,
   sign,
@@ -72,7 +70,6 @@ export function FilterStep({
   kept,
   typed = false,
   dashBlank = false,
-  checked,
 }: FilterStepProps) {
   // The typed values of each line as typed, so a comma or a space at the end stays while the next value is typed.
   const [texts, setTexts] = useState<Record<number, string>>({});
@@ -238,14 +235,7 @@ export function FilterStep({
         </Button>
       </div>
       {/* Typed values have no rows to count. */}
-      {!typed &&
-        (checked && kept === 0 ? (
-          <p role="alert" className="font-body text-danger-light">
-            No rows match the filters
-          </p>
-        ) : (
-          <RowCount kept={kept} total={rows.length - 1} />
-        ))}
+      {!typed && <RowCount kept={kept} total={rows.length - 1} />}
     </div>
   );
 }

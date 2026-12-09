@@ -4,7 +4,6 @@ import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { labelCell } from './shared/options';
 import { kindIcons, kindNames } from './accounts/institutions';
 
 /** The kinds the user picks; Cash is built in. */
@@ -103,15 +102,6 @@ const config: DataPageConfig<
   batchDelete: (selection) => window.api.institutions.batchDelete(selection),
   fileName: 'institutions',
   export: (selection, columns) => window.api.institutions.export(selection, columns as (keyof InstitutionDto)[]),
-  import: {
-    required: ['name', 'kind'],
-    optional: ['code'],
-    // A kind set by hand reads as in the table.
-    cells: { kind: labelCell(kindOptions) },
-    // A file exported from the page names it Code, as the table does.
-    aliases: { code: ['Code', 'Ticker Code', 'Ticker'] },
-    run: (rows, columns) => window.api.institutions.import(rows, { columns: columns }),
-  },
 };
 
 /** Accounts → Banks & Brokers (user-interface.md 5.11). */

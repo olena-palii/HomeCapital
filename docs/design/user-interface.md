@@ -53,7 +53,7 @@ In a dark theme the surfaces are dark and the texts light. `primary` is a gray l
 | Role               | Light            | Dark             | Where it is used                                                                                               |
 | ------------------ | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
 | `surface`          | `#ffffff`        | `#1f1f22`        | Header bar, working area, tables, dialogs, inputs, secondary buttons                                           |
-| `surface-muted`    | `#f9fafb`        | `#26262a`        | Sidebar, table header row, row hover, filter panel, comparison cards, file card in import                      |
+| `surface-muted`    | `#f9fafb`        | `#26262a`        | Sidebar, table header row, row hover, filter panel, comparison cards                                           |
 | `surface-subtle`   | `#f3f4f6`        | `#2e2e32`        | Category badges, Total row in report tables, hidden legend buttons                                             |
 | `surface-elevated` | `#ffffff`        | `#2a2a2f`        | Details panel, dropdown option lists, popovers, calendar popups                                                |
 | `neutral-halo`     | `#f3f4f6`        | `#71717a` at 30% | Halo of a neutral status dot                                                                                   |
@@ -87,7 +87,7 @@ In a dark theme the surfaces are dark and the texts light. `primary` is a gray l
 | `danger-halo`    | `#fee2e2` | `#cf4f4a` at 30% | Halo of a danger status dot                                                                                                         |
 | `danger-border`  | `#fecaca` | `#7d2f28`        | Border of error message boxes                                                                                                       |
 | `danger-light`   | `#c8322c` | `#e8847f`        | Field validation errors and the border of a field with an error, unfavorable change arrow, unfavorable difference in chart tooltips |
-| `danger`         | `#bf2b26` | `#c6433e`        | Delete button, error icons, failed wizard step, unfavorable change, danger status badges                                            |
+| `danger`         | `#bf2b26` | `#c6433e`        | Delete button, error icons, unfavorable change, danger status badges                                                                |
 | `danger-strong`  | `#a3201c` | `#a83531`        | Hover of the Delete button and of clickable danger status badges                                                                    |
 | `danger-text`    | `#991b1b` | `#f0aaa3`        | Title and text of error message boxes and of the failed import result, text of soft danger status badges                            |
 | `success-soft`   | `#dcfce7` | `#12301f`        | Background of success message boxes                                                                                                 |
@@ -228,12 +228,12 @@ All sizes come from the default Tailwind scale, where one spacing step is 4px.
 
 #### Corner Radius
 
-| Radius        | Value | Used for                                                                                                                                                                                                                         |
-| ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Small         | 4px   | Checkboxes, toggle button groups, tooltips                                                                                                                                                                                       |
-| Medium        | 6px   | Buttons, header icon buttons, inputs, search field, dropdowns and their option lists, date and text areas, category badges, color swatches, legend buttons                                                                       |
-| Large         | 8px   | Every bordered area that groups content: data tables, report tables, filter panel, total block, comparison cards, dialogs, and the boxes in the import wizard (drop area, file card, status messages, preview table, result box) |
-| Full (circle) | 50%   | Wizard step numbers, icon circles in Confirm Deletion and Cannot Delete, color dots in chart legends and tooltips, the import spinner                                                                                            |
+| Radius        | Value | Used for                                                                                                                                                                                                              |
+| ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Small         | 4px   | Checkboxes, toggle button groups, tooltips                                                                                                                                                                            |
+| Medium        | 6px   | Buttons, header icon buttons, inputs, search field, dropdowns and their option lists, date and text areas, category badges, color swatches, legend buttons                                                            |
+| Large         | 8px   | Every bordered area that groups content: data tables, report tables, filter panel, total block, comparison cards, dialogs, and the boxes in the import wizard (drop area, status messages, preview table, result box) |
+| Full (circle) | 50%   | Wizard step numbers, icon circles in Confirm Deletion and Cannot Delete, color dots in chart legends and tooltips, the import spinner                                                                                 |
 
 The header, the sidebar, menu items, and sidebar tabs have square corners.
 
@@ -312,7 +312,7 @@ All icons come from the Lucide icon set.
 | `ArrowDownLeft / ArrowUpRight`                                    | The Buy and Sell operations of an investment                                                                                                                                                                  |
 | `WalletMinimal`                                                   | An account, in the Type badge of an account                                                                                                                                                                   |
 | `ChartLine`                                                       | Stock prices                                                                                                                                                                                                  |
-| `FileText`                                                        | Taxes (sidebar); the selected file in the CSV import wizard                                                                                                                                                   |
+| `FileText`                                                        | Taxes (sidebar); the file of the CSV import wizard                                                                                                                                                            |
 | `Scale`                                                           | Commissions                                                                                                                                                                                                   |
 | `Building2`                                                       | Banks & Brokers (sidebar); a broker in Kind badges and institution fields; the Broker type of a commission                                                                                                    |
 | `CreditCard`                                                      | A card, before its name on Cards; Cards in the menu                                                                                                                                                           |
@@ -450,7 +450,7 @@ All dialogs share the same frame: Add / Edit, Bulk Update, Confirm Deletion, Can
 Only basic keyboard support is needed. Native browser behavior is used for everything else.
 
 - **Focus**: when a dialog opens, the focus goes to its first field; a dialog without fields focuses the close button **X**. When the dialog closes, the focus returns to the element that opened it.
-- **Enter** in a single-line field presses the button that completes the input: **Save** (Add / Edit), **Update** (Bulk Update), and in the CSV Import Wizard **Next** on Map and **Import** on Confirm. Enter does nothing while that button is disabled. Dialogs that only confirm or inform (Confirm Deletion, Cannot Delete, Add to Default Currencies, the Upload and Result steps of the wizard) have no such button.
+- **Enter** in a single-line field presses the button that completes the input: **Save** (Add / Edit), **Update** (Bulk Update), and in the CSV Import Wizard **Next** and, on Preview, **Import**. Enter does nothing while that button is disabled. Dialogs that only confirm or inform (Confirm Deletion, Cannot Delete, Add to Default Currencies, the Upload and Result steps of the wizard) have no such button.
   - Everywhere else Enter does what the focused element does: it presses the focused button (for example Back or Cancel, reached with Tab), opens a closed dropdown, picks the highlighted option in an open one, and adds a new line in a multi-line text field.
 - **Esc** closes the open dialog or dropdown without changes. It closes only the topmost one: if a dropdown is open inside a dialog, the first Esc closes only the dropdown, and a second Esc closes the dialog. Esc in a search field with text only clears the search.
 - **Tab** / **Shift+Tab** move between fields, buttons, and tabs in their visual order. In an open dialog they stay inside it: after the last element the focus goes back to the first. Arrow keys work as native controls normally handle them. No custom shortcuts are added.
@@ -679,10 +679,10 @@ A choice in the group of the kind not shown now changes nothing on screen until 
 
 ### 4.1 Data Page
 
-**All pages on the Data tab share the same layout and table behavior.** This section describes that behavior once. Everything specific to a page (columns, sorting, filters, dialog fields, import fields, and so on) is in that page's card in [5. Data Pages](#5-data-pages).
+**All pages on the Data tab share the same layout and table behavior.** This section describes that behavior once. Everything specific to a page (columns, sorting, filters, dialog fields, and so on) is in that page's card in [5. Data Pages](#5-data-pages).
 
 ```
-Title                                   [+ Add] [Import CSV] [Export CSV]
+Title                                              [+ Add] [Export CSV]
 Total expenses
 32,919.92 EUR
 248 matching records
@@ -706,11 +706,11 @@ The page title is in Title style. The title row keeps the height of the page hea
 
 #### Page Header Buttons
 
-| Button         | Icon       | Style     | Action                                                            |
-| -------------- | ---------- | --------- | ----------------------------------------------------------------- |
-| **Add**        | `Plus`     | Primary   | Opens the Add dialog ([4.2](#42-add--edit-dialog)).               |
-| **Import CSV** | `Upload`   | Secondary | Opens the CSV import wizard ([4.5](#45-csv-import-wizard)).       |
-| **Export CSV** | `Download` | Secondary | Saves all matching records as a CSV file ([4.6](#46-csv-export)). |
+| Button         | Icon       | Style     | Action                                                             |
+| -------------- | ---------- | --------- | ------------------------------------------------------------------ |
+| **Add**        | `Plus`     | Primary   | Opens the Add dialog ([4.2](#42-add--edit-dialog)).                |
+| **Import CSV** | `Upload`   | Secondary | Transactions only: the [CSV import wizard](#45-csv-import-wizard). |
+| **Export CSV** | `Download` | Secondary | Saves all matching records as a CSV file ([4.6](#46-csv-export)).  |
 
 #### Toolbar
 
@@ -1005,30 +1005,27 @@ This dialog confirms deleting data the app downloaded and downloading it again: 
 
 ### 4.5 CSV Import Wizard
 
-The wizard opens from **Import CSV**. Its title is "Import from CSV". The importable fields of each page are listed in its card.
+Only Transactions imports a file, through the wizard of statements, which opens from **Import CSV**. Its title is "Import Statement". A file is read by a statement format: how the files of one kind of one institution are read, as one or more steps. A step is one named reading of the file (its Map and its Filter); a row taken by several steps gives a transaction per step, and a row no step takes is not imported.
 
-While a page stays open it remembers how its last import was set, from the moment Import is clicked: the mode, the mapping, and the values set by hand of Map, and the Amount rule and the filters of Filter. A file whose header row has the same columns in the same order opens set that way, also when a file setting reads it again; any other file is mapped from scratch. Leaving the page forgets it.
-
-A step indicator at the top shows **1 Upload → 2 Map → 3 Filter → 4 Confirm → 5 Result**:
+A step indicator at the top shows **1 Upload → 2 Format → 3 Steps → 4 Preview → 5 Result**:
 
 - The current step has a `primary` circle with its number in `on-primary`.
 - Completed steps have a `success` circle with a `CircleCheckBig` icon.
 - Future steps have a `border` circle with a `text-muted` number.
 - Between the steps is a 16px `text-faint` `ChevronRight`, 12px from the steps beside it, the same in every state; the indicator is centered. Where the indicator is narrower than 512px, as in the narrowest window, the steps and chevrons are 8px apart and a name 6px from its circle, so every step name still shows whole.
-- In a dialog narrower than a standard one, the fields of a step take new lines instead of being squeezed: the file settings of Map stand one under another, and the value of a filter goes under its column and condition. Nothing scrolls sideways but a wide preview table.
-- On the Result step, if the import was fully successful, every step turns `success`. If there were errors, the Result circle turns `danger` with an `CircleAlert` icon.
+- In a dialog narrower than a standard one, the fields of a step take new lines instead of being squeezed: the file settings stand one under another, and the value of a filter goes under its column and condition. Nothing scrolls sideways but a wide preview table.
 
 Closing the wizard in any way resets it to the Upload step. The wizard can be closed at any step except while an import is running: then X is disabled and Esc does nothing, so the outcome of the import is not lost.
 
-**After an import finishes**, whether it worked or failed and whether or not the wizard is still open:
+**After an import finishes**, whether it worked or failed:
 
 - the table refreshes and returns to page 1;
 - the selection is cleared;
 - the year list is refreshed ([3.4 Year Filter](#34-year-filter)).
 
-The file is read on the user's computer; only the rows the Filter step lets through and the column mapping are sent to the import. A value set by hand is sent as a column of its own, headed by the name of its field, after the columns of the file, so the duplicates and errors files have it too.
+The file is read on the user's computer; only the rows each step takes and its column mapping are sent to the import. A value set by hand is sent as a column of its own, after the columns of the file.
 
-#### Step 1: Upload
+#### Upload
 
 - A dashed drop area with a `border-strong` border, a 40px `text-faint` `Upload` icon, the text "Drop your CSV file here" in Subheading style, the `text-muted` hint "One .csv file, comma, semicolon, tab, or pipe separated", and a wide primary **Browse Files** button.
 - While a file is dragged over the area, the border turns `primary` and the background `surface-muted`.
@@ -1036,48 +1033,55 @@ The file is read on the user's computer; only the rows the Filter step lets thro
   - **Browse Files** opens the system file dialog limited to `.csv` files, so other files cannot be picked there.
   - A file of another type dropped on the area is not opened. Instead, the `danger-light` text "Only CSV files can be imported." appears under the drop area. It disappears as soon as a `.csv` file is dropped or picked. Only one file can be imported at a time; if several files are dropped, only the first `.csv` file is used.
 - A file with nothing to import stays on Upload with a `danger-light` text under the drop area: "The file is empty." when it has no rows, "The file has no rows to import." when it has only a header, "The file could not be read." when it cannot be opened, such as a file deleted after it was picked.
-- Headers are trimmed. An empty header is named `Column {N}` (counting from 1), and a header that repeats an earlier one, ignoring case, gets a number: `Name (2)`, `Name (3)`, skipping a name the file already has. These names are shown on Map and head the duplicates and errors files.
-- Button: **Cancel**.
+- Headers are trimmed. An empty header is named `Column {N}` (counting from 1), and a header that repeats an earlier one, ignoring case, gets a number: `Name (2)`, `Name (3)`, skipping a name the file already has.
+- Button: **Cancel**, and **Next** after Back from Format.
 
-#### Step 2: Map
+#### Format
 
-- A file card (`FileText` icon) shows the file name and "{N} columns detected".
-- **File settings**: three single-select dropdowns in one row, each a third of it (one under another where the row is narrower than 448px), between the file card and the mapping list. All are detected automatically when the file is uploaded, and the detected value is selected.
+- **Format**: one framed block (`surface-muted`, `rounded-lg`) named "Format and account". Its first row: **Format** (dropdown of the stored formats that fit the file, the one used last chosen, and **No format**) with a soft green `found` badge while a stored format is applied; and on the right the institution of the format as text, after the icon of its kind, or with No format the **Institution** dropdown (with the icons of the kinds; "Institution is required" after Next without one). Under them, in one row, **Account**, the account of the file: **From the rows** first, then the accounts of the institution, each without the institution (`Main CZK 47••••3344`); and **Card**: **No card** first, then the cards of the institution, or of the account chosen, active first, each as `Black UAH •• 0727` with Closed after a closed one. Picking a card sets Account to its account; picking another account, or From the rows, clears a card not of it; No card clears the card and keeps the account; another institution shows no card. A format stores the account and the card and opens with both; the import sends the card, whose currency the rows of the account of the file without a currency take. A Caption hint under the row, "Used for rows that get no account from their step". Under it **Time zone**, the zone the file writes its dates and times in: a searchable dropdown of the catalog of time zones, `UTC` first, then in the alphabetical order of region and city; an option reads `Europe, Prague` with `UTC+01:00 / +02:00` after it in muted Caption (`UTC+04:00` for a zone with one offset), and `UTC` alone; the search finds a zone by its region, its city, its country, and its name ([Import formats](../import.md#time-zones)). A format that fits the file fills it; a file no format fits starts with the zone of the computer. Then the button **File: {name}** (`FileText`), which picks another file, the [file settings](#file-settings), and "Preview (first 5 rows)" of the table. A format fits a file when every column its steps map and every column they filter by is a header of one of its top 50 rows; headers are compared ignoring case, surrounding spaces, and text in round brackets, so `Amount (EUR)` and `Amount (USD)` are one column.
+- Buttons: **Back** (returns to Upload) and **Next** (goes to Steps).
 
-  | Setting        | Options                                                                                                                          | Automatic detection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-  | -------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Separator**  | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                                                      | The character that splits the most of the 10 rows after the header row into as many columns as it; the header row is found as for **Header row**, among the rows this character gives. A character that does not split the header does not count. A tie goes to the first in the list; Comma when none splits the header.                                                                                                                                                                                                                                                                                                                                |
-  | **Encoding**   | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western)                                       | UTF-8 if the file starts with a UTF-8 byte order mark or the whole file is valid UTF-8. Otherwise the Windows encoding whose first 64 KB have the most plausible words: words with letters outside ASCII whose letters are all Cyrillic, or all Latin with at most half of them outside ASCII. A tie goes to Windows-1251, then 1252, then 1250. Central European text reads as plausible words in 1252 too ("Příchozí" as "Pøíchozí"), so a tie between 1252 and 1250 goes to 1250 when at least a tenth of the words have a sign of it: the letters ý, š, ž, or two letters outside ASCII side by side of which 1250 reads one otherwise ("øí", "Èá"). |
-  | **Header row** | The top rows of the file that have a row after them, 50 at most, each named by its number and its cells: `3: Date, Amount, Kind` | The first of the top 50 rows with as many cells as most rows of the file have, more than half of them filled; of two numbers of cells as common, the larger. Row 1 when none of them has.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-  - Changing a setting reads the file again with the new value and keeps the other two. Then "{N} columns detected", the mapping list, and the status message are rebuilt: the automatic mapping runs again from scratch, and earlier manual choices are dropped.
-  - The table starts at the header row: the rows above it, such as the summary of a bank statement, are not shown, counted, or imported. Rows are numbered without the empty lines of the file.
-  - If only one column is found, a warning message box appears above the mapping list: "Only one column was found. Check the separator."
+#### File Settings
 
+Three single-select dropdowns in one row, each a third of it (one under another where the row is narrower than 448px). All are detected automatically when the file is uploaded, and the detected value is selected.
+
+| Setting        | Options                                                                                                                          | Automatic detection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Separator**  | Comma `,` / Semicolon `;` / Tab / Pipe `\|`                                                                                      | The character that splits the most of the 10 rows after the header row into as many columns as it; the header row is found as for **Header row**, among the rows this character gives. A character that does not split the header does not count. A tie goes to the first in the list; Comma when none splits the header.                                                                                                                                                                                                                                                                                                                                |
+| **Encoding**   | UTF-8 / Windows-1251 (Cyrillic) / Windows-1250 (Central European) / Windows-1252 (Western)                                       | UTF-8 if the file starts with a UTF-8 byte order mark or the whole file is valid UTF-8. Otherwise the Windows encoding whose first 64 KB have the most plausible words: words with letters outside ASCII whose letters are all Cyrillic, or all Latin with at most half of them outside ASCII. A tie goes to Windows-1251, then 1252, then 1250. Central European text reads as plausible words in 1252 too ("Příchozí" as "Pøíchozí"), so a tie between 1252 and 1250 goes to 1250 when at least a tenth of the words have a sign of it: the letters ý, š, ž, or two letters outside ASCII side by side of which 1250 reads one otherwise ("øí", "Èá"). |
+| **Header row** | The top rows of the file that have a row after them, 50 at most, each named by its number and its cells: `3: Date, Amount, Kind` | The first of the top 50 rows with as many cells as most rows of the file have, more than half of them filled; of two numbers of cells as common, the larger. Row 1 when none of them has.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+- Changing a setting reads the file again with the new value and keeps the other two. The formats that fit are found anew, and the steps keep their columns, which they name by header.
+- The table starts at the header row: the rows above it, such as the summary of a bank statement, are not shown, counted, or imported. Rows are numbered without the empty lines of the file.
+
+#### Steps
+
+- **Steps**: a table of the steps, Step, Account (the step's own account, `From the rows`, or the account of the file with ` (file)`), Rows, and In other steps, with Edit and Delete icon buttons; a click on a row opens its details (Filter, Sign, Set, Columns); a step whose amount includes the commission shows a second pill "Includes commission" next to its Sign. A step that names no account while the file has none is marked `Maps no account`. Under the table **Add step** and "Unmatched Rows Preview (first 5 rows)" with **Download** and "25 rows are not taken by any step". Next with no step, or with no row taken, stays with an error.
+- Buttons: **Back** (returns to Format) and **Next** (goes to Preview).
+
+A step opens in a view of its own with Map, Filter, and Preview under an indicator of their own. **Back** on its Map leaves the step as it was; **Done** on its Preview keeps it and returns to Steps.
+
+#### Map of a Step
+
+- **Step name**, `Transactions` for a new step. A new step starts with the columns mapped by the names and the aliases of the fields.
 - A message box shows whether the mapping is complete:
-
   - Success: "All required fields are mapped".
   - Warning: "Please map all required fields: …", the missing fields separated by commas.
-  - A page may name a group of fields of which at least one has to take a column or a value set by hand, such as the parts that name the account of a balance. While none of them does, the group has a warning of its own under the one of the required fields: "Please map at least one {group} field: …", the fields of the group separated by commas. Success shows only when no warning does.
-  - A page with modes names instead, for each mode, the groups its mapping needs, or several sets of them of which one is enough. While no set is complete, one warning under the one of the required fields names the groups still missing from the set closest to complete (the first of those as close): "Please map: account, date, amount, currency".
-
-- A page may offer several ways to map a file, such as one side of a transfer or both. Above the list, under its title, a toggle group of the modes, and on the right, in a mode that pairs its fields, the secondary button **Swap** (`ArrowUpDown`). A mode lists only its own fields: first those of no section, then each section under its name in Label style, `text-heading`, such as Sent and Received. A file opens in the mode under which the most of its columns are mapped automatically, the first mode when as many. Another mode keeps the columns and values set by hand of the fields it also shows, drops those of the others, and maps its own fields still without a source automatically, from the columns no field has. Swap exchanges the columns and the values set by hand of each pair of fields, such as From Institution and To Institution, Sent Amount and Received Amount.
-
-- A list, "Map {record} fields to CSV columns", has one row per importable field, in the standard field order: the required fields, then the optional ones. Each row shows the field name on the left, required fields marked with `*` (`Name *`), and on the right a dropdown of where its value comes from:
-
+  - While the file has no account, a step has to give the account of its rows: "Please map at least one account field: Account, Account Number, Card Number". Success shows only when no warning does.
+- A list, "Map statement fields to CSV columns", shows the fields in the groups of the mode of the institution chosen on Format ([5.19](#519-transactions)), each group under its name in Label style, `text-heading`; another institution regroups the fields and keeps what the steps map. Each row shows the field name on the left, required fields marked with `*` (`Date *`), and on the right a dropdown of where its value comes from:
   - **Do not import**: the field takes no value from the file.
-  - **Set a value**: the field takes one value set by hand for every row, such as a currency the file does not name. The row gets a second line: "Value for every row" in `text-muted` on the left, and on the right, under the dropdown and up to 240px wide, the input of the value. The input is the field of the Add dialog without its label (the date field, the currency dropdown, the amount field, a category or institution dropdown with the stored ones, a checkbox, a toggle group), and starts with what a new record starts with; a currency the dialog does not have takes a dropdown with search of every currency, as the currency field of the dialogs, and starts empty; any other field the dialog does not have, or does not show now, takes a text field. The parts that name the account of a balance take Institution (dropdown with search of the institutions of the accounts), Account Name (a text field that suggests the names of the accounts, of the institution set by hand when there is one), and Account Number (a text field, "Enter account number"). The value is read like a cell of the file: a category, an institution, or a broker goes by its name or code, a flag as Yes or No, and a choice of a fixed list (a type, a kind, a status, a target) by its name as the table shows it, such as Broker. The value imported and previewed is the one its input shows, also when another value set by hand decides it: Investment of a commission is Yes while the type set by hand is Broker. A required field counts as mapped once the value is not blank; a blank value of an optional field is not imported.
-  - Every column of the file, by its header. Columns whose header matches a field name (ignoring case) are mapped automatically. If several columns match one field, it gets the first of them.
+  - **Set a value**: the field takes one value set by hand for every row, such as a currency the file does not name. The row gets a second line: "Value for every row" in `text-muted` on the left, and on the right, under the dropdown and up to 240px wide, the input of the value: the accounts of the institution for Account, a dropdown with search of every currency for a currency, a text field for any other field. A required field counts as mapped once the value is not blank; a blank value of an optional field is not imported.
+  - Every column of the file, by its header. A field that takes only a value set by hand offers none.
   - Each column goes into only one field. A column already mapped to another field is greyed out and cannot be picked; a hint names that field: "Mapped to {field}".
-
+- If the file has only one column, a warning message box appears above the list: "Only one column was found. Check the separator."
 - Under the list, "Not imported: …" in Caption style, `text-muted`, names the columns of the file mapped to no field, separated by commas. It is not shown when every column is mapped.
+- Buttons: **Back** and **Next** (goes to Filter). Next is always enabled. While the step has no name or another step has it, a required field is not mapped, or the account is not given, Next stays on Map and each warning becomes an error message box.
 
-- Buttons: **Back** (returns to Upload) and **Next** (goes to Filter). Next is always enabled. If a required field is not mapped, or no field of a group is, Next stays on Map and each warning becomes an error message box listing the fields that are missing.
+#### Filter of a Step
 
-#### Step 3: Filter
+Says which rows of the file the step takes. A statement mixes rows of different meaning, such as money spent in one column and money received in another; a step takes the rows of one of them.
 
-Says which rows of the file are imported. A statement mixes what belongs to different tables, such as money spent with a minus and money received without one; this step takes the rows of one of them.
-
-- **Amount**: a single-select dropdown of what the import does with the sign of the amount, shown when the amount field (Original Amount) is mapped to a column of the file. It starts with **As is**.
+- **Amount**: a single-select dropdown of what the import does with the sign of the amount, shown when Amount is mapped to a column of the file. It starts with **As is**.
 
   | Option            | Rows that pass | Sign of the amount  |
   | ----------------- | -------------- | ------------------- |
@@ -1099,50 +1103,35 @@ Says which rows of the file are imported. A statement mixes what belongs to diff
   - **contains** and **does not contain** are offered for every column. Their value is a text field for one phrase, with the placeholder "Enter text", matched ignoring case.
   - A new line takes the first column, with **is one of** when that column allows it, else **contains**.
   - Another condition keeps the value while it takes the same kind of value. Another column keeps a text condition with its phrase; a choice of values starts empty, or becomes **contains** with an empty phrase when the column has more than 50 distinct values.
-  - A row is imported when it passes the Amount option and every filter. A filter with no values chosen, or with a blank phrase, is not applied.
+  - A cell of a dash alone is a blank value.
+  - A row is taken when it passes the Amount option and every filter. A filter with no values chosen, or with a blank phrase, is not applied.
 
-- Under the filters, a `text-muted` line counts the rows, updated on every change: "128 of 540 rows will be imported".
+- Under the filters, a `text-muted` line counts the rows, updated on every change: "128 of 540 rows will be imported". Without a file, in the format editor, there is no count, and the values of a filter are typed, separated by commas.
 
-- Buttons: **Back** (returns to Map) and **Next**. Next is always enabled. If no row passes, Next stays on Filter and the count line becomes the `danger-light` text "No rows match the filters" until a row passes again.
-
-- Back and Next between Map, Filter, and Confirm keep the mapping, the values set by hand, the Amount option, and the filters. Reading the file again (another file, separator, or encoding) clears them. Filters are not kept after the wizard closes.
-
-#### Step 4: Confirm
-
-- "Data Preview (first 5 rows)": a small table that shows the first 5 rows that pass the Filter step, and only the fields with a column or a value set by hand, in the standard field order, leaving out a field that takes only a value set by hand (Institution and Account on Transactions), headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file, an amount with its sign as the Amount option leaves it, and a value set by hand is in every row; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways.
-- Under the table, the same count line as on Filter: "128 of 540 rows will be imported".
-- A page may add dates that go with the import, above the preview, such as the period of a statement (Statement From and Statement To on Transactions), side by side, each as wide as its field. They start with what the page gives for the rows to import, asked each time Confirm opens from Filter, and the user may change them.
-- Buttons: **Back** (returns to Filter) and **Import**.
-- An import may answer with a question before it stores anything, such as account numbers no account has. The wizard then returns to Confirm with a warning message box above the dates: the title of the question and its lines. The footer shows the two buttons of the question in place of Back and Import: the confirming one (primary) runs the import again with the answer, the other closes the question and leaves Confirm as it was, with nothing stored.
-
-#### Step 5: Result
-
-The backend parses the rows, converts values, and detects duplicates. It returns statistics (imported, duplicates, errors), and this step shows them.
-
-- While the import runs, the same panel as the outcome, in grey (`surface-muted` background, `border` border), shows a 48px spinner, "Importing data...", the file name and the number of rows being imported ("categories.csv · 124 rows", with a `FileText` icon), and "This may take a few moments". It shows for at least 400 ms, like every loading indicator, so a quick import does not flash. The footer stays, as high as with buttons, but shows no buttons during this time.
-- The outcome is a centered panel with a rounded border, tinted in its color (`success-soft` background with a `success-border` border, or `danger-soft` with `danger-border`): a 48px icon, the title in Heading style, and the details under it, one per line, the icon in the bright color (`success` or `danger`), the title and the details in the text shade (`success-text` or `danger-text`).
-- **Success** (`CircleCheckBig`): "Import Successful!" followed by "Successfully imported N record(s)". If any duplicates were skipped, the panel also shows "N duplicate(s) skipped". If the Filter step left rows out, a line after the counts says how many: "412 rows filtered out".
-- **Error** (`CircleAlert`): "Import Completed with Errors!" followed by the number imported, the number of skipped duplicates, and "N error(s) occurred".
-- A page may add lines of its own after "Successfully imported N record(s)", each shown only when its count is above 0: "2 records updated", "1 record changed", "3 accounts created".
-- If the import could not run at all, an **error** panel "Import Failed" shows the reason, and the Result circle turns `danger`. Only **Close** is shown.
-- Buttons, in the footer in this order:
-  - **Download Duplicates** (`Download` icon) appears only if duplicates were skipped. It saves `{page}-duplicates-{today}.csv`, without the year on any page, for example `categories-duplicates-2026-11-20.csv`.
-  - **Download Errors** (`Download` icon) appears only if some rows failed. The downloaded file contains the original rows plus an `Error` column. It saves `{page}-errors-{today}.csv`, without the year on any page.
-  - Both open the system save dialog and write UTF-8 with a byte order mark and commas, like the export ([4.6](#46-csv-export)), whatever separator and encoding the imported file used. If the file cannot be saved, an error message box appears under the result: "Could not save the skipped duplicates" or "Could not save the rows with errors", with the reason the system gave and then "Choose another folder and try again." A canceled save shows nothing.
-  - A page may add downloads of its own, before Download Duplicates, each shown only when its table has rows: **Download Changed Rows** on Transactions. A file that cannot be saved names the table: "Could not save the changed rows".
-  - **Close** closes the wizard.
-
-#### Statement Wizard
-
-The page Transactions imports through the wizard of statements in place of this wizard; the other pages keep this one. Its title is "Import Statement", and its step indicator reads **1 Upload → 2 Format → 3 Steps → 4 Preview → 5 Result**. A file is read by a statement format: how the files of one kind of one institution are read, as one or more steps. A step is one named reading of the file (its Map and its Filter); a row taken by several steps gives a transaction per step, and a row no step takes is not imported.
-
-- **Upload**: as above.
-- **Format**: one framed block (`surface-muted`, `rounded-lg`) named "Format and account". Its first row: **Format** (dropdown of the stored formats that fit the file, the one used last chosen, and **No format**) with a soft green `found` badge while a stored format is applied; and on the right the institution of the format as text, after the icon of its kind, or with No format the **Institution** dropdown (with the icons of the kinds; "Institution is required" after Next without one). Under them, in one row, **Account**, the account of the file: **From the rows** first, then the accounts of the institution, each without the institution (`Main CZK 47••••3344`); and **Card**: **No card** first, then the cards of the institution, or of the account chosen, active first, each as `Black UAH •• 0727` with Closed after a closed one. Picking a card sets Account to its account; picking another account, or From the rows, clears a card not of it; No card clears the card and keeps the account; another institution shows no card. A format stores the account and the card and opens with both; the import sends the card, whose currency the rows of the account of the file without a currency take. A Caption hint under the row, "Used for rows that get no account from their step". Under it **Time zone**, the zone the file writes its dates and times in: a searchable dropdown of the catalog of time zones, `UTC` first, then in the alphabetical order of region and city; an option reads `Europe, Prague` with `UTC+01:00 / +02:00` after it in muted Caption (`UTC+04:00` for a zone with one offset), and `UTC` alone; the search finds a zone by its region, its city, its country, and its name ([Import formats](../import.md#time-zones)). A format that fits the file fills it; a file no format fits starts with the zone of the computer. Then the file settings and "Preview (first 5 rows)" of the table. A format fits a file when every column its steps map and every column they filter by is a header of one of its top 50 rows; headers are compared ignoring case, surrounding spaces, and text in round brackets, so `Amount (EUR)` and `Amount (USD)` are one column.
-- **Steps**: a table of the steps, Step, Account (the step's own account, `From the rows`, or the account of the file with ` (file)`), Rows, and In other steps, with Edit and Delete icon buttons; a click on a row opens its details (Filter, Sign, Set, Columns); a step whose amount includes the commission shows a second pill "Includes commission" next to its Sign. A step that names no account while the file has none is marked `Maps no account`. Under the table **Add step** and "Unmatched Rows Preview (first 5 rows)" with **Download** and "25 rows are not taken by any step". Next with no step, or with no row taken, stays with an error.
-- **A step** opens in a view of its own with Map, Filter, and Preview under an indicator of their own; Map names the step ("Step name", `Transactions` for a new one; a new step starts with the columns mapped by the names and the aliases of the fields, as Map above) and shows the fields in the groups of the mode of the institution chosen on Format, with no toggle of modes; another institution regroups the fields and keeps what the steps map. **Done** on Preview returns to Steps.
 - **Amount includes commission**: on Filter of a step, under Amount, an unchecked checkbox with a Caption hint "The commission is taken out of the amount: -1010 with a commission of 10 is imported as -1000." It shows while the step maps Amount to a column and gives Commission Amount by a column or a value set by hand. Under Absolute, Only negative, and Non-positive it is disabled and keeps its state, and the hint reads "Not available while Amount removes the minus."; the step is saved without it then. Back and Next keep it, as they keep Amount. The preview of such a step, in the step and on Preview of the wizard, shows Original Amount as the import stores it, without the commission, and "Commission was deducted from the amount" to the right of the row count; a row whose amount cannot be worked out shows it as the file writes it.
-- **Preview**: Statement From and Statement To, a preview of every step, and the rows no step takes.
-- **Result**: the outcome as above, and a table "Result by step" (Step, Imported, Updated, Changed, Duplicates, Failed). While a step imported, updated, changed, or matched a duplicate, **Format name** with **Save format** saves the steps as a format; after an import by a stored format that was changed, its time zone included, **Update** replaces it and **Save as new** saves another. Both store the time zone. A saved format says `Format "Name" saved` or `updated`; the next file of the kind finds it.
+
+- Buttons: **Back** (returns to Map) and **Next** (goes to Preview). Back and Next between Map, Filter, and Preview keep the mapping, the values set by hand, the Amount option, and the filters.
+
+#### Preview
+
+- The preview of a step, "{Step} Preview (first 5 rows)": a small table that shows the first 5 rows the step takes, and only the fields with a column or a value set by hand, in the standard field order, leaving out a field that takes only a value set by hand, headed by the field names in the style of the data table headers (Overline). Cells are shown as they are in the file, an amount with its sign as the Amount option leaves it, and a value set by hand is in every row; long ones are cut with the whole text in a tooltip. A wide table scrolls sideways. Under it, "128 rows to import".
+- **Preview** of the wizard: **Statement From** and **Statement To** side by side, each as wide as its field, filled with the dates of the first and the last transaction of every step each time it opens from Steps; the user may change them. Under them the preview of every step and the rows no step takes.
+- Buttons: **Back** (returns to Steps) and **Import**.
+
+#### Result
+
+- While the import runs, the same panel as the outcome, in grey (`surface-muted` background, `border` border), shows a 48px spinner, "Importing data...", the file name and the number of rows being imported ("march.csv · 124 rows", with a `FileText` icon), and "This may take a few moments". It shows for at least 400 ms, like every loading indicator, so a quick import does not flash. The footer stays, as high as with buttons, but shows no buttons during this time.
+- The outcome is a centered panel with a rounded border, tinted in its color (`success-soft` background with a `success-border` border, or `danger-soft` with `danger-border`): a 48px icon, the title in Heading style, and the details under it, one per line, the icon in the bright color (`success` or `danger`), the title and the details in the text shade (`success-text` or `danger-text`).
+- **Success** (`CircleCheckBig`): "Import Successful!" followed by "Successfully imported N record(s)", then "N record(s) updated" and "N record(s) changed", each shown only when its count is above 0. If any duplicates were skipped, the panel also shows "N duplicate(s) skipped".
+- **Error** (`CircleAlert`): "Import Completed with Errors!" followed by the same counts and "N error(s) occurred".
+- If the import could not run at all, an **error** panel "Import Failed" shows the reason. Only **Close** is shown.
+- Under the panel, a table "Result by step" (Step, Imported, Updated, Changed, Duplicates, Failed). While a step imported, updated, changed, or matched a duplicate, **Format name** with **Save format** saves the steps as a format; after an import by a stored format that was changed, its time zone included, **Update** replaces it and **Save as new** saves another. Both store the time zone. A saved format says `Format "Name" saved` or `updated`; the next file of the kind finds it.
+- Buttons, in the footer in this order:
+  - **Download Duplicates** (`Download` icon) appears only if duplicates were skipped. It saves `transactions-duplicates-{today}.csv`.
+  - **Download Changed Rows** (`Download` icon) appears only if some rows changed a stored transaction.
+  - **Download Errors** (`Download` icon) appears only if some rows failed. The downloaded file contains the original rows plus an `Error` column. It saves `transactions-errors-{today}.csv`.
+  - Each opens the system save dialog and writes UTF-8 with a byte order mark and commas, like the export ([4.6](#46-csv-export)), whatever separator and encoding the imported file used. If the file cannot be saved, an error message box appears under the result: "Could not save the skipped duplicates", "Could not save the changed rows", or "Could not save the rows with errors", with the reason the system gave and then "Choose another folder and try again." A canceled save shows nothing.
+  - **Close** closes the wizard.
 
 #### Format Editor
 
@@ -1158,9 +1147,7 @@ The editor of a statement format, titled "Add Statement Format" or "Edit Stateme
 
 Yes/no values are written as `Yes` / `No`.
 
-Values are exported as the table shows them, with one exception: **amounts are written without thousands separators** and with a point as the decimal separator (`1234.50`, not `1,234.50`), so the file can be imported again without errors.
-
-A file exported from a data page can be imported back into the same page: its column headers match the import fields, so the Map step maps them automatically.
+Values are exported as the table shows them, with one exception: **amounts are written without thousands separators** and with a point as the decimal separator (`1234.50`, not `1,234.50`), so the file reads as numbers wherever it is opened.
 
 The file is UTF-8 with a byte order mark, so spreadsheet programs open Cyrillic text correctly, and comma-separated; a value with a comma, a quote, or a line break is quoted.
 
@@ -1263,7 +1250,7 @@ Rates, Stock Prices, and Stocks show stored reference data, not converted amount
 
 ## 5. Data Pages
 
-Each card lists only what is specific to the page. Everything else follows [4.1 Data Page](#41-data-page) and the dialog, import, and export patterns. A card can also switch off parts of the pattern (for example, Currencies has no Add, Import, Export, row selection, or row editing).
+Each card lists only what is specific to the page. Everything else follows [4.1 Data Page](#41-data-page) and the dialog and export patterns. A card can also switch off parts of the pattern (for example, Currencies has no Add, Export, row selection, or row editing).
 
 ### 5.1 Expenses
 
@@ -1330,24 +1317,6 @@ Validation errors: "Date is required", "Invalid date: 2025-03. Expected format: 
 | Regular           | Unchecked                                                               |
 | Description       | Empty                                                                   |
 
-**CSV import**
-
-| Required                                 | Optional                                  |
-| ---------------------------------------- | ----------------------------------------- |
-| Date, Original Amount, Original Currency | Category, Description, Mandatory, Regular |
-
-What users should know about imported expenses:
-
-- Many date formats are recognized (e.g. `2025-01-31`, `31/01/2025`, `31.01.25`).
-- The import fields are named **Original Amount** and **Original Currency**, like the table columns, so a file exported from this page with original amounts shown is mapped automatically. The exported Converted Amount and Converted Currency columns match no field and are set to "Do not import".
-- A file from another app with only **Amount** and **Currency** columns maps them to Original Amount and Original Currency.
-- Amounts may use a comma or a point as the decimal separator.
-- Currency codes are not case-sensitive.
-- Yes/no columns accept `true`, `yes`, `y`, and `1` as yes, ignoring case (so the exported `Yes` works). Anything else counts as no.
-- An unknown category name creates a new category automatically, with a color of its own as an imported category gets ([5.2](#52-categories)).
-- A blank Category, or no Category column, gives the expense the built-in category Unknown.
-- Rows identical to records that already exist are counted as duplicates and skipped. Importing the same file twice therefore adds nothing the second time.
-
 ### 5.2 Categories
 
 | Property     | Value                                                                          |
@@ -1406,35 +1375,23 @@ A category that still has related expenses cannot be deleted. The [Cannot Delete
 
 **Details panel**: "Category Details". Related records: expenses (opens Expenses filtered by the category).
 
-**CSV import**
-
-| Required | Optional                        |
-| -------- | ------------------------------- |
-| Name     | Color, Icon, Mandatory, Regular |
-
-What users should know about imported categories:
-
-- Names are compared without regard to case. A name that already exists is counted as a duplicate.
-- Color accepts a hex code such as `#2563eb`, ignoring case. An empty or missing Color gives the category a color of its own: a clear, not grey color whose hue is as far as possible from the colors of the other categories. A category added by hand starts with Blue `#2563eb`.
-- Yes/no columns follow the same rules as for expenses.
-
 ### 5.3 Currencies
 
 Currencies are provided by the app. The user cannot create, edit, delete, or import them. The page offers four things instead: **sync status** of exchange rates, **default currencies** (toggled with a switch), the **order** of default currencies, and a **resync** of the rates of one currency.
 
 In this section, **convertible records** are the records of every page that stores an Original Amount and Original Currency and shows converted values: Expenses, Incomes, Balances, Investments, Dividends, Taxes, and Commissions.
 
-| Property            | Value                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------ |
-| Record name         | Currency (in texts: "currency")                                                                        |
-| Year                | **Does not depend on the year.** The year filter is shown but has no effect.                           |
-| Default sort        | Fixed, see Order of rows below. Clicking column headers does not sort.                                 |
-| Total               | None                                                                                                   |
-| Page header buttons | **Sync rates** only ([Sync Rates](#sync-rates)); there are no Add, Import CSV, and Export CSV buttons. |
-| Toolbar             | Columns and Search as usual                                                                            |
-| Row selection       | None: no checkbox column, no selection bar, no bulk update or delete                                   |
-| Row editing         | None: no edit column                                                                                   |
-| Filters             | None                                                                                                   |
+| Property            | Value                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| Record name         | Currency (in texts: "currency")                                                           |
+| Year                | **Does not depend on the year.** The year filter is shown but has no effect.              |
+| Default sort        | Fixed, see Order of rows below. Clicking column headers does not sort.                    |
+| Total               | None                                                                                      |
+| Page header buttons | **Sync rates** only ([Sync Rates](#sync-rates)); there are no Add and Export CSV buttons. |
+| Toolbar             | Columns and Search as usual                                                               |
+| Row selection       | None: no checkbox column, no selection bar, no bulk update or delete                      |
+| Row editing         | None: no edit column                                                                      |
+| Filters             | None                                                                                      |
 
 ```
 Currencies                                                 [↻ Sync rates]
@@ -1530,7 +1487,7 @@ The Secondary button **Resync** (`RefreshCw`), for every currency, opens [Resync
 
 ### 5.4 Rates
 
-Rates are the stored exchange rates: how many units of the To currency 1 unit of the From currency was worth on a day ([Rates](../rates.md)). Most are downloaded by the app; the user can enter a rate by hand to correct one, delete rates, and import or export them.
+Rates are the stored exchange rates: how many units of the To currency 1 unit of the From currency was worth on a day ([Rates](../rates.md)). Most are downloaded by the app; the user can enter a rate by hand to correct one, delete rates, and export them.
 
 | Property           | Value                                                                                                                                                                                                    |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1542,7 +1499,7 @@ Rates are the stored exchange rates: how many units of the To currency 1 unit of
 | Delete constraints | None. A deleted rate of a default pair, or one that a record needs, is downloaded again by the next sync. To correct a downloaded rate, edit it instead: an edited rate is never replaced by a download. |
 | Export file        | `rates-{year}-{today}.csv` / `rates-{today}.csv`                                                                                                                                                         |
 
-**Page header buttons**: **Sync rates** before Add, Import CSV, and Export CSV: the button of [Currencies](#sync-rates), with the same disabled and turning state while a sync runs.
+**Page header buttons**: **Sync rates** before Add and Export CSV: the button of [Currencies](#sync-rates), with the same disabled and turning state while a sync runs.
 
 **Columns**
 
@@ -1550,7 +1507,7 @@ Rates are the stored exchange rates: how many units of the To currency 1 unit of
 - From
 - To
 - Rate: see [1.4](#14-value-formats)
-- Source: Entered, Fetched, Imported, or Preloaded. It is set by the app: a rate added or edited in the dialog is Entered, an imported one Imported, a downloaded one Fetched, and one that came with the app Preloaded. It is not a field of the dialog or of the import.
+- Source: Entered, Fetched, Imported, or Preloaded. It is set by the app: a rate added or edited in the dialog is Entered, an imported one Imported, a downloaded one Fetched, and one that came with the app Preloaded. It is not a field of the dialog.
 
 **Filters**
 
@@ -1577,19 +1534,6 @@ Validation errors: "Date is required", "From currency is required", "To currency
 
 Adding a rate for a date and pair that already has one replaces the stored rate. Editing a rate onto the date and pair of another stored rate shows "Duplicate entry" in the message box at the top of the dialog.
 
-**CSV import**
-
-| Required             | Optional |
-| -------------------- | -------- |
-| Date, From, To, Rate | None     |
-
-What users should know about imported rates:
-
-- Many date formats are recognized (e.g. `2025-01-31`, `31/01/2025`, `31.01.25`), and rates may use a comma or a point as the decimal separator.
-- A file exported from this page is mapped as is; its Source column is not imported. A file from another app may name From and To **From Currency** and **To Currency**, or **Base** and **Quote**.
-- Currency codes are not case-sensitive. An unknown code or the same currency on both sides fails the row.
-- A row with a different rate than the stored one for its date and pair replaces it, whatever its source, and is counted as updated. A row equal to the stored rate is a duplicate.
-
 #### Exchange Rates Updated
 
 Rates written in the background (Sync rates, a new default currency, the start of the app) load the table again at once, keeping its page, filters, sorting, and selection ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)). There is no refresh pill: the page shows no converted amounts.
@@ -1605,7 +1549,6 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 - **Filters** Months first and Original Amount and Original Currency last, as for Expenses, around the page's own filters.
 - **Fields** Date (Today), Original Amount (empty, `0.00`) with Original Currency (EUR) in one row, and Description (multi-line, up to 500 characters, "Enter description..."), with the validation errors of Expenses.
 - **Search** looks at Date, Original Amount, and Description, plus what the card adds.
-- **Import**: Date, Original Amount, and Original Currency are required, Description is optional; dates, amounts, currency codes, and Yes/No columns are read as for Expenses; a file exported from the page maps automatically, Amount and Currency (or CCY) of another app's file map to Original Amount and Original Currency; rows identical to stored records are duplicates and skipped.
 - **Catalog dropdowns** (Broker, Country) show the code with its name after it and search both; the codes the page's records use come first, then all the others, each group A→Z by code.
 
 ### 5.5 Incomes
@@ -1625,8 +1568,6 @@ Incomes, Balances, Dividends, Taxes, and Commissions are built like Expenses ([5
 **Details panel**: under Category, a row "Expected Taxes (6%)" when the category has taxes: the name carries the rate of the year of the income, or of the last year before it that has one, as entered, and the value is that share of the original amount with the code of the original currency, for example `96.00 EUR`. An income of a category without taxes has no such row. The table has no column for it. The panel ends with [Fees](#fees).
 
 **Bulk update**: Date, Original Currency, Category, Passive, Description. A category set here leaves the Passive of the incomes as it is.
-
-**CSV import**: optional Category, Passive, and Description; a blank Passive, or no Passive column, takes the one of the category. An unknown category name creates a new income category, with a color of its own as for Categories; a blank Category, or no Category column, gives Unknown.
 
 ### 5.6 Income Categories
 
@@ -1653,7 +1594,7 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 **Category Taxes dialog**: a line of text that names the category, then a line per year: Year (required; 4 digits, placeholder `YYYY`; from 1999 to the current year), Tax % (required; from 0 to 100, up to 3 decimals, placeholder `0`), and an icon button (`Trash2`, "Remove line N") that removes the line; "No taxes" in `text-faint` while there is no line. A Secondary **Add Year** button (`Plus`) adds a blank line; a line left blank is not saved. **Cancel** and **Save**: Save replaces the taxes of the category, closes the dialog, and loads the table and the panel again. Validation shows under the field of its line: "Year is required", "Year must be from 1999 to 2026", "Duplicate year: 2025", "Tax % is required", "Tax % must be from 0 to 100".
 
-**CSV import**: Name required; Color, Icon, Passive, Year, and Tax % optional; a blank Passive is not passive. A row with a Year and a Tax % sets the rate of that year for its category, so a file names a category once per year; a row needs both or neither. An exported file has the columns Color, Icon, Name, Passive, Year, and Tax %, one row per year of a category, and its name has no year.
+An exported file has the columns Color, Icon, Name, Passive, Year, and Tax %, one row per year of a category, and its name has no year.
 
 ### 5.7 Balances
 
@@ -1667,7 +1608,7 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 **Total**: for every account, the latest date with a balance in the shown year, up to the end of the period; all balances of the account on that date are summed. An account without a balance in the year does not count, so a closed account needs no zero. With a month, the period ends on its last day and counts dates of that year only; with All, the shown year is the latest year that has balances. The filters and the search apply as usual. The scope line counts accounts: "1 account", "3 accounts"; the warning counts the accounts whose total could not be converted. Example: one Monobank account with UAH 30,000 and 47,000 on 2025-12-31 and a Revolut account with USD 4,000 on 2022-12-31 give UAH 77,000 for 2025, and Revolut only for 2022.
 
-**Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account, then in `text-muted` the currency of an account with one and its shown number: `Fio - Main CZK 47••••3344`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then shown number. In an exported file the Account column is three columns, Institution, Account Name, and Account Number (the account number, else the IBAN, whole), so the file is imported back into the same accounts.
+**Columns**: Date, Account (the kind icon and the name of the institution, a hyphen, the name of the account, then in `text-muted` the currency of an account with one and its shown number: `Fio - Main CZK 47••••3344`; the lists of the account dropdowns show an account the same way, icons included, and their triggers show the name as text), Amount, Currency, Description. Sorting by Account orders by institution name, then account name, then shown number. In an exported file the Account column is three columns, Institution, Account Name, and Account Number (the account number, else the IBAN, whole), so the file tells the accounts apart.
 
 **Filters**: Months, Institutions (multi-select with search of the institutions of the accounts of every balance, Cash first, then A→Z, each with its kind icon), Accounts (multi-select with search of the accounts of every balance, named as in the Add / Edit dialog), Original Amount, Original Currency. The Accounts filter offers only the accounts of the chosen institutions; a chosen account that is no longer offered is dropped.
 
@@ -1678,8 +1619,6 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 **Details panel**: the Account column gives two rows: "Institution" (the kind icon and the name) and "Account" (the name with a card icon for a card, the currency, and the number).
 
 **Search** also looks at the institution name, the account name, and the numbers of the account.
-
-**CSV import**: Institution, Account Name, Account Number, and Description optional. At least one of the three parts of the account has to take a column or a value: with none, Map shows "Please map at least one account field: Institution, Account Name, Account Number". A column named Account is read as Account Name. Account Number set by hand is a text field ("Enter account number"). A row names its account by any of the three parts, and the app finds it among the stored accounts as [Accounts](../accounts.md#finding-an-account) describes; nothing is created. A row that names no account, or several, fails with the reason: `Couldn't find the account by institution=Fio, name=Main, number=3344`.
 
 ### 5.8 Dividends
 
@@ -1701,8 +1640,6 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 **Search** also looks at Stock.
 
-**CSV import**: Broker Ticker Symbol (the broker, named Broker where it is picked from a dropdown) and Stock Ticker Symbol required, both read ignoring case; the broker is found by code or name; Description optional. A column named Broker is mapped to Broker Ticker Symbol; a column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol.
-
 ### 5.9 Taxes
 
 | Property    | Value                                            |
@@ -1711,7 +1648,7 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 | Total       | Yes. Label: "Total taxes"                        |
 | Export file | `taxes-{year}-{today}.csv` / `taxes-{today}.csv` |
 
-**Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Base (Incomes, Investments, Dividends, or Unknown: what the tax was charged on), Withheld (a Yes / No flag column like Mandatory: whether the tax was withheld from a payment; named Withholding Tax in the dialogs, the details panel, and the import wizard), Description. Type is a [fixed value badge](#fixed-value-badges): Tax `Percent`, Social `Users`, Medical `HeartPulse`, Military `Shield`; Unknown has no icon; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
+**Columns**: Date, Year (the year the tax was paid for; when not set, the year of its date, shown in `text-faint`), Amount, Currency, Country (code), Type, Base (Incomes, Investments, Dividends, or Unknown: what the tax was charged on), Withheld (a Yes / No flag column like Mandatory: whether the tax was withheld from a payment; named Withholding Tax in the dialogs and the details panel), Description. Type is a [fixed value badge](#fixed-value-badges): Tax `Percent`, Social `Users`, Medical `HeartPulse`, Military `Shield`; Unknown has no icon; exported files write it as stored (`tax`, `social`, `medical`, `military`, `unknown`).
 
 **Return**: tax that came back is a Return, as [Refunds](#refunds) describe. A return has a type like any tax, and may be a withholding tax.
 
@@ -1725,11 +1662,9 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 **Bulk update**: Date, Year (empty: the year of the date of each tax), Original Currency, Country, Type, Base, Withholding Tax, Description. The taxes that keep their base are reported each kind on its own line: the linked returns as the returns that follow their tax ([Refunds](#refunds)), and the taxes linked to a record that gives the base as "3 taxes take their base from a linked record." ("1 tax takes its base ..."); a selection of one kind shows only its line.
 
-**External**: the Account list of the Add / Edit dialog and of Bulk update has **External** after Unknown, and the Accounts filter offers it after Unknown, for a tax [taken before the money reached any account](../fees.md#external-fees). A change of Institutions keeps a chosen External, as it keeps Unknown. The Account column and the details panel show "External" in `text-secondary`, apart from the `text-muted` Unknown. Picking External checks Withholding Tax and disables it; picking another account enables it again and leaves it checked. Bulk update opens Account with External when every selected tax is External, and empty for any other selection without one shared account; while its account is External, picked or shared, Withholding Tax is checked and disabled. The export file has the column External next to the columns of the account, and the import wizard takes it as an optional yes / no column; blank means no.
+**External**: the Account list of the Add / Edit dialog and of Bulk update has **External** after Unknown, and the Accounts filter offers it after Unknown, for a tax [taken before the money reached any account](../fees.md#external-fees). A change of Institutions keeps a chosen External, as it keeps Unknown. The Account column and the details panel show "External" in `text-secondary`, apart from the `text-muted` Unknown. Picking External checks Withholding Tax and disables it; picking another account enables it again and leaves it checked. Bulk update opens Account with External when every selected tax is External, and empty for any other selection without one shared account; while its account is External, picked or shared, Withholding Tax is checked and disabled. The export file has the column External next to the columns of the account.
 
 **Search** also looks at Country.
-
-**CSV import**: Year, Country, Type, Withholding Tax, and Description optional; Withholding Tax is a yes / no column as for expenses, mapped from a column named Withheld, and blank means no; a blank Year means no year. Country is a code, read ignoring case; blank means no country. Type accepts singular or plural forms in any case; blank means Unknown.
 
 ### 5.10 Commissions
 
@@ -1739,7 +1674,7 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 | Total       | Yes. Label: "Total commissions"                              |
 | Export file | `commissions-{year}-{today}.csv` / `commissions-{today}.csv` |
 
-**Columns**: Date, Amount, Currency, Type, Investment, Withheld, Institution (the kind icon and the name; empty when not set; sorts by the name of the institution), Description. Type is a [fixed value badge](#fixed-value-badges): ATM `BanknoteArrowDown`, Banking `Landmark`, Broker `Building2`, the icons of a bank and a broker; Unknown has no icon; exported files write it as stored (`atm`, `banking`, `broker`, `unknown`). Investment is a Yes / No flag column like Mandatory: whether the commission was paid for investing. Withheld is a Yes / No flag column too: whether the commission was charged on a payment or a trade; named Withholding Commission in the dialogs, the details panel, and the import wizard.
+**Columns**: Date, Amount, Currency, Type, Investment, Withheld, Institution (the kind icon and the name; empty when not set; sorts by the name of the institution), Description. Type is a [fixed value badge](#fixed-value-badges): ATM `BanknoteArrowDown`, Banking `Landmark`, Broker `Building2`, the icons of a bank and a broker; Unknown has no icon; exported files write it as stored (`atm`, `banking`, `broker`, `unknown`). Investment is a Yes / No flag column like Mandatory: whether the commission was paid for investing. Withheld is a Yes / No flag column too: whether the commission was charged on a payment or a trade; named Withholding Commission in the dialogs and the details panel.
 
 **Filters**: Months, Institutions (multi-select with search of the institutions of every commission, each with its kind icon, A→Z by name), Types (multi-select `ATM / Banking / Broker / Unknown`, each with its icon, "All types", as the Categories filter of Expenses), Investment (`All / Yes / No`), Withheld (`All / Yes / No`), Link Status (`All / Linked / Unlinked`), Refund ([Refunds](#refunds)), Original Amount, Original Currency.
 
@@ -1751,9 +1686,7 @@ Like Categories ([5.2](#52-categories)) with Color, Icon, Name, Passive, and Tax
 
 **Bulk update**: Date, Original Currency, Type, Investment, Withholding Commission, Institution, Description. A Broker commission, and a commission linked to a dividend or to an investment, stays an investment whatever the bulk value. Institution lists the institutions of the type the commissions share or the bulk value of Type, and banks and brokers while the types differ; an institution of another kind than a selected commission needs shows the validation message of Add / Edit and changes nothing. Without Institution, a commission whose new type needs another kind of institution loses its institution.
 
-**External**: External in the Account list, the Accounts filter, the Account column, the details panel, Bulk update, the export file, and the import wizard, as on [Taxes](#59-taxes). With External every type is offered, Broker among them, as with Unknown. Picking External checks Withholding Commission and disables it, as Withholding Tax on Taxes.
-
-**CSV import**: Type, Investment, Withholding Commission, Institution, and Description optional. Withholding Commission is a yes / no column mapped from a column named Withheld; blank means yes. Institution is found by name or code ignoring case; an unknown one fails the row. Type accepts singular or plural forms in any case; blank means Unknown. Investment is a yes / no column as for expenses; blank means no, and yes for Broker.
+**External**: External in the Account list, the Accounts filter, the Account column, the details panel, Bulk update, and the export file, as on [Taxes](#59-taxes). With External every type is offered, Broker among them, as with Unknown. Picking External checks Withholding Commission and disables it, as Withholding Tax on Taxes.
 
 ---
 
@@ -1784,8 +1717,6 @@ The built-in Cash is not shown here, and the page never changes or deletes it; i
 **Delete constraints**: "**Cannot delete N institution/institutions:** Name1, Name2. Institutions with related records cannot be deleted."
 
 **Details panel**: Code is named Ticker Symbol; a bank shows none. Related records: accounts (opens Accounts filtered by the institution), commissions (opens Commissions filtered by the institution), dividends (opens Dividends filtered by the broker), and investments (opens Investments filtered by the broker).
-
-**CSV import**: Name and Kind required; Ticker Symbol (the code; a column named Code, Ticker Code, or Ticker is mapped to it) required for a broker and not read for another kind. Kind is `bank`, `broker`, or `exchange` in any case. A name that already exists is a duplicate.
 
 A new installation has the broker IBKR "Interactive Brokers".
 
@@ -1824,8 +1755,6 @@ An account with the same institution, name, and shown number as another shows "D
 
 **Details panel**: the columns, with Account Number and IBAN whole and no Number. Related records: balances (opens Balances filtered by the account), statements (opens Statements filtered by the account), and statement formats (opens Statement Formats filtered by the institution of the account). Then the section **Start Balances**, when the account has them: a line per currency with the date on the left and the amount with its currency on the right (`1,200.00 EUR`), by currency. Then the section **Cards**, when the account has cards: each card as `Black UAH •• 0727` with the dot and the name of its status, active first, then by name; a click opens Cards filtered by the account.
 
-**CSV import**: Institution and Name required; Currency, Account Number, IBAN, Status, Start Date, Start Amount, and Start Currency optional. A file names an account once per start balance. Institution is found by code or name ignoring case. A blank Currency or `Multi-currency` in any case is no currency.
-
 #### Cards
 
 The cards that lead to the accounts (see [Cards](../cards.md)), under Accounts in the menu.
@@ -1856,8 +1785,6 @@ A card with the same account, name, and last four digits as another shows "Dupli
 
 **Details panel**: the columns; Account is a link that opens Accounts on the details of the account.
 
-**CSV import**: Name and Last Four Digits required; Institution, Account Name, Account Number, Currency, and Status optional. A column named Number is read as Last Four Digits.
-
 ### 5.13 Stocks
 
 Every stock of the dividends and investments, with its asset class, the currency it is traded in, and a description. A stock is added when a dividend or an investment names a new ticker; it can also be added here.
@@ -1870,9 +1797,9 @@ Every stock of the dividends and investments, with its asset class, the currency
 | Total        | None                                                                         |
 | Export file  | `stocks-{today}.csv`                                                         |
 
-**Page header buttons**: **Sync prices** before Add, Import CSV, and Export CSV ([Sync Prices](#sync-prices)).
+**Page header buttons**: **Sync prices** before Add and Export CSV ([Sync Prices](#sync-prices)).
 
-**Columns**: Ticker (named Ticker Symbol in the dialog, the details panel, and the import wizard), Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, the import wizard, and an exported file), Status ([Price Status of a Stock](#price-status-of-a-stock); not sortable, not in the dialog, the import wizard, or an exported file), Description, Sync Symbol (hidden until ticked in Columns; not sortable).
+**Columns**: Ticker (named Ticker Symbol in the dialog and the details panel), Asset Class (a [fixed value badge](#fixed-value-badges): Bonds `ScrollText`, REIT `Building`, Commodities `Gem`, Equities `ChartPie`; empty when not set), Ccy (the trading currency: the currency the exchange quotes the stock in; empty when not set; named Trading Currency in Columns, the dialog, the details panel, and an exported file), Status ([Price Status of a Stock](#price-status-of-a-stock); not sortable, not in the dialog or an exported file), Description, Sync Symbol (hidden until ticked in Columns; not sortable).
 
 **Filters**: Asset Class (toggle group `Bonds / REIT / Commodities / Equities`, multiple choice, none selected shows all).
 
@@ -1885,8 +1812,6 @@ Every stock of the dividends and investments, with its asset class, the currency
 **Delete constraints**: "**Cannot delete N stock/stocks:** VT, BNDX. Stocks with related records cannot be deleted. Please delete or reassign the records first."
 
 **Details panel**: the values of the table in the order of the dialog, Sync Symbol among them, and Status when the stock has one. Related records: dividends (opens Dividends filtered by the stock) and investments (opens Investments filtered by the stock). Prices are not related records. The button **Resync** (`RefreshCw`) stands between Edit and Delete ([Resync Prices](#resync-prices)).
-
-**CSV import**: Ticker required; Sync Symbol, Asset Class, Trading Currency, and Description optional. Asset Class is `bonds`, `reit`, `commodities`, or `equities` in any case; a blank cell is none. A ticker that already exists is a duplicate. A column named Symbol, Ticker Symbol, or Stock is mapped to Ticker; a column named Currency, Ccy, Quote Currency, Listing Currency, Price Currency, or Currency of Quotation is mapped to Trading Currency.
 
 ### 5.14 Investments
 
@@ -1909,8 +1834,6 @@ Buys and sales of stocks at a broker. The amount of an investment is the money p
 **Bulk update**: Date, Broker, Operation, Original Currency, Description.
 
 **Search** also looks at Stock.
-
-**CSV import**: Broker Ticker Symbol, Stock Ticker Symbol, Operation, Quantity, and Amount required, besides Date and Original Currency; Description optional. There is no Price: a column of prices is not imported. Operation is `buy` or `sell` in any case. The broker and the stock are read and mapped as for a dividend; an unknown ticker adds its stock.
 
 #### Price Status of a Stock
 
@@ -1948,7 +1871,7 @@ The **Resync** button of the details panel of a stock, shown for every stock, op
 
 ### 5.15 Stock Prices
 
-The daily closing price of the stocks, in the trading currency of each stock. Prices are downloaded for the stocks with investments ([Sync Prices](#sync-prices)); they can also be entered and imported, for any stock.
+The daily closing price of the stocks, in the trading currency of each stock. Prices are downloaded for the stocks with investments ([Sync Prices](#sync-prices)); they can also be entered, for any stock.
 
 | Property     | Value                                                          |
 | ------------ | -------------------------------------------------------------- |
@@ -1958,7 +1881,7 @@ The daily closing price of the stocks, in the trading currency of each stock. Pr
 | Total        | None                                                           |
 | Export file  | `stock-prices-{year}-{today}.csv` / `stock-prices-{today}.csv` |
 
-**Page header buttons**: **Sync prices** before Add, Import CSV, and Export CSV: the button of [Stocks](#sync-prices), with the same disabled and turning state while a sync runs.
+**Page header buttons**: **Sync prices** before Add and Export CSV: the button of [Stocks](#sync-prices), with the same disabled and turning state while a sync runs.
 
 **Columns**: Date, Stock (the ticker), Close (up to 6 decimals, without trailing zeros), Ccy (the trading currency of the stock, set on [Stocks](#513-stocks); empty when not set; not sortable; named Trading Currency in Columns, the details panel, and an exported file), Source (Entered, Fetched, Imported).
 
@@ -1969,8 +1892,6 @@ The daily closing price of the stocks, in the trading currency of each stock. Pr
 **Add / Edit dialog**: Date (required; yesterday), Stock Ticker Symbol (required; as for a [dividend](#58-dividends): every stock of Stocks is offered, and a new ticker adds its stock), Close (required; "0.00"). Saving a price for a stock and day that already has one replaces the stored price. A price added or edited here becomes Entered. Validation errors: "Stock is required", "Close is required", "Close must be greater than 0", "Close must have 6 decimals or less", "Date cannot be in the future: {date}".
 
 **Bulk update**: none; the selection bar has no Update button.
-
-**CSV import**: Date, Stock Ticker Symbol, and Close required. A row that differs from the stored price of its stock and day replaces it; an equal row is a duplicate. An unknown ticker adds its stock. A column named Stock, Symbol, Ticker, or Ticker Symbol is mapped to Stock Ticker Symbol; a column named Close, Price, or Closing Price is mapped to Close.
 
 **Background changes**: when a sync stored prices, the table loads again by itself ([Tables That Load Again by Themselves](#tables-that-load-again-by-themselves)).
 
@@ -2019,18 +1940,6 @@ Money moved between own accounts, to and from cash, and between currencies. A tr
 - **Split** opens the dialog "Split Transfer", which says what a split does and has Cancel and **Split**. Split makes two transfers with one side each, closes the dialog, and loads the table again.
 - A merge or a split that fails shows the reason in an error message box and keeps the dialog open.
 
-**CSV import**: every field is optional. Map has two modes, `One side / Both sides`:
-
-- **One side**, a row of a bank statement: Type; Direction (a toggle group `Outgoing / Incoming` as a value set by hand); Date, Amount, Currency, Description, Institution, Account Name, Account Number, of which Date, Amount, and Currency set by hand take the date picker, the amount field, and the currency dropdown of a side. It needs a part of the account, Date, Amount, and Currency.
-- **Both sides**, as an exported file has them: Type; then under Sent the three parts of the from account (From Institution, From Account Name, From Account Number) and Sent Date, Sent Amount, Sent Currency, Sent Description; under Received the same for To and Received. It needs a part of the account, the amount, and the currency of one side, and the date of either side. Swap exchanges the fields of the two sides.
-
-- A row of a statement gives one side of a transfer. With a Direction, from a column or set by hand for the whole file, its Date, Amount, Currency, Description, and account are of that side, and the sign of the amount is dropped. Without one, an amount that is negative or zero is outgoing, any other incoming.
-- A side of a row without a date of its own takes the date of the other side: one date column, mapped to Sent Date or Received Date, is enough for a row with both sides.
-- The Filter step offers Amount for the Amount field: As is, Absolute, Only negative, and the others of [Step 3](#step-3-filter), so a file can be imported in two runs, the payments and the receipts apart.
-- A file column named Date, Amount, Currency, or CCY is mapped to the field of a statement, so a statement opens in One side; the columns of an exported file are mapped to the fields of the sides, so it opens in Both sides.
-- Map names what the mode still needs in one message: "Please map: account, date, amount, currency".
-- A row names an account by any of its four parts, as on [Balances](#57-balances); nothing is created. A side that names no account, or several, fails the row with the reason: `Couldn't find the from account by institution=Monobank, name=Blak`.
-
 ### 5.17 Crypto Currencies
 
 The crypto currencies the user holds or held. [Crypto investments](#518-crypto-investments) buy and sell them; none has a rate or a price.
@@ -2057,8 +1966,6 @@ The crypto currencies the user holds or held. [Crypto investments](#518-crypto-i
 
 **Details panel**: Code, Name, Quantity. Related records: crypto investments (opens Crypto Investments with the Assets filter set to the crypto currency).
 
-**CSV import**: Code required, Name optional; a Quantity column of an exported file is not read. A code that already exists is a duplicate.
-
 A new installation has BTC, ETH, USDT, and USDC.
 
 ### 5.18 Crypto Investments
@@ -2071,7 +1978,7 @@ Buys and sales of crypto currencies at a crypto exchange, as [Investments](#514-
 | Total       | Yes, two blocks: "Total buy", which counts "matching buy / buys", and "Total sold", which counts "matching sale / sales" |
 | Export file | `crypto-investments-{year}-{today}.csv` / `crypto-investments-{today}.csv`                                               |
 
-**Columns**: Date, Exchange (the name; hidden until ticked in Columns; named Crypto Exchange in the dialogs, the details panel, and the import wizard), Asset (the code of the crypto currency), Operation (a [fixed value badge](#fixed-value-badges): Buy `ArrowDownLeft`, Sell `ArrowUpRight`), Quantity, Price, Amount, Currency, Description. Quantity and Price show 2 decimals in the table, where each crypto currency would want its own; the details panel shows every decimal they have, up to 8, without trailing zeros past the second. Price and Amount follow the amounts toggle as on Investments.
+**Columns**: Date, Exchange (the name; hidden until ticked in Columns; named Crypto Exchange in the dialogs and the details panel), Asset (the code of the crypto currency), Operation (a [fixed value badge](#fixed-value-badges): Buy `ArrowDownLeft`, Sell `ArrowUpRight`), Quantity, Price, Amount, Currency, Description. Quantity and Price show 2 decimals in the table, where each crypto currency would want its own; the details panel shows every decimal they have, up to 8, without trailing zeros past the second. Price and Amount follow the amounts toggle as on Investments.
 
 **Filters**: Months, Operation (toggle group `All / Buy / Sell`; All), Exchanges (multi-select with search of the exchanges of every crypto investment, A→Z), Assets (multi-select of the codes of every crypto investment, A→Z), [Linked to a transaction](#linked-records-and-transaction), Original Amount, Original Currency.
 
@@ -2082,8 +1989,6 @@ Buys and sales of crypto currencies at a crypto exchange, as [Investments](#514-
 **Bulk update**: Date, Crypto Exchange, Operation, Original Currency, Description.
 
 **Search** also looks at the code and the name of the crypto currency.
-
-**CSV import**: Crypto Exchange, Asset, Operation, Quantity, and Amount required, besides Date and Original Currency; Description optional. The exchange is read by its name; a column named Exchange or Crypto Exchange is mapped to Crypto Exchange. A column named Asset or Asset Type is mapped to Asset; an unknown code adds its crypto currency. There is no Price: a column of prices is not imported.
 
 ### 5.19 Transactions
 
@@ -2110,7 +2015,7 @@ The operations of the bank and broker statements, as the institutions wrote them
 
 **Search** looks at every text value and at the institution name, the account name, and the numbers of the account.
 
-**CSV import**: **Import CSV** opens the [wizard of statements](#statement-wizard) with the stored [statement formats](#521-statement-formats); a file a stored format fits opens with that format found. Map of a step shows the fields in the groups of the mode of the institution chosen on Format, Bank for a bank, Broker for a broker, Crypto for a crypto exchange, each field in one of three sections, each in the order of the columns:
+**CSV import**: **Import CSV** opens the [wizard of statements](#45-csv-import-wizard) with the stored [statement formats](#521-statement-formats); a file a stored format fits opens with that format found. Map of a step shows the fields in the groups of the mode of the institution chosen on Format, Bank for a bank, Broker for a broker, Crypto for a crypto exchange, each field in one of three sections, each in the order of the columns:
 
 | Mode   | Main                                                                         | Other             |
 | ------ | ---------------------------------------------------------------------------- | ----------------- |
@@ -2118,7 +2023,7 @@ The operations of the bank and broker statements, as the institutions wrote them
 | Broker | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
 | Crypto | Date, Time, Direction, Asset, Amount, Currency, Quantity, Price, Description | Every other field |
 
-The Account section has Account, set by hand only from the accounts of the institution, and Account Number and Card Number from a column; with none of them and no account of the file, Map shows "Please map account through Account, Account Number, or Card Number". The institution is chosen on Format for every step. Date and Amount required; every other field optional. Map names Time "Time (if separate)": a time in the date cell is read without it. The account of a row is the one its step sets, else the account of the card its Card Number ends with, else the account its Account Number names ([Transactions](../transactions.md#statement-import)), else the account of the file; a row left without one fails with "Account is required", and a number no card or account has fails its row with the reason. Money out and money in in two columns are two steps, each with its filter and its Amount rule. Preview shows Statement From and Statement To, filled with the dates of the first and the last transaction of every step. No account is created. Result adds the lines updated and changed, the counts of each step, and **Download Changed Rows**. The remembered setup of the last import is not used: a saved format takes its place.
+The Account section has Account, set by hand only from the accounts of the institution, and Account Number and Card Number from a column; with none of them and no account of the file, Map shows "Please map at least one account field: Account, Account Number, Card Number". The institution is chosen on Format for every step. Date and Amount required; every other field optional. Map names Time "Time (if separate)": a time in the date cell is read without it. The account of a row is the one its step sets, else the account of the card its Card Number ends with, else the account its Account Number names ([Transactions](../transactions.md#statement-import)), else the account of the file; a row left without one fails with "Account is required", and a number no card or account has fails its row with the reason. Money out and money in in two columns are two steps, each with its filter and its Amount rule. Preview shows Statement From and Statement To, filled with the dates of the first and the last transaction of every step. No account is created. Result adds the lines updated and changed, the counts of each step, and **Download Changed Rows**.
 
 **Transaction Links**: the details panel shows the [status](../transaction-links.md#status-of-a-transaction) of a transaction as a soft badge after its title: Pending (warning, `Clock`), Approved (success, `CircleCheck`), or Ignored (neutral, `EyeOff`); the table has no column of it. The filter **Status** (toggle group `Pending / Approved / Ignored`, multiple choice) stands first; the filter of the status the bank gave is named **Bank Status**, and so is its column. The details panel lists [Linked Records](#linked-records-and-transaction) read only: no New record, Ignore, Restore, Edit, or Delete of a record here. Confirm Deletion of transactions with records adds what goes with them: "Also deletes 12 expenses, 2 commissions, and 1 side of a transfer."
 
@@ -2225,7 +2130,7 @@ Above the tabs, the page shows:
 
 Below the context area, the report is organized into three tabs with icons: **Overview** (`LayoutDashboard`), **Insights** (`Lightbulb`), and **History** (`History`). When a tab has no data for the selected year, it displays a single `"No data available for {year}"` empty state instead of multiple empty sections. Deep-link actions throughout all three tabs open **Data → Expenses** for the same year with the relevant filter pre-applied and the filter panel open.
 
-**Back to the report.** Data → Expenses opened by a deep-link shows a "Back to Expenses Report" breadcrumb button above its title row ([4.1](#41-data-page)), and also responds to `Alt+ArrowLeft` and `Cmd+[`. While this back button is visible, the Expenses Report page stays mounted in memory (hidden) and its scroll position is saved, so clicking Back reveals the exact same report instance at the exact same scroll offset without remounting or scrolling after render. Searching, filtering, sorting, paging, and changing the year or currency on Data → Expenses do not affect the kept-alive report. Modifying expenses on Data → Expenses (adding, editing, bulk updating, deleting, or importing records) unmounts the kept-alive report and removes the back button, because the report would no longer match the data. Going back, or opening any other page (from the menu, the header, or a link), also forgets the way back: there is no history beyond this one step, and Data → Expenses opened any other way has no back button. A year or currency that is no longer available is not restored; the header keeps what it shows.
+**Back to the report.** Data → Expenses opened by a deep-link shows a "Back to Expenses Report" breadcrumb button above its title row ([4.1](#41-data-page)), and also responds to `Alt+ArrowLeft` and `Cmd+[`. While this back button is visible, the Expenses Report page stays mounted in memory (hidden) and its scroll position is saved, so clicking Back reveals the exact same report instance at the exact same scroll offset without remounting or scrolling after render. Searching, filtering, sorting, paging, and changing the year or currency on Data → Expenses do not affect the kept-alive report. Modifying expenses on Data → Expenses (adding, editing, bulk updating, or deleting records) unmounts the kept-alive report and removes the back button, because the report would no longer match the data. Going back, or opening any other page (from the menu, the header, or a link), also forgets the way back: there is no history beyond this one step, and Data → Expenses opened any other way has no back button. A year or currency that is no longer available is not restored; the header keeps what it shows.
 
 **Refunds.** The report counts [refunds](#refunds), so an amount of a category, a month, or a year may be below zero, and is shown with its minus. A share is counted among what is above zero ([reports.md](../reports.md)): a category, a side of a pair, a quadrant, or a currency whose amount is below zero shows its amount with no percentage, an empty Share cell in a table and in its file, and is no slice or bar of a chart.
 
@@ -2499,7 +2404,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Expense filters and search.** Months filter (one month of the selected year, sent as a date range); list of the original currencies of every expense; search by date, original amount as stored, and description.
 - [x] **Alphanumeric sort.** Text the user types (expense descriptions, category names) sorts in alphanumeric order ignoring case, Cyrillic included, numbers by value; sorting by category orders expenses by category id, not by the category name; an unknown sort column is an error that lists the sortable columns.
 - [x] **Zero amounts.** Amounts accept zero: "Amount must be a valid non-negative decimal number" ([5.1](#51-expenses)).
-- [x] **Import duplicates file.** The import result also returns the skipped duplicate rows as a CSV-shaped table, like the error table ([Step 5: Result](#step-5-result)).
+- [x] **Import duplicates file.** The import result also returns the skipped duplicate rows as a CSV-shaped table, like the error table ([Result](#result)).
 - [x] **Currency rules.** The last default currency cannot be removed from the defaults ([5.3](#53-currencies)).
 - [x] **Cross rates.** When neither an exact nor a nearest-date rate of a pair is stored, the rate is computed through another default currency, in default order: the first currency with a stored rate (exact or nearest) for both steps is used, for example UAH → USD → CZK. Such amounts are marked as converted through a cross rate, and the direct rate is still downloaded in the background.
 - [x] **Currency sync status.** Per-currency status Synced / Not up to date / Missing rates for default currencies and for non-default currencies with convertible records; empty for the others. Sync rates also downloads conversions of those non-default currencies into every default currency. Adding a default currency downloads its rate history in the background. The status reports which currencies are syncing and which default currencies have no stored rate to any other default currency yet; the event channel announces when a sync starts and ends ([Sync Indicator](#sync-indicator), [Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).

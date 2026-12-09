@@ -2,12 +2,11 @@
 // its field, its column, its filters, and its parts in a file (user-interface.md 4.1, 5.1).
 
 import type { AccountChoice } from '@services';
-import { Checkbox, SearchSelect } from '../../components/base';
+import { SearchSelect } from '../../components/base';
 import type { SearchOption } from '../../components/base';
 import type { Column, FieldControl, FormField, PageContext } from '../../components/data';
 import { AccountLabel } from './AccountLabel';
 import type { AccountChoices, AccountFilter } from './accountFilters';
-import { accountImportControls, accountParts } from './accountImport';
 import { accountOption } from './accountOption';
 
 /** The value of the account Unknown in the field and the filter: a record without an account. */
@@ -120,7 +119,7 @@ export function accountColumn<TRow extends AccountRow>(institution = true, exter
     sortable: true,
     sortBy: 'account_id',
     value: (row) => row.account ?? withoutAccount(row),
-    // Everything that names the account, so an exported file is imported back into the same accounts.
+    // Everything that names the account, so an exported file tells the accounts apart.
     exportColumns: [
       ...(institution ? [{ id: 'institution', header: 'Institution' }] : []),
       { id: 'account', header: 'Account Name' },
@@ -233,33 +232,5 @@ export function accountField<
         />
       );
     },
-  };
-}
-
-/**
- * The parts that name the account in an import file, none of them required.
- * @param institution - false on a page whose file names the institution by a field of its own.
- * @param external - true on a page whose records may be External: a file says so in a yes / no column.
- */
-export function accountImport(institution = true, external = false) {
-  const parts = ['account', 'account_number', ...(external ? ['external'] : [])];
-  const controls = accountImportControls();
-  if (!institution) delete controls.institution;
-  if (external)
-    controls.external = () => ({
-      start: false,
-      render: ({ value, onChange }) => (
-        <Checkbox label={EXTERNAL_ACCOUNT_LABEL} checked={Boolean(value)} onChange={onChange} />
-      ),
-      text: (value) => (value ? 'Yes' : 'No'),
-    });
-  const { institution: institutionLabel, ...named } = accountParts;
-  const labels = { ...named, ...(external && { external: EXTERNAL_ACCOUNT_LABEL }) };
-  return {
-    optional: institution ? ['institution', ...parts] : parts,
-    labels: institution ? { institution: institutionLabel, ...labels } : labels,
-    // A file may name the account as the table does.
-    aliases: { account: ['Account'] },
-    controls,
   };
 }

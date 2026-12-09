@@ -392,30 +392,6 @@ describe('Rates page export', () => {
   });
 });
 
-/** Opens the import wizard with this CSV text, on the Map step. */
-async function openWizard(screen: Awaited<ReturnType<typeof render>>, text: string) {
-  await screen.getByRole('button', { name: 'Import CSV' }).click();
-  const wizard = screen.getByRole('dialog', { name: 'Import from CSV' });
-  await userEvent.upload(wizard.getByLabelText('CSV file'), new File([text], 'rates.csv', { type: 'text/csv' }));
-  return wizard;
-}
-
-describe('Rates page import', () => {
-  it('the import wizard maps Date, Base/Quote aliases, and Rate as required fields and skips Source', async () => {
-    installApi();
-    const screen = await render(page());
-
-    const wizard = await openWizard(screen, 'Date,Base,Quote,Rate,Source\n2025-03-10,USD,UAH,41.5,Fetched\n');
-
-    const column = (field: string) => wizard.getByRole('combobox', { name: `Column for ${field}`, exact: true });
-    await expect.element(column('Date')).toHaveTextContent('Date');
-    await expect.element(column('From')).toHaveTextContent('Base');
-    await expect.element(column('To')).toHaveTextContent('Quote');
-    await expect.element(column('Rate')).toHaveTextContent('Rate');
-    await expect.element(wizard.getByText('Not imported: Source')).toBeVisible();
-  });
-});
-
 describe('Rates page refresh pill', () => {
   it("a data-changed event sent by the page's own Add leaves no pill once the rows load again", async () => {
     const list = listStub();

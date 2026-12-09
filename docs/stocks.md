@@ -12,7 +12,6 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
 - [Batch update](#batch-update) — change the asset class of many stocks
 - [Batch delete](#batch-delete) — delete many stocks in one call
 - [Export](#export) — export selected stocks as a table with chosen columns
-- [Import](#import) — load stocks from a table file, row by row
 - [Stocks named by records](#stocks-named-by-records) — a new ticker in a dividend or an investment adds its stock
 
 ## Global rules
@@ -121,21 +120,6 @@ Batch update, batch delete, and export pick their stocks as described in the
       `asset_class` with a capital first letter (`Equities`); a value that is not set is an empty cell.
 - [ ] The file is saved as `stocks-{today}.csv`.
 - [ ] An export can be imported back as is.
-
----
-
-### Import
-
-**Purpose.** Bulk-add stocks from a table file.
-
-**Rules.**
-
-- [ ] `ticker` is required; `sync_symbol`, `asset_class`, `currency`, and `description` are optional, and a blank cell means none.
-- [ ] The ticker, the sync symbol, and the asset class are read ignoring case: `vt` is `VT`, `REIT` is `reit`.
-- [ ] A row whose ticker is already stored, or appears earlier in the file, is a duplicate and skipped.
-- [ ] Rows are validated one by one and the result is reported, as for [Categories](categories.md#import).
-
----
 
 ### Stocks named by records
 

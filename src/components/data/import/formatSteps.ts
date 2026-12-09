@@ -127,7 +127,7 @@ export const newStep = (): FormatStep => ({ name: 'Transactions', filters: [], c
 
 /**
  * What Map and Filter of a new step start with: the columns whose header is the key, the name, or an alias of a
- * field Map shows mapped to it, as the import wizard maps a file; with a mode, of the fields of the mode.
+ * field Map shows mapped to it, as the statement wizard maps a file; with a mode, of the fields of the mode.
  * @param header - the header row of the file, or the columns of a format without one.
  * @param fields - the fields of the statement; the institution and the fields set by hand only take no column.
  * @param mode - the mode of the institution of the format; none without modes.

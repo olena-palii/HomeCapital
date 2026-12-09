@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowUpDown, FileText } from 'lucide-react';
-import { missingGroups, missingNeeds, missingRequired, swapFields, switchMode } from '../../../csv';
-import type { CsvSettings, FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '../../../csv';
-import { countOf } from '../../../format/formatters';
-import { Button, FieldLabelHidden, MessageBox, Select, TextInput, ToggleGroup } from '../../base';
-import { FileSettings } from './FileSettings';
+import { missingGroups, missingNeeds, missingRequired } from '../../../csv';
+import type { FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '../../../csv';
+import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 
 /** The value of "Do not import": a dropdown value cannot be empty, and a column is its index. */
 const skip = '-';
@@ -70,27 +67,17 @@ export type MapStepProps = {
   fields: WizardField[];
   /** Groups of fields of which at least one has to take a column or a value. */
   oneOf?: FieldGroup[];
-  /** Ways to map the file: a toggle of them shows above the list, and `oneOf` is not used. */
-  modes?: ImportMode[];
-  /** The key of the mode the list shows; with one mode, no toggle of modes shows. */
-  mode?: string;
-  /** Name of the file read; without a file, as in the format editor, Map shows no file and no settings. */
-  fileName?: string;
-  /** The rows read, header first; without a file, the header alone. */
+  /** The mode of the list: its groups of fields, and what it needs; `oneOf` is not used with it. */
+  mode?: ImportMode;
+  /** The header row of the file the columns are of. */
   rows: string[][];
-  /** The top rows of the file as they are: the rows that can head its table. */
-  lead?: string[][];
-  /** The separator, encoding, and header row the rows were read with. */
-  settings?: CsvSettings;
-  /** Reads the file again with these settings. */
-  onSettingsChange?: (settings: CsvSettings) => void;
   mapping: Mapping;
   /** The values set by hand, by field; a field is here, with a blank value at first, while Set a value is chosen. */
   fixed: FixedValues;
   /** What the controls of the fields with a value set by hand hold, by field. */
   held?: Record<string, unknown>;
-  /** Called with the new mapping, values set by hand, what their controls hold, and the mode when it changes. */
-  onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>, mode?: string) => void;
+  /** Called with the new mapping, values set by hand, and what their controls hold. */
+  onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>) => void;
   /**
    * Values the controls read besides those of the other fields set by hand, such as the institution of a statement
    * format, which Map does not show; they are never set by hand themselves.
@@ -100,18 +87,13 @@ export type MapStepProps = {
   checked: boolean;
 };
 
-/** Step 2 of the import wizard: the file, how it is read, and where the value of each field comes from. */
+/** Map of a step of a statement format: where the value of each field comes from. */
 export function MapStep({
   recordName,
   fields,
   oneOf,
-  modes,
-  mode: modeKey,
-  fileName,
+  mode,
   rows,
-  lead,
-  settings,
-  onSettingsChange,
   mapping,
   fixed,
   held = {},
@@ -121,7 +103,6 @@ export function MapStep({
 }: MapStepProps) {
   const header = rows[0] ?? [];
   const missing = missingRequired(mapping, fields, fixed);
-  const mode = modes?.find((each) => each.key === modeKey);
   const missingOf = mode ? [] : missingGroups(mapping, fields, oneOf, fixed);
   const missingNeeded = mode ? missingNeeds(mapping, fields, mode, fixed) : [];
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
@@ -133,7 +114,7 @@ export function MapStep({
    * Passes a change on with the cells of the controls as they are now: a control may read what the others hold, so a
    * change of one field can change the cell of another.
    */
-  const change = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>, nextMode?: string) =>
+  const change = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>) =>
     onChange(
       nextMapping,
       Object.fromEntries(
@@ -141,26 +122,11 @@ export function MapStep({
           const control = fields.find((field) => field.key === key)?.control;
           if (!control || !(key in nextHeld)) return [key, text];
           const { [key]: value, ...others } = nextHeld;
-          return [key, control.text(value, { ...context, ...others }, nextMode ?? modeKey)];
+          return [key, control.text(value, { ...context, ...others }, mode?.key)];
         }),
       ),
       nextHeld,
-      nextMode,
     );
-
-  /** Shows another mode: the fields it does not show lose their columns and values, its own are mapped by name. */
-  const setMode = (key: string) => {
-    const next = modes?.find((each) => each.key === key);
-    if (!next || next === mode) return;
-    const switched = switchMode(header, fields, next, { mapping, fixed, held });
-    change(switched.mapping, switched.fixed, switched.held, next.key);
-  };
-
-  /** Exchanges the columns and the values set by hand of the paired fields of the mode, such as of the two sides. */
-  const swap = (pairs: [string, string][]) => {
-    const swapped = swapFields(pairs, { mapping, fixed, held });
-    change(swapped.mapping, swapped.fixed, swapped.held);
-  };
 
   /** Gives a field another source: a column, a value set by hand, or nothing. */
   const setSource = (key: string, source: string) => {
@@ -171,7 +137,7 @@ export function MapStep({
       const control = fields.find((field) => field.key === key)?.control;
       // A control starts with its start value, which is a value already; a text field starts blank.
       const start = heldValue ?? control?.start ?? '';
-      const text = value ?? (control ? control.text(start, { ...context, ...nextHeld }, modeKey) : '');
+      const text = value ?? (control ? control.text(start, { ...context, ...nextHeld }, mode?.key) : '');
       return change(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
     }
     if (source !== skip) nextMapping[Number(source)] = key;
@@ -189,7 +155,7 @@ export function MapStep({
       value,
       onChange: (next) => setValue(field, next),
       values: { ...context, ...others },
-      mode: modeKey,
+      mode: mode?.key,
     });
     if (control === null || control === undefined || control === false)
       return (
@@ -252,23 +218,6 @@ export function MapStep({
 
   return (
     <div className="@container flex flex-col gap-4">
-      {fileName !== undefined && settings && (
-        <>
-          <div className="flex items-center gap-3 rounded-md border border-border p-3">
-            <FileText className="size-5 shrink-0 text-text-muted" aria-hidden />
-            <div className="flex min-w-0 flex-col">
-              <p className="font-label truncate text-heading">{fileName}</p>
-              <p className="font-caption text-text-muted">{`${countOf(header.length, 'column')} detected`}</p>
-            </div>
-          </div>
-          <FileSettings
-            rows={rows}
-            lead={lead ?? []}
-            settings={settings}
-            onChange={(next) => onSettingsChange?.(next)}
-          />
-        </>
-      )}
       {header.length === 1 && <MessageBox kind="warning">Only one column was found. Check the separator.</MessageBox>}
       {missing.length === 0 && missingOf.length === 0 && missingNeeded.length === 0 && (
         <MessageBox kind="success">All required fields are mapped</MessageBox>
@@ -290,24 +239,6 @@ export function MapStep({
       ))}
       <div className="flex flex-col gap-2">
         <h3 className="font-subheading text-heading">{`Map ${recordName} fields to CSV columns`}</h3>
-        {mode && modes && modes.length > 1 && (
-          <div className="flex items-center justify-between gap-4">
-            <FieldLabelHidden value>
-              <ToggleGroup
-                type="single"
-                label="Mode"
-                value={mode.key}
-                onChange={setMode}
-                options={modes.map((each) => ({ value: each.key, label: each.label }))}
-              />
-            </FieldLabelHidden>
-            {mode.swap && (
-              <Button variant="secondary" icon={ArrowUpDown} onClick={() => swap(mode.swap ?? [])}>
-                Swap
-              </Button>
-            )}
-          </div>
-        )}
         {mode ? (
           <>
             {mode.fields.length > 0 && list(mode.fields)}

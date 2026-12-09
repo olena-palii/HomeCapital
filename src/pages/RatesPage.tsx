@@ -183,13 +183,6 @@ function ratesConfig(defaultCodes: string[]): RateConfig {
     batchDelete: (selection) => window.api.rates.batchDelete(selection),
     fileName: 'rates',
     export: (selection, columns) => window.api.rates.export(selection, columns as never),
-    import: {
-      required: ['date', 'from_currency', 'to_currency', 'rate'],
-      optional: [],
-      // A file from another app names the currencies of a pair base and quote.
-      aliases: { from_currency: ['From Currency', 'Base'], to_currency: ['To Currency', 'Quote'] },
-      run: (rows, columns) => window.api.rates.import(rows, { columns: columns }),
-    },
   };
 }
 

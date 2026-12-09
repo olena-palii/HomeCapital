@@ -5,7 +5,7 @@ import { classes } from '../../styles/classes';
 import { CloseButton } from './CloseButton';
 import { escapeClearsAttribute } from './escape';
 
-/** How wide a dialog is: 512px, or 640px for content that needs the room, such as the import wizard. */
+/** How wide a dialog is: 512px, or 640px for content that needs the room, such as the statement wizard. */
 export type DialogSize = 'standard' | 'wide';
 
 /** The width of a dialog, which keeps 24px from the edges of a narrower window. */

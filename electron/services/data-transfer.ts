@@ -1,13 +1,12 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import Papa from 'papaparse';
-import { DEFAULT_FORMATS } from './core';
-import type { ImportOptions, ImportResult, Result, ServiceDescription, Transact } from './core';
+import type { Result, ServiceDescription, Transact } from './core';
 
 /** Asks for a folder; `null` when the user cancels. Main passes the system folder dialog; tests pass a fake. */
 export type ChooseFolder = () => Promise<string | null>;
 
-/** Tables that are exported and imported together, in import order: a table comes after the tables it points at. */
+/** Tables that are exported together, in the order a table comes after the tables it points at. */
 export const DATA_TRANSFER_TABLES = [
   'rates',
   'categories',
@@ -33,7 +32,7 @@ export const DATA_TRANSFER_TABLES = [
 
 export type DataTransferTable = (typeof DATA_TRANSFER_TABLES)[number];
 
-/** Tables Export All writes and Import All does not read: a statement import comes only from an import of a file. */
+/** Tables Export All writes with every column of their export: the statements are a list of imported files. */
 const EXPORT_ONLY_TABLES: readonly DataTransferTable[] = ['statements'];
 
 /** File of each table inside the folder. */
@@ -67,29 +66,16 @@ export const FORMATS_FILE = 'statement_formats.json';
 export interface FormatsSource {
   /** Every format as the text of a formats file. */
   toFile(): string;
-  /** Stores the formats of a file whose names are not stored. */
-  importNew(text: string): Result<{ imported: number; replaced: number; existing: string[] }>;
   batchDelete(selection: object): Result<unknown>;
 }
 
 /** File of the rules inside the folder: JSON, as the page Classification Rules exports them. */
 export const RULES_FILE = 'rules.json';
 
-/** What Import All answers of the rules file. */
-export type RulesImportResult = Result<{
-  imported: number;
-  replaced: number;
-  duplicates: number;
-  failed: { place: number; name: string; message: string }[];
-  existing: string[];
-}>;
-
 /** What the transfer needs from the rules. */
 export interface RulesSource {
   /** Every rule as the text of a rules file. */
   toFile(): string;
-  /** Stores the rules of a file whose names are not stored. */
-  importNew(text: string): RulesImportResult;
   batchDelete(selection: object): Result<unknown>;
 }
 
@@ -97,7 +83,6 @@ export interface RulesSource {
 export interface DataTransferSource {
   describe(): ServiceDescription;
   export(selection: object, columns: string[]): Result<string[][]>;
-  import(data: string[][], options?: ImportOptions): ImportResult;
   batchDelete(selection: object): Result<unknown>;
 }
 
@@ -112,22 +97,6 @@ export type ExportAllResult =
       rules: number;
     };
 
-/** The folder read and the import result of every table that has a file, or that the user canceled. */
-export type ImportAllResult =
-  | { opened: false }
-  | {
-      opened: true;
-      path: string;
-      tables: Partial<Record<DataTransferTable, ImportResult>>;
-      /** The statement formats of the folder stored, and the stored names skipped; none without the file. */
-      formats?: Result<{ imported: number; replaced: number; existing: string[] }>;
-      /** The rules of the folder stored, and the stored names skipped; none without the file. */
-      rules?: RulesImportResult;
-    };
-
-/** Rows of the files of the tables found in a folder, header first. */
-type FolderData = { tables: Partial<Record<DataTransferTable, string[][]>>; formats?: string; rules?: string };
-
 /**
  * A column name in title case.
  * @param column - the name of a column, such as `original_amount`.
@@ -140,17 +109,12 @@ function titleCase(column: string): string {
     .join(' ');
 }
 
-/** Whether a caught error says the file does not exist. */
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
-
 /** Message of a caught error. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Saving every table into a folder of CSV files, and loading such a folder back. */
+/** Saving every table into a folder of CSV files, and removing all data. */
 export class DataTransferService {
   constructor(
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
@@ -162,8 +126,8 @@ export class DataTransferService {
   ) {}
 
   /**
-   * Asks for a folder, then writes one CSV file per table into it: the columns the import of the table reads, rows
-   * in the order they were added. Links of fees and of refunds are not written. A file of the same name is
+   * Asks for a folder, then writes one CSV file per table into it: the columns of its export that its import reads,
+   * rows in the order they were added. Links of fees and of refunds are not written. A file of the same name is
    * overwritten; other files are left alone.
    * @returns the folder and the number of rows per table, `{ saved: false }` when the user canceled, or an issue
    *   that names the file that could not be written.
@@ -201,29 +165,6 @@ export class DataTransferService {
   }
 
   /**
-   * Asks for a folder, then imports its files, in table order, through the import of each table. Stored rows are
-   * kept; duplicates follow the rule of each table. A missing file is skipped; failed rows do not stop the others.
-   * Files of links in the folder are ignored, so no fee or refund is linked. `statements.csv` is not read: the
-   * transactions it stores have no statement import and no history.
-   * @returns the folder and the import result of every table that has a file, `{ opened: false }` when the user
-   *   canceled, or an issue when a file cannot be read or the folder has none of the files.
-   */
-  async importAll(): Promise<Result<ImportAllResult>> {
-    const folder = await this.chooseFolder();
-    if (folder === null) return { ok: true, data: { opened: false } };
-    const read = await this.readFolder(folder);
-    if (!read.ok) return read;
-    if (
-      Object.keys(read.data.tables).length === 0 &&
-      read.data.formats === undefined &&
-      read.data.rules === undefined
-    ) {
-      return { ok: false, issues: [{ message: `No data files found in ${folder}` }] };
-    }
-    return { ok: true, data: { opened: true, path: folder, ...this.importTables(read.data) } };
-  }
-
-  /**
    * Takes a snapshot of the database, then deletes every row of every table `exportAll` writes, rates included, in
    * one transaction. Built-in rows stay: the institution Cash and the Unknown category of each category table.
    * @returns ok, or an issue when the snapshot failed; then nothing is deleted.
@@ -244,59 +185,9 @@ export class DataTransferService {
     return { ok: true, data: undefined };
   }
 
-  /** Reads the files of the tables that the folder has; files are written in the default formats, with a byte order mark. */
-  private async readFolder(folder: string): Promise<Result<FolderData>> {
-    const data: FolderData = { tables: {} };
-    /** The rows of a file; null for a file the folder does not have. */
-    const read = async (file: string): Promise<Result<string[][] | null>> => {
-      try {
-        const text = await readFile(path.join(folder, file), 'utf8');
-        return { ok: true, data: Papa.parse<string[]>(text.replace(/^\uFEFF/, '').trim()).data };
-      } catch (error) {
-        if (isMissing(error)) return { ok: true, data: null };
-        return { ok: false, issues: [{ message: `Cannot read ${file}: ${messageOf(error)}` }] };
-      }
-    };
-    for (const table of DATA_TRANSFER_TABLES.filter((name) => !EXPORT_ONLY_TABLES.includes(name))) {
-      const rows = await read(DATA_TRANSFER_FILES[table]);
-      if (!rows.ok) return rows;
-      if (rows.data) data.tables[table] = rows.data;
-    }
-    for (const [key, file] of [
-      ['formats', FORMATS_FILE],
-      ['rules', RULES_FILE],
-    ] as const) {
-      try {
-        data[key] = await readFile(path.join(folder, file), 'utf8');
-      } catch (error) {
-        if (!isMissing(error)) return { ok: false, issues: [{ message: `Cannot read ${file}: ${messageOf(error)}` }] };
-      }
-    }
-    return { ok: true, data };
-  }
-
   /**
-   * Imports the read files in table order, the rules after the categories, the institutions, and the accounts, and
-   * the statement formats after the cards of the accounts.
-   */
-  private importTables(
-    data: FolderData,
-  ): Pick<Extract<ImportAllResult, { opened: true }>, 'tables' | 'formats' | 'rules'> {
-    const tables: Partial<Record<DataTransferTable, ImportResult>> = {};
-    let formats: Extract<ImportAllResult, { opened: true }>['formats'];
-    let rules: RulesImportResult | undefined;
-    for (const table of DATA_TRANSFER_TABLES) {
-      const rows = data.tables[table];
-      if (rows) tables[table] = this.sources[table].import(rows, DEFAULT_FORMATS);
-      if (table === 'accounts' && data.rules !== undefined) rules = this.rules.importNew(data.rules);
-      if (table === 'cards' && data.formats !== undefined) formats = this.formats.importNew(data.formats);
-    }
-    return { tables, ...(formats ? { formats } : {}), ...(rules ? { rules } : {}) };
-  }
-
-  /**
-   * Every row of a table with the columns its import reads, oldest first, so an import stores them in this order; a
-   * table Import All does not read with every column of its export. The headers are in title case: `Original Amount`
+   * Every row of a table with the columns its import reads, oldest first; the statements with every column of
+   * their export. The headers are in title case: `Original Amount`
    * for `original_amount`.
    */
   private exportTable(table: DataTransferTable): Result<string[][]> {

@@ -6,15 +6,14 @@ import type { AccountChoice, TransferListOptions } from '@services';
 import { AmountInput, DateField, SearchSelect, Select, StatusBadge, TextInput, ToggleGroup } from '../components/base';
 import type { SelectOption } from '../components/base';
 import { FilterGroup } from '../components/data';
-import type { Column, FormFields, PageContext, Sort, ValueControl } from '../components/data';
+import type { Column, FormFields, PageContext, Sort } from '../components/data';
 import { countOf, formatDate } from '../format/formatters';
 import { recordFees } from './fees/fees';
 import { currencyChoices } from './shared/currency-choices';
-import type { ImportMode } from '../csv';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, DataScope } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
-import { enumOptions, labelCell, yesNoAll } from './shared/options';
+import { enumOptions, yesNoAll } from './shared/options';
 import { RecordTransaction } from './transactions/RecordTransaction';
 import { dateRange, monthOptions, todayDate } from './data/records';
 import { CurrencyFilter } from './shared/CurrencyFilter';
@@ -25,7 +24,7 @@ import type { Month } from './data/records';
 import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
-import { accountImportControls, accountParts } from './accounts/accountImport';
+import { accountParts } from './accounts/accountParts';
 import { accountOption } from './accounts/accountOption';
 import { accountText } from './accounts/accounts';
 import { TransferOtherSideDialog } from './transfers/TransferOtherSideDialog';
@@ -34,8 +33,7 @@ import { sideAmount, transferInput } from './transfers/transfers';
 import type { TransferType, TransferValues } from './transfers/transfers';
 
 /** The two sides of a transfer, as the columns of a file and of a row name them. */
-const SIDES = ['from', 'to'] as const;
-type Side = (typeof SIDES)[number];
+type Side = 'from' | 'to';
 const sideLabels: Record<Side, string> = { from: 'From', to: 'To' };
 /** What a side moved: its name in the labels, and the start of its fields. */
 const moved = { from: { label: 'Sent', key: 'sent' }, to: { label: 'Received', key: 'received' } } as const;
@@ -134,19 +132,6 @@ function numeric(text: string | null) {
   return text === null ? null : <span className="font-numeric">{text}</span>;
 }
 
-const importAccountFields = SIDES.flatMap((side) => Object.keys(accountParts).map((part) => `${side}_${part}`));
-const importAccountLabels = Object.fromEntries(
-  SIDES.flatMap((side) =>
-    Object.entries(accountParts).map(([part, label]) => [`${side}_${part}`, `${sideLabels[side]} ${label}`]),
-  ),
-);
-
-/**
- * The controls of the values set by hand in the import wizard for the parts that name the account of a side, or of
- * a row of a statement when no side is given, as on Balances.
- */
-const importControls = (side?: Side) => accountImportControls(side && { key: side, label: sideLabels[side] });
-
 /** The columns of one side, in table order: its date, its account, what it moved, and its description. */
 function sideColumns(side: Side): Column<TransferRow>[] {
   const { label, key } = moved[side];
@@ -171,7 +156,7 @@ function sideColumns(side: Side): Column<TransferRow>[] {
         const choice = row[side];
         return choice ? accountText(choice) : null;
       },
-      // Everything that names the account, so an exported file is imported back into the same accounts.
+      // Everything that names the account, so an exported file tells the accounts apart.
       exportColumns: Object.entries(accountParts).map(([part, name]) => ({
         id: `${side}_${part}`,
         header: `${sideLabels[side]} ${name}`,
@@ -204,7 +189,7 @@ function sideColumns(side: Side): Column<TransferRow>[] {
     {
       id: `${key}_converted`,
       header: `${label} Amount`,
-      // Named so in a file, so converted amounts are never imported as entered ones by accident.
+      // Named so in a file, so converted amounts of a file are never read as entered ones.
       exportHeader: `${label} Converted Amount`,
       kind: 'amount',
       sortable: true,
@@ -284,7 +269,7 @@ function accountField(side: Side): FormFields<TransferValues, TransferChoices>[n
   };
 }
 
-/** The fields of what a side moved, as Bulk Update and the import wizard name and draw them. */
+/** The fields of what a side moved, as Bulk Update names and draws them. */
 function movedFields(side: Side, today: string): FormFields<TransferValues, TransferChoices> {
   const { label, key } = moved[side];
   return [
@@ -397,124 +382,6 @@ function filtersOf(
     </>
   );
 }
-
-/** The directions of a row of a statement, as the import wizard offers them. */
-const directionOptions: SelectOption<'outgoing' | 'incoming'>[] = [
-  { value: 'outgoing', label: 'Outgoing' },
-  { value: 'incoming', label: 'Incoming' },
-];
-
-/** The control of the direction set by hand for every row of a file. */
-const directionControl: Record<string, (page: PageContext<TransferChoices>) => ValueControl> = {
-  direction: () => ({
-    start: 'outgoing',
-    render: ({ value, onChange }) => (
-      <ToggleGroup
-        type="single"
-        label="Direction"
-        value={value as 'outgoing' | 'incoming'}
-        onChange={onChange}
-        options={directionOptions}
-      />
-    ),
-    text: (value) => labelCell(directionOptions)(value as 'outgoing' | 'incoming'),
-  }),
-};
-
-/**
- * The fields of a row of a bank statement, which has one date, one amount, and one account: its direction, or the
- * sign of its amount, says which side of the transfer they are.
- */
-const statementFields = ['date', 'amount', 'amount_currency', 'description', ...Object.keys(accountParts)];
-const statementLabels = {
-  direction: 'Direction',
-  date: 'Date',
-  amount: 'Amount',
-  amount_currency: 'Currency',
-  description: 'Description',
-  ...accountParts,
-};
-
-/**
- * The controls of the values set by hand for the date, the amount, and the currency of a row of a statement, as the
- * dialog draws those of a side: a statement in one currency does not name it in a column.
- */
-function statementControls(today: string): Record<string, (page: PageContext<TransferChoices>) => ValueControl> {
-  return {
-    date: () => ({
-      start: today,
-      render: ({ value, onChange }) => <DateField label="Date" value={value as string} onChange={onChange} />,
-      text: String,
-    }),
-    amount: () => ({
-      start: '',
-      render: ({ value, onChange }) => (
-        <AmountInput label="Amount" placeholder="0.00" value={value as string} onChange={onChange} />
-      ),
-      text: String,
-    }),
-    amount_currency: ({ choices }) => ({
-      start: 'EUR',
-      render: ({ value, onChange }) => (
-        <SearchSelect
-          label="Currency"
-          value={(value as string) || undefined}
-          onChange={onChange}
-          options={(choices.currencies ?? []).map(({ code, name }) => ({
-            value: code,
-            label: code,
-            description: name,
-          }))}
-          placeholder="Select currency..."
-          searchPlaceholder="Search currency..."
-        />
-      ),
-      text: String,
-    }),
-  };
-}
-
-/** The fields of a side as an exported file has them: the four parts of its account, then what it moved. */
-const sideFields = (side: Side) => [
-  ...importAccountFields.filter((field) => field.startsWith(`${side}_`)),
-  ...(['date', 'amount', 'currency', 'description'] as const).map((part) => `${moved[side].key}_${part}`),
-];
-
-/** The fields of the wizard: the type and the direction, a row of a statement, then each side by its own fields. */
-const importFields = ['type', 'direction', ...statementFields, ...SIDES.flatMap(sideFields)];
-
-/**
- * The two ways to map a file of transfers: one side, as a row of a bank statement gives it, or both sides, as a
- * file exported from the page has them. A side needs its account, amount, and currency, and a date of either side.
- */
-const importModes: ImportMode[] = [
-  {
-    key: 'one',
-    label: 'One side',
-    fields: ['type', 'direction', ...statementFields],
-    needs: [
-      [
-        { name: 'account', fields: Object.keys(accountParts) },
-        { name: 'date', fields: ['date'] },
-        { name: 'amount', fields: ['amount'] },
-        { name: 'currency', fields: ['amount_currency'] },
-      ],
-    ],
-  },
-  {
-    key: 'both',
-    label: 'Both sides',
-    fields: ['type'],
-    sections: SIDES.map((side) => ({ name: moved[side].label, fields: sideFields(side) })),
-    needs: SIDES.map((side) => [
-      { name: 'account', fields: importAccountFields.filter((field) => field.startsWith(`${side}_`)) },
-      { name: 'date', fields: SIDES.map((each) => `${moved[each].key}_date`) },
-      { name: 'amount', fields: [`${moved[side].key}_amount`] },
-      { name: 'currency', fields: [`${moved[side].key}_currency`] },
-    ]),
-    swap: sideFields('from').map((field, index): [string, string] => [field, sideFields('to')[index]]),
-  },
-];
 
 /**
  * The parts of the description that do not change while the page is open, so the rows do not load again when the
@@ -674,26 +541,6 @@ export function transfersConfig(
     deleteNote: fees.deleteNote,
     fileName: 'transfers',
     export: (selection, exported) => window.api.transfers.export(selection as never, exported as never),
-    import: {
-      // A page names import fields that are not values of its form: the parts that name an account.
-      required: [],
-      optional: importFields as (keyof TransferValues)[],
-      // A file gives one side of each transfer, or both.
-      modes: importModes,
-      labels: { ...statementLabels, ...importAccountLabels } as Partial<Record<keyof TransferValues, string>>,
-      // A statement names its columns plainly; a file exported from the page names those of each side.
-      aliases: { amount_currency: ['Currency', 'CCY'] } as Partial<Record<keyof TransferValues, string[]>>,
-      // The Filter step offers what to do with the sign of the amount of a statement.
-      amount: 'amount' as keyof TransferValues,
-      controls: {
-        ...directionControl,
-        ...statementControls(today),
-        ...importControls(),
-        ...importControls('from'),
-        ...importControls('to'),
-      },
-      run: (rows, mapping) => window.api.transfers.import(rows, { columns: mapping }),
-    },
   };
 }
 

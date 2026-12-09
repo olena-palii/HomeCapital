@@ -353,9 +353,8 @@ const sectionsOf = (main: string[]) => [
 ];
 
 /** A mode of the import: a statement needs an account besides the required fields. */
-const modeOf = (key: string, label: string, main: string[]): ImportMode => ({
+const modeOf = (key: string, main: string[]): ImportMode => ({
   key,
-  label,
   fields: [],
   sections: sectionsOf(main),
   needs: accountNeeds,
@@ -363,11 +362,7 @@ const modeOf = (key: string, label: string, main: string[]): ImportMode => ({
 });
 
 /** The three kinds of statements: of a bank, of a broker, and of a crypto exchange. */
-const importModes: ImportMode[] = [
-  modeOf('bank', 'Bank', bankMain),
-  modeOf('broker', 'Broker', tradeMain),
-  modeOf('crypto', 'Crypto', tradeMain),
-];
+const importModes: ImportMode[] = [modeOf('bank', bankMain), modeOf('broker', tradeMain), modeOf('crypto', tradeMain)];
 
 /** The optional import fields: every field of the modes but the required ones. */
 const optionalImport = [

@@ -20,9 +20,6 @@ type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'icon' | 'name' | 
 /** The filters of the page, as the backend's `list` takes them. */
 type IncomeCategoryFilter = Required<Pick<NonNullable<Parameters<Api['incomeCategories']['list']>[0]>, 'passive'>>;
 
-/** The fields of the import wizard: a file row may also bring the tax rate of a year. */
-type IncomeCategoryImport = IncomeCategoryValues & { year: string; tax_rate: string };
-
 /** A tax rate as entered, up to 3 decimals, like the Expected Taxes of an income. */
 const percent = (rate: number) => `${formatNumber(rate, 3, 0)}%`;
 
@@ -35,7 +32,7 @@ type ColorChoices = { newColor: string };
 const config: DataPageConfig<
   IncomeCategoryRow,
   IncomeCategoryFilter,
-  IncomeCategoryImport,
+  IncomeCategoryValues,
   ListPage<IncomeCategoryRow>,
   IncomeCategoryQuery,
   ColorChoices
@@ -152,13 +149,12 @@ const config: DataPageConfig<
   ] as DataPageConfig<
     IncomeCategoryRow,
     IncomeCategoryFilter,
-    IncomeCategoryImport,
+    IncomeCategoryValues,
     ListPage<IncomeCategoryRow>,
     IncomeCategoryQuery,
     ColorChoices
   >['fields'],
-  valuesOf: (row) =>
-    ({ color: row.color, icon: row.icon, name: row.name, passive: row.passive }) as IncomeCategoryImport,
+  valuesOf: (row) => ({ color: row.color, icon: row.icon, name: row.name, passive: row.passive }),
   // A write answers with the stored category; the page reads only whether it worked.
   create: ({ color, icon, name, passive }) =>
     window.api.incomeCategories.create({ color, icon, name, passive }) as Promise<Result<IncomeCategoryRow>>,
@@ -174,13 +170,6 @@ const config: DataPageConfig<
   fileName: 'income-categories',
   fileWithoutYear: true,
   export: (selection, columns) => window.api.incomeCategories.export(selection as never, columns as never),
-  import: {
-    required: ['name'],
-    // A file names a category once per year that has a rate.
-    optional: ['color', 'icon', 'passive', 'year', 'tax_rate'],
-    labels: { year: 'Year', tax_rate: 'Tax %' },
-    run: (rows, columns) => window.api.incomeCategories.import(rows, { columns: columns }),
-  },
 };
 
 export type IncomeCategoriesPageProps = {

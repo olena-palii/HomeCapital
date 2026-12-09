@@ -9,7 +9,6 @@ import type { PageBack } from './shared/PageTitle';
 import { AccountLabel } from './accounts/AccountLabel';
 import { AccountFilterGroups } from './accounts/accountFilters';
 import type { AccountChoices, AccountFilter } from './accounts/accountFilters';
-import { accountImportControls, accountParts } from './accounts/accountImport';
 import { accountOption } from './accounts/accountOption';
 
 /** The own filters of Balances. */
@@ -70,7 +69,7 @@ const balancesConfig = () =>
         sortable: true,
         sortBy: 'account_id',
         value: (row) => row.account,
-        // Everything that names the account, so an exported file is imported back into the same accounts.
+        // Everything that names the account, so an exported file tells the accounts apart.
         exportColumns: [
           { id: 'institution', header: 'Institution' },
           { id: 'account', header: 'Account Name' },
@@ -160,16 +159,6 @@ const balancesConfig = () =>
       { field: 'original_currency', value: '' },
       { field: 'description' },
     ],
-    import: {
-      // Any part that names one account is enough, so none of them is required, but one has to be given.
-      required: [],
-      optional: ['institution', 'account', 'account_number', 'description'],
-      oneOf: [{ name: 'account', fields: ['institution', 'account', 'account_number'] }],
-      labels: accountParts,
-      // A file may name the account as the table does.
-      aliases: { account: ['Account'] },
-      controls: accountImportControls(),
-    },
   });
 
 export type BalancesPageProps = {

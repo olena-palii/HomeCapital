@@ -14,7 +14,7 @@ upgraded.
 - [Backup and restore](#backup-and-restore) — save the database to a file and put a file back in its place
 - [Launch restore](#launch-restore) — what a launch offers when it cannot update the database
 - [Seed data](#seed-data) — default data a new installation starts with
-- [Export and import all data](#export-and-import-all-data) — save every table into a folder and load it back
+- [Export all data](#export-all-data) — save every table into a folder
 - [Remove all data](#remove-all-data) — start again with an empty database
 
 ## Global rules
@@ -231,18 +231,15 @@ of an existing installation.
 
 ---
 
-### Export and import all data
+### Export all data
 
-**Purpose.** Bring the records of every table into another database, or edit them in table files, in one step
-instead of one file dialog per table.
+**Purpose.** Keep the records of every table outside the app, or edit them in table files, in one step instead of
+one file dialog per table.
 
 **Workflow.**
 
 1. User opens File → Export All Data... in the app menu and picks a folder.
 2. The app writes one table file per table into the folder and shows how many rows each file got.
-3. Later, or in another database, user opens File → Import All Data... and picks the folder.
-4. The app imports the files and shows, per file, how many rows were imported, skipped as duplicates, and failed;
-   the window then shows the imported data.
 
 **Rules.**
 
@@ -251,32 +248,20 @@ instead of one file dialog per table.
       `stock_prices.csv`,
       `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`, `crypto-investments.csv`, `taxes.csv`,
       `commissions.csv`, `balances.csv`, and `transfers.csv`, and no other file.
-- [ ] Links are not part of the folder: an imported fee is linked to no record and an imported refund to no
-      original ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)). Other files of the folder are ignored.
-- [ ] A file has every column the import of its table reads; converted amounts and columns the import cannot read
-      are left out. Rows are in the order they were added. `statements.csv` has the columns of the page Statements,
-      and Import All Data does not read it ([Statements](statements.md#export-and-all-data)).
-- [ ] The headers are the column names in title case, such as `Original Amount`. Import reads a header in any
-      case, with spaces or underscores, so `original_amount` reads too.
+- [ ] Links are not part of the folder ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)).
+- [ ] A file has every column of its table, without converted amounts. Rows are in the order they were added.
+      `statements.csv` has the columns of the page Statements ([Statements](statements.md#export-and-all-data)).
+- [ ] The headers are the column names in title case, such as `Original Amount`. Dates are written as `YYYY-MM-DD`
+      and numbers as `1234.5`.
 - [ ] A value of a fixed list is written with a capital first letter (`Transfer`, `Atm`, `Buy`, `Equities`); the
-      icon of a category is written as stored (`shopping-cart`). Import reads such a value in any case.
+      icon of a category is written as stored (`shopping-cart`).
 - [ ] `income-categories.csv` has a row per year of a category that has a tax rate, with the year and the rate, and
       one row for a category without taxes.
 - [ ] `accounts.csv` has a row per start balance of an account, with its date, amount, and currency, and one row
       for an account without start balances ([Accounts](accounts.md#start-balances)).
-- [ ] A file can be edited, or imported on its own on the page of its table.
 - [ ] An empty table gets a file with the header only.
 - [ ] Export overwrites a file of the same name and leaves the other files of the folder alone.
-- [ ] Import reads the files in the order above, so a record finds the category, institution, account, or stock it
-      names, and a card the account it leads to.
-- [ ] Import keeps the stored rows; a row that is already stored is counted as a duplicate by the rules of its
-      table.
-- [ ] A file missing from the folder is skipped, so removing a file leaves its table out of the import.
-- [ ] Failed rows of one file do not stop the other files.
-- [ ] A folder with none of the files gives `No data files found in <folder>`; a file that cannot be read or
-      written gives an error that names it.
-- [ ] Imported rows are marked as imported, whatever their source was. Default currencies are not part of the
-      folder.
+- [ ] A file that cannot be written gives an error that names it. Default currencies are not part of the folder.
 
 ---
 
