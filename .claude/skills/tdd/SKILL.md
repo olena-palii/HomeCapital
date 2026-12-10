@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Test-driven development for new behavior or bug fixes. RED → GREEN: write a failing test, then minimal code to pass. Use when adding or changing business logic, or fixing a behavior bug. Do NOT trigger for adding tests for existing behavior (use backfill-tests), pure refactors, DB changes without behavior change, UI-only bugs (typos, CSS), or documentation updates.
+description: 'Test-driven development for new behavior or bug fixes. RED → GREEN: write a failing test, then minimal code to pass. Use when adding or changing business logic, or fixing a behavior bug. Do NOT trigger for adding tests for existing behavior (use backfill-tests), pure refactors, DB changes without behavior change, UI-only bugs (typos, CSS), or documentation updates.'
 ---
 
 # TDD
@@ -16,11 +16,11 @@ Do not start otherwise.
 
 ## Incremental loop
 
-One small issue at a time. Never bundle. For each remaining behavior: **One test → one implementation → repeat.** 
+One small issue at a time. Never bundle. For each remaining behavior: **One test → one implementation → repeat.**
 Never write multiple tests first and then all the code — that produces tests for imagined behavior, insensitive to real changes.
 
 1. Write test for new/broken behavior.
-2. RED: Run it. It must fail for the *right reason* (missing feature or reproduced bug). Warning: test breaks on refactor but observable behavior didn't change → test was bad.
+2. RED: Run it. It must fail for the _right reason_ (missing feature or reproduced bug). Warning: test breaks on refactor but observable behavior didn't change → test was bad.
 3. GREEN: Write the minimum code to make it pass.
 
 Rules:

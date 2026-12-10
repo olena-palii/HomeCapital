@@ -9,8 +9,7 @@ Add tests around existing behavior without changing the implementation. Tests ve
 
 ## Before starting
 
-- [ ] Coverage report (`docs/qa/coverage-*.md`) handed in → its `missing` / `partial` entries = backlog. Implement in order.
-- [ ] If no coverage report → ask for `qa` skill first, or confirm scope manually.
+- [ ] Scope confirmed with the user: which behaviors need tests.
 - [ ] Full test suite is green: `npm test && npm run test:e2e`.
 
 Do not start otherwise.
@@ -24,7 +23,7 @@ One test at a time. Never bundle. For each missing test:
 
 Rules:
 
-- Do not change feature implementation. 
+- Do not change feature implementation.
 - If a test is correct but fails → behavior diverges from the doc. Stop and flag to user; switch to `tdd` skill if a fix is wanted.
 
 **Definition of done per cycle:**

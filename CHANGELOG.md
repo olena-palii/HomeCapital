@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.82.2] - 2026-12-10 - Skills Cleanup
+
+### Removed
+
+- Unused Claude Code skills: qa, grill-with-docs, improve-codebase-architecture, write-a-skill.
+
+### Fixed
+
+- The tdd skill description parses as valid YAML.
+
 ## [0.82.1] - 2026-12-09 - Faster Circular Check
 
 ### Changed

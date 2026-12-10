@@ -75,5 +75,4 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 - `document-feature` → write a user-facing doc for the new feature.
 - `update-changelog` → update `CHANGELOG.md`.
 - `pull-request` → open the PR as a draft and squash-merge it with the changelog section as the description.
-- `qa` → write a test coverage report for existing behavior.
-- `backfill-tests` → add tests for existing behavior based on the coverage report.
+- `backfill-tests` → add tests for existing behavior.
