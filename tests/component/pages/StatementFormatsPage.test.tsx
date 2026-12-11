@@ -28,6 +28,7 @@ const cardFormat: StoredFormat = {
     { name: 'Fees', filters: [], columns: { Date: 'date', Amount: 'original_amount' }, fixed: {}, sign: 'invert' },
   ],
   time_zone: 'UTC',
+  row_order: 'auto',
   last_used_at: USED,
 };
 
@@ -200,7 +201,13 @@ describe('Statement Formats page', () => {
     const create = vi.fn<Api['statementFormats']['create']>((format) =>
       Promise.resolve({
         ok: true,
-        data: { ...format, id: 3, time_zone: format.time_zone ?? 'UTC', last_used_at: null },
+        data: {
+          ...format,
+          id: 3,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: null,
+        },
       }),
     );
     const list = listOf([cardRow]);
@@ -288,7 +295,16 @@ describe('Statement Formats page', () => {
 
   it('Edit opens the editor with the format, and Save replaces it', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } }),
+      Promise.resolve({
+        ok: true,
+        data: {
+          ...format,
+          id,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: USED,
+        },
+      }),
     );
     installApi({ update });
     const screen = await render(<StatementFormatsPage />);
@@ -314,7 +330,16 @@ describe('Statement Formats page', () => {
 
   it('the editor of a format has Account and Card, opens with the card of the format, and saves both', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } }),
+      Promise.resolve({
+        ok: true,
+        data: {
+          ...format,
+          id,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: USED,
+        },
+      }),
     );
     installApi({ update });
     const screen = await render(<StatementFormatsPage />);
@@ -373,7 +398,16 @@ describe('Statement Formats page', () => {
       Promise.resolve(
         format.name === 'Savings'
           ? { ok: false, issues: [{ field: 'name', message: 'A format with this name already exists' }] }
-          : { ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: USED } },
+          : {
+              ok: true,
+              data: {
+                ...format,
+                id,
+                time_zone: format.time_zone ?? 'UTC',
+                row_order: format.row_order ?? 'auto',
+                last_used_at: USED,
+              },
+            },
       ),
     );
     installApi({ update });

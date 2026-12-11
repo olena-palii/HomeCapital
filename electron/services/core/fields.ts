@@ -415,6 +415,26 @@ export class NonNegativeNumberField extends NumberField {
   }
 }
 
+/** The names of the date fields whose check against today is waived while `withoutFutureCheck` runs. */
+const waived = new Set<string>();
+
+/**
+ * Runs a write whose dates are not checked against today: the dates of a record made of a transaction are those of
+ * the transaction.
+ * @param names - the date fields that are not checked.
+ * @param run - the write.
+ * @returns what `run` returns.
+ */
+export function withoutFutureCheck<T>(names: readonly string[], run: () => T): T {
+  const added = names.filter((name) => !waived.has(name));
+  for (const name of added) waived.add(name);
+  try {
+    return run();
+  } finally {
+    for (const name of added) waived.delete(name);
+  }
+}
+
 /**
  * Calendar date stored as `YYYY-MM-DD` text. Rejects other formats and impossible dates (e.g. `2026-02-30`).
  */
@@ -446,7 +466,8 @@ export class DateField extends Field {
   }
 
   /**
-   * Rejects dates after today's local calendar date, read from the clock on every check.
+   * Rejects dates after today's local calendar date, read from the clock on every check, unless the check is
+   * waived by `withoutFutureCheck` for this field.
    * @returns the field instance for chaining.
    */
   noFuture(): this {
@@ -500,7 +521,7 @@ export class DateField extends Field {
         error: errorDateBefore(earliest),
       });
     if (this.isNoFuture)
-      ruled = ruled.refine((v) => typeof v !== 'string' || v <= localDate(this.now()), {
+      ruled = ruled.refine((v) => typeof v !== 'string' || waived.has(this.name) || v <= localDate(this.now()), {
         error: (i) => errorFutureDate(i.input as string),
       });
     return ruled;

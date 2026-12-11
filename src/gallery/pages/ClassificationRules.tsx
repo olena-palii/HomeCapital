@@ -152,7 +152,6 @@ const ruleFields: readonly RuleFieldDef[] = [
   { value: 'counterparty_currency', label: 'Counterparty Currency', kind: 'choice', choices: currencyChoices },
   // Date
   { value: 'date', label: 'Date', kind: 'date' },
-  { value: 'bank_date', label: 'Bank Date', kind: 'date' },
 ];
 
 const fieldByValue = new Map(ruleFields.map((f) => [f.value, f]));

@@ -18,8 +18,9 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   id,
   date: '2025-03-10',
   time: null,
-  bank_date: '2025-03-10',
-  bank_time: null,
+  utc_datetime: null,
+  statement_position: null,
+  sequence: 1,
   account_id: 1,
   institution_id: 1,
   institution_name: 'Monobank',
@@ -267,15 +268,12 @@ describe('Transactions page', () => {
     await expect.element(table.getByText('Done')).toBeVisible();
   });
 
-  it('Transactions offers the columns Bank Date and Bank Time after Time, hidden by default', async () => {
+  it('the table of transactions has no Bank Date and Bank Time columns', async () => {
     const filledColumns = vi.fn<Api['transactions']['filledColumns']>(() =>
-      Promise.resolve(['time', 'bank_date', 'bank_time', 'bank_description']),
+      Promise.resolve(['time', 'bank_description']),
     );
     installApi({
-      transactions: {
-        list: listStub([transaction(1, { time: '23:30:00', bank_date: '2025-03-11', bank_time: '00:30:00' })]),
-        filledColumns,
-      },
+      transactions: { list: listStub([transaction(1, { time: '00:30:00' })]), filledColumns },
     });
     const screen = await render(page());
     const table = screen.getByRole('table', { name: 'Transactions' });
@@ -286,16 +284,10 @@ describe('Transactions page', () => {
         .elements()
         .map((header) => header.textContent)
         .filter(Boolean);
-    expect(headers()).toEqual(['Date', 'Account', 'Amount', 'Currency', 'Description']);
-
     await screen.getByRole('button', { name: 'Default columns' }).click();
     await browser.getByRole('menuitemcheckbox', { name: 'Columns with data' }).click();
     await userEvent.keyboard('{Escape}');
-    await expect
-      .poll(headers)
-      .toEqual(['Date', 'Time', 'Bank Date', 'Bank Time', 'Account', 'Amount', 'Currency', 'Description']);
-    await expect.element(table.getByText('2025-03-11')).toBeVisible();
-    await expect.element(table.getByText('00:30:00')).toBeVisible();
+    await expect.poll(headers).toEqual(['Date', 'Time', 'Account', 'Amount', 'Currency', 'Description']);
   });
 
   it('Columns with data shows the default columns and those with a value in a matching transaction, and names the trigger so', async () => {
@@ -636,18 +628,12 @@ describe('Transactions page', () => {
     expect(labels).not.toContain('Balance After');
   });
 
-  it('the details list Bank Date and Bank Time when they differ from Date and Time, and not when they are the same', async () => {
+  it('the details list UTC Date Time only for a transaction with a time', async () => {
     installApi({
       transactions: {
         list: listStub([
-          transaction(1, { date: '2025-03-10', time: '23:30:00', bank_date: '2025-03-11', bank_time: '00:30:00' }),
-          transaction(2, {
-            bank_description: 'Tea',
-            date: '2025-03-10',
-            time: '09:15:00',
-            bank_date: '2025-03-10',
-            bank_time: '09:15:00',
-          }),
+          transaction(1, { time: '00:30:00', date: '2025-03-11', utc_datetime: '2025-03-10T23:30:00Z' }),
+          transaction(2, { bank_description: 'Tea', date: '2025-03-10', time: '09:15:00' }),
         ]),
       },
     });
@@ -661,14 +647,13 @@ describe('Transactions page', () => {
 
     await table.getByText('Coffee').click();
     await expect.element(panel.getByText('Institution')).toBeVisible();
-    expect(details()).toMatchObject({ Time: '23:30:00', 'Bank Date': '2025-03-11', 'Bank Time': '00:30:00' });
+    expect(details()).toMatchObject({ Time: '00:30:00', 'UTC Date Time': '2025-03-10 23:30:00' });
     await userEvent.keyboard('{Escape}');
 
     await table.getByText('Tea').click();
     await expect.element(panel.getByText('Institution')).toBeVisible();
     expect(Object.keys(details())).toContain('Time');
-    expect(Object.keys(details())).not.toContain('Bank Date');
-    expect(Object.keys(details())).not.toContain('Bank Time');
+    expect(Object.keys(details())).not.toContain('UTC Date Time');
   });
 
   it('a commission without its own currency shows the currency of the transaction', async () => {
@@ -979,6 +964,7 @@ describe('Transactions page import', () => {
       },
     ],
     time_zone: 'UTC',
+    row_order: 'auto',
     last_used_at: null,
   };
 
@@ -1087,6 +1073,7 @@ describe('Transactions page import', () => {
           ['2025-03-04', '20', 'Refund'],
         ],
         columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+        positions: [1, 2],
       },
     ]);
     expect(options).toEqual({
@@ -1096,6 +1083,7 @@ describe('Transactions page import', () => {
       period: { from: '2025-03-01', to: '2025-03-31' },
       format_id: 10,
       time_zone: 'UTC',
+      row_order: 'auto',
     });
   });
 
@@ -1121,6 +1109,30 @@ describe('Transactions page import', () => {
 
     await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
     expect(importStatement.mock.lastCall?.[1]).toMatchObject({ time_zone: 'Europe/Kyiv' });
+  });
+
+  it('the import of a statement passes the row order of the wizard as row_order', async () => {
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({ imported: 2 }) }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([{ ...cardFormat, row_order: 'newest-first' }]) },
+      transactions: {
+        list: listStub(),
+        statementDates: () => Promise.resolve({ dateFormat: 'YYYY-MM-DD', from: '2025-03-01', to: '2025-03-04' }),
+        importStatement,
+      },
+    });
+    const screen = await render(page());
+    const wizard = await openWizard(screen);
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+
+    await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+    expect(importStatement.mock.lastCall?.[1]).toMatchObject({ row_order: 'newest-first' });
+    const [steps] = importStatement.mock.lastCall ?? [];
+    expect(steps?.[0]?.positions).toBeInstanceOf(Array);
   });
 
   it('a step whose account no longer exists opens with its account empty, to be chosen again', async () => {
@@ -1164,7 +1176,10 @@ describe('Transactions page import', () => {
 
   it('Save format on Result stores the card picked on Format', async () => {
     const create = vi.fn<Api['statementFormats']['create']>((format) =>
-      Promise.resolve({ ok: true, data: { ...format, id: 11, time_zone: 'UTC', last_used_at: null } }),
+      Promise.resolve({
+        ok: true,
+        data: { ...format, id: 11, time_zone: 'UTC', row_order: 'auto', last_used_at: null },
+      }),
     );
     installApi({
       statementFormats: { all: () => Promise.resolve([{ ...cardFormat, account: undefined }]), create },
@@ -1289,7 +1304,13 @@ describe('Transactions page import', () => {
   it('Save format on Result stores the format, and the next file finds it', async () => {
     const stored: StoredFormat[] = [];
     const create = vi.fn<Api['statementFormats']['create']>((format) => {
-      const saved = { ...format, id: 11, time_zone: format.time_zone ?? 'UTC', last_used_at: null };
+      const saved = {
+        ...format,
+        id: 11,
+        time_zone: format.time_zone ?? 'UTC',
+        row_order: format.row_order ?? 'auto',
+        last_used_at: null,
+      };
       stored.push(saved);
       return Promise.resolve({ ok: true, data: saved });
     });
@@ -1347,7 +1368,16 @@ describe('Transactions page import', () => {
 
   it('Update on Result replaces the applied format', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: 1 } }),
+      Promise.resolve({
+        ok: true,
+        data: {
+          ...format,
+          id,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: 1,
+        },
+      }),
     );
     installApi({
       statementFormats: { all: () => Promise.resolve([cardFormat]), update },
@@ -1379,11 +1409,26 @@ describe('Transactions page import', () => {
     const create = vi.fn<Api['statementFormats']['create']>((format) =>
       Promise.resolve({
         ok: true,
-        data: { ...format, id: 11, time_zone: format.time_zone ?? 'UTC', last_used_at: null },
+        data: {
+          ...format,
+          id: 11,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: null,
+        },
       }),
     );
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
-      Promise.resolve({ ok: true, data: { ...format, id, time_zone: format.time_zone ?? 'UTC', last_used_at: 1 } }),
+      Promise.resolve({
+        ok: true,
+        data: {
+          ...format,
+          id,
+          time_zone: format.time_zone ?? 'UTC',
+          row_order: format.row_order ?? 'auto',
+          last_used_at: 1,
+        },
+      }),
     );
     installApi({
       statementFormats: { all: () => Promise.resolve([cardFormat]), create, update },

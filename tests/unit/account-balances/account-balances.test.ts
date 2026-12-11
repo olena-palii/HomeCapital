@@ -85,6 +85,21 @@ describe('AccountBalanceService.on', () => {
     ]);
   });
 
+  it('the balance of an account on December 31 leaves out a row of a Prague statement dated January 1 at 00:30', () => {
+    const { services, balances, black } = balanceSetup();
+    importOperations(
+      services,
+      black.id,
+      [
+        { date: '2025-12-31', amount: 100, values: { time: '23:50' } },
+        { date: '2026-01-01', amount: 7, values: { time: '00:30' } },
+      ],
+      { time_zone: 'Europe/Prague' },
+    );
+    expect(balances.on('2025-12-31', 'EUR').total).toBe(100);
+    expect(balances.on('2026-01-01', 'EUR').total).toBe(107);
+  });
+
   it('a written balance does not change what the account held', () => {
     const { balances, black, wallet, transaction, written } = balanceSetup();
     transaction(black.id, '2026-02-01', 100);

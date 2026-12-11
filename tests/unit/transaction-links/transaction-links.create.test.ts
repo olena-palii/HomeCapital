@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { linksSetup, unwrap } from './helpers';
+import { HEADER, importInto, row } from '../transactions/helpers';
 
 describe('TransactionLinkService.create', () => {
   it('an expense made from a transaction takes its date, currency, and account, and the transaction is approved', () => {
@@ -15,6 +16,18 @@ describe('TransactionLinkService.create', () => {
       transaction_id: tx('Groceries'),
     });
     expect(statusOf(tx('Groceries'))).toBe('approved');
+  });
+
+  it('an expense made of a transaction dated tomorrow is created with that date', () => {
+    const { services, mono, black, food } = linksSetup();
+    importInto(services, mono.id, black.id, [HEADER, row({ date: '2026-03-16', bank_description: 'Ahead' })]);
+    const id = services.transactions.list({ size: 100 }).items.find((t) => t.bank_description === 'Ahead')!.id;
+
+    const { id: expense } = unwrap(
+      services.transactionLinks.create(id, 'expenses', { original_amount: 10, category_id: food.id }),
+    );
+
+    expect(services.expenses.get(expense)).toMatchObject({ date: '2026-03-16', transaction_id: id });
   });
 
   it('defaults give the date, currency, account, and the amount that is left, in the sign of the table', () => {

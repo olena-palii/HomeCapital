@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import { rowOrders } from '@db';
 import type {
   FilterOptions,
   OneOfSpec,
@@ -10,8 +11,10 @@ import type {
   RateMatch,
   ReadRepository,
   Relation,
+  RowOrder,
   Repository,
   SortSpec,
+  TransactionOrder,
   TransactionStatus,
   transactions,
 } from '@db';
@@ -24,7 +27,11 @@ import {
   SignedNumberField,
   StringField,
   earliestRecordDate,
+  errorFutureDate,
+  errorFutureTime,
   errorNotFound,
+  errorRowOrder,
+  localDate,
   errorUnrecognized,
   errorUnsupportedCurrency,
   guessDateFormat,
@@ -165,6 +172,9 @@ const withoutFloatError = (sum: number) => Math.round(sum * 1e8) / 1e8;
 /** An amount with the currency the cell may write after it: `3762,00 USD`. */
 type AmountCell = { amount: number; currency?: string };
 
+/** The current moment as `YYYY-MM-DDTHH:mm:ssZ` and tomorrow of the computer as `YYYY-MM-DD`. */
+type ImportClock = { now: string; tomorrow: string };
+
 /**
  * An amount a cell may write with its currency (`3762,00 USD`). Import reads `AmountCell`; the service stores the
  * amount and takes the currency.
@@ -210,11 +220,8 @@ function readAmountCell(text: string, format: Formats['numberFormat']): AmountCe
 
 const fields = (now: () => Date, currencyCodes: readonly string[]) =>
   ({
-    date: new DateField('date', now).notBefore(earliestRecordDate).noFuture(),
+    date: new DateField('date', now).notBefore(earliestRecordDate),
     time: new TimeField('time').nullable(),
-    // What the file wrote, before the date and the time were read in the zone of the import.
-    bank_date: new DateField('bank_date', now).optional(),
-    bank_time: new TimeField('bank_time').nullable(),
     original_amount: new SignedNumberField('original_amount'),
     // A row without a currency takes the currency of its account.
     original_currency: new CurrencyCodeField('original_currency', currencyCodes).optional(),
@@ -247,7 +254,9 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_price: new SignedNumberField('bank_price').nullable(),
     // Whether the transaction is ignored, as a file has it: an import ignores it at the time of the import.
     ignored: new BooleanField('ignored').optional(),
-  }) as const satisfies FieldsOf<Omit<TransactionDto, 'ignored_at'> & { ignored: boolean }>;
+  }) as const satisfies FieldsOf<
+    Omit<TransactionDto, 'ignored_at' | 'utc_datetime' | 'statement_position'> & { ignored: boolean }
+  >;
 
 /** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
 type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
@@ -259,12 +268,10 @@ const VALUE_COLUMNS = Object.keys(fields(() => new Date(), [])).filter((key) => 
 const EXPORT_COLUMNS = [
   'date',
   'time',
-  'bank_date',
-  'bank_time',
   'institution',
   'account',
   'account_number',
-  ...VALUE_COLUMNS.filter((key) => !['date', 'time', 'bank_date', 'bank_time'].includes(key)),
+  ...VALUE_COLUMNS.filter((key) => !['date', 'time'].includes(key)),
   'amount',
   'currency',
 ];
@@ -318,6 +325,9 @@ type TransactionSelectionFilter = FilterDtoOf<Fields> & TransactionFilters;
  */
 export type TransactionSummary = { in: ListSummary; out: ListSummary };
 
+/** Money in, an amount of 0 or more, or money out. */
+type TransactionDirection = 'in' | 'out';
+
 /** What a listed transaction says of its records and its status, as the view `transactions_list` works it out. */
 export type TransactionStatusColumns = {
   records: number;
@@ -325,6 +335,9 @@ export type TransactionStatusColumns = {
   status: TransactionStatus;
   status_at: number | null;
 };
+
+/** The place of a transaction among all transactions, oldest first, as the table `transaction_order` keeps it. */
+export type TransactionOrderColumns = { sequence: number };
 
 /** What `TransactionService` reads of the records made of transactions, from the links service. */
 export type TransactionRecordsSource = {
@@ -336,11 +349,15 @@ export type TransactionRecordsSource = {
 
 /** A listed transaction in a chosen currency: one that is not converted has no rate. */
 export type TransactionListRow = TransactionDto &
-  Omit<ConvertedColumns, 'rate_match'> & { rate_match: RateMatch | null } & RecordAccountColumns &
-  TransactionStatusColumns;
+  Omit<ConvertedColumns, 'rate_match' | 'transaction_sequence'> & {
+    rate_match: RateMatch | null;
+  } & RecordAccountColumns &
+  TransactionStatusColumns &
+  TransactionOrderColumns;
 
-/** A row of the view `transactions_list` with the columns of the proposal. */
+/** A row of the view `transactions_list` with the columns of the proposal, and the direction the summary reads. */
 export type TransactionViewRow = TransactionListRow & {
+  direction: TransactionDirection;
   proposal_action: RuleAction | null;
   proposal_table: RuleTable | null;
   proposal_label: string | null;
@@ -350,11 +367,14 @@ export type TransactionViewRow = TransactionListRow & {
 type TransactionList = ConvertedService<TransactionDto, TransactionInsert, Fields, never, TransactionSummary>['list'];
 /** What `TransactionService.list` takes: filters, sort, pagination, and the currency to convert into. */
 export type TransactionListOptions = Omit<NonNullable<Parameters<TransactionList>[0]>, 'sortBy'> &
-  TransactionFilters & { sortBy?: keyof (TransactionDto & ConvertedColumns & TransactionStatusColumns) };
+  TransactionFilters & {
+    sortBy?: keyof (TransactionDto & ConvertedColumns & TransactionStatusColumns & TransactionOrderColumns);
+  };
 export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> & {
   items: (ReturnType<TransactionList>['items'][number] &
     RecordAccountColumns &
-    TransactionStatusColumns & { proposal: TransactionProposal | null })[];
+    TransactionStatusColumns &
+    TransactionOrderColumns & { proposal: TransactionProposal | null })[];
 };
 
 /** A step of a statement: its rows, header first, and the field each header is read as. */
@@ -366,6 +386,8 @@ export type StatementStep = {
   columns: Record<string, string>;
   /** The amount of a row includes its commission: the amount of the operation is stored without it. */
   amount_includes_commission?: boolean;
+  /** The number in the file of each row the step takes, 1 for the first row after the header; the rows in order when left out. */
+  positions?: number[];
 };
 
 export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
@@ -381,6 +403,8 @@ export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
   format_id?: number;
   /** The zone the file writes its dates and times in, a name of the catalog. Default `UTC`. */
   time_zone?: string;
+  /** Which end of the file holds its oldest row. Default `auto`: the earlier of the first and the last date. */
+  row_order?: RowOrder;
 };
 
 /** What one step of a statement import did with its rows. */
@@ -434,18 +458,11 @@ export class TransactionService extends ConvertedService<
    * Rows without a `bank_transaction_id` are the same when these are, by the date the file wrote; the time the file
    * wrote is compared in `sameRecord`.
    */
-  protected duplicateKey = [
-    'account_id',
-    'bank_date',
-    'original_amount',
-    'original_currency',
-    'bank_description',
-  ] as const;
-  protected duplicateDate = 'bank_date' as const;
+  protected duplicateKey = ['account_id', 'date', 'original_amount', 'original_currency', 'bank_description'] as const;
+  protected duplicateDate = 'date' as const;
   protected searchColumns: TransactionField[] = [
     'date',
     'time',
-    'bank_date',
     'original_currency',
     'bank_description',
     'bank_transaction_id',
@@ -467,11 +484,7 @@ export class TransactionService extends ConvertedService<
     'bank_external_commission',
     'bank_asset',
   ];
-  protected defaultSort: SortSpec<TransactionDto>[] = [
-    { column: 'date', order: 'desc' },
-    { column: 'time', order: 'desc', nulls: 'last' },
-    { column: 'id', order: 'desc' },
-  ];
+  protected defaultSort = [{ column: 'sequence', order: 'desc' }] as unknown as SortSpec<TransactionDto>[];
   protected optionColumns: readonly TransactionField[] = ['bank_status'];
 
   /** Transactions are never edited, so no field is changed by a batch update. */
@@ -502,6 +515,7 @@ export class TransactionService extends ConvertedService<
     private readonly currencies: CurrencyService,
     private readonly timeZones: TimeZoneService,
     private readonly transact: Transact,
+    private readonly order: TransactionOrder,
     now?: () => Date,
   ) {
     // The core service reads the table's and the converted columns of the view, so the view is narrowed here.
@@ -533,7 +547,12 @@ export class TransactionService extends ConvertedService<
   }
 
   /** What the rows of the running import are checked against, read once per import; none outside one. */
-  private importLookups: { catalog: Set<string>; accounts: Map<number, AccountChoice> } | null = null;
+  private importLookups: {
+    catalog: Set<string>;
+    accounts: Map<number, AccountChoice>;
+    clock: ImportClock;
+    moments: Map<string, string>;
+  } | null = null;
 
   /** What a row is checked against: that of the running import, or read now. */
   private lookups() {
@@ -541,8 +560,33 @@ export class TransactionService extends ConvertedService<
       this.importLookups ?? {
         catalog: this.catalogCodes(),
         accounts: new Map(this.accounts.choices().map((account) => [account.id, account])),
+        clock: this.clock(),
+        moments: new Map<string, string>(),
       }
     );
+  }
+
+  /** The current moment and tomorrow of the computer, which no row may be after. */
+  private clock(): ImportClock {
+    const now = this.now();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return { now: `${now.toISOString().slice(0, 19)}Z`, tomorrow: localDate(tomorrow) };
+  }
+
+  /**
+   * The moment in UTC of a date and a time of the bank read in a zone, as `YYYY-MM-DDTHH:mm:ssZ`; worked out once per
+   * import, for the check of the row and for the row itself.
+   */
+  private momentOf(date: string, time: string, zone: string): string {
+    const key = `${zone} ${date}T${time}`;
+    const moments = this.importLookups?.moments;
+    const known = moments?.get(key);
+    if (known !== undefined) return known;
+    const utc = toUtc(date, time, zone);
+    const moment = `${utc.date}T${utc.time}Z`;
+    moments?.set(key, moment);
+    return moment;
   }
 
   /**
@@ -567,7 +611,7 @@ export class TransactionService extends ConvertedService<
    * row is the one its step sets, else the account of the card of the institution its `card_number` names, else the
    * account of the institution its `account_number` names, else the account of the file; no account is created. Duplicates are found against the transactions stored before the call: rows of one call are never
    * duplicates of each other. Statements of the read period are added; the whole import is one database
-   * transaction and one statement import.
+   * transaction and one statement import, at whose end the order of transactions is worked out again.
    * @param steps - the steps, each with its rows, header first, and its columns.
    * @param options - the institution, the account of the file, the file name, the period, the format, and the formats.
    * @returns the counts of the import and of each step, or the issue that rejected it.
@@ -593,6 +637,8 @@ export class TransactionService extends ConvertedService<
       return { ok: false, issues: [{ field: 'card_id', message: errorCardOfFileAccount }] };
     if (options.time_zone !== undefined && !this.timeZones.has(options.time_zone))
       return { ok: false, issues: [{ field: 'time_zone', message: errorTimeZone }] };
+    if (options.row_order !== undefined && !rowOrders.includes(options.row_order))
+      return { ok: false, issues: [{ field: 'row_order', message: errorRowOrder }] };
     const periodIssue = this.periodIssue(options.period);
     if (periodIssue) return { ok: false, issues: [periodIssue] };
     const read = steps.map((step) => {
@@ -664,119 +710,182 @@ export class TransactionService extends ConvertedService<
         ),
         today,
       );
+    const rowPositions = this.statementPositions(read, dateFormat, options.row_order ?? 'auto');
     this.importZone = options.time_zone ?? UTC;
     try {
-      return inTransaction(this.transact, () => {
-        const results: ImportResult[] = [];
-        const readRows: TransactionInsert[] = [];
-        const written: (StatementWrite & { account_id: number })[] = [];
-        try {
-          for (const { step, header, rows, keys, setAt, cardAt, numberAt } of read) {
-            // A time from its own column, or else from the date cell.
-            const dateAt = keys.indexOf('date');
-            const timeFromDate = !keys.includes('time') && dateAt >= 0;
-            // The currency of a row: its cell, else the currency of the card that named its account.
-            const currencyAt = keys.indexOf('original_currency');
-            const readCells = (row: string[]) => {
-              const cells = header.map((_, i) => row[i] ?? '');
-              const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
-              const account = accountCell(row, setAt, cardAt, numberAt);
-              const currency = (currencyAt >= 0 ? (row[currencyAt] ?? '').trim() : '') || account.card?.currency || '';
-              return [...cells, account.cell, currency, ...time];
-            };
-            const mapping = Object.fromEntries(
-              header.map((h, i) => [
-                h,
-                ROW_ACCOUNT_FIELDS.includes(keys[i]) || keys[i] === 'original_currency' ? '' : keys[i],
-              ]),
-            );
-            const added = [ACCOUNT_ID_CELL, CURRENCY_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
-            const addedColumns = {
-              [ACCOUNT_ID_CELL]: 'account_id',
-              [CURRENCY_CELL]: 'original_currency',
-              ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
-            };
-            this.commissionIncluded = step.amount_includes_commission === true;
-            try {
-              const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
-                ...options,
-                dateFormat,
-                columns: { ...mapping, ...addedColumns },
-                onDuplicate: 'skip',
-                origin: 'imported',
-              });
-              results.push(withoutAddedColumns(result, header.length, added.length));
-            } finally {
-              this.commissionIncluded = false;
-              readRows.push(...this.readRows);
-              written.push(...this.writtenRows);
-              for (const write of this.writtenRows) this.callWritten.add(write.transaction_id);
-              this.readRows = [];
-              this.writtenRows = [];
+      return inTransaction(this.transact, () =>
+        this.order.moving(() => {
+          const results: ImportResult[] = [];
+          const readRows: TransactionInsert[] = [];
+          const written: (StatementWrite & { account_id: number })[] = [];
+          try {
+            for (const [stepIndex, { step, header, rows, keys, setAt, cardAt, numberAt }] of read.entries()) {
+              this.stepPositions = rowPositions[stepIndex];
+              // A time from its own column, or else from the date cell.
+              const dateAt = keys.indexOf('date');
+              const timeFromDate = !keys.includes('time') && dateAt >= 0;
+              // The currency of a row: its cell, else the currency of the card that named its account.
+              const currencyAt = keys.indexOf('original_currency');
+              const readCells = (row: string[]) => {
+                const cells = header.map((_, i) => row[i] ?? '');
+                const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
+                const account = accountCell(row, setAt, cardAt, numberAt);
+                const currency =
+                  (currencyAt >= 0 ? (row[currencyAt] ?? '').trim() : '') || account.card?.currency || '';
+                return [...cells, account.cell, currency, ...time];
+              };
+              const mapping = Object.fromEntries(
+                header.map((h, i) => [
+                  h,
+                  ROW_ACCOUNT_FIELDS.includes(keys[i]) || keys[i] === 'original_currency' ? '' : keys[i],
+                ]),
+              );
+              const added = [ACCOUNT_ID_CELL, CURRENCY_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
+              const addedColumns = {
+                [ACCOUNT_ID_CELL]: 'account_id',
+                [CURRENCY_CELL]: 'original_currency',
+                ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
+              };
+              this.commissionIncluded = step.amount_includes_commission === true;
+              try {
+                const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
+                  ...options,
+                  dateFormat,
+                  columns: { ...mapping, ...addedColumns },
+                  onDuplicate: 'skip',
+                  origin: 'imported',
+                });
+                results.push(withoutAddedColumns(result, header.length, added.length));
+              } finally {
+                this.stepPositions = [];
+                this.commissionIncluded = false;
+                // One by one: a long step has more rows than a call takes arguments.
+                for (const row of this.readRows) readRows.push(row);
+                for (const write of this.writtenRows) {
+                  written.push(write);
+                  this.callWritten.add(write.transaction_id);
+                }
+                this.readRows = [];
+                this.writtenRows = [];
+              }
             }
+          } finally {
+            // Cleared also when the import throws, so the next one never starts with these transactions.
+            this.callWritten.clear();
           }
-        } finally {
-          // Cleared also when the import throws, so the next one never starts with these transactions.
-          this.callWritten.clear();
-        }
-        // The period is in the dates of the file.
-        const dates = readRows.map((row) => row.bank_date).sort();
-        const period = {
-          from: options.period?.from || dates[0],
-          to: options.period?.to || dates[dates.length - 1],
-        };
-        if (dates.length > 0 && (period.from > dates[0] || period.to < dates[dates.length - 1]))
-          return { ok: false, issues: [PERIOD_ISSUE] };
-        // A file with a read row is a statement import, with a statement of each account it has rows of.
-        const statementImportId =
-          dates.length > 0
-            ? this.statements.record({
-                file_name: options.file_name,
-                institution_id: institution.id,
-                statements: [...new Set(readRows.map((row) => row.account_id))].map((accountId) => ({
-                  account_id: accountId,
-                  period,
-                  writes: written
-                    .filter((write) => write.account_id === accountId)
-                    .map(({ transaction_id, operation, changes }) => ({ transaction_id, operation, changes })),
-                })),
-              })
-            : null;
-        if (options.format_id !== undefined) this.markFormatUsed(options.format_id);
-        const sum = (key: 'imported' | 'updated' | 'duplicates' | 'failed' | 'changed') =>
-          results.reduce((total, result) => total + (result[key] ?? 0), 0);
-        return {
-          ok: true,
-          data: {
-            imported: sum('imported'),
-            updated: sum('updated'),
-            duplicates: sum('duplicates'),
-            failed: sum('failed'),
-            duplicateRows: mergeTables(results.map((result) => result.duplicateRows)),
-            failedRows: mergeTables(
-              results.map((result) => result.failedRows),
-              1,
-            ),
-            dateFormat,
-            numberFormat: results[0]?.numberFormat ?? options.numberFormat ?? DEFAULT_NUMBER_FORMAT,
-            created: {},
-            changed: sum('changed'),
-            changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
-            statement_import_id: statementImportId,
-            steps: results.map((result, index) => ({
-              name: steps[index].name,
-              imported: result.imported,
-              updated: result.updated,
-              changed: result.changed ?? 0,
-              duplicates: result.duplicates,
-              failed: result.failed,
-            })),
-          },
-        };
-      });
+          // The period is in the dates of the file.
+          const dates = readRows.map((row) => row.date).sort();
+          const period = {
+            from: options.period?.from || dates[0],
+            to: options.period?.to || dates[dates.length - 1],
+          };
+          if (dates.length > 0 && (period.from > dates[0] || period.to < dates[dates.length - 1]))
+            return { ok: false, issues: [PERIOD_ISSUE] };
+          // A file with a read row is a statement import, with a statement of each account it has rows of.
+          const statementImportId =
+            dates.length > 0
+              ? this.statements.record({
+                  file_name: options.file_name,
+                  institution_id: institution.id,
+                  statements: [...new Set(readRows.map((row) => row.account_id))].map((accountId) => ({
+                    account_id: accountId,
+                    period,
+                    writes: written
+                      .filter((write) => write.account_id === accountId)
+                      .map(({ transaction_id, operation, changes }) => ({ transaction_id, operation, changes })),
+                  })),
+                })
+              : null;
+          if (options.format_id !== undefined) this.markFormatUsed(options.format_id);
+          const sum = (key: 'imported' | 'updated' | 'duplicates' | 'failed' | 'changed') =>
+            results.reduce((total, result) => total + (result[key] ?? 0), 0);
+          return {
+            ok: true,
+            data: {
+              imported: sum('imported'),
+              updated: sum('updated'),
+              duplicates: sum('duplicates'),
+              failed: sum('failed'),
+              duplicateRows: mergeTables(results.map((result) => result.duplicateRows)),
+              failedRows: mergeTables(
+                results.map((result) => result.failedRows),
+                1,
+              ),
+              dateFormat,
+              numberFormat: results[0]?.numberFormat ?? options.numberFormat ?? DEFAULT_NUMBER_FORMAT,
+              created: {},
+              changed: sum('changed'),
+              changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
+              statement_import_id: statementImportId,
+              steps: results.map((result, index) => ({
+                name: steps[index].name,
+                imported: result.imported,
+                updated: result.updated,
+                changed: result.changed ?? 0,
+                duplicates: result.duplicates,
+                failed: result.failed,
+              })),
+            },
+          };
+        }),
+      );
     } finally {
       this.importZone = null;
     }
+  }
+
+  /** The place in the file of each row of the running step of a statement import, from the oldest row. */
+  private stepPositions: number[] = [];
+
+  /**
+   * The place in the file of every row of every step, counted from the oldest row, 1 first.
+   * @param read - the steps with their rows and the keys of their columns.
+   * @param dateFormat - the date format of the file.
+   * @param order - which end of the file holds its oldest row; `auto` reads it from the first and the last date.
+   * @returns the place of each row of each step, in the order of the rows of the step.
+   */
+  private statementPositions(
+    read: { step: StatementStep; rows: string[][]; keys: string[] }[],
+    dateFormat: string,
+    order: RowOrder,
+  ): number[][] {
+    // The numbers of the rows of a step grow: a step keeps the rows of the file in their order.
+    const numbered = read.map(({ step, rows }) => rows.map((_, i) => step.positions?.[i] ?? i + 1));
+    let last = 0;
+    for (const numbers of numbered) for (const number of numbers) if (number > last) last = number;
+    const newestFirst =
+      order === 'newest-first' || (order === 'auto' && this.endsNewestFirst(read, numbered, dateFormat));
+    return numbered.map((numbers) => numbers.map((number) => (newestFirst ? last + 1 - number : number)));
+  }
+
+  /**
+   * The first dated row of the file is not older than its last dated row; none of them when no row has a date.
+   * Only the rows from each end of each step up to its first date are read.
+   */
+  private endsNewestFirst(read: { rows: string[][]; keys: string[] }[], numbered: number[][], dateFormat: string) {
+    let first: { number: number; date: string } | undefined;
+    let last: { number: number; date: string } | undefined;
+    read.forEach(({ rows, keys }, step) => {
+      const dateAt = keys.indexOf('date');
+      if (dateAt < 0) return;
+      const dated = (i: number) => {
+        const date = readDate((rows[i][dateAt] ?? '').trim(), dateFormat);
+        return date === undefined ? undefined : { number: numbered[step][i], date };
+      };
+      for (let i = 0; i < rows.length; i++) {
+        const row = dated(i);
+        if (!row) continue;
+        if (!first || row.number < first.number) first = row;
+        break;
+      }
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = dated(i);
+        if (!row) continue;
+        if (!last || row.number > last.number) last = row;
+        break;
+      }
+    });
+    return first !== undefined && last !== undefined && !(first.date < last.date);
   }
 
   /** The zone the running statement import reads dates and times in; none outside one. */
@@ -845,6 +954,17 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
+   * Imports an own file as `ImportService.import` does, as one database transaction, at whose end the order of
+   * transactions is worked out again.
+   * @param data - rows where the first row is the header and the rest are data rows.
+   * @param options - column mapping and formats of the file.
+   * @returns the counts of the import, as `ImportService.import` gives them.
+   */
+  override import(data: string[][], options: ImportOptions = {}): ImportResult {
+    return this.order.moving(() => super.import(data, options));
+  }
+
+  /**
    * An own file names the account of a row by its institution, type, name, and last four digits, as Balances
    * writes it. The row gets the stored account they name; a row that names none, or several, fails. Nothing is added.
    */
@@ -883,7 +1003,7 @@ export class TransactionService extends ConvertedService<
    * the catalog on any other. An amount and its currency are set together.
    */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const issues = [...super.rowIssues(row)];
+    const issues = [...super.rowIssues(row), ...this.futureIssues(row)];
     const { accounts } = this.lookups();
     const account = accountOfCell(row.account_id, (id) => accounts.get(id) ?? null);
     if (!account.ok) return [...issues, ...account.issues];
@@ -926,6 +1046,23 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
+   * A row with a time is not after the current moment, one without a time is not after tomorrow of the computer.
+   * @param row - the parsed row.
+   */
+  private futureIssues(row: Record<string, unknown>): Issue[] {
+    const { date, time } = row;
+    if (typeof date !== 'string') return [];
+    const { now, tomorrow } = this.importLookups?.clock ?? this.clock();
+    if (typeof time === 'string' && time) {
+      // Both are `YYYY-MM-DDTHH:mm:ssZ`, so they compare as text.
+      return this.momentOf(date, time, this.importZone ?? UTC) > now
+        ? [{ field: 'time', message: errorFutureTime(date, time) }]
+        : [];
+    }
+    return date > tomorrow ? [{ field: 'date', message: errorFutureDate(date) }] : [];
+  }
+
+  /**
    * Why a row cannot be in a currency on an account.
    * @param account - the account of the row.
    * @param currency - the currency of the row; none when the file has none.
@@ -943,18 +1080,17 @@ export class TransactionService extends ConvertedService<
    * A row takes the currency of its account, and the currency an amount cell writes after the amount; a row of an
    * ignored transaction is ignored now.
    */
-  protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  protected override completeRows(rows: Record<string, unknown>[], indexes: number[] = []): Record<string, unknown>[] {
     const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
     const now = Math.floor(this.now().getTime() / 1000);
-    return rows.map(({ ignored, ...row }) => {
+    return rows.map(({ ignored, ...row }, at) => {
       const out: Record<string, unknown> = { ...row, account_id: Number(row.account_id) };
+      const position = this.stepPositions[indexes[at]];
+      if (position !== undefined) out.statement_position = position;
       if (ignored === true) out.ignored_at = now;
-      // A statement keeps what the file wrote, and its date and time are read in the zone of the import.
-      out.bank_date ??= out.date;
-      if (this.importZone !== null) {
-        out.bank_time = out.time ?? null;
-        if (out.time) Object.assign(out, toUtc(out.date as string, out.time as string, this.importZone));
-      } else out.bank_time ??= out.time ?? null;
+      // The date and the time are those of the bank; the moment of a row with a time is read in the zone of the import.
+      if (this.importZone !== null && out.time)
+        out.utc_datetime = this.momentOf(out.date as string, out.time as string, this.importZone);
       out.original_currency ??= byId.get(out.account_id as number)?.currency;
       for (const [amount, currency] of [
         ['bank_counterparty_amount', 'bank_counterparty_currency'],
@@ -1119,7 +1255,7 @@ export class TransactionService extends ConvertedService<
 
   /** The time the file wrote of two rows is compared only when both have one. */
   protected override sameRecord(imported: TransactionInsert, stored: TransactionDto): boolean {
-    return imported.bank_time == null || stored.bank_time == null || imported.bank_time === stored.bank_time;
+    return imported.time == null || stored.time == null || imported.time === stored.time;
   }
 
   /**
@@ -1244,20 +1380,22 @@ export class TransactionService extends ConvertedService<
 
   /**
    * Writes values of transactions back as the undo of an import does: as a change by an import, so their
-   * converted amounts are worked out again.
+   * converted amounts and the order of transactions are worked out again.
    * @param values - the values of each transaction by its id.
    */
   revert(values: Map<number, Partial<TransactionInsert>>): void {
-    const written: TransactionDto[] = [];
-    const changes: TransactionChange[] = [];
-    for (const [id, patch] of values) {
-      const before = this.get(id);
-      const after = this.repository.update([id], patch).updated;
-      written.push(...after);
-      if (before && after.length > 0) changes.push({ before, after: after[0] });
-    }
-    if (written.length > 0) this.afterWrite(written);
-    if (changes.length > 0) this.tellChanged(changes);
+    this.order.moving(() => {
+      const written: TransactionDto[] = [];
+      const changes: TransactionChange[] = [];
+      for (const [id, patch] of values) {
+        const before = this.get(id);
+        const after = this.repository.update([id], patch).updated;
+        written.push(...after);
+        if (before && after.length > 0) changes.push({ before, after: after[0] });
+      }
+      if (written.length > 0) this.afterWrite(written);
+      if (changes.length > 0) this.tellChanged(changes);
+    });
   }
 
   /** Called before transactions are deleted, with their ids. */
@@ -1327,29 +1465,34 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * Deletes a transaction and, first, what its listeners delete with it, in one database transaction.
+   * Deletes a transaction and, first, what its listeners delete with it, in one database transaction, at whose end
+   * the order of transactions is worked out again.
    * @param id - the transaction.
    */
   override delete(id: number): Result<DeleteResult> {
-    return inTransaction(this.transact, () => {
-      for (const listener of this.deletingListeners) listener([id]);
-      return super.delete(id);
-    });
+    return inTransaction(this.transact, () =>
+      this.order.moving(() => {
+        for (const listener of this.deletingListeners) listener([id]);
+        return super.delete(id);
+      }),
+    );
   }
 
   /**
    * Deletes the selected transactions and, first, what their listeners delete with them, in one database
-   * transaction.
+   * transaction, at whose end the order of transactions is worked out again.
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
    */
   override batchDelete(
     selection: TableSelection<TransactionSelectionFilter, TransactionDto>,
   ): Result<BatchDeleteResult<TransactionDto>> {
     const ids = this.selectedIds(selection);
-    return inTransaction(this.transact, () => {
-      if (ids.length > 0) for (const listener of this.deletingListeners) listener(ids);
-      return super.batchDelete(ids);
-    });
+    return inTransaction(this.transact, () =>
+      this.order.moving(() => {
+        if (ids.length > 0) for (const listener of this.deletingListeners) listener(ids);
+        return super.batchDelete(ids);
+      }),
+    );
   }
 
   /**
@@ -1379,7 +1522,7 @@ export class TransactionService extends ConvertedService<
       options as Parameters<ConvertedService<TransactionDto, TransactionInsert, Fields>['list']>[0],
     );
     const items = withAccountColumns(this.withStatus(result.items), this.accounts);
-    return { ...result, items: this.withProposal(items) };
+    return { ...result, items: this.withProposal(items) as TransactionListResult['items'] };
   }
 
   /**
@@ -1535,21 +1678,39 @@ export class TransactionService extends ConvertedService<
     return sortByAccount(super.toRepoSort(sortBy, sortOrder), this.accounts);
   }
 
-  /** Money in and money out of the matching transactions in the chosen currency. */
-  protected override summary(filter: FilterOptions<TransactionDto & ConvertedColumns>): TransactionSummary {
+  /**
+   * The number of the matching transactions, with money in and money out in the chosen currency when the summary is
+   * asked for: one read of `transactions_list` grouped by `direction`.
+   */
+  protected override listTotals(
+    filter: FilterOptions<TransactionDto & ConvertedColumns>,
+    withSummary: boolean,
+  ): { count: number; summary?: TransactionSummary } {
+    if (!withSummary) return super.listTotals(filter, false);
     const currency = String(filter.filter?.currency);
-    const part = (range: { gte: number } | { lt: number }, sign: number): ListSummary & { count: number } => {
-      const ranges = [...(filter.ranges ?? []), { column: 'original_amount' as const, ...range }];
-      const totals = this.readRepository.totals({ ...filter, ranges, column: 'amount' });
+    const groups = this.directionView().sum({
+      ...(filter as FilterOptions<TransactionViewRow>),
+      column: 'amount',
+      groupBy: ['direction'],
+    });
+    const part = (direction: TransactionDirection, sign: number): ListSummary & { count: number } => {
+      const group = groups.find((row) => row.direction === direction);
+      const count = group?.count ?? 0;
       // `|| 0`: money out of no transaction is 0, not -0.
       return {
-        totalAmount: sign * totals.sum || 0,
+        totalAmount: sign * (group?.sum ?? 0) || 0,
         currency,
-        unconverted: totals.count - totals.filled,
-        count: totals.count,
+        unconverted: count - (group?.filled ?? 0),
+        count,
       };
     };
-    return { in: part({ gte: 0 }, 1), out: part({ lt: 0 }, -1) };
+    const summary = { in: part('in', 1), out: part('out', -1) };
+    return { count: summary.in.count + summary.out.count, summary };
+  }
+
+  /** The view `transactions_list` with every column, as `direction`, which `listTotals` groups by. */
+  private directionView(): ReadRepository<TransactionViewRow> {
+    return this.readRepository as unknown as ReadRepository<TransactionViewRow>;
   }
 
   protected override unconvertedSummary(

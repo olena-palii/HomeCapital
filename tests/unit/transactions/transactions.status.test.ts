@@ -63,7 +63,7 @@ describe('TransactionService status', () => {
     expect(statuses(setup, { status: ['approved'] })).toEqual([['Groceries', 'approved']]);
     expect(
       services.transactions.list({ status: ['pending'], size: 100 }).items.map((item) => item.bank_description),
-    ).toEqual(['Dividend', 'To savings', 'Purchase', 'Money back', 'Salary']);
+    ).toEqual(['Dividend', 'Salary', 'Money back', 'Purchase', 'To savings']);
     expect(statuses(setup, { status: ['ignored', 'approved'] })).toHaveLength(2);
     const purchase = services.transactions
       .list({ status: ['pending'], size: 100 })
@@ -123,8 +123,8 @@ describe('TransactionService status', () => {
       status: ['approved', 'ignored'],
     });
     expect(listed.items.map((item) => [item.bank_description, item.status_at])).toEqual([
-      ['Purchase', services.expenses.get(purchase.id)?.created_at],
       ['Groceries', services.expenses.get(groceries.id)?.created_at],
+      ['Purchase', services.expenses.get(purchase.id)?.created_at],
       ['Card check', at(NOW)],
     ]);
   });

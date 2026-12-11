@@ -5,6 +5,7 @@ import type { SQLiteColumnBuilderBase, SQLiteColumn, SQLiteTableExtraConfigValue
 import { baseTable } from './base';
 import type { BaseTable } from './base';
 import { currencies } from './currencies';
+import { transactionOrder } from './transactionOrder';
 
 /** Columns every convertible table has: what was spent, in which currency, on which day. */
 const convertibleColumnBuilders = () => ({
@@ -74,6 +75,7 @@ export function convertedView<S extends ConvertibleTable, C extends ConvertedTab
   converted: C,
   name: string,
 ) {
+  const columns = getTableColumns<S>(source) as Record<string, AnyColumn>;
   return sqliteView(name).as((qb) =>
     qb
       .select({
@@ -81,8 +83,10 @@ export function convertedView<S extends ConvertibleTable, C extends ConvertedTab
         currency: converted.currency,
         amount: converted.amount,
         rate_match: converted.rate_match,
+        transaction_sequence: transactionOrder.sequence,
       })
       .from(source)
-      .innerJoin(converted, eq(converted.source_id, source.id)),
+      .innerJoin(converted, eq(converted.source_id, source.id))
+      .leftJoin(transactionOrder, eq(transactionOrder.transaction_id, columns.transaction_id)),
   );
 }

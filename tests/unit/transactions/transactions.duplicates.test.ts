@@ -223,23 +223,20 @@ describe('TransactionService.importStatement: duplicates and changed operations'
     importInto(services, mono.id, main.id, file, { time_zone: 'Europe/Kyiv' });
     const again = importInto(services, mono.id, main.id, file, { time_zone: 'Europe/Prague' });
     expect([again.imported, again.duplicates, again.updated, again.changed]).toEqual([0, 2, 0, 0]);
-    expect(picked(services, ['date', 'time', 'bank_date'])).toEqual([
-      { date: '2025-12-31', time: '22:30:00', bank_date: '2026-01-01' },
-      { date: '2026-01-02', time: null, bank_date: '2026-01-02' },
+    expect(picked(services, ['date', 'time', 'utc_datetime'])).toEqual([
+      { date: '2026-01-01', time: '00:30:00', utc_datetime: '2025-12-31T22:30:00Z' },
+      { date: '2026-01-02', time: null, utc_datetime: null },
     ]);
   });
 
   it('two rows of one account, date of the file, and amount with different times of the file are two transactions', () => {
     const { services, mono, main } = setup();
     importInto(services, mono.id, main.id, [FULL, full({ date: '2026-01-10', time: '00:30' })]);
-    // 01:30 in Prague is 00:30 UTC, the time of the stored row, but the file wrote another time.
+    // The file wrote another time.
     const other = importInto(services, mono.id, main.id, [FULL, full({ date: '2026-01-10', time: '01:30' })], {
       time_zone: 'Europe/Prague',
     });
     expect([other.imported, other.duplicates]).toEqual([1, 0]);
-    expect(picked(services, ['time', 'bank_time'])).toEqual([
-      { time: '00:30:00', bank_time: '00:30:00' },
-      { time: '00:30:00', bank_time: '01:30:00' },
-    ]);
+    expect(picked(services, ['time'])).toEqual([{ time: '00:30:00' }, { time: '01:30:00' }]);
   });
 });

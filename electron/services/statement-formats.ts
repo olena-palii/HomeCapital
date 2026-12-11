@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { FilterOptions, ListResult, Repository, Selection, SortSpec, statementFormats } from '@db';
-import { errorNotFound, inTransaction, localDate } from './core';
+import { rowOrders } from '@db';
+import type { FilterOptions, ListResult, Repository, RowOrder, Selection, SortSpec, statementFormats } from '@db';
+import { errorNotFound, errorRowOrder, inTransaction, localDate } from './core';
 import type { BatchDeleteResult, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
 import type { AccountDto } from './accounts';
@@ -42,10 +43,17 @@ export type StatementFormat = {
   steps: FormatStep[];
   /** The zone the files write their dates and times in, a name of the catalog; `UTC` when not given. */
   time_zone?: string;
+  /** Which end of the files holds their oldest row; `auto` when not given. */
+  row_order?: RowOrder;
 };
 
 /** A stored format. */
-export type StoredFormat = StatementFormat & { id: number; time_zone: string; last_used_at: number | null };
+export type StoredFormat = StatementFormat & {
+  id: number;
+  time_zone: string;
+  row_order: RowOrder;
+  last_used_at: number | null;
+};
 
 /** A format as the page lists it. */
 export type StatementFormatRow = {
@@ -98,6 +106,7 @@ const FORMATS_FILE = z.object({
         }),
       ),
       time_zone: z.string().optional(),
+      row_order: z.enum(rowOrders).optional(),
     }),
   ),
 });
@@ -166,6 +175,7 @@ function formatOf(row: StatementFormatDto, cardAccounts: Map<number, number>): S
     header: row.header,
     steps: row.steps as FormatStep[],
     time_zone: row.time_zone,
+    row_order: row.row_order,
     last_used_at: row.last_used_at,
   };
 }
@@ -506,6 +516,8 @@ export class StatementFormatService {
       return [{ field: 'institution_id', message: errorNotFound(format.institution_id) }];
     if (format.time_zone !== undefined && !this.timeZones.has(format.time_zone))
       return [{ field: 'time_zone', message: errorTimeZone }];
+    if (format.row_order !== undefined && !rowOrders.includes(format.row_order))
+      return [{ field: 'row_order', message: errorRowOrder }];
     if (format.account) {
       const account = this.accounts.get(Number(format.account));
       if (!account) return [{ field: 'account', message: errorNotFound(Number(format.account)) }];
@@ -562,6 +574,7 @@ export class StatementFormatService {
         included ? { ...rest, amount_includes_commission: true } : rest,
       ),
       time_zone: format.time_zone ?? UTC,
+      row_order: format.row_order ?? 'auto',
       last_used_at: null,
     };
   }

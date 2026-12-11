@@ -74,7 +74,7 @@ describe('Reconciliation on 50,000 transactions', () => {
       services.transactions.list({
         currency: 'EUR',
         status: ['pending'],
-        sortBy: 'date',
+        sortBy: 'sequence',
         sortOrder: 'asc',
         page: 1,
         size: 50,
@@ -113,6 +113,13 @@ describe('Reconciliation on 50,000 transactions', () => {
       }),
     );
     expect(answer.items.length).toBeLessThanOrEqual(50);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it('lists the first page of the 10,000 expenses made of transactions in the default order', () => {
+    const { answer, elapsed } = timed(() => services.expenses.list({ currency: 'EUR', page: 1, size: 50 }));
+    expect(answer.total).toBeGreaterThanOrEqual(LINKED);
+    expect(answer.items).toHaveLength(50);
     expect(elapsed).toBeLessThan(1_000);
   });
 

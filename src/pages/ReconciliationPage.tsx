@@ -142,9 +142,9 @@ const tabViews: Record<TransactionStatus, { label: string; tone: Tab<Transaction
   ignored: { label: 'Ignored', tone: 'neutral', icon: EyeOff },
 };
 
-/** Pending is reviewed oldest first; Approved and Ignored show what changed last first. */
+/** Pending is reviewed oldest first, in the order of the statements; Approved and Ignored show what changed last first. */
 const sortOf = (tab: TransactionStatus) =>
-  tab === 'pending' ? { column: 'date', order: 'asc' as const } : { column: 'status_at', order: 'desc' as const };
+  tab === 'pending' ? { column: 'sequence', order: 'asc' as const } : { column: 'status_at', order: 'desc' as const };
 
 /** What a toast says of a transaction that left its tab, and the tab it went to. */
 type Moved = { message: string; tone: ToastTone; icon: LucideIcon; tab?: TransactionStatus; id?: number };
@@ -275,10 +275,15 @@ function detailsOf(columns: Column<TransactionRow>[], row: TransactionRow): Deta
       });
       continue;
     }
-    if (!column.detail) continue;
-    const value = column.detail(row);
-    if (value === null || value === undefined || value === '') continue;
-    details.push({ label: column.detailLabel ?? column.header, value, longText: column.kind === 'longText' });
+    if (column.detail) {
+      const value = column.detail(row);
+      if (value !== null && value !== undefined && value !== '')
+        details.push({ label: column.detailLabel ?? column.header, value, longText: column.kind === 'longText' });
+    }
+    for (const { label, value } of column.detailAfter ?? []) {
+      const after = value(row);
+      if (after !== null) details.push({ label: label(row), value: after });
+    }
   }
   return details;
 }

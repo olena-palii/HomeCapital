@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, getTableColumns, sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { accounts } from './accounts';
 import {
@@ -11,18 +11,20 @@ import {
   transactionStatuses,
 } from './enums';
 import { RATE_MATCHES, convertibleTable, convertedTable } from './baseConverted';
+import { transactionOrder } from './transactionOrder';
 
 /**
- * The columns of a transaction besides its date, amount, currency, and account. Every value the app takes from the
- * file as the institution wrote it has the prefix `bank_`.
+ * The columns of a transaction besides its date, amount, currency, and account. The date and the time are those of
+ * the bank, as the file wrote them. Every other value the app takes from the file as the institution wrote it has
+ * the prefix `bank_`.
  */
 const transactionColumns = () => ({
-  /** `HH:mm:ss` in UTC; null when the file has no time. */
+  /** `HH:mm:ss` as the file wrote it, in the time zone of its format; null when the file has no time. */
   time: text('time'),
-  /** `YYYY-MM-DD` as the file wrote it, in the time zone of its format. */
-  bank_date: text('bank_date').notNull(),
-  /** `HH:mm:ss` as the file wrote it; null when the file has no time. */
-  bank_time: text('bank_time'),
+  /** `YYYY-MM-DDTHH:mm:ssZ`, the moment of a row with a time; null for a row without one and for an own file. */
+  utc_datetime: text('utc_datetime'),
+  /** The place of the row in the file that created the transaction, from the oldest row, 1 first. */
+  statement_position: integer('statement_position'),
   bank_description: text('bank_description'),
   bank_transaction_id: text('bank_transaction_id'),
   /** The payment symbols of a Czech bank: variabilní, konstantní, and specifický, as written, leading zeros kept. */
@@ -77,7 +79,7 @@ export const transactions = convertibleTable(
   },
   (t) => [
     index('transactions_account_bank_id').on(t.account_id, t.bank_transaction_id),
-    index('transactions_account_bank_date').on(t.account_id, t.bank_date),
+    index('transactions_account_date').on(t.account_id, t.date),
     check(
       'transactions_bank_original',
       sql`(${t.bank_original_amount} is null) = (${t.bank_original_currency} is null)`,
@@ -111,6 +113,10 @@ export const transactionsView = sqliteView('transactions_list', {
   account_id: integer('account_id').notNull(),
   ...transactionColumns(),
   ignored_at: integer('ignored_at'),
+  /** The place among all transactions, oldest first. */
+  sequence: integer('sequence').notNull(),
+  /** `in` for money in, an amount of 0 or more; `out` for money out. */
+  direction: text('direction', { enum: ['in', 'out'] }).notNull(),
   /** How many records were made of the transaction. */
   records: integer('records').notNull(),
   /** What its records add up to, signed. */
@@ -137,5 +143,16 @@ export const transactionsView = sqliteView('transactions_list', {
   /** Of a pending transaction without records only. */
   proposal_level: text('proposal_level', { enum: proposalLevels }),
 }).as(
-  sql`select t.*, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, case when p.results = 1 then p.result when p.results > p.fewest then 'Several matches' when p.results > 1 then p.results || ' options' end as proposal_label, case when t.ignored_at is not null or coalesce(r.records, 0) > 0 then null when p.results is null then 'unmatched' when p.results > p.fewest then 'conflict' when p.results > 1 then 'choice' when p.sure then 'sure' else 'suggestion' end as proposal_level from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id left join transaction_proposals p on p.transaction_id = t.id`,
+  sql`select t.*, case when t.original_amount >= 0 then 'in' else 'out' end as direction, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, o.sequence as sequence, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, case when p.results = 1 then p.result when p.results > p.fewest then 'Several matches' when p.results > 1 then p.results || ' options' end as proposal_label, case when t.ignored_at is not null or coalesce(r.records, 0) > 0 then null when p.results is null then 'unmatched' when p.results > p.fewest then 'conflict' when p.results > 1 then 'choice' when p.sure then 'sure' else 'suggestion' end as proposal_level from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join transaction_order o on o.transaction_id = t.id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id left join transaction_proposals p on p.transaction_id = t.id`,
+);
+
+/**
+ * The transactions with their place among all of them, from the table `transaction_order`, for a list that sorts by
+ * it. A read of another kind reads the table `transactions`.
+ */
+export const transactionsOrderedView = sqliteView('transactions_ordered').as((qb) =>
+  qb
+    .select({ ...getTableColumns(transactions), sequence: transactionOrder.sequence })
+    .from(transactions)
+    .innerJoin(transactionOrder, eq(transactionOrder.transaction_id, transactions.id)),
 );

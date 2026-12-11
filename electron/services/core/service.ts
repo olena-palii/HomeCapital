@@ -363,9 +363,11 @@ export abstract class CrudService<
   /**
    * Fills values a batch of valid rows left out (e.g. during import). Default: calls `completeRow` on each row.
    * @param rows - parsed and checked row values.
+   * @param indexes - the place of each row among the rows of the import file, from 0.
    * @returns the rows to write.
    */
-  protected completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  protected completeRows(rows: Record<string, unknown>[], indexes: number[] = []): Record<string, unknown>[] {
+    void indexes;
     return rows.map((row) => this.completeRow(row));
   }
 
@@ -749,7 +751,10 @@ export abstract class ImportService<
         validIndexes.push(parsed[i].index);
       } else errors.push({ index: parsed[i].index, error: joinMessages(resolved.issues) });
     }
-    const completed = this.completeRows(validRows.map((row) => this.withDefaults(row)));
+    const completed = this.completeRows(
+      validRows.map((row) => this.withDefaults(row)),
+      validIndexes,
+    );
     const validDtos = completed.map((data) => ({ ...data, origin: opts.origin }));
     const fileIndex = new Map<unknown, number>(validDtos.map((dto, i) => [dto, validIndexes[i]]));
     errors.sort((a, b) => a.index - b.index);

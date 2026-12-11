@@ -683,9 +683,10 @@ describe('StatementWizard: without a format', () => {
             ['02.03.2026', '500.00', 'Salary', '8'],
           ],
           columns: { Booked: 'day', Value: 'sum', bank: 'bank' },
+          positions: [1, 2],
         },
       ],
-      { fileName: 'statement.csv', values: {}, timeZone: 'Europe/Kyiv' },
+      { fileName: 'statement.csv', values: {}, timeZone: 'Europe/Kyiv', rowOrder: 'auto' },
     );
   });
 });
@@ -850,8 +851,16 @@ describe('StatementWizard: Preview and Result', () => {
         ['2026-03-02', 'Fee', '-1.00', 'Card fee', 'EUR', '7'],
       ],
       columns: { Date: 'day', 'Amount (EUR)': 'sum', ccy: 'ccy', bank: 'bank' },
+      positions: [2],
     });
-    expect(more).toEqual({ fileName: 'statement.csv', values: {}, account: 'Black', formatId: 1, timeZone: 'UTC' });
+    expect(more).toEqual({
+      fileName: 'statement.csv',
+      values: {},
+      account: 'Black',
+      formatId: 1,
+      timeZone: 'UTC',
+      rowOrder: 'auto',
+    });
   });
 
   it('the preview of a step that takes no row shows the empty state of a table under its header', async () => {
@@ -932,6 +941,7 @@ describe('StatementWizard: Preview and Result', () => {
       header: ['Booked', 'Value', 'Text'],
       steps: [{ name: 'Operations', filters: [], columns: { Booked: 'day', Value: 'sum' }, fixed: {}, sign: 'as-is' }],
       time_zone: 'Europe/Kyiv',
+      row_order: 'auto',
     });
     await expect.element(dialog.getByText('Format "Southbank" saved')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
@@ -995,6 +1005,7 @@ describe('StatementWizard: Preview and Result', () => {
         header: cardFormat.header,
         steps: [cardFormat.steps[0], { ...cardFormat.steps[1], filters: [] }],
         time_zone: 'UTC',
+        row_order: 'auto',
       },
       1,
     );
@@ -1369,6 +1380,28 @@ describe('StatementWizard: time zone', () => {
     await cleanup();
     const plain = await opened(cardCsv);
     await expect.element(plain.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('UTC');
+  });
+});
+
+describe('StatementWizard: row order', () => {
+  it('the step Format fills Row Order from the format that fits the file, Auto without one, and the import gets the chosen order and the positions of the rows', async () => {
+    const dialog = await opened(cardCsv, { formats: [{ ...cardFormat, row_order: 'newest-first' }] });
+    await expect.element(dialog.getByRole('combobox', { name: 'Row order' })).toHaveTextContent('Newest first');
+    await cleanup();
+    const plain = await opened(cardCsv);
+    await expect.element(plain.getByRole('combobox', { name: 'Row order' })).toHaveTextContent('Auto');
+    await cleanup();
+
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const south = await opened(southCsv, { onImport });
+    await choose(south, 'Row order', 'Oldest first');
+    await confirmSouth(south);
+    await south.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport).toHaveBeenCalledWith(
+      [expect.objectContaining({ positions: [1, 2] })],
+      expect.objectContaining({ rowOrder: 'oldest-first' }),
+    );
   });
 });
 

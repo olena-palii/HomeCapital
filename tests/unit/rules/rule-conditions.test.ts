@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ruleFields } from '@db';
 import { fits, reasonOf } from '@services/rule-conditions';
 import type { RuleCondition, RuleTransaction } from '@services/rule-conditions';
 
@@ -6,7 +7,8 @@ import type { RuleCondition, RuleTransaction } from '@services/rule-conditions';
 function transaction(values: Partial<RuleTransaction> = {}): RuleTransaction {
   return {
     date: '2026-03-10',
-    bank_date: '2026-03-10',
+    utc_datetime: null,
+    statement_position: null,
     original_amount: -45,
     original_currency: 'EUR',
     account_id: 1,
@@ -123,15 +125,15 @@ describe('rule conditions', () => {
   });
 
   it('a date condition fits by before, after, and between, both ends included', () => {
-    const t = transaction({ date: '2026-03-10', bank_date: '2026-03-11' });
+    const t = transaction({ date: '2026-03-10' });
 
     expect(fits(condition('date', 'before', '2026-03-11'), t)).toBe(true);
     expect(fits(condition('date', 'before', '2026-03-10'), t)).toBe(false);
     expect(fits(condition('date', 'after', '2026-03-09'), t)).toBe(true);
     expect(fits(condition('date', 'after', '2026-03-10'), t)).toBe(false);
     expect(fits(condition('date', 'between', '2026-03-10', '2026-03-10'), t)).toBe(true);
-    expect(fits(condition('bank_date', 'between', '2026-03-01', '2026-03-10'), t)).toBe(false);
-    expect(fits(condition('bank_date', 'between', '2026-03-11', '2026-03-31'), t)).toBe(true);
+    expect(fits(condition('date', 'between', '2026-03-11', '2026-03-31'), t)).toBe(false);
+    expect(ruleFields).not.toContain('bank_date');
   });
 
   it('a transaction without the value fits is empty, is not, does not contain, is not one of, and does not equal, and no other operator', () => {

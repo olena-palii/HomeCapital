@@ -98,7 +98,7 @@ which days of a year are covered and where the gaps are, and opens the statement
 **Rules.**
 
 - [ ] A period that ends before it starts is rejected with `Statement To must not be before Statement From`.
-- [ ] The period is in the dates of the file: a period that leaves out the bank date of a transaction the statement
+- [ ] The period is in the dates of the file: a period that leaves out the date of a transaction the statement
       created is rejected with `Period must include every transaction the statement created`; a transaction it only
       updated or changed does not hold the period.
 

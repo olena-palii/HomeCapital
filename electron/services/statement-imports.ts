@@ -16,6 +16,7 @@ import type {
   UpdateResult,
   UpsertResult,
   StatementOperation,
+  TransactionOrder,
   statementImportsView,
 } from '@db';
 import { statementOperations } from '@db';
@@ -250,6 +251,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
     private readonly statements: StatementService,
     private readonly transactions: TransactionService,
     private readonly transact: Transact,
+    private readonly order: TransactionOrder,
     now?: () => Date,
   ) {
     super(store, now);
@@ -279,7 +281,8 @@ export class StatementImportService extends ImportService<StatementImportViewRow
 
   /**
    * Changes the period of one statement. It must not end before it starts, and must hold every transaction the
-   * statement created; one it only updated or changed does not hold it.
+   * statement created; one it only updated or changed does not hold it. The order of transactions is worked out again,
+   * as the start of the period orders the transactions the statement created.
    * @param statementId - the statement.
    * @param period - the new period, both days as `YYYY-MM-DD`.
    * @returns the import of the statement, or the issue that rejected the period.
@@ -296,10 +299,10 @@ export class StatementImportService extends ImportService<StatementImportViewRow
     if (period.to < period.from) return { ok: false, issues: [{ field: 'period', message: errorPeriodOrder }] };
     const outside = this.statements
       .createdBy(statementId)
-      .map((id) => this.transactions.get(id)?.bank_date)
+      .map((id) => this.transactions.get(id)?.date)
       .some((date) => date !== undefined && (date < period.from || date > period.to));
     if (outside) return { ok: false, issues: [{ field: 'period', message: errorPeriodCreated }] };
-    this.statements.setPeriod(statementId, period);
+    this.order.moving(() => this.statements.setPeriod(statementId, period));
     return { ok: true, data: this.get(statement.import_id) as StatementImportDetails };
   }
 
@@ -318,7 +321,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   /**
    * Undoes the selected imports, newest first, and deletes them with their statements, in one transaction. A
    * transaction an import created is deleted; a field it wrote goes back to the value before when it still holds the
-   * value the import wrote, and stays otherwise.
+   * value the import wrote, and stays otherwise. The order of transactions is worked out again once, at the end.
    * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
    * @returns the imports deleted, the transactions deleted, and the fields that went back or stayed.
    */
@@ -327,17 +330,19 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   ): Result<UndoCounts & BatchDeleteResult<StatementImportViewRow>> {
     const ids = this.selectedIds(selection);
     try {
-      return inTransaction(this.transact, () => {
-        const plan = this.undoPlan(ids);
-        const records = this.transactions.recordCounts(plan.deleted);
-        this.transactions.revert(plan.values);
-        if (plan.deleted.length > 0) {
-          const removed = this.transactions.batchDelete(plan.deleted);
-          if (!removed.ok) throw new Error(removed.issues.map((issue) => issue.message).join('; '));
-        }
-        const { deleted } = this.repository.delete(ids);
-        return { ok: true, data: { ...plan.counts, records, deleted: deleted.length, failed: 0, errors: [] } };
-      });
+      return inTransaction(this.transact, () =>
+        this.order.moving(() => {
+          const plan = this.undoPlan(ids);
+          const records = this.transactions.recordCounts(plan.deleted);
+          this.transactions.revert(plan.values);
+          if (plan.deleted.length > 0) {
+            const removed = this.transactions.batchDelete(plan.deleted);
+            if (!removed.ok) throw new Error(removed.issues.map((issue) => issue.message).join('; '));
+          }
+          const { deleted } = this.repository.delete(ids);
+          return { ok: true, data: { ...plan.counts, records, deleted: deleted.length, failed: 0, errors: [] } };
+        }),
+      );
     } catch (error) {
       // A value that goes back may not fit the values another import left, such as a currency without its amount.
       const message = error instanceof Error ? error.message : String(error);

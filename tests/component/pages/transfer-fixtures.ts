@@ -51,6 +51,7 @@ export const transfer = (id: number, fields: Partial<TransferRow> = {}): Transfe
   received_currency: 'EUR',
   received_description: null,
   received_transaction_id: null,
+  transaction_sequence: null,
   currency: 'EUR',
   sent_converted: 100,
   sent_rate_match: 'exact',

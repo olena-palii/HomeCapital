@@ -160,10 +160,11 @@ export class InvestmentService extends ConvertedService<
     if (column === 'price') return (row) => String(this.priceOf(row as { original_amount: number; quantity: number }));
     return super.formatField(column);
   }
-  protected defaultSort: SortSpec<InvestmentDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<InvestmentDto>[];
 
   constructor(
     repository: Repository<InvestmentDto, InvestmentInsert>,

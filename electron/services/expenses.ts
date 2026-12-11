@@ -108,10 +108,11 @@ export class ExpenseService extends AccountRecordService<ExpenseDto, ExpenseInse
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<ExpenseDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<ExpenseDto>[];
   constructor(
     repository: Repository<ExpenseDto, ExpenseInsert>,
     readRepository: ReadRepository<ExpenseListRow>,

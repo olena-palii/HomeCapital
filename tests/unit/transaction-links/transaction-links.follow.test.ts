@@ -116,32 +116,6 @@ describe('Records follow their transaction', () => {
     expect(services.expenses.get(expense.id)).toMatchObject({ date: '2026-03-12', original_amount: 50 });
   });
 
-  it('the record of a transaction whose date moved with the zone takes the new date', () => {
-    const setup = linksSetup();
-    const { services, food, link } = setup;
-    payment(setup, { date: '2026-03-10 00:30' });
-    const expense = link('Card', 'expenses', { original_amount: 50, category_id: food.id });
-
-    const { mono, black } = setup;
-    importInto(
-      services,
-      mono.id,
-      black.id,
-      [
-        HEADER,
-        row({
-          date: '2026-03-10 00:30',
-          bank_description: 'Card',
-          original_amount: '-50',
-          bank_transaction_id: 'TX-9',
-        }),
-      ],
-      { time_zone: 'Europe/Prague' },
-    );
-
-    expect(services.expenses.get(expense.id)).toMatchObject({ date: '2026-03-09', original_amount: 50 });
-  });
-
   it('the only record of an approved transaction takes its new amount', () => {
     const setup = linksSetup();
     const { services, tx, statusOf, link } = setup;

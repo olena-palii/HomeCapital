@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { applyFormat, fittingFormats, readCsv, stepCounts } from '../../../csv';
-import type { CsvSettings, FieldGroup, FormatStep, ImportMode, StatementFormat } from '../../../csv';
+import type { CsvSettings, FieldGroup, FormatStep, ImportMode, RowOrder, StatementFormat } from '../../../csv';
 import { Button, Dialog, DialogBody, DialogFooter, EmptyState, MessageBox, TextInput } from '../../base';
 import {
   groupIssues,
@@ -67,6 +67,8 @@ type Held = {
   steps: StatementFormat['steps'];
   /** The zone the files of the format write their dates and times in. */
   timeZone: string;
+  /** Which end of the files of the format holds their oldest row. */
+  rowOrder: RowOrder;
 };
 
 /** The steps of the editor, in order. */
@@ -114,6 +116,7 @@ export function FormatEditor({
               : format.account,
         }),
     timeZone: format ? (format.time_zone ?? UTC) : localTimeZone,
+    rowOrder: format?.row_order ?? 'auto',
   }));
   const [phase, setPhase] = useState<Phase>('format');
   /** Next or Save was clicked on the step shown: its issues show from then on. */
@@ -312,6 +315,7 @@ export function FormatEditor({
                 value: held.timeZone,
                 onChange: (timeZone) => setHeld({ ...held, timeZone }),
               }}
+              rowOrder={{ value: held.rowOrder, onChange: (rowOrder) => setHeld({ ...held, rowOrder }) }}
               file={
                 sample
                   ? {
@@ -449,6 +453,7 @@ function formatOf(held: Held, steps: FormatStep[]): StatementFormat {
     header: held.header,
     steps,
     time_zone: held.timeZone,
+    row_order: held.rowOrder,
   };
 }
 

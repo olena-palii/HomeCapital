@@ -63,10 +63,12 @@ const flatColumns = {
   received_currency: text('received_currency'),
   received_description: text('received_description'),
   received_transaction_id: integer('received_transaction_id'),
+  /** The place of the transaction of the sent side, or of the received side, among all transactions. */
+  transaction_sequence: integer('transaction_sequence'),
 };
 
-const flatSelect = sql`t.id, t.created_at, t.updated_at, t.origin, t.type, coalesce(o.date, i.date) as date, o.id as outgoing_id, o.account_id as from_account_id, o.date as sent_date, o.original_amount as sent_amount, o.original_currency as sent_currency, o.description as sent_description, o.transaction_id as sent_transaction_id, i.id as incoming_id, i.account_id as to_account_id, i.date as received_date, i.original_amount as received_amount, i.original_currency as received_currency, i.description as received_description, i.transaction_id as received_transaction_id`;
-const flatFrom = sql`transfers t left join transfer_sides o on o.transfer_id = t.id and o.direction = 'outgoing' left join transfer_sides i on i.transfer_id = t.id and i.direction = 'incoming'`;
+const flatSelect = sql`t.id, t.created_at, t.updated_at, t.origin, t.type, coalesce(o.date, i.date) as date, o.id as outgoing_id, o.account_id as from_account_id, o.date as sent_date, o.original_amount as sent_amount, o.original_currency as sent_currency, o.description as sent_description, o.transaction_id as sent_transaction_id, i.id as incoming_id, i.account_id as to_account_id, i.date as received_date, i.original_amount as received_amount, i.original_currency as received_currency, i.description as received_description, i.transaction_id as received_transaction_id, x.sequence as transaction_sequence`;
+const flatFrom = sql`transfers t left join transfer_sides o on o.transfer_id = t.id and o.direction = 'outgoing' left join transfer_sides i on i.transfer_id = t.id and i.direction = 'incoming' left join transaction_order x on x.transaction_id = coalesce(o.transaction_id, i.transaction_id)`;
 
 /** Transfers, each with its two sides side by side. */
 export const transfersFlatView = sqliteView('transfers_flat', flatColumns).as(

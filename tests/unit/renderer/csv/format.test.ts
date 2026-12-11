@@ -118,6 +118,19 @@ describe('applyFormat', () => {
     expect(read.steps.map(({ name, rows }) => ({ name, rows }))).toEqual([{ name: 'Fees', rows: [card[0], card[2]] }]);
   });
 
+  it('applyFormat gives the number in the file of each row of a step, a row two steps take with the same number in both', () => {
+    const fees = step(
+      { Date: 'day', Amount: 'sum', Kind: 'kind' },
+      { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
+    );
+    const everything = step({ Date: 'day', Amount: 'sum', Kind: 'kind' }, { name: 'All' });
+    const read = applyFormat(card, cardFormat([fees, everything]), keys);
+    expect(read.steps.map(({ name, positions }) => ({ name, positions }))).toEqual([
+      { name: 'Fees', positions: [2] },
+      { name: 'All', positions: [1, 2, 3, 4] },
+    ]);
+  });
+
   it('a blank cell and a cell of a dash alone pass a filter of the empty value', () => {
     const file = [
       ['Date', 'Money out'],

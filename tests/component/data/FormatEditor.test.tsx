@@ -405,6 +405,7 @@ describe('FormatEditor', () => {
       account: 'Black',
       steps: [cardFormat.steps[0]],
       time_zone: 'UTC',
+      row_order: 'auto',
     });
   });
 
@@ -587,6 +588,24 @@ describe('FormatEditor: time zone', () => {
 
     const added = await editor();
     await expect.element(added.getByRole('combobox', { name: 'Time zone' })).toHaveTextContent('Europe, Kyiv');
+  });
+});
+
+describe('FormatEditor: row order', () => {
+  it('the format editor shows Row Order, a new format starts with Auto, and Save stores the chosen order', async () => {
+    const added = await editor();
+    await expect.element(added.getByRole('combobox', { name: 'Row order' })).toHaveTextContent('Auto');
+    await cleanup();
+
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const dialog = await editor({ format: { ...cardFormat, row_order: 'newest-first' }, onSave });
+    await expect.element(dialog.getByRole('combobox', { name: 'Row order' })).toHaveTextContent('Newest first');
+    await dialog.getByRole('combobox', { name: 'Row order' }).click();
+    await page.getByRole('option', { name: 'Oldest first' }).click();
+    await toSteps(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ row_order: 'oldest-first' }));
   });
 });
 

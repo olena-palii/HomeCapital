@@ -53,7 +53,6 @@ export const RULE_FIELDS: Record<RuleField, FieldSpec> = {
   commission_currency: { label: 'Commission Currency', kind: 'choice', column: 'bank_commission_currency' },
   counterparty_currency: { label: 'Counterparty Currency', kind: 'choice', column: 'bank_counterparty_currency' },
   date: { label: 'Date', kind: 'date', column: 'date' },
-  bank_date: { label: 'Bank Date', kind: 'date', column: 'bank_date' },
 };
 
 /** Text as it is compared: without the spaces around it, in lower case of any alphabet. */

@@ -26,8 +26,28 @@ describe('TransactionService on 200,000 transactions', () => {
       expect(importInto(services, mono.id, black.id, [HEADER, ...operations(start, ROWS)]).imported).toBe(ROWS);
   });
 
+  it('the first page of the 200,000 transactions in the default order comes back quickly', () => {
+    const start = performance.now();
+    const page = services.transactions.list({ currency: 'EUR', page: 1, size: 50 });
+    const elapsed = performance.now() - start;
+    expect(page.total).toBe(STORED);
+    expect(page.items).toHaveLength(50);
+    expect(elapsed).toBeLessThan(2_000);
+  });
+
   it('a statement import of 50,000 rows into them imports all of them', () => {
     const result = importInto(services, mono.id, black.id, [HEADER, ...operations(STORED, ROWS)]);
     expect([result.imported, result.failed, result.duplicates]).toEqual([ROWS, 0, 0]);
   });
+});
+
+/** One statement longer than a function call takes arguments. */
+describe('TransactionService on a statement of 130,000 rows', () => {
+  const { services, mono, black } = setup();
+  const LONG = 130_000;
+
+  it('a statement import of 130,000 rows imports all of them', () => {
+    const result = importInto(services, mono.id, black.id, [HEADER, ...operations(0, LONG)]);
+    expect([result.imported, result.failed]).toEqual([LONG, 0]);
+  }, 120_000);
 });

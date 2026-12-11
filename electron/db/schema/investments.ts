@@ -5,6 +5,7 @@ import { stocks } from './stocks';
 import { transactions } from './transactions';
 import { investmentOperations } from './enums';
 import { convertibleTable, convertedTable } from './baseConverted';
+import { transactionOrder } from './transactionOrder';
 
 /** Buys and sales of stocks; `original_amount` is the money paid for a buy or received for a sale, without fees. */
 export const investments = convertibleTable(
@@ -45,11 +46,13 @@ export const investmentsView = sqliteView('investments_list').as((qb) =>
       currency: investmentsConverted.currency,
       amount: investmentsConverted.amount,
       rate_match: investmentsConverted.rate_match,
+      transaction_sequence: transactionOrder.sequence,
       converted_price: sql<number | null>`${investmentsConverted.amount} / ${investments.quantity}`.as(
         'converted_price',
       ),
     })
     .from(investments)
     .innerJoin(investmentsConverted, eq(investmentsConverted.source_id, investments.id))
+    .leftJoin(transactionOrder, eq(transactionOrder.transaction_id, investments.transaction_id))
     .innerJoin(stocks, eq(stocks.id, investments.stock_id)),
 );

@@ -2,11 +2,18 @@ import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { FileText, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { CsvSettings } from '../../../csv';
+import type { CsvSettings, RowOrder } from '../../../csv';
 import { Button, IconButton, SearchSelect, Select, TextInput } from '../../base';
 import type { SearchOption, SelectOption } from '../../base';
 import { FileSettings } from './FileSettings';
 import { PreviewTable } from './PreviewTable';
+
+/** The choices of the order of the rows of a file. */
+const ROW_ORDERS: SelectOption<string>[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'oldest-first', label: 'Oldest first' },
+  { value: 'newest-first', label: 'Newest first' },
+];
 
 export type FormatSetupStepProps = {
   /** The format: a dropdown of the formats that fit the file in the wizard, or the name of the format in the editor. */
@@ -35,6 +42,8 @@ export type FormatSetupStepProps = {
   account?: ReactNode;
   /** The zone the files of the format write their dates and times in, under the account. */
   timeZone?: { options: SearchOption[]; value: string; onChange: (value: string) => void };
+  /** Which end of the files holds their oldest row, next to the time zone. */
+  rowOrder?: { value: RowOrder; onChange: (value: RowOrder) => void };
   /** The file read, with its settings and its rows; none in the editor without a sample file. */
   file?: {
     name: string;
@@ -65,6 +74,7 @@ export function FormatSetupStep({
   institution,
   account,
   timeZone,
+  rowOrder,
   file,
   onFile,
   fileError,
@@ -142,6 +152,14 @@ export function FormatSetupStep({
             options={timeZone.options}
             searchPlaceholder="Search time zones..."
             onChange={timeZone.onChange}
+          />
+        )}
+        {rowOrder && (
+          <Select
+            label="Row order"
+            value={rowOrder.value}
+            options={ROW_ORDERS}
+            onChange={(value) => rowOrder.onChange(value as RowOrder)}
           />
         )}
       </div>

@@ -5,6 +5,7 @@ import { cryptoCurrencies } from './cryptoCurrencies';
 import { transactions } from './transactions';
 import { investmentOperations } from './enums';
 import { convertibleTable, convertedTable } from './baseConverted';
+import { transactionOrder } from './transactionOrder';
 
 /**
  * Buys and sales of crypto currencies at a crypto exchange; `original_amount` is the money paid for a buy or received
@@ -47,10 +48,12 @@ export const cryptoInvestmentsView = sqliteView('crypto_investments_list').as((q
       currency: cryptoInvestmentsConverted.currency,
       amount: cryptoInvestmentsConverted.amount,
       rate_match: cryptoInvestmentsConverted.rate_match,
+      transaction_sequence: transactionOrder.sequence,
       converted_price: sql<number | null>`${cryptoInvestmentsConverted.amount} / ${cryptoInvestments.quantity}`.as(
         'converted_price',
       ),
     })
     .from(cryptoInvestments)
-    .innerJoin(cryptoInvestmentsConverted, eq(cryptoInvestmentsConverted.source_id, cryptoInvestments.id)),
+    .innerJoin(cryptoInvestmentsConverted, eq(cryptoInvestmentsConverted.source_id, cryptoInvestments.id))
+    .leftJoin(transactionOrder, eq(transactionOrder.transaction_id, cryptoInvestments.transaction_id)),
 );

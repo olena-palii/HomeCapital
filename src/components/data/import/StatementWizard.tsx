@@ -8,6 +8,7 @@ import type {
   FormatKeys,
   ImportMode,
   FormatStep,
+  RowOrder,
   StatementFormat,
   StepRows,
   StoredFormat,
@@ -53,6 +54,8 @@ export type StatementMore = {
   formatId?: number;
   /** The zone the file writes its dates and times in. */
   timeZone: string;
+  /** Which end of the file holds its oldest row. */
+  rowOrder: RowOrder;
   /** The answer to the question of the outcome before, when the import runs again after it. */
   answer?: string;
 };
@@ -119,6 +122,8 @@ type Draft = {
   account?: unknown;
   /** The zone the file writes its dates and times in. */
   timeZone: string;
+  /** Which end of the file holds its oldest row. */
+  rowOrder: RowOrder;
 };
 
 /** What an import holds from Format on: the file, the draft, and the dates of Confirm. */
@@ -248,7 +253,11 @@ export function StatementWizard({
     const loaded = { file, bytes, ...first, fitting };
     const session = fitting[0]
       ? { loaded: reread(loaded, fitting[0].headerRow), draft: draftOf(fitting[0].format, accountValueOf), values: {} }
-      : { loaded, draft: { institution: '', steps: [], timeZone: localTimeZone }, values: {} };
+      : {
+          loaded,
+          draft: { institution: '', steps: [], timeZone: localTimeZone, rowOrder: 'auto' as const },
+          values: {},
+        };
     setStep({ kind: 'format', session });
   };
 
@@ -276,7 +285,8 @@ export function StatementWizard({
   const editTaken = useMemo(() => {
     if (!editing || !rows) return undefined;
     const { step: edited } = stepOf(editing, rows[0] ?? [], fields);
-    return applyFormat(rows, formatOf({ institution: '', steps: [edited], timeZone: UTC }), keys).steps[0];
+    return applyFormat(rows, formatOf({ institution: '', steps: [edited], timeZone: UTC, rowOrder: 'auto' }), keys)
+      .steps[0];
   }, [editing, rows, keys, fields]);
 
   /** What the account field reads the account of the file with: the institution of the draft. */
@@ -381,6 +391,7 @@ export function StatementWizard({
       ...(cardOf(draft) === undefined ? {} : { card: cardOf(draft) }),
       ...(draft.applied ? { formatId: draft.applied.id } : {}),
       timeZone: draft.timeZone,
+      rowOrder: draft.rowOrder,
       ...(answer === undefined ? {} : { answer }),
     };
     // A quick import still shows its screen for a moment, so it does not flash.
@@ -423,6 +434,7 @@ export function StatementWizard({
       header: loaded.rows[0] ?? [],
       steps: draft.steps,
       time_zone: draft.timeZone,
+      row_order: draft.rowOrder,
     };
     let result: Awaited<ReturnType<typeof onSaveFormat>>;
     try {
@@ -572,6 +584,10 @@ export function StatementWizard({
                 options: zoneOptions,
                 value: step.session.draft.timeZone,
                 onChange: (timeZone) => withDraft(step, { ...step.session.draft, timeZone }),
+              }}
+              rowOrder={{
+                value: step.session.draft.rowOrder,
+                onChange: (rowOrder) => withDraft(step, { ...step.session.draft, rowOrder }),
               }}
               file={{
                 name: step.session.loaded.file.name,
@@ -790,6 +806,7 @@ function offersSave(
 function isChanged(draft: Draft, loaded: Loaded, fileOf: (draft: Draft) => string): boolean {
   if (!draft.applied) return false;
   if (draft.timeZone !== (draft.applied.time_zone ?? UTC)) return true;
+  if (draft.rowOrder !== (draft.applied.row_order ?? 'auto')) return true;
   const header = loaded.rows[0] ?? [];
   // Compared by the columns of this file, so a header that differs only in its brackets is the same.
   const shape = (institution: string, file: string, steps: Draft['steps']) =>
@@ -848,6 +865,7 @@ function draftOf(format: StoredFormat, accountValueOf: (format: StoredFormat) =>
     steps: format.steps,
     ...(format.account === undefined ? {} : { account: accountValueOf(format) }),
     timeZone: format.time_zone ?? UTC,
+    rowOrder: format.row_order ?? 'auto',
   };
 }
 

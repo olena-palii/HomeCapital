@@ -107,8 +107,6 @@ describe('TransactionService.list', () => {
     const bank = (columns: string[]) => columns.filter((column) => column.startsWith('bank_') || column === 'time');
     expect(bank(services.transactions.filledColumns({}))).toEqual([
       'time',
-      'bank_date',
-      'bank_time',
       'bank_description',
       'bank_transaction_id',
       'bank_status',
@@ -116,20 +114,14 @@ describe('TransactionService.list', () => {
     ]);
     expect(bank(services.transactions.filledColumns({ institution_id: [ibkr.id] }))).toEqual([
       'time',
-      'bank_date',
-      'bank_time',
       'bank_description',
       'bank_status',
     ]);
-    expect(bank(services.transactions.filledColumns({ search: 'Rent' }))).toEqual([
-      'bank_date',
-      'bank_description',
-      'bank_status',
-    ]);
+    expect(bank(services.transactions.filledColumns({ search: 'Rent' }))).toEqual(['bank_description', 'bank_status']);
     expect(bank(services.transactions.filledColumns({ search: 'nothing matches' }))).toEqual([]);
   });
 
-  it('list filters and sorts by bank_date and bank_time, and search finds a transaction by its bank_date', () => {
+  it('list filters and sorts by date and time, and search finds a transaction by its date', () => {
     const { services, mono, black } = setup();
     const header = [...HEADER, 'time'];
     importInto(
@@ -144,10 +136,9 @@ describe('TransactionService.list', () => {
       ],
       { time_zone: 'Europe/Prague' },
     );
-    expect(listed(services, { bank_date_from: '2026-03-11', bank_date_to: '2026-03-11' })).toEqual(['Night']);
-    expect(listed(services, { date_from: '2026-03-11', date_to: '2026-03-11' })).toEqual([]);
-    expect(listed(services, { sortBy: 'bank_time', sortOrder: 'asc' })).toEqual(['Night', 'Morning', 'Evening']);
-    expect(listed(services, { sortBy: 'bank_date', sortOrder: 'desc' })[0]).toBe('Night');
+    expect(listed(services, { date_from: '2026-03-11', date_to: '2026-03-11' })).toEqual(['Night']);
+    expect(listed(services, { sortBy: 'time', sortOrder: 'asc' })).toEqual(['Night', 'Morning', 'Evening']);
+    expect(listed(services, { sortBy: 'date', sortOrder: 'desc' })[0]).toBe('Night');
     expect(listed(services, { search: '2026-03-11' })).toEqual(['Night']);
   });
 
@@ -295,5 +286,62 @@ describe('TransactionService.relations of a selection', () => {
     expect(services.transactions.relations({ search: 'Card check' })).toEqual([
       { table: 'statement_imports', count: 1, currencies: [] },
     ]);
+  });
+});
+
+describe('TransactionService.list: the sequence of the transactions', () => {
+  const oldestFirst = (services: Services) => listed(services, { sortBy: 'sequence', sortOrder: 'asc' });
+  const TIMED = [...HEADER, 'time'];
+
+  it('sequence puts transactions of one date by utc_datetime, those without one first', () => {
+    const { services, mono, black } = setup();
+    importInto(services, mono.id, black.id, [
+      TIMED,
+      [...row({ bank_description: 'Nine' }), '09:00'],
+      [...row({ bank_description: 'None' }), ''],
+      [...row({ bank_description: 'Eight' }), '08:00'],
+    ]);
+    expect(oldestFirst(services)).toEqual(['None', 'Eight', 'Nine']);
+  });
+
+  it('sequence puts transactions of one date without a time by the start of the period of the statement that created them, a statement imported later but starting earlier first', () => {
+    const { services, mono, black } = setup();
+    importInto(services, mono.id, black.id, [HEADER, row({ bank_description: 'Starts later' })], {
+      period: { from: '2026-03-05', to: '2026-03-31' },
+    });
+    importInto(services, mono.id, black.id, [HEADER, row({ bank_description: 'Starts earlier' })], {
+      period: { from: '2026-03-01', to: '2026-03-31' },
+    });
+    expect(oldestFirst(services)).toEqual(['Starts earlier', 'Starts later']);
+  });
+
+  it('sequence puts statements with the same start by their id, and the rows of one statement by statement_position', () => {
+    const { services, mono, black } = setup();
+    const period = { from: '2026-03-01', to: '2026-03-31' };
+    // The file is written newest first: its last row is the oldest.
+    importInto(
+      services,
+      mono.id,
+      black.id,
+      [HEADER, row({ bank_description: 'a2' }), row({ bank_description: 'a1' })],
+      {
+        period,
+      },
+    );
+    importInto(services, mono.id, black.id, [HEADER, row({ bank_description: 'b1' })], { period });
+    expect(oldestFirst(services)).toEqual(['a1', 'a2', 'b1']);
+  });
+
+  it('transactions are listed by sequence, newest first, by default', () => {
+    const { services, mono, black } = setup();
+    importInto(services, mono.id, black.id, [
+      TIMED,
+      [...row({ bank_description: 'Old', date: '2026-03-09' }), '23:00'],
+      [...row({ bank_description: 'Morning' }), '08:00'],
+      [...row({ bank_description: 'Evening' }), '20:00'],
+    ]);
+    expect(listed(services)).toEqual(['Evening', 'Morning', 'Old']);
+    const [first] = services.transactions.list({ size: 100 }).items;
+    expect(first.sequence).toBe(3);
   });
 });

@@ -183,3 +183,15 @@ describe('TransferService.list by the transactions of its sides', () => {
     expect(ids(false)).toEqual([typed.id]);
   });
 });
+
+describe('TransferService.list in the order of the transactions', () => {
+  it('transfers of one date are listed by the sequence of their transactions by default', () => {
+    const { services, link } = linksSetup();
+    const back = link('Money back', 'transfers', { received_amount: 12 });
+    const salary = link('Salary', 'transfers', { received_amount: 800 });
+    const ids = (options = {}) => services.transfers.list(options).items.map((item) => item.id);
+
+    // The statement is written newest first: Salary, its second row, is newer than Money back, its third.
+    expect(ids({ currency: 'EUR' })).toEqual([salary.id, back.id]);
+  });
+});

@@ -139,12 +139,12 @@ export class AccountBalanceService {
       for (const start of account.start_balances) ledger(account, start.currency).start = start;
     const byId = new Map(accounts.map((account) => [account.id, account]));
     const sums = this.transactions.sum({
-      ranges: [{ column: 'bank_date', lte: lastDay }],
+      ranges: [{ column: 'date', lte: lastDay }],
       column: 'original_amount',
-      groupBy: ['account_id', 'original_currency', 'bank_date'],
+      groupBy: ['account_id', 'original_currency', 'date'],
     });
     for (const row of sums)
-      ledger(byId.get(row.account_id)!, row.original_currency).days.push({ date: row.bank_date, sum: row.sum ?? 0 });
+      ledger(byId.get(row.account_id)!, row.original_currency).days.push({ date: row.date, sum: row.sum ?? 0 });
     for (const entry of byKey.values()) {
       entry.days.sort((a, b) => a.date.localeCompare(b.date));
       entry.sums = [0];

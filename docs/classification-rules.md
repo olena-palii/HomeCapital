@@ -37,7 +37,7 @@ one for most operators, two for `between`, one or more for `is one of`, `is not 
 | text   | Description, Counterparty, Counterparty Account, Bank Category, Transaction Type, Direction, Bank Status, Reference, Transaction ID, Variable Symbol, Constant Symbol, Specific Symbol, Commission Type, Commission Description, External Commission, Asset | the text operators, then the number operators                             |
 | number | Amount, Bank Original Amount, Exchange Rate, Balance After, Commission, Counterparty Amount, Quantity, Price                                                                                                                                                | the number operators, is empty, and is not empty, then the text operators |
 | choice | Institution, Account, Currency, Bank Original Currency, Commission Currency, Counterparty Currency                                                                                                                                                          | is one of, is not one of                                                  |
-| date   | Date, Bank Date                                                                                                                                                                                                                                             | before, after, between                                                    |
+| date   | Date                                                                                                                                                                                                                                                        | before, after, between                                                    |
 
 - [ ] The text operators are is, is not, is one of, is not one of, is empty, is not empty, contains, does not
       contain, contains one of, does not contain any of, starts with, does not start with, starts with one of, does
@@ -56,8 +56,7 @@ one for most operators, two for `between`, one or more for `is one of`, `is not 
 - [ ] Text is compared ignoring case, in any alphabet, and the spaces around it: `silpo` fits `SILPO 123 KYIV`,
       `сільпо` fits `СІЛЬПО`.
 - [ ] Numbers are compared at two decimals. The amount keeps its sign: `less than 0` is money out.
-- [ ] `between` and the dates include both ends. Date is the date of the transaction in UTC, Bank Date the date the
-      file wrote.
+- [ ] `between` and the dates include both ends. Date is the date of the transaction, the date the file wrote.
 - [ ] A transaction without the value fits `is empty` and every negative operator: `is not`, `is not one of`,
       `does not contain`, `does not contain any of`, `does not start with`, `does not start with any of`,
       `does not end with`, `does not end with any of`, and `does not equal`; it fits no other operator.

@@ -22,6 +22,8 @@ export const balancesView = sqliteView('balances_list').as((qb) =>
       currency: balancesConverted.currency,
       amount: balancesConverted.amount,
       rate_match: balancesConverted.rate_match,
+      // A balance is written by hand: it is of no transaction.
+      transaction_sequence: sql<number | null>`null`.as('transaction_sequence'),
       institution_id: sql<number>`${institutions.id}`.as('institution_id'),
       institution_name: sql<string>`${institutions.name}`.as('institution_name'),
       institution_kind: sql<InstitutionKind>`${institutions.kind}`.as('institution_kind'),

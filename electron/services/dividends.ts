@@ -122,10 +122,11 @@ export class DividendService extends AccountRecordService<DividendDto, DividendI
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<DividendDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<DividendDto>[];
 
   constructor(
     repository: Repository<DividendDto, DividendInsert>,

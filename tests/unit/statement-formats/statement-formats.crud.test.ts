@@ -19,7 +19,7 @@ describe('StatementFormatService', () => {
       ],
     });
     const created = unwrap(services.statementFormats.create(input));
-    expect(created).toEqual({ ...input, id: created.id, time_zone: 'UTC', last_used_at: null });
+    expect(created).toEqual({ ...input, id: created.id, time_zone: 'UTC', row_order: 'auto', last_used_at: null });
     expect(services.statementFormats.get(created.id)).toEqual(created);
   });
 
@@ -195,10 +195,11 @@ describe('StatementFormatService', () => {
       ...replacement,
       id: stored.id,
       time_zone: 'UTC',
+      row_order: 'auto',
       last_used_at: lastUsed,
     });
     expect(services.statementFormats.all()).toEqual([
-      { ...replacement, id: stored.id, time_zone: 'UTC', last_used_at: lastUsed },
+      { ...replacement, id: stored.id, time_zone: 'UTC', row_order: 'auto', last_used_at: lastUsed },
     ]);
   });
 
@@ -243,6 +244,26 @@ describe('StatementFormatService', () => {
     expect(services.statementFormats.get(plain.id)?.time_zone).toBe('UTC');
     const updated = unwrap(services.statementFormats.update(prague.id, format(north.id, { time_zone: 'Europe/Kyiv' })));
     expect(updated.time_zone).toBe('Europe/Kyiv');
+  });
+
+  it('a format is created with the row order auto, and a row order that is not one of the three fails on row_order', () => {
+    const { services, north } = setup();
+    const plain = unwrap(services.statementFormats.create(format(north.id)));
+    expect(services.statementFormats.get(plain.id)?.row_order).toBe('auto');
+    const newest = unwrap(
+      services.statementFormats.create(format(north.id, { name: 'Newest', row_order: 'newest-first' })),
+    );
+    expect(services.statementFormats.get(newest.id)?.row_order).toBe('newest-first');
+    const issue = { field: 'row_order', message: 'Row order is not recognized' };
+    const sideways = { row_order: 'sideways' as never };
+    expect(services.statementFormats.create(format(north.id, { name: 'Odd', ...sideways }))).toEqual({
+      ok: false,
+      issues: [issue],
+    });
+    expect(services.statementFormats.update(plain.id, format(north.id, sideways))).toEqual({
+      ok: false,
+      issues: [issue],
+    });
   });
 
   it('a time zone the catalog does not have is refused on time_zone', () => {

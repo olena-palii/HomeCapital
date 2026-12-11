@@ -98,6 +98,7 @@ describe('StatementFormatService: formats as a file', () => {
           header: ['Date', 'Amount', 'Card'],
           steps: [{ ...steps[0], fixed: { account_id: 'Savings' } }],
           time_zone: 'UTC',
+          row_order: 'auto',
         },
       ],
     });
@@ -258,6 +259,28 @@ describe('StatementFormatService: formats as a file', () => {
     });
     unwrap(older.statementFormats.importFile(JSON.stringify({ formats: withoutZone })));
     expect(older.statementFormats.all().map((f) => f.time_zone)).toEqual(['UTC']);
+  });
+
+  it('the formats file keeps row_order, and a format of a file without one is read as auto', async () => {
+    const { services, saved } = withFile();
+    const { north } = northbank(services);
+    unwrap(services.statementFormats.create(format(north.id, { row_order: 'oldest-first' })));
+    unwrap(await services.statementFormats.exportFile({}));
+    expect(formatsOf(saved())[0].row_order).toBe('oldest-first');
+
+    const clean = withFile().services;
+    northbank(clean);
+    unwrap(clean.statementFormats.importFile(saved()));
+    expect(clean.statementFormats.all().map((f) => f.row_order)).toEqual(['oldest-first']);
+
+    const older = withFile().services;
+    northbank(older);
+    const withoutOrder = formatsOf(saved()).map(({ row_order: order, ...rest }) => {
+      void order;
+      return rest;
+    });
+    unwrap(older.statementFormats.importFile(JSON.stringify({ formats: withoutOrder })));
+    expect(older.statementFormats.all().map((f) => f.row_order)).toEqual(['auto']);
   });
 
   it('a formats file names the card of a format by its name, currency, and last four digits', async () => {

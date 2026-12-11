@@ -151,18 +151,16 @@ const amountColumn = (id: keyof TransactionRow, header: string): Column<Transact
  */
 const columns: Column<TransactionRow>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
-  { ...textColumn('time', 'Time'), kind: 'text' },
-  // What the file wrote, before the date and the time were read in the time zone of its format.
   {
-    ...textColumn('bank_date', 'Bank Date'),
-    kind: 'date',
-    // The details name them only where they differ from the date and the time in UTC.
-    detail: (row) => (row.bank_date === row.date ? null : formatDate(row.bank_date)),
-  },
-  {
-    ...textColumn('bank_time', 'Bank Time'),
+    ...textColumn('time', 'Time'),
     kind: 'text',
-    detail: (row) => (row.bank_time === row.time ? null : row.bank_time),
+    // The moment of a transaction with a time, which the table does not show.
+    detailAfter: [
+      {
+        label: () => 'UTC Date Time',
+        value: (row) => (row.utc_datetime ? row.utc_datetime.replace('T', ' ').replace('Z', '') : null),
+      },
+    ],
   },
   {
     id: 'account',
@@ -340,10 +338,7 @@ const accountMessage = 'Please map account through Account, Account Number, or C
 const accountNeeds = [[{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }]];
 
 /** The fields of a transaction in the order of the table, without the account. */
-const tableOrder = columns
-  .map((column) => column.original?.id ?? column.id)
-  // The date and the time the file wrote are set by the import, never mapped.
-  .filter((id) => !['account', 'bank_date', 'bank_time'].includes(id));
+const tableOrder = columns.map((column) => column.original?.id ?? column.id).filter((id) => id !== 'account');
 
 /** The sections of a mode: the account, the main fields, and every other field in Other, in the order of the table. */
 const sectionsOf = (main: string[]) => [
@@ -813,6 +808,7 @@ function withoutInstitution(step: StepRows): StatementStep {
     rows: step.rows.map((row) => row.filter((_, index) => keep[index])),
     columns: Object.fromEntries(Object.entries(step.columns).filter(([, key]) => key !== 'institution_id')),
     ...(step.amount_includes_commission ? { amount_includes_commission: true } : {}),
+    positions: step.positions,
   };
 }
 
@@ -870,6 +866,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
           period: { from: more.values.period_from || undefined, to: more.values.period_to || undefined },
           ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
           time_zone: more.timeZone,
+          row_order: more.rowOrder,
         };
         try {
           return outcomeOf(

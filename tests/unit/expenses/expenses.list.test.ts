@@ -373,3 +373,24 @@ describe('ExpenseService.list by its transaction', () => {
     ]);
   });
 });
+
+describe('ExpenseService.list in the order of the transactions', () => {
+  it('expenses of one date are listed by the sequence of their transactions, those typed by hand after them, by default', () => {
+    const { services, food, link } = linksSetup();
+    link('Purchase', 'expenses', { original_amount: 100, category_id: food.id, description: 'purchase' });
+    unwrap(
+      services.expenses.create({
+        date: '2026-03-10',
+        original_amount: 5,
+        original_currency: 'EUR',
+        category_id: food.id,
+        description: 'typed',
+      }),
+    );
+    link('Groceries', 'expenses', { original_amount: 45, category_id: food.id, description: 'groceries' });
+    const described = (options = {}) => services.expenses.list(options).items.map((item) => item.description);
+
+    // The statement is written newest first: its first row, Groceries, is the newest.
+    expect(described({ currency: 'EUR' })).toEqual(['groceries', 'purchase', 'typed']);
+  });
+});

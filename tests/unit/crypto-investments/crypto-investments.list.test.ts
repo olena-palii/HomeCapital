@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
+import { linksSetup } from '../transaction-links/helpers';
+import { importInto } from '../transactions/helpers';
 import { newCryptoServices, addCryptoInvestment, addEurRate } from './helpers';
 
 /** Services with four crypto investments of 2026 and one of 2025. */
@@ -76,5 +78,38 @@ describe('CryptoInvestmentService.list', () => {
     const { services } = setup();
 
     expect(services.years.list().map((year) => year.year)).toEqual(expect.arrayContaining([2025, 2026]));
+  });
+});
+
+describe('CryptoInvestmentService.list in the order of the transactions', () => {
+  it('crypto investments of one date are listed by the sequence of their transactions by default', () => {
+    const { services } = linksSetup();
+    const kraken = unwrap(services.institutions.create({ name: 'Kraken', kind: 'exchange' }));
+    const spot = unwrap(services.accounts.create({ institution_id: kraken.id, name: 'Spot', currency: 'EUR' }));
+    unwrap(services.cryptoCurrencies.create({ code: 'BTC', name: 'Bitcoin' }));
+    importInto(services, kraken.id, spot.id, [
+      ['date', 'original_amount', 'original_currency', 'bank_description', 'bank_asset', 'bank_quantity'],
+      ['2026-03-10', '-100', 'EUR', 'Buy BTC', 'BTC', '0.001'],
+      ['2026-03-10', '-200', 'EUR', 'Buy BTC again', 'BTC', '0.002'],
+    ]);
+    const tx = (description: string) =>
+      services.transactions.list({ size: 100 }).items.find((item) => item.bank_description === description)!.id;
+    const second = unwrap(
+      services.transactionLinks.create(tx('Buy BTC again'), 'crypto_investments', {
+        asset: 'BTC',
+        quantity: 0.002,
+        original_amount: 200,
+      }),
+    );
+    const first = unwrap(
+      services.transactionLinks.create(tx('Buy BTC'), 'crypto_investments', {
+        asset: 'BTC',
+        quantity: 0.001,
+        original_amount: 100,
+      }),
+    );
+    const ids = (options = {}) => services.cryptoInvestments.list(options).items.map((item) => item.id);
+
+    expect(ids({ currency: 'EUR' })).toEqual([first.id, second.id]);
   });
 });

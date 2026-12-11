@@ -160,10 +160,11 @@ export class CryptoInvestmentService extends ConvertedService<
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<CryptoInvestmentDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<CryptoInvestmentDto>[];
 
   constructor(
     repository: Repository<CryptoInvestmentDto, CryptoInvestmentInsert>,

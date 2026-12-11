@@ -82,6 +82,12 @@ export function errorFutureDate(date: string): string {
   return `Date cannot be in the future: ${date}`;
 }
 
+export const errorRowOrder = 'Row order is not recognized';
+
+export function errorFutureTime(date: string, time: string): string {
+  return `Time cannot be in the future: ${date} ${time}`;
+}
+
 export const errorBatchUpdateNotSupported = 'Batch update is not supported';
 
 export function errorBatchFieldNotSupported(field: string): string {

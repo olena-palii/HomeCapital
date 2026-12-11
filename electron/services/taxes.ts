@@ -187,10 +187,11 @@ export class TaxService extends WithheldFeeService<TaxDto, TaxInsert, TaxFields>
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<TaxDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<TaxDto>[];
 
   constructor(
     repository: Repository<TaxDto, TaxInsert>,

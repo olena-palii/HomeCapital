@@ -109,5 +109,9 @@ in it.
 - [ ] The search of the field finds a zone by its region, its city, its country, and its name.
 - [ ] A statement format keeps its zone; one stored without it, or read from a file of formats without one, has
       `UTC`. A zone the catalog does not have is refused with `Time zone is not recognized`.
+- [ ] A statement format keeps a row order, Auto, Oldest first, or Newest first, which says which end of its files
+      holds the oldest row; one stored without it, or read from a file of formats without one, has Auto. Another
+      value is refused with `Row order is not recognized`. The wizard and the editor show it as Row Order beside the
+      time zone, and a file a stored format fits starts with its row order, Auto without one.
 - [ ] A file no stored format fits, and a new format in the format editor, start with the zone of the computer, or
       `UTC` when the catalog does not have it.

@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.83.0] - 2026-12-11 - Bank Dates
+
+### Added
+
+- Row order of a statement: Auto, Oldest first, or Newest first, set in the format and the import wizard.
+- UTC moment of a transaction with a time, shown in its details.
+
+### Changed
+
+- Dates and times of transactions are those of the bank, so years, rates, and balances match the statement.
+- Records made of transactions are listed in the order of the statement.
+- Reconciliation Pending lists the oldest transactions first, in the order of the statements.
+- Dates of transactions are checked against the current moment, not only the day.
+
+### Removed
+
+- Bank Date and Bank Time of a transaction, and Bank Date as a rule condition.
+
+### Fixed
+
+- Statement imports of more than 125,000 rows no longer fail.
+
 ## [0.82.2] - 2026-12-10 - Skills Cleanup
 
 ### Removed

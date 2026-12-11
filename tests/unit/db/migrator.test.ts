@@ -505,30 +505,6 @@ describe('app migrations', () => {
     db.close();
   });
 
-  it('the migration gives stored transactions their date as bank_date and their time as bank_time', () => {
-    runMigrations(at(appMigrationsUpTo('0033_transaction_links')));
-    const old = new Database(dbPath());
-    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
-    old.prepare("INSERT INTO accounts (id, institution_id, name) VALUES (1, 1, 'Card')").run();
-    const insert = old.prepare(
-      "INSERT INTO transactions (date, time, original_amount, original_currency, account_id) VALUES (?, ?, -10, 'EUR', 1)",
-    );
-    insert.run('2026-03-10', '17:44:31');
-    insert.run('2026-03-11', null);
-    old.close();
-
-    expect(runMigrations(at(appFolder)).success).toBe(true);
-
-    const db = new Database(dbPath());
-    expect(db.prepare('SELECT date, time, bank_date, bank_time FROM transactions ORDER BY id').all()).toEqual([
-      { date: '2026-03-10', time: '17:44:31', bank_date: '2026-03-10', bank_time: '17:44:31' },
-      { date: '2026-03-11', time: null, bank_date: '2026-03-11', bank_time: null },
-    ]);
-    const columns = (db.prepare('PRAGMA table_info(transactions_list)').all() as { name: string }[]).map((c) => c.name);
-    expect(columns).toEqual(expect.arrayContaining(['bank_date', 'bank_time']));
-    db.close();
-  });
-
   it('the migration creates the three tables and leaves stored transactions without candidates', () => {
     runMigrations(at(appMigrationsUpTo('0037_accounts_and_cards')));
     const old = new Database(dbPath());
@@ -541,7 +517,7 @@ describe('app migrations', () => {
       .run();
     old.close();
 
-    expect(runMigrations(at(appFolder)).success).toBe(true);
+    expect(runMigrations(at(appMigrationsUpTo('0039_classification_rules'))).success).toBe(true);
 
     const db = new Database(dbPath());
     const columnsOf = (table: string) =>
@@ -556,6 +532,30 @@ describe('app migrations', () => {
     expect(db.prepare('SELECT * FROM rules').all()).toEqual([]);
     expect(db.prepare('SELECT DISTINCT proposal_level FROM transactions_list').all()).toEqual([
       { proposal_level: 'unmatched' },
+    ]);
+    db.close();
+  });
+
+  it('the migration orders stored transactions, so a restored database lists them all', () => {
+    runMigrations(at(appMigrationsUpTo('0039_classification_rules')));
+    const old = new Database(dbPath());
+    old.prepare("INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')").run();
+    old.prepare("INSERT INTO accounts (id, institution_id, name) VALUES (1, 1, 'Card')").run();
+    const insert = old.prepare(
+      "INSERT INTO transactions (id, date, bank_date, original_amount, original_currency, account_id) VALUES (?, ?, ?, -1, 'EUR', 1)",
+    );
+    insert.run(1, '2026-03-12', '2026-03-12');
+    insert.run(2, '2026-03-10', '2026-03-10');
+    insert.run(3, '2026-03-11', '2026-03-11');
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT DISTINCT id, sequence FROM transactions_list ORDER BY sequence').all()).toEqual([
+      { id: 2, sequence: 1 },
+      { id: 3, sequence: 2 },
+      { id: 1, sequence: 3 },
     ]);
     db.close();
   });

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
+import { linksSetup } from '../transaction-links/helpers';
+import { importInto } from '../transactions/helpers';
 import { newInvestmentServices, addInvestment, addUsdRate, ibkrId } from './helpers';
 
 /** Services with four investments of 2026 and one of 2025. */
@@ -162,5 +164,35 @@ describe('InvestmentService.list', () => {
     expect(services.investments.options('broker_id').sort()).toEqual([String(ibkrId(services)), String(other.id)]);
     expect(services.investments.options('description')).toEqual([]);
     expect(services.investments.originalCurrencies()).toEqual(['EUR', 'USD', 'GBP']);
+  });
+});
+
+describe('InvestmentService.list in the order of the transactions', () => {
+  it('investments of one date are listed by the sequence of their transactions by default', () => {
+    const { services, ibkr, gold } = linksSetup();
+    importInto(services, ibkr.id, gold.id, [
+      ['date', 'original_amount', 'original_currency', 'bank_description', 'bank_asset', 'bank_quantity'],
+      ['2026-03-10', '-1000', 'USD', 'Buy ACME', 'ACME', '7.3'],
+      ['2026-03-10', '301.5', 'USD', 'Sell ACME', 'ACME', '-2'],
+    ]);
+    const tx = (description: string) =>
+      services.transactions.list({ size: 100 }).items.find((item) => item.bank_description === description)!.id;
+    const sell = unwrap(
+      services.transactionLinks.create(tx('Sell ACME'), 'investments', {
+        stock: 'ACME',
+        quantity: 2,
+        original_amount: 301.5,
+      }),
+    );
+    const buy = unwrap(
+      services.transactionLinks.create(tx('Buy ACME'), 'investments', {
+        stock: 'ACME',
+        quantity: 7.3,
+        original_amount: 1000,
+      }),
+    );
+    const ids = (options = {}) => services.investments.list(options).items.map((item) => item.id);
+
+    expect(ids({ currency: 'USD' })).toEqual([buy.id, sell.id]);
   });
 });

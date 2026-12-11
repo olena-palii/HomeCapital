@@ -174,10 +174,11 @@ export class CommissionService extends WithheldFeeService<CommissionDto, Commiss
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<CommissionDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<CommissionDto>[];
 
   constructor(
     repository: Repository<CommissionDto, CommissionInsert>,

@@ -140,7 +140,7 @@ test('a statement of a sample file is imported by its format through the wizard'
   await expect(table.getByText('Salary', { exact: true })).toBeVisible();
 });
 
-test('a statement of a sample file in Europe/Prague is imported through the wizard, and its night row is listed on the day before', async ({
+test('a statement of a sample file in Europe/Prague is imported through the wizard, and its night row keeps the day of the file', async ({
   window: page,
 }) => {
   await page.evaluate(async () => {
@@ -188,14 +188,14 @@ test('a statement of a sample file in Europe/Prague is imported through the wiza
   await expect(wizard.getByText('Import Successful!')).toBeVisible();
   await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
   const table = page.getByRole('table', { name: 'Transactions' });
-  await expect(table.getByRole('row').filter({ hasText: 'Night taxi' })).toContainText('2026-02-28');
+  await expect(table.getByRole('row').filter({ hasText: 'Night taxi' })).toContainText('2026-03-01');
   await expect(table.getByRole('row').filter({ hasText: 'Lunch' })).toContainText('2026-03-01');
   const stored = await page.evaluate(
     async () => (await window.api.transactions.list({ sortBy: 'id', sortOrder: 'asc' })).items,
   );
-  expect(stored.map(({ date, time, bank_date, bank_time }) => [date, time, bank_date, bank_time])).toEqual([
-    ['2026-02-28', '23:30:00', '2026-03-01', '00:30:00'],
-    ['2026-03-01', '13:00:00', '2026-03-01', '14:00:00'],
+  expect(stored.map(({ date, time, utc_datetime }) => [date, time, utc_datetime])).toEqual([
+    ['2026-03-01', '00:30:00', '2026-02-28T23:30:00Z'],
+    ['2026-03-01', '14:00:00', '2026-03-01T13:00:00Z'],
   ]);
 });
 

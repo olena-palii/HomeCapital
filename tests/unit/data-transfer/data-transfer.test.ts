@@ -465,15 +465,17 @@ describe('DataTransferService.removeAll', () => {
 });
 
 describe('DataTransferService and the records made of transactions', () => {
-  it('Export All writes bank_date and bank_time in transactions.csv', async () => {
+  it('Export All writes date and time as the file wrote them, without utc_datetime and statement_position', async () => {
     const folder = newFolder();
     const source = newDataTransferServices(folder);
     fill(source);
     await source.dataTransfer.exportAll();
 
     const [header, first] = readCsv(folder, 'transactions.csv');
-    expect(header.slice(0, 4)).toEqual(['Date', 'Time', 'Bank Date', 'Bank Time']);
-    expect(first.slice(0, 4)).toEqual(['2026-03-10', '17:44:31', '2026-03-10', '19:44:31']);
+    expect(header.slice(0, 2)).toEqual(['Date', 'Time']);
+    expect(header).not.toContain('Utc Datetime');
+    expect(header).not.toContain('Statement Position');
+    expect(first.slice(0, 2)).toEqual(['2026-03-10', '19:44:31']);
   });
 
   it('Export All writes ignored in transactions.csv and no link', async () => {

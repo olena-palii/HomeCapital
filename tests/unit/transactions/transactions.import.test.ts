@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { addAccount, addBank, HEADER, importInto, oneStep, picked, row, setup, stored, errorOf } from './helpers';
 import { unwrap } from '../helpers';
+import { NOW } from '../rates/helpers';
 
 describe('TransactionService.importStatement', () => {
   it('stores the rows on the account with the signed amount, the currency, and the bank values', () => {
@@ -346,13 +347,52 @@ describe('TransactionService.importStatement', () => {
     ]);
   });
 
-  it('the export of Transactions offers bank_date and bank_time', () => {
+  it('the export of Transactions offers neither utc_datetime nor statement_position', () => {
     const { services } = setup();
-    expect(services.transactions.describe().exportColumns.slice(0, 4)).toEqual([
-      'date',
-      'time',
-      'bank_date',
-      'bank_time',
+    const { exportColumns } = services.transactions.describe();
+    expect(exportColumns.slice(0, 2)).toEqual(['date', 'time']);
+    expect(exportColumns).not.toContain('utc_datetime');
+    expect(exportColumns).not.toContain('statement_position');
+  });
+});
+
+describe('TransactionService.importStatement: the date is not in the future', () => {
+  /** The UTC date and time of the clock of the tests, moved by seconds. */
+  const at = (seconds: number) => {
+    const iso = new Date(NOW.getTime() + seconds * 1000).toISOString();
+    return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
+  };
+  /** The local date of the clock of the tests, moved by days. */
+  const day = (days: number) => {
+    const moved = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + days);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${moved.getFullYear()}-${pad(moved.getMonth() + 1)}-${pad(moved.getDate())}`;
+  };
+  const TIMED = [...HEADER, 'time'];
+
+  it('a row with a time whose moment is after now fails on time, and one a minute before now is stored', () => {
+    const { services, mono, black } = setup();
+    const after = at(60);
+    const before = at(-60);
+    const result = importInto(services, mono.id, black.id, [
+      TIMED,
+      [...row({ date: after.date, bank_description: 'After' }), after.time],
+      [...row({ date: before.date, bank_description: 'Before' }), before.time],
     ]);
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(errorOf(result.failedRows, 1)).toMatch(/^Time cannot be in the future/);
+    expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'Before' }]);
+  });
+
+  it('a row without a time dated tomorrow is stored, and one dated the day after tomorrow fails on date', () => {
+    const { services, mono, black } = setup();
+    const result = importInto(services, mono.id, black.id, [
+      HEADER,
+      row({ date: day(1), bank_description: 'Tomorrow' }),
+      row({ date: day(2), bank_description: 'Later' }),
+    ]);
+    expect([result.imported, result.failed]).toEqual([1, 1]);
+    expect(errorOf(result.failedRows, 1)).toBe(`Date cannot be in the future: ${day(2)}`);
+    expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'Tomorrow' }]);
   });
 });

@@ -6,4 +6,4 @@ export type { FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '
 export { distinctValues, signedRow, VALUE_CHOICE_LIMIT } from './filter';
 export type { AmountSign, ColumnFilter } from './filter';
 export { applyFormat, columnIndex, fittingFormats, stepCounts } from './format';
-export type { FormatFilter, FormatKeys, FormatStep, StatementFormat, StepRows, StoredFormat } from './format';
+export type { FormatFilter, FormatKeys, FormatStep, RowOrder, StatementFormat, StepRows, StoredFormat } from './format';

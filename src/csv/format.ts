@@ -23,6 +23,9 @@ export type FormatStep = {
   amount_includes_commission?: boolean;
 };
 
+/** Which end of a file holds its oldest row; `auto` reads it from the dates of the first and the last row. */
+export type RowOrder = 'auto' | 'oldest-first' | 'newest-first';
+
 /** How the files of one kind of one institution are read. */
 export type StatementFormat = {
   name: string;
@@ -36,6 +39,8 @@ export type StatementFormat = {
   steps: FormatStep[];
   /** The zone the files write their dates and times in, a name of the catalog; `UTC` when not given. */
   time_zone?: string;
+  /** Which end of the files holds their oldest row; `auto` when not given. */
+  row_order?: RowOrder;
 };
 
 /** A format as it is stored. */
@@ -103,6 +108,8 @@ export type StepRows = {
   columns: Record<string, string>;
   /** The amount of a row includes its commission, which the import takes out; absent is false. */
   amount_includes_commission?: boolean;
+  /** The number in the file of each row the step takes, 1 for the first row after the header. */
+  positions: number[];
 };
 
 /** The field keys a format reads in a special way: the amount, for its sign, and the currency. */
@@ -139,6 +146,7 @@ export function applyFormat(
     const signed = kept.map(({ signed: row }) => row);
     return {
       name: each.name,
+      positions: kept.map(({ number }) => number),
       ...withFixed([header, ...signed], columns, { ...headerCurrency(), ...given(each.fixed) }),
       ...(each.amount_includes_commission ? { amount_includes_commission: true } : {}),
     };
@@ -171,10 +179,12 @@ function takenRows(rows: string[][], format: StatementFormat, keys: FormatKeys) 
   return format.steps.map((step) => {
     const amount = Object.entries(step.columns).find(([, key]) => key === keys.amount)?.[0];
     const amountColumn = amount === undefined ? undefined : columnIndex(header, amount);
-    const kept = data.filter(takes(step.filters)).flatMap((row) => {
+    const keeps = takes(step.filters);
+    const kept = data.flatMap((row, at) => {
+      if (!keeps(row)) return [];
       // The sign rule of the wizard, row by row: a row it leaves out is not taken by the step.
       const signed = amountColumn === undefined ? row : signedRow(row, amountColumn, step.sign);
-      return signed ? [{ row, signed }] : [];
+      return signed ? [{ row, signed, number: at + 1 }] : [];
     });
     return { step, amountColumn, kept };
   });

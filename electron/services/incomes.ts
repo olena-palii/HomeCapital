@@ -99,10 +99,11 @@ export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert,
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS, TRANSACTION_DESCRIPTION];
   }
-  protected defaultSort: SortSpec<IncomeDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<IncomeDto>[];
 
   constructor(
     repository: Repository<IncomeDto, IncomeInsert>,

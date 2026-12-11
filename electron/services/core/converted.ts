@@ -14,6 +14,7 @@ import {
   RecordIdField,
   SignedNumberField,
   StringField,
+  withoutFutureCheck,
 } from './fields';
 import type { CreateInputOf, FilterDtoOf, LabelsOf } from './fields';
 
@@ -28,7 +29,13 @@ type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 export type RefundedColumn = { refunded?: number | null };
 
 /** Converted columns a list row gains when a currency is chosen. */
-export type ConvertedColumns = { currency: string; amount: number | null; rate_match: RateMatch };
+export type ConvertedColumns = {
+  currency: string;
+  amount: number | null;
+  rate_match: RateMatch;
+  /** The place of the transaction the record is made of among all transactions; none for one typed by hand. */
+  transaction_sequence: number | null;
+};
 
 /** The values of a record its converted amounts are worked out from. */
 const CONVERTED_FROM = ['date', 'original_amount', 'original_currency'] as const;
@@ -351,7 +358,9 @@ export abstract class ConvertedService<
     if (!this.isDefault(currency)) {
       // The converted columns are not there; sorting by one of them falls back to the default sort.
       const sortBy = this.isConvertedColumn(rest.sortBy) ? undefined : rest.sortBy;
-      const result = super.list({ ...rest, sortBy } as unknown as ListOptions<FilterDtoOf<TFields>, TRow>);
+      const result = this.onTable(() =>
+        super.list({ ...rest, sortBy } as unknown as ListOptions<FilterDtoOf<TFields>, TRow>),
+      );
       if (currency === undefined || !withSummary) return result;
       // Not converted into this currency: every matching row is unconverted.
       return { ...result, summary: this.unconvertedSummary(rest as FilterDtoOf<TFields>, currency, result.total) };
@@ -359,13 +368,28 @@ export abstract class ConvertedService<
     const page = Math.max(1, rest.page ?? 1);
     const size = Math.max(1, rest.size ?? 20);
     const filter = this.convertedFilter(rest, currency);
-    const totals = this.readRepository.totals({ ...filter, column: 'amount' });
+    const { count, summary } = this.listTotals(filter, withSummary);
     const result = this.readRepository.list(
       { ...filter, sort: this.convertedSort(rest as SortOptions<TRow>), page, size },
-      totals.count,
+      count,
     );
     const items = this.foreignFields.addLabels(result.items);
-    return withSummary ? { ...result, items, summary: this.summary(filter, totals) } : { ...result, items };
+    return summary === undefined ? { ...result, items } : { ...result, items, summary };
+  }
+
+  /**
+   * The number of the matching rows, with their summary when it is asked for, in one read of the list view. A service
+   * whose summary would take more reads may answer both from one read of its own.
+   * @param filter - repository filter of the list view, with the chosen currency.
+   * @param withSummary - whether the summary is asked for.
+   * @returns the number of the matching rows, and the summary when it is asked for.
+   */
+  protected listTotals(
+    filter: FilterOptions<TRow & ConvertedColumns>,
+    withSummary: boolean,
+  ): { count: number; summary?: TSummary } {
+    const totals = this.readRepository.totals({ ...filter, column: 'amount' });
+    return withSummary ? { count: totals.count, summary: this.summary(filter, totals) } : { count: totals.count };
   }
 
   /**
@@ -464,7 +488,9 @@ export abstract class ConvertedService<
     if (!this.isDefault(currency)) {
       // The converted columns are not there; sorting by one of them falls back to the default sort.
       const { sortBy } = selection as SortOptions<TRow>;
-      return super.exportRows({ ...selection, sortBy: this.isConvertedColumn(sortBy) ? undefined : sortBy });
+      return this.onTable(() =>
+        super.exportRows({ ...selection, sortBy: this.isConvertedColumn(sortBy) ? undefined : sortBy }),
+      );
     }
     const { excludeIds, ...rest } = selection as FilterDtoOf<TFields> & SortOptions<TRow> & { excludeIds?: number[] };
     return this.readRepository.export({
@@ -582,7 +608,27 @@ export abstract class ConvertedService<
    * @throws Error when `sortBy` is not a column of the list view.
    */
   protected override toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
-    return super.toRepoSort(sortBy, sortOrder, this.readRepository.columns);
+    const sort = super.toRepoSort(sortBy, sortOrder, this.readRepository.columns);
+    // A list from the table has no column of the view, such as the place of the transaction of a record.
+    return this.listsTable ? sort.filter((spec) => this.repository.columns.includes(spec.column)) : sort;
+  }
+
+  /** Whether the list that runs reads the table, not the view with the converted columns. */
+  private listsTable = false;
+
+  /**
+   * Runs a read of the table.
+   * @param run - the read.
+   * @returns what `run` returns.
+   */
+  private onTable<T>(run: () => T): T {
+    const before = this.listsTable;
+    this.listsTable = true;
+    try {
+      return run();
+    } finally {
+      this.listsTable = before;
+    }
   }
 
   /**
@@ -668,6 +714,13 @@ export abstract class ConvertedService<
    * @returns the stored record, or the issues.
    */
   override create(input: CreateInputOf<TFields>): Result<TRow | TSavedElsewhere> {
+    // The date of a record made of a transaction is the date of the transaction, which is not checked against today.
+    if ((input as Record<string, unknown>).transaction_id != null)
+      return withoutFutureCheck(['date'], () => this.createChecked(input));
+    return this.createChecked(input);
+  }
+
+  private createChecked(input: CreateInputOf<TFields>): Result<TRow | TSavedElsewhere> {
     const original = this.originalOf((input as Record<string, unknown>).refund_of_id);
     if (!original) return super.create(input);
     // A value the original does not have is left out, so the new refund does not have it either.
@@ -734,7 +787,7 @@ export abstract class ConvertedService<
     const before = this.followsTransaction;
     this.followsTransaction = true;
     try {
-      return run();
+      return withoutFutureCheck(['date'], run);
     } finally {
       this.followsTransaction = before;
     }

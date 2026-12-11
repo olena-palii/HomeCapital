@@ -33,6 +33,10 @@ export const origins = ['manual', 'fetched', 'imported', 'preloaded'] as const;
 export type Origin = (typeof origins)[number];
 
 /** What an import did to a transaction: `updated` filled values or wrote a new status, `changed` wrote another value. */
+/** Which end of a file holds its oldest row; `auto` reads it from the dates of the first and the last row. */
+export const rowOrders = ['auto', 'oldest-first', 'newest-first'] as const;
+export type RowOrder = (typeof rowOrders)[number];
+
 export const statementOperations = ['created', 'updated', 'changed'] as const;
 export type StatementOperation = (typeof statementOperations)[number];
 
@@ -342,7 +346,6 @@ export const ruleFields = [
   'commission_currency',
   'counterparty_currency',
   'date',
-  'bank_date',
 ] as const;
 export type RuleField = (typeof ruleFields)[number];
 

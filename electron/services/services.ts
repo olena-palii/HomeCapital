@@ -1,6 +1,8 @@
 import {
   DrizzleReadRepository,
   DrizzleRepository,
+  ListingRepository,
+  TransactionOrder,
   accounts,
   accountStartBalances,
   cards,
@@ -54,6 +56,7 @@ import {
   statementTransactions,
   transactions,
   transactionsConverted,
+  transactionsOrderedView,
   transactionsView,
   transactionRecordsView,
   timeZones,
@@ -66,7 +69,7 @@ import {
   proposalCandidates,
   transactionProposalKindsView,
 } from '@db';
-import type { DrizzleDB } from '@db';
+import type { DrizzleDB, ReadRepository } from '@db';
 import { ClientError } from './clients';
 import type { RatesClient, StockPricesClient } from './clients';
 import type { Transact } from './core';
@@ -334,7 +337,13 @@ export function createServices(
     new DrizzleRepository(db, statementTransactions),
     now,
   );
-  const transactionRepo = new DrizzleRepository(db, transactions);
+  const transactionOrder = new TransactionOrder(db);
+  const transactionRepo = new ListingRepository(
+    new DrizzleRepository(db, transactions),
+    new DrizzleReadRepository(db, transactionsOrderedView) as unknown as ReadRepository<
+      typeof transactions.$inferSelect
+    >,
+  );
   const transactionService = new TransactionService(
     transactionRepo,
     new DrizzleReadRepository(db, transactionsView),
@@ -347,6 +356,7 @@ export function createServices(
     currencyService,
     timeZoneService,
     transact,
+    transactionOrder,
     now,
   );
   rateService.addRecordsSource(transactionService);
@@ -366,6 +376,7 @@ export function createServices(
     statementService,
     transactionService,
     transact,
+    transactionOrder,
     now,
   );
   const statementFormatService = new StatementFormatService(

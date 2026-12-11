@@ -24,6 +24,7 @@ import {
   PositiveNumberField,
   StringField,
   transactionIdField,
+  withoutFutureCheck,
 } from './core';
 import type {
   AmountRange,
@@ -245,10 +246,11 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   protected exportColumns(): string[] {
     return [...EXPORT_COLUMNS];
   }
-  protected defaultSort: SortSpec<TransferDto>[] = [
+  protected defaultSort = [
     { column: 'date', order: 'desc' },
+    { column: 'transaction_sequence', order: 'desc' },
     { column: 'id', order: 'desc' },
-  ];
+  ] as SortSpec<TransferDto>[];
 
   /** The accounts the rows of the running import name, by the cell `importRows` added. */
   private importAccounts = new Map<string, number>();
@@ -567,7 +569,12 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   /** A value sent as none is one not given. */
   override create(input: CreateInputOf<Fields>): Result<TransferDto> {
     const given = Object.entries(input).filter(([, value]) => value !== null);
-    return super.create(Object.fromEntries(given));
+    // The date of a side made of a transaction is the date of the transaction, which is not checked against today.
+    const waived = [
+      ...(input.sent_transaction_id != null ? ['sent_date'] : []),
+      ...(input.received_transaction_id != null ? ['received_date'] : []),
+    ];
+    return withoutFutureCheck(waived, () => super.create(Object.fromEntries(given)));
   }
 
   /** Whether the write that goes on is one of a side following its transaction: nothing is locked. */
@@ -583,7 +590,9 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
   follow(id: number, patch: Partial<CreateInputOf<Fields>>): Result<TransferDto> {
     this.following = true;
     try {
-      return this.sides.unlocked(() => this.update(id, patch));
+      return withoutFutureCheck(['sent_date', 'received_date'], () =>
+        this.sides.unlocked(() => this.update(id, patch)),
+      );
     } finally {
       this.following = false;
     }

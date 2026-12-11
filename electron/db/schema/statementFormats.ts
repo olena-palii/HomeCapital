@@ -4,6 +4,7 @@ import { accounts } from './accounts';
 import { baseTable } from './base';
 import { cards } from './cards';
 import { institutions } from './institutions';
+import { rowOrders } from './enums';
 
 /** A step of a statement format as it is stored: the shape of `FormatStep` of the renderer. */
 export type StoredFormatStep = {
@@ -38,6 +39,8 @@ export const statementFormats = baseTable(
     steps: text('steps', { mode: 'json' }).$type<StoredFormatStep[]>().notNull(),
     /** The zone the files write their dates and times in: a name of the catalog `time_zones`. */
     time_zone: text('time_zone').notNull().default('UTC'),
+    /** Which end of the files is the oldest row: `auto` reads it from the dates of the first and the last row. */
+    row_order: text('row_order', { enum: rowOrders }).notNull().default('auto'),
     /** When a statement was last imported by the format, in seconds since the epoch. */
     last_used_at: integer('last_used_at'),
   },

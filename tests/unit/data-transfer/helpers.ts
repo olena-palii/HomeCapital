@@ -147,7 +147,7 @@ export const DATA: Record<string, string[][]> = {
   ],
   'transactions.csv': [
     [
-      ...['date', 'time', 'bank_date', 'bank_time', 'institution', 'account', 'account_number'],
+      ...['date', 'time', 'institution', 'account', 'account_number'],
       ...['original_amount'],
       ...['original_currency', 'bank_description', 'bank_transaction_id', 'bank_variable_symbol'],
       ...['bank_constant_symbol', 'bank_specific_symbol', 'bank_reference', 'bank_status'],
@@ -163,14 +163,14 @@ export const DATA: Record<string, string[][]> = {
       ...['bank_asset', 'bank_quantity', 'bank_price', 'ignored'],
     ],
     [
-      ...['2026-03-10', '17:44:31', '2026-03-10', '19:44:31', 'Monobank', 'Black', '26201234', '-120.5'],
+      ...['2026-03-10', '19:44:31', 'Monobank', 'Black', '26201234', '-120.5'],
       ...['UAH', 'Coffee', 'T1'],
       ...['0012026', '0308', '77', 'R1'],
       ...['Done', 'Debit', 'Payment', 'Cafe', 'UA99', '-3', 'USD', '40.17', '4879.5', 'Food', '1.5', 'UAH'],
       ...['SHA', 'Card fee', '', '', '', '', '', '', 'No'],
     ],
     [
-      ...['2026-03-11', '', '2026-03-11', '', 'Monobank', 'Black', '26201234', '-120.5', 'UAH', 'Coffee'],
+      ...['2026-03-11', '', 'Monobank', 'Black', '26201234', '-120.5', 'UAH', 'Coffee'],
       ...['', '', '', '', '', ''],
       ...['', '', '', '', '', '', '', '', '', '', '', '', '', '3762', 'USD', '17,67 USD, 4,06 USD', '', '', '', 'No'],
     ],
