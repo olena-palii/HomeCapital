@@ -164,4 +164,55 @@ describe('RateService.syncAll with records', () => {
     expect(services.rates.syncStatus().currencies.find((c) => c.code === 'GBP')?.status).toBe('synced');
     expect(unwrap(await running).inserted).toBe(20 * 10);
   });
+
+  it('a record of an earlier year added while a sync runs is covered by that same sync', async () => {
+    const client = new HeldClient();
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    addRecord(services);
+    const running = services.rates.syncAll();
+    const imported = services.expenses.import([
+      ['date', 'original_amount', 'original_currency', 'category'],
+      ['2020-12-30', '10', 'EUR', 'Food'],
+    ]);
+    expect(imported).toMatchObject({ imported: 1 });
+    await client.release();
+    expect(unwrap(await running).inserted).toBe(12 * days('2020-01-01', '2021-01-10').length);
+    expect(services.rates.syncStatus().currencies.filter((c) => c.status && c.status !== 'synced')).toEqual([]);
+    expect(services.expenses.list({ currency: 'UAH' }).items.map((e) => e.rate_match)).toEqual(['exact', 'exact']);
+  });
+
+  it('a currency made default while the rates of other currencies load is fetched by that same sync', async () => {
+    const client = new HeldClient();
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    const record = { date: '2021-01-05', original_amount: 1, original_currency: 'PLN' };
+    unwrap(services.expenses.create({ ...record, category_id: categoryId(services) }));
+    const running = services.rates.syncAll();
+    // The default pairs are answered one by one, until the sync asks for the rates of PLN.
+    while (!client.calls.some((c) => c.base === 'PLN')) await client.releaseNext();
+    const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
+    services.currencies.favorite(gbp.id);
+    await client.release();
+    await running;
+    expect(services.rates.syncStatus().currencies.filter((c) => c.status && c.status !== 'synced')).toEqual([]);
+  });
+
+  it.each([
+    ['fails', new ClientError('server', 'down')],
+    ['has no rates', undefined],
+  ])('a source that %s is asked once per pair for each start of the period', async (_, error) => {
+    const client = new HeldClient(() => undefined);
+    client.failFor = () => error;
+    const services = newExpenseServices(() => SYNC_NOW, client);
+    addRecord(services);
+    const running = services.rates.syncAll();
+    services.expenses.import([
+      ['date', 'original_amount', 'original_currency', 'category'],
+      ['2020-12-30', '10', 'PLN', 'Food'],
+    ]);
+    await client.release();
+    expect(unwrap(await running)).toMatchObject({ inserted: 0 });
+    const asked = client.calls.filter((c) => c.base !== 'PLN').map((c) => `${c.base}-${c.quotes.join()} ${c.from}`);
+    expect(asked).toHaveLength(12 * 2);
+    expect(new Set(asked).size).toBe(12 * 2);
+  });
 });

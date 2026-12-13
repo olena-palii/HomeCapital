@@ -179,9 +179,10 @@ whatever is missing in one go.
       failed with the same offline reason, and nothing is sent.
 - [ ] Starting a sync while one is running returns the running sync's
       result instead of syncing again.
-- [ ] Pairs that become needed while a sync runs (a currency becomes
-      default) are fetched by the same sync; each pair is tried once per
-      sync.
+- [ ] Pairs and days that become needed while a sync runs (a currency
+      becomes default, or a record of an earlier year moves the start of
+      the period) are fetched by the same sync; each pair is tried once per
+      sync for each start of the period.
 
 ---
 

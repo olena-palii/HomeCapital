@@ -112,6 +112,12 @@ export class HeldClient extends FakeRatesClient {
     );
   }
 
+  /** Lets the oldest held request answer; the requests made after its answer are held. */
+  async releaseNext() {
+    this.waiting.shift()?.();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+
   /** Lets every held request answer, including those made while releasing. */
   async release() {
     while (this.waiting.length > 0) {

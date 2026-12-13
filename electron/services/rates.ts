@@ -562,26 +562,39 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
 
   /**
    * Body of `syncAll`; at most one runs at a time. After each pass the pairs are listed again, so pairs that became
-   * needed meanwhile (a currency that became default) are fetched by the same sync; a pair is tried once per sync.
+   * needed meanwhile (a currency that became default, a record of an earlier year) are fetched by the same sync; a
+   * pair is tried once per sync for a first day of the period. The rates of the other currencies come after the pairs,
+   * and the pairs are listed once more after them.
    * @returns see `syncAll`.
    */
   private async runSync(): Promise<Result<SyncResult>> {
     const tried = new Set<string>();
     const syncing = new Set<string>();
+    // Whether the rates of the other currencies were fetched since the last pass over the default pairs.
+    let lackingFetched = false;
     let inserted = 0;
     const failed: SyncResult['failed'] = [];
     try {
       for (;;) {
         const yesterday = addDays(this.today(), -1);
         const start = this.periodStart();
-        if (start === null || start > yesterday) break;
-        const pairs = this.pairsToSync(yesterday, start).filter(({ from, to }) => !tried.has(`${from}:${to}`));
-        if (pairs.length === 0) break;
+        const key = (from: string, to: string) => `${from}:${to}:${start}`;
+        const pairs =
+          start === null || start > yesterday
+            ? []
+            : this.pairsToSync(yesterday, start).filter(({ from, to }) => !tried.has(key(from, to)));
+        if (start === null || pairs.length === 0) {
+          if (lackingFetched) break;
+          await this.fetchLacking(this.records.flatMap((r) => r.lackingRates()));
+          lackingFetched = true;
+          continue;
+        }
+        lackingFetched = false;
         const fresh = [...new Set(pairs.flatMap(({ from, to }) => [from, to]))].filter((c) => !syncing.has(c));
         for (const code of fresh) syncing.add(code);
         this.tracker.start(fresh);
         for (const { from, to } of pairs) {
-          tried.add(`${from}:${to}`);
+          tried.add(key(from, to));
           for (const { fetch, cover } of this.pairRanges(from, to, start, yesterday)) {
             try {
               inserted += this.storeFetched(await this.client.fetchRates(from, [to], fetch.from, fetch.to));
@@ -592,7 +605,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
           }
         }
       }
-      await this.fetchLacking(this.records.flatMap((r) => r.lackingRates()));
     } finally {
       this.tracker.end([...syncing]);
     }
