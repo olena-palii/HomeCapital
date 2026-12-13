@@ -306,7 +306,16 @@ export const ruleActions = ['create', 'ignore'] as const;
 export type RuleAction = (typeof ruleActions)[number];
 
 /** The tables a rule of `create` makes a record of. */
-export const ruleTables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends', 'transfers'] as const;
+export const ruleTables = [
+  'expenses',
+  'incomes',
+  'taxes',
+  'commissions',
+  'dividends',
+  'transfers',
+  'investments',
+  'crypto_investments',
+] as const;
 export type RuleTable = (typeof ruleTables)[number];
 
 /** The types of a transfer a rule gives: one between accounts, or a withdrawal or a deposit of cash. */

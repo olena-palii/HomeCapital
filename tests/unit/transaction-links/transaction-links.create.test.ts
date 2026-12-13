@@ -76,6 +76,24 @@ describe('TransactionLinkService.create', () => {
     expect(statusOf(tx('Money back'))).toBe('approved');
   });
 
+  it('the defaults of a dividend start with the asset of the transaction as its stock', () => {
+    const { services, ibkr, gold, tx } = linksSetup();
+    unwrap(services.stocks.create({ ticker: 'AAPL' }));
+    importInto(services, ibkr.id, gold.id, [
+      [...HEADER, 'bank_asset'],
+      ...[
+        ['Listed', 'aapl'],
+        ['New', ' MSFT '],
+      ].map(([bank_description, asset]) => [...row({ bank_description, original_currency: 'USD' }), asset]),
+    ]);
+    const defaults = (description: string) => unwrap(services.transactionLinks.defaults(tx(description), 'dividends'));
+
+    expect(defaults('Listed')).toMatchObject({ stock: 'AAPL', broker_id: ibkr.id });
+    expect(defaults('New')).toMatchObject({ stock: 'MSFT' });
+    expect(defaults('Dividend')).not.toHaveProperty('stock');
+    expect(services.stocks.list({}).total).toBe(1);
+  });
+
   it('a transfer takes the outgoing side below zero and the incoming side otherwise', () => {
     const { services, black, main, tx, statusOf, link } = linksSetup();
 

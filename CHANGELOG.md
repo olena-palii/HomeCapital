@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.88.0] - 2026-12-13 - Trade Rules
+
+### Added
+
+- Classification rules propose investments and crypto investments for transactions with a quantity.
+
+### Changed
+
+- A statement step that reads quantities needs a quantity and an asset in every row.
+- Built-in rules no longer propose trades as transfers, refunds, or taxes.
+- Approve of a dividend adds the stock the list does not have.
+
 ## [0.87.0] - 2026-12-13 - Commission Payer
 
 ### Added

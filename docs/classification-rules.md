@@ -94,8 +94,12 @@ when the transaction cannot tell, as at a shop that sells everything.
 **Rules.**
 
 - [ ] A result is an expense of a category, an income of an income category, a tax with its type and base, a
-      commission with its type, a dividend, one side of a transfer of the type Transfer or ATM, or Ignore. A tax or a commission without a type or a base takes
-      `Unknown`.
+      commission with its type, a dividend, one side of a transfer of the type Transfer or ATM, an investment, a crypto
+      investment, or Ignore. A tax or a commission without a type or a base takes `Unknown`.
+- [ ] A trade is a transaction with a quantity other than 0: a buy for money out, a sale for money in. A rule with a result
+      Investment or Crypto Investment fits only trades: any other transaction gets no proposal of it,
+      whatever its conditions, also when the rule has other results. The two have no values of their own, and are listed
+      as `Investment` and `Crypto Investment`.
 - [ ] A rule has one result or more, in their order, of any tables and Ignore together. A rule without a result
       fails (`A rule needs a result`), and two equal results fail naming them (`Result 3 is equal to Result 1`).
 - [ ] Each result keeps only the values of its table: no value of another table, and a result of Ignore no table
@@ -236,6 +240,15 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
 - [ ] A transaction of amount `0` gets no target and is no target. Amounts are compared without their sign, at two
       decimals. Days are counted by the date of the transaction.
 - [ ] An ignored transaction is still found as a target; it has no proposal, and as a target it does not count.
+- [ ] A trade is never a side of a transfer, a refund, a purchase that was refunded, a commission, a tax, or the income
+      of a tax. It is found only as the operation of a commission. It takes no place among equal transfers.
+
+      | Transactions of one account or of two                            | Is not proposed as      |
+      | ---------------------------------------------------------------- | ----------------------- |
+      | a buy for `-1000` at a broker, a deposit of `+1000` in a bank    | a transfer              |
+      | a dividend of AAPL `+10`, a buy of AAPL for `-8` on the same day | a tax of the dividend   |
+      | a buy for `-1000`, a sale for `+900` with the same description   | a refund of the buy     |
+
 - [ ] Opposite side of cash transfer finds as Opposite side of transfer does, each among its own pairs: a pair with
       a side on an account of Cash is of Opposite side of cash transfer, a withdrawal, a deposit, or an exchange
       of cash; every other pair is of Opposite side of transfer. The two never find the same pair, and each has
@@ -302,6 +315,9 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
       date. Close: not above the percent of its amount, of the same row (`Same row of the statement, not above 10% of
 the operation`), or of another row only with a condition. One that equals the commission kept on an operation of
       its row has no close target in the row.
+- [ ] A transaction read from one row of a file together with a trade has no target of Tax withheld of income, in the row
+      or outside it: the fee `-0.05` of VWCE of the row of a buy of VWCE is no tax of a dividend of VWCE of that day. It
+      is proposed only by Commission of transaction. A tax of a row without a trade keeps its target.
 - [ ] Tax withheld of income: money out with an asset, and money in of the same account with that asset, not below it
       in the same currency. Exact: of the same row of the same statement, whatever their dates (then it is the only
       target), or within the exact days.
@@ -390,7 +406,8 @@ the operation`), or of another row only with a condition. One that equals the co
       with a contested one, and the rule counts at the higher of its priority and that of the built-in rule. A close
       match gives way to a Sure candidate of any priority.
 - [ ] Labels of a target with a record or a Sure proposal: `Transfer to Privat Card`, `Refund of Expense · Groceries`,
-      `Commission of Investment`, `Tax of Dividend`, `Commission · broker of Investment`; of an uncertain target its
+      `Commission of Investment`, `Commission of Crypto Investment`, `Tax of Dividend`,
+      `Commission · broker of Investment`; of an uncertain target its
       date: `Refund of purchase, 2 Mar`, `Commission of operation, 7 Mar`, `Tax of income, 8 Mar`.
 - [ ] The reason of a match of a built-in rule says the match (`Same amount 1 day later`, `Names the amount received`,
       `Account named, amount within 3%, 5 days later`, `Same row of the statement`,
@@ -402,7 +419,7 @@ the operation`), or of another row only with a condition. One that equals the co
       again.
 - [ ] The reason of a match lists the conditions of its rules, a line each, and their names.
 - [ ] Transactions can be filtered by the result of the proposal, keeping a transaction when any of its matches is
-      of a chosen one, Transfer and Refund included, and by its level.
+      of a chosen one, Transfer, Investment, Crypto Investment, and Refund included, and by its level.
 
 ---
 
@@ -420,8 +437,12 @@ the operation`), or of another row only with a condition. One that equals the co
 - [ ] Approve of a result of a table makes its record with the amount that is left, in the sign of the table, and
       the values of the rule; every other value is the default of the table, as in New record. An expense rule on
       money in gives a refund.
-- [ ] A dividend takes the stock whose ticker is the asset of the transaction; without such a stock Approve answers
-      `Stock is required` and makes nothing.
+- [ ] An investment, a crypto investment, and a dividend start with the values New record starts with: the stock or the
+      crypto currency is the asset of the transaction, and a trade has its quantity without its sign. Approve adds a
+      stock or a crypto currency the list does not have; when the table refuses the record, nothing is added.
+- [ ] A dividend of a transaction without an asset answers `Stock is required` and makes nothing.
+- [ ] An investment on an account of an institution that is no broker answers `Broker must be a broker`, and a crypto
+      investment on one that is no crypto exchange `Exchange must be a crypto exchange`.
 - [ ] Approve of Ignore ignores the transaction.
 - [ ] With several matches, of a Choice or of a Conflict, the user chooses one; Approve without a choice fails
       (`Choose one of the matches`).

@@ -27,6 +27,7 @@ function tx(values: Partial<BuiltInTransaction> = {}): BuiltInTransaction {
     bank_commission_amount: null,
     bank_commission_currency: null,
     bank_asset: null,
+    bank_quantity: null,
     rows: [],
     ...values,
   };
@@ -697,5 +698,101 @@ describe('built-in rules: common', () => {
     expect(
       lineOf(ruleOf('tax'), tx({ original_amount: -1, date: '2026-03-08', bank_asset: 'AAPL' }), dividend),
     ).toEqual(['Same asset, the same day']);
+  });
+});
+
+describe('built-in rules: trades', () => {
+  const ROW = [{ statement_id: 1, import_id: 1, row: 3 }];
+  /** A buy of `10 VWCE` for `-1000.00 USD` on 2026-03-07 of the row 3 of the statement 1. */
+  const buy = (values: Partial<BuiltInTransaction> = {}) =>
+    tx({
+      original_amount: -1000,
+      original_currency: 'USD',
+      date: '2026-03-07',
+      bank_description: 'VWCE order',
+      bank_asset: 'VWCE',
+      bank_quantity: 10,
+      rows: ROW,
+      ...values,
+    });
+  /** A sale of `10 VWCE` for `+1000.00 USD`, the rest as `buy`. */
+  const sale = (values: Partial<BuiltInTransaction> = {}) => buy({ original_amount: 1000, ...values });
+  /** Money that is no trade, the rest as `buy`, of no row. */
+  const money = (amount: number, values: Partial<BuiltInTransaction> = {}) =>
+    buy({ original_amount: amount, bank_quantity: null, rows: [], ...values });
+
+  it('a trade has no target of a transfer, a refund, a commission, or a tax, and is no target of a transfer, a refund, or a tax', () => {
+    const deposit = money(1000, { account_id: 2 });
+    const otherRow = money(1000, { account_id: 2, rows: [{ statement_id: 2, import_id: 1, row: 3 }] });
+    for (const side of [deposit, otherRow]) {
+      const bought = buy();
+      expect(found(ruleOf('transfer'), bought, [bought, side])).toEqual([]);
+      expect(found(ruleOf('transfer'), side, [bought, side])).toEqual([]);
+    }
+
+    const purchase = money(-1000);
+    const sold = sale();
+    const bought = buy();
+    const back = money(1000);
+    expect(found(ruleOf('refund'), sold, [sold, purchase])).toEqual([]);
+    expect(found(ruleOf('refund'), back, [back, bought])).toEqual([]);
+    expect(found(ruleOf('refund'), back, [back, purchase])).toEqual([[purchase.id, 'sure']]);
+
+    const large = money(-9000, { bank_commission_amount: 1000, rows: ROW });
+    expect(found(ruleOf('commission'), bought, [bought, large])).toEqual([]);
+
+    const dividend = money(1000);
+    expect(found(ruleOf('tax'), bought, [bought, dividend])).toEqual([]);
+    expect(found(ruleOf('tax'), purchase, [purchase, sold])).toEqual([]);
+    expect(found(ruleOf('tax'), purchase, [purchase, dividend])).toEqual([[dividend.id, 'sure']]);
+  });
+
+  it('a transaction with a quantity of 0 is no trade: it has its target of a transfer', () => {
+    const sent = buy({ bank_quantity: 0, rows: [] });
+    const received = money(1000, { account_id: 2 });
+    expect(found(ruleOf('transfer'), sent, [sent, received])).toEqual([[received.id, 'sure']]);
+  });
+
+  it('a trade takes no place among equal transfers, and its fee is no side of one', () => {
+    const bought = buy({ rows: [] });
+    const sent = money(-1000);
+    const received = money(1000, { account_id: 2 });
+    const pool = [bought, sent, received];
+    expect(found(ruleOf('transfer'), sent, pool)).toEqual([[received.id, 'sure']]);
+    expect(found(ruleOf('transfer'), received, pool)).toEqual([[sent.id, 'sure']]);
+
+    const operation = buy({ bank_commission_amount: 2 });
+    const fee = money(-2, { rows: ROW });
+    const small = money(2, { account_id: 2 });
+    expect(found(ruleOf('transfer'), small, [operation, fee, small])).toEqual([]);
+  });
+
+  it('a trade stays the operation of a commission, of its row and of its date', () => {
+    const operation = buy({ bank_commission_amount: 2 });
+    const ofRow = money(-2, { rows: ROW });
+    const close = money(-3, { rows: ROW });
+    const ofDate = money(-2);
+
+    expect(found(ruleOf('commission'), ofRow, [operation, ofRow])).toEqual([[operation.id, 'sure']]);
+    expect(found(ruleOf('commission'), close, [operation, close])).toEqual([[operation.id, 'suggestion']]);
+    expect(found(ruleOf('commission'), ofDate, [operation, ofDate])).toEqual([[operation.id, 'sure']]);
+  });
+
+  it('a transaction of the row of a trade has no target of a tax, in the row or outside it, and a tax of another row keeps its target', () => {
+    const operation = buy({ original_amount: -8 });
+    const dividend = money(10);
+    const paidInRow = money(10, { rows: ROW });
+    const fee = money(-0.05, { rows: ROW });
+    const ofOtherStatement = money(-0.05, { account_id: 1, rows: [{ statement_id: 2, import_id: 1, row: 3 }] });
+    const tax = money(-1.5, { rows: [{ statement_id: 1, import_id: 1, row: 4 }] });
+    const pool = [operation, dividend, paidInRow, fee, ofOtherStatement, tax];
+
+    expect(found(ruleOf('tax'), fee, pool)).toEqual([]);
+    expect(found(ruleOf('tax'), ofOtherStatement, pool)).toEqual([]);
+    expect(found(ruleOf('tax'), tax, pool)).toEqual([
+      [dividend.id, 'sure'],
+      [paidInRow.id, 'sure'],
+    ]);
+    expect(found(ruleOf('commission'), fee, pool).map(([target]) => target)).toContain(operation.id);
   });
 });

@@ -20,6 +20,7 @@ import {
   dayNumber,
   equalKey,
   exactReach,
+  isTrade,
   neighborGroup,
   ofTransfers,
   reaches,
@@ -36,7 +37,6 @@ import { fits, reasonOf } from './rule-conditions';
 import type { RuleTransaction } from './rule-conditions';
 import type { RuleRecord, RuleService } from './rules';
 import type { StatementService } from './statements';
-import type { StockService } from './stocks';
 import { errorApproveFirst, errorNotFit, errorNotFree } from './transaction-links';
 import type { TransactionLinkService } from './transaction-links';
 import type { TransactionDto, TransactionService } from './transactions';
@@ -124,7 +124,13 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
   commissions: (values) => ({ type: values.commission_type }),
   dividends: () => ({}),
   transfers: (values) => ({ type: values.transfer_type }),
+  investments: () => ({}),
+  crypto_investments: () => ({}),
 };
+
+/** Whether a rule makes trades: one with a result Investment or Crypto Investment, which fits only a trade. */
+const makesTrades = (rule: RuleRecord) =>
+  rule.results.some(({ table }) => table === 'investments' || table === 'crypto_investments');
 
 /** What an option with a target is known by: the transaction, the built-in rule, and the target. */
 const pairKey = (option: OptionRow) =>
@@ -163,7 +169,7 @@ class Universe {
   /** By the account, then the number of the day. */
   private readonly byAccountDate = new Map<number, Map<number, BuiltInTransaction[]>>();
   private readonly byRow = new Map<string, BuiltInTransaction[]>();
-  /** By the row of a file, whatever its statements: a transfer reads what else its row gave. */
+  /** By the row of a file, whatever its statements: a transfer and a tax read what else their row gave. */
   private readonly byFileRow = new Map<string, BuiltInTransaction[]>();
 
   constructor(rows: BuiltInTransaction[]) {
@@ -192,8 +198,8 @@ class Universe {
   /**
    * The transactions a built-in rule looks among for a transaction, and that may look at it: within the days of the
    * rule around its date, of the other sign on any account and its equal transfers for a transfer, on its account
-   * otherwise, and those of its rows: of the rows of its file for a transfer, of its statement for a commission
-   * and a tax.
+   * otherwise, and those of its rows: of the rows of its file for a transfer and a tax, of its statement for a
+   * commission.
    */
   poolOf(rule: RuleRecord, transaction: BuiltInTransaction): BuiltInTransaction[] {
     const days = poolDays(rule);
@@ -212,12 +218,12 @@ class Universe {
 
   /**
    * The transactions of the rows of a transaction that a built-in rule looks among, itself included: of the rows of its
-   * file for a transfer, of its statement for a commission and a tax, none for a refund.
+   * file for a transfer and a tax, of its statement for a commission, none for a refund.
    */
   rowsOf(rule: RuleRecord, transaction: BuiltInTransaction): BuiltInTransaction[] {
-    if (transfers(rule))
+    if (transfers(rule) || rule.kind === 'tax')
       return transaction.rows.flatMap(({ import_id, row }) => this.byFileRow.get(`${import_id}|${row}`) ?? []);
-    if (rule.kind === 'commission' || rule.kind === 'tax')
+    if (rule.kind === 'commission')
       return transaction.rows.flatMap(({ statement_id, row }) => this.byRow.get(`${statement_id}|${row}`) ?? []);
     return [];
   }
@@ -262,7 +268,6 @@ export class ProposalService {
     private readonly links: TransactionLinkService,
     private readonly statements: StatementService,
     private readonly rates: RateService,
-    private readonly stocks: StockService,
     private readonly accounts: AccountService,
     private readonly currencies: CurrencyService,
     private readonly transact: Transact,
@@ -505,7 +510,7 @@ export class ProposalService {
             : single.length > 0
               ? 'suggestion'
               : 'choice',
-          record: result ? this.recordOf(id, result) : {},
+          record: result ? this.recordOf(result) : {},
           rules: same.flatMap((option) => {
             const rule = rules.get(option.rule_id);
             if (!rule) return [];
@@ -645,19 +650,11 @@ export class ProposalService {
   }
 
   /**
-   * The values of a result as a record of its table made of a transaction takes them: a dividend takes the stock
-   * whose ticker is the asset of the transaction.
+   * The values of a result as a record of its table takes them; what the transaction says of the record comes from
+   * the defaults of `TransactionLinkService`.
    */
-  private recordOf(transactionId: number, result: StoredRuleResult): Record<string, unknown> {
-    if (result.action === 'ignore' || result.table === null) return {};
-    if (result.table === 'dividends') return { stock: this.stockOf(transactionId) };
-    return RECORD_VALUES[result.table](result);
-  }
-
-  /** The ticker of the stock whose ticker is the asset of a transaction; empty text without one. */
-  private stockOf(transactionId: number): string {
-    const asset = this.transactions.statusOf(transactionId)?.bank_asset?.trim();
-    return (asset && this.stocks.findByTicker(asset)?.ticker) || '';
+  private recordOf(result: StoredRuleResult): Record<string, unknown> {
+    return result.action === 'ignore' || result.table === null ? {} : RECORD_VALUES[result.table](result);
   }
 
   /** The data of a result that does not fail. */
@@ -674,7 +671,7 @@ export class ProposalService {
 
   /**
    * The pairs of the transactions and the enabled rules without a target that fit them: the rules of the user, and
-   * Vacations for a transaction dated within one of its periods.
+   * Vacations for a transaction dated within one of its periods. A rule that makes trades fits only a trade.
    */
   private pairs(rows: TransactionDto[], rules: RuleRecord[]): CandidateInsert[] {
     // Another built-in rule gives a candidate only with a target.
@@ -682,10 +679,14 @@ export class ProposalService {
     if (enabled.length === 0 || rows.length === 0) return [];
     const dated = (rule: RuleRecord, date: string) =>
       rule.kind !== 'vacation' || rule.periods.some((period) => period.date_from <= date && date <= period.date_to);
+    const trading = new Set(enabled.filter(makesTrades));
     return this.subjects(rows).flatMap((transaction) =>
       enabled
         .filter(
-          (rule) => dated(rule, transaction.date) && rule.conditions.every((condition) => fits(condition, transaction)),
+          (rule) =>
+            (!trading.has(rule) || isTrade(transaction)) &&
+            dated(rule, transaction.date) &&
+            rule.conditions.every((condition) => fits(condition, transaction)),
         )
         .map((rule) => ({ transaction_id: transaction.id, rule_id: rule.id })),
     );

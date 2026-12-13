@@ -117,6 +117,9 @@ const TIME_CELL = '\u0000time';
 export const errorCurrencyRequired = 'Currency is required';
 export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
+export const errorQuantityRequired = 'Quantity is required';
+export const errorQuantityZero = 'Quantity cannot be 0';
+export const errorAssetRequired = 'Asset is required';
 export const errorCommissionCurrency = (commission: string, amount: string) =>
   `Commission in ${commission} cannot be taken out of an amount in ${amount}`;
 export const errorCommissionLarger = (commission: number, amount: number) =>
@@ -827,6 +830,7 @@ export class TransactionService extends ConvertedService<
               };
               this.commissionPayer =
                 step.amount_includes_commission === true ? (step.commission_paid_by ?? 'this-account') : null;
+              this.readsTrades = keys.includes('bank_quantity');
               this.fileRows = step.positions;
               try {
                 const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
@@ -840,6 +844,7 @@ export class TransactionService extends ConvertedService<
               } finally {
                 this.stepPositions = [];
                 this.commissionPayer = null;
+                this.readsTrades = false;
                 this.fileRows = undefined;
                 // One by one: a long step has more rows than a call takes arguments.
                 for (const row of this.readRows) readRows.push(row);
@@ -988,6 +993,9 @@ export class TransactionService extends ConvertedService<
   /** Who paid the commission the amounts of the running step of a statement import include; none when they do not. */
   private commissionPayer: CommissionPayer | null = null;
 
+  /** Whether the running step of a statement import reads quantities: each of its rows is a trade. */
+  private readsTrades = false;
+
   /**
    * Why the period given to a statement import cannot be: a side that is not a `YYYY-MM-DD` date, or a start after
    * the end.
@@ -1096,7 +1104,8 @@ export class TransactionService extends ConvertedService<
 
   /**
    * The account of a row is found, and the currency fits it: the currency of an account with one, a currency of
-   * the catalog on any other. An amount and its currency are set together.
+   * the catalog on any other. An amount and its currency are set together. A row of a step that reads quantities has a
+   * quantity other than 0 and an asset.
    */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
     const issues = [...super.rowIssues(row), ...this.futureIssues(row)];
@@ -1104,6 +1113,11 @@ export class TransactionService extends ConvertedService<
     const account = accountOfCell(row.account_id, (id) => accounts.get(id) ?? null);
     if (!account.ok) return [...issues, ...account.issues];
     issues.push(...this.currencyIssues(account.data, row.original_currency as string | undefined));
+    if (this.readsTrades) {
+      if (row.bank_quantity == null) issues.push({ field: 'bank_quantity', message: errorQuantityRequired });
+      else if (row.bank_quantity === 0) issues.push({ field: 'bank_quantity', message: errorQuantityZero });
+      else if (!row.bank_asset) issues.push({ field: 'bank_asset', message: errorAssetRequired });
+    }
     // A commission is taken out of an amount only in the currency of the amount; a zero one takes nothing out.
     if (this.commissionPayer) {
       const commission = row.bank_commission_amount as AmountCell | null | undefined;

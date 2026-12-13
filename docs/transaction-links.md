@@ -75,7 +75,8 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
       income of `1000.00` a tax starts at `200.00`; on `+12.00` an expense starts at `-12.00`, a refund.
 - [ ] A transfer takes the outgoing side when what is left is below zero, the incoming side otherwise, with the
       amount without its sign.
-- [ ] A dividend is paid through the broker of the account of the transaction.
+- [ ] A dividend is paid through the broker of the account of the transaction. It starts with the stock whose ticker is
+      the asset of the transaction; an asset none has starts as the bank wrote it, and Save adds it.
 - [ ] An investment is made through the broker of the account of the transaction, a crypto investment at its
       exchange; an account of an institution of another kind answers `Broker must be a broker` or
       `Exchange must be a crypto exchange`. New record offers Investment only for an account of a broker, Crypto

@@ -153,6 +153,8 @@ const TABLE_VALUES: Record<RuleTable, readonly string[]> = {
   commissions: ['commission_type'],
   dividends: [],
   transfers: ['transfer_type'],
+  investments: [],
+  crypto_investments: [],
 };
 
 /** Every value of a result. */

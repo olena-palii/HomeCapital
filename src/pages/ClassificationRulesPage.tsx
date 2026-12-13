@@ -132,6 +132,8 @@ const resultOptions: SelectOption<ResultKind>[] = [
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
   { value: 'transfers', label: 'Transfer' },
+  { value: 'investments', label: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investment' },
   { value: 'ignore', label: 'Ignore' },
 ];
 

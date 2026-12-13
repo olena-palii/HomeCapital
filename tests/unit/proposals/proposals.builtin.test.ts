@@ -635,7 +635,7 @@ function ruleOf(setup: Setup, values: Record<string, unknown> = {}) {
   );
 }
 
-/** A trade `-1000.00 USD` on 7 Mar of Trading of XTB with its commission `2.00`, and its fee `-2.00 USD` that day. */
+/** A trade `-1000.00 USD` on 7 Mar of Trading of XTB with its commission `2.00`, and its fee `-2.00 USD` that day, a file each. */
 function tradeAndFee(setup: Setup, values: Record<string, string | number> = {}) {
   setup.file(setup.xtb, [
     {
@@ -647,6 +647,8 @@ function tradeAndFee(setup: Setup, values: Record<string, string | number> = {})
       account_number: '33334444',
       ...values,
     },
+  ]);
+  setup.file(setup.xtb, [
     {
       bank_description: 'Fee',
       original_amount: -2,

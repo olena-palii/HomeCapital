@@ -67,6 +67,8 @@ const proposalOptions: SelectOption<string>[] = [
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
   { value: 'transfers', label: 'Transfer' },
+  { value: 'investments', label: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investment' },
   { value: 'refunds', label: 'Refund' },
   { value: 'ignore', label: 'Ignore' },
 ];

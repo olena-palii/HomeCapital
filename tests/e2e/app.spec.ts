@@ -311,6 +311,73 @@ test('a transaction of an imported statement is made an expense on Reconciliatio
   expect(stored).toMatchObject([{ date: '2026-03-10', original_amount: 45, original_currency: 'EUR' }]);
 });
 
+test('a broker file with a trade and its fee, and a rule with the result Investment, give an investment with its commission after Approve', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const broker = await window.api.institutions.create({ name: 'Northbroker', kind: 'broker', code: 'NB' });
+    if (!broker.ok) throw new Error('No broker');
+    const account = await window.api.accounts.create({
+      institution_id: broker.data.id,
+      name: 'Trading',
+      currency: 'USD',
+    });
+    if (!account.ok) throw new Error('No account');
+    const rule = await window.api.rules.create({
+      name: 'Trades',
+      conditions: [{ field: 'transaction_type', operator: 'is', values: ['Buy'] }],
+      results: [{ action: 'create', table: 'investments' }],
+      level: 'sure',
+    });
+    if (!rule.ok) throw new Error(rule.issues.map((issue) => issue.message).join('; '));
+    const rows = [
+      ['Date', 'Type', 'Amount', 'Fee', 'Ticker', 'Shares', 'Text', 'Fee text'],
+      ['2026-03-10', 'Buy', '-1000', '-2', 'ACME', '10', 'ACME order', 'ACME order fee'],
+    ];
+    const imported = await window.api.transactions.importStatement(
+      [
+        {
+          name: 'Trades',
+          rows,
+          columns: {
+            Date: 'date',
+            Type: 'bank_transaction_type',
+            Amount: 'original_amount',
+            Ticker: 'bank_asset',
+            Shares: 'bank_quantity',
+            Text: 'bank_description',
+          },
+        },
+        {
+          name: 'Fees',
+          rows,
+          columns: { Date: 'date', Fee: 'original_amount', 'Fee text': 'bank_description' },
+        },
+      ],
+      { institution_id: broker.data.id, account_id: account.data.id, file_name: 'march.csv' },
+    );
+    if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
+  await expect(page.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
+  const pending = page.getByRole('table', { name: 'Reconciliation' });
+  await expect(pending.getByText('Investment', { exact: true })).toBeVisible();
+  await pending.getByText('Commission of Investment').click();
+  await page
+    .getByRole('complementary', { name: 'Transaction Details' })
+    .getByRole('button', { name: 'Approve' })
+    .click();
+
+  await expect(page.getByRole('tab', { name: 'Approved (2)' })).toBeVisible();
+  const [investments, commissions] = await page.evaluate(async () => [
+    (await window.api.investments.list({ size: 10 })).items,
+    (await window.api.commissions.list({ size: 10 })).items,
+  ]);
+  expect(investments).toMatchObject([{ stock: 'ACME', operation: 'buy', quantity: 10, original_amount: 1000 }]);
+  expect(commissions).toMatchObject([{ original_amount: 2, investment_id: investments[0].id }]);
+});
+
 test('Balance Check shows a row of an imported statement, and a written balance added in the details gives its difference', async ({
   window: page,
 }) => {

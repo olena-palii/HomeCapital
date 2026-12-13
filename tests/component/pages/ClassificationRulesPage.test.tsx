@@ -1141,4 +1141,36 @@ describe('Classification Rules page', () => {
       expect.objectContaining({ results: [{ action: 'create', table: 'transfers', transfer_type: 'atm' }] }),
     );
   });
+
+  it('the dialog offers Investment and Crypto Investment as results, with no more fields, and Save sends them', async () => {
+    const create = vi.fn<Api['rules']['create']>(() => Promise.resolve({ ok: true, data: silpo }));
+    installApi({ create });
+    const { dialog } = await openAdd();
+
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Trades');
+    await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('Buy');
+    const results = [
+      ['Result 1', 'Investment'],
+      ['Result 2', 'Crypto Investment'],
+    ] as const;
+    for (const [name, result] of results) {
+      if (name === 'Result 2') await dialog.getByRole('button', { name: 'Add result' }).click();
+      const card = dialog.getByRole('group', { name });
+      await card.getByRole('combobox', { name: 'Result *' }).click();
+      await browser.getByRole('option', { name: result, exact: true }).click();
+      await expect.element(card.getByRole('combobox', { name: 'Result *' })).toHaveTextContent(result);
+      expect(card.getByRole('combobox').elements()).toHaveLength(1);
+    }
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        results: [
+          { action: 'create', table: 'investments' },
+          { action: 'create', table: 'crypto_investments' },
+        ],
+      }),
+    );
+  });
 });

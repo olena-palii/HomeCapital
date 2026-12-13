@@ -85,7 +85,16 @@ type EnabledFilter = 'all' | 'enabled' | 'disabled';
 /** The level of a rule as it is listed: Choice for a rule of several results. */
 type ListedLevel = RuleLevel | 'choice';
 type ProposalLevel = RuleLevel | 'choice' | 'conflict' | 'unmatched';
-type RuleResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers' | 'ignore';
+type RuleResultKind =
+  | 'expenses'
+  | 'incomes'
+  | 'taxes'
+  | 'commissions'
+  | 'dividends'
+  | 'transfers'
+  | 'investments'
+  | 'crypto_investments'
+  | 'ignore';
 
 type RuleFieldDef = {
   value: string;
@@ -233,6 +242,8 @@ const resultKindOptions: readonly SelectOption<RuleResultKind>[] = [
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
   { value: 'transfers', label: 'Transfer' },
+  { value: 'investments', label: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investment' },
   { value: 'ignore', label: 'Ignore' },
 ];
 
@@ -345,6 +356,10 @@ function ruleResultLabel(rule: PrototypeRule): string {
       return `Commission · ${rule.commissionType ?? 'unknown'}`;
     case 'dividends':
       return 'Dividend';
+    case 'investments':
+      return 'Investment';
+    case 'crypto_investments':
+      return 'Crypto Investment';
     default:
       return 'Ignore';
   }
@@ -572,6 +587,20 @@ const initialRules: PrototypeRule[] = [
       { kind: 'expenses', category: 'Dining', taxType: 'unknown', taxBase: 'unknown', commissionType: 'unknown' },
       { kind: 'ignore', taxType: 'unknown', taxBase: 'unknown', commissionType: 'unknown' },
     ],
+    pending: 1,
+  },
+  {
+    id: 19,
+    name: 'XTB trades',
+    builtIn: false,
+    enabled: true,
+    resultBucket: 'investments',
+    conditions: [
+      { id: 'c-9a', field: 'transaction_type', operator: 'is one of', values: ['Buy', 'Sell'] },
+      { id: 'c-9b', field: 'institution', operator: 'is one of', values: ['XTB'] },
+    ],
+    resultKind: 'investments',
+    level: 'sure',
     pending: 1,
   },
 ];
@@ -1039,6 +1068,38 @@ const initialPendingTransactions: PrototypePendingTx[] = [
         sourceLabel: 'Online store',
         ...(label ? { prefill: { label, description: 'ONLINE STORE 77' } } : {}),
       })),
+    },
+  },
+  {
+    id: 12,
+    date: '2026-03-13',
+    institution: 'XTB',
+    account: 'Broker EUR',
+    original_amount: -1000.0,
+    original_currency: 'EUR',
+    bank_description: 'VWCE BUY 10',
+    bank_counterparty: 'XTB',
+    counterparty_account: null,
+    asset: 'VWCE',
+    status: 'pending',
+    records: [],
+    proposal: {
+      kind: 'single',
+      bucket: 'investments',
+      label: 'Investment',
+      level: 'sure',
+      candidates: [
+        {
+          id: 'cand-12',
+          action: 'create',
+          table: 'investments',
+          resultLabel: 'Investment',
+          level: 'sure',
+          matchedConditions: ['Transaction Type is one of "Buy", "Sell"', 'Institution is one of "XTB"'],
+          sourceLabel: 'XTB trades',
+          prefill: { label: 'VWCE', description: 'VWCE BUY 10' },
+        },
+      ],
     },
   },
 ];
@@ -1718,7 +1779,7 @@ function PrefilledRecordDialog({
             />
           ) : (
             <TextInput
-              label={table === 'transfers' ? 'To Account' : 'Category / Type'}
+              label={table === 'transfers' ? 'To Account' : table === 'investments' ? 'Stock' : 'Category / Type'}
               required
               value={label}
               onChange={setLabel}
@@ -1754,6 +1815,8 @@ const ruleResultFilterOptions: readonly MultiSelectOption<string>[] = [
   { value: 'taxes', label: 'Tax' },
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
+  { value: 'investments', label: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investment' },
   { value: 'ignore', label: 'Ignore' },
   { value: 'transfers', label: 'Transfer to it (built-in)' },
   { value: 'commissions_linked', label: 'Commission linked (built-in)' },
@@ -1767,6 +1830,8 @@ const proposalFilterOptions: readonly MultiSelectOption<string>[] = [
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
   { value: 'transfers', label: 'Transfer' },
+  { value: 'investments', label: 'Investment' },
+  { value: 'crypto_investments', label: 'Crypto Investment' },
   { value: 'refunds', label: 'Refund' },
   { value: 'ignore', label: 'Ignore' },
 ];

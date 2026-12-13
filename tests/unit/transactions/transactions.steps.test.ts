@@ -590,3 +590,72 @@ describe('TransactionService.importStatement: the row of a statement', () => {
     ]);
   });
 });
+
+describe('TransactionService.importStatement: a step that reads quantities', () => {
+  /** A step of trades: each row has its description, its asset, and its quantity; `keys` are the two columns it reads. */
+  const trades = (rows: [string, string, string][], keys = ['bank_asset', 'bank_quantity']) => {
+    const header = [...HEADER, 'Asset', 'Quantity'];
+    return stepOf(
+      [header, ...rows.map(([text, ...values]) => [...row({ bank_description: text }), ...values])],
+      'Trades',
+      { ...Object.fromEntries(HEADER.map((key) => [key, key])), Asset: keys[0], Quantity: keys[1] },
+    );
+  };
+  const STORED = ['bank_description', 'bank_asset', 'bank_quantity'];
+
+  it('a row of a step that reads quantities fails with Quantity is required when its quantity is empty and with Quantity cannot be 0 when it is 0, and the other rows are stored', () => {
+    const { services, mono, black } = setup();
+
+    const result = importSteps(services, mono.id, black.id, [
+      trades([
+        ['Good', 'VWCE', '10'],
+        ['Empty', 'VWCE', ''],
+        ['Dash', '', '-'],
+        ['Word', 'VWCE', 'ten'],
+        ['Zero', 'VWCE', '0.00'],
+      ]),
+    ]);
+
+    expect([result.imported, result.failed]).toEqual([1, 4]);
+    expect(errorOf(result.failedRows, 1)).toBe('Quantity is required');
+    expect(errorOf(result.failedRows, 2)).toBe('Quantity is required');
+    expect(errorOf(result.failedRows, 3)).toBe('Invalid bank_quantity: ten. Cannot recognize the number format');
+    expect(errorOf(result.failedRows, 4)).toBe('Quantity cannot be 0');
+    expect(picked(services, STORED)).toEqual([{ bank_description: 'Good', bank_asset: 'VWCE', bank_quantity: 10 }]);
+  });
+
+  it('a row with a quantity and no asset fails with Asset is required, also when the step does not read the asset', () => {
+    const { services, mono, black } = setup();
+
+    const read = importSteps(services, mono.id, black.id, [trades([['No asset', '', '10']])]);
+    const unread = importSteps(services, mono.id, black.id, [
+      trades([['Not read', 'VWCE', '10']], ['', 'bank_quantity']),
+    ]);
+
+    expect(errorOf(read.failedRows, 1)).toBe('Asset is required');
+    expect(errorOf(unread.failedRows, 1)).toBe('Asset is required');
+    expect(stored(services)).toEqual([]);
+  });
+
+  it('a step that does not read quantities stores its rows with or without an asset', () => {
+    const { services, mono, black } = setup();
+
+    const result = importSteps(services, mono.id, black.id, [
+      trades([['Bought', 'VWCE', '10']]),
+      trades(
+        [
+          ['Dividend', 'VWCE', '10'],
+          ['Deposit', '', ''],
+        ],
+        ['bank_asset', ''],
+      ),
+    ]);
+
+    expect([result.imported, result.failed]).toEqual([3, 0]);
+    expect(picked(services, STORED)).toEqual([
+      { bank_description: 'Bought', bank_asset: 'VWCE', bank_quantity: 10 },
+      { bank_description: 'Dividend', bank_asset: 'VWCE', bank_quantity: null },
+      { bank_description: 'Deposit', bank_asset: null, bank_quantity: null },
+    ]);
+  });
+});

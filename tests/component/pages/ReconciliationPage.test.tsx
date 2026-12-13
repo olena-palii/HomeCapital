@@ -791,9 +791,14 @@ describe('Reconciliation page and trades', () => {
 
   /**
    * The backend with the transaction 1 of 1000.00 USD out on the account Gold of IBKR, and the others given, and what
-   * trades need; a record made of a transaction is kept as the backend keeps an expense.
+   * trades need; a record made of a transaction is kept as the backend keeps an expense. `values` go over those of
+   * the transaction 1.
    */
-  const tradeBackend = (others: TransactionRow[] = [], linked: Record<number, number[]> = {}) => {
+  const tradeBackend = (
+    others: TransactionRow[] = [],
+    linked: Record<number, number[]> = {},
+    values: Partial<TransactionRow> = {},
+  ) => {
     const { stubs } = backend(
       [
         transaction(1, {
@@ -802,6 +807,7 @@ describe('Reconciliation page and trades', () => {
           account_name: 'Gold',
           original_amount: -1000,
           original_currency: 'USD',
+          ...values,
         }),
         ...others,
       ],
@@ -876,6 +882,26 @@ describe('Reconciliation page and trades', () => {
     // The focused stock opens no list; no stock has the ticker, so Save adds it.
     expect(browser.getByRole('listbox').elements()).toEqual([]);
     await expect.element(dialog.getByText('ACME is not in Stocks: Save adds it.')).toBeVisible();
+  });
+
+  it('Edit of a proposal of an investment opens its Add dialog with the stock and the quantity of the transaction', async () => {
+    const proposal = { action: 'create', table: 'investments', label: 'Investment', level: 'sure' } as const;
+    const api = tradeBackend([], {}, { proposal });
+    const rules = [{ id: 7, name: 'Trades', lines: ['Description contains "PAYMENT"'] }];
+    const matches = [{ ...proposal, key: 'create|investments', record: {}, rules }];
+    const answer = { ok: true, data: { label: proposal.label, level: proposal.level, matches } };
+    installFakeApi({ ...api, proposals: { of: () => Promise.resolve(answer) } } as never);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const card = details(screen).getByRole('region', { name: 'Proposal' });
+    await expect.element(card.getByText('Investment', { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'Edit' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Add Investment' });
+    await expect.element(dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' })).toHaveValue('ACME');
+    await expect.element(dialog.getByRole('textbox', { name: 'Quantity *' })).toHaveValue('7.3');
+    await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1000');
   });
 
   it('an investment that approves the transaction opens the first row left and shows Transaction approved', async () => {
@@ -1646,6 +1672,20 @@ describe('Reconciliation page: matches with a target', () => {
     await userEvent.keyboard('{Escape}');
 
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ proposal: ['transfers', 'refunds'] });
+  });
+
+  it('the filter Proposal offers Investment and Crypto Investment', async () => {
+    const { list } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Proposal' }).getByRole('button').click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Investment', exact: true }).click();
+    await browser.getByRole('menuitemcheckbox', { name: 'Crypto Investment' }).click();
+    await userEvent.keyboard('{Escape}');
+
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ proposal: ['investments', 'crypto_investments'] });
   });
 
   it('a match with a target is a card with its result, level, reason, and the card of the other transaction, with Approve and no Edit', async () => {

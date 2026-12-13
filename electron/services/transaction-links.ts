@@ -312,7 +312,12 @@ export class TransactionLinkService {
       };
     return {
       ok: true,
-      data: { ...own, ...this.ownValues(table, own.account_id), original_amount: round2(SIGNS[table] * remainder) },
+      data: {
+        ...own,
+        ...this.ownValues(table, own.account_id),
+        original_amount: round2(SIGNS[table] * remainder),
+        ...(table === 'dividends' && this.assetOf(table, transaction.bank_asset)),
+      },
     };
   }
 
@@ -574,17 +579,18 @@ export class TransactionLinkService {
   }
 
   /**
-   * What a new trade of a transaction trades: the stock whose ticker is the asset of the transaction, or the crypto
-   * currency whose code it is; an asset none has, as the bank wrote it, so Save adds it.
-   * @param table - the table of the trade.
+   * What a new trade or a new dividend of a transaction is of: the stock whose ticker is the asset of the transaction,
+   * or the crypto currency whose code it is; an asset none has, as the bank wrote it, so Save adds it.
+   * @param table - the table of the record.
    * @param asset - the asset the bank named.
    * @returns the ticker as `stock` or the code as `asset`; nothing without an asset.
    */
-  private assetOf(table: TradeTable, asset: string | null): Record<string, unknown> {
+  private assetOf(table: TradeTable | 'dividends', asset: string | null): Record<string, unknown> {
     const written = asset?.trim();
     if (!written) return {};
-    if (table === 'investments') return { stock: this.labels.stocks.findByTicker(written)?.ticker ?? written };
-    return { asset: this.labels.cryptoCurrencies.findByCode(written)?.code ?? written };
+    if (table === 'crypto_investments')
+      return { asset: this.labels.cryptoCurrencies.findByCode(written)?.code ?? written };
+    return { stock: this.labels.stocks.findByTicker(written)?.ticker ?? written };
   }
 
   /** The values of a record that follow its account: the broker of a dividend. */

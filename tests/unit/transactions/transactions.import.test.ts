@@ -125,6 +125,24 @@ describe('TransactionService.importStatement', () => {
     ]);
   });
 
+  it('an own file of transactions keeps rows without a quantity next to trades', () => {
+    const { services } = setup();
+
+    const result = services.transactions.import([
+      [...HEADER, 'institution', 'account', 'account_number', 'bank_asset', 'bank_quantity'],
+      [...row({ bank_description: 'Bought' }), 'Monobank', 'Black', '1234', 'VWCE', '10'],
+      [...row({ bank_description: 'Dividend' }), 'Monobank', 'Black', '1234', 'VWCE', ''],
+      [...row({ bank_description: 'Deposit' }), 'Monobank', 'Black', '1234', '', ''],
+    ]);
+
+    expect([result.imported, result.failed]).toEqual([3, 0]);
+    expect(picked(services, ['bank_description', 'bank_asset', 'bank_quantity'])).toEqual([
+      { bank_description: 'Bought', bank_asset: 'VWCE', bank_quantity: 10 },
+      { bank_description: 'Dividend', bank_asset: 'VWCE', bank_quantity: null },
+      { bank_description: 'Deposit', bank_asset: null, bank_quantity: null },
+    ]);
+  });
+
   it('takes the time from its own column, or else from a date cell with a time', () => {
     const { services, mono, black } = setup();
     importInto(services, mono.id, black.id, [

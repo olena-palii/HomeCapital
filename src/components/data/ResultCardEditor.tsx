@@ -3,7 +3,16 @@ import { FormRow, RowIconButton, Select } from '../base';
 import type { SelectOption } from '../base';
 
 /** The kind of a result of a rule: a table, or Ignore. */
-export type ResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers' | 'ignore';
+export type ResultKind =
+  | 'expenses'
+  | 'incomes'
+  | 'taxes'
+  | 'commissions'
+  | 'dividends'
+  | 'transfers'
+  | 'investments'
+  | 'crypto_investments'
+  | 'ignore';
 
 /** A result of a rule as its card edits it: its kind and the values of every kind, as picked. */
 export type ResultDraft = {

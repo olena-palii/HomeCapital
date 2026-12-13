@@ -262,6 +262,32 @@ describe('TransactionService.list', () => {
     expect(listed({ proposal: ['ignore'] })).toEqual(['Purchase', 'To savings']);
     expect(listed({ proposal: ['expenses'] })).toEqual(['Groceries']);
   });
+
+  it('the filter Proposal keeps the transactions proposed as an investment or as a crypto investment', () => {
+    const { services, ibkr, gold } = linksSetup();
+    for (const [name, table] of [
+      ['Trade', 'investments'],
+      ['Order', 'crypto_investments'],
+    ] as const)
+      unwrap(
+        services.rules.create({
+          name,
+          conditions: [{ field: 'description', operator: 'is', values: [name] }],
+          results: [{ action: 'create', table }],
+        }),
+      );
+    importInto(services, ibkr.id, gold.id, [
+      [...HEADER, 'bank_asset', 'bank_quantity'],
+      ...['Trade', 'Order'].map((bank_description) => [
+        ...row({ bank_description, original_amount: '-50', original_currency: 'USD' }),
+        'ACME',
+        '5',
+      ]),
+    ]);
+
+    expect(listed(services, { proposal: ['investments'] })).toEqual(['Trade']);
+    expect(listed(services, { proposal: ['crypto_investments'] })).toEqual(['Order']);
+  });
 });
 
 describe('TransactionService.relations of a selection', () => {

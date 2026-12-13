@@ -493,7 +493,6 @@ export function createServices(
     transactionLinkService,
     statementService,
     rateService,
-    stockService,
     accountService,
     currencyService,
     transact,

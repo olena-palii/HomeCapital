@@ -417,6 +417,38 @@ describe('RuleService: rules as a file', () => {
     });
   });
 
+  it('a rules file keeps a rule with a trade result', async () => {
+    const { services, saved } = withFile();
+    unwrap(
+      services.rules.create(
+        ignoreRule('Trades', {
+          results: [
+            { action: 'create', table: 'investments' },
+            { action: 'create', table: 'crypto_investments' },
+          ],
+        }),
+      ),
+    );
+
+    unwrap(await services.rules.exportFile());
+    const target = withFile().services;
+    const imported = unwrap(target.rules.importFile(saved()));
+
+    expect(ownRules(saved())).toMatchObject([
+      {
+        results: [
+          { action: 'create', table: 'investments' },
+          { action: 'create', table: 'crypto_investments' },
+        ],
+      },
+    ]);
+    expect(imported).toMatchObject({ imported: 1, failed: [] });
+    expect(target.rules.list({ kind: ['custom'] }).items[0].results.map((result) => result.label)).toEqual([
+      'Investment',
+      'Crypto Investment',
+    ]);
+  });
+
   it('exportFile writes the built-in rules with their kind, enabled, priority, limits, and conditions, and no results', async () => {
     const { services, mono, saved } = withFile();
     const refund = services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'refund');

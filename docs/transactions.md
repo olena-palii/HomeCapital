@@ -165,6 +165,19 @@ account can be checked against what the institution says, and browse them in one
 - [ ] A formats file keeps that the amount of a step includes the commission, and writes it only on such a step; who
       paid it is written only when it is the other side.
 - [ ] The asset, quantity, and price are read from the file of any institution.
+- [ ] A step that maps the column of quantities reads trades, and each of its rows needs a quantity and an asset:
+
+      | Quantity of the row | Asset of the row | Result                                                                    |
+      | ------------------- | ---------------- | ------------------------------------------------------------------------- |
+      | `10`                | `VWCE`           | a trade                                                                   |
+      | empty               | any              | fails: `Quantity is required`                                             |
+      | `0`                 | any              | fails: `Quantity cannot be 0`                                             |
+      | `ten`               | any              | fails: `Invalid bank_quantity: ten. Cannot recognize the number format`   |
+      | `10`                | empty            | fails: `Asset is required`, also when the step does not read the asset    |
+
+- [ ] A step that does not map the column of quantities stores its rows with or without an asset: they are no trades. A
+      file with trades, dividends, and fees reads the dividends and the fees by steps of their own.
+- [ ] An own file of transactions holds trades and other transactions together: a row without a quantity is stored.
 - [ ] A period side that is not a `YYYY-MM-DD` date rejects the import with `Period must be YYYY-MM-DD dates`, and a
       start after the end with `Statement To must not be before Statement From`.
 - [ ] The period is in the dates of the file: a period that leaves the date of an operation of the file

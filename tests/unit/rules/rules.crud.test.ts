@@ -662,6 +662,33 @@ describe('RuleService', () => {
 
     expect(services.rules.list({ result: ['transfers'] }).items.map((rule) => rule.name)).toEqual(['Own cards']);
   });
+
+  it('a result Investment or Crypto Investment is stored with no value of another table, under its label', () => {
+    const { services, addRule, groceries } = rulesSetup();
+    const others = { category_id: groceries.id, commission_type: 'broker', transfer_type: 'atm' } as const;
+
+    const stock = addRule({ name: 'Trades', table: 'investments', ...others });
+    const coin = addRule({ name: 'Orders', table: 'crypto_investments', ...others });
+
+    const none = {
+      category_id: null,
+      income_category_id: null,
+      tax_type: null,
+      tax_base: null,
+      commission_type: null,
+      transfer_type: null,
+    };
+    expect(services.rules.get(stock.id)).toMatchObject({
+      result: 'Investment',
+      results: [{ table: 'investments', label: 'Investment', ...none }],
+    });
+    expect(services.rules.get(coin.id)).toMatchObject({
+      result: 'Crypto Investment',
+      results: [{ table: 'crypto_investments', label: 'Crypto Investment', ...none }],
+    });
+    expect(services.rules.list({ result: ['investments'] }).items.map((rule) => rule.name)).toEqual(['Trades']);
+    expect(services.rules.list({ result: ['crypto_investments'] }).items.map((rule) => rule.name)).toEqual(['Orders']);
+  });
 });
 
 /** A rule of one condition, as `create` takes it. */

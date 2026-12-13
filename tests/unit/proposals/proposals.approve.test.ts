@@ -80,19 +80,29 @@ describe('ProposalService.approve', () => {
     ]);
   });
 
-  it('Approve of a dividend rule without such a stock answers Stock is required and makes nothing', () => {
+  it('Approve of a dividend rule adds the stock the list does not have', () => {
     const setup = proposalsSetup();
-    const { services, tx, statusOf, addRule } = setup;
+    const { services, tx, addRule } = setup;
     dividendOf(setup, 'MSFT');
     addRule({ conditions: only('Dividend MSFT'), table: 'dividends' });
 
-    expect(services.proposals.approve(tx('Dividend MSFT'))).toMatchObject({
+    expect(unwrap(services.proposals.approve(tx('Dividend MSFT')))).toEqual({ status: 'approved', approved: 1 });
+
+    expect(services.stocks.list({}).items.map((stock) => stock.ticker)).toEqual(['MSFT']);
+    expect(services.dividends.list({}).items).toMatchObject([{ original_amount: 25, stock: 'MSFT' }]);
+  });
+
+  it('Approve of a dividend rule of a transaction without an asset answers Stock is required and makes nothing', () => {
+    const { services, tx, statusOf, addRule } = proposalsSetup();
+    addRule({ conditions: only('Dividend'), table: 'dividends' });
+
+    expect(services.proposals.approve(tx('Dividend'))).toMatchObject({
       ok: false,
       issues: [{ message: 'Stock is required' }],
     });
     expect(services.dividends.list({}).total).toBe(0);
     expect(services.stocks.list({}).total).toBe(0);
-    expect(statusOf(tx('Dividend MSFT'))).toBe('pending');
+    expect(statusOf(tx('Dividend'))).toBe('pending');
   });
 
   it('Approve of Ignore ignores the transaction', () => {
@@ -230,13 +240,11 @@ describe('ProposalService.batchApprove', () => {
   });
 
   it('batchApprove counts a transaction a table refused as failed and approves the others', () => {
-    const setup = proposalsSetup();
-    const { services, tx, statusOf, addRule } = setup;
-    dividendOf(setup, 'MSFT');
-    addRule({ name: 'Dividends', conditions: only('Dividend MSFT'), table: 'dividends', level: 'sure' });
+    const { services, tx, statusOf, addRule } = proposalsSetup();
+    addRule({ name: 'Dividends', conditions: only('Dividend'), table: 'dividends', level: 'sure' });
     addRule({ conditions: only('Groceries'), level: 'sure' });
 
-    const ids = [tx('Dividend MSFT'), tx('Groceries')];
+    const ids = [tx('Dividend'), tx('Groceries')];
     expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 0, failed: 1 });
 
     expect(ids.map(statusOf)).toEqual(['pending', 'approved']);
@@ -270,7 +278,7 @@ function transferOf(setup: BuiltIn) {
 }
 
 /** A trade `-1000.00 USD Trade` on 7 Mar of Trading of XTB with the commission `2.00`, and `-2.00 USD Fee`. */
-function tradeAndFee(setup: BuiltIn, values: Record<string, string | number> = {}) {
+function tradeAndFee(setup: BuiltIn) {
   setup.file(setup.xtb, [
     {
       bank_description: 'Trade',
@@ -279,7 +287,6 @@ function tradeAndFee(setup: BuiltIn, values: Record<string, string | number> = {
       original_currency: 'USD',
       date: '2026-03-07',
       account_number: '33334444',
-      ...values,
     },
     {
       bank_description: 'Fee',
@@ -554,7 +561,7 @@ describe('ProposalService.approve: matches with a target', () => {
 
   it('a target that fails its own approval fails the call, and nothing is written', () => {
     const setup = builtInSetup();
-    tradeAndFee(setup, { bank_asset: 'NONE' });
+    tradeAndFee(setup);
     ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'dividends' }] });
 
     expect(setup.services.proposals.approve(setup.tx('Fee'))).toMatchObject({ ok: false });
