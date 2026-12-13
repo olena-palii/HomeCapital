@@ -26,9 +26,10 @@ export abstract class CategoryServiceBase<
     return 'categories';
   }
 
-  /** A category a result of a rule points at names the rules, not their results. */
+  /** A category a result of a rule or the categories of Vacations point at names the rules, not their tables. */
   protected override referencedMessage(referencedBy: string): string {
-    return super.referencedMessage(referencedBy === 'rule_results' ? 'rules' : referencedBy);
+    const ofRules = referencedBy === 'rule_results' || referencedBy === 'rule_categories';
+    return super.referencedMessage(ofRules ? 'rules' : referencedBy);
   }
 
   /** A category another service's import adds gets a color of its own, unlike the other categories. */

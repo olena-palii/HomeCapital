@@ -2,6 +2,8 @@ import {
   DrizzleReadRepository,
   DrizzleRepository,
   ListingRepository,
+  ProposalOptions,
+  overOptions,
   TransactionOrder,
   accounts,
   accountStartBalances,
@@ -57,11 +59,14 @@ import {
   transactions,
   transactionsConverted,
   transactionsOrderedView,
+  transactionsPlainView,
   transactionsView,
   transactionRecordsView,
   timeZones,
   rules,
+  ruleCategories,
   ruleConditions,
+  rulePeriods,
   ruleResults,
   ruleResultLabelsView,
   rulesView,
@@ -69,7 +74,7 @@ import {
   proposalCandidates,
   transactionProposalKindsView,
 } from '@db';
-import type { DrizzleDB, ReadRepository } from '@db';
+import type { DrizzleDB, OptionSource, ReadRepository, TableSource } from '@db';
 import { ClientError } from './clients';
 import type { RatesClient, StockPricesClient } from './clients';
 import type { Transact } from './core';
@@ -147,7 +152,12 @@ export function createServices(
   pricesClient: StockPricesClient = NO_PRICES,
   takeSnapshot: () => void = () => {},
 ) {
-  const transact: Transact = (work) => db.transaction(() => work());
+  const proposalOptions = new ProposalOptions(db);
+  // Every write of several steps is one database transaction, and keeps the stored options at its end.
+  const transact: Transact = (work) => proposalOptions.changing(work);
+  /** A repository of a table the options read: its writes keep them. */
+  const keeping = <T extends TableSource>(table: T, source: OptionSource) =>
+    proposalOptions.keeping(new DrizzleRepository(db, table), source);
   const fileService = new FileService(chooseSavePath);
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
@@ -166,9 +176,9 @@ export function createServices(
     currencyService,
     now,
   );
-  const institutionService = new InstitutionService(new DrizzleRepository(db, institutions), now);
+  const institutionService = new InstitutionService(keeping(institutions, 'names'), now);
   const accountService = new AccountService(
-    new DrizzleRepository(db, accounts),
+    keeping(accounts, 'accounts'),
     new DrizzleRepository(db, accountStartBalances),
     institutionService,
     currencyService,
@@ -177,13 +187,13 @@ export function createServices(
   );
   const cardService = new CardService(new DrizzleRepository(db, cards), accountService, currencyService, now);
   accountService.setCardsSource((id) => cardService.cardsOf(id).map((card) => card.currency));
-  const categoryService = new CategoryService(new DrizzleRepository(db, categories));
+  const categoryService = new CategoryService(keeping(categories, 'names'));
   const incomeCategoryService = new IncomeCategoryService(
-    new DrizzleRepository(db, incomeCategories),
+    keeping(incomeCategories, 'names'),
     new DrizzleRepository(db, incomeCategoryTaxes),
     now,
   );
-  const incomeRepo = new DrizzleRepository(db, incomes);
+  const incomeRepo = keeping(incomes, 'records');
   const incomeService = new IncomeService(
     incomeRepo,
     new DrizzleReadRepository(db, incomesView),
@@ -203,7 +213,7 @@ export function createServices(
     pricesClient,
     now,
   );
-  const dividendRepo = new DrizzleRepository(db, dividends);
+  const dividendRepo = keeping(dividends, 'records');
   const dividendService = new DividendService(
     dividendRepo,
     new DrizzleReadRepository(db, dividendsView),
@@ -217,7 +227,7 @@ export function createServices(
   );
   rateService.addRecordsSource(dividendService);
   institutionService.addRecordsSource('broker', (id) => dividendService.hasBroker(id));
-  const investmentRepo = new DrizzleRepository(db, investments);
+  const investmentRepo = keeping(investments, 'records');
   const investmentService = new InvestmentService(
     investmentRepo,
     new DrizzleReadRepository(db, investmentsView),
@@ -233,7 +243,7 @@ export function createServices(
   stockPriceService.setRecords(investmentService);
   investmentService.onWritten(() => stockPriceService.syncIfNeeded());
   institutionService.addRecordsSource('broker', (id) => investmentService.hasBroker(id));
-  const cryptoInvestmentRepo = new DrizzleRepository(db, cryptoInvestments);
+  const cryptoInvestmentRepo = keeping(cryptoInvestments, 'records');
   const cryptoInvestmentService = new CryptoInvestmentService(
     cryptoInvestmentRepo,
     new DrizzleReadRepository(db, cryptoInvestmentsView),
@@ -253,7 +263,7 @@ export function createServices(
     new DrizzleReadRepository(db, countries),
     now,
   );
-  const taxRepo = new DrizzleRepository(db, taxes);
+  const taxRepo = keeping(taxes, 'records');
   const taxService = new TaxService(
     taxRepo,
     new DrizzleReadRepository(db, taxesView),
@@ -265,7 +275,7 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(taxService);
-  const commissionRepo = new DrizzleRepository(db, commissions);
+  const commissionRepo = keeping(commissions, 'records');
   const commissionService = new CommissionService(
     commissionRepo,
     new DrizzleReadRepository(db, commissionsView),
@@ -279,7 +289,7 @@ export function createServices(
   rateService.addRecordsSource(commissionService);
   institutionService.addRecordsSource('bank', (id) => commissionService.hasInstitution(id, ['atm', 'banking']));
   institutionService.addRecordsSource('broker', (id) => commissionService.hasInstitution(id, ['broker']));
-  const expenseRepo = new DrizzleRepository(db, expenses);
+  const expenseRepo = keeping(expenses, 'expenses');
   const expenseViewRepo = new DrizzleReadRepository(db, expensesView);
   const expenseService = new ExpenseService(
     expenseRepo,
@@ -303,7 +313,7 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(balanceService);
-  const transferSideRepo = new DrizzleRepository(db, transferSides);
+  const transferSideRepo = keeping(transferSides, 'transfer_sides');
   const transferSideService = new TransferSideService(
     transferSideRepo,
     new DrizzleReadRepository(db, transferSidesView),
@@ -315,7 +325,7 @@ export function createServices(
   );
   const transferService = new TransferService(
     new TransferStore(
-      new DrizzleRepository(db, transfers),
+      keeping(transfers, 'transfers'),
       new DrizzleReadRepository(db, transfersFlatView),
       transferSideService,
       transact,
@@ -337,16 +347,18 @@ export function createServices(
     new DrizzleRepository(db, statementTransactions),
     now,
   );
-  const transactionOrder = new TransactionOrder(db);
+  const transactionOrder = new TransactionOrder(db, transact);
   const transactionRepo = new ListingRepository(
-    new DrizzleRepository(db, transactions),
+    keeping(transactions, 'transactions'),
     new DrizzleReadRepository(db, transactionsOrderedView) as unknown as ReadRepository<
       typeof transactions.$inferSelect
     >,
   );
   const transactionService = new TransactionService(
     transactionRepo,
-    new DrizzleReadRepository(db, transactionsView),
+    overOptions(new DrizzleReadRepository(db, transactionsView), proposalOptions),
+    new DrizzleReadRepository(db, transactionsPlainView),
+    proposalOptions,
     new DrizzleRepository(db, transactionsConverted),
     accountService,
     cardService,
@@ -446,13 +458,19 @@ export function createServices(
       cryptoCurrencies: cryptoCurrencyService,
       accounts: accountService,
     },
+    refundService,
+    feeService,
+    transact,
   );
   const ruleService = new RuleService(
     new RuleStore(
-      new DrizzleRepository(db, rules),
+      keeping(rules, 'rules'),
       new DrizzleRepository(db, ruleConditions),
-      new DrizzleRepository(db, ruleResults),
-      new DrizzleReadRepository(db, rulesView),
+      keeping(ruleResults, 'rule_results'),
+      keeping(ruleCategories, 'rule_results'),
+      new DrizzleRepository(db, rulePeriods),
+      overOptions(new DrizzleReadRepository(db, rulesView), proposalOptions),
+      new DrizzleReadRepository(db, rulesWithConditionsView),
       transact,
     ),
     new DrizzleReadRepository(db, rulesWithConditionsView),
@@ -466,15 +484,19 @@ export function createServices(
     now,
   );
   const proposalService = new ProposalService(
-    new DrizzleRepository(db, proposalCandidates),
-    new DrizzleReadRepository(db, transactionProposalKindsView),
+    keeping(proposalCandidates, 'candidates'),
+    overOptions(new DrizzleReadRepository(db, transactionProposalKindsView), proposalOptions),
+    proposalOptions,
     new DrizzleReadRepository(db, transactions),
     ruleService,
     transactionService,
     transactionLinkService,
+    statementService,
+    rateService,
     stockService,
     accountService,
     currencyService,
+    transact,
   );
   const taxesDueService = new TaxesDueService(
     new DrizzleReadRepository(db, incomesView),

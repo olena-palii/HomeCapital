@@ -128,7 +128,7 @@ describe('RuleService', () => {
     });
     addRule({ name: 'Household', category_id: household.id });
     const names = (options: Parameters<typeof services.rules.list>[0]) =>
-      services.rules.list(options).items.map((rule) => rule.name);
+      services.rules.list({ kind: ['custom'], ...options }).items.map((rule) => rule.name);
 
     expect(names({ result: ['ignore'] })).toEqual(['Online store']);
     expect(names({ result: ['incomes', 'expenses'] })).toEqual(['Household', 'Online store', 'Silpo groceries']);
@@ -170,7 +170,9 @@ describe('RuleService', () => {
     addRule({ name: 'Fees', priority: 50 });
     addRule({ name: 'General', priority: -10 });
 
-    const names = services.rules.list({ sortBy: 'priority', sortOrder: 'desc' }).items.map((rule) => rule.name);
+    const names = services.rules
+      .list({ kind: ['custom'], sortBy: 'priority', sortOrder: 'desc' })
+      .items.map((rule) => rule.name);
 
     expect(names).toEqual(['Fees', 'Shop', 'General']);
   });
@@ -229,6 +231,22 @@ describe('RuleService', () => {
     expect(issue({ field: 'amount', operator: 'between', values: [1] })).toEqual({
       field: 'conditions',
       message: 'Condition 1: operator "between" takes two values',
+    });
+    expect(issue({ field: 'bank_category', operator: 'is not between', values: [1] })).toEqual({
+      field: 'conditions',
+      message: 'Condition 1: operator "is not between" takes two values',
+    });
+    expect(issue({ field: 'bank_category', operator: 'is not between', values: [4999, 4000] })).toEqual({
+      field: 'conditions',
+      message: 'Condition 1: operator "is not between" takes the smaller value first',
+    });
+    expect(issue({ field: 'bank_category', operator: 'is greater or equal', values: ['5411'] })).toEqual({
+      field: 'conditions',
+      message: 'Condition 1: operator "is greater or equal" takes only numbers',
+    });
+    expect(issue({ field: 'date', operator: 'is not between', values: ['2026-03-01', '2026-03-31'] })).toEqual({
+      field: 'conditions',
+      message: 'Condition 1: Date does not take "is not between"',
     });
     expect(issue({ field: 'description', operator: 'is empty', values: ['x'] })).toEqual({
       field: 'conditions',
@@ -310,6 +328,9 @@ describe('RuleService', () => {
       'greater than',
       'less than',
       'between',
+      'is less or equal',
+      'is greater or equal',
+      'is not between',
     ]);
     expect(operators('institution')).toEqual(['is one of', 'is not one of']);
     expect(operators('amount')).toEqual([
@@ -318,6 +339,9 @@ describe('RuleService', () => {
       'greater than',
       'less than',
       'between',
+      'is less or equal',
+      'is greater or equal',
+      'is not between',
       'is empty',
       'is not empty',
       'is',
@@ -496,7 +520,7 @@ describe('RuleService', () => {
       conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
     });
     const names = (options: Parameters<typeof services.rules.list>[0]) =>
-      services.rules.list(options).items.map((rule) => rule.name);
+      services.rules.list({ kind: ['custom'], ...options }).items.map((rule) => rule.name);
 
     expect(names({})).toEqual(['At Monobank', 'Monthly salary', 'Silpo groceries', 'Zero amount']);
     expect(names({ result: ['expenses'] })).toEqual(['At Monobank', 'Silpo groceries']);
@@ -532,7 +556,7 @@ describe('RuleService', () => {
 
     expect(unwrap(services.rules.delete(one.id))).toEqual({ deleted: 1 });
     expect(unwrap(services.rules.batchDelete([two.id, three.id]))).toMatchObject({ deleted: 2, failed: 0 });
-    expect(services.rules.list({}).items).toEqual([]);
+    expect(services.rules.list({ kind: ['custom'] }).items).toEqual([]);
     // A rule of a name that was deleted is stored again, with only its own conditions.
     const again = unwrap(services.rules.create({ ...addRuleInput(), name: 'One' }));
     expect(services.rules.get(again.id)?.conditions).toHaveLength(1);
@@ -572,7 +596,9 @@ describe('RuleService', () => {
     });
     addRule({ name: 'None', conditions: [{ field: 'description', operator: 'is', values: ['Rent'] }] });
     const counts = (options: Parameters<typeof services.rules.list>[0] = {}) =>
-      services.rules.list(options).items.map(({ name, pending, conflicts }) => [name, pending, conflicts]);
+      services.rules
+        .list({ kind: ['custom'], ...options })
+        .items.map(({ name, pending, conflicts }) => [name, pending, conflicts]);
 
     expect(counts()).toEqual([
       ['None', 0, 0],
@@ -583,6 +609,58 @@ describe('RuleService', () => {
     expect(services.rules.get(small.id)).toMatchObject({ pending: 2, conflicts: 1 });
     expect(counts({ sortBy: 'pending', sortOrder: 'desc' }).map(([name]) => name)).toEqual(['Silpo', 'Small', 'None']);
     expect(counts({ sortBy: 'conflicts', sortOrder: 'asc' }).map(([name]) => name)).toEqual(['None', 'Silpo', 'Small']);
+  });
+
+  it('a rule is saved with the result Transfer of type transfer or atm, and is listed as Transfer or Transfer · ATM', () => {
+    const { services, addRule } = rulesSetup();
+
+    const transfer = addRule({ name: 'Own cards', table: 'transfers', transfer_type: 'transfer' });
+    const atm = addRule({ name: 'Cash', table: 'transfers', transfer_type: 'atm', level: 'sure' });
+
+    expect(services.rules.get(transfer.id)).toMatchObject({
+      result: 'Transfer',
+      results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer', label: 'Transfer' }],
+    });
+    expect(services.rules.get(atm.id)).toMatchObject({
+      result: 'Transfer · ATM',
+      level: 'sure',
+      results: [{ table: 'transfers', transfer_type: 'atm', label: 'Transfer · ATM' }],
+    });
+  });
+
+  it('a result Transfer keeps no value of another table, and another result keeps no transfer type', () => {
+    const { services, addRule, groceries } = rulesSetup();
+
+    const transfer = addRule({
+      name: 'Own cards',
+      table: 'transfers',
+      transfer_type: 'atm',
+      category_id: groceries.id,
+      commission_type: 'banking',
+    });
+    const expense = addRule({ name: 'Shop', transfer_type: 'atm' });
+    const plain = addRule({ name: 'Plain', table: 'transfers', transfer_type: undefined });
+
+    expect(services.rules.get(transfer.id)?.results).toEqual([
+      expect.objectContaining({ table: 'transfers', transfer_type: 'atm', category_id: null, commission_type: null }),
+    ]);
+    expect(services.rules.get(expense.id)?.results).toEqual([
+      expect.objectContaining({ table: 'expenses', category_id: groceries.id, transfer_type: null }),
+    ]);
+    expect(services.rules.get(plain.id)?.results).toEqual([
+      expect.objectContaining({ table: 'transfers', transfer_type: 'transfer' }),
+    ]);
+  });
+
+  it('the filter by result keeps the rules with a result Transfer', () => {
+    const { services, addRule } = rulesSetup();
+    addRule({ name: 'Shop' });
+    addRule({
+      name: 'Own cards',
+      results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }, { action: 'ignore' }],
+    });
+
+    expect(services.rules.list({ result: ['transfers'] }).items.map((rule) => rule.name)).toEqual(['Own cards']);
   });
 });
 

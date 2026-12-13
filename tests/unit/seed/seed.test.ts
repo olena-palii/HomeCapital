@@ -98,15 +98,17 @@ describe('loadSeeds', () => {
     const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
     loadSeeds(services, dir);
     expect(
-      services.rules.list().items.map(({ name, enabled, conditions, results, level, priority, origin }) => ({
-        name,
-        enabled,
-        conditions,
-        results: results.map(({ action, table }) => ({ action, table })),
-        level,
-        priority,
-        origin,
-      })),
+      services.rules
+        .list({ kind: ['custom'] })
+        .items.map(({ name, enabled, conditions, results, level, priority, origin }) => ({
+          name,
+          enabled,
+          conditions,
+          results: results.map(({ action, table }) => ({ action, table })),
+          level,
+          priority,
+          origin,
+        })),
     ).toEqual([
       {
         name: 'Zero amount',

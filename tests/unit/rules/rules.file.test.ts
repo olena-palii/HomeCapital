@@ -40,7 +40,7 @@ const ignoreRule = (name: string, values: Partial<RuleInput> = {}): RuleInput =>
 
 /** The stored rules without their system columns, by name. */
 function storedRules(services: Services) {
-  return services.rules.list({ size: 100 }).items.map((rule) => ({
+  return services.rules.list({ kind: ['custom'], size: 100 }).items.map((rule) => ({
     name: rule.name,
     enabled: rule.enabled,
     conditions: rule.conditions,
@@ -48,6 +48,9 @@ function storedRules(services: Services) {
     level: rule.level,
   }));
 }
+
+/** The rules of the user of a written rules file: those without a kind. */
+const ownRules = (text: string) => (JSON.parse(text) as { kind?: string }[]).filter((rule) => rule.kind === undefined);
 
 /** The text of a rules file of these rules. */
 const fileOf = (rules: unknown[]) => JSON.stringify(rules);
@@ -79,7 +82,7 @@ describe('RuleService: rules as a file', () => {
 
     expect(unwrap(await services.rules.exportFile())).toMatchObject({ saved: true });
 
-    expect(JSON.parse(saved())).toEqual([
+    expect(ownRules(saved())).toEqual([
       {
         name: 'Monthly salary',
         enabled: false,
@@ -130,7 +133,7 @@ describe('RuleService: rules as a file', () => {
     );
     unwrap(await source.services.rules.exportFile());
 
-    expect(JSON.parse(source.saved())).toEqual([
+    expect(ownRules(source.saved())).toEqual([
       {
         name: 'Online store',
         enabled: true,
@@ -146,12 +149,12 @@ describe('RuleService: rules as a file', () => {
     ]);
     const target = withFile();
     expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ imported: 1, failed: [] });
-    expect(target.services.rules.list({}).items[0]).toMatchObject({
+    expect(target.services.rules.list({ kind: ['custom'] }).items[0]).toMatchObject({
       result: '3 options',
       level: 'choice',
       results: [{ label: 'Expense · Groceries' }, { label: 'Ignore' }, { label: 'Income · Salary' }],
     });
-    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 1, existing: [] });
+    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 7, existing: [] });
   });
 
   it('exportFile writes the priority of every rule, and importFile reads a rule without it as 0', async () => {
@@ -161,10 +164,7 @@ describe('RuleService: rules as a file', () => {
     unwrap(await source.services.rules.exportFile());
 
     expect(
-      (JSON.parse(source.saved()) as { name: string; priority: number }[]).map(({ name, priority }) => [
-        name,
-        priority,
-      ]),
+      (ownRules(source.saved()) as { name: string; priority: number }[]).map(({ name, priority }) => [name, priority]),
     ).toEqual([
       ['Card check', 0],
       ['Zero amount', 100],
@@ -175,7 +175,9 @@ describe('RuleService: rules as a file', () => {
         fileOf([ignoreRule('Without priority'), ignoreRule('General', { priority: -10 })]),
       ),
     );
-    expect(target.services.rules.list({}).items.map(({ name, priority }) => [name, priority])).toEqual([
+    expect(
+      target.services.rules.list({ kind: ['custom'] }).items.map(({ name, priority }) => [name, priority]),
+    ).toEqual([
       ['General', -10],
       ['Without priority', 0],
     ]);
@@ -219,7 +221,7 @@ describe('RuleService: rules as a file', () => {
     expect(unwrap(target.services.rules.importFile(source.saved()))).toEqual({
       imported: 2,
       replaced: 0,
-      duplicates: 0,
+      duplicates: 6,
       failed: [],
       existing: [],
     });
@@ -360,7 +362,9 @@ describe('RuleService: rules as a file', () => {
     unwrap(services.rules.importFile(file, { replace: true }));
 
     expect(
-      services.rules.list({ size: 100 }).items.map(({ enabled, level, priority }) => ({ enabled, level, priority })),
+      services.rules
+        .list({ kind: ['custom'], size: 100 })
+        .items.map(({ enabled, level, priority }) => ({ enabled, level, priority })),
     ).toEqual([{ enabled: true, level: 'suggestion', priority: 0 }]);
     expect(unwrap(services.rules.importFile(file))).toMatchObject({ replaced: 0, duplicates: 1, existing: [] });
   });
@@ -388,5 +392,365 @@ describe('RuleService: rules as a file', () => {
     expect(services.rules.importFile('{"rules": []}')).toEqual(rejected);
     expect(services.rules.importFile(fileOf([ignoreRule('Zero amount'), 'Card check']))).toEqual(rejected);
     expect(storedRules(services)).toEqual([]);
+  });
+
+  it('a rules file writes and reads a result Transfer with its type', async () => {
+    const { services, saved } = withFile();
+    unwrap(
+      services.rules.create(
+        ignoreRule('Cash', { results: [{ action: 'create', table: 'transfers', transfer_type: 'atm' }] }),
+      ),
+    );
+
+    unwrap(await services.rules.exportFile());
+    const written = JSON.parse(saved()) as { name: string; results: unknown[] }[];
+    const target = withFile().services;
+    const imported = unwrap(target.rules.importFile(saved()));
+
+    expect(written.find((rule) => rule.name === 'Cash')?.results).toEqual([
+      { action: 'create', table: 'transfers', transfer_type: 'atm' },
+    ]);
+    expect(imported).toMatchObject({ imported: 1, failed: [] });
+    expect(target.rules.list({ kind: ['custom'] }).items[0]).toMatchObject({
+      result: 'Transfer · ATM',
+      results: [{ table: 'transfers', transfer_type: 'atm' }],
+    });
+  });
+
+  it('exportFile writes the built-in rules with their kind, enabled, priority, limits, and conditions, and no results', async () => {
+    const { services, mono, saved } = withFile();
+    const refund = services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'refund');
+    unwrap(
+      services.rules.update(refund?.id ?? 0, {
+        enabled: false,
+        conditions: [{ field: 'institution', operator: 'is one of', values: [mono.id] }],
+      }),
+    );
+    unwrap(services.rules.create(ignoreRule('Zero amount')));
+
+    unwrap(await services.rules.exportFile());
+
+    expect(JSON.parse(saved())).toEqual([
+      {
+        name: 'Opposite side of transfer',
+        kind: 'transfer',
+        enabled: true,
+        priority: 80,
+        exact_days: 2,
+        close_days: 10,
+        close_percent: 3,
+        conditions: [],
+      },
+      {
+        name: 'Opposite side of cash transfer',
+        kind: 'cash',
+        enabled: true,
+        priority: 80,
+        exact_days: 2,
+        close_days: 10,
+        close_percent: 3,
+        conditions: [],
+      },
+      {
+        name: 'Refund of operation',
+        kind: 'refund',
+        enabled: false,
+        priority: 70,
+        exact_days: 30,
+        close_days: 90,
+        conditions: [{ field: 'institution', operator: 'is one of', values: ['Monobank'] }],
+      },
+      {
+        name: 'Commission of transaction',
+        kind: 'commission',
+        enabled: true,
+        priority: 80,
+        close_days: 0,
+        close_percent: 10,
+        conditions: [],
+      },
+      {
+        name: 'Tax withheld of income',
+        kind: 'tax',
+        enabled: true,
+        priority: 80,
+        exact_days: 0,
+        close_days: 3,
+        conditions: [],
+      },
+      { name: 'Vacations', kind: 'vacation', enabled: true, categories: [], periods: [], conditions: [] },
+      {
+        name: 'Zero amount',
+        enabled: true,
+        conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
+        results: [{ action: 'ignore' }],
+        level: 'sure',
+        priority: 0,
+      },
+    ]);
+  });
+
+  it('a file exported and imported back stores nothing: its built-in rules are duplicates', async () => {
+    const { services, mono, saved } = withFile();
+    const transfer = services.rules.list({ kind: ['builtin'] }).items[0];
+    unwrap(
+      services.rules.update(transfer.id, {
+        priority: 70,
+        close_percent: 5,
+        conditions: [{ field: 'institution', operator: 'is one of', values: [mono.id] }],
+      }),
+    );
+    unwrap(services.rules.create(ignoreRule('Zero amount')));
+    unwrap(await services.rules.exportFile());
+    const before = services.rules.list({ size: 100 }).items;
+
+    expect(unwrap(services.rules.importFile(saved()))).toEqual({
+      imported: 0,
+      replaced: 0,
+      duplicates: 7,
+      failed: [],
+      existing: [],
+    });
+    expect(services.rules.list({ size: 100 }).items).toEqual(before);
+  });
+
+  it('a built-in rule of a file that differs from the stored one is named in the question with the stored names, and nothing is stored without Replace', () => {
+    const { services } = withFile();
+    unwrap(services.rules.create(ignoreRule('Zero amount')));
+    const before = services.rules.list({ size: 100 }).items;
+    const file = fileOf([
+      {
+        name: 'Refund of operation',
+        kind: 'refund',
+        enabled: false,
+        priority: 80,
+        exact_days: 30,
+        close_days: 90,
+        conditions: [],
+      },
+      ignoreRule('Zero amount', { priority: 5 }),
+      ignoreRule('New rule'),
+    ]);
+
+    expect(unwrap(services.rules.importFile(file))).toEqual({
+      imported: 0,
+      replaced: 0,
+      duplicates: 0,
+      failed: [],
+      existing: ['Refund of operation', 'Zero amount'],
+    });
+    expect(services.rules.list({ size: 100 }).items).toEqual(before);
+  });
+
+  it('Replace writes the enabled, priority, limits, and conditions of the built-in rule of the file, and gives the proposals again', () => {
+    const { services, mono, black } = withFile();
+    const savings = addAccount(services, { institution_id: mono.id, name: 'Savings', account_number: '26209999' });
+    const header = ['date', 'original_amount', 'original_currency', 'bank_description'];
+    for (const [account, amount] of [
+      [black.id, '-100'],
+      [savings.id, '100'],
+    ] as const)
+      unwrap(
+        services.transactions.importStatement(
+          [
+            {
+              name: 'Transactions',
+              rows: [header, ['2026-03-03', amount, 'EUR', `Move ${amount}`]],
+              columns: Object.fromEntries(header.map((key) => [key, key])),
+            },
+          ],
+          { institution_id: mono.id, account_id: account, file_name: 'statement.csv' },
+        ),
+      );
+    const level = () => services.transactions.list({ size: 10 }).items.map((row) => row.proposal?.level);
+    expect(level()).toEqual(['sure', 'sure']);
+    const file = fileOf([
+      {
+        name: 'Opposite side of transfer',
+        kind: 'transfer',
+        enabled: false,
+        priority: 70,
+        exact_days: 1,
+        close_days: 4,
+        close_percent: 2,
+        conditions: [{ field: 'institution', operator: 'is one of', values: ['Monobank'] }],
+      },
+    ]);
+
+    expect(unwrap(services.rules.importFile(file, { replace: true }))).toMatchObject({ replaced: 1, failed: [] });
+    expect(services.rules.list({ kind: ['builtin'] }).items[0]).toMatchObject({
+      name: 'Opposite side of transfer',
+      kind: 'transfer',
+      enabled: false,
+      priority: 70,
+      exact_days: 1,
+      close_days: 4,
+      close_percent: 2,
+      conditions: [{ field: 'institution', operator: 'is one of', values: [mono.id] }],
+      result: 'Transfer to it',
+      results: [],
+    });
+    expect(level()).toEqual(['unmatched', 'unmatched']);
+  });
+
+  it('a file without a built-in rule leaves the stored ones as they are', () => {
+    const { services } = withFile();
+    const tax = services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'tax');
+    unwrap(services.rules.update(tax?.id ?? 0, { enabled: false, priority: 10 }));
+    const before = services.rules.list({ kind: ['builtin'] }).items;
+
+    expect(unwrap(services.rules.importFile(fileOf([ignoreRule('Zero amount')]), { replace: true }))).toMatchObject({
+      imported: 1,
+    });
+    expect(services.rules.list({ kind: ['builtin'] }).items).toEqual(before);
+  });
+
+  it('a built-in rule of a file with an unknown kind, a kind twice, another name, a result, or a level fails with its place, and the other rules are stored', () => {
+    const { services } = withFile();
+    const tax = { name: 'Tax withheld of income', kind: 'tax', enabled: true, priority: 80, conditions: [] };
+    const file = fileOf([
+      { ...tax, name: 'Fees', kind: 'fee' },
+      tax,
+      { ...tax, priority: 50 },
+      {
+        name: 'Withheld tax',
+        kind: 'refund',
+        enabled: true,
+        priority: 80,
+        exact_days: 30,
+        close_days: 90,
+        conditions: [],
+      },
+      { name: 'Commission of transaction', kind: 'commission', results: [{ action: 'ignore' }], conditions: [] },
+      { name: 'Opposite side of transfer', kind: 'transfer', level: 'sure', conditions: [] },
+      ignoreRule('Zero amount'),
+    ]);
+
+    expect(unwrap(services.rules.importFile(file))).toEqual({
+      imported: 1,
+      replaced: 0,
+      duplicates: 1,
+      failed: [
+        { place: 1, name: 'Fees', message: 'Rule kind "fee" is not known' },
+        { place: 3, name: 'Tax withheld of income', message: 'Rule "Tax withheld of income" is in the file twice' },
+        { place: 4, name: 'Withheld tax', message: 'A built-in rule keeps its name and its result' },
+        { place: 5, name: 'Commission of transaction', message: 'A built-in rule keeps its name and its result' },
+        { place: 6, name: 'Opposite side of transfer', message: 'A built-in rule keeps its name and its result' },
+      ],
+      existing: [],
+    });
+    expect(storedRules(services).map((rule) => rule.name)).toEqual(['Zero amount']);
+  });
+
+  it('a limit of a built-in rule of a file that update refuses fails with its place and its message', () => {
+    const { services } = withFile();
+    const refund = { name: 'Refund of operation', kind: 'refund', enabled: true, priority: 80, conditions: [] };
+    const file = fileOf([
+      ignoreRule('Zero amount'),
+      { ...refund, exact_days: 40, close_days: 20 },
+      { name: 'Opposite side of transfer', kind: 'transfer', close_percent: 150, conditions: [] },
+    ]);
+
+    expect(unwrap(services.rules.importFile(file, { replace: true })).failed).toEqual([
+      { place: 2, name: 'Refund of operation', message: 'Close days cannot be below exact days' },
+      { place: 3, name: 'Opposite side of transfer', message: 'Close percent must be a whole number from 0 to 100' },
+    ]);
+    expect(services.rules.list({ kind: ['builtin'] }).items.map((rule) => rule.close_days)).toEqual([
+      10,
+      10,
+      90,
+      0,
+      3,
+      null,
+    ]);
+  });
+
+  describe('Vacations', () => {
+    const july = { date_from: '2027-07-01', date_to: '2027-07-14' };
+    const winter = { date_from: '2026-12-24', date_to: '2026-12-31' };
+    const conditions = [{ field: 'description', operator: 'does not contain', values: ['rent'] }];
+    /** Vacations as the services store it. */
+    const vacations = (services: Services) => {
+      const rule = services.rules.list({ kind: ['builtin'] }).items.find((each) => each.kind === 'vacation');
+      if (!rule) throw new Error('No rule Vacations');
+      return rule;
+    };
+    /** `withFile` with the categories Vacation and Household, and Vacations set with both periods. */
+    function withVacations() {
+      const base = withFile();
+      const vacation = unwrap(base.services.categories.create({ name: 'Vacation' }));
+      const household = unwrap(base.services.categories.create({ name: 'Household' }));
+      unwrap(
+        base.services.rules.update(vacations(base.services).id, {
+          category_id: vacation.id,
+          category_ids: [base.groceries.id, household.id],
+          periods: [winter, july],
+          conditions,
+        }),
+      );
+      return { ...base, vacation, household };
+    }
+
+    it('a rules file writes Vacations with its category and categories by name, its periods, and its conditions, and reads them back', async () => {
+      const source = withVacations();
+      unwrap(await source.services.rules.exportFile());
+      const written = (JSON.parse(source.saved()) as { kind?: string }[]).find((rule) => rule.kind === 'vacation');
+      const target = withFile();
+      // The categories of the target have other ids than those of the source.
+      const household = unwrap(target.services.categories.create({ name: 'Household' }));
+      const vacation = unwrap(target.services.categories.create({ name: 'Vacation' }));
+
+      expect(written).toEqual({
+        name: 'Vacations',
+        kind: 'vacation',
+        enabled: true,
+        category: 'Vacation',
+        categories: ['Groceries', 'Household'],
+        periods: [july, winter],
+        conditions,
+      });
+      expect(unwrap(target.services.rules.importFile(source.saved(), { replace: true }))).toMatchObject({
+        replaced: 1,
+        failed: [],
+      });
+      expect(vacations(target.services)).toMatchObject({
+        enabled: true,
+        result: 'Expense · Vacation',
+        results: [{ category_id: vacation.id }],
+        vacation_category_ids: [target.groceries.id, household.id].sort((a, b) => a - b),
+        periods: [july, winter],
+        conditions,
+      });
+      expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({
+        replaced: 0,
+        duplicates: 6,
+        existing: [],
+      });
+    });
+
+    it('a rules file with a category of Vacations the database does not have fails the rule with its place', () => {
+      const { services } = withFile();
+      const rule = { name: 'Vacations', kind: 'vacation', enabled: true, periods: [july], conditions: [] };
+      const file = fileOf([ignoreRule('Zero amount'), { ...rule, category: 'Trips', categories: ['Groceries'] }]);
+      const other = fileOf([{ ...rule, categories: ['Groceries', 'Fuel'] }]);
+
+      expect(unwrap(services.rules.importFile(file, { replace: true }))).toMatchObject({
+        imported: 1,
+        failed: [{ place: 2, name: 'Vacations', message: 'Category "Trips" is not found' }],
+      });
+      expect(unwrap(services.rules.importFile(other, { replace: true })).failed).toEqual([
+        { place: 1, name: 'Vacations', message: 'Category "Fuel" is not found' },
+      ]);
+      expect(vacations(services)).toMatchObject({ results: [], vacation_category_ids: [], periods: [] });
+    });
+
+    it('a rules file without Vacations leaves the stored one as it is', () => {
+      const { services } = withVacations();
+      const before = vacations(services);
+
+      unwrap(services.rules.importFile(fileOf([ignoreRule('Zero amount')]), { replace: true }));
+
+      expect(vacations(services)).toEqual(before);
+    });
   });
 });

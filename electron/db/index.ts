@@ -8,3 +8,4 @@ export * from './snapshots';
 export * from './backup';
 export * from './launch';
 export * from './transaction-order';
+export * from './proposal-options';

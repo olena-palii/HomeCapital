@@ -421,7 +421,7 @@ describe('Transactions page', () => {
     await screen.getByRole('button', { name: 'Filters' }).click();
     const panel = screen.getByRole('region', { name: 'Filters' });
     await panel.getByRole('group', { name: 'Flow' }).getByRole('button', { name: 'Money Out' }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ flow: ['out'] });
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ flow: ['out'], withProposals: false });
     await panel.getByRole('group', { name: 'Bank Status' }).getByRole('combobox').click();
     await expect.element(browser.getByRole('option', { name: 'Pending' })).toBeVisible();
     expect(optionNames()).toEqual(expect.arrayContaining(['Done', 'Pending']));

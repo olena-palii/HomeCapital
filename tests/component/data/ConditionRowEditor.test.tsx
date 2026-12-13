@@ -138,7 +138,7 @@ describe('ConditionRowEditor', () => {
   });
 
   it('a number operator on a text field takes a number box, and a text operator on a number field a text box', async () => {
-    const shared = ['contains', 'ends with', 'equals', 'between'];
+    const shared = ['contains', 'ends with', 'equals', 'between', 'is not between', 'is greater or equal'];
     const onChange = vi.fn();
     const both: ConditionFieldOption[] = [
       { value: 'bank_category', label: 'Bank Category', kind: 'text', operators: shared },
@@ -157,6 +157,13 @@ describe('ConditionRowEditor', () => {
     const screen = await render(editor({ field: 'bank_category', operator: 'between', values: ['3000', '3299'] }));
     await expect.element(screen.getByRole('textbox', { name: 'Minimum' })).toHaveValue('3000');
     await expect.element(screen.getByRole('textbox', { name: 'Maximum' })).toHaveValue('3299');
+
+    await screen.rerender(editor({ field: 'bank_category', operator: 'is not between', values: ['4000', '4999'] }));
+    await expect.element(screen.getByRole('textbox', { name: 'Minimum' })).toHaveValue('4000');
+    await expect.element(screen.getByRole('textbox', { name: 'Maximum' })).toHaveValue('4999');
+
+    await screen.rerender(editor({ field: 'bank_category', operator: 'is greater or equal', values: ['5411'] }));
+    await expect.element(screen.getByRole('textbox', { name: 'Value' })).toHaveAttribute('placeholder', '0.00');
 
     await screen.rerender(editor({ field: 'amount', operator: 'ends with', values: ['.99'] }));
     await expect.element(screen.getByRole('textbox', { name: 'Value' })).toHaveAttribute('placeholder', 'Enter text');

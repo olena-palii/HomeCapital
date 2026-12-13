@@ -76,6 +76,9 @@ const FIT_WITHOUT_VALUE: readonly RuleOperator[] = [
   'does not end with',
   'does not end with any of',
   'does not equal',
+  'is less or equal',
+  'is greater or equal',
+  'is not between',
 ];
 
 /** How text holds a value of a condition: contains it, starts with it, or ends with it. */
@@ -123,7 +126,13 @@ export const NUMBER_OPERATORS: readonly RuleOperator[] = [
   'greater than',
   'less than',
   'between',
+  'is less or equal',
+  'is greater or equal',
+  'is not between',
 ];
+
+/** The operators that take two values: the ends of what they fit or leave out. */
+const RANGES: readonly RuleOperator[] = ['between', 'is not between'];
 
 /** A whole text that is a number: an optional sign, digits, and decimals after a point. */
 const NUMBER_TEXT = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
@@ -167,7 +176,7 @@ export function fits(condition: RuleCondition, transaction: RuleTransaction): bo
   // A number operator on a text that is not a number fits as on a transaction without the value.
   const numeric = (kind === 'text' || kind === 'number') && NUMBER_OPERATORS.includes(operator);
   const value = numeric ? asNumber(stored) : stored;
-  if (value === undefined) return operator === 'does not equal';
+  if (value === undefined) return FIT_WITHOUT_VALUE.includes(operator);
   const [first, second] = values;
   const order = (other: unknown) => compare(kind, numeric, value, other);
   const part = PARTS[operator];
@@ -196,8 +205,14 @@ export function fits(condition: RuleCondition, transaction: RuleTransaction): bo
     case 'less than':
     case 'before':
       return order(first) < 0;
+    case 'is less or equal':
+      return order(first) <= 0;
+    case 'is greater or equal':
+      return order(first) >= 0;
     case 'between':
       return order(first) >= 0 && order(second) <= 0;
+    case 'is not between':
+      return order(first) < 0 || order(second) > 0;
     default:
       return false;
   }
@@ -230,7 +245,7 @@ export function reasonOf(condition: RuleCondition, names: RuleNames): string {
     return named === undefined ? DELETED : `"${named}"`;
   };
   const values = condition.values.map(shown);
-  const text = condition.operator === 'between' ? values.join(' and ') : values.join(', ');
+  const text = RANGES.includes(condition.operator) ? values.join(' and ') : values.join(', ');
   return [label, condition.operator, text].filter((part) => part !== '').join(' ');
 }
 
@@ -273,7 +288,7 @@ export const RULE_OPERATORS: Record<RuleFieldKind, readonly RuleOperator[]> = {
 /** How many values an operator takes: none, one, two, or one or more. */
 export function valueCount(operator: RuleOperator): 'none' | 'one' | 'two' | 'many' {
   if (operator === 'is empty' || operator === 'is not empty') return 'none';
-  if (operator === 'between') return 'two';
+  if (RANGES.includes(operator)) return 'two';
   if (LISTS.includes(operator)) return 'many';
   return 'one';
 }
@@ -320,7 +335,8 @@ export const errorNoCondition = 'A rule needs a condition';
 
 /**
  * Why a condition cannot be stored, naming it by its place: its field does not take its operator, its values are
- * not of the kind of the field or not as many as the operator takes, or `between` has the larger value first.
+ * not of the kind of the field or not as many as the operator takes, or `between` or `is not between` has the larger
+ * value first.
  * @param condition - the condition as sent.
  * @param index - its place in the rule, from 0.
  * @returns the message; none for a condition that can be stored.
@@ -348,7 +364,7 @@ export function conditionIssue(condition: unknown, index: number): string | unde
   // Between the larger value and the smaller one no value fits.
   const numeric =
     (spec.kind === 'text' || spec.kind === 'number') && NUMBER_OPERATORS.includes(operator as RuleOperator);
-  if (operator === 'between' && compare(spec.kind, numeric, list[0], list[1]) > 0)
+  if (RANGES.includes(operator as RuleOperator) && compare(spec.kind, numeric, list[0], list[1]) > 0)
     return `${named} takes the ${spec.kind === 'date' ? 'earlier date' : 'smaller value'} first`;
   return undefined;
 }

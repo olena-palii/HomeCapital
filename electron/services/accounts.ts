@@ -347,6 +347,7 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
   private transferCount?: (accountId: number) => number;
   private cardCurrencies?: (accountId: number) => (string | null)[];
   private statementImports?: StatementImportsSource;
+  private readonly writtenListeners: (() => void)[] = [];
   /** The accounts of the rows of the running import read so far; none outside an import. */
   private importing?: Pick<AccountDto, 'institution_id' | 'name' | 'account_number' | 'iban'>[];
   /** What the running import knows about start balances; none outside an import. */
@@ -753,6 +754,20 @@ export class AccountService extends ImportService<AccountDto, AccountInsert, Fie
     const one = found.length === 1 ? found[0] : active.length === 1 ? active[0] : undefined;
     if (one) return { ok: true, data: one };
     return fail(found.length === 0 ? `Couldn't find the ${role} by ${parts}` : `Several ${role}s match ${parts}`);
+  }
+
+  /**
+   * Registers a listener of written accounts: created, updated, or imported ones.
+   * @param listener - called after accounts were written.
+   */
+  onWritten(listener: () => void): void {
+    this.writtenListeners.push(listener);
+  }
+
+  /** Tells the listeners that accounts were written. */
+  protected override afterWrite(rows: AccountDto[]): void {
+    super.afterWrite(rows);
+    for (const listener of this.writtenListeners) listener();
   }
 
   /**

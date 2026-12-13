@@ -79,7 +79,7 @@ describe('DataTransferService.exportAll', () => {
         transfers: 2,
       },
       formats: 0,
-      rules: 0,
+      rules: 6,
     });
   });
 
@@ -385,7 +385,7 @@ describe('DataTransferService.removeAll', () => {
       path: folder,
       rows: Object.fromEntries(TABLES.map((table) => [table, 0])),
       formats: 0,
-      rules: 0,
+      rules: 6,
     });
   });
 
@@ -531,9 +531,9 @@ describe('DataTransferService: rules', () => {
     const source = newDataTransferServices(folder);
     fill(source);
     addRule(source);
-    expect(unwrap(await source.dataTransfer.exportAll())).toMatchObject({ rules: 1 });
-    const file = JSON.parse(readFileSync(path.join(folder, 'rules.json'), 'utf8')) as { name: string }[];
-    expect(file.map((rule) => rule.name)).toEqual(['Food at Monobank']);
+    expect(unwrap(await source.dataTransfer.exportAll())).toMatchObject({ rules: 7 });
+    const file = JSON.parse(readFileSync(path.join(folder, 'rules.json'), 'utf8')) as { name: string; kind?: string }[];
+    expect(file.filter((rule) => rule.kind === undefined).map((rule) => rule.name)).toEqual(['Food at Monobank']);
   });
 
   it('Remove All Data removes the rules', () => {
@@ -543,7 +543,47 @@ describe('DataTransferService: rules', () => {
 
     unwrap(services.dataTransfer.removeAll());
 
-    expect(services.rules.list({}).total).toBe(0);
+    expect(services.rules.list({ kind: ['custom'] }).total).toBe(0);
     expect(services.categories.choices().map((category) => category.name)).toEqual(['Unknown']);
+  });
+
+  it('Remove All Data deletes the rules of the user and gives the built-in rules their first enabled, priority, and limits, and no conditions', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    addRule(services);
+    const [transfer, refund] = services.rules.list({ kind: ['builtin'] }).items;
+    const institution = services.institutions.list({}).items[0].id;
+    unwrap(
+      services.rules.update(transfer.id, {
+        enabled: false,
+        priority: 5,
+        exact_days: 0,
+        close_days: 1,
+        close_percent: 0,
+        conditions: [{ field: 'institution', operator: 'is one of', values: [institution] }],
+      }),
+    );
+    unwrap(services.rules.update(refund.id, { exact_days: 3, close_days: 4 }));
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(
+      services.rules
+        .list({ size: 100 })
+        .items.map(({ name, enabled, priority, exact_days, close_days, close_percent, conditions }) => ({
+          name,
+          enabled,
+          priority,
+          limits: [exact_days, close_days, close_percent],
+          conditions,
+        })),
+    ).toEqual([
+      { name: 'Opposite side of transfer', enabled: true, priority: 80, limits: [2, 10, 3], conditions: [] },
+      { name: 'Opposite side of cash transfer', enabled: true, priority: 80, limits: [2, 10, 3], conditions: [] },
+      { name: 'Refund of operation', enabled: true, priority: 70, limits: [30, 90, null], conditions: [] },
+      { name: 'Commission of transaction', enabled: true, priority: 80, limits: [null, 0, 10], conditions: [] },
+      { name: 'Tax withheld of income', enabled: true, priority: 80, limits: [0, 3, null], conditions: [] },
+      { name: 'Vacations', enabled: true, priority: 0, limits: [null, null, null], conditions: [] },
+    ]);
   });
 });

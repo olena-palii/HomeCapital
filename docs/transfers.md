@@ -33,8 +33,8 @@ expense or an income, with what was sent and what was received each kept on its 
       Two amounts are the same when they are the same to 2 decimals.
 - [ ] An account is any account of [Accounts](accounts.md), of Cash too. A side whose account has a currency takes
       that currency; another one is rejected with `<CCY> Account is selected`, under the currency of that side.
-- [ ] With both sides, the received date is not before the sent date:
-      `Received date cannot be before the sent date`.
+- [ ] With both sides, the received date is at most 1 day before the sent date, as the dates of a side with a time
+      and of one without can be a day apart: `Received date cannot be more than 1 day before the sent date`.
 - [ ] With both sides in one currency, the received amount is not greater than the sent amount:
       `Received amount cannot be greater than the sent amount`, under the received amount. Two currencies have no
       such rule.
@@ -131,7 +131,7 @@ into one transfer, and undo a wrong join.
 **Workflow.**
 
 1. User opens a transfer that has only an outgoing side.
-2. The app lists the transfers that have only an incoming side and were received within 10 days after it, closest
+2. The app lists the transfers that have only an incoming side and were received from 1 day before it to 10 days after it, closest
    amount first.
 3. User searches by text to find one further away, and merges the two.
 4. _Alternative:_ user splits a transfer with both sides into two one-sided transfers.
@@ -139,8 +139,9 @@ into one transfer, and undo a wrong join.
 **Rules.**
 
 - [ ] The candidates of a transfer with only an outgoing side are the transfers with only an incoming side received
-      from its sent date to 10 days after it. The candidates of a transfer with only an incoming side are the
-      transfers with only an outgoing side sent from 10 days before its received date to that date.
+      from 1 day before its sent date to 10 days after it. The candidates of a transfer with only an incoming side are
+      the transfers with only an outgoing side sent from 10 days before its received date to 1 day after it. A search
+      text lifts the limit of 10 days and keeps the limit of 1 day.
 - [ ] The amount of a candidate is within 10% of the amount of the transfer. An amount in another currency is
       compared in the currency of the transfer, by the stored rate of the date of the candidate, rounded to two
       decimals; a candidate without a stored rate is not one. 100.00 EUR sent has the candidates that received

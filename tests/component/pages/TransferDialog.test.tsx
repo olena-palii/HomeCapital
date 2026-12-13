@@ -431,14 +431,19 @@ describe('Transfer dialog errors and Edit', () => {
   });
 
   it('a value the type changes loses its issue', async () => {
-    const errors = { fields: { received_date: 'Received date cannot be before the sent date' }, message: '' };
+    const errors = {
+      fields: { received_date: 'Received date cannot be more than 1 day before the sent date' },
+      message: '',
+    };
     const { dialog, type, pick } = await open({ errors });
     await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', /White/);
     await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect.element(dialog.getByText('Received date cannot be before the sent date')).toBeVisible();
+    await expect
+      .element(dialog.getByText('Received date cannot be more than 1 day before the sent date'))
+      .toBeVisible();
     await type('ATM').click();
-    expect(dialog.getByText('Received date cannot be before the sent date').query()).toBeNull();
+    expect(dialog.getByText('Received date cannot be more than 1 day before the sent date').query()).toBeNull();
   });
 
   it('while the transfer is saved, Sides, Type, and Edit take no click', async () => {

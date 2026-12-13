@@ -1,6 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { memoryDb, openDb } from '@db';
+import { newBalanceServices } from '../balances/helpers';
 import { HEADER, importInto, row } from '../transactions/helpers';
-import { proposalsSetup, unwrap } from './helpers';
+import { builtInSetup, proposalsSetup, unwrap } from './helpers';
 
 type Setup = ReturnType<typeof proposalsSetup>;
 
@@ -22,7 +28,7 @@ describe('ProposalService.approve', () => {
     const { services, food, tx, statusOf, addRule } = proposalsSetup();
     addRule();
 
-    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved' });
+    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved', approved: 1 });
 
     expect(services.expenses.list({}).items).toMatchObject([
       { original_amount: 45, category_id: food.id, transaction_id: tx('Groceries') },
@@ -37,7 +43,7 @@ describe('ProposalService.approve', () => {
     addRule({ name: 'Fee', conditions: only('To savings'), table: 'commissions', commission_type: 'banking' });
 
     for (const description of ['Salary', 'Purchase', 'To savings'])
-      expect(unwrap(services.proposals.approve(tx(description)))).toEqual({ status: 'approved' });
+      expect(unwrap(services.proposals.approve(tx(description)))).toEqual({ status: 'approved', approved: 1 });
 
     expect(services.incomes.list({}).items).toMatchObject([
       { original_amount: 800, category_id: salary.id, account_id: black.id, date: '2026-03-10' },
@@ -67,7 +73,7 @@ describe('ProposalService.approve', () => {
     dividendOf(setup);
     addRule({ conditions: only('Dividend AAPL'), table: 'dividends' });
 
-    expect(unwrap(services.proposals.approve(tx('Dividend AAPL')))).toEqual({ status: 'approved' });
+    expect(unwrap(services.proposals.approve(tx('Dividend AAPL')))).toEqual({ status: 'approved', approved: 1 });
 
     expect(services.dividends.list({}).items).toMatchObject([
       { original_amount: 25, stock: 'AAPL', broker_id: ibkr.id, transaction_id: tx('Dividend AAPL') },
@@ -93,7 +99,7 @@ describe('ProposalService.approve', () => {
     const { services, tx, statusOf, addRule } = proposalsSetup();
     addRule({ conditions: only('Card check'), action: 'ignore' });
 
-    expect(unwrap(services.proposals.approve(tx('Card check')))).toEqual({ status: 'ignored' });
+    expect(unwrap(services.proposals.approve(tx('Card check')))).toEqual({ status: 'ignored', approved: 0 });
     expect(statusOf(tx('Card check'))).toBe('ignored');
   });
 
@@ -107,7 +113,10 @@ describe('ProposalService.approve', () => {
       ok: false,
       issues: [{ message: 'Choose one of the matches' }],
     });
-    expect(unwrap(services.proposals.approve(tx('Groceries'), ignore?.key))).toEqual({ status: 'ignored' });
+    expect(unwrap(services.proposals.approve(tx('Groceries'), ignore?.key))).toEqual({
+      status: 'ignored',
+      approved: 0,
+    });
     expect(statusOf(tx('Groceries'))).toBe('ignored');
     expect(services.expenses.list({}).total).toBe(0);
   });
@@ -122,7 +131,10 @@ describe('ProposalService.approve', () => {
 
     expect(services.proposals.approve(tx('Groceries'))).toEqual(choose);
     expect(services.proposals.approve(tx('Groceries'), 'no such key')).toEqual(choose);
-    expect(unwrap(services.proposals.approve(tx('Groceries'), expense.key))).toEqual({ status: 'approved' });
+    expect(unwrap(services.proposals.approve(tx('Groceries'), expense.key))).toEqual({
+      status: 'approved',
+      approved: 1,
+    });
     expect(statusOf(tx('Groceries'))).toBe('approved');
     expect(services.expenses.list({}).items).toMatchObject([{ original_amount: 45, category_id: food.id }]);
   });
@@ -205,7 +217,7 @@ describe('ProposalService.batchApprove', () => {
       priority: 10,
     });
 
-    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved' });
+    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved', approved: 1 });
     expect(services.transactions.list({ id: [tx('Groceries')] }).items[0].records).toBe(1);
     expect(unwrap(services.proposals.batchApprove([tx('Purchase'), tx('To savings')]))).toEqual({
       approved: 1,
@@ -228,5 +240,537 @@ describe('ProposalService.batchApprove', () => {
     expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 0, failed: 1 });
 
     expect(ids.map(statusOf)).toEqual(['pending', 'approved']);
+  });
+
+  it('Approve of Transfer makes the outgoing side for money out and the incoming side for money in, of the type of the result, and the transaction is Approved', () => {
+    const { services, black, tx, statusOf, addRule } = proposalsSetup();
+    addRule({ name: 'Savings', conditions: only('To savings'), table: 'transfers', transfer_type: 'transfer' });
+    addRule({ name: 'Cash in', conditions: only('Salary'), table: 'transfers', transfer_type: 'atm' });
+
+    expect(unwrap(services.proposals.approve(tx('To savings')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Salary')))).toEqual({ status: 'approved', approved: 1 });
+
+    const transfers = services.transfers.list({ size: 10, sortBy: 'id', sortOrder: 'asc' }).items;
+    expect(transfers).toMatchObject([
+      { type: 'transfer', from_account_id: black.id, sent_amount: 300, to_account_id: null },
+      { type: 'atm', to_account_id: black.id, received_amount: 800, from_account_id: null },
+    ]);
+    expect([statusOf(tx('To savings')), statusOf(tx('Salary'))]).toEqual(['approved', 'approved']);
+  });
+});
+
+type BuiltIn = ReturnType<typeof builtInSetup>;
+
+/** `-500.00 EUR Out` of Black on 3 Mar, and `+500.00 EUR In` of Card of Privat on 4 Mar. */
+function transferOf(setup: BuiltIn) {
+  setup.file(setup.mono, [{ bank_description: 'Out', original_amount: -500 }]);
+  setup.file(setup.privat, [
+    { bank_description: 'In', original_amount: 500, date: '2026-03-04', account_number: '11112222' },
+  ]);
+}
+
+/** A trade `-1000.00 USD Trade` on 7 Mar of Trading of XTB with the commission `2.00`, and `-2.00 USD Fee`. */
+function tradeAndFee(setup: BuiltIn, values: Record<string, string | number> = {}) {
+  setup.file(setup.xtb, [
+    {
+      bank_description: 'Trade',
+      original_amount: -1000,
+      bank_commission_amount: 2,
+      original_currency: 'USD',
+      date: '2026-03-07',
+      account_number: '33334444',
+      ...values,
+    },
+    {
+      bank_description: 'Fee',
+      original_amount: -2,
+      original_currency: 'USD',
+      date: '2026-03-07',
+      account_number: '33334444',
+    },
+  ]);
+}
+
+/** Makes a record of a table of the whole amount of a transaction with these values. */
+function recordOf(
+  { services }: BuiltIn,
+  id: number,
+  table: Parameters<BuiltIn['services']['transactionLinks']['create']>[1],
+  values = {},
+) {
+  const defaults = unwrap(services.transactionLinks.defaults(id, table));
+  return unwrap(services.transactionLinks.create(id, table, { ...defaults, ...values }));
+}
+
+/** A rule of the user of the transactions of a description: by default Expense of Groceries, Sure. */
+function ruleFor(setup: BuiltIn, description: string, values: Record<string, unknown> = {}) {
+  return unwrap(
+    setup.services.rules.create({
+      name: `Rule ${description}`,
+      conditions: [{ field: 'description', operator: 'is', values: [description] }],
+      results: [{ action: 'create', table: 'expenses', category_id: setup.groceries.id }],
+      level: 'sure',
+      ...values,
+    }),
+  );
+}
+
+/** A purchase `-45.00 UAH SILPO` on 2 Mar approved as an expense, and its two refunds of `45.00` on 10 and 11 Mar. */
+function twoRefunds(setup: BuiltIn) {
+  setup.file(setup.privat, [
+    {
+      bank_description: 'SILPO',
+      original_amount: -45,
+      original_currency: 'UAH',
+      date: '2026-03-02',
+      account_number: '11112222',
+    },
+    {
+      bank_description: 'SILPO later',
+      original_amount: 45,
+      original_currency: 'UAH',
+      date: '2026-03-11',
+      account_number: '11112222',
+    },
+    {
+      bank_description: 'SILPO earlier',
+      original_amount: 45,
+      original_currency: 'UAH',
+      date: '2026-03-10',
+      account_number: '11112222',
+    },
+  ]);
+  recordOf(setup, setup.tx('SILPO'), 'expenses', { category_id: setup.groceries.id });
+}
+
+/** The statuses of transactions by their descriptions. */
+const statuses = ({ services, tx }: BuiltIn, ...descriptions: string[]) =>
+  descriptions.map((description) => [
+    description,
+    services.transactions.list({ id: [tx(description)] }).items[0].status,
+  ]);
+
+/** How many transfers, expenses, commissions, and taxes are stored. */
+const stored = ({ services }: BuiltIn) => [
+  services.transfers.list({ size: 100 }).total,
+  services.expenses.list({ size: 100 }).total,
+  services.commissions.list({ size: 100 }).total,
+  services.taxes.list({ size: 100 }).total,
+];
+
+describe('ProposalService.approve: matches with a target', () => {
+  it('Approve of a transfer proposal approves both transactions, and the other one has no proposal after it', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out')))).toEqual({ status: 'approved', approved: 2 });
+
+    expect(statuses(setup, 'Out', 'In')).toEqual([
+      ['Out', 'approved'],
+      ['In', 'approved'],
+    ]);
+    expect(setup.proposalOf('In')).toBeNull();
+    expect(stored(setup)).toEqual([1, 0, 0, 0]);
+  });
+
+  it('Approve of the one match with the key of another fails with Choose one of the matches, and nothing is written', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+    const [match] = setup.proposalOf('Out')?.matches ?? [];
+    const other = match.key.replace(/\d+$/, String(setup.tx('Out')));
+
+    expect(setup.services.proposals.approve(setup.tx('Out'), other)).toEqual({
+      ok: false,
+      issues: [{ message: 'Choose one of the matches' }],
+    });
+    expect(stored(setup)).toEqual([0, 0, 0, 0]);
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), match.key))).toEqual({
+      status: 'approved',
+      approved: 2,
+    });
+  });
+
+  it('Approve of 2 options without a key fails with Choose one of the matches, and with a key takes that target', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+    setup.file(setup.mono, [{ bank_description: 'Main in', original_amount: 500, account_number: '26205678' }]);
+    const [, second] = setup.proposalOf('Out')?.matches ?? [];
+
+    expect(setup.services.proposals.approve(setup.tx('Out'))).toEqual({
+      ok: false,
+      issues: [{ message: 'Choose one of the matches' }],
+    });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), second.key))).toEqual({
+      status: 'approved',
+      approved: 2,
+    });
+    expect(statuses(setup, 'Out', 'In', 'Main in')).toEqual([
+      ['Out', 'approved'],
+      ['In', 'pending'],
+      ['Main in', 'approved'],
+    ]);
+  });
+
+  it('Approve of a refund, of a commission, and of a tax proposal with an approved target makes the linked record', () => {
+    const setup = builtInSetup();
+    const { services, tx, groceries, salary } = setup;
+    setup.file(setup.privat, [
+      {
+        bank_description: 'SILPO',
+        original_amount: -45,
+        original_currency: 'UAH',
+        date: '2026-03-02',
+        account_number: '11112222',
+      },
+      {
+        bank_description: 'SILPO back',
+        original_amount: 45,
+        original_currency: 'UAH',
+        date: '2026-03-10',
+        account_number: '11112222',
+      },
+    ]);
+    setup.file(setup.xtb, [
+      {
+        bank_description: 'Income',
+        original_amount: 1000,
+        bank_commission_amount: 2,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        bank_asset: 'AAPL',
+        account_number: '33334444',
+      },
+      {
+        bank_description: 'Fee',
+        original_amount: -2,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        account_number: '33334444',
+      },
+      {
+        bank_description: 'Tax',
+        original_amount: -1.5,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        bank_asset: 'AAPL',
+        account_number: '33334444',
+      },
+    ]);
+    const expense = recordOf(setup, tx('SILPO'), 'expenses', { category_id: groceries.id });
+    const income = recordOf(setup, tx('Income'), 'incomes', { category_id: salary.id });
+
+    for (const description of ['SILPO back', 'Fee', 'Tax'])
+      expect(unwrap(services.proposals.approve(tx(description)))).toEqual({ status: 'approved', approved: 1 });
+
+    expect(services.expenses.list({ size: 10 }).items.find((row) => row.original_amount < 0)).toMatchObject({
+      refund_of_id: expense.id,
+    });
+    expect(services.commissions.list({ size: 10 }).items).toMatchObject([{ income_id: income.id, withheld: true }]);
+    expect(services.taxes.list({ size: 10 }).items).toMatchObject([{ income_id: income.id, withheld: true }]);
+  });
+
+  it('Approve of a commission and of a tax of a rule of the user that took the target writes the type and the base of the result, withholding, linked to the record of the target', () => {
+    const setup = builtInSetup();
+    const { services, tx, salary } = setup;
+    setup.file(setup.xtb, [
+      {
+        bank_description: 'Income',
+        original_amount: 1000,
+        bank_commission_amount: 2,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        bank_asset: 'AAPL',
+        account_number: '33334444',
+      },
+      {
+        bank_description: 'Fee',
+        original_amount: -2,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        account_number: '33334444',
+      },
+      {
+        bank_description: 'Tax',
+        original_amount: -1.5,
+        original_currency: 'USD',
+        date: '2026-03-08',
+        bank_asset: 'AAPL',
+        account_number: '33334444',
+      },
+    ]);
+    const income = recordOf(setup, tx('Income'), 'incomes', { category_id: salary.id });
+    ruleFor(setup, 'Fee', { results: [{ action: 'create', table: 'commissions', commission_type: 'broker' }] });
+    ruleFor(setup, 'Tax', { results: [{ action: 'create', table: 'taxes', tax_type: 'tax', tax_base: 'incomes' }] });
+
+    unwrap(services.proposals.approve(tx('Fee')));
+    unwrap(services.proposals.approve(tx('Tax')));
+
+    expect(services.commissions.list({ size: 10 }).items).toMatchObject([
+      { type: 'broker', withheld: true, income_id: income.id },
+    ]);
+    expect(services.taxes.list({ size: 10 }).items).toMatchObject([
+      { type: 'tax', base: 'incomes', withheld: true, income_id: income.id },
+    ]);
+  });
+
+  it('Approve of a match whose target is pending with a Sure proposal approves the target first and then links to its record', () => {
+    const setup = builtInSetup();
+    const { services, tx } = setup;
+    setup.file(setup.privat, [
+      {
+        bank_description: 'SILPO',
+        original_amount: -45,
+        original_currency: 'UAH',
+        date: '2026-03-02',
+        account_number: '11112222',
+      },
+      {
+        bank_description: 'SILPO back',
+        original_amount: 45,
+        original_currency: 'UAH',
+        date: '2026-03-10',
+        account_number: '11112222',
+      },
+    ]);
+    ruleFor(setup, 'SILPO');
+
+    expect(unwrap(services.proposals.approve(tx('SILPO back')))).toEqual({ status: 'approved', approved: 2 });
+
+    const [expense, refund] = services.expenses.list({ size: 10, sortBy: 'id', sortOrder: 'asc' }).items;
+    expect([expense.transaction_id, expense.original_amount]).toEqual([tx('SILPO'), 45]);
+    expect(refund).toMatchObject({ transaction_id: tx('SILPO back'), original_amount: -45, refund_of_id: expense.id });
+  });
+
+  it('Approve of a match whose target is pending without a Sure proposal fails with Approve the operation first, and nothing is written', () => {
+    const setup = builtInSetup();
+    tradeAndFee(setup);
+
+    expect(setup.services.proposals.approve(setup.tx('Fee'))).toEqual({
+      ok: false,
+      issues: [{ message: 'Approve the operation first' }],
+    });
+    expect(stored(setup)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('a target that fails its own approval fails the call, and nothing is written', () => {
+    const setup = builtInSetup();
+    tradeAndFee(setup, { bank_asset: 'NONE' });
+    ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'dividends' }] });
+
+    expect(setup.services.proposals.approve(setup.tx('Fee'))).toMatchObject({ ok: false });
+    expect(stored(setup)).toEqual([0, 0, 0, 0]);
+    expect(statuses(setup, 'Trade', 'Fee')).toEqual([
+      ['Trade', 'pending'],
+      ['Fee', 'pending'],
+    ]);
+  });
+
+  it('Approve of a fee of a pending side of a transfer approves both sides and links the fee', () => {
+    const setup = builtInSetup();
+    tradeAndFee(setup);
+    setup.file(setup.mono, [
+      {
+        bank_description: 'Deposit',
+        original_amount: 1000,
+        original_currency: 'USD',
+        date: '2026-03-07',
+        account_number: '26205678',
+      },
+    ]);
+
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toEqual({ status: 'approved', approved: 3 });
+
+    expect(statuses(setup, 'Trade', 'Fee', 'Deposit').map(([, status]) => status)).toEqual([
+      'approved',
+      'approved',
+      'approved',
+    ]);
+    const [transfer] = setup.services.transfers.list({ size: 10 }).items;
+    expect(setup.services.commissions.list({ size: 10 }).items).toMatchObject([{ transfer_id: transfer.id }]);
+  });
+
+  it('approve answers how many transactions left Pending: 1, 2 with the other side or the target, 3 for a fee of a pending side of a transfer', () => {
+    const setup = builtInSetup();
+    ruleFor(setup, 'Coffee');
+    setup.file(setup.mono, [{ bank_description: 'Coffee', original_amount: -3 }]);
+    transferOf(setup);
+
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Coffee')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('In')))).toEqual({ status: 'approved', approved: 2 });
+    tradeAndFee(setup);
+    setup.file(setup.mono, [
+      {
+        bank_description: 'Deposit',
+        original_amount: 1000,
+        original_currency: 'USD',
+        date: '2026-03-07',
+        account_number: '26205678',
+      },
+    ]);
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toEqual({ status: 'approved', approved: 3 });
+  });
+});
+
+describe('ProposalService.batchApprove: matches with a target', () => {
+  it('batchApprove approves the Sure matches with a target and leaves the Suggestions', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+    setup.file(setup.mono, [{ bank_description: 'Close out', original_amount: -300, date: '2026-03-10' }]);
+    setup.file(setup.privat, [
+      { bank_description: 'Close in', original_amount: 297, date: '2026-03-18', account_number: '11112222' },
+    ]);
+
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Out'), setup.tx('Close out')]))).toEqual({
+      approved: 2,
+      ignored: 0,
+      left: 1,
+      failed: 0,
+    });
+    expect(statuses(setup, 'Out', 'In', 'Close out').map(([, status]) => status)).toEqual([
+      'approved',
+      'approved',
+      'pending',
+    ]);
+  });
+
+  it('batchApprove of a fee selected before its operation approves both, whatever the order of the selection', () => {
+    const setup = builtInSetup();
+    tradeAndFee(setup);
+    ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
+
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee'), setup.tx('Trade')]))).toEqual({
+      approved: 2,
+      ignored: 0,
+      left: 0,
+      failed: 0,
+    });
+    expect(statuses(setup, 'Trade', 'Fee').map(([, status]) => status)).toEqual(['approved', 'approved']);
+    expect(stored(setup)).toEqual([1, 0, 1, 0]);
+  });
+
+  it('batchApprove takes the transactions by the date, the bank time, and the id: of two refunds of the whole of one purchase the earlier is linked and the later is left, whatever the order of the selection', () => {
+    const setup = builtInSetup();
+    const { services, tx } = setup;
+    twoRefunds(setup);
+
+    expect(unwrap(services.proposals.batchApprove([tx('SILPO later'), tx('SILPO earlier')]))).toEqual({
+      approved: 1,
+      ignored: 0,
+      left: 1,
+      failed: 0,
+    });
+    expect(statuses(setup, 'SILPO later', 'SILPO earlier')).toEqual([
+      ['SILPO later', 'pending'],
+      ['SILPO earlier', 'approved'],
+    ]);
+  });
+
+  it('batchApprove on a newly opened database leaves a fee whose operation is not Sure, and a write after it keeps the proposals', () => {
+    const memory = memoryDb();
+    const setup = builtInSetup(memory);
+    ruleFor(setup, 'Coffee');
+    setup.file(setup.mono, [{ bank_description: 'Coffee', original_amount: -3 }]);
+    tradeAndFee(setup);
+    const ids = [setup.tx('Coffee'), setup.tx('Fee')];
+    const folder = mkdtempSync(path.join(tmpdir(), 'gc-options-'));
+    const file = path.join(folder, 'data.db');
+    memory.run(sql.raw(`vacuum into '${file}'`));
+    const db = openDb(file);
+    try {
+      const opened = newBalanceServices(db);
+
+      // The part of the fee is undone after the options of the coffee are worked out inside it.
+      expect(unwrap(opened.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 1, failed: 0 });
+      const [expense] = opened.expenses.list({ size: 10 }).items;
+      unwrap(opened.expenses.delete(expense.id));
+
+      expect(unwrap(opened.proposals.of(ids[0]))?.level).toBe('sure');
+    } finally {
+      db.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('batchApprove leaves two payments that contest one received transaction, and their fees', () => {
+    const setup = builtInSetup();
+    setup.file(setup.xtb, [
+      {
+        bank_description: 'From XTB',
+        original_amount: -200,
+        original_currency: 'USD',
+        bank_commission_amount: 1,
+        date: '2026-03-07',
+        account_number: '33334444',
+      },
+      {
+        bank_description: 'XTB fee',
+        original_amount: -1,
+        original_currency: 'USD',
+        date: '2026-03-07',
+        account_number: '33334444',
+      },
+    ]);
+    setup.file(setup.mono, [
+      {
+        bank_description: 'From Main',
+        original_amount: -200,
+        original_currency: 'USD',
+        date: '2026-03-07',
+        account_number: '26205678',
+      },
+    ]);
+    setup.file(setup.privat, [
+      {
+        bank_description: 'Received',
+        original_amount: 200,
+        original_currency: 'USD',
+        date: '2026-03-07',
+        account_number: '11112222',
+      },
+    ]);
+    const ids = ['From XTB', 'XTB fee', 'From Main', 'Received'].map(setup.tx);
+
+    expect(unwrap(setup.services.proposals.batchApprove(ids))).toEqual({ approved: 0, ignored: 0, left: 4, failed: 0 });
+  });
+
+  it('batchApprove of both sides of one transfer counts them as approved once each and makes one transfer', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('In'), setup.tx('Out')]))).toEqual({
+      approved: 2,
+      ignored: 0,
+      left: 0,
+      failed: 0,
+    });
+    expect(stored(setup)).toEqual([1, 0, 0, 0]);
+  });
+
+  it('batchApprove of a fee whose Sure target is outside the selection approves the target with it and counts both as approved', () => {
+    const setup = builtInSetup();
+    tradeAndFee(setup);
+    ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
+
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee')]))).toEqual({
+      approved: 2,
+      ignored: 0,
+      left: 0,
+      failed: 0,
+    });
+  });
+
+  it('batchApprove counts a match whose target was taken earlier in the selection, or cannot be approved, as left', () => {
+    const setup = builtInSetup();
+    twoRefunds(setup);
+    tradeAndFee(setup);
+
+    expect(
+      unwrap(setup.services.proposals.batchApprove(['SILPO earlier', 'SILPO later', 'Fee'].map(setup.tx))),
+    ).toEqual({
+      approved: 1,
+      ignored: 0,
+      left: 2,
+      failed: 0,
+    });
   });
 });

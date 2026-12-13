@@ -84,7 +84,9 @@ describe('Classification rules on 10,000 transactions', () => {
   }, 600_000);
 
   it('lists the rules, most pending first', () => {
-    const { answer, elapsed } = timed(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
+    const { answer, elapsed } = timed(() =>
+      services.rules.list({ kind: ['custom'], sortBy: 'pending', sortOrder: 'desc', size: 50 }),
+    );
     expect(answer.total).toBe(RULES);
     expect(answer.items[0].pending).toBeGreaterThan(0);
     expect(elapsed).toBeLessThan(1_000);
@@ -191,4 +193,155 @@ describe('Classification rules on 10,000 transactions', () => {
     expect(answer).toMatchObject({ imported: 0, replaced: 240, failed: [] });
     expect(elapsed).toBeLessThan(5_000);
   }, 600_000);
+});
+
+/**
+ * 10,000 pending transactions with 300 rules of the user and the five built-in rules enabled: 8,000 card payments,
+ * 500 transfers from Black to Savings, each side its own transaction, and 500 trades of XTB, each with its fee of the
+ * same row of the statement. A rule of the user makes every trade one side of a transfer, Sure.
+ */
+describe('Built-in rules on 10,000 transactions', () => {
+  const { services, mono, black } = setup();
+  unwrap(services.categories.create({ name: 'Food' }));
+  unwrap(services.categories.create({ name: 'Household' }));
+  const savings = unwrap(
+    services.accounts.create({ institution_id: mono.id, name: 'Savings', currency: 'EUR', account_number: '26209999' }),
+  );
+  const xtb = unwrap(services.institutions.create({ name: 'XTB', kind: 'broker', code: 'XTB' }));
+  const trading = unwrap(services.accounts.create({ institution_id: xtb.id, name: 'Trading', currency: 'USD' }));
+  const PAIRS = 500;
+  const TRADES = 500;
+  const transfers = Array.from({ length: PAIRS }, (_, n) => ({
+    date: DATES[Math.floor((n * DATES.length) / PAIRS)],
+    amount: String(100 + n),
+  }));
+
+  it('stores 10,000 transactions with 1,000 sides of transfers and 500 fees of the same row as their operation', () => {
+    // The rates of every day of the data are stored, as a sync stores them: a record is converted without a search.
+    const pairs = [
+      ['EUR', 'USD'],
+      ['EUR', 'UAH'],
+      ['EUR', 'CZK'],
+      ['USD', 'EUR'],
+      ['USD', 'UAH'],
+      ['USD', 'CZK'],
+    ];
+    services.rates.import([
+      ['date', 'from_currency', 'to_currency', 'rate'],
+      ...DATES.flatMap((date) => pairs.map(([from, to]) => [date, from, to, '1.1'])),
+    ]);
+    importInto(services, mono.id, black.id, [HEADER, ...operations(0, STORED - 2 * PAIRS - 2 * TRADES)]);
+    importInto(services, mono.id, black.id, [
+      HEADER,
+      ...transfers.map(({ date, amount }, n) => [date, `-${amount}`, 'EUR', `TO SAVINGS ${n}`, `S${n}`]),
+    ]);
+    importInto(services, mono.id, savings.id, [
+      HEADER,
+      ...transfers.map(({ date, amount }, n) => [date, amount, 'EUR', `FROM BLACK ${n}`, `R${n}`]),
+    ]);
+    const header = ['Date', 'Amount', 'Fee', 'Commission', 'Text', 'Fee text'];
+    const rows = Array.from({ length: TRADES }, (_, n) => [
+      DATES[Math.floor((n * DATES.length) / TRADES)],
+      String(-1000 - n),
+      '-2',
+      '2',
+      `TRADE ${n}`,
+      `TRADE FEE ${n}`,
+    ]);
+    unwrap(
+      services.transactions.importStatement(
+        [
+          {
+            name: 'Trades',
+            rows: [header, ...rows],
+            columns: {
+              Date: 'date',
+              Amount: 'original_amount',
+              Commission: 'bank_commission_amount',
+              Text: 'bank_description',
+            },
+          },
+          {
+            name: 'Fees',
+            rows: [header, ...rows],
+            columns: { Date: 'date', Fee: 'original_amount', 'Fee text': 'bank_description' },
+          },
+        ],
+        { institution_id: xtb.id, account_id: trading.id, file_name: 'trades.csv' },
+      ),
+    );
+    unwrap(services.rules.importFile(rulesFile()));
+    unwrap(
+      services.rules.create({
+        name: 'Trades',
+        conditions: [{ field: 'description', operator: 'starts with', values: ['TRADE '] }],
+        results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }],
+        level: 'sure',
+      }),
+    );
+    expect(services.transactions.list({ size: 1 }).total).toBe(STORED);
+    expect(services.rules.list({ kind: ['builtin'] }).items.every((rule) => rule.enabled)).toBe(true);
+  }, 600_000);
+
+  it('a statement import of 1,000 transactions stays within the limit it has without built-in rules, plus a half', () => {
+    const { answer, elapsed } = timed(() =>
+      importInto(services, mono.id, black.id, [HEADER, ...operations(STORED, IMPORTED)]),
+    );
+    expect(answer.imported).toBe(IMPORTED);
+    expect(elapsed).toBeLessThan(3_000 * 1.5);
+  }, 120_000);
+
+  it('the list of Pending and the list of rules stay within their limits', () => {
+    const pending = timed(() =>
+      services.transactions.list({ currency: 'EUR', status: ['pending'], sortBy: 'date', sortOrder: 'asc', size: 50 }),
+    );
+    const rules = timed(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
+    expect(pending.answer.items).toHaveLength(50);
+    expect(rules.answer.items[0].pending).toBeGreaterThan(0);
+    expect(pending.elapsed).toBeLessThan(1_000);
+    expect(rules.elapsed).toBeLessThan(1_000);
+  });
+
+  it('a list of rules reads stored options, and a change of a rule works out those of its transactions alone', () => {
+    const [rule] = services.rules.list({ kind: ['custom'], size: 1 }).items;
+    /** The fastest of three runs, in milliseconds. */
+    const fastest = (run: () => unknown) => Math.min(...[0, 1, 2].map(() => timed(run).elapsed));
+    const list = fastest(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
+    const search = fastest(() => services.rules.list({ search: 'Shop 1', size: 50 }));
+    const level = fastest(() =>
+      services.transactions.list({ currency: 'EUR', status: ['pending'], level: ['sure'], size: 50, summary: false }),
+    );
+    const change = fastest(() => {
+      unwrap(services.rules.update(rule.id, { priority: rule.priority === 0 ? 1 : 0 }));
+      return services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 });
+    });
+    expect(list).toBeLessThan(40);
+    expect(search).toBeLessThan(40);
+    expect(level).toBeLessThan(80);
+    expect(change).toBeLessThan(120);
+  }, 120_000);
+
+  it('Approve of one transfer proposal takes under 200 ms', () => {
+    const [out] = services.transactions.list({ search: 'TO SAVINGS 7', size: 1 }).items;
+    expect(unwrap(services.proposals.of(out.id))).toMatchObject({ level: 'sure' });
+    const { answer, elapsed } = timed(() => unwrap(services.proposals.approve(out.id)));
+    expect(answer).toEqual({ status: 'approved', approved: 2 });
+    expect(elapsed).toBeLessThan(200);
+  });
+
+  it('batchApprove of 500 pending operations with their 500 fees takes under 5 s', () => {
+    const ids = services.transactions
+      .list({ search: 'TRADE', status: ['pending'], size: 2 * TRADES })
+      .items.map((item) => item.id);
+    expect(ids).toHaveLength(2 * TRADES);
+    const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(ids)));
+    expect(answer).toEqual({ approved: 2 * TRADES, ignored: 0, left: 0, failed: 0 });
+    expect(elapsed).toBeLessThan(5_000);
+  }, 600_000);
+
+  it('a changed limit of a built-in rule takes under 2 s', () => {
+    const [transfer] = services.rules.list({ kind: ['builtin'] }).items;
+    const { elapsed } = timed(() => unwrap(services.rules.update(transfer.id, { exact_days: 3 })));
+    expect(elapsed).toBeLessThan(2_000);
+  }, 120_000);
 });

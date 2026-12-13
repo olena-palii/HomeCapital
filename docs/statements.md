@@ -49,6 +49,8 @@ which days of a year are covered and where the gaps are, and opens the statement
 - [ ] Each account the file has rows of gets the period of the import, also when an earlier statement covers it and
       also when its rows were all duplicates.
 - [ ] Each transaction the file created, updated, or changed gets one operation; a duplicate gets none.
+- [ ] An operation keeps the number of the file row the transaction was read from, the first row after the header
+      being 1: two transactions two steps of a format made of one row have the same number.
 - [ ] An updated or changed transaction keeps each value the file wrote, with the value before and after.
 - [ ] A transaction has one created operation and one more per later statement that wrote it.
 - [ ] The result of an import names the statement it stored.

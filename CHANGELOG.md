@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.84.0] - 2026-12-11 - Built-in Rules
+
+### Added
+
+- Built-in rules that link transfers, refunds, fees, and withheld taxes to their other transaction.
+- Approve of a match with a target makes the linked record in one step.
+- Result Transfer for a rule of the user, which takes the other side when found.
+- The file row of each transaction a statement read.
+- Details of a rule on Classification Rules: its values, conditions, and results without opening Edit.
+- Conditions `is not between`, `is less or equal`, and `is greater or equal` for numbers.
+- A counterparty account that is the number of an own account limits a transfer to that account.
+- Built-in rule Opposite side of cash transfer, with its own conditions for withdrawals and deposits of cash.
+- Two sides of a transfer that are the only transactions of one row of a file are always matched to each other.
+- Built-in rule Vacations: within the dates of a vacation, an expense of the chosen categories is offered with the
+  vacation category first.
+
+### Changed
+
+- A transfer may be received one day before it was sent.
+- A transfer between two accounts of one institution is looked for within one day.
+- Two sides of a transfer within 2 minutes of each other are paired by their time before equal transfers are paired
+  by their place.
+- A transfer with several possible other sides takes the one that has no other pair.
+
 ## [0.83.0] - 2026-12-11 - Bank Dates
 
 ### Added

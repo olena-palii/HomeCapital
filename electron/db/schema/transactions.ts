@@ -102,7 +102,8 @@ export const transactionsConverted = convertedTable(transactions, 'transactions_
  * worked out from `transaction_records`: ignored while ignored, approved when its records add up to its amount at two
  * decimals, pending otherwise. A transaction that is not converted, as one in a crypto currency, has no amount.
  */
-export const transactionsView = sqliteView('transactions_list', {
+/** The columns of a listed transaction besides its proposal. */
+const listColumns = () => ({
   id: integer('id').notNull(),
   created_at: integer('created_at').notNull(),
   updated_at: integer('updated_at'),
@@ -135,6 +136,16 @@ export const transactionsView = sqliteView('transactions_list', {
   iban: text('iban'),
   account_currency: text('account_currency'),
   account_status: text('account_status', { enum: accountStatuses }).notNull(),
+});
+
+/** The list of transactions without the proposal, and with it. */
+const listSelect = `select t.*, case when t.original_amount >= 0 then 'in' else 'out' end as direction, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, o.sequence as sequence`;
+const listFrom = ` from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join transaction_order o on o.transaction_id = t.id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id`;
+const proposalSelect = `, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, p.label as proposal_label, case when t.ignored_at is not null or coalesce(r.records, 0) > 0 then null else coalesce(p.level, 'unmatched') end as proposal_level`;
+const proposalJoin = ` left join transaction_proposals p on p.transaction_id = t.id`;
+
+export const transactionsView = sqliteView('transactions_list', {
+  ...listColumns(),
   /** The proposal of a pending transaction without records: none for any other, and for one without a candidate. */
   proposal_action: text('proposal_action', { enum: ruleActions }),
   proposal_table: text('proposal_table', { enum: ruleTables }),
@@ -142,9 +153,13 @@ export const transactionsView = sqliteView('transactions_list', {
   proposal_label: text('proposal_label'),
   /** Of a pending transaction without records only. */
   proposal_level: text('proposal_level', { enum: proposalLevels }),
-}).as(
-  sql`select t.*, case when t.original_amount >= 0 then 'in' else 'out' end as direction, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, coalesce(t.ignored_at, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, o.sequence as sequence, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, case when p.results = 1 then p.result when p.results > p.fewest then 'Several matches' when p.results > 1 then p.results || ' options' end as proposal_label, case when t.ignored_at is not null or coalesce(r.records, 0) > 0 then null when p.results is null then 'unmatched' when p.results > p.fewest then 'conflict' when p.results > 1 then 'choice' when p.sure then 'sure' else 'suggestion' end as proposal_level from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join transaction_order o on o.transaction_id = t.id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id left join transaction_proposals p on p.transaction_id = t.id`,
-);
+}).as(sql.raw(listSelect + proposalSelect + listFrom + proposalJoin));
+
+/**
+ * `transactions_list` without the proposal: what a read that does not need the proposal reads, so it does not pay
+ * for working the proposals out.
+ */
+export const transactionsPlainView = sqliteView('transactions_plain', listColumns()).as(sql.raw(listSelect + listFrom));
 
 /**
  * The transactions with their place among all of them, from the table `transaction_order`, for a list that sorts by

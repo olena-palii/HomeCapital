@@ -49,7 +49,7 @@ describe('TransferService CRUD', () => {
     const added = unwrap(services.transfers.update(transfer.id, received(white.id, { received_amount: 99 })));
     expect(added).toMatchObject({ sent_amount: 120, to_account_id: white.id, received_amount: 99 });
     expect(issuesOf(services.transfers.update(transfer.id, { received_date: '2026-03-01' }))).toEqual([
-      ['received_date', 'Received date cannot be before the sent date'],
+      ['received_date', 'Received date cannot be more than 1 day before the sent date'],
     ]);
     expect(issuesOf(services.transfers.update(transfer.id, { received_amount: null }))).toEqual([
       ['received_amount', 'Received amount is required'],

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
-  Check,
   ChevronDown,
   CircleAlert,
   CircleCheck,
@@ -15,7 +14,6 @@ import {
   Receipt,
   RotateCcw,
   ShoppingBag,
-  SquarePen,
   Trash2,
   TrendingUp,
   Upload,
@@ -26,7 +24,7 @@ import {
   AlertDialog,
   AmountInput,
   Button,
-  CutText,
+  DateField,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -34,6 +32,7 @@ import {
   FormStack,
   MessageBox,
   MultiSelect,
+  RowIconButton,
   Select,
   Switch,
   Tabs,
@@ -51,10 +50,11 @@ import {
   DetailsPanel,
   FilterGroup,
   LevelBadge,
-  LinkedItemCard,
   LockedFieldsNotice,
   ProposalSection,
   ResultCardEditor,
+  RuleLinesSection,
+  RuleMatchesSection,
   TransactionRecordsSection,
   TransactionStatusBadge,
   noSelection,
@@ -85,7 +85,7 @@ type EnabledFilter = 'all' | 'enabled' | 'disabled';
 /** The level of a rule as it is listed: Choice for a rule of several results. */
 type ListedLevel = RuleLevel | 'choice';
 type ProposalLevel = RuleLevel | 'choice' | 'conflict' | 'unmatched';
-type RuleResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'ignore';
+type RuleResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers' | 'ignore';
 
 type RuleFieldDef = {
   value: string;
@@ -200,6 +200,9 @@ const numberOperators: readonly SelectOption<string>[] = [
   { value: 'greater than', label: 'greater than' },
   { value: 'less than', label: 'less than' },
   { value: 'between', label: 'between' },
+  { value: 'is less or equal', label: 'is less or equal' },
+  { value: 'is greater or equal', label: 'is greater or equal' },
+  { value: 'is not between', label: 'is not between' },
 ];
 
 const operatorsByKind: Record<FieldKind, readonly SelectOption<string>[]> = {
@@ -229,6 +232,7 @@ const resultKindOptions: readonly SelectOption<RuleResultKind>[] = [
   { value: 'taxes', label: 'Tax' },
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
+  { value: 'transfers', label: 'Transfer' },
   { value: 'ignore', label: 'Ignore' },
 ];
 
@@ -281,9 +285,14 @@ type RuleCondition = {
 };
 
 type BuiltInLimits = {
-  days?: number;
+  exactDays?: number;
+  closeDays?: number;
   amountPercent?: number;
 };
+
+type VacationPeriod = { from: string; to: string };
+
+type VacationSettings = { category?: string; categories: string[]; periods: VacationPeriod[] };
 
 type PrototypeRule = {
   id: number;
@@ -295,6 +304,8 @@ type PrototypeRule = {
   limits?: BuiltInLimits;
   /** Built-in rules only: fixed result label (e.g. "Transfer to it"). */
   fixedResult?: string;
+  /** Vacations only: the category of its result, the categories it applies to, and its periods. */
+  vacation?: VacationSettings;
   /** Filter bucket for the Result filter. */
   resultBucket: string;
   conditions: RuleCondition[];
@@ -318,6 +329,7 @@ let nextConditionId = 100;
 const makeConditionId = () => `cond-${++nextConditionId}`;
 
 function ruleResultLabel(rule: PrototypeRule): string {
+  if (rule.vacation) return rule.vacation.category ? `Expense · ${rule.vacation.category}` : 'No category';
   if (rule.builtIn && rule.fixedResult) return rule.fixedResult;
   if (rule.results && rule.results.length > 1) return `${rule.results.length} options`;
   switch (rule.resultKind) {
@@ -346,7 +358,7 @@ function formatConditionLine(condition: RuleCondition): { fieldLabel: string; op
   if (condition.operator === 'is empty' || condition.operator === 'is not empty') {
     return { fieldLabel, opLabel, valueText: '' };
   }
-  if (condition.operator === 'between') {
+  if (condition.operator === 'between' || condition.operator === 'is not between') {
     const [from = '', to = ''] = condition.values;
     return { fieldLabel, opLabel, valueText: `${from} and ${to}` };
   }
@@ -371,7 +383,7 @@ function ruleDisplayName(rule: PrototypeRule): string {
 
 /** The level of a rule as the list shows it: Choice for a rule of several results. */
 function ruleLevelOf(rule: PrototypeRule): ListedLevel {
-  return rule.results && rule.results.length > 1 ? 'choice' : rule.level;
+  return rule.vacation || (rule.results && rule.results.length > 1) ? 'choice' : rule.level;
 }
 
 /** The kinds of the results of a rule, what the filter Result keeps it by. */
@@ -401,7 +413,7 @@ const initialRules: PrototypeRule[] = [
     name: 'Opposite side of transfer',
     builtIn: true,
     enabled: true,
-    limits: { days: 2, amountPercent: 2 },
+    limits: { exactDays: 2, closeDays: 10, amountPercent: 3 },
     fixedResult: 'Transfer to it',
     resultBucket: 'transfers',
     conditions: [],
@@ -409,11 +421,23 @@ const initialRules: PrototypeRule[] = [
     pending: 2,
   },
   {
+    id: 4,
+    name: 'Opposite side of cash transfer',
+    builtIn: true,
+    enabled: true,
+    limits: { exactDays: 2, closeDays: 10, amountPercent: 3 },
+    fixedResult: 'Transfer to it',
+    resultBucket: 'transfers',
+    conditions: [],
+    level: 'sure',
+    pending: 0,
+  },
+  {
     id: 2,
     name: 'Commission of transaction',
     builtIn: true,
     enabled: true,
-    limits: { days: 0, amountPercent: 10 },
+    limits: { closeDays: 0, amountPercent: 10 },
     fixedResult: 'Commission linked',
     resultBucket: 'commissions_linked',
     conditions: [],
@@ -425,7 +449,7 @@ const initialRules: PrototypeRule[] = [
     name: 'Refund of operation',
     builtIn: true,
     enabled: true,
-    limits: { days: 90, amountPercent: 100 },
+    limits: { exactDays: 30, closeDays: 90 },
     fixedResult: 'Refund linked',
     resultBucket: 'refunds_linked',
     conditions: [],
@@ -551,6 +575,27 @@ const initialRules: PrototypeRule[] = [
     pending: 1,
   },
 ];
+
+/** The built-in rule Vacations: listed last in `initialRules`, so the places of the other rules stay. */
+const vacationsRule: PrototypeRule = {
+  id: 5,
+  name: 'Vacations',
+  builtIn: true,
+  enabled: true,
+  vacation: {
+    category: 'Vacation',
+    categories: ['Groceries', 'Dining', 'Transport'],
+    periods: [
+      { from: '2027-07-01', to: '2027-07-14' },
+      { from: '2026-12-24', to: '2026-12-31' },
+    ],
+  },
+  resultBucket: 'expenses',
+  conditions: [],
+  level: 'suggestion',
+  pending: 0,
+};
+initialRules.push(vacationsRule);
 
 const deletedAccountSampleRule: PrototypeRule = {
   id: 99,
@@ -1073,7 +1118,7 @@ function validateConditions(conditions: RuleCondition[], required: boolean): str
   for (let i = 0; i < conditions.length; i++) {
     const c = conditions[i];
     if (c.operator === 'is empty' || c.operator === 'is not empty') continue;
-    if (c.operator === 'between') {
+    if (c.operator === 'between' || c.operator === 'is not between') {
       if (!c.values[0]?.trim() || !c.values[1]?.trim()) {
         return `Condition ${i + 1}: enter both bounds.`;
       }
@@ -1098,6 +1143,10 @@ const resultCardOptions: ResultOptions = {
   taxTypes: taxTypeOptions,
   taxBases: taxBaseOptions,
   commissionTypes: commissionTypeOptions,
+  transferTypes: [
+    { value: 'transfer', label: 'Transfer' },
+    { value: 'atm', label: 'ATM' },
+  ],
 };
 
 let nextResultKey = 0;
@@ -1305,72 +1354,81 @@ function BuiltInRuleDialog({
   onSave: (updated: PrototypeRule) => void;
   onClose: () => void;
 }) {
+  const limits = rule.limits ?? {};
   const [enabled, setEnabled] = useState(rule.enabled ?? true);
-  const [days, setDays] = useState(rule.limits?.days !== undefined ? String(rule.limits.days) : '');
-  const [amountPercent, setAmountPercent] = useState(
-    rule.limits?.amountPercent !== undefined ? String(rule.limits.amountPercent) : '',
-  );
+  const [priority, setPriority] = useState(String(rule.priority ?? 80));
+  const [exactDays, setExactDays] = useState(String(limits.exactDays ?? ''));
+  const [closeDays, setCloseDays] = useState(String(limits.closeDays ?? ''));
+  const [amountPercent, setAmountPercent] = useState(String(limits.amountPercent ?? ''));
   const [conditions, setConditions] = useState<RuleCondition[]>(
     rule.conditions.map((c) => ({ ...c, values: [...c.values] })),
   );
-  const [level, setLevel] = useState<RuleLevel>(rule.level);
-  const [condError, setCondError] = useState<string | undefined>(undefined);
+  const commission = rule.name === 'Commission of transaction';
+  const line = (label: string, text: string) => (
+    <div className="flex items-baseline gap-3">
+      <span className="w-28 shrink-0 font-label text-text-muted">{label}</span>
+      <span className="font-body text-text">{text}</span>
+    </div>
+  );
 
-  const hasDays = rule.limits?.days !== undefined;
-  const hasPercent = rule.limits?.amountPercent !== undefined;
-
-  const handleSave = () => {
-    const err = validateConditions(conditions, false);
-    if (err) {
-      setCondError(err);
-      return;
-    }
-    setCondError(undefined);
-    const nextLimits: BuiltInLimits | undefined =
-      hasDays || hasPercent
-        ? {
-            ...(hasDays ? { days: Math.max(0, Number(days) || 0) } : {}),
-            ...(hasPercent ? { amountPercent: Math.max(0, Number(amountPercent) || 0) } : {}),
-          }
-        : undefined;
+  const handleSave = () =>
     onSave({
       ...rule,
       enabled,
-      limits: nextLimits,
+      priority: Number(priority) || 0,
+      limits: {
+        ...(limits.exactDays !== undefined ? { exactDays: Math.max(0, Number(exactDays) || 0) } : {}),
+        ...(limits.closeDays !== undefined ? { closeDays: Math.max(0, Number(closeDays) || 0) } : {}),
+        ...(limits.amountPercent !== undefined ? { amountPercent: Math.max(0, Number(amountPercent) || 0) } : {}),
+      },
       conditions,
-      level,
     });
-  };
 
   return (
-    <Dialog title="Built-in Rule" size="wide" onClose={onClose}>
+    <Dialog title={rule.name} size="wide" onClose={onClose}>
       <DialogBody>
         <FormStack>
-          <div className="flex items-center justify-between gap-4 rounded-md border border-border bg-surface-muted p-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <BuiltInIcon disabled={!enabled} />
-              <p className="font-label text-heading">{ruleDisplayName(rule)}</p>
+          <div className="flex items-start gap-3">
+            <div className="w-24 shrink-0">
+              <AmountInput signed label="Priority" value={priority} onChange={setPriority} />
             </div>
-            <EnabledToggle checked={enabled} onChange={setEnabled} />
+            <span className="mt-6 inline-flex h-8.5 shrink-0 items-center">
+              <EnabledToggle checked={enabled} onChange={setEnabled} />
+            </span>
           </div>
-
-          {(hasDays || hasPercent) && (
-            <FormRow>
-              {hasDays && <AmountInput label="Window (days)" value={days} onChange={setDays} />}
-              {hasPercent && <AmountInput label="Amount limit (%)" value={amountPercent} onChange={setAmountPercent} />}
-            </FormRow>
-          )}
-
-          <div className="@container flex flex-col items-start gap-2">
-            <div className="flex w-full items-baseline justify-between gap-2">
-              <span className="font-label text-text">Narrowing conditions</span>
-              <span className="font-caption text-text-muted">Optional: leave empty to apply to all transactions</span>
-            </div>
-            {condError && (
-              <div className="w-full">
-                <MessageBox kind="error">{condError}</MessageBox>
+          {line('Result', rule.fixedResult ?? '')}
+          <div role="group" aria-label="Exact match" className="flex flex-col gap-2">
+            {line('Exact match', 'Sure')}
+            {limits.exactDays !== undefined && (
+              <div className="w-32">
+                <AmountInput label="Within days" value={exactDays} onChange={setExactDays} />
               </div>
             )}
+          </div>
+          <div role="group" aria-label="Close match" className="flex flex-col gap-2">
+            {line('Close match', 'Suggestion')}
+            <div className="flex items-start gap-3">
+              {limits.closeDays !== undefined && (
+                <div className="w-32">
+                  <AmountInput label="Within days" value={closeDays} onChange={setCloseDays} />
+                </div>
+              )}
+              {limits.amountPercent !== undefined && (
+                <div className="w-32">
+                  <AmountInput
+                    label={commission ? 'Not above' : 'Amount within'}
+                    value={amountPercent}
+                    onChange={setAmountPercent}
+                  />
+                </div>
+              )}
+            </div>
+            {commission && conditions.length === 0 && (
+              <span className="font-caption text-text-muted">A close match needs a condition</span>
+            )}
+          </div>
+          <div className="@container flex flex-col items-start gap-2">
+            <span className="font-label text-text">Conditions (optional)</span>
             {conditions.map((cond, index) => (
               <ConditionRowEditor
                 key={cond.id}
@@ -1378,14 +1436,10 @@ function BuiltInRuleDialog({
                 condition={cond}
                 fields={conditionFields()}
                 canRemove
-                onChange={(next) => {
-                  setConditions((prev) => prev.map((c, i) => (i === index ? { ...next, id: c.id } : c)));
-                  if (condError) setCondError(undefined);
-                }}
-                onRemove={() => {
-                  setConditions((prev) => prev.filter((_, i) => i !== index));
-                  if (condError) setCondError(undefined);
-                }}
+                onChange={(next) =>
+                  setConditions((prev) => prev.map((c, i) => (i === index ? { ...next, id: c.id } : c)))
+                }
+                onRemove={() => setConditions((prev) => prev.filter((_, i) => i !== index))}
               />
             ))}
             <Button
@@ -1401,16 +1455,6 @@ function BuiltInRuleDialog({
               Add condition
             </Button>
           </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="font-label text-text">Result</span>
-            <div className="flex items-center justify-between rounded-md border border-border bg-surface-muted px-3 py-2">
-              <span className="font-body text-heading">{rule.fixedResult}</span>
-              <span className="font-caption text-text-muted">Fixed for built-in rules</span>
-            </div>
-          </div>
-
-          <ToggleGroup label="Level" type="single" value={level} onChange={setLevel} options={levelOptions} />
         </FormStack>
       </DialogBody>
       <DialogFooter>
@@ -1426,13 +1470,145 @@ function BuiltInRuleDialog({
 }
 
 // ---------------------------------------------------------------------------
+// Vacations Dialog (Enabled, result category, categories, dates, optional conditions)
+// ---------------------------------------------------------------------------
+
+const vacationCategoryOptions: readonly SelectOption<string>[] = [
+  ...expenseCategoryOptions,
+  { value: 'Vacation', label: 'Vacation' },
+];
+
+const periodText = (period: VacationPeriod) => `${period.from} to ${period.to}`;
+
+function VacationsDialog({
+  rule,
+  onSave,
+  onClose,
+}: {
+  rule: PrototypeRule;
+  onSave: (updated: PrototypeRule) => void;
+  onClose: () => void;
+}) {
+  const settings = rule.vacation ?? { categories: [], periods: [] };
+  const latestFirst = (periods: VacationPeriod[]) => [...periods].sort((a, b) => b.from.localeCompare(a.from));
+  const [enabled, setEnabled] = useState(rule.enabled);
+  const [category, setCategory] = useState(settings.category ?? '');
+  const [categories, setCategories] = useState(settings.categories);
+  const [periods, setPeriods] = useState(() => latestFirst(settings.periods));
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [conditions, setConditions] = useState<RuleCondition[]>(
+    rule.conditions.map((c) => ({ ...c, values: [...c.values] })),
+  );
+
+  return (
+    <Dialog title={rule.name} size="wide" onClose={onClose}>
+      <DialogBody>
+        <FormStack>
+          <span className="inline-flex h-8.5 shrink-0 items-center">
+            <EnabledToggle checked={enabled} onChange={setEnabled} />
+          </span>
+          <Select
+            label="Result category"
+            value={category}
+            onChange={setCategory}
+            options={[{ value: '', label: 'No category' }, ...vacationCategoryOptions]}
+          />
+          <div role="group" aria-label="Categories" className="flex flex-col items-start gap-1">
+            <span className="font-label text-text">Categories</span>
+            <MultiSelect
+              value={categories}
+              onChange={setCategories}
+              options={vacationCategoryOptions}
+              placeholder="No categories"
+              allLabel="All categories"
+            />
+          </div>
+          <div role="group" aria-label="Dates" className="flex flex-col items-start gap-2">
+            <div className="flex items-end gap-3">
+              <DateField label="First date" value={from} onChange={setFrom} />
+              <DateField label="Last date" value={to} onChange={setTo} />
+              <Button
+                variant="secondary"
+                icon={Plus}
+                disabled={from.length < 10 || to.length < 10}
+                onClick={() => {
+                  setPeriods(latestFirst([...periods, { from, to }]));
+                  setFrom('');
+                  setTo('');
+                }}
+              >
+                Add
+              </Button>
+            </div>
+            {periods.length > 0 && (
+              <ul aria-label="Dates" className="flex flex-col gap-1">
+                {periods.map((period, index) => (
+                  <li key={`${periodText(period)}-${index}`} className="group flex items-center gap-2">
+                    <span className="font-numeric text-text">{periodText(period)}</span>
+                    <RowIconButton
+                      icon={Trash2}
+                      label={`Remove ${periodText(period)}`}
+                      onClick={() => setPeriods(periods.filter((_, at) => at !== index))}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="@container flex flex-col items-start gap-2">
+            <span className="font-label text-text">Conditions (optional)</span>
+            {conditions.map((cond, index) => (
+              <ConditionRowEditor
+                key={cond.id}
+                index={index}
+                condition={cond}
+                fields={conditionFields()}
+                canRemove
+                onChange={(next) =>
+                  setConditions((prev) => prev.map((c, i) => (i === index ? { ...next, id: c.id } : c)))
+                }
+                onRemove={() => setConditions((prev) => prev.filter((_, i) => i !== index))}
+              />
+            ))}
+            <Button
+              variant="secondary"
+              icon={Plus}
+              onClick={() =>
+                setConditions((prev) => [
+                  ...prev,
+                  { id: makeConditionId(), field: 'description', operator: 'does not contain', values: [] },
+                ])
+              }
+            >
+              Add condition
+            </Button>
+          </div>
+        </FormStack>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          type="submit"
+          onClick={() =>
+            onSave({ ...rule, enabled, vacation: { category: category || undefined, categories, periods }, conditions })
+          }
+        >
+          Save
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Proposal section inside Transaction Details (dedicated section below actions)
 // ---------------------------------------------------------------------------
 
-/**
- * The section Proposal of a transaction: the section of the app, `ProposalSection`, for the matches of rules of the
- * user; the prototype of a later release for a built-in rule or a match with a target.
- */
+/** The section Proposal of a transaction: the section of the app, `ProposalSection`, a match with a target too. */
 function ProposalView({
   proposal,
   standalone = false,
@@ -1444,8 +1620,6 @@ function ProposalView({
   onApprove: (candidate: ProposalCandidate) => void;
   onEdit: (candidate: ProposalCandidate) => void;
 }) {
-  if (proposal.candidates.some((candidate) => candidate.builtIn || candidate.target))
-    return <TargetProposalSection proposal={proposal} standalone={standalone} onApprove={onApprove} onEdit={onEdit} />;
   const byKey = new Map(proposal.candidates.map((candidate) => [candidate.id, candidate]));
   const section = (
     <ProposalSection
@@ -1456,7 +1630,16 @@ function ProposalView({
         level: candidate.level,
         lines: candidate.matchedConditions ?? [],
         rules: candidate.sourceLabel,
-        editable: candidate.action === 'create',
+        editable: candidate.action === 'create' && !candidate.target,
+        ...(candidate.target && {
+          target: {
+            account: candidate.target.kind,
+            date: candidate.target.label,
+            amount: candidate.target.amount ?? '',
+            description: candidate.target.description ?? null,
+            onOpen: noop,
+          },
+        }),
       }))}
       onApprove={(item) => {
         const candidate = byKey.get(item.key);
@@ -1469,83 +1652,6 @@ function ProposalView({
     />
   );
   return standalone ? <div className="rounded-lg border border-border bg-surface-elevated">{section}</div> : section;
-}
-
-/** The prototype of the section Proposal with a built-in rule or a target, for a later release. */
-function TargetProposalSection({
-  proposal,
-  standalone = false,
-  onApprove,
-  onEdit,
-}: {
-  proposal: TransactionProposal;
-  standalone?: boolean;
-  onApprove: (candidate: ProposalCandidate) => void;
-  onEdit: (candidate: ProposalCandidate) => void;
-}) {
-  const isSeveral = proposal.kind === 'several';
-  return (
-    <section
-      aria-label="Proposal"
-      className={classes(
-        'flex flex-col gap-3 p-5',
-        standalone ? 'rounded-lg border border-border bg-surface-elevated' : 'border-t border-border',
-      )}
-    >
-      <h3 className="font-overline text-text-muted uppercase">
-        {isSeveral ? 'Proposal · Several matches' : 'Proposal'}
-      </h3>
-
-      <ul className="flex flex-col gap-2">
-        {proposal.candidates.map((cand) => (
-          <li key={cand.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5">
-                {cand.builtIn && <BuiltInIcon />}
-                <CutText className="font-label text-heading">{cand.resultLabel}</CutText>
-              </div>
-              <LevelBadge level={cand.level} variant="dot" />
-            </div>
-
-            {cand.target && (
-              <LinkedItemCard
-                kind={cand.target.kind}
-                label={cand.target.label}
-                description={cand.target.description}
-                amount={cand.target.amount}
-                surface="surface"
-                onOpen={noop}
-              />
-            )}
-
-            {cand.matchedConditions && cand.matchedConditions.length > 0 && (
-              <ul className="flex flex-col gap-1.5 rounded-md border border-border bg-surface px-3 py-2">
-                {cand.matchedConditions.map((line) => (
-                  <li key={line} className="flex items-start justify-between gap-2">
-                    <span className="font-caption min-w-0 break-words text-text">{line}</span>
-                    <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <CutText className="font-caption text-text-muted">{cand.sourceLabel}</CutText>
-
-            <div className="flex items-center gap-2 pt-0.5">
-              <Button variant="success" icon={Check} onClick={() => onApprove(cand)}>
-                Approve
-              </Button>
-              {cand.action === 'create' && (
-                <Button variant="secondary" icon={SquarePen} onClick={() => onEdit(cand)}>
-                  Edit
-                </Button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2236,17 +2342,8 @@ export function ClassificationRulesPage() {
             onEdit={(row) =>
               setRuleDialog(row.builtIn ? { kind: 'edit-builtin', rule: row } : { kind: 'edit-user', rule: row })
             }
-            onDelete={(row) => {
-              if (row.builtIn) {
-                setRuleDialog({
-                  kind: 'file-error',
-                  title: 'Cannot delete built-in rule',
-                  message: 'Built-in rules cannot be deleted. Disable the rule in its Edit dialog instead.',
-                });
-                return;
-              }
-              setRuleDialog({ kind: 'delete', ids: [row.id], name: ruleResultLabel(row) });
-            }}
+            onDelete={(row) => setRuleDialog({ kind: 'delete', ids: [row.id], name: ruleResultLabel(row) })}
+            canDelete={(row) => !row.builtIn}
             onClearFilters={
               ruleSearch !== '' ||
               ruleResultFilter.length > 0 ||
@@ -2292,7 +2389,66 @@ export function ClassificationRulesPage() {
           <Button variant="secondary" onClick={() => setRuleDialog({ kind: 'edit-builtin', rule: initialRules[2] })}>
             Built-in Rule (Refund of operation)
           </Button>
+          <Button variant="secondary" onClick={() => setRuleDialog({ kind: 'edit-builtin', rule: vacationsRule })}>
+            Built-in Rule (Vacations)
+          </Button>
         </div>
+      </Section>
+
+      <Section title="Rule details sections" className="flex-col items-start gap-4">
+        <Example title="Conditions and results of a rule" className="w-(--details-width)">
+          <div className="w-full rounded-lg border border-border bg-surface-elevated">
+            <RuleLinesSection
+              title="Conditions"
+              emptyText="No conditions"
+              lines={[
+                'Description contains one of "SILPO", "ATB", "NOVUS", "FORA", "VARUS"',
+                'Institution is one of "Monobank"',
+                'Amount between -5000 and -10',
+              ]}
+            />
+            <RuleLinesSection
+              title="Results"
+              emptyText="No results"
+              lines={['Expense · Groceries', 'Expense · Household', 'Ignore']}
+            />
+          </div>
+        </Example>
+        <Example title="A built-in rule: no conditions, its matches" className="w-(--details-width)">
+          <div className="w-full rounded-lg border border-border bg-surface-elevated">
+            <RuleLinesSection title="Conditions" emptyText="No conditions" lines={[]} />
+            <RuleMatchesSection
+              matches={[
+                {
+                  label: 'Exact match',
+                  level: 'sure',
+                  lines: ['Within 2 days', 'Amount: the same, or the amount the other side names'],
+                },
+                { label: 'Close match', level: 'suggestion', lines: ['Within 10 days', 'Amount within 3 %'] },
+              ]}
+            />
+          </div>
+        </Example>
+        <Example title="Vacations: its result, categories, dates, and conditions" className="w-(--details-width)">
+          <div className="w-full rounded-lg border border-border bg-surface-elevated">
+            <RuleLinesSection title="Result" emptyText="No category" lines={['Expense · Vacation']} />
+            <RuleLinesSection
+              title="Categories"
+              emptyText="No categories"
+              lines={['Groceries', 'Dining', 'Transport']}
+            />
+            <RuleLinesSection
+              title="Dates"
+              emptyText="No dates"
+              lines={['2027-07-01 to 2027-07-14', '2026-12-24 to 2026-12-31']}
+            />
+            <RuleLinesSection
+              title="Conditions"
+              emptyText="No conditions"
+              lines={['Description does not contain "RENT"']}
+            />
+          </div>
+        </Example>
       </Section>
 
       {/* ================================================================= */}
@@ -2726,7 +2882,18 @@ export function ClassificationRulesPage() {
         />
       )}
 
-      {ruleDialog?.kind === 'edit-builtin' && (
+      {ruleDialog?.kind === 'edit-builtin' && ruleDialog.rule.vacation && (
+        <VacationsDialog
+          rule={ruleDialog.rule}
+          onSave={(updated) => {
+            setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            setRuleDialog(null);
+          }}
+          onClose={() => setRuleDialog(null)}
+        />
+      )}
+
+      {ruleDialog?.kind === 'edit-builtin' && !ruleDialog.rule.vacation && (
         <BuiltInRuleDialog
           rule={ruleDialog.rule}
           onSave={(updated) => {

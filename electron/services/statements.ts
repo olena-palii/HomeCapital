@@ -30,6 +30,8 @@ export type StatementWrite = {
   operation: StatementOperation;
   /** None for `created`. */
   changes: StatementChanges | null;
+  /** The number of the file row the transaction was read from; none for one stored before it was kept. */
+  row?: number | null;
 };
 
 /** A statement import as the import of transactions records it. */
@@ -45,6 +47,8 @@ export type StatementHistoryEntry = {
   file_name: string;
   imported_at: number;
   operation: StatementOperation;
+  /** The number of the file row the transaction was read from; none for one stored before it was kept. */
+  row?: number | null;
   /** Empty for `created`. */
   changes: { field: string; before: unknown; after: unknown }[];
 };
@@ -139,10 +143,49 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
           file_name: stored.file_name,
           imported_at: stored.created_at,
           operation: write.operation,
+          row: write.row,
           changes: Object.entries(write.changes ?? {}).map(([field, [before, after]]) => ({ field, before, after })),
         };
       })
       .sort((a, b) => b.statement_import_id - a.statement_import_id);
+  }
+
+  /**
+   * The file rows the statements read transactions from, one per statement that wrote a transaction, each with the
+   * import of its statement: the statements of the accounts of one file share it.
+   * @param transactionIds - only of these transactions; of all when not given.
+   * @param importIds - only of the statements of these imports; of all when not given.
+   */
+  rowsOf(
+    transactionIds?: number[],
+    importIds?: number[],
+  ): { transaction_id: number; statement_id: number; import_id: number; row: number | null }[] {
+    const statements = this.repository.find({});
+    const imports = new Map(statements.map((statement) => [statement.id, statement.import_id]));
+    const wanted = importIds && new Set(importIds);
+    const writes = this.writes.export({
+      selection: {
+        oneOf: [
+          ...(transactionIds ? [{ column: 'transaction_id' as const, values: transactionIds }] : []),
+          ...(wanted
+            ? [
+                {
+                  column: 'statement_id' as const,
+                  values: statements.flatMap(({ id, import_id }) => (wanted.has(import_id) ? [id] : [])),
+                },
+              ]
+            : []),
+        ],
+      },
+      sort: [],
+    });
+    if (writes.length === 0) return [];
+    return writes.map(({ transaction_id, statement_id, row }) => ({
+      transaction_id,
+      statement_id,
+      import_id: imports.get(statement_id) ?? -1,
+      row,
+    }));
   }
 
   /**

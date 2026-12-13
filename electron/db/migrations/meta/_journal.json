@@ -288,6 +288,13 @@
       "when": 1797013423953,
       "tag": "0040_bank_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797127474609,
+      "tag": "0041_built_in_rules",
+      "breakpoints": true
     }
   ]
 }

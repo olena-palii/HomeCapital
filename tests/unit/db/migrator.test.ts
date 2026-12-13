@@ -528,11 +528,6 @@ describe('app migrations', () => {
       expect.arrayContaining(['rule_id', 'position', 'field', 'operator', 'values']),
     );
     expect(columnsOf('proposal_candidates')).toEqual(expect.arrayContaining(['transaction_id', 'rule_id']));
-    expect(db.prepare('SELECT * FROM proposal_candidates').all()).toEqual([]);
-    expect(db.prepare('SELECT * FROM rules').all()).toEqual([]);
-    expect(db.prepare('SELECT DISTINCT proposal_level FROM transactions_list').all()).toEqual([
-      { proposal_level: 'unmatched' },
-    ]);
     db.close();
   });
 
@@ -556,6 +551,51 @@ describe('app migrations', () => {
       { id: 2, sequence: 1 },
       { id: 3, sequence: 2 },
       { id: 1, sequence: 3 },
+    ]);
+    db.close();
+  });
+
+  it('a database of the version before gets the six built-in rules, and its rules, candidates, and statement rows stay', () => {
+    runMigrations(at(appMigrationsUpTo('0040_bank_dates')));
+    const old = new Database(dbPath());
+    for (const statement of [
+      "INSERT INTO institutions (id, name, kind) VALUES (1, 'Northbank', 'bank')",
+      "INSERT INTO accounts (id, institution_id, name) VALUES (1, 1, 'Card')",
+      "INSERT INTO transactions (id, date, original_amount, original_currency, account_id) VALUES (1, '2026-03-10', -5, 'EUR', 1)",
+      'INSERT INTO transaction_order (transaction_id, sequence) VALUES (1, 1)',
+      "INSERT INTO statement_imports (id, file_name, institution_id) VALUES (1, 'march.csv', 1)",
+      "INSERT INTO statements (id, import_id, account_id, period_from, period_to) VALUES (1, 1, 1, '2026-03-01', '2026-03-31')",
+      "INSERT INTO statement_transactions (statement_id, transaction_id, operation) VALUES (1, 1, 'created')",
+      "INSERT INTO rules (id, name, level, priority) VALUES (1, 'Coffee', 'sure', 10)",
+      "INSERT INTO rule_conditions (rule_id, position, field, operator, \"values\") VALUES (1, 0, 'amount', 'equals', '[-5]')",
+      "INSERT INTO rule_results (rule_id, position, action) VALUES (1, 0, 'ignore')",
+      'INSERT INTO proposal_candidates (transaction_id, rule_id) VALUES (1, 1)',
+    ])
+      old.prepare(statement).run();
+    old.close();
+
+    expect(runMigrations(at(appFolder)).success).toBe(true);
+
+    const db = new Database(dbPath());
+    expect(db.prepare('SELECT id, name, kind, enabled, priority FROM rules ORDER BY id').all()).toEqual([
+      { id: 1, name: 'Coffee', kind: 'custom', enabled: 1, priority: 10 },
+      { id: 2, name: 'Opposite side of transfer', kind: 'transfer', enabled: 1, priority: 80 },
+      { id: 3, name: 'Refund of operation', kind: 'refund', enabled: 1, priority: 70 },
+      { id: 4, name: 'Commission of transaction', kind: 'commission', enabled: 1, priority: 80 },
+      { id: 5, name: 'Tax withheld of income', kind: 'tax', enabled: 1, priority: 80 },
+      { id: 6, name: 'Opposite side of cash transfer', kind: 'cash', enabled: 1, priority: 80 },
+      { id: 7, name: 'Vacations', kind: 'vacation', enabled: 1, priority: 0 },
+    ]);
+    expect(
+      db
+        .prepare('SELECT transaction_id, rule_id, target_transaction_id, level, same_row FROM proposal_candidates')
+        .all(),
+    ).toEqual([{ transaction_id: 1, rule_id: 1, target_transaction_id: null, level: null, same_row: 0 }]);
+    expect(db.prepare('SELECT transaction_id, operation, "row" FROM statement_transactions').all()).toEqual([
+      { transaction_id: 1, operation: 'created', row: null },
+    ]);
+    expect(db.prepare('SELECT DISTINCT proposal_label, proposal_level FROM transactions_list').all()).toEqual([
+      { proposal_label: 'Ignore', proposal_level: 'sure' },
     ]);
     db.close();
   });

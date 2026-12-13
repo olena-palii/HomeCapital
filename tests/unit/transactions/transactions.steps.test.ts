@@ -359,3 +359,54 @@ describe('TransactionService.importStatement: amount includes commission', () =>
     ]);
   });
 });
+
+describe('TransactionService.importStatement: the row of a statement', () => {
+  it('two transactions made by two steps from one row of a file keep the same row number, and those of two rows keep two', () => {
+    const { services, mono, black } = setup();
+    const file = [
+      ['Date', 'Id', 'Amount', 'Fee', 'Text'],
+      ['2026-03-10', 'T1', '-100', '-2', 'Shares'],
+      ['2026-03-11', 'T2', '-50', '-1', 'Bonds'],
+    ];
+    const columns = (amount: string) => ({
+      Date: 'date',
+      Id: 'bank_transaction_id',
+      [amount]: 'original_amount',
+      Text: 'bank_description',
+    });
+    importSteps(services, mono.id, black.id, [
+      stepOf(file, 'Trades', columns('Amount')),
+      { ...stepOf([file[0], file[2]], 'Fees', columns('Fee')), positions: [2] },
+    ]);
+    const rowOf = (id: number) => services.statements.historyOf(id)[0].row;
+
+    expect(
+      services.transactions
+        .list({ size: 10, sortBy: 'id', sortOrder: 'asc' })
+        .items.map((transaction) => [transaction.original_amount, rowOf(transaction.id)]),
+    ).toEqual([
+      [-100, 1],
+      [-50, 2],
+      [-1, 2],
+    ]);
+  });
+
+  it('a transaction a later statement reads again keeps the row of each statement', () => {
+    const { services, mono, black } = setup();
+    const header = [...HEADER, 'bank_status'];
+    importSteps(services, mono.id, black.id, [stepOf([header, [...row({ bank_transaction_id: 'T1' }), 'Pending']])]);
+    importSteps(services, mono.id, black.id, [
+      stepOf([
+        header,
+        [...row({ bank_transaction_id: 'T0', original_amount: '5' }), 'Done'],
+        [...row({ bank_transaction_id: 'T1' }), 'Done'],
+      ]),
+    ]);
+    const [stored] = services.transactions.list({ size: 10, sortBy: 'id', sortOrder: 'asc' }).items;
+
+    expect(services.statements.historyOf(stored.id).map(({ operation, row: own }) => [operation, own])).toEqual([
+      ['updated', 2],
+      ['created', 1],
+    ]);
+  });
+});

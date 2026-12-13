@@ -392,7 +392,7 @@ export abstract class CrudService<
   ): { fresh: Record<string, unknown>[]; taken: Record<string, unknown>[] } {
     const unique = Object.entries(this.fields).filter(([, field]) => field.isUnique);
     if (unique.length === 0 || rows.length === 0) return { fresh: rows, taken: [] };
-    const stored = this.repository.find({}).filter((r) => r.id !== id) as Record<string, unknown>[];
+    const stored = this.storedRows().filter((r) => r.id !== id) as Record<string, unknown>[];
     const seen = unique.map(([key, field]) => new Set(stored.map((r) => field.matchKey(r[key]))));
     const fresh: Record<string, unknown>[] = [];
     const taken: Record<string, unknown>[] = [];
@@ -406,6 +406,20 @@ export abstract class CrudService<
       fresh.push(row);
     }
     return { fresh, taken };
+  }
+
+  /**
+   * The stored row a change is checked against. By default the row `get` answers; a service whose rows cost to read
+   * whole answers what the checks need of it.
+   * @param id - row id.
+   */
+  protected storedRow(id: number): TRow | null {
+    return this.get(id);
+  }
+
+  /** Every stored row, for the check of the unique fields; as `storedRow`. */
+  protected storedRows(): TRow[] {
+    return this.repository.find({});
   }
 
   /**
@@ -427,7 +441,7 @@ export abstract class CrudService<
    * @returns `Result` with the updated row, or validation/duplicate/not-found issues.
    */
   update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
-    const existing = this.get(id);
+    const existing = this.storedRow(id);
     if (!existing) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     const parsed = this.parsePatch(patch);
     if (!parsed.ok) return parsed;
@@ -760,7 +774,7 @@ export abstract class ImportService<
     errors.sort((a, b) => a.index - b.index);
 
     const { fresh, taken } = this.splitTakenUnique(validDtos);
-    const { rows, duplicates, changed, ...written } = this.write(fresh as TInsert[], opts.onDuplicate);
+    const { rows, duplicates, changed, ...written } = this.write(fresh as TInsert[], opts.onDuplicate, fileIndex);
     const changedIndexes = (changed ?? []).map((row) => fileIndex.get(row) as number).sort((a, b) => a - b);
     const duplicateIndexes = [...taken, ...duplicates].map((row) => fileIndex.get(row) as number).sort((a, b) => a - b);
     if (rows.length > 0) this.afterWrite(rows);
@@ -826,9 +840,15 @@ export abstract class ImportService<
    * Writes validated rows: `skip` inserts only new keys, `overwrite` also replaces changed existing rows.
    * @param rows - validated rows ready for the repository.
    * @param onDuplicate - what to do with keys that already exist.
+   * @param indexes - the place of each given row among the rows of the file, from 0 after the header.
    * @returns imported / updated counts, the given rows not written as duplicates, and the rows inserted or updated.
    */
-  protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow, TInsert> {
+  protected write(
+    rows: TInsert[],
+    onDuplicate: DuplicatePolicy,
+    indexes?: Map<unknown, number>,
+  ): WriteCounts<TRow, TInsert> {
+    void indexes;
     if (onDuplicate === 'skip') {
       const { inserted, duplicates } = this.repository.insert(rows);
       return { imported: inserted.length, updated: 0, duplicates, rows: inserted };

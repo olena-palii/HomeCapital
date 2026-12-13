@@ -13,7 +13,14 @@ export class TransactionOrder {
   /** How many `moving` calls are running, one inside another. */
   private depth = 0;
 
-  constructor(private readonly db: DrizzleDB) {}
+  /**
+   * @param db - the database.
+   * @param transaction - runs work as one database transaction, or as part of the one that runs.
+   */
+  constructor(
+    private readonly db: DrizzleDB,
+    private readonly transaction: <T>(work: () => T) => T = (work) => db.transaction(() => work()),
+  ) {}
 
   /**
    * Runs a write that can move transactions as one database transaction, or as part of the one that runs, and then
@@ -22,7 +29,7 @@ export class TransactionOrder {
    * @returns what `work` returns.
    */
   moving<T>(work: () => T): T {
-    return this.db.transaction(() => {
+    return this.transaction(() => {
       this.depth += 1;
       try {
         const result = work();

@@ -145,13 +145,8 @@ export type DataPageConfig<
     hides?: (value: TFilter) => string[];
   };
   /**
-   * False for a page whose rows open only by their Edit button: a click on a row, or Enter on a focused one, then
-   * opens nothing. True by default.
-   */
-  rowOpens?: boolean;
-  /**
    * What the details panel of the page does differently (user-interface.md 4.1, Details Panel). Every page has the
-   * panel: a click on a row, or Enter on a focused one, opens it, unless `rowOpens` is false.
+   * panel: a click on a row, or Enter on a focused one, opens it.
    */
   details?: {
     /** Title of the panel when it is not the record name and "Details": "Category Details" for an income category. */
@@ -198,9 +193,12 @@ export type DataPageConfig<
      * Sections of the record's own at the end of the panel, which load and write by themselves: the fees of a
      * record. They load through `usePanelLoad`, so the panel opens with them. `answer` is the last answer of the list,
      * new after every load, so a section reads its lines again; `written` loads the rows again after a write of the
-     * section that changes them.
+     * section that changes them; `choices` are the lists of the page loaded by now, for a section that names them.
      */
-    extra?: (row: TRow, page: { scope: DataScope | undefined; answer: unknown; written: () => void }) => ReactNode;
+    extra?: (
+      row: TRow,
+      page: { scope: DataScope | undefined; answer: unknown; written: () => void; choices: Partial<TChoices> },
+    ) => ReactNode;
   };
   /**
    * What Confirm Deletion says after its question for the records to delete, or `null` for nothing: the fees that
@@ -282,6 +280,11 @@ export type DataPageConfig<
    */
   batchValues?: (selection: TableSelection<TQuery, TRow>) => Promise<Result<Record<string, unknown>>>;
   batchDelete: (selection: TableSelection<TQuery, TRow>) => Promise<Result<BatchDeleteResult<TRow>>>;
+  /**
+   * Whether a row can be deleted: a row that cannot has no Delete button, and a selection with such a row offers no
+   * Delete. Every row can when not given.
+   */
+  deletable?: (row: TRow) => boolean;
   /** First part of the export file name: `categories` gives `categories-2026-11-20.csv`. */
   fileName: string;
   /**

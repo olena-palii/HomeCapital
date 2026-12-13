@@ -38,6 +38,11 @@ export const statementTransactions = baseTable(
       .references(() => transactions.id, { onDelete: 'cascade' }),
     operation: text('operation', { enum: statementOperations }).notNull(),
     changes: text('changes', { mode: 'json' }).$type<Record<string, [unknown, unknown]>>(),
+    /**
+     * The number of the file row the transaction was read from, the first row after the header being 1: two
+     * transactions two steps made of one row have the same. Null for a row stored before it was kept.
+     */
+    row: integer('row'),
   },
   (t) => [
     unique('statement_transactions_statement_transaction').on(t.statement_id, t.transaction_id),

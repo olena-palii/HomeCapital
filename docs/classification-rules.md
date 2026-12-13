@@ -8,6 +8,11 @@ pending transaction and why, and the user approves one or many at once instead o
 ## Capabilities
 
 - [Rules](#rules): add, edit, enable, and delete the rules of the user, each with one result or several to choose from
+- [Built-in rules](#built-in-rules): five rules with a fixed result that find another transaction
+- [Vacations](#vacations): a built-in rule that offers one category for the usual expenses within the dates of a
+  vacation
+- [What a built-in rule finds](#what-a-built-in-rule-finds): the other side of a transfer, the purchase of a refund,
+  the operation of a fee, and the income of a tax
 - [Rules file](#rules-file): export the rules as JSON and import them back
 - [Proposal](#proposal): what the rules give each pending transaction
 - [Approve](#approve): do what the proposal says, for one transaction or for a selection
@@ -24,11 +29,15 @@ pending transaction and why, and the user approves one or many at once instead o
       completely. Different results of rules of one priority that do not agree are never ordered: they are shown as
       `Several matches`, and the user chooses. The results of one rule keep the order the user gave them.
 - [ ] A new database has the rule `Zero amount`: Amount equals `0`, Ignore, Sure, priority 100.
+- [ ] A new database has the six built-in rules: Opposite side of transfer, Opposite side of cash transfer, Refund
+      of operation, Commission of transaction, and Tax withheld of income, enabled, at priority 80, Refund of
+      operation at 70, and Vacations, enabled, without a category and without dates. A built-in rule is never
+      added and never deleted.
 
 ## Shared concept: a condition
 
 A condition reads one field of a transaction, compares it by an operator, and takes the values the operator needs:
-one for most operators, two for `between`, one or more for `is one of`, `is not one of`, `contains one of`,
+one for most operators, two for `between` and `is not between`, one or more for `is one of`, `is not one of`, `contains one of`,
 `does not contain any of`, `starts with one of`, `does not start with any of`, `ends with one of`, and
 `does not end with any of`, none for `is empty` and `is not empty`.
 
@@ -42,7 +51,8 @@ one for most operators, two for `between`, one or more for `is one of`, `is not 
 - [ ] The text operators are is, is not, is one of, is not one of, is empty, is not empty, contains, does not
       contain, contains one of, does not contain any of, starts with, does not start with, starts with one of, does
       not start with any of, ends with, does not end with, ends with one of, does not end with any of. The number
-      operators are equals, does not equal, greater than, less than, and between.
+      operators are equals, does not equal, greater than, less than, between, is less or equal, is greater or
+      equal, and is not between.
 - [ ] A text field and a number field take both: a text field offers the text operators, then the number
       operators; a number field offers the number operators with `is empty` and `is not empty`, then the other text
       operators.
@@ -50,16 +60,19 @@ one for most operators, two for `between`, one or more for `is one of`, `is not 
       thousands separators (`-1250.5`, `100`): `Amount ends with ".99"` fits `-12.99`.
 - [ ] A number operator on text reads the text as a number only when the whole text, without the spaces around it,
       is a number: `5411` is, also with spaces around it, `5411 Groceries` is not. Text that is not a number fits
-      only `does not equal`, as a transaction without the value does: `Bank Category between 3000 and 3299` fits
-      `3050`, and every transaction fits exactly one of `equals 5411` and `does not equal 5411`.
+      only the negative number operators, as a transaction without the value does: `Bank Category between 3000 and
+3299` fits `3050`, `Bank Category is not between 4000 and 4999` fits `Groceries`, and every transaction fits
+      exactly one of `equals 5411` and `does not equal 5411`.
 - [ ] The values of a number operator are numbers, and those of a text operator text, on any field.
 - [ ] Text is compared ignoring case, in any alphabet, and the spaces around it: `silpo` fits `SILPO 123 KYIV`,
       `сільпо` fits `СІЛЬПО`.
 - [ ] Numbers are compared at two decimals. The amount keeps its sign: `less than 0` is money out.
-- [ ] `between` and the dates include both ends. Date is the date of the transaction, the date the file wrote.
+- [ ] `between` and the dates include both ends; `is not between` fits a number below the smaller value or above
+      the larger one. `is less or equal` and `is greater or equal` fit the value itself. Date is the date of the transaction, the date the file wrote.
 - [ ] A transaction without the value fits `is empty` and every negative operator: `is not`, `is not one of`,
       `does not contain`, `does not contain any of`, `does not start with`, `does not start with any of`,
-      `does not end with`, `does not end with any of`, and `does not equal`; it fits no other operator.
+      `does not end with`, `does not end with any of`, `does not equal`, `is less or equal`, `is greater or equal`,
+      and `is not between`; it fits no other operator.
 - [ ] An operator of a list fits a value that any of its values fits by the operator of one value
       (`contains one of` as `contains`), and its negative one a value that none of them fits.
 - [ ] A condition is written as a line of a reason: `Description contains "SILPO"`, `Description contains one of
@@ -81,7 +94,7 @@ when the transaction cannot tell, as at a shop that sells everything.
 **Rules.**
 
 - [ ] A result is an expense of a category, an income of an income category, a tax with its type and base, a
-      commission with its type, a dividend, or Ignore. A tax or a commission without a type or a base takes
+      commission with its type, a dividend, one side of a transfer of the type Transfer or ATM, or Ignore. A tax or a commission without a type or a base takes
       `Unknown`.
 - [ ] A rule has one result or more, in their order, of any tables and Ignore together. A rule without a result
       fails (`A rule needs a result`), and two equal results fail naming them (`Result 3 is equal to Result 1`).
@@ -98,7 +111,7 @@ when the transaction cannot tell, as at a shop that sells everything.
       operator, or whose values are not of the kind of the field or not as many as the operator takes, fails naming
       the condition (`Condition 2: Date does not take "contains"`, `Condition 1: operator "between" takes two values`,
       `Condition 1: operator "equals" takes only numbers`).
-- [ ] `between` takes the smaller value or the earlier date first; equal ends are allowed
+- [ ] `between` and `is not between` take the smaller value or the earlier date first; equal ends are allowed
       (`Condition 1: operator "between" takes the smaller value first`).
 - [ ] A rule may have several conditions on one field; an edit replaces the conditions of the rule.
 - [ ] A value repeated in the list of a condition is stored once.
@@ -108,13 +121,176 @@ when the transaction cannot tell, as at a shop that sells everything.
       (`Condition 1: Institution 9 does not exist`). One deleted later stays in the condition, shown as `Deleted`, and
       fits no transaction; the rule is still edited, enabled, and disabled with it.
 - [ ] A category or an income category a rule points at is not deleted; the reason names rules.
+- [ ] A result Transfer is the outgoing side of a transfer for money out and the incoming side otherwise, listed as
+      `Transfer` or `Transfer · ATM`.
 - [ ] The rules are listed with their result (`Expense · Groceries`, `Tax · military, unknown`, `Ignore`, or
       `3 options` for several), their priority, their level (Sure, Suggestion, or Choice), their Pending, the number
       of pending transactions with a proposal each counts for, and their Conflicts, how many of those have
       `Several matches`. A rule always covered by a rule of a higher priority has 0 of both.
-- [ ] The list filters by result, keeping a rule when any of its results is of a chosen one, by level, Choice
-      included, and by enabled, searches in the name and the values of the conditions (an institution and an
+- [ ] The built-in rules come first in the default order. The list filters by type (Built-in, Custom), by result,
+      keeping a rule when any of its results is of a chosen one, Transfer included, by level, Choice included, and by
+      enabled, searches in the name and the values of the conditions (an institution and an
       account by name), and sorts by name, enabled, priority, result, level, Pending, and Conflicts.
+
+---
+
+### Built-in rules
+
+**Purpose.** Find the transaction another one belongs with, which no rule of one transaction can tell: the other side
+of a transfer, the purchase of a refund, the operation of a fee, and the income of a tax.
+
+**Workflow.**
+
+1. User opens a built-in rule by its Edit button.
+2. User changes its priority, enables or disables it, changes its limits, or adds conditions, and saves.
+
+**Rules.**
+
+| Name                           | Result            | Exact match, Sure                               | Close match, Suggestion                         |
+| ------------------------------ | ----------------- | ----------------------------------------------- | ----------------------------------------------- |
+| Opposite side of transfer      | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %           |
+| Opposite side of cash transfer | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %           |
+| Refund of operation            | Refund linked     | within `30` days                                | within `90` days                                |
+| Commission of transaction      | Commission linked | the same row of the statement, or the same date | within `0` days, not above `10` % of the amount |
+| Tax withheld of income         | Tax linked        | within `0` days                                 | within `3` days                                 |
+
+- [ ] A built-in rule has a name and a result that never change, the level By match (an exact match is Sure, a close
+      one a Suggestion, but for a close match of a transfer on a named account, which is Sure), a priority, enabled, its limits, and conditions that are not needed.
+- [ ] A name, a result, or a level sent with a change fails: `A built-in rule keeps its name and its result`.
+- [ ] Days are whole numbers of 0 or more and a percent a whole number from 0 to 100; another value fails on its limit
+      (`Close percent must be a whole number from 0 to 100`). Close days below exact days fail:
+      `Close days cannot be below exact days`. A limit a rule does not have is not kept.
+- [ ] The conditions of Opposite side of transfer are checked on both transactions: a transaction they do not fit
+      gets no proposal of the rule and is no target of it. Those of Opposite side of cash transfer are checked the
+      same way on a transaction of a bank, and never on a transaction of a place of cash. The conditions of the
+      other built-in rules are checked on the pending transaction, never on the other one.
+- [ ] Delete of a built-in rule fails (`Built-in rule "Refund of operation" cannot be deleted`); a delete of a
+      selection deletes the rules of the user and names the built-in rules it kept.
+- [ ] A rule of the user cannot take the name of a built-in rule.
+- [ ] Remove All Data deletes the rules of the user and gives the built-in rules their first values and no
+      conditions.
+
+---
+
+### Vacations
+
+**Purpose.** Stop and ask during a vacation: the usual expenses (groceries, restaurants, transport) may belong to
+the vacation, while at any other time the same rules stay Sure.
+
+**Workflow.**
+
+1. User opens Vacations by its Edit button.
+2. User picks the category of its result and the categories of expenses it applies to, adds the dates of each
+   vacation, a future one too, and saves.
+3. A pending transaction dated within a vacation, proposed as an expense of one of the categories, is a Choice with
+   the category of Vacations first.
+
+**Rules.**
+
+| Transaction       | Proposal of the rules of the user | Proposal with Vacations                           |
+| ----------------- | --------------------------------- | ------------------------------------------------- |
+| SILPO, 2027-07-03 | Expense · Groceries, Sure         | Choice: Expense · Vacation, Expense · Groceries   |
+| SILPO, 2027-07-20 | Expense · Groceries, Sure         | Expense · Groceries, Sure                         |
+| Cafe, 2027-07-05  | Expense · Restaurants, Suggestion | Choice: Expense · Vacation, Expense · Restaurants |
+| Shop, 2027-07-06  | Choice: Groceries, Pharmacy       | Choice: Expense · Vacation, Groceries, Pharmacy   |
+| Rent, 2027-07-02  | Expense · Housing, Sure           | Expense · Housing, Sure                           |
+| Hotel, 2027-07-02 | Expense · Vacation, Sure          | Expense · Vacation, Sure                          |
+
+With the result Vacation, the categories Groceries, Restaurants, and Transport, and the dates 2027-07-01 to
+2027-07-14.
+
+- [ ] Vacations is the sixth built-in rule. It has enabled, one result category of expenses, a set of categories of
+      expenses, a list of periods, each a first and a last date, both counted, and conditions that are not needed.
+      It has no priority, no limits, and no level of its own: it is listed as a Choice, with the result
+      `Expense · Vacation`, or `No category`.
+- [ ] It finds no other transaction. For a pending transaction dated within one of the periods that every
+      condition of Vacations fits, every rule that counts with an option Expense of one of the categories gets one
+      more option, Expense of the result category, the first of its options: the proposal is a Choice. The level
+      of the rule does not matter.
+- [ ] The option is added once per rule, and not to a rule that already offers the result category. Two rules that
+      agreed still agree. A Conflict stays a Conflict.
+- [ ] The option counts at the priority of the rule it is added to: a rule of a higher priority covers it with its
+      rule.
+- [ ] The rule gives nothing while it is disabled, has no result category, no category, or no period. A proposal
+      of a category that is not chosen, of an income, or of a transfer stays as it is. An approved expense is not
+      changed.
+- [ ] The match of the option names both rules: the rule of the user and `Built-in: Vacations`. Approve of it makes
+      the expense with the result category.
+- [ ] Pending and Conflicts of Vacations count the transactions it added an option to.
+- [ ] A category that is not stored fails: `Category not found`. A wrong date fails `Date is not valid`, a last date
+      before the first `The last date is before the first`, two periods of one first date
+      `The period is listed twice`. Periods may overlap. They are listed with the latest first date first.
+- [ ] Any other value sent with a change fails: `A built-in rule keeps its name and its result`. A result category,
+      categories, or periods sent to another rule fail: `Only Vacations has categories and periods`.
+- [ ] A category Vacations has as its result or among its categories is not deleted; the reason names rules.
+- [ ] Remove All Data gives Vacations no category, no categories, no periods, and no conditions.
+
+---
+
+### What a built-in rule finds
+
+**Purpose.** Say which other transaction, the target, a transaction belongs with, and how sure the app is of it.
+
+**Rules.**
+
+- [ ] A transaction of amount `0` gets no target and is no target. Amounts are compared without their sign, at two
+      decimals. Days are counted by the date of the transaction.
+- [ ] An ignored transaction is still found as a target; it has no proposal, and as a target it does not count.
+- [ ] Opposite side of cash transfer finds as Opposite side of transfer does, each among its own pairs: a pair with
+      a side on an account of Cash is of Opposite side of cash transfer, a withdrawal, a deposit, or an exchange
+      of cash; every other pair is of Opposite side of transfer. The two never find the same pair, and each has
+      its own priority, limits, and conditions.
+- [ ] Two transactions read from one row of one file, by two steps of its format, that are the only transactions
+      of the row are one transfer, of cash or not:
+      each is the exact target of the other, whatever their dates and amounts (`Same row of the statement`). While
+      both can be paired, neither has another target, and neither is a target of another transaction. A row that
+      gave a third transaction, a fee or a tax, pairs none of them by the row: its sides are found as those of two
+      files.
+- [ ] Opposite side of transfer: money of the other sign on another account, or on the same account in another
+      currency, received from the day it was sent. Exact: the same amount in one currency, or in two currencies the
+      amount one side names for the other by its counterparty amount or its original amount. Close: received within
+      the percent of sent, never above it in one currency; another currency is compared by the stored rate of the
+      date of the money in, and without one the pair is no close match.
+- [ ] When one of the two transactions has a time and the other has none, money in dated 1 day before the money out
+      is within the days of the rule.
+- [ ] A transfer between two accounts of one institution is looked for within 1 day at most, whatever the days of
+      the rule: money received later is no target, exact or close.
+- [ ] A counterparty account that is the account number or the IBAN of an own account, compared without spaces,
+      the part after `/`, and the case, names that account: the transaction has targets only on it, and is a target only of
+      the transactions of it. Without a target there it has no proposal of the rule. A masked number and the number
+      of no own account change nothing.
+- [ ] A close target of a pair in which one side names the account of the other is Sure while it is the only target
+      on its account (`Account named, amount within 3%, 5 days later`).
+- [ ] The time pairs two sides: a transaction and an exact target of it, each with a time, within 2 minutes of each
+      other, when for both the next nearest exact target with a time is 30 seconds or more further. Each is then
+      the only exact target of the other, and no other transaction has either of them as an exact target. The time
+      is compared as one moment, whatever the time zones of the two files. A target without a time takes no part.
+- [ ] The only possible pair: a transaction with several exact targets left by the time, exactly one of which has
+      no other exact pair, takes that one. Each is then the only exact target of the other, and the other targets
+      lose their pair with the transaction. With two such targets, or with none, all targets stay.
+- [ ] Equal transfers, of one account, one date, one amount, and one currency, that neither of the two paired are paired
+      by their place: the first of one side with the first of the other, by the time and then by the order they
+      were stored. One with no target at its place keeps none of them.
+- [ ] An exact target that another transaction also has as its exact target, while that one could still be a target
+      itself, is contested: its match is a Suggestion. The targets of Opposite side of transfer and of Opposite side
+      of cash transfer are counted together.
+- [ ] Refund of operation: money in, and an earlier purchase on the same account in the same currency with a like
+      description: the same counterparty when both have one, else the same description, or one inside the other when
+      the shorter has 4 characters or more, ignoring case. Exact: the amount of the purchase; close: not above it.
+- [ ] Commission of transaction: money out, and a transaction of the same account. Exact: equal to the commission
+      kept on it, in its currency, of the same row of the same statement (then it is the only target) or of the same
+      date. Close, only with a condition: not above the percent of its amount.
+- [ ] Tax withheld of income: money out with an asset, and money in of the same account with that asset, not below it
+      in the same currency. Exact: of the same row of the same statement, whatever their dates (then it is the only
+      target), or within the exact days.
+- [ ] A target counts while it is pending without records and its own proposal is not Sure (an uncertain target),
+      while it is pending with a Sure proposal of a table that fits, or while it is approved and fits (a certain
+      target). A transfer fits a transaction pending without records or approved as a transfer of one side; a refund
+      an expense whose remainder after its refunds is not below the refund; a commission an income, a side of a
+      transfer, an investment, a crypto investment, or a dividend; a tax a dividend or an income.
+- [ ] A target of the same row hides the others of Commission of transaction and of Tax withheld of income, also when
+      it is uncertain and they are certain. Then a certain target hides the uncertain ones of the rule, and an exact
+      target the close ones.
 
 ---
 
@@ -147,6 +323,13 @@ when the transaction cannot tell, as at a shop that sells everything.
 - [ ] A text that is not a JSON list of rules is rejected (`The file is not a file of rules`), and nothing is
       stored.
 - [ ] An institution or an account deleted after the rule was saved is left out of the export.
+- [ ] A rules file holds the built-in rules with their kind, enabled, priority, limits, and conditions, and no results
+      and no level. One equal to the stored rule is a duplicate; one that differs is named in the question and replaces
+      it on Replace. One with an unknown kind, a kind twice, another name, a result, or a level fails with its place. A
+      file without a built-in rule leaves the stored ones as they are.
+- [ ] Vacations is held with its kind, enabled, `category` and `categories` by name, `periods`, and conditions. A
+      category the file leaves out is none, as categories and periods. A name the database does not have fails the
+      rule with its place (`Category "Trips" is not found`).
 - [ ] Export All writes `rules.json`. Remove All Data removes the rules.
 
 ---
@@ -177,11 +360,25 @@ when the transaction cannot tell, as at a shop that sells everything.
       not agree are a Conflict, even when each offers a choice.
 - [ ] The matches are in the order of the rules by name and of the results within each rule.
 - [ ] The proposal and its level are worked out of the candidates that count, as the table above says.
+- [ ] Each target of a built-in rule is a match of its own, at the level of the match. One target gives its label, two
+      of one rule `2 options`, a Choice; a built-in rule and another rule of one priority `Several matches`.
+- [ ] Two rules come before the priority. A result Transfer, Commission, or Tax of a rule of the user takes the
+      targets of Opposite side of transfer, Commission of transaction, or Tax withheld of income: it becomes the
+      record linked to each target, Sure with an exact one, of the level of the rule with a close one, a Suggestion
+      with a contested one, and the rule counts at the higher of its priority and that of the built-in rule. A close
+      match gives way to a Sure candidate of any priority.
+- [ ] Labels of a target with a record or a Sure proposal: `Transfer to Privat Card`, `Refund of Expense · Groceries`,
+      `Commission of Investment`, `Tax of Dividend`, `Commission · broker of Investment`; of an uncertain target its
+      date: `Refund of purchase, 2 Mar`, `Commission of operation, 7 Mar`, `Tax of income, 8 Mar`.
+- [ ] The reason of a match of a built-in rule says the match (`Same amount 1 day later`, `Names the amount received`,
+      `Account named, amount within 3%, 5 days later`, `Same row of the statement`, `Same asset, the same day`), the conditions of the rule, and its name after
+      `Built-in:`.
 - [ ] The proposal is always the one of the rules as they are: after a statement import and its undo, after a
-      changed operation, and after a rule is added, changed, enabled, disabled, deleted, or imported.
+      changed operation, after a changed number of an account, and after a rule is added, changed, enabled,
+      disabled, deleted, or imported.
 - [ ] The reason of a match lists the conditions of its rules, a line each, and their names.
 - [ ] Transactions can be filtered by the result of the proposal, keeping a transaction when any of its matches is
-      of a chosen one, and by its level.
+      of a chosen one, Transfer and Refund included, and by its level.
 
 ---
 
@@ -205,11 +402,20 @@ when the transaction cannot tell, as at a shop that sells everything.
 - [ ] With several matches, of a Choice or of a Conflict, the user chooses one; Approve without a choice fails
       (`Choose one of the matches`).
 - [ ] A transaction without a proposal is not approved (`The transaction has no proposal`).
+- [ ] Approve of a match with a target makes the linked record: one transfer of both transactions, a refund linked to
+      the expense of the purchase, or a withholding commission or tax linked to the record of the operation. A pending
+      target with a Sure proposal is approved first, in the same step; one without fails
+      (`Approve the operation first`), and a target of a transfer that is taken fails
+      (`The other transaction is no longer free`). Nothing stays written when a step fails.
+- [ ] Approve says how many transactions left Pending: `Transaction approved`, `2 transactions approved`.
 - [ ] A refusal of the table is answered as it is, and the dialog of New record opens with the values of the match
       and the reason.
 - [ ] Approve for a selection approves the Sure proposals with one match and ignores the Sure ones of Ignore. The
       transactions with a Suggestion, a Choice, a Conflict, or no proposal are left for review, and a refusal of a table stops
       no other: `12 approved, 3 ignored. 5 left for review.`, with `2 failed.` when a table refused.
+- [ ] A selection is approved by the date, the time, and the order the transactions were stored, a target before
+      the transactions that link to it. Every transaction that left Pending is counted once, a target outside the
+      selection too; a match whose target was taken earlier in the selection or cannot be approved is left for review.
 
 ---
 
@@ -220,11 +426,18 @@ when the transaction cannot tell, as at a shop that sells everything.
 **Workflow.**
 
 1. User opens Statements → Classification Rules.
-2. User filters, searches, and sorts the rules, and opens one by its Edit button.
+2. User filters, searches, and sorts the rules, and opens the details of one by a click on its row.
 3. User adds or edits a rule in its dialog, or deletes the selected ones.
 4. User imports or exports a rules file.
 
 **Rules.**
 
-- [ ] A click on a row opens nothing; the selection offers Delete only.
+- [ ] A click on a row opens Rule Details: the values, Edit and Delete (no Delete for a built-in rule), the conditions as lines, and the results or, for a built-in rule, its exact and close match.
+- [ ] The selection offers Delete only, and none with a built-in rule.
+- [ ] A built-in rule has a lock with the tooltip `Built-in rule` and no Delete. Its Edit opens its own dialog:
+      Priority, Enabled, the fixed result, the limits of its exact and its close match, and its conditions. Commission
+      of transaction says `A close match needs a condition` while it has none.
+- [ ] Edit of Vacations opens its own dialog: Enabled, Result category, Categories, Dates, and its conditions. First
+      date and Last date with Add put a period in the list under them, the latest first; each period has a remove
+      button. Rule Details of Vacations shows Result, Categories, Dates, and Conditions.
 - [ ] Save shows no toast: a failure, and the rules of a file that were not stored, are shown in an alert dialog.

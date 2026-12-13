@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
@@ -38,6 +38,7 @@ const result = (
   tax_type: null,
   tax_base: null,
   commission_type: null,
+  transfer_type: null,
   label,
   key: label,
   ...values,
@@ -53,10 +54,17 @@ const rule = (id: number, values: Partial<RuleRow> = {}): RuleRow => ({
   enabled: true,
   level: 'sure',
   priority: 0,
+  kind: 'custom',
+  exact_days: null,
+  close_days: null,
+  close_percent: null,
+  kind_order: 5,
   conditions: [{ field: 'description', operator: 'contains', values: ['silpo'] }],
   results: [result('expenses', 'Expense · Groceries', { category_id: 1 })],
   result: 'Expense · Groceries',
   condition_values: 'silpo',
+  vacation_category_ids: [],
+  periods: [],
   pending: 4,
   conflicts: 1,
   ...values,
@@ -146,7 +154,12 @@ async function openAdd() {
 }
 
 describe('Classification Rules page', () => {
-  it('the table lists the rules with Name, Enabled, Priority, Result, Level, Pending, and Conflicts, and a click on a row opens nothing', async () => {
+  // The tests of the details panel widen the window, so the table stays beside the panel.
+  afterEach(async () => {
+    await browser.viewport(414, 896);
+  });
+
+  it('the table lists the rules with Name, Enabled, Priority, Result, Level, Pending, and Conflicts', async () => {
     installApi();
     const screen = await render(<ClassificationRulesPage />);
     const table = screen.getByRole('table', { name: 'Classification Rules' });
@@ -158,10 +171,76 @@ describe('Classification Rules page', () => {
       ['Silpo groceries', '0', 'Expense · Groceries', 'Sure', '4', '1'],
       ['Zero amount', '100', 'Ignore', 'Suggestion', '0', '0'],
     ]);
+  });
+
+  it('a click on a row opens Rule Details with the values of the rule, its conditions as lines, and its results', async () => {
+    const both = rule(3, {
+      name: 'Card payment',
+      level: 'choice',
+      conditions: [
+        { field: 'amount', operator: 'between', values: [-50, -40] },
+        { field: 'description', operator: 'is one of', values: ['ATB', 'NOVUS'] },
+        { field: 'institution', operator: 'is one of', values: [1, 9] },
+        { field: 'description', operator: 'is empty', values: [] },
+      ],
+      results: [result('expenses', 'Expense · Groceries', { category_id: 1 }), result('ignore', 'Ignore')],
+      result: '2 options',
+    });
+    await browser.viewport(1280, 800);
+    installApi({ list: listOf([silpo, both]) });
+    const screen = await render(<ClassificationRulesPage />);
+    const table = screen.getByRole('table', { name: 'Classification Rules' });
+    await expect.element(table.getByText('Silpo groceries')).toBeVisible();
 
     await table.getByText('Silpo groceries').click();
-    await expect.element(screen.getByRole('complementary')).not.toBeInTheDocument();
-    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+    const panel = screen.getByRole('complementary', { name: 'Rule Details' });
+    await expect.element(panel).toBeVisible();
+    expect(screen.getByRole('dialog').elements()).toHaveLength(0);
+    const values = () =>
+      [...panel.element().querySelectorAll('dl')[0].querySelectorAll('dt')].map((name) => [
+        name.textContent,
+        name.nextElementSibling?.textContent,
+      ]);
+    expect(values()).toEqual([
+      ['Name', 'Silpo groceries'],
+      ['Enabled', 'Yes'],
+      ['Priority', '0'],
+      ['Result', 'Expense · Groceries'],
+      ['Level', 'Sure'],
+      ['Pending', '4'],
+      ['Conflicts', '1'],
+    ]);
+    const lines = (section: string) =>
+      panel
+        .getByRole('region', { name: section })
+        .getByRole('listitem')
+        .elements()
+        .map((line) => line.textContent);
+    expect(lines('Conditions')).toEqual(['Description contains "SILPO"', 'Institution is one of "Monobank"']);
+    expect(lines('Results')).toEqual(['Expense · Groceries']);
+
+    await table.getByText('Card payment').click();
+    await expect.poll(() => lines('Results')).toEqual(['Expense · Groceries', 'Ignore']);
+    expect(lines('Conditions')).toEqual([
+      'Amount between -50 and -40',
+      'Description is one of "ATB", "NOVUS"',
+      'Institution is one of "Monobank", Deleted',
+      'Description is empty',
+    ]);
+  });
+
+  it('Rule Details has Edit, which opens the dialog of the rule, and Delete', async () => {
+    installApi();
+    const screen = await render(<ClassificationRulesPage />);
+    const table = screen.getByRole('table', { name: 'Classification Rules' });
+    await expect.element(table.getByText('Silpo groceries')).toBeVisible();
+    await table.getByText('Silpo groceries').click();
+    const panel = screen.getByRole('complementary', { name: 'Rule Details' });
+
+    await expect.element(panel.getByRole('button', { name: 'Delete' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Rule' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Name *' })).toHaveValue('Silpo groceries');
   });
 
   it('the filters Result, Level, and Enabled and the search are sent to list', async () => {
@@ -608,5 +687,458 @@ describe('Classification Rules page', () => {
     const card = dialog.getByRole('group', { name: 'Condition 1' });
     await expect.element(card.getByRole('combobox', { name: 'Field' })).toHaveTextContent('Description');
     await expect.element(card.getByRole('combobox', { name: 'Operator' })).toHaveTextContent('contains');
+  });
+
+  describe('built-in rules', () => {
+    /** A built-in rule as `rules.list` answers it. */
+    const builtIn = (id: number, values: Partial<RuleRow>): RuleRow =>
+      rule(id, {
+        level: 'match',
+        priority: 80,
+        conditions: [],
+        results: [],
+        condition_values: null,
+        pending: 0,
+        conflicts: 0,
+        ...values,
+      });
+    const transfer = builtIn(11, {
+      name: 'Opposite side of transfer',
+      kind: 'transfer',
+      result: 'Transfer to it',
+      exact_days: 2,
+      close_days: 10,
+      close_percent: 3,
+      kind_order: 1,
+    });
+    const commission = builtIn(13, {
+      name: 'Commission of transaction',
+      kind: 'commission',
+      result: 'Commission linked',
+      close_days: 0,
+      close_percent: 10,
+      kind_order: 3,
+    });
+    const tax = builtIn(14, {
+      name: 'Tax withheld of income',
+      kind: 'tax',
+      result: 'Tax linked',
+      exact_days: 0,
+      close_days: 3,
+      kind_order: 4,
+    });
+
+    /** Opens Edit of the built-in rule of this name. */
+    async function openBuiltIn(name: string, stubs: ApiStubs['rules'] = {}) {
+      installApi({ list: listOf([transfer, commission, tax, silpo]), ...stubs });
+      const screen = await render(<ClassificationRulesPage />);
+      const table = screen.getByRole('table', { name: 'Classification Rules' });
+      await expect.element(table.getByText(name)).toBeVisible();
+      await table.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
+      return { screen, dialog: screen.getByRole('dialog', { name }) };
+    }
+
+    it('a built-in rule has a lock icon named Built-in rule, and its selection offers no Delete', async () => {
+      installApi({ list: listOf([transfer, silpo]) });
+      const screen = await render(<ClassificationRulesPage />);
+      const table = screen.getByRole('table', { name: 'Classification Rules' });
+      await expect.element(table.getByText('Opposite side of transfer')).toBeVisible();
+
+      const builtInRow = table.getByRole('row').filter({ hasText: 'Opposite side of transfer' });
+      const ownRow = table.getByRole('row').filter({ hasText: 'Silpo groceries' });
+      await expect.element(builtInRow.getByRole('img', { name: 'Built-in rule' })).toBeVisible();
+      expect(ownRow.getByRole('img', { name: 'Built-in rule' }).elements()).toHaveLength(0);
+      expect(builtInRow.getByRole('button', { name: 'Delete' }).elements()).toHaveLength(0);
+
+      const deletes = () => screen.getByRole('button', { name: 'Delete' }).elements().length;
+      expect(deletes()).toBe(1);
+      await ownRow.getByRole('checkbox', { name: 'Select row' }).click();
+      await expect.poll(deletes).toBe(2);
+      await builtInRow.getByRole('checkbox', { name: 'Select row' }).click();
+      await expect.poll(deletes).toBe(1);
+    });
+
+    it('Rule Details of a built-in rule shows its exact and its close match with their limits, its conditions, and no Delete', async () => {
+      const withCondition = {
+        ...transfer,
+        conditions: [{ field: 'description', operator: 'contains', values: ['card'] }],
+      };
+      await browser.viewport(1280, 800);
+      installApi({ list: listOf([withCondition as RuleRow, commission, tax, silpo]) });
+      const screen = await render(<ClassificationRulesPage />);
+      const table = screen.getByRole('table', { name: 'Classification Rules' });
+      await expect.element(table.getByText('Opposite side of transfer')).toBeVisible();
+      const panel = screen.getByRole('complementary', { name: 'Rule Details' });
+      const lines = (section: string, card?: string) => {
+        const region = panel.getByRole('region', { name: section });
+        return (card ? region.getByRole('group', { name: card }) : region)
+          .getByRole('listitem')
+          .elements()
+          .map((line) => line.textContent);
+      };
+
+      await table.getByText('Opposite side of transfer').click();
+      await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+      expect(panel.getByRole('button', { name: 'Delete' }).elements()).toHaveLength(0);
+      expect(panel.getByRole('region', { name: 'Results' }).elements()).toHaveLength(0);
+      expect(lines('Conditions')).toEqual(['Description contains "card"']);
+      const exact = panel.getByRole('region', { name: 'Matches' }).getByRole('group', { name: 'Exact match' });
+      await expect.element(exact).toBeVisible();
+      expect(exact.getByText('Sure').elements()).toHaveLength(0);
+      expect(lines('Matches', 'Exact match')).toEqual([
+        'Within 2 days',
+        'Amount: the same, or the amount the other side names',
+      ]);
+      const close = panel.getByRole('region', { name: 'Matches' }).getByRole('group', { name: 'Close match' });
+      expect(close.getByText('Suggestion').elements()).toHaveLength(0);
+      expect(lines('Matches', 'Close match')).toEqual(['Within 10 days', 'Amount within 3 %']);
+
+      await table.getByText('Commission of transaction').click();
+      await expect
+        .poll(() => lines('Matches', 'Exact match'))
+        .toEqual(['Amount: the commission kept on the operation, of the same row of the statement or of the same day']);
+      expect(lines('Matches', 'Close match')).toEqual(['Within 0 days', 'Not above 10 %']);
+      await expect.element(panel.getByRole('region', { name: 'Conditions' }).getByText('No conditions')).toBeVisible();
+
+      await table.getByText('Tax withheld of income').click();
+      await expect.poll(() => lines('Matches', 'Exact match')).toEqual(['The same asset', 'Within 0 days']);
+      expect(lines('Matches', 'Close match')).toEqual(['The same asset', 'Within 3 days']);
+      await expect.element(exact.getByText('Sure')).toBeVisible();
+      await expect.element(close.getByText('Suggestion')).toBeVisible();
+
+      await panel.getByRole('button', { name: 'Edit' }).click();
+      await expect.element(screen.getByRole('dialog', { name: 'Tax withheld of income' })).toBeVisible();
+    });
+
+    it('the page opens in the order of the service, the built-in rules first', async () => {
+      const list = listOf([transfer, silpo]);
+      installApi({ list });
+      const screen = await render(<ClassificationRulesPage />);
+      await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
+
+      expect(list.mock.calls[0][0]).not.toHaveProperty('sortBy');
+    });
+
+    it('the filter Type is sent to list', async () => {
+      const list = listOf([transfer, silpo]);
+      installApi({ list });
+      const screen = await render(<ClassificationRulesPage />);
+      await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
+
+      await screen.getByRole('button', { name: 'Filters' }).click();
+      const type = screen.getByRole('group', { name: 'Type' });
+      expect(
+        type
+          .getByRole('radio')
+          .elements()
+          .map((radio) => radio.textContent),
+      ).toEqual(['All', 'Built-in', 'Custom']);
+      await type.getByRole('radio', { name: 'Built-in' }).click();
+      await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ kind: ['builtin'] });
+      await type.getByRole('radio', { name: 'Custom' }).click();
+      await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ kind: ['custom'] });
+    });
+
+    it('Edit of a built-in rule opens its dialog with Priority, Enabled, the fixed result, and the limits of its kind', async () => {
+      const { dialog } = await openBuiltIn('Opposite side of transfer');
+
+      await expect.element(dialog.getByRole('textbox', { name: 'Priority' })).toHaveValue('80');
+      await expect.element(dialog.getByRole('switch', { name: 'Enabled' })).toBeChecked();
+      expect(dialog.getByRole('textbox', { name: 'Name *' }).elements()).toHaveLength(0);
+      await expect.element(dialog.getByText('Transfer to it')).toBeVisible();
+      const exact = dialog.getByRole('group', { name: 'Exact match' });
+      const close = dialog.getByRole('group', { name: 'Close match' });
+      expect(exact.getByText('Sure').elements()).toHaveLength(0);
+      await expect.element(exact.getByRole('textbox', { name: 'Within days' })).toHaveValue('2');
+      await expect.element(exact.getByText('the same, or the amount the other side names')).toBeVisible();
+      expect(close.getByText('Suggestion').elements()).toHaveLength(0);
+      await expect.element(close.getByRole('textbox', { name: 'Within days' })).toHaveValue('10');
+      await expect.element(close.getByRole('textbox', { name: 'Amount within' })).toHaveValue('3');
+      await expect.element(dialog.getByText('Conditions (optional)')).toBeVisible();
+      expect(dialog.getByRole('group', { name: /^Condition / }).elements()).toHaveLength(0);
+    });
+
+    it('the percent of a close match is shown with %', async () => {
+      const { dialog } = await openBuiltIn('Opposite side of transfer');
+
+      const close = dialog.getByRole('group', { name: 'Close match' });
+      const box = close.getByRole('textbox', { name: 'Amount within' }).element().getBoundingClientRect();
+      const percent = close.getByText('%', { exact: true });
+      await expect.element(percent).toBeVisible();
+      expect(percent.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(box.right);
+    });
+
+    it('the dialog of Commission of transaction shows A close match needs a condition while it has none', async () => {
+      const { dialog } = await openBuiltIn('Commission of transaction');
+
+      const close = dialog.getByRole('group', { name: 'Close match' });
+      await expect.element(close.getByRole('textbox', { name: 'Not above' })).toHaveValue('10');
+      expect(dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox').elements()).toHaveLength(0);
+      await expect.element(dialog.getByText('A close match needs a condition')).toBeVisible();
+
+      await dialog.getByRole('button', { name: 'Add condition' }).click();
+
+      await expect.element(dialog.getByText('A close match needs a condition')).not.toBeInTheDocument();
+    });
+
+    it('the dialog of Tax withheld of income shows Within days of both matches, no percent, and the line The same asset', async () => {
+      const { dialog } = await openBuiltIn('Tax withheld of income');
+
+      await expect
+        .element(dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox', { name: 'Within days' }))
+        .toHaveValue('0');
+      await expect
+        .element(dialog.getByRole('group', { name: 'Close match' }).getByRole('textbox', { name: 'Within days' }))
+        .toHaveValue('3');
+      expect(dialog.getByRole('textbox', { name: /Amount within|Not above/ }).elements()).toHaveLength(0);
+      await expect.element(dialog.getByText('The same asset')).toBeVisible();
+      await expect.element(dialog.getByRole('group', { name: 'Exact match' }).getByText('Sure')).toBeVisible();
+      await expect.element(dialog.getByRole('group', { name: 'Close match' }).getByText('Suggestion')).toBeVisible();
+    });
+
+    it('Save of a built-in rule sends enabled, priority, the limits, and the conditions, and no name and no result', async () => {
+      const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: transfer }));
+      const { dialog } = await openBuiltIn('Opposite side of transfer', { update });
+
+      await dialog.getByRole('switch', { name: 'Enabled' }).click();
+      await dialog.getByRole('textbox', { name: 'Priority' }).fill('70');
+      await dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox', { name: 'Within days' }).fill('1');
+      await dialog.getByRole('group', { name: 'Close match' }).getByRole('textbox', { name: 'Within days' }).fill('5');
+      await dialog.getByRole('textbox', { name: 'Amount within' }).fill('2');
+      await dialog.getByRole('button', { name: 'Add condition' }).click();
+      await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('Transfer');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(11, {
+        enabled: false,
+        priority: 70,
+        exact_days: 1,
+        close_days: 5,
+        close_percent: 2,
+        conditions: [{ field: 'description', operator: 'contains', values: ['Transfer'] }],
+      });
+    });
+
+    it('a message of the service is shown under its limit', async () => {
+      const update = vi.fn<Api['rules']['update']>(() =>
+        Promise.resolve({
+          ok: false,
+          issues: [{ field: 'close_days', message: 'Close days cannot be below exact days' }],
+        }),
+      );
+      const { dialog } = await openBuiltIn('Opposite side of transfer', { update });
+
+      await dialog.getByRole('group', { name: 'Close match' }).getByRole('textbox', { name: 'Within days' }).fill('1');
+      await dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox', { name: 'Within days' }).fill('5');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      const close = dialog.getByRole('group', { name: 'Close match' });
+      await expect.element(close.getByText('Close days cannot be below exact days')).toBeVisible();
+      const field = close.getByRole('textbox', { name: 'Within days' }).element().getBoundingClientRect();
+      const message = close.getByText('Close days cannot be below exact days').element().getBoundingClientRect();
+      expect(message.top).toBeGreaterThanOrEqual(field.bottom);
+    });
+  });
+
+  describe('Vacations', () => {
+    const july = { date_from: '2027-07-01', date_to: '2027-07-14' };
+    const winter = { date_from: '2026-12-24', date_to: '2026-12-31' };
+    const vacations = rule(16, {
+      name: 'Vacations',
+      kind: 'vacation',
+      level: 'choice',
+      kind_order: 6,
+      conditions: [{ field: 'description', operator: 'does not contain', values: ['rent'] }],
+      results: [result('expenses', 'Expense · Vacation', { category_id: 2 })],
+      result: 'Expense · Vacation',
+      condition_values: 'rent',
+      vacation_category_ids: [1],
+      periods: [july, winter],
+      pending: 0,
+      conflicts: 0,
+    });
+    const category = (id: number, name: string) => ({
+      id,
+      name,
+      mandatory: true,
+      regular: true,
+      color: '#000000',
+      icon: 'tag',
+      created_at: 0,
+      updated_at: null,
+      origin: 'manual',
+    });
+
+    /** Renders the page with Vacations and the categories Groceries, Vacation, and Transport. */
+    async function renderPage(stubs: ApiStubs['rules'] = {}) {
+      installApi({ list: listOf([vacations, silpo]), ...stubs });
+      window.api.categories.choices = () =>
+        Promise.resolve([category(1, 'Groceries'), category(2, 'Vacation'), category(3, 'Transport')]) as never;
+      const screen = await render(<ClassificationRulesPage />);
+      const table = screen.getByRole('table', { name: 'Classification Rules' });
+      await expect.element(table.getByText('Vacations')).toBeVisible();
+      return { screen, table };
+    }
+
+    /** Opens Edit of Vacations. */
+    async function openVacations(stubs: ApiStubs['rules'] = {}) {
+      const { screen, table } = await renderPage(stubs);
+      await table.getByRole('row').filter({ hasText: 'Vacations' }).getByRole('button', { name: 'Edit' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Vacations' });
+      await expect.element(dialog).toBeVisible();
+      return { screen, dialog };
+    }
+
+    /** The periods the dialog lists, in their order. */
+    const periods = (dialog: Locator) =>
+      dialog
+        .getByRole('list', { name: 'Dates' })
+        .getByRole('listitem')
+        .elements()
+        .map((item) => item.textContent);
+
+    it('Edit of Vacations opens its dialog with Enabled, Result category, Categories, Dates, and Conditions, and no Priority and no matches', async () => {
+      const { dialog } = await openVacations();
+
+      await expect.element(dialog.getByRole('switch', { name: 'Enabled' })).toBeChecked();
+      await expect.element(dialog.getByRole('combobox', { name: 'Result category' })).toHaveTextContent('Vacation');
+      await expect
+        .element(dialog.getByRole('group', { name: 'Categories' }).getByRole('button'))
+        .toHaveTextContent('Groceries');
+      await expect.element(dialog.getByRole('textbox', { name: 'First date' })).toHaveValue('');
+      await expect.element(dialog.getByRole('textbox', { name: 'Last date' })).toHaveValue('');
+      expect(periods(dialog)).toEqual(['2027-07-01 to 2027-07-14', '2026-12-24 to 2026-12-31']);
+      await expect
+        .element(dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }))
+        .toHaveValue('rent');
+      await expect.element(dialog.getByText('Conditions (optional)')).toBeVisible();
+      expect(dialog.getByRole('textbox', { name: 'Priority' }).elements()).toHaveLength(0);
+      expect(dialog.getByRole('group', { name: /match/ }).elements()).toHaveLength(0);
+    });
+
+    it('Add puts a period above the ones added, the latest first, and remove takes one away', async () => {
+      const { dialog } = await openVacations();
+      const add = dialog.getByRole('button', { name: 'Add', exact: true });
+      await expect.element(add).toBeDisabled();
+
+      await dialog.getByRole('textbox', { name: 'First date' }).fill('2027-03-01');
+      await dialog.getByRole('textbox', { name: 'Last date' }).fill('2027-03-09');
+      await add.click();
+      await dialog.getByRole('textbox', { name: 'First date' }).fill('2028-01-02');
+      await dialog.getByRole('textbox', { name: 'Last date' }).fill('2028-01-05');
+      await add.click();
+
+      expect(periods(dialog)).toEqual([
+        '2028-01-02 to 2028-01-05',
+        '2027-07-01 to 2027-07-14',
+        '2027-03-01 to 2027-03-09',
+        '2026-12-24 to 2026-12-31',
+      ]);
+      await expect.element(dialog.getByRole('textbox', { name: 'First date' })).toHaveValue('');
+      await dialog.getByRole('button', { name: 'Remove 2027-07-01 to 2027-07-14' }).click();
+      expect(periods(dialog)).toEqual([
+        '2028-01-02 to 2028-01-05',
+        '2027-03-01 to 2027-03-09',
+        '2026-12-24 to 2026-12-31',
+      ]);
+    });
+
+    it('Result category offers No category, and Save then sends no category', async () => {
+      const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: vacations }));
+      const { dialog } = await openVacations({ update });
+
+      await choose(dialog, 'Result category', 'No category');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(16, expect.objectContaining({ category_id: null }));
+    });
+
+    it('Save of Vacations sends enabled, category_id, category_ids, periods, and conditions', async () => {
+      const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: vacations }));
+      const { dialog } = await openVacations({ update });
+
+      await dialog.getByRole('switch', { name: 'Enabled' }).click();
+      await choose(dialog, 'Result category', 'Transport');
+      await dialog.getByRole('group', { name: 'Categories' }).getByRole('button').click();
+      await browser.getByRole('menuitemcheckbox', { name: 'Vacation' }).click();
+      await userEvent.keyboard('{Escape}');
+      await dialog.getByRole('button', { name: 'Remove 2026-12-24 to 2026-12-31' }).click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(16, {
+        enabled: false,
+        category_id: 3,
+        category_ids: [1, 2],
+        periods: [july],
+        conditions: [{ field: 'description', operator: 'does not contain', values: ['rent'] }],
+      });
+    });
+
+    it('a message of the service is shown under its field', async () => {
+      const update = vi.fn<Api['rules']['update']>(() =>
+        Promise.resolve({
+          ok: false,
+          issues: [
+            { field: 'category_id', message: 'Category not found' },
+            { field: 'periods', message: 'The period is listed twice' },
+          ],
+        }),
+      );
+      const { dialog } = await openVacations({ update });
+
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog.getByText('Category not found')).toBeVisible();
+      await expect.element(dialog.getByText('The period is listed twice')).toBeVisible();
+      const below = (message: string, field: Locator) =>
+        dialog.getByText(message).element().getBoundingClientRect().top >=
+        field.element().getBoundingClientRect().bottom;
+      expect(below('Category not found', dialog.getByRole('combobox', { name: 'Result category' }))).toBe(true);
+      expect(below('The period is listed twice', dialog.getByRole('textbox', { name: 'First date' }))).toBe(true);
+    });
+
+    it('Rule Details of Vacations shows its result, its categories, its dates, and its conditions', async () => {
+      await browser.viewport(1280, 800);
+      const { screen, table } = await renderPage();
+      const panel = screen.getByRole('complementary', { name: 'Rule Details' });
+      const lines = (section: string) =>
+        panel
+          .getByRole('region', { name: section })
+          .getByRole('listitem')
+          .elements()
+          .map((line) => line.textContent);
+
+      await table.getByText('Vacations').click();
+      await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+
+      expect(lines('Result')).toEqual(['Expense · Vacation']);
+      expect(lines('Categories')).toEqual(['Groceries']);
+      expect(lines('Dates')).toEqual(['2027-07-01 to 2027-07-14', '2026-12-24 to 2026-12-31']);
+      expect(lines('Conditions')).toEqual(['Description does not contain "rent"']);
+      expect(panel.getByRole('region', { name: 'Matches' }).elements()).toHaveLength(0);
+      expect(panel.getByRole('button', { name: 'Delete' }).elements()).toHaveLength(0);
+    });
+  });
+
+  it('the dialog of a rule of the user offers the result Transfer with its type, and Save sends it', async () => {
+    const create = vi.fn<Api['rules']['create']>(() => Promise.resolve({ ok: true, data: silpo }));
+    installApi({ create });
+    const { dialog } = await openAdd();
+
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Cash');
+    await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('ATM');
+    await choose(dialog, 'Result *', 'Transfer');
+    await dialog.getByRole('combobox', { name: 'Transfer Type' }).click();
+    expect(options()).toEqual(['Transfer', 'ATM']);
+    await browser.getByRole('option', { name: 'ATM', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ results: [{ action: 'create', table: 'transfers', transfer_type: 'atm' }] }),
+    );
   });
 });

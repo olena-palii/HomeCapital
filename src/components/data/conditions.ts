@@ -29,7 +29,19 @@ export function startOperator(field: ConditionFieldOption): string {
 }
 
 /** The operators that compare numbers; on a text field and a number field the others compare text. */
-export const NUMBER_OPERATORS: readonly string[] = ['equals', 'does not equal', 'greater than', 'less than', 'between'];
+export const NUMBER_OPERATORS: readonly string[] = [
+  'equals',
+  'does not equal',
+  'greater than',
+  'less than',
+  'between',
+  'is less or equal',
+  'is greater or equal',
+  'is not between',
+];
+
+/** The operators that take two values: the ends of what they fit or leave out. */
+export const RANGE_OPERATORS: readonly string[] = ['between', 'is not between'];
 
 /**
  * What the values of a condition are, which decides their input: on a text field and a number field a number

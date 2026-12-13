@@ -13,6 +13,7 @@ import {
   Pagination,
   PanelLoadsContext,
   RecordDialog,
+  isSelected,
   noSelection,
   selectedCount,
   useHeldRecord,
@@ -417,6 +418,10 @@ export function DataPage<
   const original = scope?.converted === false;
   // One array per state, so the table keeps its column definitions and rows between renders.
   const columns = useMemo(() => toggledColumns(config.columns, !original), [config.columns, original]);
+  // A selection with a row that cannot be deleted, among the rows shown, offers no Delete.
+  const selectionDeletable =
+    !config.deletable ||
+    state.rows.every((row) => !isSelected(state.selection, row.id) || (config.deletable?.(row) ?? true));
 
   // The values of the details panel: the columns with the dialog field each one shows, in the order of the dialog
   // fields, then the columns without a field; or in the order the page gives.
@@ -635,9 +640,11 @@ export function DataPage<
                     Update
                   </Button>
                 )}
-                <Button variant="danger" toolbar icon={Trash2} onClick={() => askDelete()}>
-                  Delete
-                </Button>
+                {selectionDeletable && (
+                  <Button variant="danger" toolbar icon={Trash2} onClick={() => askDelete()}>
+                    Delete
+                  </Button>
+                )}
               </>
             ),
           }}
@@ -665,7 +672,8 @@ export function DataPage<
             }
             onEdit={config.update && ((row) => setOpen({ kind: 'edit', row }))}
             onDelete={(row) => askDelete(row)}
-            onRowClick={config.rowOpens === false ? undefined : (row) => setDetailsId(row.id)}
+            canDelete={config.deletable}
+            onRowClick={(row) => setDetailsId(row.id)}
             activeId={shownId}
             onPageStep={stepPage}
           />
@@ -746,14 +754,14 @@ export function DataPage<
               }
               history={history}
               onEdit={config.update && (() => setOpen({ kind: 'edit', row: panelRow }))}
-              onDelete={() => askDelete(panelRow)}
+              onDelete={config.deletable?.(panelRow) === false ? undefined : () => askDelete(panelRow)}
               onClose={() => {
                 setDetailsId(null);
                 // A panel closed while the page asked for loads stays closed.
                 setOpenFirst(false);
               }}
             >
-              {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written })}
+              {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written, choices: state.choices })}
             </DetailsPanel>
           </PanelLoadsContext>
         )}

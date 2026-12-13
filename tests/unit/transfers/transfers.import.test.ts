@@ -172,13 +172,13 @@ describe('TransferService.import', () => {
       [...FROM, ...TO, 'type'],
       [...from('', 'Black'), ...koruna('2026-03-12', '2500', 'czk'), 'FX'],
       [...from('', 'Black'), ...koruna('2026-03-10', '100', 'EUR'), ''],
-      [...from('', 'Black'), ...koruna('2026-03-09', '2500', 'CZK'), ''],
+      [...from('', 'Black'), ...koruna('2026-03-08', '2500', 'CZK'), ''],
       [...from('', 'Black'), ...NO_TO, 'wire'],
     ]);
     expect([result.imported, result.failed]).toEqual([1, 3]);
     expect(errors(result)).toEqual([
       'CZK Account is selected',
-      'Received date cannot be before the sent date',
+      'Received date cannot be more than 1 day before the sent date',
       'Invalid type: wire. Expected format: transfer | atm | fx',
     ]);
     // A row without a type is an FX for two currencies; one that names the wrong type fails.

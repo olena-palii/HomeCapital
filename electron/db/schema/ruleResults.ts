@@ -2,7 +2,7 @@ import { integer, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { categories } from './categories';
 import { incomeCategories } from './incomeCategories';
-import { commissionTypes, ruleActions, ruleTables, taxBases, taxTypes } from './enums';
+import { commissionTypes, ruleActions, ruleTables, ruleTransferTypes, taxBases, taxTypes } from './enums';
 import { rules } from './rules';
 
 /**
@@ -23,6 +23,8 @@ export const ruleResults = baseTable(
     tax_type: text('tax_type', { enum: taxTypes }),
     tax_base: text('tax_base', { enum: taxBases }),
     commission_type: text('commission_type', { enum: commissionTypes }),
+    /** Set only with the table `transfers`. */
+    transfer_type: text('transfer_type', { enum: ruleTransferTypes }),
   },
   (t) => [unique('rule_results_position').on(t.rule_id, t.position)],
 );

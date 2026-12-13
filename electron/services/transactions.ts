@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import { rowOrders } from '@db';
+import { proposalOf, rowOrders } from '@db';
+import type { ProposalOption, ProposalOptions } from '@db';
 import type {
   FilterOptions,
   OneOfSpec,
@@ -296,7 +297,7 @@ export type TransactionFilters = {
   /** These transactions: the one a page opens with its details. */
   id?: number[];
   /** By the results of the proposal: a table, or `ignore`, of any of its matches. */
-  proposal?: (RuleTable | 'ignore')[];
+  proposal?: (RuleTable | 'refunds' | 'ignore')[];
   /** By the level of the proposal. */
   level?: ProposalLevel[];
 };
@@ -369,6 +370,8 @@ type TransactionList = ConvertedService<TransactionDto, TransactionInsert, Field
 export type TransactionListOptions = Omit<NonNullable<Parameters<TransactionList>[0]>, 'sortBy'> &
   TransactionFilters & {
     sortBy?: keyof (TransactionDto & ConvertedColumns & TransactionStatusColumns & TransactionOrderColumns);
+    /** False leaves the proposal of every row out, for a list that does not show it; the rows then have none. */
+    withProposals?: boolean;
   };
 export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> & {
   items: (ReturnType<TransactionList>['items'][number] &
@@ -376,6 +379,38 @@ export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> &
     TransactionStatusColumns &
     TransactionOrderColumns & { proposal: TransactionProposal | null })[];
 };
+
+/** A row of the view `transactions_plain`: one of `transactions_list` without the proposal. */
+export type TransactionPlainRow = Omit<TransactionViewRow, (typeof PROPOSAL_COLUMNS)[number]>;
+
+/**
+ * The reads of the list of transactions: a read that names a proposal column, to filter, sort, or group by it, reads
+ * the view with the proposals, and every other read the view without them, which does not work the proposals out.
+ * @param full - the view `transactions_list`.
+ * @param plain - the view `transactions_plain`.
+ * @returns the repository the service reads its list from.
+ */
+function withoutProposals(
+  full: ReadRepository<TransactionViewRow>,
+  plain: ReadRepository<TransactionPlainRow>,
+): ReadRepository<TransactionViewRow> {
+  const from = (...args: unknown[]) =>
+    (JSON.stringify(args).includes('"proposal_') ? full : plain) as unknown as ReadRepository<TransactionViewRow>;
+  return {
+    name: full.name,
+    columns: full.columns,
+    find: (filter) => from(filter).find(filter),
+    list: (options, total) => from(options).list(options, total),
+    export: (options) => from(options).export(options),
+    sum: (options) => from(options).sum(options),
+    totals: (options) => from(options).totals(options),
+    filled: (options) => from(options).filled(options),
+    min: (column) => from(column).min(column),
+    max: (column) => from(column).max(column),
+    years: (column) => from(column).years(column),
+    distinct: (columns) => from(columns).distinct(columns),
+  };
+}
 
 /** A step of a statement: its rows, header first, and the field each header is read as. */
 export type StatementStep = {
@@ -502,10 +537,14 @@ export class TransactionService extends ConvertedService<
   private readRows: TransactionInsert[] = [];
   /** What the running write did to each transaction it created, updated, or changed, with its account. */
   private writtenRows: (StatementWrite & { account_id: number })[] = [];
+  /** The file rows of the rows of the running step; none when its rows are those of the file. */
+  private fileRows: number[] | undefined;
 
   constructor(
     repository: Repository<TransactionDto, TransactionInsert>,
-    readRepository: ReadRepository<TransactionViewRow>,
+    proposalView: ReadRepository<TransactionViewRow>,
+    plainRepository: ReadRepository<TransactionPlainRow>,
+    private readonly proposalOptions: ProposalOptions,
     convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly accounts: AccountService,
     private readonly cards: CardService,
@@ -521,7 +560,7 @@ export class TransactionService extends ConvertedService<
     // The core service reads the table's and the converted columns of the view, so the view is narrowed here.
     super(
       repository,
-      readRepository as unknown as ReadRepository<TransactionDto & ConvertedColumns>,
+      withoutProposals(proposalView, plainRepository) as unknown as ReadRepository<TransactionDto & ConvertedColumns>,
       convertedRepository,
       rates,
       currencies,
@@ -712,6 +751,8 @@ export class TransactionService extends ConvertedService<
       );
     const rowPositions = this.statementPositions(read, dateFormat, options.row_order ?? 'auto');
     this.importZone = options.time_zone ?? UTC;
+    // The listeners are told once, after every step and the rows of the statements are written.
+    this.deferredWritten = [];
     try {
       return inTransaction(this.transact, () =>
         this.order.moving(() => {
@@ -747,6 +788,7 @@ export class TransactionService extends ConvertedService<
                 ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
               };
               this.commissionIncluded = step.amount_includes_commission === true;
+              this.fileRows = step.positions;
               try {
                 const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
                   ...options,
@@ -759,6 +801,7 @@ export class TransactionService extends ConvertedService<
               } finally {
                 this.stepPositions = [];
                 this.commissionIncluded = false;
+                this.fileRows = undefined;
                 // One by one: a long step has more rows than a call takes arguments.
                 for (const row of this.readRows) readRows.push(row);
                 for (const write of this.writtenRows) {
@@ -792,11 +835,19 @@ export class TransactionService extends ConvertedService<
                     period,
                     writes: written
                       .filter((write) => write.account_id === accountId)
-                      .map(({ transaction_id, operation, changes }) => ({ transaction_id, operation, changes })),
+                      .map(({ transaction_id, operation, changes, row }) => ({
+                        transaction_id,
+                        operation,
+                        changes,
+                        row,
+                      })),
                   })),
                 })
               : null;
           if (options.format_id !== undefined) this.markFormatUsed(options.format_id);
+          const writtenIds = [...new Set(this.deferredWritten ?? [])];
+          this.deferredWritten = null;
+          if (writtenIds.length > 0) this.tellWritten(writtenIds);
           const sum = (key: 'imported' | 'updated' | 'duplicates' | 'failed' | 'changed') =>
             results.reduce((total, result) => total + (result[key] ?? 0), 0);
           return {
@@ -831,8 +882,12 @@ export class TransactionService extends ConvertedService<
       );
     } finally {
       this.importZone = null;
+      this.deferredWritten = null;
     }
   }
+
+  /** The transactions the running statement import wrote, told to the listeners once it is done; none outside one. */
+  private deferredWritten: number[] | null = null;
 
   /** The place in the file of each row of the running step of a statement import, from the oldest row. */
   private stepPositions: number[] = [];
@@ -1117,6 +1172,7 @@ export class TransactionService extends ConvertedService<
   protected override write(
     rows: TransactionInsert[],
     onDuplicate: DuplicatePolicy,
+    indexes?: Map<unknown, number>,
   ): WriteCounts<TransactionDto, TransactionInsert> {
     this.readRows = rows;
     const keyOf = (row: { account_id: number; bank_transaction_id?: string | null; original_currency: string }) =>
@@ -1220,7 +1276,9 @@ export class TransactionService extends ConvertedService<
       const dto = writtenAs.get(row);
       if (!dto) return [];
       const write = operations.get(row) ?? { transaction_id: dto.id, operation: 'created' as const, changes: null };
-      return [{ ...write, account_id: dto.account_id }];
+      const index = indexes?.get(row);
+      const fileRow = index === undefined ? null : (this.fileRows?.[index] ?? index + 1);
+      return [{ ...write, row: fileRow, account_id: dto.account_id }];
     });
     return {
       imported: inserted.length + plainInserted.length,
@@ -1266,6 +1324,15 @@ export class TransactionService extends ConvertedService<
    */
   statusOf(id: number): (TransactionDto & TransactionStatusColumns) | null {
     return this.statusRows([id])[0] ?? null;
+  }
+
+  /**
+   * `statusOf` of several transactions in one read. Not listed in `methods`.
+   * @param ids - the transactions.
+   * @returns a row per transaction found.
+   */
+  statusesOf(ids: number[]): (TransactionDto & TransactionStatusColumns)[] {
+    return this.statusRows(ids);
   }
 
   /**
@@ -1436,10 +1503,20 @@ export class TransactionService extends ConvertedService<
     this.proposalKinds = source;
   }
 
-  /** Converts the written transactions, then tells the listeners which they are. */
+  /**
+   * Converts the written transactions, then tells the listeners which they are; during a statement import, once the
+   * import is done.
+   */
   protected override afterWrite(rows: TransactionDto[]): void {
     super.afterWrite(rows);
     const ids = rows.map((row) => row.id);
+    // One by one: a long step has more rows than a call takes arguments.
+    if (this.deferredWritten) for (const id of ids) this.deferredWritten.push(id);
+    else this.tellWritten(ids);
+  }
+
+  /** Tells the listeners which transactions were written. */
+  private tellWritten(ids: number[]): void {
     for (const listener of this.writtenListeners) listener(ids);
   }
 
@@ -1518,33 +1595,45 @@ export class TransactionService extends ConvertedService<
 
   /** Lists transactions; each row also has its account and the institution of that account. */
   override list(options: TransactionListOptions = {}): TransactionListResult {
+    const { withProposals = true, ...rest } = options;
     const result = super.list(
-      options as Parameters<ConvertedService<TransactionDto, TransactionInsert, Fields>['list']>[0],
+      rest as Parameters<ConvertedService<TransactionDto, TransactionInsert, Fields>['list']>[0],
     );
     const items = withAccountColumns(this.withStatus(result.items), this.accounts);
-    return { ...result, items: this.withProposal(items) as TransactionListResult['items'] };
+    const proposed = withProposals ? this.withProposal(items) : items.map((item) => ({ ...item, proposal: null }));
+    return { ...result, items: proposed as TransactionListResult['items'] };
   }
 
   /**
-   * Listed rows with their proposal as one value: read from the view, rows listed from the table get it there.
+   * Listed rows with their proposal as one value: rows read without it get it from the options that count of the
+   * rows that can have one, the pending ones without records, read for them alone.
    * @param rows - listed rows.
    */
   private withProposal<R extends { id: number }>(rows: R[]): (R & { proposal: TransactionProposal | null })[] {
     if (rows.length === 0) return [];
     const fromView = rows.every((row) => 'proposal_level' in row);
-    const [currency] = this.currencies.defaultCodes();
-    const viewRows = fromView
-      ? new Map<number, TransactionViewRow>()
-      : new Map(
-          (
-            this.statusView().export({
-              selection: { filter: { currency }, oneOf: [{ column: 'id', values: rows.map((row) => row.id) }] },
-              sort: [],
-            }) as TransactionViewRow[]
-          ).map((row) => [row.id, row]),
-        );
+    const open = fromView
+      ? []
+      : (rows as (R & Partial<TransactionStatusColumns>)[])
+          .filter((row) => (row.status ?? 'pending') === 'pending' && (row.records ?? 0) === 0)
+          .map((row) => row.id);
+    // The options of the open rows alone, and of each its proposal, by the rule of `transaction_proposals`.
+    const options = new Map<number, ProposalOption[]>();
+    for (const option of this.proposalOptions.of(open)) {
+      const own = options.get(option.transaction_id);
+      if (own) own.push(option);
+      else options.set(option.transaction_id, [option]);
+    }
+    const worked = new Map(
+      open.map((id): [number, Partial<TransactionViewRow>] => {
+        const own = options.get(id);
+        if (!own) return [id, { proposal_level: 'unmatched' }];
+        const { action, table, label, level } = proposalOf(own);
+        return [id, { proposal_action: action, proposal_table: table, proposal_label: label, proposal_level: level }];
+      }),
+    );
     return rows.map((row) => {
-      const view = (fromView ? row : viewRows.get(row.id)) as Partial<TransactionViewRow> | undefined;
+      const view: Partial<TransactionViewRow> | undefined = fromView ? row : worked.get(row.id);
       const own = Object.fromEntries(
         Object.entries(row).filter(([key]) => !(PROPOSAL_COLUMNS as readonly string[]).includes(key)),
       ) as R;

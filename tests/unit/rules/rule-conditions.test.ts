@@ -267,6 +267,41 @@ describe('rule conditions', () => {
     }
   });
 
+  it('is not between, is less or equal, and is greater or equal fit a number the positive operator does not fit, both ends of between excluded', () => {
+    const category = (value: string) => transaction({ bank_category: value });
+
+    expect(fits(condition('bank_category', 'is not between', 3000, 3299), category('3300'))).toBe(true);
+    expect(fits(condition('bank_category', 'is not between', 3000, 3299), category('3000'))).toBe(false);
+    expect(fits(condition('bank_category', 'is not between', 3000, 3299), category('3299'))).toBe(false);
+    expect(fits(condition('bank_category', 'is less or equal', 5411), category('5411'))).toBe(true);
+    expect(fits(condition('bank_category', 'is less or equal', 5411), category('5412'))).toBe(false);
+    expect(fits(condition('bank_category', 'is greater or equal', 5411), category('5411'))).toBe(true);
+    expect(fits(condition('bank_category', 'is greater or equal', 5411), category('5410'))).toBe(false);
+    expect(fits(condition('amount', 'is not between', -50, -40), transaction({ original_amount: -39.99 }))).toBe(true);
+    expect(fits(condition('amount', 'is not between', -50, -40), transaction({ original_amount: -45 }))).toBe(false);
+  });
+
+  it('a text that is not a number and an empty value fit is not between, is less or equal, and is greater or equal', () => {
+    const negative = [
+      condition('bank_category', 'is not between', 3000, 9999),
+      condition('bank_category', 'is less or equal', 5000),
+      condition('bank_category', 'is greater or equal', 9999),
+    ];
+    for (const value of ['Groceries', '5411 Groceries', null, '  ']) {
+      const t = transaction({ bank_category: value });
+      expect(negative.every((each) => fits(each, t))).toBe(true);
+    }
+  });
+
+  it('a reason writes is not between with both of its values: Bank Category is not between 4000 and 4999', () => {
+    const names = { institution: () => undefined, account: () => undefined };
+
+    expect(reasonOf(condition('bank_category', 'is not between', 4000, 4999), names)).toBe(
+      'Bank Category is not between 4000 and 4999',
+    );
+    expect(reasonOf(condition('amount', 'is greater or equal', 0), names)).toBe('Amount is greater or equal 0');
+  });
+
   it('a text operator on a number compares the number as text without trailing zeros: Amount ends with ".99" fits -12.99', () => {
     const amount = (value: number) => transaction({ original_amount: value });
 

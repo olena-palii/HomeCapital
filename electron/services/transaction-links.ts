@@ -7,8 +7,13 @@ import type {
   TransferDirection,
   transactionRecordsView,
 } from '@db';
-import { capitalize, errorNotFound } from './core';
-import type { Issue, Result } from './core';
+import { capitalize, errorNotFound, inTransaction } from './core';
+import type { Issue, Result, Transact } from './core';
+import type { LinkedKind } from './built-in-rules';
+import { FEE_RECORD_TABLES } from './fee-links';
+import type { FeeRecordTable } from './fee-links';
+import type { FeeService } from './fees';
+import type { RefundService } from './refunds';
 import type { AccountService } from './accounts';
 import type { CategoryService } from './categories';
 import type { CommissionService } from './commissions';
@@ -91,6 +96,16 @@ export type LinkLabels = {
 export const errorTransactionIgnored = 'Transaction is ignored';
 export const errorTransactionApproved = 'Transaction is approved';
 export const errorExternalRecord = 'External record has no transaction';
+export const errorNotFree = 'The other transaction is no longer free';
+export const errorApproveFirst = 'Approve the operation first';
+export const errorNotFit = 'The other transaction does not fit';
+
+/** The tables a record of the target of each linked kind may be of, as the built-in rules say. */
+const LINKED_TARGETS: Record<Exclude<LinkedKind, 'transfer'>, readonly string[]> = {
+  refund: ['expenses'],
+  commission: FEE_RECORD_TABLES,
+  tax: ['dividends', 'incomes'],
+};
 
 /** The tables of trades: a buy adds minus its amount to its transaction, a sale adds its amount. */
 type TradeTable = 'investments' | 'crypto_investments';
@@ -145,6 +160,9 @@ export class TransactionLinkService {
     private readonly transactions: TransactionService,
     private readonly linked: ReadRepository<TransactionRecordRow>,
     private readonly labels: LinkLabels,
+    private readonly refunds: RefundService,
+    private readonly fees: FeeService,
+    private readonly transact: Transact,
   ) {
     transactions.onDeleting((ids) => this.deleteRecordsOf(ids));
     transactions.onChanged((changes) => this.follow(changes));
@@ -345,6 +363,131 @@ export class TransactionLinkService {
     const values = { ...input, ...own, ...this.ownValues(table, own.account_id), transaction_id: transactionId };
     const result = (this.services[table].create as (input: Record<string, unknown>) => Result<{ id: number }>)(values);
     return result.ok ? { ok: true, data: { id: result.data.id } } : result;
+  }
+
+  /**
+   * Makes the record of a transaction that a built-in rule links to another transaction, its target, in one database
+   * transaction: a side of a transfer of each, the two merged; a refund linked to the expense of the target; or a
+   * withholding commission or tax linked to the record of the target. A refusal of a table, of Merge, or of a link is
+   * answered as it is, and nothing stays written.
+   * @param transactionId - the transaction.
+   * @param kind - the built-in rule whose target it is.
+   * @param targetId - the other transaction.
+   * @param values - of a commission its type, of a tax its type and its base; the defaults of New record otherwise.
+   * @returns the status of the transaction after it.
+   */
+  createLinked(
+    transactionId: number,
+    kind: LinkedKind,
+    targetId: number,
+    values: Record<string, unknown> = {},
+  ): Result<{ status: TransactionStatus }> {
+    return inTransaction(this.transact, () => {
+      const done =
+        kind === 'transfer'
+          ? this.linkTransfer(transactionId, targetId)
+          : this.linkTo(transactionId, kind, targetId, values);
+      if (!done.ok) return done;
+      return { ok: true, data: { status: this.transactions.statusOf(transactionId)?.status ?? 'pending' } };
+    });
+  }
+
+  /**
+   * Makes a side of a transfer of a transaction and of its target when it is pending, and merges the two; the type
+   * follows the rule of Merge. A target that is not pending without records, nor a transfer of one side, is not free.
+   */
+  private linkTransfer(transactionId: number, targetId: number): Result<unknown> {
+    const target = this.transactions.statusOf(targetId);
+    if (!target) return notFound(targetId);
+    const records = this.recordsOf([targetId]);
+    const oneSide =
+      target.status === 'approved' &&
+      records.length === 1 &&
+      records[0].table === 'transfers' &&
+      this.oneSided(records[0].record_id);
+    if (!oneSide && (target.status !== 'pending' || records.length > 0)) return failed(errorNotFree);
+    const own = this.sideOf(transactionId);
+    if (!own.ok) return own;
+    const other = oneSide ? { ok: true as const, data: { id: records[0].record_id } } : this.sideOf(targetId);
+    if (!other.ok) return other;
+    return this.services.transfers.merge(own.data.id, other.data.id);
+  }
+
+  /** Whether a transfer has one side: a side typed by hand counts as one made of a transaction does. */
+  private oneSided(transferId: number): boolean {
+    const transfer = this.services.transfers.get(transferId);
+    return transfer !== null && (transfer.outgoing_id === null || transfer.incoming_id === null);
+  }
+
+  /** Makes one side of a transfer of the whole of what is left of a transaction. */
+  private sideOf(transactionId: number): Result<{ id: number }> {
+    const defaults = this.defaults(transactionId, 'transfers');
+    if (!defaults.ok) return defaults;
+    return this.create(transactionId, 'transfers', { ...defaults.data, type: 'transfer' });
+  }
+
+  /**
+   * Makes a refund, a commission, or a tax of a transaction linked to the one record of its target: an approved
+   * target that fits.
+   */
+  private linkTo(
+    transactionId: number,
+    kind: Exclude<LinkedKind, 'transfer'>,
+    targetId: number,
+    values: Record<string, unknown>,
+  ): Result<unknown> {
+    const transaction = this.transactions.statusOf(transactionId);
+    if (!transaction) return notFound(transactionId);
+    const target = this.transactions.statusOf(targetId);
+    if (!target) return notFound(targetId);
+    const records = this.recordsOf([targetId]);
+    if (target.status === 'pending' && records.length === 0) return failed(errorApproveFirst);
+    const [record] = records;
+    if (target.status !== 'approved' || records.length !== 1 || !LINKED_TARGETS[kind].includes(record.table))
+      return failed(errorNotFit);
+    if (kind === 'refund') {
+      const expense = this.services.expenses.get(record.record_id);
+      if (!expense || expense.original_amount <= 0) return failed(errorNotFit);
+      // What its refunds in its currency left of the purchase is not below the refund.
+      const refunded = this.services.expenses
+        .list({ refund_of_id: [expense.id], size: Number.MAX_SAFE_INTEGER })
+        .items.filter((row) => row.original_currency === expense.original_currency && row.original_amount < 0)
+        .reduce((sum, row) => sum - row.original_amount, 0);
+      if (round2(expense.original_amount - refunded) < round2(Math.abs(transaction.original_amount)))
+        return failed(errorNotFit);
+      const defaults = this.defaults(transactionId, 'expenses');
+      if (!defaults.ok) return defaults;
+      const refund = this.create(transactionId, 'expenses', { ...defaults.data, category_id: expense.category_id });
+      if (!refund.ok) return refund;
+      return this.refunds.link('expenses', refund.data.id, expense.id);
+    }
+    const table = kind === 'commission' ? 'commissions' : 'taxes';
+    const defaults = this.defaults(transactionId, table);
+    if (!defaults.ok) return defaults;
+    const fee = this.create(transactionId, table, { ...defaults.data, ...values, withheld: true });
+    if (!fee.ok) return fee;
+    return this.fees.link(table, [fee.data.id], record.table as FeeRecordTable, record.record_id);
+  }
+
+  /**
+   * The status of transactions and the one record of each approved one, in one read of each.
+   * @param ids - the transactions.
+   * @returns by the id of each transaction found: its status, and its record when it is approved by one record.
+   */
+  oneRecords(ids: number[]): Map<number, { status: TransactionStatus; record: { table: string; id: number } | null }> {
+    const byTransaction = new Map<number, TransactionRecordRow[]>();
+    for (const row of this.recordsOf(ids)) {
+      const own = byTransaction.get(row.transaction_id);
+      if (own) own.push(row);
+      else byTransaction.set(row.transaction_id, [row]);
+    }
+    return new Map(
+      this.transactions.statusesOf(ids).map(({ id, status }) => {
+        const own = byTransaction.get(id) ?? [];
+        const one = status === 'approved' && own.length === 1 ? { table: own[0].table, id: own[0].record_id } : null;
+        return [id, { status, record: one }];
+      }),
+    );
   }
 
   /**

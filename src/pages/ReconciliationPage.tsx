@@ -17,6 +17,7 @@ import {
   ProposalSection,
   TransactionStatusBadge,
   useHeldRecord,
+  usePanelLoad,
   usePanelReveal,
 } from '../components/data';
 import type { Column, Detail, ProposalMatchItem, Selection } from '../components/data';
@@ -65,6 +66,8 @@ const proposalOptions: SelectOption<string>[] = [
   { value: 'taxes', label: 'Tax' },
   { value: 'commissions', label: 'Commission' },
   { value: 'dividends', label: 'Dividend' },
+  { value: 'transfers', label: 'Transfer' },
+  { value: 'refunds', label: 'Refund' },
   { value: 'ignore', label: 'Ignore' },
 ];
 
@@ -118,14 +121,30 @@ function approvedText(counts: { approved: number; ignored: number; left: number;
 }
 
 /** A match of a proposal as its card shows it. */
-const matchItem = (match: ProposalMatch): ProposalMatchItem => ({
+const matchItem = (
+  match: ProposalMatch,
+  open?: (id: number, status: TransactionStatus) => void,
+): ProposalMatchItem => ({
   key: match.key,
   label: match.label,
   level: match.level,
   lines: match.rules.flatMap((rule) => rule.lines),
   rules: match.rules.map((rule) => rule.name).join(', '),
-  editable: match.action === 'create',
+  // A match with a target is made only by Approve; New record makes the same by hand.
+  editable: match.action === 'create' && !match.target,
+  ...(match.target && {
+    target: {
+      account: match.target.account,
+      date: formatDate(match.target.date),
+      amount: `${formatAmount(match.target.original_amount)} ${match.target.original_currency}`,
+      description: match.target.bank_description,
+      ...(open && { onOpen: () => open(match.target?.id ?? 0, match.target?.status ?? 'pending') }),
+    },
+  }),
 });
+
+/** What the toast says of an approval: the number of transactions that left Pending when more than one did. */
+const approvedOne = (approved: number) => (approved > 1 ? `${approved} transactions approved` : 'Transaction approved');
 
 /** The match of a card among the matches of the proposal. */
 const matchOf = (proposal: Proposal, item: ProposalMatchItem) =>
@@ -133,7 +152,7 @@ const matchOf = (proposal: Proposal, item: ProposalMatchItem) =>
 
 /** The rows of a tab: the page shows no summary, so it asks for none. */
 const listWithoutSummary: typeof table.list = (request) =>
-  window.api.transactions.list({ ...(request as object), summary: false });
+  window.api.transactions.list({ ...(request as object), summary: false, withProposals: true });
 
 /** The tabs, each with its tone and icon (user-interface.md 5.22). */
 const tabViews: Record<TransactionStatus, { label: string; tone: Tab<TransactionStatus>['tone']; icon: LucideIcon }> = {
@@ -149,8 +168,8 @@ const sortOf = (tab: TransactionStatus) =>
 /** What a toast says of a transaction that left its tab, and the tab it went to. */
 type Moved = { message: string; tone: ToastTone; icon: LucideIcon; tab?: TransactionStatus; id?: number };
 
-const approvedToast = (id: number): Moved => ({
-  message: 'Transaction approved',
+const approvedToast = (id: number, approved = 1): Moved => ({
+  message: approvedOne(approved),
   tone: 'success',
   icon: CircleCheck,
   tab: 'approved',
@@ -359,17 +378,20 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   );
   const state = useDataPage(config, scope);
 
-  // The app keeps the page left in sight until this one has its first rows, or shows its spinner.
-  const answered = state.answer !== undefined || state.error;
+  // The count of every tab, within the filters and the search.
+  // They load again only after a write, or when the filters, the search, the year, or the currency change.
+  const [counts, setCounts] = useState<Record<TransactionStatus, number>>();
+  // Whether the first load of the counts ended, with them or without.
+  const [counted, setCounted] = useState(false);
+  // The app keeps the page left in sight until this one has its first rows and the counts of its tabs, so no count
+  // appears after the table, or shows its spinner.
+  const answered = (state.answer !== undefined && counted) || state.error;
   const opening = useLoadingIndicator(!answered);
   const onShown = useContext(ReportShownContext);
   useEffect(() => {
     if (answered || opening) onShown();
   }, [answered, opening, onShown]);
 
-  // The count of every tab, within the filters and the search.
-  // They load again only after a write, or when the filters, the search, the year, or the currency change.
-  const [counts, setCounts] = useState<Record<TransactionStatus, number>>();
   const [writes, setWrites] = useState(0);
   const { filters, search } = state;
   const { year, currency, currencySymbol } = scope;
@@ -380,8 +402,12 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     let current = true;
     const filter = { ...tableQuery(filters, { year, currency, currencySymbol }), search };
     window.api.transactions.statusCounts(filter as never).then(
-      (loaded) => current && setCounts(loaded),
-      () => undefined,
+      (loaded) => {
+        if (!current) return;
+        setCounts(loaded);
+        setCounted(true);
+      },
+      () => current && setCounted(true),
     );
     return () => {
       current = false;
@@ -443,20 +469,22 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const panelRow = useHeldRecord(detailsRow, ready);
 
   // The proposal of the transaction of the details, while it has one with matches; loaded again after every load.
-  const proposed =
-    panelRow?.status === 'pending' && panelRow.proposal && panelRow.proposal.level !== 'unmatched' ? panelRow.id : null;
-  const [proposal, setProposal] = useState<{ id: number; data: Proposal } | null>(null);
-  useEffect(() => {
-    if (proposed === null) return;
-    let current = true;
-    void window.api.proposals.of(proposed).then((answer) => {
-      if (current && answer.ok && answer.data) setProposal({ id: proposed, data: answer.data });
-    });
-    return () => {
-      current = false;
-    };
-  }, [proposed, state.answer]);
-  const shownProposal = proposed !== null && proposal?.id === proposed ? proposal.data : null;
+  // A load of the panel: the details move to a transaction once its proposal loaded, and that of the transaction
+  // before stays until then, so the values and the matches change together.
+  const pendingId = detailsRow?.status === 'pending' ? detailsRow.id : undefined;
+  const hasMatches = detailsRow?.proposal != null && detailsRow.proposal.level !== 'unmatched';
+  const { data: loadedProposal } = usePanelLoad(
+    pendingId,
+    async (): Promise<{ id: number; data: Proposal | null }> => {
+      const id = pendingId as number;
+      if (!hasMatches) return { id, data: null };
+      const answer = await window.api.proposals.of(id);
+      return { id, data: answer.ok ? answer.data : null };
+    },
+    [hasMatches, state.answer],
+    loads,
+  );
+  const shownProposal = panelRow && loadedProposal?.id === panelRow.id ? loadedProposal.data : null;
   // Set while Approve of a match runs, and after an approval until the rows load again: a second click does nothing.
   const approving = useRef(false);
   useEffect(() => {
@@ -540,8 +568,9 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const approveMatch = async (transactionId: number, data: Proposal, match: ProposalMatch) => {
     if (approving.current) return;
     approving.current = true;
-    const several = data.matches.length > 1;
-    const result = await (several
+    // A match with a target always says which one it is.
+    const keyed = data.matches.length > 1 || match.target !== undefined;
+    const result = await (keyed
       ? window.api.proposals.approve(transactionId, match.key)
       : window.api.proposals.approve(transactionId));
     // After an approval the section stays until the rows load again: another click waits for them.
@@ -549,8 +578,18 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     if (result.ok)
       return moved(
         transactionId,
-        result.data.status === 'ignored' ? ignoredToast(transactionId) : approvedToast(transactionId),
+        result.data.status === 'ignored'
+          ? ignoredToast(transactionId)
+          : approvedToast(transactionId, result.data.approved),
       );
+    // A match with a target is not made by hand: the reason is shown as the service gives it.
+    if (match.target)
+      return setToast({
+        message: result.issues.map((issue) => issue.message).join('\n'),
+        tone: 'warning',
+        icon: CircleAlert,
+        key: Date.now(),
+      });
     if (match.table)
       await newRecord(transactionId, match.table, match.record, result.issues.map((issue) => issue.message).join('\n'));
   };
@@ -771,7 +810,9 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               {shownProposal && shownProposal.matches.length > 0 && (
                 <ProposalSection
                   options={shownProposal.matches.length > 1 ? (shownProposal.label ?? undefined) : undefined}
-                  matches={shownProposal.matches.map(matchItem)}
+                  matches={shownProposal.matches.map((match) =>
+                    matchItem(match, (id, status) => (status === tab ? setDetailsId(id) : showTab(status, id))),
+                  )}
                   onApprove={(item) => {
                     const match = matchOf(shownProposal, item);
                     if (match) void approveMatch(panelRow.id, shownProposal, match);

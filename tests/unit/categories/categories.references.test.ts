@@ -87,4 +87,23 @@ describe('CategoryService.relations', () => {
     expect(services.categories.relations(gifts)).toEqual([{ table: 'expenses', count: 2, currencies: ['EUR'] }]);
     expect(services.categories.relations(categoryId(services, 'Unused'))).toEqual([]);
   });
+  it('a category that is the result of Vacations, or one of its categories, is not deleted, and the reason names rules', () => {
+    const services = newBalanceServices();
+    const result = unwrap(services.categories.create({ name: 'Vacation' }));
+    const chosen = unwrap(services.categories.create({ name: 'Groceries' }));
+    const vacations = services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'vacation');
+    unwrap(services.rules.update(vacations?.id ?? 0, { category_id: result.id, category_ids: [chosen.id] }));
+    const refused = {
+      ok: false,
+      issues: [
+        { message: 'Categories with related rules cannot be deleted.\nPlease delete or reassign the rules first.' },
+      ],
+    };
+
+    expect(services.categories.delete(result.id)).toEqual(refused);
+    expect(services.categories.delete(chosen.id)).toEqual(refused);
+    expect(services.categories.choices().map((category) => category.name)).toEqual(
+      expect.arrayContaining(['Vacation', 'Groceries']),
+    );
+  });
 });

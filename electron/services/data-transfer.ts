@@ -77,6 +77,8 @@ export interface RulesSource {
   /** Every rule as the text of a rules file. */
   toFile(): string;
   batchDelete(selection: object): Result<unknown>;
+  /** Gives the built-in rules their first values. */
+  resetBuiltIn(): void;
 }
 
 /** What the transfer needs from the service of a table. */
@@ -179,6 +181,7 @@ export class DataTransferService {
       // The formats and the rules point at institutions, accounts, and categories, so they go first.
       this.formats.batchDelete({});
       this.rules.batchDelete({});
+      this.rules.resetBuiltIn();
       // Reverse order: a table is emptied before the tables it points at.
       for (const table of [...DATA_TRANSFER_TABLES].reverse()) this.sources[table].batchDelete({});
     });

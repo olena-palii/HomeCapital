@@ -72,7 +72,7 @@ type Fields = ReturnType<typeof fields>;
 /** Why a transfer without a side is rejected. */
 export const errorTransferSide = 'A transfer needs at least one side';
 const SAME_ACCOUNT = 'From and to accounts are the same';
-const RECEIVED_EARLY = 'Received date cannot be before the sent date';
+const RECEIVED_EARLY = 'Received date cannot be more than 1 day before the sent date';
 const RECEIVED_MORE = 'Received amount cannot be greater than the sent amount';
 const TRANSFER_TWO_CURRENCIES = 'A transfer between two currencies is an FX';
 const FX_ONE_CURRENCY = 'An FX transfer needs two currencies';
@@ -335,7 +335,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     }
     const [out, incoming] = sides;
     if (issues.length > 0 || !out.exists || !incoming.exists) return issues;
-    if ((incoming.date as string) < (out.date as string))
+    // The date of a side with a time and of one without can be a day apart: money may arrive a day before it left.
+    if ((incoming.date as string) < addDays(out.date as string, -1))
       issues.push({ field: 'received_date', message: RECEIVED_EARLY });
     // What a rate turns the sent amount into is not known; in one currency nothing is added on the way.
     if (out.currency === incoming.currency && (incoming.amount as number) > (out.amount as number))
@@ -905,8 +906,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
 
   /**
    * The one-sided transfers a one-sided transfer can be merged with: those with the other side only, received from
-   * its sent date to 10 days after it for an outgoing transfer, and sent from 10 days before its received date to
-   * that date for an incoming one, whose amount is within 10% of its own. An amount in another currency is compared
+   * 1 day before its sent date to 10 days after it for an outgoing transfer, and sent from 10 days before its
+   * received date to 1 day after it for an incoming one, whose amount is within 10% of its own. An amount in another currency is compared
    * by the stored rate of the date of the candidate; in one currency the received amount is never above the sent one,
    * and the candidate is on another account.
    * @param id - a transfer.
@@ -953,16 +954,18 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
    * search text is looked for in the dates, the amounts, and the descriptions, and in the account of either side as
    * the tables name it.
    * @param transfer - the one-sided transfer.
-   * @param term - the search text; it lifts the limit of days.
+   * @param term - the search text; it lifts the limit of 10 days and keeps the limit of 1 day.
    */
   private candidateFilter(transfer: TransferDto, term: string | undefined): FilterOptions<TransferDto> {
     const outgoing = transfer.outgoing_id !== null;
     const [own, other] = outgoing
       ? [SIDE_COLUMNS.outgoing, SIDE_COLUMNS.incoming]
       : [SIDE_COLUMNS.incoming, SIDE_COLUMNS.outgoing];
-    // Money never arrives before it left; a search lifts only the limits of days and of the amount.
+    // Money arrives at most a day before it left; a search lifts only the limits of 10 days and of the amount.
     const far = term ? undefined : addDays(transfer.date, outgoing ? CANDIDATE_DAYS : -CANDIDATE_DAYS);
-    const days = outgoing ? { gte: transfer.date, lte: far } : { gte: far, lte: transfer.date };
+    const days = outgoing
+      ? { gte: addDays(transfer.date, -1), lte: far }
+      : { gte: far, lte: addDays(transfer.date, 1) };
     const searched = this.toRepoFilter({ search: term });
     const filter: FilterOptions<TransferDto> = {
       ...searched,

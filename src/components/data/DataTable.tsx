@@ -39,6 +39,8 @@ export type DataTableProps<TRow extends { id: number }> = {
   onPageStep?: (step: -1 | 1) => void;
   /** Deletes a row, after Edit in the same last column; without it, no Delete button. */
   onDelete?: (row: TRow) => void;
+  /** Whether a row has its Delete button; every row has one when not given. */
+  canDelete?: (row: TRow) => boolean;
   /** True while new rows load; the page keeps passing the previous rows until they arrive. */
   loading?: boolean;
   /** True when the rows could not be loaded: the area of the rows says so in place of its empty state. */
@@ -168,6 +170,7 @@ export function DataTable<TRow extends { id: number }>({
   activeId,
   onPageStep,
   onDelete,
+  canDelete,
   loading = false,
   error = false,
   onClearFilters,
@@ -389,7 +392,7 @@ export function DataTable<TRow extends { id: number }>({
                           <RowIconButton icon={SquarePen} label="Edit" onClick={() => onEdit(row.original)} />
                         </Tooltip>
                       )}
-                      {onDelete && (
+                      {onDelete && (canDelete?.(row.original) ?? true) && (
                         <Tooltip content="Delete">
                           <RowIconButton icon={Trash2} label="Delete" onClick={() => onDelete(row.original)} />
                         </Tooltip>

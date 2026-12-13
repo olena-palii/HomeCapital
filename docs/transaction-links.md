@@ -190,10 +190,14 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
       above Linked Records: `Proposal`, `Proposal · 3 options`, or `Proposal · Several matches`, with a card per
       match, in the order of the matches, with its result, its level, the lines of the conditions of its rules, the
       names of its rules, Approve, and Edit (none for Ignore). Edit opens New record with the values of the match.
+- [ ] A match with a target also has the card of the other transaction: its account, its date, its amount, and its
+      description, with an arrow that opens it. It has no Edit: New record makes the same by hand. A refusal of its
+      Approve is shown as the service gives it: `Approve the operation first`.
 - [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
       the description under them, two lines at most.
 - [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.
 - [ ] The details close when the tab is left empty.
+- [ ] An approval that also approved the other side or the target says how many: `2 transactions approved`.
 - [ ] The toasts read `Transaction approved`, `Transaction ignored`, `Transaction restored`,
       `Record changed: transaction moved to Pending`, and `Record deleted: transaction moved to Pending`.
 - [ ] The details of a linked record show its transaction, with Open transaction, which shows it on Reconciliation

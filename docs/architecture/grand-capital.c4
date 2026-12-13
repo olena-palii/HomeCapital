@@ -246,10 +246,10 @@ model {
           description 'expenses, incomes with income-categories, dividends, investments, crypto-investments, taxes and commissions with fee-links and withheld-fees, balances, transfers with transfer-sides'
         }
         links = logic 'Links across records' {
-          description 'fees, refunds, transaction-links: the fees of a record, the original of a refund, and the transaction a record was made of, across the tables of records'
+          description 'fees, refunds, transaction-links: the fees of a record, the original of a refund, and the transaction a record was made of, across the tables of records; TransactionLinkService.createLinked calls TransferService.merge, RefundService.link, and FeeService.link'
         }
         rules = logic 'Classification rules' {
-          description 'rules, rule-conditions, proposals: RuleService, the rules of the user with their conditions and the rules file; ProposalService, which reads RuleService and TransactionService, keeps the candidates of the rules, and writes the records of Approve through TransactionLinkService'
+          description 'rules, rule-conditions, built-in-rules, proposals: RuleService, the rules of the user and the built-in rules with their conditions and the rules file; built-in-rules, what a built-in rule finds, pure functions; ProposalService, which reads RuleService, TransactionService, StatementService, and RateService, keeps the candidates of the rules, and writes the records of Approve through TransactionLinkService'
         }
         reports = logic 'Reports and years' {
           description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, balance-checks over account-balances, the balances, and the statements, taxes-due, portfolio-valuation, account-balances over the accounts with their start balances and the transactions, years: read only'
@@ -276,7 +276,8 @@ model {
         links -[imports]-> accounts 'record-accounts'
         links -[imports]-> reference 'stocks; crypto-currencies as a type'
         links -[types]-> market 'RateService type; passed in'
-        rules -[types]-> links 'TransactionLinkService type: Approve makes records through it; passed in'
+        rules -[imports]-> links 'transaction-links: the reasons a linked record is refused; TransactionLinkService type: Approve makes records through it; passed in'
+        rules -[types]-> market 'RateService type: the rates of a transfer in two currencies; passed in'
         rules -[types]-> records 'TransactionService type: candidates of what an import wrote, and Ignore; categories as types'
         rules -[imports]-> accounts 'record-accounts: how a rules file names an account; AccountService type'
         rules -[types]-> reference 'institutions, stocks, currencies as types'

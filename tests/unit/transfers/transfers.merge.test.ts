@@ -10,7 +10,7 @@ describe('TransferService.candidates', () => {
     const { services, black, white } = setup();
     const out = addTransfer(services, sent(black.id, { sent_date: '2026-01-10' }));
     const incoming = (date: string) => addTransfer(services, received(white.id, { received_date: date })).id;
-    const before = incoming('2026-01-09');
+    const before = incoming('2026-01-08');
     const sameDay = incoming('2026-01-10');
     const last = incoming('2026-01-20');
     const late = incoming('2026-01-22');
@@ -188,7 +188,7 @@ describe('TransferService.merge', () => {
     const { services, black, white } = setup();
     const out = addTransfer(services, sent(black.id));
     const out2 = addTransfer(services, sent(white.id));
-    const early = addTransfer(services, received(white.id, { received_date: '2026-03-09' }));
+    const early = addTransfer(services, received(white.id, { received_date: '2026-03-08' }));
     const both = addTransfer(services, { ...sent(black.id), ...received(white.id) });
     const merge = (a: number, b: number) => issuesOf(services.transfers.merge(a, b));
     expect(merge(out.id, out2.id)).toEqual([[undefined, OTHER_SIDE]]);
@@ -196,9 +196,45 @@ describe('TransferService.merge', () => {
     expect(merge(out.id, both.id)).toEqual([[undefined, 'Transfer has both sides']]);
     expect(merge(both.id, early.id)).toEqual([[undefined, 'Transfer has both sides']]);
     expect(merge(out.id, 9999)).toEqual([[undefined, 'Not found id=9999']]);
-    expect(merge(out.id, early.id)).toEqual([['received_date', 'Received date cannot be before the sent date']]);
+    expect(merge(out.id, early.id)).toEqual([
+      ['received_date', 'Received date cannot be more than 1 day before the sent date'],
+    ]);
     expect(services.transfers.list().total).toBe(4);
     expect(services.transfers.get(out.id)).toMatchObject({ to_account_id: null, received_date: null });
+  });
+});
+
+describe('TransferService: a side received 1 day before', () => {
+  it('the candidates of Merge keep a side received 1 day before the sent date, with a search text too, and none received 2 days before', () => {
+    const { services, black, white } = setup();
+    const out = addTransfer(services, sent(black.id, { sent_date: '2026-01-10' }));
+    const dayBefore = addTransfer(services, received(white.id, { received_date: '2026-01-09' })).id;
+    const twoBefore = addTransfer(services, received(white.id, { received_date: '2026-01-08' })).id;
+    const ids = (id: number, search?: string) =>
+      unwrap(services.transfers.candidates(id, search))
+        .map((row) => row.id)
+        .sort((a, b) => a - b);
+
+    expect(ids(out.id)).toEqual([dayBefore]);
+    expect(ids(out.id, '100')).toEqual([dayBefore]);
+    expect(ids(dayBefore)).toEqual([out.id]);
+    expect(ids(twoBefore)).toEqual([]);
+  });
+
+  it('Merge of an incoming side dated 1 day before the outgoing one makes the transfer, and 2 days before is rejected', () => {
+    const { services, black, white } = setup();
+    const out = addTransfer(services, sent(black.id));
+    const dayBefore = addTransfer(services, received(white.id, { received_date: '2026-03-09' }));
+    const other = addTransfer(services, sent(black.id, { sent_date: '2026-03-11' }));
+
+    expect(unwrap(services.transfers.merge(out.id, dayBefore.id))).toMatchObject({
+      sent_date: '2026-03-10',
+      received_date: '2026-03-09',
+    });
+    const twoBefore = addTransfer(services, received(white.id, { received_date: '2026-03-09' }));
+    expect(issuesOf(services.transfers.merge(other.id, twoBefore.id))).toEqual([
+      ['received_date', 'Received date cannot be more than 1 day before the sent date'],
+    ]);
   });
 });
 

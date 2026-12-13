@@ -33,4 +33,6 @@ export * from './timeZones';
 export * from './rules';
 export * from './ruleConditions';
 export * from './ruleResults';
+export * from './ruleCategories';
+export * from './rulePeriods';
 export * from './proposalCandidates';

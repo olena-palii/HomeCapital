@@ -194,6 +194,7 @@ describe('TransactionService.list', () => {
       Dividend: { action: null, table: null, label: null, level: 'unmatched' },
       'To savings': null,
     });
+    expect(new Set(Object.values(proposals({ currency: 'EUR', withProposals: false })))).toEqual(new Set([null]));
     expect(Object.keys(proposals({ proposal: ['expenses'] })).sort()).toEqual(['Groceries', 'Purchase']);
     expect(Object.keys(proposals({ currency: 'EUR', proposal: ['ignore'] }))).toEqual(['Card check']);
     expect(Object.keys(proposals({ level: ['conflict', 'sure'] })).sort()).toEqual(['Card check', 'Groceries']);

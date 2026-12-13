@@ -1,6 +1,7 @@
 import { Check, SquarePen } from 'lucide-react';
 import { Button, CutText } from '../base';
 import { LevelBadge } from './LevelBadge';
+import { LinkedItemCard } from './TransactionRecordsSection';
 
 /** One match of a proposal as its card shows it. */
 export type ProposalMatchItem = {
@@ -13,8 +14,13 @@ export type ProposalMatchItem = {
   lines: string[];
   /** The names of its rules: `Silpo groceries, Silpo-Food counterparty`. */
   rules: string;
-  /** Whether Edit opens the record of the match: none for Ignore. */
+  /** Whether Edit opens the record of the match: none for Ignore and for a match with a target. */
   editable: boolean;
+  /**
+   * The other transaction a built-in rule found: its account, its date, its amount, and its description, with an
+   * arrow that opens it.
+   */
+  target?: { account: string; date: string; amount: string; description: string | null; onOpen?: () => void };
 };
 
 export type ProposalSectionProps = {
@@ -55,6 +61,16 @@ export function ProposalSection({ options, matches, onApprove, onEdit }: Proposa
               </ul>
             )}
             <CutText className="font-caption text-text-muted">{match.rules}</CutText>
+            {match.target && (
+              <LinkedItemCard
+                kind={match.target.account}
+                label={match.target.date}
+                amount={match.target.amount}
+                description={match.target.description}
+                surface="surface"
+                onOpen={match.target.onOpen}
+              />
+            )}
             <div className="flex items-center gap-2 pt-0.5">
               <Button variant="success" icon={Check} onClick={() => onApprove(match)}>
                 Approve

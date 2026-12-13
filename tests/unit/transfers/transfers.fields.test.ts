@@ -50,12 +50,13 @@ describe('TransferService fields', () => {
     expect(issuesOf(services.transfers.create(both({ received_amount: 2500, received_currency: 'CZK' })))).toBe('ok');
   });
 
-  it('a received date before the sent date is rejected; the same day and a later one are taken', () => {
+  it('a transfer received 1 day before it was sent is saved, and 2 days before fails with Received date cannot be more than 1 day before the sent date', () => {
     const { services, black, white } = setup();
     const both = (date: string) => ({ ...sent(black.id), ...received(white.id, { received_date: date }) });
-    expect(issuesOf(services.transfers.create(both('2026-03-09')))).toEqual([
-      ['received_date', 'Received date cannot be before the sent date'],
+    expect(issuesOf(services.transfers.create(both('2026-03-08')))).toEqual([
+      ['received_date', 'Received date cannot be more than 1 day before the sent date'],
     ]);
+    expect(issuesOf(services.transfers.create(both('2026-03-09')))).toBe('ok');
     expect(issuesOf(services.transfers.create(both('2026-03-10')))).toBe('ok');
     expect(issuesOf(services.transfers.create(both('2026-03-12')))).toBe('ok');
     // A date that is not a day of the calendar, or is in the future, is rejected by its own field.

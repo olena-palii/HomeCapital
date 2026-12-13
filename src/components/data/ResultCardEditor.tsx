@@ -3,7 +3,7 @@ import { FormRow, RowIconButton, Select } from '../base';
 import type { SelectOption } from '../base';
 
 /** The kind of a result of a rule: a table, or Ignore. */
-export type ResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'ignore';
+export type ResultKind = 'expenses' | 'incomes' | 'taxes' | 'commissions' | 'dividends' | 'transfers' | 'ignore';
 
 /** A result of a rule as its card edits it: its kind and the values of every kind, as picked. */
 export type ResultDraft = {
@@ -13,6 +13,8 @@ export type ResultDraft = {
   taxType: string;
   taxBase: string;
   commissionType: string;
+  /** Of a transfer: `transfer` or `atm`. */
+  transferType?: string;
 };
 
 /** The lists the card of a result picks from. */
@@ -23,6 +25,8 @@ export type ResultOptions = {
   taxTypes: readonly SelectOption<string>[];
   taxBases: readonly SelectOption<string>[];
   commissionTypes: readonly SelectOption<string>[];
+  /** The types of a transfer; a page without them offers none. */
+  transferTypes?: readonly SelectOption<string>[];
 };
 
 export type ResultCardEditorProps = {
@@ -76,6 +80,14 @@ export function ResultCardEditor({ index, draft, options, canRemove, onChange, o
             value={draft.incomeCategory}
             onChange={(incomeCategory) => set({ incomeCategory })}
             options={options.incomeCategories}
+          />
+        )}
+        {draft.kind === 'transfers' && (
+          <Select
+            label="Transfer Type"
+            value={draft.transferType ?? 'transfer'}
+            onChange={(transferType) => set({ transferType })}
+            options={options.transferTypes ?? []}
           />
         )}
         {draft.kind === 'commissions' && (

@@ -5,9 +5,11 @@ import {
   commissionTypes,
   origins,
   ruleActions,
+  ruleKinds,
   ruleLevels,
   ruleListLevels,
   ruleTables,
+  ruleTransferTypes,
   taxBases,
   taxTypes,
 } from './enums';
@@ -26,6 +28,14 @@ export const rules = baseTable(
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     level: text('level', { enum: ruleLevels }).notNull().default('suggestion'),
     priority: integer('priority').notNull().default(0),
+    /** `custom` for a rule of the user; set by the app. */
+    kind: text('kind', { enum: ruleKinds }).notNull().default('custom'),
+    /** The days of an exact match: of `transfer`, `refund`, and `tax`. */
+    exact_days: integer('exact_days'),
+    /** The days of a close match: of `transfer`, `refund`, `commission`, and `tax`. */
+    close_days: integer('close_days'),
+    /** How far a close amount may be, in percent: of `transfer` and `commission`. */
+    close_percent: integer('close_percent'),
   },
   (t) => [uniqueIndex('rules_name').on(sql`lower(${t.name})`)],
 );
@@ -46,15 +56,19 @@ export const ruleResultLabelsView = sqliteView('rule_result_labels', {
   tax_type: text('tax_type', { enum: taxTypes }),
   tax_base: text('tax_base', { enum: taxBases }),
   commission_type: text('commission_type', { enum: commissionTypes }),
+  transfer_type: text('transfer_type', { enum: ruleTransferTypes }),
   label: text('label').notNull(),
   key: text('key').notNull(),
   kind: text('kind').notNull(),
 }).as(
-  sql`select x.id, x.rule_id, x.position, x.action, x."table", x.category_id, x.income_category_id, x.tax_type, x.tax_base, x.commission_type, case when x.action = 'ignore' then 'Ignore' when x."table" = 'expenses' then 'Expense · ' || coalesce(cat.name, '') when x."table" = 'incomes' then 'Income · ' || coalesce(ic.name, '') when x."table" = 'taxes' then 'Tax · ' || x.tax_type || ', ' || x.tax_base when x."table" = 'commissions' then 'Commission · ' || x.commission_type else 'Dividend' end as label, x.action || '|' || coalesce(x."table", '') || '|' || coalesce(x.category_id, '') || '|' || coalesce(x.income_category_id, '') || '|' || coalesce(x.tax_type, '') || '|' || coalesce(x.tax_base, '') || '|' || coalesce(x.commission_type, '') as key, coalesce(x."table", x.action) as kind from rule_results x left join categories cat on cat.id = x.category_id left join income_categories ic on ic.id = x.income_category_id`,
+  sql`select x.id, x.rule_id, x.position, x.action, x."table", x.category_id, x.income_category_id, x.tax_type, x.tax_base, x.commission_type, x.transfer_type, case when x.action = 'ignore' then 'Ignore' when x."table" = 'transfers' then case when x.transfer_type = 'atm' then 'Transfer · ATM' else 'Transfer' end when x."table" = 'expenses' then 'Expense · ' || coalesce(cat.name, '') when x."table" = 'incomes' then 'Income · ' || coalesce(ic.name, '') when x."table" = 'taxes' then 'Tax · ' || x.tax_type || ', ' || x.tax_base when x."table" = 'commissions' then 'Commission · ' || x.commission_type else 'Dividend' end as label, x.action || '|' || coalesce(x."table", '') || '|' || coalesce(x.category_id, '') || '|' || coalesce(x.income_category_id, '') || '|' || coalesce(x.tax_type, '') || '|' || coalesce(x.tax_base, '') || '|' || coalesce(x.commission_type, '') || '|' || coalesce(x.transfer_type, '') as key, coalesce(x."table", x.action) as kind from rule_results x left join categories cat on cat.id = x.category_id left join income_categories ic on ic.id = x.income_category_id`,
 );
 
 /** A condition of a rule as it is stored and read: the field, the operator, and the values. */
 export type StoredRuleCondition = { field: RuleField; operator: RuleOperator; values: (string | number)[] };
+
+/** A period of the built-in rule Vacations: a first and a last date, `YYYY-MM-DD`, both counted. */
+export type RulePeriod = { date_from: string; date_to: string };
 
 /** A result of a rule as it is read: its values, its label, and its key. */
 export type StoredRuleResult = {
@@ -65,6 +79,7 @@ export type StoredRuleResult = {
   tax_type: (typeof taxTypes)[number] | null;
   tax_base: (typeof taxBases)[number] | null;
   commission_type: (typeof commissionTypes)[number] | null;
+  transfer_type: (typeof ruleTransferTypes)[number] | null;
   label: string;
   key: string;
 };
@@ -77,14 +92,27 @@ const ruleColumns = () => ({
   origin: text('origin', { enum: origins }).notNull(),
   name: text('name').notNull(),
   enabled: integer('enabled', { mode: 'boolean' }).notNull(),
-  /** Its own level, or `choice` for a rule of several results. */
+  /** Its own level, `choice` for a rule of several results and for Vacations, or `match` for a built-in rule. */
   level: text('level', { enum: ruleListLevels }).notNull(),
   priority: integer('priority').notNull(),
+  kind: text('kind', { enum: ruleKinds }).notNull(),
+  exact_days: integer('exact_days'),
+  close_days: integer('close_days'),
+  close_percent: integer('close_percent'),
+  /** The built-in rules first, in the order of their kinds, then the rules of the user: the default order. */
+  kind_order: integer('kind_order').notNull(),
   conditions: text('conditions', { mode: 'json' }).$type<StoredRuleCondition[]>().notNull(),
   results: text('results', { mode: 'json' }).$type<StoredRuleResult[]>().notNull(),
-  /** The label of its one result, or `3 options` for several. */
+  /**
+   * The label of its one result, `3 options` for several, the fixed result of a built-in rule, or the result of
+   * Vacations, `No category` without one.
+   */
   result: text('result').notNull(),
   condition_values: text('condition_values'),
+  /** The categories of expenses Vacations applies to; none for another rule. */
+  vacation_category_ids: text('vacation_category_ids', { mode: 'json' }).$type<number[]>().notNull(),
+  /** The periods of Vacations, the latest first date first; none for another rule. */
+  periods: text('periods', { mode: 'json' }).$type<RulePeriod[]>().notNull(),
 });
 
 /**
@@ -93,18 +121,19 @@ const ruleColumns = () => ({
  * an account by name. What reads every rule to work out candidates reads this view, which counts nothing.
  */
 export const rulesWithConditionsView = sqliteView('rules_with_conditions', ruleColumns()).as(
-  sql`select r.id, r.created_at, r.updated_at, r.origin, r.name, r.enabled, case when (select count(*) from rule_results where rule_id = r.id) > 1 then 'choice' else r.level end as level, r.priority, (select json_group_array(json_object('field', c.field, 'operator', c.operator, 'values', json(c."values"))) from (select * from rule_conditions where rule_id = r.id order by position) c) as conditions, (select json_group_array(json_object('action', l.action, 'table', l."table", 'category_id', l.category_id, 'income_category_id', l.income_category_id, 'tax_type', l.tax_type, 'tax_base', l.tax_base, 'commission_type', l.commission_type, 'label', l.label, 'key', l.key)) from (select * from rule_result_labels where rule_id = r.id order by position) l) as results, (select case when count(*) > 1 then count(*) || ' options' else min(label) end from rule_result_labels where rule_id = r.id) as result, (select group_concat(case when c.field = 'institution' then coalesce(i.name, '') when c.field = 'account' then coalesce(a.name, '') else v.value end, ' ') from rule_conditions c join json_each(c."values") v left join institutions i on c.field = 'institution' and i.id = v.value left join accounts a on c.field = 'account' and a.id = v.value where c.rule_id = r.id) as condition_values from rules r`,
+  sql`select r.id, r.created_at, r.updated_at, r.origin, r.name, r.enabled, case when r.kind = 'vacation' then 'choice' when r.kind <> 'custom' then 'match' when (select count(*) from rule_results where rule_id = r.id) > 1 then 'choice' else r.level end as level, r.priority, r.kind, r.exact_days, r.close_days, r.close_percent, case r.kind when 'transfer' then 1 when 'cash' then 2 when 'refund' then 3 when 'commission' then 4 when 'tax' then 5 when 'vacation' then 6 else 7 end as kind_order, (select json_group_array(json_object('field', c.field, 'operator', c.operator, 'values', json(c."values"))) from (select * from rule_conditions where rule_id = r.id order by position) c) as conditions, (select json_group_array(json_object('action', l.action, 'table', l."table", 'category_id', l.category_id, 'income_category_id', l.income_category_id, 'tax_type', l.tax_type, 'tax_base', l.tax_base, 'commission_type', l.commission_type, 'transfer_type', l.transfer_type, 'label', l.label, 'key', l.key)) from (select * from rule_result_labels where rule_id = r.id order by position) l) as results, case r.kind when 'transfer' then 'Transfer to it' when 'cash' then 'Transfer to it' when 'refund' then 'Refund linked' when 'commission' then 'Commission linked' when 'tax' then 'Tax linked' when 'vacation' then coalesce((select min(label) from rule_result_labels where rule_id = r.id), 'No category') else (select case when count(*) > 1 then count(*) || ' options' else min(label) end from rule_result_labels where rule_id = r.id) end as result, (select group_concat(case when c.field = 'institution' then coalesce(i.name, '') when c.field = 'account' then coalesce(a.name, '') else v.value end, ' ') from rule_conditions c join json_each(c."values") v left join institutions i on c.field = 'institution' and i.id = v.value left join accounts a on c.field = 'account' and a.id = v.value where c.rule_id = r.id) as condition_values, (select json_group_array(c.category_id) from (select category_id from rule_categories where rule_id = r.id order by category_id) c) as vacation_category_ids, (select json_group_array(json_object('date_from', p.date_from, 'date_to', p.date_to)) from (select date_from, date_to from rule_periods where rule_id = r.id order by date_from desc) p) as periods from rules r`,
 );
 
 /**
  * The rules of `rules_with_conditions` with how many transactions with a proposal each counts for (`pending`) and
- * how many of them are a Conflict (`conflicts`), counted once for every rule; a disabled rule, and a rule always
- * covered by a rule of a higher priority, has none.
+ * how many of them are a Conflict (`conflicts`), counted by transactions: a transaction with two targets of a rule is
+ * one. A built-in rule whose target a rule of the user took counts for the transaction too. A disabled rule, and a
+ * rule always covered by a rule of a higher priority, has none.
  */
 export const rulesView = sqliteView('rules_list', {
   ...ruleColumns(),
   pending: integer('pending').notNull(),
   conflicts: integer('conflicts').notNull(),
 }).as(
-  sql`select r.*, case when r.enabled then coalesce(k.pending, 0) else 0 end as pending, case when r.enabled then coalesce(k.conflicts, 0) else 0 end as conflicts from rules_with_conditions r left join (select pc.rule_id, count(*) as pending, sum(p.results > p.fewest) as conflicts from counting_candidates pc join transaction_proposals p on p.transaction_id = pc.transaction_id group by pc.rule_id) k on k.rule_id = r.id`,
+  sql`select r.*, case when r.enabled then coalesce(k.pending, 0) else 0 end as pending, case when r.enabled then coalesce(k.conflicts, 0) else 0 end as conflicts from rules_with_conditions r left join (select rule_id, count(*) as pending, sum(conflict) as conflicts from (select distinct o.transaction_id, case w.which when 0 then o.rule_id else o.with_rule_id end as rule_id, o.conflict from (select transaction_id, rule_id, with_rule_id, max(dr) over (partition by transaction_id) > min(options) over (partition by transaction_id) as conflict from (select c.*, dense_rank() over (partition by c.transaction_id order by c.key) as dr from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id))) o join (select 0 as which union all select 1) w where (case w.which when 0 then o.rule_id else o.with_rule_id end) is not null) group by rule_id) k on k.rule_id = r.id`,
 );

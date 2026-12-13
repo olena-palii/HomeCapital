@@ -17,6 +17,7 @@ const RESULT_KEYS = [
   'tax_type',
   'tax_base',
   'commission_type',
+  'transfer_type',
 ] as const;
 
 /**

@@ -306,8 +306,12 @@ export const ruleActions = ['create', 'ignore'] as const;
 export type RuleAction = (typeof ruleActions)[number];
 
 /** The tables a rule of `create` makes a record of. */
-export const ruleTables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends'] as const;
+export const ruleTables = ['expenses', 'incomes', 'taxes', 'commissions', 'dividends', 'transfers'] as const;
 export type RuleTable = (typeof ruleTables)[number];
+
+/** The types of a transfer a rule gives: one between accounts, or a withdrawal or a deposit of cash. */
+export const ruleTransferTypes = ['transfer', 'atm'] as const;
+export type RuleTransferType = (typeof ruleTransferTypes)[number];
 
 /** How sure a rule is: a Sure proposal is approved for a selection, a Suggestion only one by one. */
 export const ruleLevels = ['sure', 'suggestion'] as const;
@@ -374,13 +378,32 @@ export const ruleOperators = [
   'greater than',
   'less than',
   'between',
+  'is less or equal',
+  'is greater or equal',
+  'is not between',
   'before',
   'after',
 ] as const;
 export type RuleOperator = (typeof ruleOperators)[number];
 
-/** The level of a rule as it is listed: its own, or `choice` for a rule of several results. */
-export const ruleListLevels = ['sure', 'suggestion', 'choice'] as const;
+/**
+ * What a rule is: `custom`, a rule of the user, or one of the built-in rules, whose result is fixed and which find
+ * another transaction: the opposite side of a transfer, the opposite side of a transfer of cash, the refund of a
+ * purchase, the commission of an operation, and the tax withheld from an income; and `vacation`, which finds no
+ * transaction and adds its category to the options of the rules of the user within its periods.
+ */
+export const ruleKinds = ['custom', 'transfer', 'cash', 'refund', 'commission', 'tax', 'vacation'] as const;
+export type RuleKind = (typeof ruleKinds)[number];
+
+/** The kinds of the built-in rules. */
+export const builtInRuleKinds = ['transfer', 'cash', 'refund', 'commission', 'tax', 'vacation'] as const;
+export type BuiltInRuleKind = (typeof builtInRuleKinds)[number];
+
+/**
+ * The level of a rule as it is listed: its own, `choice` for a rule of several results, or `match` for a built-in
+ * rule, whose level is that of each match: Sure for an exact one, Suggestion for a close one.
+ */
+export const ruleListLevels = ['sure', 'suggestion', 'choice', 'match'] as const;
 export type RuleListLevel = (typeof ruleListLevels)[number];
 
 /**

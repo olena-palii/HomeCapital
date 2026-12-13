@@ -296,6 +296,26 @@ describe('ProposalService', () => {
     expect(proposalOf('Card check')).toMatchObject({ label: 'Expense · Food' });
   });
 
+  it('a write of another page changes the proposals and the counts of the rules: a category renamed, a record deleted', () => {
+    const { services, food, tx, addRule, proposalOf } = proposalsSetup();
+    const rule = addRule({ level: 'sure' });
+    const pending = () => services.rules.list({ kind: ['custom'] }).items.find((each) => each.id === rule.id)?.pending;
+    expect(proposalOf('Groceries')).toMatchObject({ label: 'Expense · Food' });
+    expect(pending()).toBe(1);
+
+    unwrap(services.categories.update(food.id, { name: 'Meals' }));
+    expect(proposalOf('Groceries')).toMatchObject({ label: 'Expense · Meals' });
+
+    unwrap(services.proposals.approve(tx('Groceries')));
+    expect(proposalOf('Groceries')).toBeNull();
+    expect(pending()).toBe(0);
+
+    const [expense] = services.expenses.list({}).items;
+    unwrap(services.expenses.delete(expense.id));
+    expect(proposalOf('Groceries')).toMatchObject({ label: 'Expense · Meals' });
+    expect(pending()).toBe(1);
+  });
+
   it('a rule added, changed, enabled, disabled, deleted, or imported changes the proposals of stored transactions, and a disabled rule gives no candidate', () => {
     const { services, addRule, proposalOf } = proposalsSetup();
     const level = () => proposalOf('Salary')?.level;
@@ -385,7 +405,7 @@ describe('ProposalService', () => {
     expect(proposalOf('Salary')).toMatchObject({ label: 'Income · Salary', level: 'suggestion' });
     expect(proposalOf('To savings')).toMatchObject({ level: 'unmatched' });
     const counts = Object.fromEntries(
-      services.rules.list({}).items.map((each) => [each.name, [each.pending, each.conflicts]]),
+      services.rules.list({ kind: ['custom'] }).items.map((each) => [each.name, [each.pending, each.conflicts]]),
     );
     expect(counts).toEqual({
       Groceries: [1, 0],
@@ -394,9 +414,33 @@ describe('ProposalService', () => {
       Salary: [1, 0],
     });
 
-    unwrap(services.rules.batchDelete(services.rules.list({}).items.map((each) => each.id)));
+    unwrap(services.rules.batchDelete(services.rules.list({ kind: ['custom'] }).items.map((each) => each.id)));
     unwrap(services.rules.importNew(file));
     expect(proposalOf('Groceries')).toMatchObject({ label: 'Expense · Food', level: 'sure' });
     expect(proposalOf('Purchase')).toMatchObject({ level: 'conflict' });
+  });
+
+  it('a transaction the rule fits, with no other side, gets the proposal Transfer at the level of the rule', () => {
+    const { addRule, proposalOf } = proposalsSetup();
+    addRule({
+      name: 'Savings',
+      conditions: [{ field: 'description', operator: 'is', values: ['To savings'] }],
+      table: 'transfers',
+      transfer_type: 'transfer',
+      level: 'sure',
+    });
+    addRule({
+      name: 'Cash',
+      conditions: [{ field: 'description', operator: 'is', values: ['Salary'] }],
+      table: 'transfers',
+      transfer_type: 'atm',
+    });
+
+    expect(proposalOf('To savings')).toMatchObject({
+      label: 'Transfer',
+      level: 'sure',
+      matches: [{ action: 'create', table: 'transfers', label: 'Transfer', level: 'sure' }],
+    });
+    expect(proposalOf('Salary')).toMatchObject({ label: 'Transfer · ATM', level: 'suggestion' });
   });
 });

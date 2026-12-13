@@ -551,7 +551,8 @@ export type TransactionTable = Pick<
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation shows the table of the page.
 export function transactionTable(withStatus: boolean): TransactionTable {
   return {
-    list: (request) => window.api.transactions.list(request as never),
+    // The page shows no proposal, so it asks for none; Reconciliation lists by its own call.
+    list: (request) => window.api.transactions.list({ ...(request as object), withProposals: false }),
     // Columns with data: the page has many columns, and a statement fills only some of them.
     filledColumns: (query) => window.api.transactions.filledColumns(query),
     query: (

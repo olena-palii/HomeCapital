@@ -1,13 +1,14 @@
 import { CASH_INSTITUTION_ID, createServices } from '@services';
 import { memoryDb } from '@db';
+import type { DrizzleDB } from '@db';
 import { unwrap } from '../helpers';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
 export { NOW };
 
-/** Every service on one in-memory DB; the fake client returns no rates. */
-export function newBalanceServices() {
-  return createServices(memoryDb(), new FakeRatesClient(() => undefined), () => NOW);
+/** Every service on one DB, in memory when not given; the fake client returns no rates. */
+export function newBalanceServices(db: DrizzleDB = memoryDb()) {
+  return createServices(db, new FakeRatesClient(() => undefined), () => NOW);
 }
 
 export type BalanceServices = ReturnType<typeof newBalanceServices>;

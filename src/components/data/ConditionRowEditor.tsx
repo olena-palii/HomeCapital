@@ -11,7 +11,7 @@ import {
   Select,
   TextInput,
 } from '../base';
-import { startOperator, valueKind } from './conditions';
+import { RANGE_OPERATORS, startOperator, valueKind } from './conditions';
 import type { ConditionDraft, ConditionFieldOption } from './conditions';
 
 const NO_VALUE = ['is empty', 'is not empty'];
@@ -125,7 +125,7 @@ export function ConditionRowEditor({
     let values = condition.values;
     // Values of text and values of numbers are not kept across: an operator of the other kind starts with none.
     if (NO_VALUE.includes(operator) || valueKind(kind, operator) !== input) values = [];
-    else if (operator === 'between') values = [condition.values[0] ?? '', condition.values[1] ?? ''];
+    else if (RANGE_OPERATORS.includes(operator)) values = [condition.values[0] ?? '', condition.values[1] ?? ''];
     else if (SEVERAL.includes(operator)) values = condition.values.filter((value) => value.trim() !== '');
     else if (condition.values.length > 1) values = [condition.values[0] ?? ''];
     onChange({ ...condition, operator, values });
@@ -189,7 +189,7 @@ export function ConditionRowEditor({
                 />
               </div>
             )}
-            {input === 'number' && condition.operator === 'between' && (
+            {input === 'number' && RANGE_OPERATORS.includes(condition.operator) && (
               <div className="flex items-center gap-2">
                 <div className="w-36">
                   <AmountInput
@@ -212,7 +212,7 @@ export function ConditionRowEditor({
                 </div>
               </div>
             )}
-            {input === 'number' && condition.operator !== 'between' && (
+            {input === 'number' && !RANGE_OPERATORS.includes(condition.operator) && (
               <div className="w-40">
                 <AmountInput
                   signed
