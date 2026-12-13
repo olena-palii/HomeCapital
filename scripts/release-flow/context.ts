@@ -21,6 +21,20 @@ export type Context = {
 /** A reason to stop that the person who ran the command has to know. */
 export class Stop extends Error {}
 
+/** Why a program failed: what it printed, or the code it ended with when it printed nothing. */
+export const reasonOf = ({ code, output }: Pick<Result, 'code' | 'output'>): string =>
+  output.trim() || `it ended with code ${code} and no message.`;
+
+/**
+ * The error of a program that failed. One that said nothing is named with everything needed to run it again.
+ * @param root - the folder it ran in.
+ */
+export function failureOf(root: string, program: string, args: string[], result: Result): Error {
+  const look = result.output.trim() ? '' : ` To look into it, run in ${root}:\n  ${[program, ...args].join(' ')}`;
+  const name = args.slice(0, program === 'gh' ? 3 : 1).join(' ');
+  return new Error(`${program} ${name} failed: ${reasonOf(result)}${look}`);
+}
+
 /**
  * Runs programs in a folder.
  * @param root - the folder they run in unless a call gives another.

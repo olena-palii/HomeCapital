@@ -30,8 +30,8 @@ function fakePrograms(world: World, answers: Record<string, { prints?: string; c
 }
 
 describe('the commands of package.json', SLOW, () => {
-  const run = (world: World, args: string[], env: Record<string, string> = ENV): Promise<Result> =>
-    execIn(world.branch.root, env)(path.join(PROJECT, 'node_modules/.bin/tsx'), [
+  const run = (world: World, args: string[], env: Record<string, string> = ENV, at = world.branch): Promise<Result> =>
+    execIn(at.root, env)(path.join(PROJECT, 'node_modules/.bin/tsx'), [
       path.join(PROJECT, 'scripts/release-flow/cli.ts'),
       ...args,
     ]);
@@ -70,9 +70,11 @@ describe('the commands of package.json', SLOW, () => {
   test('scenario 11: in the Quality gate, each problem is an error of the run', async () => {
     const world = await World.create();
     await world.release('0.84.2');
-    const { env } = fakePrograms(world, { gh: { prints: '[]' } });
+    await world.openPr();
+    const gate = await world.gateCheckout();
+    const { env } = fakePrograms(world, { gh: { prints: JSON.stringify({ ...world.github.pr, headRefOid: 'x' }) } });
 
-    const { code, output } = await run(world, ['check'], { ...env, GITHUB_ACTIONS: 'true' });
+    const { code, output } = await run(world, ['check', '--pr', '7'], { ...env, GITHUB_ACTIONS: 'true' }, gate);
 
     expect(code).toBe(1);
     expect(output).toMatch(/^::error::The version 0\.84\.2 does not follow 0\.84\.0/m);

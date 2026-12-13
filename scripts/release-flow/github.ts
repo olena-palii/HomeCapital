@@ -1,4 +1,4 @@
-import { Stop, type Context } from './context';
+import { failureOf, Stop, type Context } from './context';
 
 /** A pull request, as `gh` gives it. */
 export type PullRequest = {
@@ -19,9 +19,9 @@ const FIELDS = 'number,title,body,isDraft,state,headRefOid';
  * @returns what it printed; throws when it fails.
  */
 export async function gh(ctx: Context, args: string[], input?: string): Promise<string> {
-  const { code, stdout, output } = await ctx.exec('gh', args, { input });
-  if (code !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${output.trim()}`);
-  return stdout;
+  const result = await ctx.exec('gh', args, { input });
+  if (result.code !== 0) throw failureOf(ctx.root, 'gh', args, result);
+  return result.stdout;
 }
 
 /** The open pull request of a branch, or null when it has none. */

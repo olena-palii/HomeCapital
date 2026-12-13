@@ -197,7 +197,9 @@ describe('check:release in the Quality gate', SLOW, () => {
     await world.release('0.85.0');
     await world.openPr();
 
-    await expect(checkRelease(world.context(await world.gateCheckout()), { pr: 7 })).resolves.toBeUndefined();
+    await expect(
+      checkRelease(world.context(await world.gateCheckout()), { pr: 7, gate: true }),
+    ).resolves.toBeUndefined();
   });
 
   test('scenario 11: a version main has already does not pass', async () => {
@@ -207,7 +209,9 @@ describe('check:release in the Quality gate', SLOW, () => {
     const gate = await world.gateCheckout();
     await world.land('0.84.1');
 
-    expect(await world.stopOf(checkRelease(world.context(gate), { pr: 7 }))).toContain('0.84.1 is the version of main');
+    expect(await world.stopOf(checkRelease(world.context(gate), { pr: 7, gate: true }))).toContain(
+      '0.84.1 is the version of main',
+    );
   });
 
   test('scenario 11: a wrong version does not pass', async () => {
@@ -215,7 +219,9 @@ describe('check:release in the Quality gate', SLOW, () => {
     await world.release('0.84.2');
     await world.openPr();
 
-    expect(await world.stopOf(checkRelease(world.context(await world.gateCheckout()), { pr: 7 }))).toContain('0.84.2');
+    expect(
+      await world.stopOf(checkRelease(world.context(await world.gateCheckout()), { pr: 7, gate: true })),
+    ).toContain('0.84.2');
   });
 
   test('scenario 11: a stale migration does not pass', async () => {
@@ -226,7 +232,7 @@ describe('check:release in the Quality gate', SLOW, () => {
     const gate = await world.gateCheckout();
     await world.land('0.84.1', (other) => other.migrate('theirs', schema({ columns: 'extra: text(),' })));
 
-    expect(await world.stopOf(checkRelease(world.context(gate), { pr: 7 }))).toContain('0001_theirs');
+    expect(await world.stopOf(checkRelease(world.context(gate), { pr: 7, gate: true }))).toContain('0001_theirs');
   });
 
   test('scenario 11: an old description does not pass', async () => {
@@ -234,8 +240,8 @@ describe('check:release in the Quality gate', SLOW, () => {
     await world.release();
     await world.openPr({ body: 'Old.' });
 
-    expect(await world.stopOf(checkRelease(world.context(await world.gateCheckout()), { pr: 7 }))).toContain(
-      'description',
-    );
+    expect(
+      await world.stopOf(checkRelease(world.context(await world.gateCheckout()), { pr: 7, gate: true })),
+    ).toContain('description');
   });
 });

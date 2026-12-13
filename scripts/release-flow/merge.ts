@@ -1,6 +1,6 @@
 import { descriptionProblems, releaseProblems } from './check';
 import { releaseOf } from './changelog';
-import { Stop, type Context } from './context';
+import { reasonOf, Stop, type Context } from './context';
 import { commitOf, fetchMain, fileAt, git, releaseBranch, requireClean } from './git';
 import { latestGate, pullRequest, requirePullRequest, type PullRequest } from './github';
 import { runLocalChecks } from './local-checks';
@@ -119,7 +119,7 @@ async function squash(
   // An answer can be lost on the way, so a failure is compared with what GitHub has.
   if (code !== 0 && (await pullRequest(ctx, number)).state !== 'MERGED') {
     if ((await fetchMain(ctx)) !== main) return 'main moved';
-    throw new Stop(`GitHub did not merge #${number}: ${output.trim()}`);
+    throw new Stop(`GitHub did not merge #${number}: ${reasonOf({ code, output })}`);
   }
   ctx.log(`Merged #${number}: ${version} ${name}. The Version run on main tags it.`);
   return 'merged';

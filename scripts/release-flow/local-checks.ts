@@ -1,4 +1,4 @@
-import { Stop, type Context } from './context';
+import { reasonOf, Stop, type Context } from './context';
 import { commitOf, requireClean } from './git';
 
 /**
@@ -30,7 +30,7 @@ export async function runLocalChecks(ctx: Context): Promise<void> {
     const [program, ...args] = check.split(' ');
     const { code, output } = await ctx.exec(program, args);
     if (code !== 0) {
-      const lines = output.trimEnd().split('\n').slice(-SHOWN_LINES).join('\n');
+      const lines = reasonOf({ code, output }).split('\n').slice(-SHOWN_LINES).join('\n');
       throw new Stop(`'${check}' failed, so nothing was sent to GitHub. Fix it and run this again.\n${lines}`);
     }
   }

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Stop, type Context } from './context';
+import { reasonOf, Stop, type Context } from './context';
 import { writeFiles } from './git';
 import { JOURNAL, MIGRATIONS_FOLDER, snapshotPath, type JournalEntry } from './migrations';
 import { inTemporaryFolder } from './temporary';
@@ -40,6 +40,6 @@ export function generateMigration(ctx: Context, tree: string, name: string, cust
           "'npm run db:generate' in a terminal.",
       );
     }
-    throw new Error(`drizzle-kit failed: ${output.trim()}`);
+    throw new Error(`drizzle-kit failed: ${reasonOf({ code, output })}`);
   });
 }

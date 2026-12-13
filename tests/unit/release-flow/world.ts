@@ -375,6 +375,18 @@ export class World {
   }
 
   /**
+   * A clone of the release branch with the last commits only.
+   * @param depth - how many commits back it goes.
+   */
+  async shallowClone(depth: number): Promise<Checkout> {
+    const clone = new Checkout(path.join(this.folder, 'shallow'));
+    const from = ['--branch', this.github.branch, `file://${this.remote.root}`, clone.root];
+    await this.checkout.git('clone', '-q', `--depth=${depth}`, ...from);
+    linkPackages(clone.root);
+    return clone;
+  }
+
+  /**
    * A checkout as the Quality gate has it: the last commit only, of the branch merged into main as it is now.
    * GitHub makes that commit itself, and makes none, so runs no gate, when the two conflict.
    */

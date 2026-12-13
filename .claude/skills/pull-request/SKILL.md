@@ -76,6 +76,7 @@ It prints the reason. The branch is as it was, except when a check failed after 
 - **Conflict in other files**: `git merge origin/main`, solve the conflicts, commit, and run it again. In `package.json`, `package-lock.json`, and the heading in `CHANGELOG.md`, set the next version after the one of `main`.
 - **The migration has to be made again**: see Migrations in [electron/README.md](../../../electron/README.md). Show the new SQL to the user and wait for a new "ready" or "merge"; SQL the user has not seen is never merged.
 - **A check failed**: fix it, commit, and run it again. After "merge", the fix goes to the PR with `git push` first.
+- **The clone is incomplete**: its history is cut before the commit the branch and `main` share. Run `git fetch --unshallow` and run it again; every worktree of the repository gets the history.
 - **The app of the worktree is open**: ask the user to close it, and run it again. Never move the database yourself.
 
 ## Commands

@@ -15,6 +15,9 @@ const USAGE = `Usage, on the branch of a release:
   npm run pr:ready       Sync, check everything, push, and mark the pull request of the branch ready.
   npm run pr:merge       Sync when main moved, check, wait for the Quality gate, and squash-merge.`;
 
+/** GitHub sets it in every run of a workflow. */
+const IN_GATE = process.env.GITHUB_ACTIONS === 'true';
+
 type Run = (ctx: Context) => Promise<unknown>;
 
 /**
@@ -40,7 +43,7 @@ function commandOf(args: string[]): Run | null {
   const { all, preliminary, pr } = options;
   if (pr !== undefined && !/^\d+$/.test(pr)) return null;
   return async (ctx) => {
-    await checkRelease(ctx, { preliminary, pr: pr === undefined ? undefined : Number(pr) });
+    await checkRelease(ctx, { preliminary, pr: pr === undefined ? undefined : Number(pr), gate: IN_GATE });
     if (all) await runLocalChecks(ctx);
   };
 }
@@ -48,7 +51,7 @@ function commandOf(args: string[]): Run | null {
 /** Prints a reason to stop; on GitHub, as an error of the run. */
 function report(message: string): void {
   // GitHub ends an error at the end of its line, so the rest of a long one goes on in the same line.
-  const text = process.env.GITHUB_ACTIONS ? `::error::${message.replace(/%/g, '%25').replace(/\n/g, '%0A')}` : message;
+  const text = IN_GATE ? `::error::${message.replace(/%/g, '%25').replace(/\n/g, '%0A')}` : message;
   console.log(text);
 }
 

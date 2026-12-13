@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Stop, type Context } from './context';
+import { reasonOf, Stop, type Context } from './context';
 import { fileAt, git, migrationsAt } from './git';
 import { MIGRATIONS_FOLDER, migrationNumber } from './migrations';
 import { inTemporaryFolder } from './temporary';
@@ -115,7 +115,7 @@ export async function requireClosed(ctx: Context, { folder }: StaleDatabase): Pr
   // lsof prints the processes that have one of the files open, and ends with 1 when there are none.
   const { code, stdout, output } = await ctx.exec('lsof', ['-w', '-t', '--', ...files.filter((_, i) => there[i])]);
   if (code === 1 && !output.trim()) return;
-  if (!stdout.trim()) throw new Error(`lsof could not say whether the app is open: ${output.trim()}`);
+  if (!stdout.trim()) throw new Error(`lsof could not say whether the app is open: ${reasonOf({ code, output })}`);
   throw new Stop(
     'The app of this worktree is open, and its database ran the migration of this branch as it was before, so the ' +
       'database has to be moved aside. Close it and run this again; the branch was left as it was.',

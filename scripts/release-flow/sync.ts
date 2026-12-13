@@ -1,9 +1,10 @@
 import { changelogDate, placeSection, takeSection } from './changelog';
-import { Stop, type Context } from './context';
+import { reasonOf, Stop, type Context } from './context';
 import { moveAside, requireClosed, staleDatabase } from './dev-database';
 import { generateMigration } from './drizzle';
 import {
   commitOf,
+  commonCommit,
   differenceOf,
   fetchMain,
   fileAt,
@@ -60,7 +61,7 @@ export async function syncMain(ctx: Context): Promise<Synced> {
   await requireClean(ctx);
   const main = await fetchMain(ctx);
   const head = await commitOf(ctx, 'HEAD');
-  const base = (await git(ctx, ['merge-base', head, main])).trim();
+  const base = await commonCommit(ctx, head, main);
   const commits = { head, main, base };
 
   const { version, packages, conflicts } = await mergePackages(ctx, commits);
@@ -256,7 +257,7 @@ async function installPackages(ctx: Context): Promise<void> {
   const { code, output } = await ctx.exec('npm', ['ci']);
   if (code !== 0) {
     throw new Stop(
-      `The packages of main could not be installed, and the branch was left as it was. Run 'npm ci'.\n${output}`,
+      `The packages of main could not be installed, and the branch was left as it was. Run 'npm ci'.\n${reasonOf({ code, output })}`,
     );
   }
 }

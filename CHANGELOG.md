@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.85.1] - 2026-12-13 - Shallow Clones
+
+### Fixed
+
+- The release commands no longer cut the git history of an incomplete clone.
+- `npm run check:release` finds a missing main in an incomplete clone too.
+- A git failure without a message names the command to look into.
+
 ## [0.85.0] - 2026-12-13 - Release Flow
 
 ### Added

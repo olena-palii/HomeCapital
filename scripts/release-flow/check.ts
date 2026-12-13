@@ -1,7 +1,7 @@
 import { changelogProblems, releaseOf } from './changelog';
 import { Stop, type Context } from './context';
 import { generateMigration } from './drizzle';
-import { commitOf, fetchMain, fileAt, git, isAncestor, isShallow, migrationsAt, requireClean } from './git';
+import { commitOf, commonCommit, fetchMain, fileAt, git, migrationsAt, requireClean } from './git';
 import { pullRequest, pullRequestOf, type PullRequest } from './github';
 import { inspectMigrations, MIGRATIONS_FOLDER, orderProblems, snapshotPath, type JournalEntry } from './migrations';
 import { changeKind, isNextVersion, nextVersion, readVersion } from './version';
@@ -15,6 +15,11 @@ export type CheckOptions = {
   preliminary?: boolean;
   /** The number of the pull request, where there is no branch to find it by, as in the Quality gate. */
   pr?: number;
+  /**
+   * The check runs in the Quality gate, which has one commit and no history: the branch merged into main by GitHub.
+   * It is told by the gate itself, never by the clone: a clone on a computer can have its history cut too.
+   */
+  gate?: boolean;
 };
 
 /**
@@ -23,7 +28,7 @@ export type CheckOptions = {
  */
 export async function checkRelease(ctx: Context, options: CheckOptions = {}): Promise<void> {
   await requireClean(ctx);
-  const main = await fetchMain(ctx);
+  const main = await fetchMain(ctx, options.gate);
   const version = readVersion(await fileAt(ctx, 'HEAD', 'package.json'));
   let pr: PullRequest | null = null;
   if (options.pr !== undefined) pr = await pullRequest(ctx, options.pr);
@@ -47,17 +52,13 @@ export async function checkRelease(ctx: Context, options: CheckOptions = {}): Pr
 export async function releaseProblems(
   ctx: Context,
   main: string,
-  { preliminary = false }: CheckOptions = {},
+  { preliminary = false, gate = false }: CheckOptions = {},
 ): Promise<string[]> {
   const head = await commitOf(ctx, 'HEAD');
-  let against = main;
-  // The Quality gate has no history: its commit is the branch merged into main, so it is compared with main itself.
-  if (!(await isShallow(ctx)) && !(await isAncestor(ctx, main, head))) {
-    if (!preliminary) {
-      const now = readVersion(await fileAt(ctx, main, 'package.json'));
-      return [`main has moved to ${now} and is not in the branch. Run 'npm run sync:main'.`];
-    }
-    against = (await git(ctx, ['merge-base', head, main])).trim();
+  const against = gate ? main : await commonCommit(ctx, head, main);
+  if (against !== main && !preliminary) {
+    const now = readVersion(await fileAt(ctx, main, 'package.json'));
+    return [`main has moved to ${now} and is not in the branch. Run 'npm run sync:main'.`];
   }
   return [
     ...(await versionProblems(ctx, against, head, preliminary)),

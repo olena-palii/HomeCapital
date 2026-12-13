@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Stop, type Context, type ExecOptions } from './context';
+import { failureOf, reasonOf, Stop, type Context, type ExecOptions } from './context';
 import { JOURNAL, MIGRATIONS_FOLDER, type JournalEntry, type Migrations } from './migrations';
 import { inTemporaryFolder } from './temporary';
 
@@ -9,9 +9,9 @@ import { inTemporaryFolder } from './temporary';
  * @returns what it printed, as it is; throws when git fails.
  */
 export async function git(ctx: Context, args: string[], options?: ExecOptions): Promise<string> {
-  const { code, stdout, output } = await ctx.exec('git', args, options);
-  if (code !== 0) throw new Error(`git ${args[0]} failed: ${output.trim()}`);
-  return stdout;
+  const result = await ctx.exec('git', args, options);
+  if (result.code !== 0) throw failureOf(ctx.root, 'git', args, result);
+  return result.stdout;
 }
 
 /** The commit a name stands for. */
@@ -19,23 +19,57 @@ export async function commitOf(ctx: Context, name: string): Promise<string> {
   return (await git(ctx, ['rev-parse', '--verify', `${name}^{commit}`])).trim();
 }
 
-/** Whether a commit is in the history of another one; a commit this repository does not have is not. */
-export async function isAncestor(ctx: Context, commit: string, of: string): Promise<boolean> {
-  return (await ctx.exec('git', ['merge-base', '--is-ancestor', commit, of])).code === 0;
+/** Whether the history of this clone is cut somewhere. Other worktrees of the repository share the cut. */
+async function isShallow(ctx: Context): Promise<boolean> {
+  return (await git(ctx, ['rev-parse', '--is-shallow-repository'])).trim() === 'true';
 }
 
-/** Whether this checkout has the last commits only, as the one of the Quality gate. */
-export async function isShallow(ctx: Context): Promise<boolean> {
-  return (await git(ctx, ['rev-parse', '--is-shallow-repository'])).trim() === 'true';
+const INCOMPLETE =
+  "This clone is incomplete: a part of its history that is needed is missing. Run 'git fetch --unshallow', which gets " +
+  'the whole history, and run this again. The branch was left as it was.';
+
+/**
+ * The last commit a branch and main share. In a clone whose history is cut it may be missing, and git then says only
+ * that there is none; every command that compares the two asks here, so that stops with what to do.
+ * @param head - the commit of the branch.
+ * @param main - the commit of main; when it is the answer, the branch has main in it.
+ */
+export async function commonCommit(ctx: Context, head: string, main: string): Promise<string> {
+  const args = ['merge-base', head, main];
+  const result = await ctx.exec('git', args);
+  const shallow = await isShallow(ctx);
+  if (result.code !== 0) {
+    if (result.code !== 1 || result.output.trim()) throw failureOf(ctx.root, 'git', args, result);
+    throw new Stop(
+      shallow ? INCOMPLETE : 'The branch and main have no common commit. Make the branch from main again.',
+    );
+  }
+  // The commits of the branch tell which migrations it had and who wrote it, so none of them may be cut off.
+  if (shallow) {
+    const file = path.resolve(ctx.root, (await git(ctx, ['rev-parse', '--git-path', 'shallow'])).trim());
+    const cut = new Set((await fs.readFile(file, 'utf-8')).split('\n').filter(Boolean));
+    const own = (await git(ctx, ['rev-list', `${main}..${head}`])).split('\n');
+    if (own.some((commit) => cut.has(commit))) throw new Stop(INCOMPLETE);
+  }
+  return result.stdout.trim();
+}
+
+/** Whether a commit is in the history of another one; a commit this repository does not have is not. */
+export async function isAncestor(ctx: Context, commit: string, of: string): Promise<boolean> {
+  const { code } = await ctx.exec('git', ['merge-base', '--is-ancestor', commit, of]);
+  // In a clone whose history is cut, "no" may mean only that the way between the two is missing.
+  if (code === 1 && (await isShallow(ctx))) await commonCommit(ctx, of, commit);
+  return code === 0;
 }
 
 /**
  * Gets main as it is on GitHub now.
+ * @param lastCommitOnly - for the Quality gate, whose checkout is thrown away. Anywhere else it would cut the history
+ *   of the repository, for all of its worktrees.
  * @returns its commit. Use it, not `origin/main`, which other worktrees move too.
  */
-export async function fetchMain(ctx: Context): Promise<string> {
-  // A checkout with the last commits only needs no more of main either.
-  const depth = (await isShallow(ctx)) ? ['--depth=1'] : [];
+export async function fetchMain(ctx: Context, lastCommitOnly = false): Promise<string> {
+  const depth = lastCommitOnly ? ['--depth=1'] : [];
   const ref = 'refs/remotes/origin/main';
   await git(ctx, ['fetch', '--quiet', ...depth, 'origin', `+refs/heads/main:${ref}`]);
   return commitOf(ctx, ref);
@@ -149,7 +183,7 @@ export async function mergeTexts(ctx: Context, ours: string, base: string, their
   return withFiles({ ours, base, theirs }, async (paths) => {
     const { code, stdout, output } = await ctx.exec('git', ['merge-file', '-p', '-q', ...paths]);
     // The code is the number of conflicts, 127 at most; above it, git failed.
-    if (code > 127) throw new Error(`git merge-file failed: ${output.trim()}`);
+    if (code > 127) throw new Error(`git merge-file failed: ${reasonOf({ code, output })}`);
     return code === 0 ? stdout : null;
   });
 }
@@ -164,10 +198,10 @@ export async function mergeTrees(
   theirs: string,
 ): Promise<{ tree: string; conflicts: string[] }> {
   const args = ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ours, theirs];
-  const { code, stdout, output } = await ctx.exec('git', args);
-  const [tree, ...conflicts] = stdout.split('\0').filter(Boolean);
+  const result = await ctx.exec('git', args);
+  const [tree, ...conflicts] = result.stdout.split('\0').filter(Boolean);
   // 1 means conflicts, and only together with a tree.
-  if (code > 1 || !tree) throw new Error(`git merge-tree failed: ${output.trim()}`);
+  if (result.code > 1 || !tree) throw failureOf(ctx.root, 'git', args, result);
   return { tree, conflicts };
 }
 
