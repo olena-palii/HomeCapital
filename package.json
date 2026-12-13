@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.84.0",
+  "version": "0.85.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,11 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" \"docs/**/*.md\" \"*.md\"",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
+    "sync:main": "tsx scripts/release-flow/cli.ts sync",
+    "check:release": "tsx scripts/release-flow/cli.ts check",
+    "check:all": "tsx scripts/release-flow/cli.ts check --all",
+    "pr:ready": "tsx scripts/release-flow/cli.ts ready",
+    "pr:merge": "tsx scripts/release-flow/cli.ts merge",
     "check:circular": "dpdm --no-warning --no-tree --exit-code circular:1 --tsconfig tsconfig.json 'src/**/*.{ts,tsx}' 'electron/**/*.ts'",
     "preview": "vite preview",
     "tokens": "tokenomics --html",

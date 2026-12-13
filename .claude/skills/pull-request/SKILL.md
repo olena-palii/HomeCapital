@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Create, update, or merge a pull request. Use when the user asks to open a PR, edit a PR title or description, or merge a PR. Do NOT trigger for commits without a PR or for changelog edits alone (use update-changelog).
+description: Create, update, mark ready, or merge a pull request. Use when the user asks to open a PR, edit a PR title or description, says "ready", or asks to merge a PR. Do NOT trigger for commits without a PR or for changelog edits alone (use update-changelog).
 ---
 
 # Pull Request
@@ -30,48 +30,60 @@ git branch -m <name>
 git push -u origin <name>
 ```
 
-## Description
+## Draft
 
-The changelog section verbatim. No `## Summary`, no `Test plan` or `Test` section, no extra notes.
+The description is the changelog section verbatim. No `## Summary`, no `Test plan` or `Test` section, no extra notes, no attribution line.
 
 Always open the PR as a draft. The user reviews and comments on the draft first, and the Quality gate does not run on drafts.
-
-A hook checks before `gh pr create`, and before a `gh pr edit` that changes the description, that the description is the changelog section of the version and nothing else, so no attribution line is added to it. Give it with `--body-file` and a path written out in the command, without a shell variable, so the hook can read the file.
-
-A hook checks the length of the branch name before `gh pr create`, and runs every local check (lint, types, all tests, build, e2e) before `gh pr create`, `gh pr ready`, and a `git push` to a branch whose PR is ready. Before the checks it makes sure nothing is left uncommitted, untracked files included: everything the release changes, its docs too, is committed by the time the PR is created. It blocks the command when the folder has uncommitted changes or a check fails. Commit what is left, or fix the failure, and run the command again; never go around the hook.
 
 ```bash
 gh pr create --draft --base main --title "<name>" --body-file <section-file>
 ```
 
-When the changelog section changes before merge, update the PR with `gh pr edit <N> --title ... --body-file ...` so they stay in sync.
+The version of a draft is preliminary: it only says whether the release is a patch, a minor, or a major. Do not look for a number other open PRs have not taken; "ready" and "merge" set the one that follows `main`.
 
-## Ready for review
+A hook checks the description before `gh pr create` and before a `gh pr edit` that changes it. Give it with `--body-file` and a path written out in the command, without a shell variable, so the hook can read the file. Before `gh pr create`, and before a `git push` to a branch whose PR is ready, the hook also runs `npm run check:all`: the release check and every local check (lint, types, all tests, build, e2e). It blocks the command when the folder has uncommitted changes, untracked files included, or a check fails. Commit what is left, or fix the failure, and run the command again; never go around the hook.
 
-Mark the PR ready only when the user asks. This starts the Quality gate, which checks the version, the changelog, the types, and the seed. The unit tests run only in the hook, so commit everything a push needs before pushing to a ready PR.
+When the changelog section of a ready PR changes, update the PR with `gh pr edit <N> --title ... --body-file ...` before the push: the push is refused while the description is the old one. A draft needs no edit; "ready" does it.
+
+## Ready
+
+Only when the user says "ready". On the branch of the PR, with everything committed:
 
 ```bash
-gh pr ready <N>
+npm run pr:ready
 ```
+
+It brings `main` in, sets the version, the changelog, and the migration number on top of it, runs every check, pushes, takes the title and the description from the changelog, and marks the PR ready, which starts the Quality gate. When it stops, the PR stays a draft and nothing was pushed.
 
 ## Merge
 
-Merge only a PR that is ready for review with a green Quality gate. When the user asks to merge, always squash and merge. The squash commit subject is `<name> (#<N>)`, and its body is the changelog section followed by a blank line and the co-author trailer.
+Only when the user says "merge", on the branch of a PR that is ready:
 
 ```bash
-gh pr merge <N> --squash --subject "<name> (#<N>)" --body-file <merge-body-file>
+npm run pr:merge
 ```
 
-Merge body example for 0.5.1:
+It waits for the Quality gate and squash-merges the checked commit. When `main` has moved, it brings it in, checks everything again, pushes, and waits for the gate again; do not ask the user a second time for that. After three rounds in a row it stops.
 
-```
-### Added
+Both commands run every local check, so run them in the background. `gh pr ready` and `gh pr merge` are blocked by the hook. Never mark a PR ready or merge it on your own.
 
-- Release workflow that tags each new version on main and publishes installers to a draft GitHub release.
-- CI check that every pull request bumps the version.
+## When a command stops
 
-Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-```
+It prints the reason. The branch is as it was, except when a check failed after `main` was brought in: that commit stays, and is not pushed.
+
+- **No version or no section**: write them (see the update-changelog skill), commit, and run it again.
+- **Conflict in other files**: `git merge origin/main`, solve the conflicts, commit, and run it again. In `package.json`, `package-lock.json`, and the heading in `CHANGELOG.md`, set the next version after the one of `main`.
+- **The migration has to be made again**: see Migrations in [electron/README.md](../../../electron/README.md). Show the new SQL to the user and wait for a new "ready" or "merge"; SQL the user has not seen is never merged.
+- **A check failed**: fix it, commit, and run it again. After "merge", the fix goes to the PR with `git push` first.
+- **The app of the worktree is open**: ask the user to close it, and run it again. Never move the database yourself.
+
+## Commands
+
+- `npm run sync:main`: only bring `main` in, with a merge commit, and set the version, the changelog, and the migration number on top of it. Changes nothing when all is right.
+- `npm run check:release`: only check the version, the changelog, the title and description of the PR, and the migration. The Quality gate runs it too.
+
+A database in `.dev-data` of the worktree that ran the migration as it was before is moved into `.dev-data/before-<number>/`; the app makes a clean one at its next start. Tell the user where it is. The database of the main checkout is never touched.
 
 ## Tag
 
@@ -89,8 +101,8 @@ gh workflow run release.yml --ref main
 
 - [ ] Every change of the release is committed, docs included; no untracked files are left.
 - [ ] PR is opened as a draft.
-- [ ] `package.json` version differs from `main` (CI fails otherwise) and matches the changelog section used.
+- [ ] `package.json` has a version higher than where the branch started, and `CHANGELOG.md` has its section.
 - [ ] `CHANGELOG.md` has no `[Unreleased]` section.
 - [ ] Title is the feature name only.
 - [ ] Description is the changelog section only.
-- [ ] Merge is squash, subject `<name> (#<N>)`, body ends with the co-author trailer.
+- [ ] "Ready" and "merge" were said by the user, and done with `npm run pr:ready` and `npm run pr:merge`.

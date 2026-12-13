@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.85.0] - 2026-12-13 - Release Flow
+
+### Added
+
+- `npm run sync:main` brings main into a branch with the next version, changelog place, and migration number.
+- `npm run check:release` checks the version, changelog, pull request, and migration, locally and in CI.
+- `npm run pr:ready` and `npm run pr:merge` sync, check, and then mark ready or squash-merge a pull request.
+
 ## [0.84.0] - 2026-12-11 - Built-in Rules
 
 ### Added

@@ -58,8 +58,8 @@ jobs:
         if: ${{ steps.modules.outputs.cache-hit != 'true' }}
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      # Code checks run only when a PR touches code. Docs, workflows, and Claude files need the version and changelog
-      # checks only; a package file that differs in the version only is skipped.
+      # Code checks run only when a PR touches code. Docs, workflows, and Claude files need the release
+      # check only; a package file that differs in the version only is skipped.
       - name: Changed areas
         id: changes
         env:
@@ -91,31 +91,17 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Code checks: $code"
       # Later checks still run after a failure, so one run reports every problem
-      # Every merge to main is tagged, so each PR needs a new version
-      - name: Version bump
+      # Every merge to main is tagged and named by the changelog, so each PR needs the next version, its section as
+      # the title and the description of the PR, and a migration that follows the ones of main
+      - name: Release check
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: |
-          git fetch --depth=1 origin ${{ github.base_ref }}
-          base=$(git show FETCH_HEAD:package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")
-          head=$(node -p "require('./package.json').version")
-          if [ "$base" = "$head" ]; then
-            echo "::error::Version $head is the same as on ${{ github.base_ref }}"
-            exit 1
-          fi
-          echo "Version $base -> $head"
-      # Release title and notes come from this section
-      - name: Changelog added
-        if: ${{ !cancelled() }}
-        run: |
-          version=$(node -p "require('./package.json').version")
-          if ! grep -qE "^## \[${version//./\\.}\] - .+ - .+" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no '## [$version] - <date> - <name>' section"
-            exit 1
-          fi
-          echo "Changelog has $version"
-      # Lint, circular dependencies, unit and component tests, build, and e2e run locally: before a PR is opened or
-      # marked ready, and before a push to a PR that is ready. Types are checked here too: a file left out of the
-      # commit or a path in the wrong case passes on the machine it was written on.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: npm run check:release -- --pr "$PR"
+      # Lint, circular dependencies, unit and component tests, build, and e2e run locally: before a PR is opened,
+      # marked ready, or merged on a main that moved, and before a push to a PR that is ready. Types are checked here
+      # too: a file left out of the commit or a path in the wrong case passes on the machine it was written on.
       - name: Typecheck
         run: npm run typecheck
         if: ${{ !cancelled() && steps.changes.outputs.code != 'false' }}

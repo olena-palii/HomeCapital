@@ -1,0 +1,75 @@
+import { parseArgs } from 'node:util';
+import { checkRelease } from './check';
+import { execIn, Stop, type Context } from './context';
+import { runLocalChecks } from './local-checks';
+import { mergePullRequest } from './merge';
+import { markReady } from './ready';
+import { syncMain } from './sync';
+
+const USAGE = `Usage, on the branch of a release:
+  npm run sync:main      Bring main in and set the version, the changelog, and the migration number on top of it.
+  npm run check:release  Check the version, the changelog, the pull request, and the migration. Changes nothing.
+      -- --preliminary   For a pull request that is being opened: main may have moved.
+      -- --pr <number>   The pull request, where there is no branch to find it by.
+  npm run check:all      check:release and every local check.
+  npm run pr:ready       Sync, check everything, push, and mark the pull request of the branch ready.
+  npm run pr:merge       Sync when main moved, check, wait for the Quality gate, and squash-merge.`;
+
+type Run = (ctx: Context) => Promise<unknown>;
+
+/**
+ * The command the arguments ask for.
+ * @returns null when they are not right.
+ */
+function commandOf(args: string[]): Run | null {
+  if (args.length === 1) {
+    if (args[0] === 'sync') return syncMain;
+    if (args[0] === 'ready') return markReady;
+    if (args[0] === 'merge') return mergePullRequest;
+  }
+  if (args[0] !== 'check') return null;
+  let options: { all?: boolean; preliminary?: boolean; pr?: string };
+  try {
+    options = parseArgs({
+      args: args.slice(1),
+      options: { all: { type: 'boolean' }, preliminary: { type: 'boolean' }, pr: { type: 'string' } },
+    }).values;
+  } catch {
+    return null;
+  }
+  const { all, preliminary, pr } = options;
+  if (pr !== undefined && !/^\d+$/.test(pr)) return null;
+  return async (ctx) => {
+    await checkRelease(ctx, { preliminary, pr: pr === undefined ? undefined : Number(pr) });
+    if (all) await runLocalChecks(ctx);
+  };
+}
+
+/** Prints a reason to stop; on GitHub, as an error of the run. */
+function report(message: string): void {
+  // GitHub ends an error at the end of its line, so the rest of a long one goes on in the same line.
+  const text = process.env.GITHUB_ACTIONS ? `::error::${message.replace(/%/g, '%25').replace(/\n/g, '%0A')}` : message;
+  console.log(text);
+}
+
+const run = commandOf(process.argv.slice(2));
+if (!run) {
+  report(USAGE);
+  process.exitCode = 1;
+} else {
+  const top = await execIn(process.cwd())('git', ['rev-parse', '--show-toplevel']);
+  const root = top.stdout.trim();
+  try {
+    await run({
+      root,
+      exec: execIn(root),
+      log: (line) => console.log(line),
+      now: () => new Date(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    });
+  } catch (err) {
+    // A stop is an answer; anything else is a failure, and its place in the code helps.
+    report(err instanceof Stop ? err.message : ((err as Error).stack ?? String(err)));
+    process.exitCode = 1;
+  }
+}

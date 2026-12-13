@@ -124,6 +124,17 @@ electron/
 - `index.ts` files are barrels only — `export * from './...'` and nothing else. Export only what code outside the folder uses; tests import other modules directly (e.g. `@services/clients/http`).
 - Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`, `@logger`). Aliases are defined only in `tsconfig.json` `paths`; Vite and Vitest read them via `resolve.tsconfigPaths`.
 
+## Migrations
+
+- `npm run db:generate` makes a migration from the schema. A release has one at most: while the branch is open, generate it again instead of adding another one.
+- When `main` got a migration of the same number, `npm run sync:main` gives ours the next one. drizzle-kit generates it twice, on top of the migrations the branch started from and on top of those of `main`. When both are the same, our SQL file is kept as it is, with its hand edits, and only the number, the snapshot, and the journal are new.
+- When they differ, or drizzle-kit asks about a rename, it stops and the migration is made again by hand:
+  1. Keep a copy of our SQL and run `git merge origin/main`.
+  2. Delete our SQL and snapshot, and take the folder of `main`: `git checkout origin/main -- electron/db/migrations`.
+  3. Run `npm run db:generate -- --name <name>` in a terminal and put the hand edits of the old SQL into the new one.
+  4. Solve the other conflicts, with the next version after the one of `main`, and commit.
+- A database in `.dev-data` of a worktree that ran our migration as it was before cannot be opened any more. `npm run sync:main` moves it into `.dev-data/before-<number>/`, and the app makes a clean one at its next start.
+
 ## Boundaries
 
 - `launchDatabase` (called from `main.ts` at startup) runs `runMigrations` and, on a problem, asks through the `ask` that `main.ts` passes (a system message box) what to restore, until a restore succeeds or the choice is to quit. `db/` never imports `electron`: the message box and the file dialogs stay in `main.ts` and `menu.ts`.

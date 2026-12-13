@@ -20,6 +20,11 @@ npm test             # unit and component tests (Vitest, run once)
 npm run test:watch   # unit and component tests (Vitest, watch mode)
 npm run test:e2e     # end-to-end tests (Playwright), app window hidden; run `npm run build` first
 npm run test:e2e:show # end-to-end tests with the app window shown
+npm run sync:main    # bring main into the branch; version, changelog, and migration number on top of it
+npm run check:release # check the version, changelog, pull request, and migration of the branch
+npm run check:all    # check:release and every local check
+npm run pr:ready     # sync, check, push, and mark the pull request of the branch ready
+npm run pr:merge     # squash-merge the pull request of the branch, synced again when main moved
 ```
 
 A development run from a git worktree keeps its database in `.dev-data` and its logs in `.dev-logs` inside the worktree, so branches with different migrations do not share one database. A run from the main checkout uses the app folders of the system.
@@ -27,6 +32,7 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 ## Tests
 
 - **Unit** (`tests/unit/`, Vitest in Node): services on an in-memory database, checked through their method results; IPC handlers on a fake `ipcMain.handle`. `electron` is never imported.
+- **Release flow** (`tests/unit/release-flow/`): the commands of `scripts/release-flow/` on real git and drizzle-kit in temporary folders, with a fake `gh` and fake checks. They never reach GitHub or this repository.
 - **Component** (`tests/component/`, Vitest browser mode in Playwright Chromium): renderer components with a fake `window.api`. Needs `npx playwright install chromium` once.
 - **E2E** (`tests/e2e/`, Playwright): the built app with a fresh folder for its data and logs and a hidden window, the whole chain renderer → preload → main → service. A few smoke tests and main flows, not every UI state.
 
@@ -74,5 +80,5 @@ A development run from a git worktree keeps its database in `.dev-data` and its 
 - `refactor` → after all behaviors are implemented and tested, refactor for maintainability.
 - `document-feature` → write a user-facing doc for the new feature.
 - `update-changelog` → update `CHANGELOG.md`.
-- `pull-request` → open the PR as a draft and squash-merge it with the changelog section as the description.
+- `pull-request` → open the PR as a draft with the changelog section as the description, mark it ready with `npm run pr:ready`, and squash-merge it with `npm run pr:merge`.
 - `backfill-tests` → add tests for existing behavior.

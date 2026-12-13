@@ -1,0 +1,199 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, describe, expect, test } from 'vitest';
+import { execIn, type Result } from '../../../scripts/release-flow/context';
+import { ENV, removeWorlds, SLOW, World } from './world';
+
+afterAll(removeWorlds);
+
+const PROJECT = path.resolve(__dirname, '../../..');
+
+/**
+ * Puts programs that only write down how they were called in front of the real `gh` and `npm`.
+ * @param answers - what a program prints, and the code it ends with.
+ * @returns the variables to run something with, and the calls so far.
+ */
+function fakePrograms(world: World, answers: Record<string, { prints?: string; code?: number }> = {}) {
+  const folder = path.join(world.folder, 'bin');
+  const log = path.join(world.folder, 'calls.txt');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(log, '');
+  for (const program of ['gh', 'npm']) {
+    const { prints = '', code = 0 } = answers[program] ?? {};
+    const script = `#!/bin/bash\necho "${program} $*" >> '${log}'\necho '${prints}'\nexit ${code}\n`;
+    fs.writeFileSync(path.join(folder, program), script, { mode: 0o755 });
+  }
+  return {
+    env: { ...ENV, PATH: `${folder}:${process.env.PATH}` },
+    calls: () => fs.readFileSync(log, 'utf-8').split('\n').filter(Boolean),
+  };
+}
+
+describe('the commands of package.json', SLOW, () => {
+  const run = (world: World, args: string[], env: Record<string, string> = ENV): Promise<Result> =>
+    execIn(world.branch.root, env)(path.join(PROJECT, 'node_modules/.bin/tsx'), [
+      path.join(PROJECT, 'scripts/release-flow/cli.ts'),
+      ...args,
+    ]);
+
+  test('each of them starts its command', () => {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(PROJECT, 'package.json'), 'utf-8')) as {
+      scripts: Record<string, string>;
+    };
+    const cli = 'tsx scripts/release-flow/cli.ts';
+    expect(scripts).toMatchObject({
+      'sync:main': `${cli} sync`,
+      'check:release': `${cli} check`,
+      'check:all': `${cli} check --all`,
+      'pr:ready': `${cli} ready`,
+      'pr:merge': `${cli} merge`,
+    });
+  });
+
+  test('sync brings main in, from any folder of the checkout, and check ends with 0', async () => {
+    const world = await World.create();
+    await world.release();
+    await world.land('0.84.1');
+    const { env } = fakePrograms(world, { gh: { prints: '[]' } });
+
+    const synced = await run(world, ['sync'], env);
+    expect(synced.output).toContain('version 0.84.2');
+    expect(synced.code).toBe(0);
+    expect(world.branch.versions()[0]).toBe('0.84.2');
+
+    const checked = await run(world, ['check'], env);
+    expect(checked.output).toContain('Release 0.84.2 is right');
+    expect(checked.code).toBe(0);
+    expect(checked.stderr).toBe('');
+  });
+
+  test('scenario 11: in the Quality gate, each problem is an error of the run', async () => {
+    const world = await World.create();
+    await world.release('0.84.2');
+    const { env } = fakePrograms(world, { gh: { prints: '[]' } });
+
+    const { code, output } = await run(world, ['check'], { ...env, GITHUB_ACTIONS: 'true' });
+
+    expect(code).toBe(1);
+    expect(output).toMatch(/^::error::The version 0\.84\.2 does not follow 0\.84\.0/m);
+  });
+
+  test('scenario 12: check --all stops at uncommitted changes before any check', async () => {
+    const world = await World.create();
+    await world.release();
+    world.branch.write('src/new.ts', 'new\n');
+    const { env, calls } = fakePrograms(world);
+
+    const { code, output } = await run(world, ['check', '--all'], env);
+
+    expect(code).toBe(1);
+    expect(output).toContain('src/new.ts');
+    expect(calls()).toEqual([]);
+  });
+
+  test('scenario 16: check --all --preliminary runs every check and asks for no pull request', async () => {
+    const world = await World.create();
+    await world.release('0.84.3');
+    const { env, calls } = fakePrograms(world);
+
+    expect((await run(world, ['check', '--all', '--preliminary'], env)).code).toBe(0);
+
+    expect(calls()).toHaveLength(7);
+    expect(calls().every((call) => call.startsWith('npm'))).toBe(true);
+  });
+
+  test.each([[['merge', '7']], [['check', '--pr', 'seven']], [['chekc']], [[]]])(
+    'refuses %j and shows how to use it',
+    async (args) => {
+      const world = await World.create();
+
+      const { code, output } = await run(world, args);
+
+      expect(code).toBe(1);
+      expect(output).toContain('Usage');
+    },
+  );
+});
+
+describe('the hook before a command', SLOW, () => {
+  const HOOK = path.join(PROJECT, '.claude/hooks/check-before-pr.sh');
+  const READY = '{"state":"OPEN","isDraft":false}';
+
+  /** Gives the hook a command, as Claude Code does. */
+  const hook = (world: World, command: string, env: Record<string, string>): Promise<Result> =>
+    execIn(world.branch.root, env)(HOOK, [], {
+      input: JSON.stringify({ tool_input: { command }, cwd: world.branch.root }),
+    });
+
+  test.each([
+    ['gh pr ready 7', 'npm run pr:ready'],
+    ['gh pr ready', 'npm run pr:ready'],
+    ['rtk gh  pr  ready 7', 'npm run pr:ready'],
+    ['gh pr ready 7 && gh pr ready 8 --undo', 'npm run pr:ready'],
+    ['gh pr merge 7 --squash --match-head-commit abc', 'npm run pr:merge'],
+    ['cd x && gh -R owner/repo pr merge 7', 'npm run pr:merge'],
+    ['gh pr \\\n  merge 7', 'npm run pr:merge'],
+  ])('%j is blocked and the command to use is named', async (command, instead) => {
+    const world = await World.create();
+    const { env, calls } = fakePrograms(world);
+
+    const { code, stderr } = await hook(world, command, env);
+
+    expect(code).toBe(2);
+    expect(stderr).toContain(instead);
+    expect(calls()).toEqual([]);
+  });
+
+  test.each([
+    ['gh pr ready 7 --undo'],
+    ['npm run pr:ready'],
+    ['npm run pr:merge'],
+    ['gh pr view 7'],
+    ['git status'],
+    ['git push'],
+  ])('%j goes through without a check', async (command) => {
+    const world = await World.create();
+    // The pull request of the branch is a draft, which is pushed as it is.
+    const { env, calls } = fakePrograms(world, { gh: { prints: 'OPEN true' } });
+
+    expect((await hook(world, command, env)).code).toBe(0);
+    expect(calls().filter((call) => call.startsWith('npm'))).toEqual([]);
+  });
+
+  test('scenario 10: a push to a ready pull request runs every check, and a failure blocks it', async () => {
+    const world = await World.create();
+    const passing = fakePrograms(world, { gh: { prints: 'OPEN false' } });
+    expect((await hook(world, 'git push', passing.env)).code).toBe(0);
+    expect(passing.calls().filter((call) => call.startsWith('npm'))).toEqual(['npm run --silent check:all']);
+
+    const failing = fakePrograms(world, { gh: { prints: 'OPEN false' }, npm: { prints: 'It is wrong.', code: 1 } });
+    const { code, stderr } = await hook(world, 'git push origin my-release', failing.env);
+    expect(code).toBe(2);
+    expect(stderr).toContain('It is wrong.');
+  });
+
+  test('scenario 10: a new description must be the changelog section', async () => {
+    const world = await World.create();
+    await world.release();
+    const { env } = fakePrograms(world, { gh: { prints: READY } });
+    const edit = `gh pr edit 7 --title X --body-file ${world.folder}/body.md`;
+
+    fs.writeFileSync(path.join(world.folder, 'body.md'), 'Old.\n');
+    expect((await hook(world, edit, env)).code).toBe(2);
+
+    fs.writeFileSync(path.join(world.folder, 'body.md'), '### Added\n\n- My Release.\n');
+    expect((await hook(world, edit, env)).code).toBe(0);
+  });
+
+  test('scenario 16: opening a pull request checks its version as a preliminary one', async () => {
+    const world = await World.create();
+    await world.release();
+    const { env, calls } = fakePrograms(world);
+    fs.writeFileSync(path.join(world.folder, 'body.md'), '### Added\n\n- My Release.\n');
+
+    const { code } = await hook(world, `gh pr create --draft --body-file ${world.folder}/body.md`, env);
+
+    expect(code).toBe(0);
+    expect(calls()).toEqual(['npm run --silent check:all -- --preliminary']);
+  });
+});

@@ -13,7 +13,20 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['tests/unit/**/*.test.ts'],
+          exclude: ['tests/unit/release-flow/**'],
           setupFiles: ['tests/unit/setup.ts'],
+        },
+      },
+      {
+        extends: true,
+        // They start many git and drizzle-kit processes, so they wait until every other test is done: beside them,
+        // tests that wait for a delay time out. More than two workers do not make them faster.
+        test: {
+          name: 'release-flow',
+          environment: 'node',
+          include: ['tests/unit/release-flow/**/*.test.ts'],
+          sequence: { groupOrder: 1 },
+          maxWorkers: 2,
         },
       },
       {
