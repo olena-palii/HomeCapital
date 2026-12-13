@@ -1612,11 +1612,13 @@ function VacationsDialog({
 function ProposalView({
   proposal,
   standalone = false,
+  disabled,
   onApprove,
   onEdit,
 }: {
   proposal: TransactionProposal;
   standalone?: boolean;
+  disabled?: boolean;
   onApprove: (candidate: ProposalCandidate) => void;
   onEdit: (candidate: ProposalCandidate) => void;
 }) {
@@ -1641,6 +1643,7 @@ function ProposalView({
           },
         }),
       }))}
+      disabled={disabled}
       onApprove={(item) => {
         const candidate = byKey.get(item.key);
         if (candidate) onApprove(candidate);
@@ -2755,6 +2758,7 @@ export function ClassificationRulesPage() {
       >
         {[
           { title: 'One match (Sure)', tx: initialPendingTransactions[0], height: 'h-168' },
+          { title: 'Disabled during a write', tx: initialPendingTransactions[0], height: 'h-168', disabled: true },
           { title: 'Several matches', tx: initialPendingTransactions[2], height: 'h-208' },
           { title: 'Choice of one rule', tx: initialPendingTransactions[10], height: 'h-232' },
           {
@@ -2773,7 +2777,7 @@ export function ClassificationRulesPage() {
             height: 'h-184',
           },
           { title: 'No proposal (section omitted)', tx: initialPendingTransactions[5], height: 'h-124' },
-        ].map(({ title, tx, height }) => (
+        ].map(({ title, tx, height, disabled }) => (
           <Example key={title} title={title} className="w-full">
             <div className={classes('relative transform-gpu overflow-hidden rounded-lg border border-border', height)}>
               <DetailsPanel
@@ -2814,6 +2818,7 @@ export function ClassificationRulesPage() {
                 {tx.proposal && (
                   <ProposalView
                     proposal={tx.proposal}
+                    disabled={disabled}
                     onApprove={() => showToast('Transaction approved', 'success', CircleCheck, 'approved')}
                     onEdit={(cand) => setPrefillDialog({ tx, table: cand.table ?? 'expenses', prefill: cand.prefill })}
                   />

@@ -1064,6 +1064,35 @@ function proposalsBackend(
 const headers = (screen: Screen) =>
   [...table(screen).element().querySelectorAll('thead th')].map((cell) => cell.textContent).filter(Boolean);
 
+/** A button of the one match in the section Proposal of the details. */
+const proposalButton = (screen: Screen, name: string) =>
+  details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name });
+
+const approveButton = (screen: Screen) => proposalButton(screen, 'Approve');
+
+/** Approve of the selection, the first on the page: that of a match is in the details after it. */
+const selectionApprove = (screen: Screen) => screen.getByRole('button', { name: 'Approve' }).first();
+
+/** Approve makes an expense of the whole amount, so the transaction leaves Pending. */
+function approvesInBackend({ stubs, proposals }: ReturnType<typeof proposalsBackend>) {
+  const create: Api['transactionLinks']['create'] = stubs.transactionLinks.create;
+  proposals.approve.mockImplementation(async (id: number) => {
+    await create(id, 'expenses', { original_amount: 45 });
+    return { ok: true, data: { status: 'approved', approved: 1 } };
+  });
+  proposals.batchApprove.mockImplementation(async (ids: number[]) => {
+    for (const id of ids) await create(id, 'expenses', { original_amount: 45 });
+    return { ok: true, data: { approved: ids.length, ignored: 0, left: 0, failed: 0 } };
+  });
+}
+
+/** An answer the test gives when it wants to. */
+function held<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 describe('Reconciliation page: proposals', () => {
   it('the tab Pending has the columns Proposal and Level and the filters Proposal and Level, and the other tabs do not', async () => {
     const { list } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
@@ -1269,14 +1298,214 @@ describe('Reconciliation page: proposals', () => {
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
 
-    const button = details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' });
-    await button.click();
-    await button.click();
+    await approveButton(screen).dblClick();
     answer({ ok: true, data: { status: 'approved', approved: 1 } });
 
     await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
     expect(approve).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog', { name: 'Add Expense' }).query()).toBeNull();
+  });
+
+  it('Approve of a transaction approved before does nothing while the panel waits for the next one', async () => {
+    const { stubs, proposals } = proposalsBackend([
+      { row: transaction(1), matches: [match()] },
+      { row: transaction(2), matches: [match()] },
+    ]);
+    const create: Api['transactionLinks']['create'] = stubs.transactionLinks.create;
+    proposals.approve
+      .mockImplementationOnce(async (id: number) => {
+        await create(id, 'expenses', { original_amount: 45 });
+        return { ok: true, data: { status: 'approved', approved: 1 } };
+      })
+      .mockResolvedValue({ ok: false, issues: [{ message: 'The transaction has no proposal' }] });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    const button = approveButton(screen);
+    await expect.element(button).toBeEnabled();
+    // The rows load again without Payment 1, and the proposal of Payment 2 takes its time.
+    const next = held<Awaited<ReturnType<typeof proposals.of>>>();
+    const loadProposal = proposals.of.getMockImplementation() as typeof proposals.of;
+    proposals.of.mockImplementation((id) => (id === 2 ? next.promise : loadProposal(id)));
+
+    await button.click();
+    await vi.waitFor(() => expect(proposals.of).toHaveBeenLastCalledWith(2), { interval: 5 });
+    expect(details(screen).getByText('Payment 1').query()).not.toBeNull();
+    const disabled = (button.element() as HTMLButtonElement).disabled;
+    (button.element() as HTMLButtonElement).click();
+    next.resolve(await loadProposal(2));
+
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    expect(proposals.approve.mock.calls).toEqual([[1]]);
+    expect(disabled).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Add Expense' }).query()).toBeNull();
+    await expect.element(approveButton(screen)).toBeEnabled();
+  });
+
+  it('a load started before Approve does not let the same proposal be approved again', async () => {
+    const { list, proposals } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const approval = held<Awaited<ReturnType<Api['proposals']['approve']>>>();
+    proposals.approve
+      .mockReturnValueOnce(approval.promise)
+      .mockResolvedValue({ ok: false, issues: [{ message: 'The transaction has no proposal' }] });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    const button = approveButton(screen);
+    await expect.element(button).toBeEnabled();
+    const proposal = await proposals.of(1);
+    const loadRows = list.getMockImplementation() as typeof list;
+
+    // The rows are asked for before Approve, and answer while it runs.
+    const rowsBefore = held<void>();
+    list.mockImplementationOnce((request) => rowsBefore.promise.then(() => loadRows(request)));
+    // The header is under the open details at this width.
+    (table(screen).getByRole('button', { name: 'Date', exact: true }).element() as HTMLButtonElement).click();
+    await button.click();
+    const proposalBefore = held<typeof proposal>();
+    proposals.of.mockClear();
+    proposals.of.mockReturnValueOnce(proposalBefore.promise);
+    rowsBefore.resolve();
+    await expect.poll(() => proposals.of.mock.calls.length).toBe(1);
+    (button.element() as HTMLButtonElement).click();
+
+    // The proposal asked for while Approve ran answers after it, and the rows asked for after Approve are late.
+    const rowsAfter = held<void>();
+    list.mockImplementation((request) => rowsAfter.promise.then(() => loadRows(request)));
+    approval.resolve({ ok: true, data: { status: 'approved', approved: 1 } });
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    proposalBefore.resolve(proposal);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(button).toBeDisabled();
+    (button.element() as HTMLButtonElement).click();
+
+    expect(proposals.approve).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Add Expense' }).query()).toBeNull();
+    rowsAfter.resolve();
+  });
+
+  it('Enter on Approve approves transactions with the same match in a row', async () => {
+    const fake = proposalsBackend([1, 2, 3].map((id) => ({ row: transaction(id), matches: [match()] })));
+    approvesInBackend(fake);
+    const { proposals } = fake;
+    // The proposal arrives after Linked Records, which the panel asks for before it.
+    const loadProposal = proposals.of.getMockImplementation() as typeof proposals.of;
+    proposals.of.mockImplementation(async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return loadProposal(id);
+    });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await expect.element(approveButton(screen)).toBeEnabled();
+    (approveButton(screen).element() as HTMLButtonElement).focus();
+
+    await userEvent.keyboard('{Enter}');
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    await expect.element(approveButton(screen)).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(details(screen).getByText('Payment 3')).toBeVisible();
+    expect(proposals.approve.mock.calls).toEqual([[1], [2]]);
+  });
+
+  it.each<[string, (screen: Screen) => Promise<void>]>([
+    ['Approve of the match', (screen) => approveButton(screen).click()],
+    ['Ignore', (screen) => details(screen).getByRole('button', { name: 'Ignore', exact: true }).click()],
+    ['a saved record', (screen) => saveExpense(screen, '45')],
+    [
+      'Approve of the selection',
+      async (screen) => {
+        await table(screen).getByRole('checkbox').nth(1).click();
+        // The selection bar is under the open details at this width.
+        (selectionApprove(screen).element() as HTMLButtonElement).click();
+      },
+    ],
+  ])('after %s Approve and Edit of a match wait for the proposal of the next transaction', async (_name, write) => {
+    const fake = proposalsBackend([1, 2].map((id) => ({ row: transaction(id), matches: [match()] })));
+    approvesInBackend(fake);
+    const { proposals } = fake;
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await expect.element(approveButton(screen)).toBeEnabled();
+    const next = held<void>();
+    const loadProposal = proposals.of.getMockImplementation() as typeof proposals.of;
+    proposals.of.mockImplementation((id) => (id === 2 ? next.promise.then(() => loadProposal(id)) : loadProposal(id)));
+    const asked = vi.waitFor(() => expect(proposals.of).toHaveBeenLastCalledWith(2), { interval: 5, timeout: 5000 });
+
+    await write(screen);
+    await asked;
+    expect(details(screen).getByText('Payment 1').query()).not.toBeNull();
+    const disabled = ['Approve', 'Edit'].map(
+      (name) => (proposalButton(screen, name).element() as HTMLButtonElement).disabled,
+    );
+    next.resolve();
+
+    expect(disabled).toEqual([true, true]);
+    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    await expect.element(approveButton(screen)).toBeEnabled();
+    await expect.element(proposalButton(screen, 'Edit')).toBeEnabled();
+  });
+
+  it('Approve and Edit of a match are disabled while Ignore or Approve of a match runs, and back after it did nothing', async () => {
+    const { stubs, proposals } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await expect.element(approveButton(screen)).toBeEnabled();
+
+    const ignored = held<{ ok: true; data: { ignored: number; skipped: number } }>();
+    (stubs.transactions.ignore as ReturnType<typeof vi.fn>).mockReturnValueOnce(ignored.promise);
+    await details(screen).getByRole('button', { name: 'Ignore', exact: true }).click();
+    await expect.element(approveButton(screen)).toBeDisabled();
+    await expect.element(proposalButton(screen, 'Edit')).toBeDisabled();
+    ignored.resolve({ ok: true, data: { ignored: 0, skipped: 1 } });
+    await expect.element(approveButton(screen)).toBeEnabled();
+
+    const approval = held<{ ok: false; issues: { message: string }[] }>();
+    proposals.approve.mockReturnValueOnce(approval.promise);
+    await approveButton(screen).click();
+    await expect.element(approveButton(screen)).toBeDisabled();
+    await expect.element(proposalButton(screen, 'Edit')).toBeDisabled();
+    approval.resolve({ ok: false, issues: [{ message: 'Account is closed' }] });
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(approveButton(screen)).toBeEnabled();
+    await expect.element(proposalButton(screen, 'Edit')).toBeEnabled();
+  });
+
+  it('a second click on Approve of the selection sends nothing, and the toast of the first stays', async () => {
+    const { proposals } = proposalsBackend([1, 2].map((id) => ({ row: transaction(id), matches: [match()] })));
+    const approval = held<Awaited<ReturnType<Api['proposals']['batchApprove']>>>();
+    proposals.batchApprove
+      .mockReturnValueOnce(approval.promise)
+      .mockResolvedValue({ ok: true, data: { approved: 0, ignored: 0, left: 1, failed: 0 } });
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+    await table(screen).getByRole('checkbox').nth(1).click();
+
+    await selectionApprove(screen).dblClick();
+    await expect.element(selectionApprove(screen)).toBeDisabled();
+    approval.resolve({ ok: true, data: { approved: 1, ignored: 0, left: 0, failed: 0 } });
+
+    await expect.element(screen.getByRole('status').getByText('1 approved.')).toBeVisible();
+    expect(proposals.batchApprove).toHaveBeenCalledTimes(1);
+    // The next selection can be approved.
+    await table(screen).getByRole('checkbox').nth(1).click();
+    await expect.element(selectionApprove(screen)).toBeEnabled();
+  });
+
+  it('a refused match can be approved again', async () => {
+    const { proposals } = proposalsBackend([{ row: transaction(1), matches: [match()] }]);
+    proposals.approve.mockResolvedValue({ ok: false, issues: [{ message: 'Account is closed' }] });
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await approveButton(screen).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Expense' });
+    await expect.element(dialog.getByText('Account is closed')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await approveButton(screen).click();
+
+    await expect.element(dialog.getByText('Account is closed')).toBeVisible();
+    expect(proposals.approve).toHaveBeenCalledTimes(2);
   });
 
   it('a refusal of Approve opens the dialog of New record with the values of the match and the message', async () => {

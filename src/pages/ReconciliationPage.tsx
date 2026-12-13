@@ -473,23 +473,48 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   // before stays until then, so the values and the matches change together.
   const pendingId = detailsRow?.status === 'pending' ? detailsRow.id : undefined;
   const hasMatches = detailsRow?.proposal != null && detailsRow.proposal.level !== 'unmatched';
+  // How many writes of the page run.
+  const [running, setRunning] = useState(0);
   const { data: loadedProposal } = usePanelLoad(
     pendingId,
-    async (): Promise<{ id: number; data: Proposal | null }> => {
+    async (): Promise<{ id: number; data: Proposal | null; writes: number }> => {
       const id = pendingId as number;
-      if (!hasMatches) return { id, data: null };
+      if (!hasMatches) return { id, data: null, writes };
       const answer = await window.api.proposals.of(id);
-      return { id, data: answer.ok ? answer.data : null };
+      return { id, data: answer.ok ? answer.data : null, writes };
     },
     [hasMatches, state.answer],
     loads,
   );
   const shownProposal = panelRow && loadedProposal?.id === panelRow.id ? loadedProposal.data : null;
-  // Set while Approve of a match runs, and after an approval until the rows load again: a second click does nothing.
-  const approving = useRef(false);
+  // A proposal asked for before the last write ended may be gone with it, whenever it or the rows arrive: Approve and
+  // Edit wait for one asked for after it, so a second click does nothing.
+  const matchesDisabled = running > 0 || loadedProposal?.writes !== writes;
+  // Approve that was clicked or pressed takes the focus back once it is enabled again, as a disabled button loses it:
+  // Enter approves transactions with the same match in a row. Focus that the user moved elsewhere stays there.
+  const pressed = useRef<Element | null>(null);
   useEffect(() => {
-    approving.current = false;
-  }, [state.answer]);
+    if (matchesDisabled) return;
+    const button = pressed.current;
+    pressed.current = null;
+    const focused = document.activeElement;
+    if (button instanceof HTMLElement && (focused === document.body || focused?.closest('[data-row-id]')))
+      button.focus();
+  }, [matchesDisabled]);
+
+  /**
+   * Runs a write of the page, with Approve and Edit of a match and Approve of the selection disabled until it ends.
+   * @param write - the call and what the page does after it: `written` is called before the end, so no render between
+   * the two enables a button.
+   */
+  const run = async <T,>(write: () => Promise<T>): Promise<T> => {
+    setRunning((count) => count + 1);
+    try {
+      return await write();
+    } finally {
+      setRunning((count) => count - 1);
+    }
+  };
 
   /** Shows a tab with its sort, from page 1 and with nothing selected. */
   const showTab = (next: TransactionStatus, details: number | null = null) => {
@@ -523,20 +548,22 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   };
 
   /** Ignores transactions; one with records is skipped. */
-  const ignore = async (selection: number[] | object, one?: number) => {
-    const result = await window.api.transactions.ignore(selection);
-    if (!result.ok || result.data.ignored === 0) return;
-    state.setSelection(noSelection);
-    moved(one ?? detailsId ?? undefined, ignoredToast(result.data.ignored === 1 ? one : undefined));
-  };
+  const ignore = (selection: number[] | object, one?: number) =>
+    run(async () => {
+      const result = await window.api.transactions.ignore(selection);
+      if (!result.ok || result.data.ignored === 0) return;
+      state.setSelection(noSelection);
+      moved(one ?? detailsId ?? undefined, ignoredToast(result.data.ignored === 1 ? one : undefined));
+    });
 
   /** Restores ignored transactions to Pending. */
-  const restore = async (selection: number[] | object, one?: number) => {
-    const result = await window.api.transactions.restore(selection);
-    if (result.restored === 0) return;
-    state.setSelection(noSelection);
-    moved(one ?? detailsId ?? undefined, restoredToast(result.restored === 1 ? one : undefined));
-  };
+  const restore = (selection: number[] | object, one?: number) =>
+    run(async () => {
+      const result = await window.api.transactions.restore(selection);
+      if (result.restored === 0) return;
+      state.setSelection(noSelection);
+      moved(one ?? detailsId ?? undefined, restoredToast(result.restored === 1 ? one : undefined));
+    });
 
   /**
    * Opens the dialog of a new record of a table, with what the transaction gives it.
@@ -566,22 +593,23 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
    * the match and the reason.
    */
   const approveMatch = async (transactionId: number, data: Proposal, match: ProposalMatch) => {
-    if (approving.current) return;
-    approving.current = true;
+    pressed.current = document.activeElement;
     // A match with a target always says which one it is.
     const keyed = data.matches.length > 1 || match.target !== undefined;
-    const result = await (keyed
-      ? window.api.proposals.approve(transactionId, match.key)
-      : window.api.proposals.approve(transactionId));
-    // After an approval the section stays until the rows load again: another click waits for them.
-    if (!result.ok) approving.current = false;
-    if (result.ok)
-      return moved(
-        transactionId,
-        result.data.status === 'ignored'
-          ? ignoredToast(transactionId)
-          : approvedToast(transactionId, result.data.approved),
-      );
+    const result = await run(async () => {
+      const answer = await (keyed
+        ? window.api.proposals.approve(transactionId, match.key)
+        : window.api.proposals.approve(transactionId));
+      if (answer.ok)
+        moved(
+          transactionId,
+          answer.data.status === 'ignored'
+            ? ignoredToast(transactionId)
+            : approvedToast(transactionId, answer.data.approved),
+        );
+      return answer;
+    });
+    if (result.ok) return;
     // A match with a target is not made by hand: the reason is shown as the service gives it.
     if (match.target)
       return setToast({
@@ -595,27 +623,28 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   };
 
   /** Approves the Sure proposals of the selection; the toast counts what was done and what was left. */
-  const approve = async (selection: number[] | object) => {
-    const result = await window.api.proposals.batchApprove(selection);
-    if (!result.ok) return;
-    state.setSelection(noSelection);
-    const { approved, ignored, failed } = result.data;
-    const message = approvedText(result.data);
-    // Nothing moved: the rows stay as they are, and the warning has no Open.
-    if (approved === 0 && ignored === 0)
-      return setToast({ message, tone: 'warning', icon: CircleAlert, key: Date.now() });
-    // Open shows where the transactions went; a toast of a refusal is a warning.
-    moved(
-      detailsId ?? undefined,
-      {
-        message,
-        tone: failed === 0 ? 'success' : 'warning',
-        icon: failed === 0 ? CircleCheck : CircleAlert,
-        tab: approved > 0 ? 'approved' : 'ignored',
-      },
-      true,
-    );
-  };
+  const approve = (selection: number[] | object) =>
+    run(async () => {
+      const result = await window.api.proposals.batchApprove(selection);
+      if (!result.ok) return;
+      state.setSelection(noSelection);
+      const { approved, ignored, failed } = result.data;
+      const message = approvedText(result.data);
+      // Nothing moved: the rows stay as they are, and the warning has no Open.
+      if (approved === 0 && ignored === 0)
+        return setToast({ message, tone: 'warning', icon: CircleAlert, key: Date.now() });
+      // Open shows where the transactions went; a toast of a refusal is a warning.
+      moved(
+        detailsId ?? undefined,
+        {
+          message,
+          tone: failed === 0 ? 'success' : 'warning',
+          icon: failed === 0 ? CircleCheck : CircleAlert,
+          tab: approved > 0 ? 'approved' : 'ignored',
+        },
+        true,
+      );
+    });
 
   /** Opens Edit of a record of the transaction, with the record as its page lists it. */
   const editRecord = async (transactionId: number, record: LinkedRecord) => {
@@ -636,14 +665,15 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
    * @param transactionId - the transaction of the record.
    * @param change - what was done to the record: a transaction that becomes pending says which.
    */
-  const recordWritten = async (transactionId: number, change: 'saved' | 'deleted' = 'saved') => {
-    setOpen(null);
-    const records = await window.api.transactionLinks.records(transactionId);
-    const status = records.ok ? records.data.status : tab;
-    if (status === tab) return written();
-    const pendingToast = change === 'deleted' ? deletedToast : changedToast;
-    moved(transactionId, status === 'approved' ? approvedToast(transactionId) : pendingToast(transactionId));
-  };
+  const recordWritten = (transactionId: number, change: 'saved' | 'deleted' = 'saved') =>
+    run(async () => {
+      setOpen(null);
+      const records = await window.api.transactionLinks.records(transactionId);
+      const status = records.ok ? records.data.status : tab;
+      if (status === tab) return written();
+      const pendingToast = change === 'deleted' ? deletedToast : changedToast;
+      moved(transactionId, status === 'approved' ? approvedToast(transactionId) : pendingToast(transactionId));
+    });
 
   const selectable = tab !== 'approved';
   const selectedCount = state.selection.all ? state.total - state.selection.except.length : state.selection.ids.length;
@@ -734,6 +764,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                               variant="success"
                               toolbar
                               icon={CircleCheck}
+                              disabled={running > 0}
                               onClick={() => void approve(state.selected())}
                             >
                               Approve
@@ -813,6 +844,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                   matches={shownProposal.matches.map((match) =>
                     matchItem(match, (id, status) => (status === tab ? setDetailsId(id) : showTab(status, id))),
                   )}
+                  disabled={matchesDisabled}
                   onApprove={(item) => {
                     const match = matchOf(shownProposal, item);
                     if (match) void approveMatch(panelRow.id, shownProposal, match);

@@ -27,6 +27,8 @@ export type ProposalSectionProps = {
   /** What the heading adds after `Proposal ·` for several matches: `3 options`, `Several matches`; none for one. */
   options?: string;
   matches: ProposalMatchItem[];
+  /** Whether Approve and Edit of every match are disabled: during a write, and until the proposal loads after it. */
+  disabled?: boolean;
   onApprove: (match: ProposalMatchItem) => void;
   onEdit: (match: ProposalMatchItem) => void;
 };
@@ -35,7 +37,7 @@ export type ProposalSectionProps = {
  * The section Proposal of the details of a transaction: a card per match, in the order given, with its result and
  * level, the lines of the conditions of its rules, each with a check, the names of its rules, and Approve and Edit.
  */
-export function ProposalSection({ options, matches, onApprove, onEdit }: ProposalSectionProps) {
+export function ProposalSection({ options, matches, disabled = false, onApprove, onEdit }: ProposalSectionProps) {
   return (
     <section aria-label="Proposal" className="flex flex-col gap-3 border-t border-border p-5">
       <h3 className="font-overline text-text-muted uppercase">{options ? `Proposal · ${options}` : 'Proposal'}</h3>
@@ -72,11 +74,11 @@ export function ProposalSection({ options, matches, onApprove, onEdit }: Proposa
               />
             )}
             <div className="flex items-center gap-2 pt-0.5">
-              <Button variant="success" icon={Check} onClick={() => onApprove(match)}>
+              <Button variant="success" icon={Check} disabled={disabled} onClick={() => onApprove(match)}>
                 Approve
               </Button>
               {match.editable && (
-                <Button variant="secondary" icon={SquarePen} onClick={() => onEdit(match)}>
+                <Button variant="secondary" icon={SquarePen} disabled={disabled} onClick={() => onEdit(match)}>
                   Edit
                 </Button>
               )}
