@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { DateRange } from '@services/core/periods';
-import { checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
+import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
 
 /** The setup with the coverage of the accounts, as their rows tell it. */
 function coverageSetup() {
@@ -136,6 +136,34 @@ describe('BalanceCheckService coverage', () => {
     start(black.id, '2025-01-01', 0);
     cover(wallet.id, '2025-01-01', '2025-12-31');
     expect(coverage(black.id)).toBe('none');
+  });
+
+  it('a bank statement that wrote other sides on an account of an exchange does not cover it: the account is None', () => {
+    const { services, black, coverage, allYears } = coverageSetup();
+    const spot = addExchangeAccount(services);
+    bothSides(services, black.id, spot.id, '2025-01-01', '2025-03-31');
+    expect([coverage(spot.id), allYears(spot.id)]).toEqual(['none', 'none']);
+    expect(coverage(black.id)).toBe('partly');
+  });
+
+  it('own statements of the exchange cover it, whatever bank statements wrote on it', () => {
+    const { services, black, coverage, cover } = coverageSetup();
+    const spot = addExchangeAccount(services);
+    bothSides(services, black.id, spot.id, '2025-01-01', '2025-03-31');
+    cover(spot.id, '2025-01-01', '2025-12-31');
+    expect(coverage(spot.id)).toBe('covered');
+  });
+
+  it('the first day of a bank statement is not the start of the account of the other side, and its last day does not end the check of a closed one', () => {
+    const { services, rows, black, coverage, cover } = coverageSetup();
+    const spot = addExchangeAccount(services);
+    bothSides(services, black.id, spot.id, '2025-02-01', '2025-12-31');
+    cover(spot.id, '2025-05-01', '2025-06-30');
+    // The account starts with its own statement, on May 1, and its days after June are a gap.
+    expect(coverage(spot.id)).toBe('partly');
+    unwrap(services.accounts.update(spot.id, { status: 'closed' }));
+    expect(coverage(spot.id)).toBe('covered');
+    expect(rows({ period: YEAR_2025, coverage: ['covered'] }).map((row) => row.account_id)).toContain(spot.id);
   });
 
   it('an undone import no longer covers', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
+import type { Locator } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
 import type { StatementImportResult } from '@services';
 import { TransactionsPage } from '../../../src/pages/TransactionsPage';
@@ -1242,6 +1243,114 @@ describe('Transactions page import', () => {
       span.textContent?.replace(/ \*$/, ''),
     );
     expect(fields).toEqual(['Account', 'Account Number', 'Card Number']);
+  });
+
+  const CASH: [number, string, 'cash'] = [0, 'Cash', 'cash'];
+  const XTB: [number, string, 'broker'] = [3, 'XTB', 'broker'];
+  const BINANCE: [number, string, 'exchange'] = [4, 'Binance', 'exchange'];
+
+  /** The accounts as the service sorts them: Cash first, then by the institution. */
+  const everyAccount = () =>
+    Promise.resolve([
+      account(7, CASH, 'Wallet'),
+      account(9, BINANCE, 'Main'),
+      account(1, MONO, 'Black', { account_number: '26201234', currency: 'EUR' }),
+      account(2, MONO, 'White', { account_number: '26205678' }),
+      account(3, PRIVAT, 'Gold'),
+      account(8, XTB, 'Trading'),
+    ]);
+
+  /** The card format with two steps more: one that sets an own account, and one that sets an account of Binance. */
+  const bothSides: StoredFormat = {
+    ...cardFormat,
+    steps: [
+      cardFormat.steps[0],
+      { ...cardFormat.steps[0], name: 'Savings', fixed: { account_id: '2' } },
+      { ...cardFormat.steps[0], name: 'P2P to exchange', fixed: { account_id: '9' }, sign: 'invert' },
+    ],
+  };
+
+  /** Opens the wizard with the accounts of every kind of institution, and a format of these steps found. */
+  async function openWithSides(stubs: ApiStubs = {}) {
+    installApi({
+      accounts: { choices: everyAccount },
+      institutions: {
+        choices: () => Promise.resolve([CASH, BINANCE, MONO, PRIVAT, XTB].map((each) => institution(each))),
+      },
+      statementFormats: { all: () => Promise.resolve([bothSides]) },
+      ...stubs,
+    });
+    const screen = await render(page());
+    return openWizard(screen);
+  }
+
+  /** The row of a step in the list of steps. */
+  const stepRow = (wizard: Awaited<ReturnType<typeof openWizard>>, name: string) =>
+    wizard.getByRole('table', { name: 'Steps' }).getByRole('row').filter({ hasText: name });
+
+  it('Set a value of Account in a step lists the accounts of the institution first, then those of Cash and of the crypto exchanges, and none of another bank or broker', async () => {
+    const wizard = await openWithSides();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await stepRow(wizard, 'P2P to exchange').getByRole('button', { name: 'Edit' }).click();
+    const chooser = wizard.getByRole('group', { name: 'Value for Account' }).getByRole('combobox');
+    await expect.element(chooser).toHaveTextContent('Binance - Main');
+    await chooser.click();
+    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
+      'Monobank - Black EUR 26••••1234',
+      'Monobank - White 26••••5678',
+      'Cash - Wallet',
+      'Binance - Main',
+    ]);
+  });
+
+  it('Account of the file lists only the accounts of the institution', async () => {
+    const wizard = await openWithSides({ statementFormats: { all: () => Promise.resolve([cardFormat]) } });
+    await wizard.getByRole('combobox', { name: 'Account' }).click();
+    expect(optionNames().map((name) => name?.replace(/\s+/g, ' '))).toEqual([
+      'From the rows',
+      'Black EUR 26••••1234',
+      'White 26••••5678',
+    ]);
+  });
+
+  it('another institution on Format keeps an account of Cash or of an exchange set by a step, and empties one of the institution left', async () => {
+    const wizard = await openWithSides({ statementFormats: { all: () => Promise.resolve([]) } });
+    const pick = async (chooser: Locator, option: string) => {
+      await chooser.click();
+      await browser.getByRole('option', { name: option }).click();
+    };
+    const value = wizard.getByRole('group', { name: 'Value for Account' }).getByRole('combobox');
+    const addStep = async (name: string, option: string) => {
+      await wizard.getByRole('button', { name: 'Add step' }).click();
+      await wizard.getByRole('textbox', { name: 'Step name' }).fill(name);
+      await pick(wizard.getByRole('combobox', { name: 'Column for Account', exact: true }), 'Set a value');
+      await pick(value, option);
+      await wizard.getByRole('button', { name: 'Next' }).click();
+      await wizard.getByRole('button', { name: 'Next' }).click();
+      await wizard.getByRole('button', { name: 'Done' }).click();
+    };
+    await pick(wizard.getByRole('combobox', { name: 'Institution' }), 'Monobank');
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await addStep('Savings', 'Monobank - White 26••••5678');
+    await addStep('P2P to exchange', 'Binance - Main');
+    await wizard.getByRole('button', { name: 'Back' }).click();
+    await pick(wizard.getByRole('combobox', { name: 'Institution' }), 'Privatbank');
+    await wizard.getByRole('button', { name: 'Next' }).click();
+
+    await stepRow(wizard, 'P2P to exchange').getByRole('button', { name: 'Edit' }).click();
+    await expect.element(value).toHaveTextContent('Binance - Main');
+    await wizard.getByRole('button', { name: 'Back' }).click();
+    await stepRow(wizard, 'Savings').getByRole('button', { name: 'Edit' }).click();
+    await expect.element(value).toHaveTextContent('Select account...');
+  });
+
+  it('the list of steps names an account of another institution with its institution', async () => {
+    const wizard = await openWithSides();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    const named = (step: string, account: string) =>
+      expect.element(stepRow(wizard, step).getByText(account, { exact: true })).toBeVisible();
+    await named('P2P to exchange', 'Binance - Main');
+    await named('Savings', 'White 26••••5678');
   });
 
   it('a picked card sets Account to its account, and another account or From the rows clears the card', async () => {

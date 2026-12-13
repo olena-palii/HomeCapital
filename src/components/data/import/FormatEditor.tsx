@@ -172,7 +172,7 @@ export function FormatEditor({
   const accountText = (): string | undefined => {
     if (!accountField || held.account === undefined) return undefined;
     const text = accountField.control
-      ? accountField.control.text(held.account, accountValues)
+      ? (accountField.control.fileText ?? accountField.control.text)(held.account, accountValues)
       : typeof held.account === 'string'
         ? held.account
         : '';

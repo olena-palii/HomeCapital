@@ -376,7 +376,7 @@ describe('built-in rules: Opposite side of cash transfer', () => {
     expect(cashTargets('transfer', equal, pool).map(([target]) => target)).toEqual([]);
   });
 
-  it('a row of a file that gave a fee and a tax too pairs none of them by the row: the sides are found as those of two files, and the fee and the tax are no side', () => {
+  it('a row of a file that gave a fee and a tax too pairs its two sides by the row, and the fee and the tax are no side', () => {
     const row = [{ statement_id: 1, import_id: 1, row: 3 }];
     const sent = tx({ rows: row });
     const received = tx({ account_id: 2, original_amount: 100, rows: [{ statement_id: 2, import_id: 1, row: 3 }] });
@@ -384,8 +384,8 @@ describe('built-in rules: Opposite side of cash transfer', () => {
     const tax = tx({ original_amount: -5, rows: row });
     const pool = [sent, received, fee, tax];
 
-    expect(cashTargets('transfer', sent, pool)).toEqual([[received.id, 'sure', false, 'Same amount the same day']]);
-    expect(cashTargets('transfer', received, pool)).toEqual([[sent.id, 'sure', false, 'Same amount the same day']]);
+    expect(cashTargets('transfer', sent, pool)).toEqual([[received.id, 'sure', true, 'Same row of the statement']]);
+    expect(cashTargets('transfer', received, pool)).toEqual([[sent.id, 'sure', true, 'Same row of the statement']]);
     expect(cashTargets('transfer', fee, pool)).toEqual([]);
     expect(cashTargets('transfer', tax, pool)).toEqual([]);
   });
@@ -507,13 +507,16 @@ describe('built-in rules: Commission of transaction', () => {
     expect(targets(ruleOf('commission'), charged, [operation, charged])).toEqual([[operation.id, 'sure', true]]);
   });
 
-  it('the same row of another statement, and the same row with another amount, is no target by the row', () => {
+  it('the same row of another statement is no target by the row, and the same row with another amount is one only within the close percent', () => {
     const operation = trade();
 
     expect(
       found(ruleOf('commission'), fee({ rows: [{ statement_id: 2, import_id: 2, row: 4 }] }), [operation]),
     ).toEqual([]);
-    expect(found(ruleOf('commission'), fee({ original_amount: -3 }), [operation])).toEqual([]);
+    expect(found(ruleOf('commission'), fee({ original_amount: -3 }), [operation])).toEqual([
+      [operation.id, 'suggestion'],
+    ]);
+    expect(found(ruleOf('commission'), fee({ original_amount: -100.01 }), [operation])).toEqual([]);
   });
 
   it('money out equal to the commission kept on a transaction of the same account and bank date is an exact target', () => {
@@ -528,7 +531,8 @@ describe('built-in rules: Commission of transaction', () => {
   it('a commission kept in another currency than the money out is no exact target', () => {
     const operation = trade({ bank_commission_currency: 'EUR' });
 
-    expect(found(ruleOf('commission'), fee(), [operation])).toEqual([]);
+    expect(found(ruleOf('commission'), fee(), [operation])).toEqual([[operation.id, 'suggestion']]);
+    expect(found(ruleOf('commission'), fee({ rows: [], date: '2026-03-07' }), [operation])).toEqual([]);
   });
 
   it('with a condition, money out not above the close percent of a transaction of the same account within the close days before or after it is a close target', () => {
@@ -543,7 +547,7 @@ describe('built-in rules: Commission of transaction', () => {
     expect(found(rule, far, [operation, far])).toEqual([]);
   });
 
-  it('without a condition the rule finds no close target', () => {
+  it('without a condition the rule finds no close target outside the row of the statement', () => {
     const operation = trade({ bank_commission_amount: null, rows: [] });
     const small = fee({ original_amount: -4, rows: [], date: '2026-03-07' });
 

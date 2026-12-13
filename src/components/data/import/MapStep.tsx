@@ -33,8 +33,13 @@ export type ValueControl = {
    */
   text: (value: unknown, values: Record<string, unknown>, mode?: string) => string;
   /**
-   * The short name of a value as a narrow list shows it, from its text: an account without its institution in the
-   * steps of a statement format. The text itself without it.
+   * What the control holds as the account of the file, which a step may set to more accounts than: as `text` without
+   * it.
+   */
+  fileText?: (value: unknown, values: Record<string, unknown>) => string;
+  /**
+   * The short name of a value as a narrow list shows it, from its text: an account of the institution of a statement
+   * format without it in the steps. The text itself without it.
    */
   short?: (text: string, values: Record<string, unknown>) => string;
   /**

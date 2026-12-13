@@ -194,7 +194,7 @@ export class BalanceCheckService {
     const held = this.heldOn([...records.map((record) => record.date), lastDay]);
     const stretches = stretchesChecked(
       account,
-      this.statements.find({ account_id: accountId }),
+      this.ownStatements(this.statements.find({ account_id: accountId }), () => account),
       firstTransactionOf(held.get(lastDay)!.values(), accountId),
       period,
       lastDay,
@@ -303,7 +303,7 @@ export class BalanceCheckService {
   ): (accountId: number) => StatementCoverage | null {
     const balances = [...held];
     const periods = new Map<number, StatementPeriodRow[]>();
-    for (const statement of this.statements.find({}))
+    for (const statement of this.ownStatements(this.statements.find({}), (accountId) => accounts.get(accountId)))
       periods.set(statement.account_id, [...(periods.get(statement.account_id) ?? []), statement]);
     return (accountId) => {
       const stretches = stretchesChecked(
@@ -315,6 +315,22 @@ export class BalanceCheckService {
       );
       return stretches && coverageOf(stretches);
     };
+  }
+
+  /**
+   * The statements of accounts that count: those whose import is of the institution of the account. A statement of
+   * another institution only wrote the other sides of its rows, and says nothing of the other days of the account.
+   * @param statements - the statements.
+   * @param accountOf - the account of a statement, by its id.
+   */
+  private ownStatements(
+    statements: StatementPeriodRow[],
+    accountOf: (accountId: number) => AccountListRow | undefined,
+  ): StatementPeriodRow[] {
+    const institutions = new Map(this.imports.find({}).map((item) => [item.id, item.institution_id]));
+    return statements.filter(
+      (statement) => institutions.get(statement.import_id) === accountOf(statement.account_id)?.institution_id,
+    );
   }
 
   /** Per account and currency, the sum of the written balances of its latest date up to the last day. */

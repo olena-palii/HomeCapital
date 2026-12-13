@@ -331,6 +331,9 @@ const tradeMain = [
 /** The kind of the institutions of each mode of the import. */
 const modeKinds: Record<string, InstitutionDto['kind']> = { bank: 'bank', broker: 'broker', crypto: 'exchange' };
 
+/** The kinds of the institutions whose accounts a step of any statement may set, as the other side of its rows. */
+const otherSideKinds: AccountChoice['institution_kind'][] = ['cash', 'exchange'];
+
 /** What Map asks while a statement has no account set by hand and no column of account or card numbers. */
 const accountMessage = 'Please map account through Account, Account Number, or Card Number';
 
@@ -444,7 +447,7 @@ function dataOf<T>(result: Result<T>): T {
   return result.data;
 }
 
-/** The controls of the import values set by hand: the institution of the kind of the mode, then an account of it. */
+/** The controls of the import values set by hand: the institution of the kind of the mode, then an account. */
 const importControls = {
   institution_id: (page: { choices: Partial<TransactionChoices> }): ValueControl => {
     /** The institutions of the kind of the mode. */
@@ -472,13 +475,21 @@ const importControls = {
     /** The accounts of the institution set by hand. */
     const ofInstitution = (values: Record<string, unknown>) =>
       (page.choices.accounts ?? []).filter((account) => String(account.institution_id) === values.institution_id);
+    /** The accounts a step may set: those of the institution, then those that may hold the other side of its rows. */
+    const ofStep = (values: Record<string, unknown>) => [
+      ...ofInstitution(values),
+      ...(page.choices.accounts ?? []).filter(
+        (account) =>
+          String(account.institution_id) !== values.institution_id && otherSideKinds.includes(account.institution_kind),
+      ),
+    ];
     /** The account the control holds: an id, or, on Format, the account and the card picked. */
     const accountOf = (value: unknown) =>
       typeof value === 'object' && value ? (value as AccountAndCard).account : value;
-    /** The account held, while it is one of those; none once another institution is set. */
-    const held = (value: unknown, values: Record<string, unknown>) => {
+    /** The account held, while it is one of these; none once another institution leaves it out. */
+    const heldOf = (value: unknown, accounts: AccountChoice[]) => {
       const account = accountOf(value);
-      return ofInstitution(values).some((each) => String(each.id) === account) ? String(account) : '';
+      return accounts.some((each) => String(each.id) === account) ? String(account) : '';
     };
     /** The cards of the institution set by hand. */
     const cardsOfInstitution = (values: Record<string, unknown>) =>
@@ -496,9 +507,9 @@ const importControls = {
         none === undefined ? (
           <SearchSelect
             label="Account"
-            value={held(value, values) || undefined}
+            value={heldOf(value, ofStep(values)) || undefined}
             onChange={onChange}
-            options={ofInstitution(values).map((account) => accountOption(account))}
+            options={ofStep(values).map((account) => accountOption(account))}
             placeholder="Select account..."
             searchPlaceholder="Search account..."
           />
@@ -506,21 +517,27 @@ const importControls = {
           <AccountAndCardSelect
             accounts={ofInstitution(values)}
             cards={cardsOfInstitution(values)}
-            value={{ account: held(value, values), card: heldCard(value, values) }}
+            value={{ account: heldOf(value, ofInstitution(values)), card: heldCard(value, values) }}
             onChange={onChange}
             none={none}
           />
         ),
-      text: held,
+      text: (value, values) => heldOf(value, ofStep(values)),
+      fileText: (value, values) => heldOf(value, ofInstitution(values)),
       // A format keeps the card picked on Format, and opens with it.
       card: {
         of: (value) => (typeof value === 'object' && value ? (value as AccountAndCard).card : undefined),
         value: (account, card) => ({ account, card }),
       },
-      // The steps list of the statement wizard names an account by its name and its shown number.
-      short: (text) => {
+      // The steps list of the statement wizard names an account by its name and its shown number, and one of another
+      // institution with its institution.
+      short: (text, values) => {
         const account = (page.choices.accounts ?? []).find((each) => String(each.id) === text);
-        return account ? [account.name, shownNumber(account)].filter(Boolean).join(' ') : text;
+        if (!account) return text;
+        const name = [account.name, shownNumber(account)].filter(Boolean).join(' ');
+        return String(account.institution_id) === values.institution_id
+          ? name
+          : `${account.institution_name} - ${name}`;
       },
     };
   },

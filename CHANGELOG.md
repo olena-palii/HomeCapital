@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.86.0] - 2026-12-13 - Other Side Accounts
+
+### Added
+
+- A step of a statement format writes the other side of a transfer on Cash or a crypto exchange.
+- Several transactions of one statement row are matched as a transfer by their closest amounts.
+- The fee of a statement row is proposed as a commission without a condition.
+
+### Changed
+
+- Coverage in Balance Check counts only statements of the institution of the account.
+- A formats file names an account of another institution with its institution.
+
 ## [0.85.3] - 2026-12-13 - Rate Sync
 
 ### Fixed

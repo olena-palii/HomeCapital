@@ -80,6 +80,21 @@ account can be checked against what the institution says, and browse them in one
       `An account or an account number column is required`.
 - [ ] The account of a row is, in this order: the account its step sets; the account of its card; the account its
       account number names; the account of the file. A row that gets none fails with `Account is required`.
+- [ ] The account a step sets is an account of the institution, or an **other side account**: one of another
+      institution, of Cash or of a crypto exchange. Any other account rejects the import with
+      `Account must be of the institution, Cash, or a crypto exchange`, and nothing is stored. The account and the
+      card of the file, and the accounts that card numbers and account numbers name, are of the institution.
+- [ ] With an other side account one row of a file gives both sides of a transfer: a step of a bank writes `-20000 UAH`
+      on its own account, and a second step that takes the same row with Invert writes `+20000 UAH` on the account of
+      the exchange. The other side follows the rules of any row: its currency, its duplicates, and its failed rows.
+- [ ] A statement format keeps an other side account in a step, and refuses any other account of another institution
+      with `Step "P2P to exchange": Account must be of the institution, Cash, or a crypto exchange`.
+- [ ] A formats file names an account of the institution by its name and its number (`Main 47••••3344`), and an other
+      side account with its institution (`Binance - Main`). The import of the file looks for the account of a step
+      among those of the institution first, then among those of Cash and of the crypto exchanges. A name of no account,
+      or of two, fails with `Account "Binance - Main" is not found`.
+- [ ] The file of P2P orders of an exchange has the purchase of the coin, which is another operation than the money
+      received. The money received or sent is written only by the statement of the bank.
 - [ ] By card number, a row goes to the account of the [card](cards.md) of the institution whose last four digits
       are the last four digits of the cell: `4000 **** **** 0411` and `**** 0411` match `0411`. Closed cards count. Of
       several such cards, the only active one is taken; otherwise the row fails with `Several cards end with 0411`. A

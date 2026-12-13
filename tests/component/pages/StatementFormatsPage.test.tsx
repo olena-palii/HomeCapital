@@ -91,6 +91,18 @@ const savings: AccountChoice = {
   account_number: null,
 };
 
+/** An account of a crypto exchange. */
+const exchange: AccountChoice = {
+  ...account,
+  id: 9,
+  institution_id: 3,
+  institution_name: 'Binance',
+  institution_kind: 'exchange',
+  name: 'Main',
+  label: 'Binance - Main',
+  account_number: null,
+};
+
 /** The cards of Northbank: Black of Savings. */
 const cards = [
   {
@@ -129,7 +141,7 @@ const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
   installFakeApi({
     statementFormats: { list: listOf([cardRow, savingsRow]), get: () => Promise.resolve(cardFormat), ...stubs },
     institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
-    accounts: { choices: () => Promise.resolve([account, savings]) },
+    accounts: { choices: () => Promise.resolve([account, savings, exchange]) },
     cards: { choices: () => Promise.resolve(cards) },
     timeZones,
   });
@@ -369,6 +381,55 @@ describe('Statement Formats page', () => {
     const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
     await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Savings');
     await expect.element(dialog.getByRole('combobox', { name: 'Card' })).toHaveTextContent('Black •• 0727');
+  });
+
+  it('a format opened in the editor shows the account of an exchange its step sets, and Save keeps it', async () => {
+    const stored: StoredFormat = {
+      ...cardFormat,
+      steps: [cardFormat.steps[0], { ...cardFormat.steps[1], name: 'P2P to exchange', fixed: { account_id: '9' } }],
+    };
+    const update = vi.fn<Api['statementFormats']['update']>(() => Promise.resolve({ ok: true, data: stored }));
+    installApi({ get: () => Promise.resolve(stored), update });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    const step = dialog.getByRole('table', { name: 'Steps' }).getByRole('row').filter({ hasText: 'P2P to exchange' });
+    await expect.element(step.getByText('Binance - Main', { exact: true })).toBeVisible();
+    await step.getByRole('button', { name: 'Edit' }).click();
+    await expect
+      .element(dialog.getByRole('group', { name: 'Value for Account' }).getByRole('combobox'))
+      .toHaveTextContent('Binance - Main');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1].steps[1].fixed).toEqual({ account_id: '9' });
+  });
+
+  it('the account of the file of an exchange goes when another institution is picked, while a step keeps it', async () => {
+    const stored: StoredFormat = {
+      ...cardFormat,
+      institution_id: 3,
+      account: '9',
+      steps: [{ ...cardFormat.steps[0], fixed: { account_id: '9' } }],
+    };
+    const update = vi.fn<Api['statementFormats']['update']>(() => Promise.resolve({ ok: true, data: stored }));
+    installApi({ get: () => Promise.resolve(stored), update });
+    const screen = await render(<StatementFormatsPage />);
+    const table = screen.getByRole('table', { name: 'Statement Formats' });
+    await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
+    await choose(dialog, 'Institution', 'Northbank');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(update.mock.lastCall?.[1].account).toBeUndefined();
+    expect(update.mock.lastCall?.[1].steps[0].fixed).toEqual({ account_id: '9' });
   });
 
   it('a step whose account no longer exists opens in the editor with its account empty', async () => {

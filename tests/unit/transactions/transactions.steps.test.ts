@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { NOW } from '../rates/helpers';
-import { HEADER, addAccount, addBank, errorOf, importSteps, picked, row, setup, stepOf, stored } from './helpers';
+import { HEADER, addAccount, errorOf, importSteps, picked, row, setup, stepOf, stored } from './helpers';
+import type { Services } from './helpers';
 
 describe('TransactionService.importStatement: steps', () => {
   it('two steps of one file are stored as one statement import', () => {
@@ -166,22 +167,6 @@ describe('TransactionService.importStatement: steps', () => {
     ]);
   });
 
-  it('an account a step sets has to be of the institution', () => {
-    const { services, mono, black } = setup();
-    const privat = addBank(services, 'Privatbank');
-    const gold = addAccount(services, { institution_id: privat.id, name: 'Gold' });
-    const set = [...HEADER, 'account_id'];
-    const result = services.transactions.importStatement(
-      [stepOf([HEADER, row()], 'Cards'), stepOf([set, [...row(), String(gold.id)]], 'Gold')],
-      { institution_id: mono.id, account_id: black.id, file_name: 'statement.csv' },
-    );
-    expect(result).toEqual({
-      ok: false,
-      issues: [{ field: 'account_id', message: 'Account is not of the institution' }],
-    });
-    expect(stored(services)).toEqual([]);
-  });
-
   it('a step that sets an account that no longer exists fails the import and names the step', () => {
     const { services, mono, black } = setup();
     const set = [...HEADER, 'account_id'];
@@ -231,6 +216,97 @@ describe('TransactionService.importStatement: steps', () => {
     );
     importSteps(services, mono.id, black.id, [stepOf([HEADER, row()], 'Cards')], { format_id: format.id });
     expect(services.statementFormats.get(format.id)?.last_used_at).toBe(Math.floor(NOW.getTime() / 1000));
+  });
+});
+
+describe('TransactionService.importStatement: the other side of a row', () => {
+  /** A header with the account a step sets. */
+  const SET = [...HEADER, 'account_id'];
+  /** An institution of a kind with an account in every currency. */
+  const addSide = (services: Services, name: string, kind: 'bank' | 'broker' | 'exchange') => {
+    const institution = unwrap(
+      services.institutions.create({ name, kind, ...(kind === 'broker' ? { code: 'BRK' } : {}) }),
+    );
+    return addAccount(services, { institution_id: institution.id, name: 'Main' });
+  };
+  /** Two steps that take the same rows: as the bank has them, and with the opposite sign on another account. */
+  const bothSides = (accountId: number, amounts: number[]) => {
+    const rowOf = (amount: number) =>
+      row({ original_amount: String(amount), bank_description: `P2P ${Math.abs(amount)}` });
+    return [
+      stepOf([HEADER, ...amounts.map(rowOf)], 'Transactions'),
+      stepOf([SET, ...amounts.map((amount) => [...rowOf(-amount), String(accountId)])], 'P2P to exchange'),
+    ];
+  };
+
+  it('a step that sets an account of a crypto exchange writes the other side of each row of a bank file on it, with the sign the step gives', () => {
+    const { services, mono, black } = setup();
+    const binance = addSide(services, 'Binance', 'exchange');
+    const result = importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
+    expect(result.steps.map((step) => [step.name, step.imported])).toEqual([
+      ['Transactions', 2],
+      ['P2P to exchange', 2],
+    ]);
+    expect(picked(services, ['account_id', 'original_amount'])).toEqual([
+      { account_id: black.id, original_amount: -200 },
+      { account_id: black.id, original_amount: 50 },
+      { account_id: binance.id, original_amount: 200 },
+      { account_id: binance.id, original_amount: -50 },
+    ]);
+  });
+
+  it('a step may set an account of Cash', () => {
+    const { services, mono, black } = setup();
+    const wallet = addAccount(services);
+    importSteps(services, mono.id, black.id, bothSides(wallet.id, [-200]));
+    expect(picked(services, ['account_id', 'original_amount'])).toEqual([
+      { account_id: black.id, original_amount: -200 },
+      { account_id: wallet.id, original_amount: 200 },
+    ]);
+  });
+
+  it('a step that sets an account of another bank or of a broker rejects the import with Account must be of the institution, Cash, or a crypto exchange, and stores nothing', () => {
+    const { services, mono, black } = setup();
+    for (const account of [addSide(services, 'Privatbank', 'bank'), addSide(services, 'Broker', 'broker')]) {
+      const result = services.transactions.importStatement(bothSides(account.id, [-200]), {
+        institution_id: mono.id,
+        account_id: black.id,
+        file_name: 'statement.csv',
+      });
+      expect(result).toEqual({
+        ok: false,
+        issues: [{ field: 'account_id', message: 'Account must be of the institution, Cash, or a crypto exchange' }],
+      });
+    }
+    expect(stored(services)).toEqual([]);
+  });
+
+  it('the account of the file has to be of the institution, also when it is of Cash or of a crypto exchange', () => {
+    const { services, mono } = setup();
+    for (const account of [addAccount(services), addSide(services, 'Binance', 'exchange')]) {
+      const result = services.transactions.importStatement([stepOf([HEADER, row()])], {
+        institution_id: mono.id,
+        account_id: account.id,
+        file_name: 'statement.csv',
+      });
+      expect(result).toEqual({
+        ok: false,
+        issues: [{ field: 'account_id', message: 'Account is not of the institution' }],
+      });
+    }
+    expect(stored(services)).toEqual([]);
+  });
+
+  it('a file imported again adds no second other side: its rows are duplicates on both accounts', () => {
+    const { services, mono, black } = setup();
+    const binance = addSide(services, 'Binance', 'exchange');
+    importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
+    const again = importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
+    expect(again.steps.map((step) => [step.imported, step.duplicates])).toEqual([
+      [0, 2],
+      [0, 2],
+    ]);
+    expect(stored(services)).toHaveLength(4);
   });
 });
 

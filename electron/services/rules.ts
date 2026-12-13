@@ -1296,6 +1296,15 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     return this.records.export({ selection: ids ?? {}, sort: NAME_SORT });
   }
 
+  /**
+   * The built-in rule of a kind, enabled or not.
+   * @param kind - the kind; every database has one rule of each.
+   */
+  builtIn(kind: BuiltInRuleKind): RuleRecord {
+    const [rule] = this.records.export({ selection: { oneOf: [{ column: 'kind', values: [kind] }] }, sort: [] });
+    return rule;
+  }
+
   /** The names of the institutions and the accounts that conditions point at; none for a deleted one. */
   names(): RuleNames {
     const institutions = this.institutions.labelsBy('name');

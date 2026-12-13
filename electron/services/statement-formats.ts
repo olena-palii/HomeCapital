@@ -5,9 +5,10 @@ import type { FilterOptions, ListResult, Repository, RowOrder, Selection, SortSp
 import { errorNotFound, errorRowOrder, inTransaction, localDate } from './core';
 import type { BatchDeleteResult, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
-import type { AccountDto } from './accounts';
+import type { AccountChoice, AccountDto } from './accounts';
 import { shownNumber } from './accounts';
 import { errorAccountOfInstitution } from './transactions';
+import { errorStepAccount, takesOtherSide } from './institutions';
 import type { InstitutionService } from './institutions';
 import type { AccountService } from './accounts';
 import type { CardService } from './cards';
@@ -138,6 +139,17 @@ function ofFormat(name: string, message: string): Issue {
  */
 function accountName(account: Pick<AccountDto, 'name' | 'account_number' | 'iban'>): string {
   return [account.name, shownNumber(account)].filter(Boolean).join(' ');
+}
+
+/**
+ * An account as a step of a formats file names it: one of the institution of the format as `accountName` does, one of
+ * another institution with its institution, `Binance - Main`.
+ * @param account - the account.
+ * @param institutionId - the institution of the format.
+ */
+function stepAccountName(account: AccountChoice, institutionId: number): string {
+  const name = accountName(account);
+  return account.institution_id === institutionId ? name : `${account.institution_name} - ${name}`;
 }
 
 /** Formats picked on the page: ids, or the search and the institutions of `list` with the rows left out. */
@@ -347,7 +359,7 @@ export class StatementFormatService {
    */
   toFile(selection: StatementFormatSelection = {}): string {
     const institutions = this.institutions.labelsBy('name');
-    const accounts = new Map(this.accounts.choices().map((account) => [String(account.id), accountName(account)]));
+    const accounts = new Map(this.accounts.choices().map((account) => [String(account.id), account]));
     const cards = new Map(this.cards.choices().map((card) => [String(card.id), card.label]));
     const formats: FileFormat[] = this.repository
       .export({ selection: this.selectionOf(selection), sort: NAME_SORT })
@@ -355,18 +367,20 @@ export class StatementFormatService {
       .map(({ id, last_used_at: lastUsed, institution_id: institutionId, account, card, steps, ...rest }) => {
         void id;
         void lastUsed;
+        const fileAccount = account ? accounts.get(account) : undefined;
         const cardLabel = card === undefined ? undefined : cards.get(card);
         return {
           ...rest,
           institution: institutions.get(institutionId) ?? '',
-          ...(account ? { account: accounts.get(account) ?? account } : {}),
+          ...(account ? { account: fileAccount ? accountName(fileAccount) : account } : {}),
           ...(cardLabel === undefined ? {} : { card: cardLabel }),
           steps: steps.map((step) => {
             const { account_id: set, ...others } = step.fixed;
             if (!set) return step;
             // An account deleted after the format was saved is left out: a file never names an account by its id.
-            const name = accounts.get(set);
-            return { ...step, fixed: name === undefined ? others : { ...step.fixed, account_id: name } };
+            const own = accounts.get(set);
+            if (!own) return { ...step, fixed: others };
+            return { ...step, fixed: { ...step.fixed, account_id: stepAccountName(own, institutionId) } };
           }),
         };
       });
@@ -453,14 +467,28 @@ export class StatementFormatService {
       .choices()
       .find((choice) => choice.name.trim().toLowerCase() === (institutionName ?? '').trim().toLowerCase());
     if (!institution) return { ok: false, issues: [{ message: errorInstitutionNotFound(institutionName ?? '') }] };
-    const accounts = this.accounts.choices().filter((account) => account.institution_id === institution.id);
-    const accountId = (name: string): string | undefined => {
-      const found = accounts.find((account) => accountName(account).toLowerCase() === name.trim().toLowerCase());
-      return found ? String(found.id) : undefined;
-    };
-    const missing = [accountText ?? '', ...(steps ?? []).map((step) => step.fixed?.account_id ?? '')].find(
-      (name) => name && accountId(name) === undefined,
+    const accounts = this.accounts.choices();
+    const own = accounts.filter((account) => account.institution_id === institution.id);
+    const others = accounts.filter(
+      (account) => account.institution_id !== institution.id && takesOtherSide(account.institution_kind),
     );
+    /** The accounts a name of the file reads as. */
+    const named = (from: AccountChoice[], name: string) =>
+      from.filter((account) => stepAccountName(account, institution.id).toLowerCase() === name.trim().toLowerCase());
+    /** The id of the one account a name reads as; none for a name of no account or of several. */
+    const idOf = (found: AccountChoice[]) => (found.length === 1 ? String(found[0].id) : undefined);
+    const accountId = (name: string) => idOf(named(own, name));
+    /** The account a step sets: one of the institution, else the other side of its rows. */
+    const stepAccountId = (name: string) => {
+      const ofInstitution = named(own, name);
+      return idOf(ofInstitution.length > 0 ? ofInstitution : named(others, name));
+    };
+    const missing =
+      accountText && accountId(accountText) === undefined
+        ? accountText
+        : (steps ?? [])
+            .map((step) => step.fixed?.account_id ?? '')
+            .find((name) => name && stepAccountId(name) === undefined);
     if (missing) return { ok: false, issues: [{ message: errorAccountNotFound(missing) }] };
     // The card is one of the account of the format, by its name, currency, and last four digits.
     const account = accountText ? accountId(accountText) : undefined;
@@ -481,7 +509,7 @@ export class StatementFormatService {
         ...(card ? { card: String(card.id) } : {}),
         steps: (steps ?? []).map((step) =>
           step.fixed?.account_id
-            ? { ...step, fixed: { ...step.fixed, account_id: accountId(step.fixed.account_id) as string } }
+            ? { ...step, fixed: { ...step.fixed, account_id: stepAccountId(step.fixed.account_id) as string } }
             : step,
         ),
       },
@@ -530,13 +558,14 @@ export class StatementFormatService {
       if (!format.account || String(card.account_id) !== format.account)
         return [{ field: 'card', message: errorCardOfFormatAccount }];
     }
-    // The account a step sets is checked as the account of the format is.
+    // The account a step sets is one of the institution, or holds the other side of its rows.
     const accountIssues = format.steps.flatMap((step) => {
       const set = step.fixed.account_id?.trim();
       if (!set) return [];
       const account = this.accounts.get(Number(set));
-      if (account && account.institution_id === format.institution_id) return [];
-      const message = account ? errorAccountOfInstitution : errorNotFound(Number(set));
+      if (account?.institution_id === format.institution_id) return [];
+      if (account && takesOtherSide(this.institutions.get(account.institution_id)?.kind)) return [];
+      const message = account ? errorStepAccount : errorNotFound(Number(set));
       return [{ field: 'steps', message: `Step "${step.name}": ${message}` }];
     });
     if (accountIssues.length > 0) return accountIssues;

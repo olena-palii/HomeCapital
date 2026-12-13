@@ -41,3 +41,41 @@ export function statement(
     file_name: fileName,
   });
 }
+
+/**
+ * A statement of a bank over a period whose one row, on its first day, is money out of an account of the bank and
+ * money in on an account of another institution.
+ * @returns the id of the statement import.
+ */
+export function bothSides(
+  services: Parameters<typeof importOperations>[0],
+  accountId: number,
+  otherId: number,
+  from: string,
+  to: string,
+  amount = 1,
+): number {
+  const header = ['date', 'original_amount', 'original_currency', 'account_id'];
+  const columns = Object.fromEntries(header.map((key) => [key, key]));
+  const side = (id: number, signed: number) => [header, [from, String(signed), 'EUR', String(id)]];
+  const result = unwrap(
+    services.transactions.importStatement(
+      [
+        { name: 'Transactions', rows: side(accountId, -amount), columns },
+        { name: 'P2P to exchange', rows: side(otherId, amount), columns },
+      ],
+      {
+        institution_id: services.accounts.get(accountId)!.institution_id,
+        file_name: 'bank.csv',
+        period: { from, to },
+      },
+    ),
+  );
+  return result.statement_import_id!;
+}
+
+/** The account Main of the crypto exchange Binance. */
+export function addExchangeAccount(services: Parameters<typeof importOperations>[0]) {
+  const exchange = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+  return unwrap(services.accounts.create({ institution_id: exchange.id, name: 'Main' }));
+}

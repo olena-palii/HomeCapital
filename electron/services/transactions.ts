@@ -86,6 +86,7 @@ import {
   withoutAddedColumns,
 } from './record-accounts';
 import type { AccountColumn, RecordAccountColumns } from './record-accounts';
+import { errorStepAccount, takesOtherSide } from './institutions';
 import type { InstitutionService } from './institutions';
 import { UTC, errorTimeZone } from './time-zones';
 import type { TimeZoneService } from './time-zones';
@@ -648,7 +649,8 @@ export class TransactionService extends ConvertedService<
   /**
    * Imports the file of an institution, read by its steps: every row a step takes is a transaction. The account of a
    * row is the one its step sets, else the account of the card of the institution its `card_number` names, else the
-   * account of the institution its `account_number` names, else the account of the file; no account is created. Duplicates are found against the transactions stored before the call: rows of one call are never
+   * account of the institution its `account_number` names, else the account of the file; no account is created. A step
+   * may also set an account of Cash or of a crypto exchange, the other side of its rows. Duplicates are found against the transactions stored before the call: rows of one call are never
    * duplicates of each other. Statements of the read period are added; the whole import is one database
    * transaction and one statement import, at whose end the order of transactions is worked out again.
    * @param steps - the steps, each with its rows, header first, and its columns.
@@ -660,15 +662,11 @@ export class TransactionService extends ConvertedService<
     if (!institution)
       return { ok: false, issues: [{ field: 'institution_id', message: errorNotFound(options.institution_id) }] };
     const ofInstitution = this.accounts.choices().filter((account) => account.institution_id === institution.id);
-    const accountIssue = (id: number): Issue | undefined => {
-      const account = this.accounts.get(id);
-      if (!account) return { field: 'account_id', message: errorNotFound(id) };
-      if (account.institution_id !== institution.id) return { field: 'account_id', message: errorAccountOfInstitution };
-      return undefined;
-    };
     if (options.account_id !== undefined) {
-      const issue = accountIssue(options.account_id);
-      if (issue) return { ok: false, issues: [issue] };
+      const account = this.accounts.get(options.account_id);
+      if (!account) return { ok: false, issues: [{ field: 'account_id', message: errorNotFound(options.account_id) }] };
+      if (account.institution_id !== institution.id)
+        return { ok: false, issues: [{ field: 'account_id', message: errorAccountOfInstitution }] };
     }
     const fileCard =
       options.card_id === undefined ? undefined : this.cards.choices().find((c) => c.id === options.card_id);
@@ -687,15 +685,16 @@ export class TransactionService extends ConvertedService<
       const [setAt, cardAt, numberAt] = ['account_id', 'card_number', 'account_number'].map((key) => keys.indexOf(key));
       return { step, header, rows, keys, setAt, cardAt, numberAt };
     });
-    // An account a step sets is one of the institution, as the account of the file.
+    // An account a step sets is one of the institution, or holds the other side of the rows.
     for (const { step, rows, setAt } of read) {
       if (setAt < 0) continue;
       for (const id of new Set(rows.map((row) => (row[setAt] ?? '').trim()).filter(Boolean))) {
         // An account deleted after the format was saved is named by the step that still sets it.
-        if (!this.accounts.get(Number(id)))
-          return { ok: false, issues: [{ field: 'account_id', message: errorStepAccountGone(step.name) }] };
-        const issue = accountIssue(Number(id));
-        if (issue) return { ok: false, issues: [issue] };
+        const account = this.accounts.get(Number(id));
+        if (!account) return { ok: false, issues: [{ field: 'account_id', message: errorStepAccountGone(step.name) }] };
+        const own = account.institution_id === institution.id;
+        if (!own && !takesOtherSide(this.institutions.get(account.institution_id)?.kind))
+          return { ok: false, issues: [{ field: 'account_id', message: errorStepAccount }] };
       }
     }
 

@@ -146,13 +146,13 @@ of a transfer, the purchase of a refund, the operation of a fee, and the income 
 
 **Rules.**
 
-| Name                           | Result            | Exact match, Sure                               | Close match, Suggestion                         |
-| ------------------------------ | ----------------- | ----------------------------------------------- | ----------------------------------------------- |
-| Opposite side of transfer      | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %           |
-| Opposite side of cash transfer | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %           |
-| Refund of operation            | Refund linked     | within `30` days                                | within `90` days                                |
-| Commission of transaction      | Commission linked | the same row of the statement, or the same date | within `0` days, not above `10` % of the amount |
-| Tax withheld of income         | Tax linked        | within `0` days                                 | within `3` days                                 |
+| Name                           | Result            | Exact match, Sure                               | Close match, Suggestion                                                           |
+| ------------------------------ | ----------------- | ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| Opposite side of transfer      | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %                                             |
+| Opposite side of cash transfer | Transfer to it    | within `2` days                                 | within `10` days, amount within `3` %                                             |
+| Refund of operation            | Refund linked     | within `30` days                                | within `90` days                                                                  |
+| Commission of transaction      | Commission linked | the same row of the statement, or the same date | the same row, or with a condition within `0` days; not above `10` % of the amount |
+| Tax withheld of income         | Tax linked        | within `0` days                                 | within `3` days                                                                   |
 
 - [ ] A built-in rule has a name and a result that never change, the level By match (an exact match is Sure, a close
       one a Suggestion, but for a close match of a transfer on a named account, which is Sure), a priority, enabled, its limits, and conditions that are not needed.
@@ -241,11 +241,31 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
       of cash; every other pair is of Opposite side of transfer. The two never find the same pair, and each has
       its own priority, limits, and conditions.
 - [ ] Two transactions read from one row of one file, by two steps of its format, that are the only transactions
-      of the row are one transfer, of cash or not:
-      each is the exact target of the other, whatever their dates and amounts (`Same row of the statement`). While
-      both can be paired, neither has another target, and neither is a target of another transaction. A row that
-      gave a third transaction, a fee or a tax, pairs none of them by the row: its sides are found as those of two
-      files.
+      of the row are one transfer, of cash or not: each is the exact target of the other, whatever their dates and
+      amounts.
+- [ ] In a row that gave more transactions, the sides of one are those of the other sign on another account, but for the
+      fee and the tax of the row: money out that Commission of transaction or Tax withheld of income matches to
+      another transaction of the row by its amount, also while that rule is disabled.
+- [ ] The fee and the tax of a row are no side of a transfer outside the row either: they have no target of either rule
+      of transfers, and are no target of another transaction, which is free for its real other side. A fee of another
+      row or of another file is matched as any transaction, so an equal transfer gives it a Conflict.
+- [ ] The sides of a row are compared by how much the two amounts differ, in percent of the amount sent. An amount one
+      side names for the other is equal; another currency is compared by the stored rate of the date of the money in.
+      A side without a rate is outside the close percent and comes last.
+
+      | Sides of the row                             | Proposal                                        |
+      | -------------------------------------------- | ----------------------------------------------- |
+      | one within the close percent of the rule     | that one, Sure                                  |
+      | several within it                            | a Choice of those, the closest amount first     |
+      | several, none within it                      | a Choice of all of them, the closest first      |
+      | one, not within it                           | that one, a Suggestion                          |
+
+- [ ] A pair of a row is Sure only while each of the two is the only side within the close percent for the other. Both are
+      then taken: neither is a side of another transaction of the row by the same rule.
+- [ ] While the row gives a transaction a side, by either rule of transfers, no transaction outside the row is its
+      target, and it is no target of any of them.
+- [ ] The reason of a pair of a row is `Same row of the statement`, with the difference when the amounts differ:
+      `Same row of the statement, amount differs by 12%`.
 - [ ] Opposite side of transfer: money of the other sign on another account, or on the same account in another
       currency, received from the day it was sent. Exact: the same amount in one currency, or in two currencies the
       amount one side names for the other by its counterparty amount or its original amount. Close: received within
@@ -279,7 +299,9 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
       the shorter has 4 characters or more, ignoring case. Exact: the amount of the purchase; close: not above it.
 - [ ] Commission of transaction: money out, and a transaction of the same account. Exact: equal to the commission
       kept on it, in its currency, of the same row of the same statement (then it is the only target) or of the same
-      date. Close, only with a condition: not above the percent of its amount.
+      date. Close: not above the percent of its amount, of the same row (`Same row of the statement, not above 10% of
+the operation`), or of another row only with a condition. One that equals the commission kept on an operation of
+      its row has no close target in the row.
 - [ ] Tax withheld of income: money out with an asset, and money in of the same account with that asset, not below it
       in the same currency. Exact: of the same row of the same statement, whatever their dates (then it is the only
       target), or within the exact days.
@@ -371,11 +393,13 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
       `Commission of Investment`, `Tax of Dividend`, `Commission · broker of Investment`; of an uncertain target its
       date: `Refund of purchase, 2 Mar`, `Commission of operation, 7 Mar`, `Tax of income, 8 Mar`.
 - [ ] The reason of a match of a built-in rule says the match (`Same amount 1 day later`, `Names the amount received`,
-      `Account named, amount within 3%, 5 days later`, `Same row of the statement`, `Same asset, the same day`), the conditions of the rule, and its name after
+      `Account named, amount within 3%, 5 days later`, `Same row of the statement`,
+      `Same asset, the same day`), the conditions of the rule, and its name after
       `Built-in:`.
 - [ ] The proposal is always the one of the rules as they are: after a statement import and its undo, after a
       changed operation, after a changed number of an account, and after a rule is added, changed, enabled,
-      disabled, deleted, or imported.
+      disabled, deleted, or imported. A change of Commission of transaction gives those of both rules of transfers
+      again.
 - [ ] The reason of a match lists the conditions of its rules, a line each, and their names.
 - [ ] Transactions can be filtered by the result of the proposal, keeping a transaction when any of its matches is
       of a chosen one, Transfer and Refund included, and by its level.

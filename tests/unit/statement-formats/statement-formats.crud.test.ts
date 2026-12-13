@@ -157,24 +157,60 @@ describe('StatementFormatService', () => {
     expect(services.statementFormats.create(format(south.id, { account: String(other.id) })).ok).toBe(true);
   });
 
-  it('the account a step sets has to exist and be an account of the institution', () => {
+  it('the account a step sets has to exist', () => {
     const { services, north, current } = setup();
-    const south = addBank(services, 'Southbank');
-    const other = addAccount(services, { institution_id: south.id, name: 'Other' });
     const setting = (account: string) =>
       format(north.id, {
         account: String(current.id),
         steps: [step({ name: 'Fees', fixed: { account_id: account } })],
       });
-    expect(services.statementFormats.create(setting(String(other.id)))).toEqual({
-      ok: false,
-      issues: [{ field: 'steps', message: 'Step "Fees": Account is not of the institution' }],
-    });
     expect(services.statementFormats.create(setting('999'))).toEqual({
       ok: false,
       issues: [{ field: 'steps', message: 'Step "Fees": Not found id=999' }],
     });
     expect(services.statementFormats.create(setting(String(current.id))).ok).toBe(true);
+  });
+
+  it('a format with a step that sets an account of Cash or of a crypto exchange is stored', () => {
+    const { services, north, current } = setup();
+    const exchange = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const spot = addAccount(services, { institution_id: exchange.id, name: 'Main' });
+    const wallet = addAccount(services);
+    const input = format(north.id, {
+      account: String(current.id),
+      steps: [
+        step(),
+        step({ name: 'P2P to exchange', fixed: { account_id: String(spot.id) }, sign: 'invert' }),
+        step({ name: 'Cash', fixed: { account_id: String(wallet.id) }, sign: 'invert' }),
+      ],
+    });
+    const created = unwrap(services.statementFormats.create(input));
+    expect(services.statementFormats.get(created.id)?.steps).toEqual(input.steps);
+    expect(unwrap(services.statementFormats.update(created.id, input)).steps).toEqual(input.steps);
+  });
+
+  it('a step that sets an account of another bank or of a broker is refused, and the message names the step', () => {
+    const { services, north, current } = setup();
+    const south = addBank(services, 'Southbank');
+    const broker = unwrap(services.institutions.create({ name: 'Broker', kind: 'broker', code: 'BRK' }));
+    const own = format(north.id, { account: String(current.id) });
+    const stored = unwrap(services.statementFormats.create(own));
+    for (const institution of [south, broker]) {
+      const other = addAccount(services, { institution_id: institution.id, name: 'Other' });
+      const steps = [step(), step({ name: 'P2P to exchange', fixed: { account_id: String(other.id) } })];
+      const refused = {
+        ok: false,
+        issues: [
+          {
+            field: 'steps',
+            message: 'Step "P2P to exchange": Account must be of the institution, Cash, or a crypto exchange',
+          },
+        ],
+      };
+      expect(services.statementFormats.create({ ...own, name: 'New', steps })).toEqual(refused);
+      expect(services.statementFormats.update(stored.id, { ...own, steps })).toEqual(refused);
+    }
+    expect(services.statementFormats.all()).toEqual([stored]);
   });
 
   it('update replaces the format whole and keeps its last use', () => {

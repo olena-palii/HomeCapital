@@ -33,6 +33,30 @@ function northbank(services: Services) {
 /** The formats of the text of a formats file. */
 const formatsOf = (text: string) => (JSON.parse(text) as { formats: Record<string, unknown>[] }).formats;
 
+/** A crypto exchange with an account, by default Main of Binance. */
+function addExchange(services: Services, name = 'Binance', account = 'Main') {
+  const exchange = unwrap(services.institutions.create({ name, kind: 'exchange' }));
+  return addAccount(services, { institution_id: exchange.id, name: account });
+}
+
+/** What each step of a format sets as its account. */
+const accountsOfSteps = (item: { steps?: unknown }) =>
+  (item.steps as { fixed: Record<string, string> }[]).map((each) => each.fixed.account_id);
+
+/** A formats file with one format of Northbank whose step sets the account of this name. */
+const fileSetting = (account: string) =>
+  JSON.stringify({
+    formats: [
+      {
+        name: 'Card',
+        institution: 'Northbank',
+        account: 'Current 26••••1111',
+        header: ['Date', 'Amount'],
+        steps: [step({ name: 'P2P to exchange', fixed: { account_id: account } })],
+      },
+    ],
+  });
+
 /** The stored formats without their ids. */
 function storedFormats(services: Services) {
   return services.statementFormats.all().map(({ id, ...rest }) => {
@@ -173,6 +197,60 @@ describe('StatementFormatService: formats as a file', () => {
         { field: 'formats', message: 'Format "Fees": Account "Gold" is not found' },
       ],
     });
+    expect(services.statementFormats.all()).toEqual([]);
+  });
+
+  it('a formats file names an account of another institution with its institution, and the import of the file finds it', () => {
+    const { services } = withFile();
+    const { north, current, savings } = northbank(services);
+    const steps = [
+      step({ name: 'Savings', fixed: { account_id: String(savings.id) } }),
+      step({ name: 'P2P to exchange', fixed: { account_id: String(addExchange(services).id) } }),
+      step({ name: 'Cash', fixed: { account_id: String(addAccount(services).id) } }),
+    ];
+    unwrap(services.statementFormats.create(format(north.id, { account: String(current.id), steps })));
+    const text = services.statementFormats.toFile();
+    expect(accountsOfSteps(formatsOf(text)[0])).toEqual(['Savings', 'Binance - Main', 'Cash - Wallet']);
+
+    const clean = withFile().services;
+    // Added in another order, so the ids differ.
+    const wallet = addAccount(clean);
+    const exchange = addExchange(clean);
+    const other = northbank(clean);
+    unwrap(clean.statementFormats.importFile(text));
+    expect(accountsOfSteps(clean.statementFormats.all()[0])).toEqual(
+      [other.savings, exchange, wallet].map((account) => String(account.id)),
+    );
+  });
+
+  it('an account of the institution is found before one of another institution that reads the same', () => {
+    const { services } = withFile();
+    const { north, current } = northbank(services);
+    addExchange(services);
+    const own = addAccount(services, { institution_id: north.id, name: 'Binance - Main' });
+    unwrap(services.statementFormats.importFile(fileSetting('Binance - Main')));
+    const [stored] = services.statementFormats.all();
+    expect([stored.account, ...accountsOfSteps(stored)]).toEqual([String(current.id), String(own.id)]);
+  });
+
+  it('an account of Cash or of a crypto exchange the database lacks, or has twice, is an issue that names it', () => {
+    const { services } = withFile();
+    northbank(services);
+    const missing = (name: string) => ({
+      ok: false,
+      issues: [{ field: 'formats', message: `Format "Card": Account "${name}" is not found` }],
+    });
+    expect(services.statementFormats.importFile(fileSetting('Binance - Main'))).toEqual(missing('Binance - Main'));
+    expect(services.statementFormats.importFile(fileSetting('Cash - Wallet'))).toEqual(missing('Cash - Wallet'));
+    // An account of another bank is none a step may set.
+    addAccount(services, { institution_id: addBank(services, 'Southbank').id, name: 'Main' });
+    expect(services.statementFormats.importFile(fileSetting('Southbank - Main'))).toEqual(missing('Southbank - Main'));
+    // Two accounts that read the same: the institution and the name are split at another hyphen.
+    addExchange(services, 'Binance', 'Spot - Main');
+    addExchange(services, 'Binance - Spot', 'Main');
+    expect(services.statementFormats.importFile(fileSetting('Binance - Spot - Main'))).toEqual(
+      missing('Binance - Spot - Main'),
+    );
     expect(services.statementFormats.all()).toEqual([]);
   });
 

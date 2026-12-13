@@ -58,6 +58,22 @@ export const errorImmutableInstitution = 'Cash is an immutable built-in institut
 export const errorBuiltInInstitutionName = 'Cash is a built-in institution name';
 export const errorBrokerCode = 'Code is required';
 
+export const errorStepAccount = 'Account must be of the institution, Cash, or a crypto exchange';
+
+/**
+ * The kinds of the institutions an other side may be on: an account of another institution that a step of a format
+ * sets. A bank or a broker is never one, as its own statement holds its side of a transfer.
+ */
+const OTHER_SIDE_KINDS: readonly InstitutionKind[] = ['cash', 'exchange'];
+
+/**
+ * Whether an account of another institution may hold the other side of the rows of a statement.
+ * @param kind - the kind of the institution of the account.
+ */
+export function takesOtherSide(kind: InstitutionKind | undefined): boolean {
+  return kind !== undefined && OTHER_SIDE_KINDS.includes(kind);
+}
+
 /** Why an institution that records need as its kind keeps it, by that kind. */
 const KIND_KEPT = {
   bank: (label: string) => `${label} has ATM or banking commissions, so it must stay a bank.`,

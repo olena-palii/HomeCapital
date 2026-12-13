@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { HEADER, addRate, importInto, importSteps, picked, row, setup, stepOf } from '../transactions/helpers';
+import {
+  HEADER,
+  addAccount,
+  addRate,
+  importInto,
+  importSteps,
+  picked,
+  row,
+  setup,
+  stepOf,
+} from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 import { linksSetup } from '../transaction-links/helpers';
 
@@ -41,6 +51,25 @@ describe('StatementImportService.batchDelete: the undo of an import', () => {
     expect(picked(services, ['bank_transaction_id'])).toEqual([{ bank_transaction_id: 'T1' }]);
     expect(services.statementImports.list().total).toBe(1);
     expect(services.statements.list().items.every((statement) => statement.import_id !== second)).toBe(true);
+  });
+
+  it('the undo of a bank statement deletes the other sides it wrote', () => {
+    const { services, mono, black } = setup();
+    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const spot = addAccount(services, { institution_id: binance.id, name: 'Main' });
+    const { statement_import_id: id } = importSteps(services, mono.id, black.id, [
+      stepOf([HEADER, row({ original_amount: '-200' })], 'Transactions'),
+      stepOf(
+        [
+          [...HEADER, 'account_id'],
+          [...row({ original_amount: '200' }), String(spot.id)],
+        ],
+        'P2P to exchange',
+      ),
+    ]);
+    expect(undo(services, [id as number])).toEqual({ created: 2, undone: 0, kept: 0 });
+    expect(services.transactions.list().total).toBe(0);
+    expect(services.statements.list().total).toBe(0);
   });
 
   it('a created transaction is deleted also when a later import filled or changed it', () => {

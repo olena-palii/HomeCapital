@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkSetup, names, statement, unwrap, YEAR_2025 } from './helpers';
+import { addExchangeAccount, bothSides, checkSetup, names, statement, unwrap, YEAR_2025 } from './helpers';
 
 describe('BalanceCheckService.list', () => {
   it('a row is an account and a currency with its balance on the last day and the date of its last transaction', () => {
@@ -26,6 +26,16 @@ describe('BalanceCheckService.list', () => {
         difference: null,
         coverage: 'partly',
       },
+    ]);
+  });
+
+  it('the balance of an account counts the other sides a bank statement wrote on it', () => {
+    const { services, rows, black, transaction } = checkSetup();
+    const spot = addExchangeAccount(services);
+    bothSides(services, black.id, spot.id, '2025-02-01', '2025-03-31', 200);
+    transaction(spot.id, '2025-02-01', -150);
+    expect(rows({ period: YEAR_2025, account_id: [spot.id] })).toMatchObject([
+      { balance: 50, last_transaction: '2025-02-01' },
     ]);
   });
 

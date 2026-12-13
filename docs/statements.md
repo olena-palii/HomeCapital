@@ -29,7 +29,9 @@ a transaction has a history.
 ## Shared concept: coverage
 
 The periods of the statements of an account tell which days they cover. [Balance Check](balances.md#coverage) shows
-which days of a year are covered and where the gaps are, and opens the statements of a covered stretch.
+which days of a year are covered and where the gaps are, and opens the statements of a covered stretch. A statement of
+another institution covers nothing: it only wrote the [other side](transactions.md#statement-import) of its rows on
+the account.
 
 ---
 
@@ -47,7 +49,7 @@ which days of a year are covered and where the gaps are, and opens the statement
 
 - [ ] A file with at least one row read is stored as a statement; a file whose rows all fail stores none.
 - [ ] Each account the file has rows of gets the period of the import, also when an earlier statement covers it and
-      also when its rows were all duplicates.
+      also when its rows were all duplicates. An account of Cash or of a crypto exchange a step wrote to gets one too.
 - [ ] Each transaction the file created, updated, or changed gets one operation; a duplicate gets none.
 - [ ] An operation keeps the number of the file row the transaction was read from, the first row after the header
       being 1: two transactions two steps of a format made of one row have the same number.

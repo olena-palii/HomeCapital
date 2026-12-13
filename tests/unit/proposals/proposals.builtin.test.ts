@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CASH_INSTITUTION_ID } from '@services/institutions';
-import { addAccount, addRate } from '../balances/helpers';
-import { builtInSetup, unwrap } from './helpers';
-
-type Setup = ReturnType<typeof builtInSetup>;
+import { addRate } from '../balances/helpers';
+import { builtInOf, builtInSetup, sideOf, unwrap, wallet } from './helpers';
+import type { BuiltInSetup as Setup } from './helpers';
 
 /** Makes an expense of Groceries of the whole amount of a transaction. */
 function expenseOf({ services, groceries }: Setup, id: number) {
   const defaults = unwrap(services.transactionLinks.defaults(id, 'expenses'));
   unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: groceries.id }));
-}
-
-/** Makes one side of a transfer of the whole amount of a transaction. */
-function sideOf({ services }: Setup, id: number) {
-  const defaults = unwrap(services.transactionLinks.defaults(id, 'transfers'));
-  unwrap(services.transactionLinks.create(id, 'transfers', { ...defaults, type: 'transfer' }));
 }
 
 describe('ProposalService: built-in rules, transfers', () => {
@@ -72,41 +64,6 @@ describe('ProposalService: built-in rules, transfers', () => {
     expect(shown('Crowns')).toEqual(['Transfer from Monobank Black', 'suggestion']);
   });
 
-  it('a fee and its operation made by two steps from one row of one file get the proposal by the row', () => {
-    const { xtb, file, shown, proposalOf } = builtInSetup();
-
-    file(
-      xtb,
-      [
-        {
-          bank_description: 'Shares',
-          original_amount: -1000,
-          fee: -2,
-          fee_note: 'Fee',
-          bank_commission_amount: 2,
-          original_currency: 'USD',
-          date: '2026-03-07',
-          account_number: '33334444',
-        },
-      ],
-      [
-        { fee: '', fee_note: '' },
-        {
-          original_amount: '',
-          fee: 'original_amount',
-          bank_commission_amount: '',
-          bank_description: '',
-          fee_note: 'bank_description',
-        },
-      ],
-    );
-
-    const fee = proposalOf('Fee');
-    expect(shown('Shares')).toEqual([null, 'unmatched']);
-    expect(fee).toMatchObject({ label: 'Commission of operation, 7 Mar', level: 'sure' });
-    expect(fee?.matches[0].rules[0].lines[0]).toBe('Same row of the statement');
-  });
-
   it('the two legs of an exchange on one account get the proposal of a transfer to that account', () => {
     const { mono, file, shown } = builtInSetup();
 
@@ -153,130 +110,6 @@ describe('ProposalService: built-in rules, transfers', () => {
     expect(targets()).toEqual([tx('Exact')]);
     expenseOf(setup, tx('Exact'));
     expect(targets()).toEqual([tx('Close')]);
-  });
-
-  it('while a target of the same row counts it is the only target of Commission of transaction', () => {
-    const { xtb, file, proposalOf, tx } = builtInSetup();
-    file(xtb, [
-      {
-        bank_description: 'Other trade',
-        original_amount: -500,
-        bank_commission_amount: 2,
-        original_currency: 'USD',
-        date: '2026-03-07',
-        account_number: '33334444',
-      },
-    ]);
-    file(
-      xtb,
-      [
-        {
-          bank_description: 'Shares',
-          original_amount: -1000,
-          fee: -2,
-          fee_note: 'Fee',
-          bank_commission_amount: 2,
-          original_currency: 'USD',
-          date: '2026-03-07',
-          account_number: '33334444',
-        },
-      ],
-      [
-        { fee: '', fee_note: '' },
-        {
-          original_amount: '',
-          fee: 'original_amount',
-          bank_commission_amount: '',
-          bank_description: '',
-          fee_note: 'bank_description',
-        },
-      ],
-    );
-
-    expect(proposalOf('Fee')?.matches.map((match) => match.target?.id)).toEqual([tx('Shares')]);
-  });
-
-  it('a target of the same row of Commission of transaction that is uncertain hides a certain target of the same date', () => {
-    const setup = builtInSetup();
-    const { xtb, file, proposalOf, tx } = setup;
-    file(xtb, [
-      {
-        bank_description: 'Other trade',
-        original_amount: -500,
-        bank_commission_amount: 2,
-        original_currency: 'USD',
-        date: '2026-03-07',
-        account_number: '33334444',
-      },
-    ]);
-    sideOf(setup, tx('Other trade'));
-    file(
-      xtb,
-      [
-        {
-          bank_description: 'Shares',
-          original_amount: -1000,
-          fee: -2,
-          fee_note: 'Fee',
-          bank_commission_amount: 2,
-          original_currency: 'USD',
-          date: '2026-03-07',
-          account_number: '33334444',
-        },
-      ],
-      [
-        { fee: '', fee_note: '' },
-        {
-          original_amount: '',
-          fee: 'original_amount',
-          bank_commission_amount: '',
-          bank_description: '',
-          fee_note: 'bank_description',
-        },
-      ],
-    );
-
-    const fee = proposalOf('Fee');
-    expect(fee?.matches.map((match) => match.target?.id)).toEqual([tx('Shares')]);
-    expect(fee).toMatchObject({ label: 'Commission of operation, 7 Mar', level: 'sure' });
-  });
-
-  it('while a target of the same row counts it is the only target of Tax withheld of income', () => {
-    const { xtb, file, proposalOf, tx } = builtInSetup();
-    file(xtb, [
-      {
-        bank_description: 'Other dividend',
-        original_amount: 10,
-        original_currency: 'USD',
-        date: '2026-03-08',
-        bank_asset: 'AAPL',
-        account_number: '33334444',
-      },
-    ]);
-    file(
-      xtb,
-      [
-        {
-          bank_description: 'Dividend',
-          original_amount: 10,
-          tax: -1.5,
-          tax_note: 'Tax',
-          original_currency: 'USD',
-          date: '2026-03-08',
-          bank_asset: 'AAPL',
-          account_number: '33334444',
-        },
-      ],
-      [
-        { tax: '', tax_note: '' },
-        { original_amount: '', tax: 'original_amount', bank_description: '', tax_note: 'bank_description' },
-      ],
-    );
-
-    const tax = proposalOf('Tax');
-    expect(tax?.matches.map((match) => match.target?.id)).toEqual([tx('Dividend')]);
-    expect(tax?.matches[0].rules[0].lines[0]).toBe('Same row of the statement');
-    expect(tax?.level).toBe('sure');
   });
 
   it('a transaction with two targets of one rule gets 2 options, a Choice, each match with its target', () => {
@@ -647,34 +480,6 @@ describe('ProposalService: built-in rules, transfers', () => {
   });
 });
 
-/**
- * The account Wallet of Cash, and `cash` to import rows of it as one file, `EUR` on 2026-03-03 by default, by the
- * steps given as `file` of `builtInSetup` takes them.
- */
-function wallet(setup: Setup) {
-  const account = addAccount(setup.services, { name: 'Wallet' });
-  const cash = (rows: Record<string, string | number>[], steps: Record<string, string>[] = [{}]) => {
-    const filled = rows.map((row): Record<string, string | number> => ({
-      date: '2026-03-03',
-      original_currency: 'EUR',
-      ...row,
-    }));
-    const header = [...new Set(filled.flatMap((row) => Object.keys(row)))];
-    const data = [header, ...filled.map((row) => header.map((key) => String(row[key] ?? '')))];
-    return unwrap(
-      setup.services.transactions.importStatement(
-        steps.map((own, index) => ({
-          name: `Step ${index + 1}`,
-          rows: data,
-          columns: { ...Object.fromEntries(header.map((key) => [key, key])), ...own },
-        })),
-        { institution_id: CASH_INSTITUTION_ID, account_id: account.id, file_name: 'cash.csv' },
-      ),
-    );
-  };
-  return { account, cash };
-}
-
 describe('ProposalService: built-in rules, cash transfers', () => {
   it('a withdrawal and its cash get their proposal by Opposite side of cash transfer, and a pair of two bank accounts by Opposite side of transfer', () => {
     const setup = builtInSetup();
@@ -783,194 +588,6 @@ describe('ProposalService: built-in rules, cash transfers', () => {
 
     expect(shown('Euros')).toEqual(['Transfer to Cash Wallet', 'sure']);
     expect(proposalOf('Euros')?.matches[0].rules[0].name).toBe('Built-in: Opposite side of cash transfer');
-  });
-
-  it('cash moved between two places of cash by two steps from one row of one file is Sure by the row, and another payment of the same amount is no target of it', () => {
-    const setup = builtInSetup();
-    const { services, mono, file, shown, proposalOf, tx } = setup;
-    const { cash } = wallet(setup);
-    const safe = addAccount(services, { name: 'Safe' });
-    cash(
-      [{ bank_description: 'Taken', original_amount: -200, put: 200, put_note: 'Put', put_account: safe.id }],
-      [
-        { put: '', put_note: '', put_account: '' },
-        {
-          original_amount: '',
-          put: 'original_amount',
-          bank_description: '',
-          put_note: 'bank_description',
-          put_account: 'account_id',
-        },
-      ],
-    );
-    file(mono, [{ bank_description: 'Other out', original_amount: -200, account_number: '26205678' }]);
-
-    expect(shown('Taken')).toEqual(['Transfer to Cash Safe', 'sure']);
-    expect(shown('Put')).toEqual(['Transfer from Cash Wallet', 'sure']);
-    expect(proposalOf('Put')?.matches.map((match) => match.target?.id)).toEqual([tx('Taken')]);
-    expect(proposalOf('Taken')?.matches[0].rules[0].lines[0]).toBe('Same row of the statement');
-    expect(shown('Other out')).toEqual([null, 'unmatched']);
-  });
-});
-
-describe('ProposalService: built-in rules, transfers of one row', () => {
-  it('money moved between two bank accounts by two steps from one row of one file is Sure by the row, whatever its amounts, and another payment of the same amount is no target of it', () => {
-    const { mono, privat, file, shown, proposalOf, tx } = builtInSetup();
-    file(
-      mono,
-      [
-        {
-          bank_description: 'Sold',
-          original_amount: -200,
-          got: 150,
-          got_note: 'Bought',
-          got_account: '26205678',
-        },
-      ],
-      [
-        { got: '', got_note: '', got_account: '' },
-        {
-          original_amount: '',
-          got: 'original_amount',
-          bank_description: '',
-          got_note: 'bank_description',
-          account_number: '',
-          got_account: 'account_number',
-        },
-      ],
-    );
-    file(privat, [{ bank_description: 'Other in', original_amount: 200, account_number: '11112222' }]);
-
-    expect(shown('Sold')).toEqual(['Transfer to Monobank Main', 'sure']);
-    expect(shown('Bought')).toEqual(['Transfer from Monobank Black', 'sure']);
-    expect(proposalOf('Sold')?.matches.map((match) => match.target?.id)).toEqual([tx('Bought')]);
-    expect(proposalOf('Sold')?.matches[0].rules[0].name).toBe('Built-in: Opposite side of transfer');
-    expect(proposalOf('Sold')?.matches[0].rules[0].lines[0]).toBe('Same row of the statement');
-    expect(shown('Other in')).toEqual([null, 'unmatched']);
-  });
-});
-
-describe('ProposalService: built-in rules, one row with dates far apart', () => {
-  it('two sides of one row dated 60 days apart stay each the target of the other after a later import next to one of them', () => {
-    const { mono, privat, file, shown, proposalOf, tx } = builtInSetup();
-    file(
-      mono,
-      [
-        {
-          bank_description: 'Sold',
-          original_amount: -200,
-          got: 150,
-          got_note: 'Bought',
-          got_date: '2026-01-02',
-          got_account: '26205678',
-        },
-      ],
-      [
-        { got: '', got_note: '', got_date: '', got_account: '' },
-        {
-          original_amount: '',
-          got: 'original_amount',
-          bank_description: '',
-          got_note: 'bank_description',
-          date: '',
-          got_date: 'date',
-          account_number: '',
-          got_account: 'account_number',
-        },
-      ],
-    );
-    expect(shown('Sold')).toEqual(['Transfer to Monobank Main', 'sure']);
-
-    file(privat, [{ bank_description: 'Other in', original_amount: 200, account_number: '11112222' }]);
-
-    expect(shown('Sold')).toEqual(['Transfer to Monobank Main', 'sure']);
-    expect(proposalOf('Sold')?.matches.map((match) => match.target?.id)).toEqual([tx('Bought')]);
-    expect(shown('Bought')).toEqual(['Transfer from Monobank Black', 'sure']);
-    expect(shown('Other in')).toEqual([null, 'unmatched']);
-  });
-
-  it('a tax and its income of one row of one statement dated 10 days apart are matched by the row', () => {
-    const { xtb, file, proposalOf, tx } = builtInSetup();
-    file(
-      xtb,
-      [
-        {
-          bank_description: 'Dividend',
-          original_amount: 10,
-          tax: -1.5,
-          tax_note: 'Tax',
-          tax_date: '2026-02-26',
-          original_currency: 'USD',
-          date: '2026-03-08',
-          bank_asset: 'AAPL',
-          account_number: '33334444',
-        },
-      ],
-      [
-        { tax: '', tax_note: '', tax_date: '' },
-        {
-          original_amount: '',
-          tax: 'original_amount',
-          bank_description: '',
-          tax_note: 'bank_description',
-          date: '',
-          tax_date: 'date',
-        },
-      ],
-    );
-
-    const tax = proposalOf('Tax');
-    expect(tax?.matches.map((match) => match.target?.id)).toEqual([tx('Dividend')]);
-    expect(tax?.matches[0].rules[0].lines[0]).toBe('Same row of the statement');
-    expect(tax?.level).toBe('sure');
-  });
-});
-
-describe('ProposalService: built-in rules, an exchange with its fee of one row', () => {
-  it('a row read by three steps as money out, money in, and a fee keeps the transfer of the two sides Sure, and the fee is no side of it', () => {
-    const { mono, file, shown, proposalOf, tx } = builtInSetup();
-    file(
-      mono,
-      [
-        {
-          bank_description: 'Sold',
-          original_amount: -200,
-          got: 200,
-          got_note: 'Bought',
-          got_account: '26205678',
-          fee: -3,
-          fee_note: 'Fee',
-        },
-      ],
-      [
-        { got: '', got_note: '', got_account: '', fee: '', fee_note: '' },
-        {
-          original_amount: '',
-          got: 'original_amount',
-          bank_description: '',
-          got_note: 'bank_description',
-          account_number: '',
-          got_account: 'account_number',
-          fee: '',
-          fee_note: '',
-        },
-        {
-          original_amount: '',
-          fee: 'original_amount',
-          bank_description: '',
-          fee_note: 'bank_description',
-          got: '',
-          got_note: '',
-          got_account: '',
-        },
-      ],
-    );
-
-    expect(shown('Sold')).toEqual(['Transfer to Monobank Main', 'sure']);
-    expect(shown('Bought')).toEqual(['Transfer from Monobank Black', 'sure']);
-    expect(proposalOf('Bought')?.matches.map((match) => match.target?.id)).toEqual([tx('Sold')]);
-    expect(proposalOf('Bought')?.matches[0].rules[0].lines[0]).toBe('Same amount the same day');
-    expect(shown('Fee')).toEqual([null, 'unmatched']);
   });
 });
 
@@ -1383,13 +1000,6 @@ function transferRule(setup: Setup, values: Record<string, unknown> = {}) {
     priority: 0,
     ...values,
   });
-}
-
-/** The built-in rule of a kind. */
-function builtInOf({ services }: Setup, kind: string) {
-  const rule = services.rules.list({ kind: ['builtin'] }).items.find((each) => each.kind === kind);
-  if (!rule) throw new Error(`No built-in rule ${kind}`);
-  return rule;
 }
 
 describe('ProposalService: built-in rules, priority', () => {

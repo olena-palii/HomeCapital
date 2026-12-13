@@ -199,6 +199,70 @@ test('a statement of a sample file in Europe/Prague is imported through the wiza
   ]);
 });
 
+test('a bank statement whose second step writes to an exchange shows its transfer on Reconciliation, and Approve makes one transfer of both sides', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    const exchange = await window.api.institutions.create({ name: 'Coinplace', kind: 'exchange' });
+    if (!bank.ok || !exchange.ok) throw new Error('No institution');
+    const current = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+    });
+    const spot = await window.api.accounts.create({ institution_id: exchange.data.id, name: 'Main' });
+    if (!current.ok || !spot.ok) throw new Error('No account');
+    const columns = { Date: 'date', Amount: 'original_amount', Description: 'bank_description' };
+    const format = await window.api.statementFormats.create({
+      name: 'Northbank current',
+      institution_id: bank.data.id,
+      account: String(current.data.id),
+      header: ['Date', 'Amount', 'Description'],
+      steps: [
+        { name: 'Transactions', filters: [], columns, fixed: {}, sign: 'as-is' },
+        {
+          name: 'P2P to exchange',
+          filters: [{ column: 'Description', condition: 'contains', text: 'P2P' }],
+          columns,
+          fixed: { account_id: String(spot.data.id), original_currency: 'EUR' },
+          sign: 'invert',
+        },
+      ],
+    });
+    if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the accounts exist: open it again from another page.
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Import Statement' });
+  await wizard.getByLabel('CSV file').setInputFiles({
+    name: 'march.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date,Amount,Description\n2026-03-10,-200,P2P payment\n2026-03-11,-45,Groceries\n'),
+  });
+  await expect(wizard.getByRole('combobox', { name: 'Format' })).toHaveText('Northbank current');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await expect(wizard.getByRole('table', { name: 'Steps' }).getByText('Coinplace - Main')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Import' }).click();
+  await expect(wizard.getByText('Import Successful!')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
+  await expect(page.getByRole('tab', { name: 'Pending (3)' })).toBeVisible();
+  await page.getByRole('table', { name: 'Reconciliation' }).getByText('Transfer to Coinplace Main').click();
+  const details = page.getByRole('complementary');
+  await expect(details.getByText('Same row of the statement')).toBeVisible();
+  await details.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByRole('tab', { name: 'Pending (1)' })).toBeVisible();
+
+  const transfers = await page.evaluate(async () => (await window.api.transfers.list({ size: 10 })).items);
+  expect(transfers).toHaveLength(1);
+  expect(transfers[0]).toMatchObject({ sent_amount: 200, received_amount: 200, to_account: 'Coinplace - Main' });
+});
+
 test('a transaction of an imported statement is made an expense on Reconciliation and is approved', async ({
   window: page,
 }) => {

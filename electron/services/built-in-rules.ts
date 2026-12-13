@@ -60,7 +60,7 @@ export type BuiltInRule = {
   exact_days: number | null;
   close_days: number | null;
   close_percent: number | null;
-  /** A close match of Commission of transaction is looked for only with a condition. */
+  /** A close match of Commission of transaction outside the row of a file is looked for only with a condition. */
   conditioned: boolean;
 };
 
@@ -78,6 +78,21 @@ export type OwnAccounts = {
   cash: (accountId: number) => boolean;
   /** The institution of an account. */
   institution: (accountId: number) => number | undefined;
+};
+
+/** What the rules of transfers read of the rows of files. */
+export type FileRows = {
+  /** The other transactions the rows of a transaction gave, whatever the conditions of the rule say of them. */
+  rowOf: (transaction: BuiltInTransaction) => BuiltInTransaction[];
+  /** Whether the conditions of the rule fit a transaction. */
+  fits: (transaction: BuiltInTransaction) => boolean;
+  /** The close percent of Commission of transaction, enabled or not: it tells the fee of a row. */
+  fee_percent: number;
+  /**
+   * The other rule of transfers with what its conditions fit, while it is enabled: a transaction its row gives a side
+   * by that rule is no target outside the row by this one either.
+   */
+  other?: { rule: BuiltInRule; fits: FileRows['fits'] };
 };
 
 /** The days a transfer between two accounts of one institution takes at most. */
@@ -142,6 +157,8 @@ const textKey = (text: string | null) => text?.trim().toLowerCase() || null;
 /**
  * The targets a built-in rule finds for a transaction among a pool of transactions: each with its level, whether it
  * is of the same row of a statement, and the line of the reason. A transaction of amount 0 gets none and is no target.
+ * The row of a transfer is what the pool has of it, and of the fees of a row only the one kept on an operation is
+ * told: `transferFinder` takes the whole row and the limit of the fees.
  * @param rule - the built-in rule with its limits.
  * @param transaction - the transaction the targets are found for.
  * @param pool - the transactions to look among; the transaction itself is skipped. Equal transfers are placed among
@@ -161,7 +178,7 @@ export function targetsOf(
   switch (rule.kind) {
     case 'transfer':
     case 'cash':
-      return transferFinder(rule, () => pool, rate, accounts)(transaction);
+      return transferFinder(rule, () => pool, rowsOf(pool), rate, accounts)(transaction);
     case 'refund':
       return refundTargets(rule, transaction, others);
     case 'commission':
@@ -186,10 +203,74 @@ function sameFileRow(a: BuiltInTransaction, b: BuiltInTransaction): boolean {
   );
 }
 
+/** What a pool of transactions has of the rows of files. */
+const rowsOf = (pool: BuiltInTransaction[]): FileRows => ({
+  rowOf: (transaction) =>
+    pool.filter(
+      (other) => other.id !== transaction.id && cents(other.original_amount) !== 0 && sameFileRow(transaction, other),
+    ),
+  fits: () => true,
+  fee_percent: 0,
+});
+
+/** Whether money out equals the commission kept on another transaction. */
+function equalsKept(fee: BuiltInTransaction, operation: BuiltInTransaction): boolean {
+  const kept = operation.bank_commission_amount;
+  const currency = operation.bank_commission_currency ?? operation.original_currency;
+  return kept !== null && currency === fee.original_currency && cents(kept) === cents(fee.original_amount);
+}
+
+/** Whether money out is not above a percent of another transaction of the same currency. */
+function withinPercent(fee: BuiltInTransaction, operation: BuiltInTransaction, percent: number): boolean {
+  if (operation.original_currency !== fee.original_currency) return false;
+  return cents(fee.original_amount) * 100 <= cents(operation.original_amount) * percent;
+}
+
+/** Whether money out may be the tax of money in, by the account, the asset, the currency, and the amount. */
+function taxFits(tax: BuiltInTransaction, income: BuiltInTransaction): boolean {
+  if (income.original_amount <= 0 || income.account_id !== tax.account_id) return false;
+  if (textKey(income.bank_asset) !== textKey(tax.bank_asset)) return false;
+  if (income.original_currency !== tax.original_currency) return false;
+  return cents(tax.original_amount) <= cents(income.original_amount);
+}
+
+/**
+ * Whether a transaction is the fee or the tax of its row: money out that Commission of transaction or Tax withheld of
+ * income matches to another transaction of the row by its own amount limit.
+ * @param transaction - the transaction.
+ * @param row - the other transactions of its row.
+ * @param percent - the close percent of Commission of transaction.
+ */
+function isFeeOfRow(transaction: BuiltInTransaction, row: BuiltInTransaction[], percent: number): boolean {
+  if (transaction.original_amount >= 0) return false;
+  const taxed = textKey(transaction.bank_asset) !== null;
+  return row.some(
+    (other) =>
+      other.account_id === transaction.account_id &&
+      (equalsKept(transaction, other) ||
+        withinPercent(transaction, other, percent) ||
+        (taxed && taxFits(transaction, other))),
+  );
+}
+
+/** Whether a transaction is the fee or the tax of its row, as `isFeeOfRow` tells it, each worked out once. */
+function feesOf({ rowOf, fee_percent: percent }: FileRows): (transaction: BuiltInTransaction) => boolean {
+  const known = new Map<number, boolean>();
+  return (transaction) => {
+    if (transaction.original_amount >= 0) return false;
+    let fee = known.get(transaction.id);
+    if (fee === undefined) {
+      fee = isFeeOfRow(transaction, rowOf(transaction), percent);
+      known.set(transaction.id, fee);
+    }
+    return fee;
+  };
+}
+
 /**
  * Commission of transaction: another transaction of the same account whose commission kept equals the money out, of
- * the same row of a statement or of the same date; with a condition, also one of which the money out is not above
- * the close percent within the close days.
+ * the same row of a statement or of the same date. Without one in its row, also those of the row of which the money
+ * out is not above the close percent; with a condition, those of other rows too, within the close days.
  */
 function commissionTargets(
   rule: BuiltInRule,
@@ -199,21 +280,24 @@ function commissionTargets(
   if (transaction.original_amount >= 0) return [];
   const closeDays = rule.close_days ?? 0;
   const percent = rule.close_percent ?? 0;
-  const fee = cents(transaction.original_amount);
-  return others.flatMap((other): FoundTarget[] => {
-    if (other.account_id !== transaction.account_id) return [];
-    const kept = other.bank_commission_amount;
-    const keptCurrency = other.bank_commission_currency ?? other.original_currency;
-    const equal = kept !== null && keptCurrency === transaction.original_currency && cents(kept) === fee;
-    if (equal && sameRow(transaction, other))
-      return [{ target: other.id, level: 'sure', same_row: true, line: 'Same row of the statement' }];
+  const own = others.filter((other) => other.account_id === transaction.account_id);
+  const ofRow = new Set(own.filter((other) => sameRow(transaction, other)));
+  const keptInRow = [...ofRow].some((other) => equalsKept(transaction, other));
+  return own.flatMap((other): FoundTarget[] => {
+    const equal = equalsKept(transaction, other);
+    if (ofRow.has(other)) {
+      const line = 'Same row of the statement';
+      if (equal) return [{ target: other.id, level: 'sure', same_row: true, line }];
+      if (keptInRow || !withinPercent(transaction, other, percent)) return [];
+      const close = `${line}, not above ${percent}% of the operation`;
+      return [{ target: other.id, level: 'suggestion', same_row: true, line: close }];
+    }
     const days = daysBetween(transaction.date, other.date);
     if (equal && days === 0)
       return [{ target: other.id, level: 'sure', same_row: false, line: 'Equals the commission of the operation' }];
     // Without a condition any small payment next to a large one would be proposed as its fee.
     if (!rule.conditioned || Math.abs(days) > closeDays) return [];
-    if (other.original_currency !== transaction.original_currency) return [];
-    if (fee * 100 > cents(other.original_amount) * percent) return [];
+    if (!withinPercent(transaction, other, percent)) return [];
     const line = `Not above ${percent}% of the operation, ${whenOf(days)}`;
     return [{ target: other.id, level: 'suggestion', same_row: false, line }];
   });
@@ -224,14 +308,11 @@ function commissionTargets(
  * the same currency, of the same row of a statement or within the days of the rule.
  */
 function taxTargets(rule: BuiltInRule, transaction: BuiltInTransaction, others: BuiltInTransaction[]): FoundTarget[] {
-  const asset = textKey(transaction.bank_asset);
-  if (transaction.original_amount >= 0 || !asset) return [];
+  if (transaction.original_amount >= 0 || textKey(transaction.bank_asset) === null) return [];
   const exactDays = rule.exact_days ?? 0;
   const closeDays = rule.close_days ?? exactDays;
   return others.flatMap((other): FoundTarget[] => {
-    if (other.original_amount <= 0 || other.account_id !== transaction.account_id) return [];
-    if (textKey(other.bank_asset) !== asset || other.original_currency !== transaction.original_currency) return [];
-    if (cents(transaction.original_amount) > cents(other.original_amount)) return [];
+    if (!taxFits(transaction, other)) return [];
     if (sameRow(transaction, other))
       return [{ target: other.id, level: 'sure', same_row: true, line: 'Same row of the statement' }];
     const days = daysBetween(transaction.date, other.date);
@@ -300,7 +381,7 @@ export function seeks(rule: BuiltInRule, transaction: BuiltInTransaction): boole
 
 /**
  * Whether another transaction can change the targets a built-in rule finds for a transaction, as a target or as an
- * equal transfer: of the other sign, or equal, for a transfer; a purchase of its account for a refund; a transaction
+ * equal transfer: of the other sign, equal, or of its row for a transfer; a purchase of its account for a refund; a transaction
  * of its account for a commission; money in of its account with its asset for a tax.
  */
 export function touches(rule: BuiltInRule, transaction: BuiltInTransaction, other: BuiltInTransaction): boolean {
@@ -310,7 +391,8 @@ export function touches(rule: BuiltInRule, transaction: BuiltInTransaction, othe
     case 'cash':
       return (
         Math.sign(other.original_amount) !== Math.sign(transaction.original_amount) ||
-        equalKey(other) === equalKey(transaction)
+        equalKey(other) === equalKey(transaction) ||
+        sameFileRow(transaction, other)
       );
     case 'refund':
       return other.account_id === transaction.account_id && other.original_amount < 0;
@@ -379,15 +461,124 @@ function names(side: BuiltInTransaction, other: BuiltInTransaction): boolean {
   );
 }
 
+/**
+ * How much the two sides of a transfer differ, in percent of the amount sent: 0 when one names the amount of the
+ * other; an amount in another currency is read by the stored rate of the date of the money in, none without one.
+ */
+function deviationOf(a: BuiltInTransaction, b: BuiltInTransaction, rate: RateOf): number | null {
+  if (names(a, b) || names(b, a)) return 0;
+  const [out, into] = a.original_amount < 0 ? [a, b] : [b, a];
+  const same = out.original_currency === into.original_currency;
+  const factor = same ? 1 : rate(into.original_currency, out.original_currency, into.date);
+  if (factor === null) return null;
+  const sent = cents(out.original_amount);
+  return (Math.abs(sent - Math.round(cents(into.original_amount) * factor)) * 100) / sent;
+}
+
+/**
+ * The line of the reason of two sides of a transfer read from one row of a file.
+ * @param transaction - one side.
+ * @param other - the other side.
+ * @param rate - the stored rate of a day.
+ */
+export function rowLine(transaction: BuiltInTransaction, other: BuiltInTransaction, rate: RateOf): string {
+  const deviation = deviationOf(transaction, other, rate);
+  // A difference too small to read is left out.
+  const shown = deviation === null ? 0 : Number(deviation.toFixed(2));
+  return shown === 0 ? 'Same row of the statement' : `Same row of the statement, amount differs by ${shown}%`;
+}
+
+/** Whether two transactions may be the two sides of a transfer of a rule of transfers. */
+function maySides(rule: BuiltInRule, a: BuiltInTransaction, b: BuiltInTransaction, { cash }: OwnAccounts): boolean {
+  return (
+    Math.sign(a.original_amount) !== Math.sign(b.original_amount) &&
+    !(a.account_id === b.account_id && a.original_currency === b.original_currency) &&
+    (cash(a.account_id) || cash(b.account_id)) === (rule.kind === 'cash')
+  );
+}
+
+/** A side the row of a transaction gives it, and how much the two amounts differ. */
+type RowSide = { row: BuiltInTransaction; deviation: number | null };
+
+/**
+ * The targets a rule of transfers finds for a transaction in the rows of its files, the closest amount first. Two
+ * transactions that are the only ones of their row are one transfer, whatever their amounts. In a row that gave more,
+ * the sides of a transaction are those of the opposite sign on another account, but for the fee and the tax of the
+ * row. Two sides that are each the only one within the close percent for the other are one transfer, Sure, and no
+ * side of another transaction; of the sides left those within the close percent are a Suggestion, or all of them when
+ * none is within it.
+ * @param rule - the rule of transfers with its limits.
+ * @param rows - what the rule reads of the rows of files.
+ * @param isFee - whether a transaction is the fee or the tax of its row.
+ * @param rate - the stored rate of a day.
+ * @param accounts - what the rules of transfers read of the own accounts.
+ * @returns the targets of a transaction; none when its row gives it no side.
+ */
+function rowFinder(
+  rule: BuiltInRule,
+  { rowOf, fits }: FileRows,
+  isFee: (transaction: BuiltInTransaction) => boolean,
+  rate: RateOf,
+  accounts: OwnAccounts,
+): (transaction: BuiltInTransaction) => FoundTarget[] {
+  const isWithin = (side: RowSide) => side.deviation !== null && side.deviation <= (rule.close_percent ?? 0);
+  const known = new Map<number, { pair: BuiltInTransaction | null; sides: RowSide[] }>();
+  /** The sides of a transaction before any is taken, or the other side of a row that gave only the two. */
+  const readOf = (transaction: BuiltInTransaction) => {
+    let read = known.get(transaction.id);
+    if (!read) {
+      read = { pair: null, sides: [] };
+      known.set(transaction.id, read);
+      const own = fits(transaction) && !isFee(transaction) ? rowOf(transaction).filter(fits) : [];
+      if (own.length === 1) read.pair = maySides(rule, transaction, own[0], accounts) && !isFee(own[0]) ? own[0] : null;
+      else if (own.length > 1)
+        read.sides = own
+          .filter(
+            (other) =>
+              other.account_id !== transaction.account_id &&
+              maySides(rule, transaction, other, accounts) &&
+              !isFee(other),
+          )
+          .map((other) => ({ row: other, deviation: deviationOf(transaction, other, rate) }))
+          .sort((a, b) => (a.deviation ?? Infinity) - (b.deviation ?? Infinity) || a.row.id - b.row.id);
+    }
+    return read;
+  };
+  /** The only side within the close percent; none without one, or with several. */
+  const onlyOf = (transaction: BuiltInTransaction): BuiltInTransaction | null => {
+    const within = readOf(transaction).sides.filter(isWithin);
+    return within.length === 1 ? within[0].row : null;
+  };
+  /** The other side of a Sure pair: each is the only one of the other. */
+  const pairOf = (transaction: BuiltInTransaction): BuiltInTransaction | null => {
+    const { pair } = readOf(transaction);
+    if (pair) return pair;
+    const only = onlyOf(transaction);
+    return only && onlyOf(only)?.id === transaction.id ? only : null;
+  };
+  return (transaction) => {
+    if (!seeks(rule, transaction)) return [];
+    const found = (other: BuiltInTransaction, level: FoundTarget['level']): FoundTarget => ({
+      target: other.id,
+      level,
+      same_row: true,
+      line: rowLine(transaction, other, rate),
+    });
+    const pair = pairOf(transaction);
+    if (pair) return [found(pair, 'sure')];
+    const left = readOf(transaction).sides.filter((side) => pairOf(side.row) === null);
+    const within = left.filter(isWithin);
+    return (within.length > 0 ? within : left).map((side) => found(side.row, 'suggestion'));
+  };
+}
+
 /** A target of a rule of transfers with its transaction; `exact` by the amount and the days, `named` by an account. */
 type TransferPair = FoundTarget & { row: BuiltInTransaction; named?: boolean; exact?: boolean };
 
 /**
- * The pairs of Opposite side of transfer and Opposite side of cash transfer before the time and the place choose
+ * The pairs of Opposite side of transfer and Opposite side of cash transfer outside the rows of files, before the time and the place choose
  * among the exact ones: money of the other sign on another account, or on the same one in another currency. A pair with a side on a place of cash is of the rule of cash, every other pair
- * of Opposite side of transfer. A pair of two accounts of one institution is looked for within 1 day at most. A pair
- * read from one row of a file that gave no other transaction is exact, and the only target of
- * both. A side whose counterparty account is the number of an own account has the other side only on that account, and a
+ * of Opposite side of transfer. A pair of two accounts of one institution is looked for within 1 day at most. A side whose counterparty account is the number of an own account has the other side only on that account, and a
  * close target of such a pair is Sure while it is the only target on its account.
  */
 function transferPairs(
@@ -395,30 +586,17 @@ function transferPairs(
   transaction: BuiltInTransaction,
   others: BuiltInTransaction[],
   rate: RateOf,
-  { named, cash, institution }: OwnAccounts,
+  accounts: OwnAccounts,
 ): TransferPair[] {
+  const { named, institution } = accounts;
   const ruleExactDays = rule.exact_days ?? 0;
   const ruleCloseDays = rule.close_days ?? ruleExactDays;
   const percent = rule.close_percent ?? 0;
   const found: TransferPair[] = [];
   const mine = named(transaction.bank_counterparty_account);
-  /** Whether two transactions may be the two sides of a transfer of the rule. */
-  const sides = (a: BuiltInTransaction, b: BuiltInTransaction) =>
-    Math.sign(a.original_amount) !== Math.sign(b.original_amount) &&
-    !(a.account_id === b.account_id && a.original_currency === b.original_currency) &&
-    (cash(a.account_id) || cash(b.account_id)) === (rule.kind === 'cash');
-  // A row of a file pairs its transactions only when it gave nothing else: with a fee or a tax of the same row, the
-  // row does not say which two are the sides.
-  const ofRow = others.filter((other) => sameFileRow(transaction, other));
-  const pairOfRow = ofRow.length === 1 && sides(transaction, ofRow[0]) ? ofRow[0] : null;
   for (const other of others) {
-    if (!sides(transaction, other)) continue;
+    if (!maySides(rule, transaction, other, accounts)) continue;
     const sameCurrency = other.original_currency === transaction.original_currency;
-    // Two sides one row of a file wrote alone are one transfer, whatever their dates and amounts.
-    if (other === pairOfRow) {
-      found.push({ target: other.id, level: 'sure', same_row: true, line: 'Same row of the statement', row: other });
-      continue;
-    }
     if (mine && !mine.has(other.account_id)) continue;
     const theirs = named(other.bank_counterparty_account);
     if (theirs && !theirs.has(transaction.account_id)) continue;
@@ -472,8 +650,11 @@ function transferPairs(
 
 /**
  * The targets of one rule of transfers for the transactions of one refresh; the pairs of a transaction are found
- * once. Among the pairs of `transferPairs`: a target of the same row is the only one, and a transaction that has
- * one takes no part in what follows. Then the time: a transaction
+ * once. A transaction its row gives a side (`rowFinder`), by this rule or by the other rule of transfers, has only the
+ * targets of its row, and takes no part in what follows; what its row gave on other accounts is no target of it found
+ * another way. The fee and the tax of a row take no part at all: they have no target and are none, in the row or
+ * outside it.
+ * Among the pairs of `transferPairs` then the time: a transaction
  * and its exact target with a moment each, within 2 minutes of each other, are a pair when, seen from both, the
  * next nearest exact target with a moment is 30 seconds or more further; the two keep each other as their only
  * exact target, and every other transaction loses its exact pairs with them. The pairs are found in one pass: a
@@ -484,6 +665,7 @@ function transferPairs(
  * @param rule - the rule of transfers with its limits.
  * @param poolOf - the transactions the rule looks among for a transaction, its equal transfers included; none for
  * a transaction the rule does not look for.
+ * @param rows - what the rule reads of the rows of files.
  * @param rate - the stored rate of a day.
  * @param accounts - what the rules of transfers read of the own accounts.
  * @returns the targets of a transaction.
@@ -491,23 +673,60 @@ function transferPairs(
 export function transferFinder(
   rule: BuiltInRule,
   poolOf: (transaction: BuiltInTransaction) => BuiltInTransaction[],
+  rows: FileRows,
   rate: RateOf,
   accounts: OwnAccounts,
 ): (transaction: BuiltInTransaction) => FoundTarget[] {
+  const isFee = feesOf(rows);
+  const findInRow = rowFinder(rule, rows, isFee, rate, accounts);
+  const findByOther = rows.other
+    ? rowFinder(rows.other.rule, { ...rows, fits: rows.other.fits }, isFee, rate, accounts)
+    : () => [];
+  const inRow = new Map<number, FoundTarget[]>();
+  /** The targets the row of a transaction gives it. */
+  const rowTargets = (transaction: BuiltInTransaction): FoundTarget[] => {
+    let found = inRow.get(transaction.id);
+    if (!found) {
+      found = findInRow(transaction);
+      inRow.set(transaction.id, found);
+    }
+    return found;
+  };
+  /** The pool of a transaction without the fees and the taxes of rows: none is a side, or takes a place among equals. */
+  const sidesOf = (transaction: BuiltInTransaction): BuiltInTransaction[] =>
+    isFee(transaction) ? [] : poolOf(transaction).filter((other) => !isFee(other));
   const pairs = new Map<number, TransferPair[]>();
   const pairsOf = (transaction: BuiltInTransaction): TransferPair[] => {
     let found = pairs.get(transaction.id);
     if (!found) {
-      const others = seeks(rule, transaction)
-        ? poolOf(transaction).filter((other) => other.id !== transaction.id && cents(other.original_amount) !== 0)
-        : [];
+      // What the row of a transaction gave on other accounts only the row makes a target of it.
+      const decided = new Set(
+        rows
+          .rowOf(transaction)
+          .filter((other) => other.account_id !== transaction.account_id)
+          .map((other) => other.id),
+      );
+      const others =
+        seeks(rule, transaction) && !ofRow(transaction)
+          ? sidesOf(transaction).filter(
+              (other) => other.id !== transaction.id && cents(other.original_amount) !== 0 && !decided.has(other.id),
+            )
+          : [];
       found = transferPairs(rule, transaction, others, rate, accounts);
       pairs.set(transaction.id, found);
     }
     return found;
   };
-  // A transaction with its other side of the same row takes no part in the choice among exact targets.
-  const ofRow = (transaction: BuiltInTransaction) => pairsOf(transaction).some((target) => target.same_row);
+  const sided = new Map<number, boolean>();
+  // A transaction with a side of its row, by this rule of transfers or by the other one, takes no part in the choice among exact targets.
+  const ofRow = (transaction: BuiltInTransaction): boolean => {
+    let has = sided.get(transaction.id);
+    if (has === undefined) {
+      has = rowTargets(transaction).length > 0 || findByOther(transaction).length > 0;
+      sided.set(transaction.id, has);
+    }
+    return has;
+  };
   const exacts = new Map<number, BuiltInTransaction[]>();
   /** The exact targets of a transaction the time and the only possible pair choose among. */
   const exactOf = (transaction: BuiltInTransaction): BuiltInTransaction[] => {
@@ -577,13 +796,13 @@ export function transferFinder(
   const targets = (found: TransferPair[]): FoundTarget[] =>
     found.map(({ target, level, same_row, line }) => ({ target, level, same_row, line }));
   return (transaction) => {
+    if (ofRow(transaction)) return rowTargets(transaction);
     const found = pairsOf(transaction);
-    if (ofRow(transaction)) return targets(found.filter((target) => target.same_row));
     const partner = partnerOf(transaction);
     if (partner) return targets(found.filter((target) => !target.exact || target.target === partner.id));
     const left = found.filter((target) => !target.exact || partnerOf(target.row) === null);
     const free = (row: BuiltInTransaction) => partnerOf(row) === null && !ofRow(row);
-    return targets(placed(transaction, left, poolOf(transaction), free));
+    return targets(placed(transaction, left, sidesOf(transaction), free));
   };
 }
 

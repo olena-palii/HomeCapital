@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
+import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
 
 /** The setup with the details of a row, in 2025 and EUR. */
 function detailsSetup() {
@@ -43,6 +43,20 @@ describe('BalanceCheckService.details', () => {
         ],
       },
     ]);
+  });
+
+  it('the stretches of an account do not name the bank statements that only wrote other sides on it', () => {
+    const { services, black, details, cover } = detailsSetup();
+    const spot = addExchangeAccount(services);
+    bothSides(services, black.id, spot.id, '2025-01-01', '2025-12-31');
+    const own = cover(spot.id, '2025-04-01', '2025-06-30', 'exchange.csv');
+    expect(details(spot.id)).toMatchObject({
+      coverage: 'partly',
+      stretches: [
+        { from: '2025-04-01', to: '2025-06-30', covered: true, imports: [{ id: own, file_name: 'exchange.csv' }] },
+        { from: '2025-07-01', to: '2025-12-31', covered: false, imports: [] },
+      ],
+    });
   });
 
   it('an account that is Covered has one covered stretch, and one that is None has one gap', () => {

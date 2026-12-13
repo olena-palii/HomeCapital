@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
 import { NOW } from '../balances/helpers';
-import { HEADER, importInto, row, setup } from '../transactions/helpers';
+import { HEADER, addAccount, importInto, importSteps, row, setup, stepOf } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
 /** Header with an id, a status, and a category. */
@@ -64,6 +65,49 @@ describe('StatementImportService: an import is recorded', () => {
     expect(statementsOf(services, result.statement_import_id as number)).toEqual([
       { account_id: black.id, period_from: '2026-03-01', period_to: '2026-03-04' },
       { account_id: main.id, period_from: '2026-03-01', period_to: '2026-03-04' },
+    ]);
+  });
+
+  it('an import that wrote other sides has a statement of each account, and the history of both transactions names the file and one row number', () => {
+    const { services, mono, black } = setup();
+    const binance = unwrap(services.institutions.create({ name: 'Binance', kind: 'exchange' }));
+    const spot = addAccount(services, { institution_id: binance.id, name: 'Main' });
+    const result = importSteps(
+      services,
+      mono.id,
+      black.id,
+      [
+        stepOf([HEADER, row(), row({ date: '2026-03-12', original_amount: '-200' })], 'Transactions'),
+        {
+          ...stepOf(
+            [
+              [...HEADER, 'account_id'],
+              [...row({ date: '2026-03-12', original_amount: '200' }), String(spot.id)],
+            ],
+            'P2P to exchange',
+          ),
+          positions: [2],
+        },
+      ],
+      { file_name: 'march.csv' },
+    );
+    const period = { period_from: '2026-03-10', period_to: '2026-03-12' };
+    expect(statementsOf(services, result.statement_import_id as number)).toEqual([
+      { account_id: black.id, ...period },
+      { account_id: spot.id, ...period },
+    ]);
+    const sides = services.transactions
+      .list({ sortBy: 'id', sortOrder: 'asc' })
+      .items.filter((transaction) => Math.abs(transaction.original_amount) === 200);
+    expect(
+      sides.map((side) => [
+        side.account_id,
+        services.transactions.history(side.id).map((entry) => [entry.file_name, entry.operation]),
+        services.statements.historyOf(side.id).map((entry) => entry.row),
+      ]),
+    ).toEqual([
+      [black.id, [['march.csv', 'created']], [2]],
+      [spot.id, [['march.csv', 'created']], [2]],
     ]);
   });
 

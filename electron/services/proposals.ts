@@ -21,6 +21,7 @@ import {
   exactReach,
   ofTransfers,
   reaches,
+  rowLine,
   seeks,
   targetsOf,
   touches,
@@ -123,6 +124,10 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
   transfers: (values) => ({ type: values.transfer_type }),
 };
 
+/** What an option with a target is known by: the transaction, the built-in rule, and the target. */
+const pairKey = (option: OptionRow) =>
+  `${option.transaction_id}|${option.with_rule_id ?? option.rule_id}|${option.target_id}`;
+
 /** The days a pool of a built-in rule reaches before and after a transaction. */
 const poolDays = (rule: RuleRecord) => Math.max(rule.exact_days ?? 0, rule.close_days ?? 0) + (transfers(rule) ? 1 : 0);
 
@@ -196,6 +201,15 @@ class Universe {
     if (rule.kind === 'commission' || rule.kind === 'tax')
       for (const { statement_id, row } of transaction.rows)
         for (const each of this.byRow.get(`${statement_id}|${row}`) ?? []) out.add(each);
+    return [...out];
+  }
+
+  /** The other transactions the rows of a transaction gave, whatever their statements; none of amount 0. */
+  rowOf(transaction: BuiltInTransaction): BuiltInTransaction[] {
+    const out = new Set<BuiltInTransaction>();
+    for (const { import_id, row } of transaction.rows)
+      for (const each of this.byFileRow.get(`${import_id}|${row}`) ?? [])
+        if (each.id !== transaction.id && Math.round(each.original_amount * 100) !== 0) out.add(each);
     return [...out];
   }
 
@@ -417,7 +431,8 @@ export class ProposalService {
     const rules = new Map(this.rules.all(ruleIds).map((rule) => [rule.id, rule]));
     const names = this.rules.names();
     const targets = this.targetsOf(options);
-    const reasons = this.reasonLines(options, rules);
+    const candidates = this.rowCandidates(options);
+    const reasons = this.reasonLines(options, rules, candidates);
     const byTransaction = new Map<number, OptionRow[]>();
     for (const option of options) {
       const own = byTransaction.get(option.transaction_id);
@@ -426,9 +441,14 @@ export class ProposalService {
     }
     for (const [id, own] of byTransaction) {
       const nameOf = (option: OptionRow) => rules.get(option.rule_id)?.name ?? '';
+      // The sides a row gives are in the order their candidates were written, the closest amount first.
+      const placeOf = (option: OptionRow) => candidates.get(pairKey(option));
+      const byTarget = (a: OptionRow, b: OptionRow) => {
+        const [one, two] = [placeOf(a), placeOf(b)];
+        return one !== undefined && two !== undefined ? one - two : (a.target_id ?? 0) - (b.target_id ?? 0);
+      };
       const sorted = [...own].sort(
-        (a, b) =>
-          nameOf(a).localeCompare(nameOf(b)) || a.position - b.position || (a.target_id ?? 0) - (b.target_id ?? 0),
+        (a, b) => nameOf(a).localeCompare(nameOf(b)) || a.position - b.position || byTarget(a, b),
       );
       const byKey = new Map<string, OptionRow[]>();
       for (const option of sorted) {
@@ -466,9 +486,7 @@ export class ProposalService {
             const rule = rules.get(option.rule_id);
             if (!rule) return [];
             const lines = rule.conditions.map((condition) => reasonOf(condition, names));
-            const reason =
-              reasons.get(`${option.transaction_id}|${option.with_rule_id ?? option.rule_id}|${option.target_id}`) ??
-              '';
+            const reason = reasons.get(pairKey(option)) ?? '';
             if (rule.kind !== 'custom')
               return [{ id: rule.id, name: `Built-in: ${rule.name}`, lines: [reason, ...lines] }];
             const own = { id: rule.id, name: rule.name, lines };
@@ -516,10 +534,43 @@ export class ProposalService {
   }
 
   /**
-   * The line of the reason of each option with a target, as the built-in rule says the match: by
-   * `transaction|rule|target`.
+   * The ids of the candidates of the rules of transfers that a row of a file made, by the key of their option: an
+   * option of a rule of the user that took a target has the candidate of its built-in rule.
    */
-  private reasonLines(options: OptionRow[], rules: Map<number, RuleRecord>): Map<string, string> {
+  private rowCandidates(options: OptionRow[]): Map<string, number> {
+    const withTarget = options.filter((option) => option.target_id !== null);
+    if (withTarget.length === 0) return new Map();
+    const rows = this.candidates.export({
+      selection: {
+        oneOf: [
+          { column: 'transaction_id', values: [...new Set(withTarget.map((option) => option.transaction_id))] },
+          {
+            column: 'rule_id',
+            values: [...new Set(withTarget.map((option) => option.with_rule_id ?? option.rule_id))],
+          },
+        ],
+      },
+      sort: [],
+    });
+    return new Map(
+      rows.flatMap((row): [string, number][] =>
+        row.same_row ? [[`${row.transaction_id}|${row.rule_id}|${row.target_transaction_id}`, row.id]] : [],
+      ),
+    );
+  }
+
+  /**
+   * The line of the reason of each option with a target, as the built-in rule says the match: by the key of the
+   * option.
+   * @param options - the options.
+   * @param rules - their rules, by id.
+   * @param byRow - the candidates a row of a file made, as `rowCandidates` gives them.
+   */
+  private reasonLines(
+    options: OptionRow[],
+    rules: Map<number, RuleRecord>,
+    byRow: Map<string, number>,
+  ): Map<string, string> {
     const withTarget = options.filter((option) => option.target_id !== null);
     if (withTarget.length === 0) return new Map();
     const ids = [...new Set(withTarget.flatMap((option) => [option.transaction_id, option.target_id as number]))];
@@ -529,15 +580,7 @@ export class ProposalService {
     const rate = this.rateOf();
     const accounts = this.ownAccounts();
     const out = new Map<string, string>();
-    // A pair the row of a file did not make is read without its rows: two of the targets alone look like a whole row.
-    const byRow = new Set(
-      this.candidates
-        .export({
-          selection: { oneOf: [{ column: 'id', values: withTarget.map((option) => option.id) }] },
-          sort: [],
-        })
-        .flatMap((candidate) => (candidate.same_row ? [candidate.id] : [])),
-    );
+    // A transfer the row of a file did not make is read without its rows.
     const bare = (row: BuiltInTransaction): BuiltInTransaction => ({ ...row, rows: [] });
     // A line is worked out among all the targets of the transaction by the rule: one alone reads as the only one.
     const pools = new Map<string, BuiltInTransaction[]>();
@@ -550,12 +593,18 @@ export class ProposalService {
       const rule = rules.get(option.with_rule_id ?? option.rule_id);
       const [transaction, target] = [rows.get(option.transaction_id), rows.get(option.target_id as number)];
       if (!rule || !finds(rule) || !transaction || !target) continue;
+      const key = pairKey(option);
+      // The rest of the row is not read here, so the line of its sides is worked out of the two alone.
+      if (transfers(rule) && byRow.has(key)) {
+        out.set(key, rowLine(transaction, target, rate));
+        continue;
+      }
       const all = [transaction, ...(pools.get(`${option.transaction_id}|${rule.id}`) ?? [target])];
-      const [subject, ...others] = transfers(rule) && !byRow.has(option.id) ? all.map(bare) : all;
+      const [subject, ...others] = transfers(rule) ? all.map(bare) : all;
       const found = targetsOf(this.builtInRule(rule), subject, [subject, ...others], rate, accounts).find(
         (each) => each.target === target.id,
       );
-      out.set(`${option.transaction_id}|${rule.id}|${target.id}`, found?.line ?? '');
+      out.set(key, found?.line ?? '');
     }
     return out;
   }
@@ -688,7 +737,8 @@ export class ProposalService {
    * Writes again the candidates of built-in rules of transactions: each target of a rule that fits a transaction by
    * its conditions.
    * @param subjects - the transactions whose candidates are written again.
-   * @param rules - the built-in rules written again.
+   * @param rules - the built-in rules written again; the two rules of transfers always together, as the row of a file
+   * gives a transaction its side by either of them.
    * @param universe - every transaction the rules look among.
    * @param deleted - the candidates of the rules were deleted already, for every transaction.
    */
@@ -707,13 +757,15 @@ export class ProposalService {
     const rate = this.rateOf();
     const institutions = new Map(this.accounts.choices().map((account) => [account.id, account.institution_id]));
     const accounts = this.ownAccounts();
-    const written: CandidateInsert[] = [];
-    for (const rule of enabled) {
-      const own = this.builtInRule(rule);
-      // Whether the conditions of the rule fit a transaction, each checked once. Those of Opposite side of cash
-      // transfer are not checked on a transaction of a place of cash: no bank wrote it.
+    // The fee of a row is told by the limit of Commission of transaction, also while the rule is disabled.
+    const feePercent = enabled.some(transfers) ? (this.rules.builtIn('commission').close_percent ?? 0) : 0;
+    /**
+     * Whether the conditions of a rule fit a transaction, each checked once. Those of Opposite side of cash transfer
+     * are not checked on a transaction of a place of cash: no bank wrote it.
+     */
+    const fitsOf = (rule: RuleRecord) => {
       const fit = new Map<number, boolean>();
-      const within = (row: BuiltInTransaction): boolean => {
+      return (row: BuiltInTransaction): boolean => {
         const known = fit.get(row.id);
         if (known !== undefined) return known;
         const read = { ...(row as unknown as TransactionDto), institution_id: institutions.get(row.account_id) ?? -1 };
@@ -723,6 +775,11 @@ export class ProposalService {
         fit.set(row.id, answer);
         return answer;
       };
+    };
+    const written: CandidateInsert[] = [];
+    for (const rule of enabled) {
+      const own = this.builtInRule(rule);
+      const within = fitsOf(rule);
       // The rules of transfers look only among the transactions their conditions fit, and find the pairs of a
       // transaction once for the whole refresh: the time reads those of its targets too.
       const narrowed = transfers(rule) && rule.conditions.length > 0;
@@ -731,8 +788,15 @@ export class ProposalService {
         const pool = universe.poolOf(rule, row);
         return narrowed ? pool.filter(within) : pool;
       };
+      const other = transfers(rule) && enabled.find((each) => transfers(each) && each.id !== rule.id);
+      const rows = {
+        rowOf: (row: BuiltInTransaction) => universe.rowOf(row),
+        fits: within,
+        fee_percent: feePercent,
+        ...(other ? { other: { rule: this.builtInRule(other), fits: fitsOf(other) } } : {}),
+      };
       const find = transfers(rule)
-        ? transferFinder(own, poolOf, rate, accounts)
+        ? transferFinder(own, poolOf, rows, rate, accounts)
         : (subject: BuiltInTransaction) => targetsOf(own, subject, poolOf(subject), rate, accounts);
       for (const subject of subjects) {
         if (!seeks(own, subject) || !within(subject)) continue;
@@ -817,8 +881,11 @@ export class ProposalService {
       .filter(({ own: kind }) => all.some((row) => seeks(kind, row)));
     // The transactions around a date are the same for every transaction of that date.
     const chained = new Set<string>();
-    for (const row of of) {
-      if (own.has(row.id) && universe.byId.has(row.id)) out.set(row.id, row);
+    for (const row of of) if (own.has(row.id) && universe.byId.has(row.id)) out.set(row.id, row);
+    // A transaction decides for the others of its row whether they are a fee or have a side there, and so whether a
+    // transfer outside the row may have them.
+    const changed = rules.some(transfers) ? new Set(of.flatMap((row) => [row, ...universe.rowOf(row)])) : of;
+    for (const row of changed) {
       for (const { rule, own: kind } of builtIn) {
         if (!reaches(kind, row)) continue;
         for (const each of universe.poolOf(rule, row))
@@ -907,14 +974,19 @@ export class ProposalService {
   }
 
   /**
-   * Writes the candidates of the rules again, against every transaction; a disabled rule gets none.
+   * Writes the candidates of the rules again, against every transaction; a disabled rule gets none. With one of the
+   * rules of transfers the other one is written again too, as each reads which sides a row gives by the other, and with
+   * Commission of transaction both, as its close percent tells the fee of a row from a side.
    * @param ids - the rules that were written.
    */
   private refreshRules(ids: number[]): void {
     if (ids.length === 0) return;
     const written = this.rules.all(ids);
     const custom = written.filter((rule) => !finds(rule));
-    const builtIn = written.filter(finds);
+    const changed = written.filter(finds);
+    const builtIn = changed.some((rule) => transfers(rule) || rule.kind === 'commission')
+      ? [...changed.filter((rule) => !transfers(rule)), this.rules.builtIn('transfer'), this.rules.builtIn('cash')]
+      : changed;
     if (custom.length > 0) {
       this.candidates.delete({ oneOf: [{ column: 'rule_id', values: custom.map((rule) => rule.id) }] });
       if (custom.some((rule) => rule.enabled)) {

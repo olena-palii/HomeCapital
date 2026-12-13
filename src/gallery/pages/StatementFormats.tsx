@@ -79,6 +79,9 @@ const accounts: Record<string, string[]> = {
   '5': ['Brokerage'],
 };
 
+/** Invented accounts a step of any institution may set, as the other side of its rows. */
+const otherSides = ['Cash - Wallet', 'Coinplace - Main'];
+
 /** The icon of an invented account, by its name. */
 const accountIcon = (name: string) =>
   name.includes('card') || name.includes('Card') ? CreditCard : name === 'Savings' ? PiggyBank : Wallet;
@@ -114,7 +117,9 @@ const fields: WizardField[] = [
     control: {
       start: '',
       render: ({ value, onChange, values, none }) => {
-        const own = accounts[typeof values.bank === 'string' ? values.bank : ''] ?? [];
+        const ofBank = accounts[typeof values.bank === 'string' ? values.bank : ''] ?? [];
+        // The account of the file is one of the institution; a step may also set the other side of its rows.
+        const own = none === undefined ? [...ofBank, ...otherSides] : ofBank;
         const chosen = typeof value === 'string' && own.includes(value) ? value : undefined;
         // The option of no account, which the statement wizard asks for, is chosen while no account is.
         return (
@@ -131,7 +136,7 @@ const fields: WizardField[] = [
         );
       },
       text: (value, values) => {
-        const own = accounts[typeof values.bank === 'string' ? values.bank : ''] ?? [];
+        const own = [...(accounts[typeof values.bank === 'string' ? values.bank : ''] ?? []), ...otherSides];
         return typeof value === 'string' && own.includes(value) ? value : '';
       },
     },
@@ -583,6 +588,21 @@ const card = formatOf(1);
 const cardFile = readScenario('untaken', card);
 const cardRead = applyFormat(cardFile.rows, card, keys);
 
+/** The card format with a step that writes the other side of its refunds on an account of a crypto exchange. */
+const cardBothSides: StoredFormat = {
+  ...card,
+  steps: [
+    ...card.steps,
+    {
+      ...card.steps[0],
+      name: 'P2P to exchange',
+      filters: [{ column: 'Kind', condition: 'one-of', values: ['Refund'] }],
+      fixed: { acct: 'Coinplace - Main' },
+      sign: 'invert',
+    },
+  ],
+};
+
 /** The current account of Westbank, whose step Money out sets no account. */
 const westbank = formatOf(5);
 const westbankFile = readScenario('in-out', westbank);
@@ -786,6 +806,18 @@ export function StatementWizardPage() {
               checked={false}
             />
           </Screen>
+          <Screen title="Steps: a step that sets an account of a crypto exchange" steps={wizardSteps} current={2}>
+            <StepsStep
+              steps={stepItems(cardBothSides, cardFile.rows, card.account)}
+              accountColumn
+              untaken={cardRead.untaken}
+              onEdit={noop}
+              onDelete={noop}
+              onAdd={noop}
+              onDownload={noop}
+              checked={false}
+            />
+          </Screen>
           <Screen title="Steps: No format, no step yet" steps={wizardSteps} current={2}>
             <StepsStep
               steps={[]}
@@ -849,6 +881,21 @@ export function StatementWizardPage() {
               onChange={noop}
               others={[card.steps[1].name]}
               taken={cardRead.steps[0]}
+              checkRequired
+              mode={modes[0]}
+              onBack={noop}
+              onDone={noop}
+            />
+          </Screen>
+          <Screen title="A step: Map, with an account of a crypto exchange set for every row" bare>
+            <StepView
+              fields={fields}
+              rows={cardFile.rows}
+              hasFile
+              setup={setupOf(cardBothSides.steps[2], cardFile.rows[0] ?? [])}
+              onChange={noop}
+              others={card.steps.map((step) => step.name)}
+              taken={applyFormat(cardFile.rows, cardBothSides, keys).steps[2]}
               checkRequired
               mode={modes[0]}
               onBack={noop}

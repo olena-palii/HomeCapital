@@ -296,7 +296,7 @@ export function StatementWizard({
   const accountOf = (draft: Draft): string | undefined => {
     if (!accountField || draft.account === undefined) return undefined;
     const text = accountField.control
-      ? accountField.control.text(draft.account, accountValues(draft))
+      ? (accountField.control.fileText ?? accountField.control.text)(draft.account, accountValues(draft))
       : typed(draft.account);
     return text.trim() === '' ? undefined : text;
   };
