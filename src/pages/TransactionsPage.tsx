@@ -523,6 +523,10 @@ const importControls = {
           />
         ),
       text: (value, values) => heldOf(value, ofStep(values)),
+      otherSide: (text, values) => {
+        const account = (page.choices.accounts ?? []).find((each) => String(each.id) === text);
+        return account !== undefined && String(account.institution_id) !== values.institution_id;
+      },
       fileText: (value, values) => heldOf(value, ofInstitution(values)),
       // A format keeps the card picked on Format, and opens with it.
       card: {
@@ -826,6 +830,7 @@ function withoutInstitution(step: StepRows): StatementStep {
     rows: step.rows.map((row) => row.filter((_, index) => keep[index])),
     columns: Object.fromEntries(Object.entries(step.columns).filter(([, key]) => key !== 'institution_id')),
     ...(step.amount_includes_commission ? { amount_includes_commission: true } : {}),
+    ...(step.commission_paid_by ? { commission_paid_by: step.commission_paid_by } : {}),
     positions: step.positions,
   };
 }

@@ -18,6 +18,8 @@ export type StoredFormatStep = {
   sign: string;
   /** The amount of a row includes its commission; absent is false. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission, `other-side`; absent is the account of the row. */
+  commission_paid_by?: string;
 };
 
 /**

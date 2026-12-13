@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Building2, CreditCard, FileText, Landmark, PiggyBank, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { applyFormat, fittingFormats, readCsv, stepCounts } from '../../csv';
-import type { ImportMode, StatementFormat, StepRows, StoredFormat } from '../../csv';
+import type { AmountSign, CommissionPayer, ImportMode, StatementFormat, StepRows, StoredFormat } from '../../csv';
 import { Button, Checkbox, DateField, EmptyState, FormRow, Select } from '../../components/base';
 import {
   FilterStep,
@@ -670,6 +670,38 @@ function TypedFilter() {
   );
 }
 
+/** Filter of a step that maps the commission: whether the amount includes it, and who paid it. */
+function CommissionFilter({
+  sign = 'as-is',
+  checked: startChecked,
+  payer: startPayer = 'this-account',
+}: {
+  sign?: AmountSign;
+  checked: boolean;
+  payer?: CommissionPayer;
+}) {
+  const [checked, setChecked] = useState(startChecked);
+  const [payer, setPayer] = useState(startPayer);
+  return (
+    <FilterStep
+      rows={[card.header]}
+      sign={sign}
+      onSignChange={noop}
+      includesCommission={{
+        checked,
+        disabled: sign === 'absolute' && payer === 'this-account',
+        onChange: setChecked,
+        payer,
+        onPayerChange: setPayer,
+      }}
+      filters={[]}
+      onFiltersChange={noop}
+      typed
+      kept={0}
+    />
+  );
+}
+
 /** The formats kept in memory, and storing one there. */
 function useFormats() {
   const [formats, setFormats] = useState(kept);
@@ -1079,6 +1111,22 @@ export function FormatEditorPage() {
           </Screen>
           <Screen title="A step: Filter with typed values, without a sample file" steps={stepViewSteps} current={1}>
             <TypedFilter />
+          </Screen>
+          <Screen title="Filter: an amount that may include the commission" steps={stepViewSteps} current={1}>
+            <CommissionFilter checked={false} />
+          </Screen>
+          <Screen title="Filter: the commission paid by this account" steps={stepViewSteps} current={1}>
+            <CommissionFilter checked />
+          </Screen>
+          <Screen
+            title="Filter: the commission paid by the other side, with a sign that removes the minus"
+            steps={stepViewSteps}
+            current={1}
+          >
+            <CommissionFilter checked payer="other-side" sign="absolute" />
+          </Screen>
+          <Screen title="Filter: this account and a sign that removes the minus" steps={stepViewSteps} current={1}>
+            <CommissionFilter checked sign="absolute" />
           </Screen>
           <Screen title="Preview without a sample file" steps={editorSteps} current={2}>
             <EmptyState icon={FileText} text="The preview is available only with a sample file." className="py-16" />

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { missingGroups, missingRequired } from '../../../csv';
-import type { FieldGroup, ImportMode, StepRows } from '../../../csv';
+import type { CommissionPayer, FieldGroup, ImportMode, StepRows } from '../../../csv';
 import { FileText } from 'lucide-react';
 import { Button, DialogBody, DialogFooter, EmptyState, TextInput } from '../../base';
 import { FilterStep } from './FilterStep';
-import { commissionOffered, nameIssue, unsignedRules } from './formatSteps';
+import { commissionFits, commissionOffered, nameIssue, payerOf } from './formatSteps';
 import type { StepSetup } from './formatSteps';
 import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
@@ -76,6 +76,7 @@ export function StepView({
   const current = phases.findIndex((each) => each.phase === phase);
   const amountKey = fields.find((field) => field.amount)?.key;
   const issue = nameIssue(setup.name, others);
+  const payer = payerOf(setup, fields, context);
   // The institution is set on Format, for every step: Map leaves it out.
   const mapped = fields.filter((field) => !field.institution);
   // Map asks the groups of `oneOf` in the words it asks them without a mode.
@@ -144,8 +145,10 @@ export function StepView({
                   ? {
                       includesCommission: {
                         checked: setup.amount_includes_commission === true,
-                        disabled: unsignedRules.includes(setup.sign),
+                        disabled: !commissionFits(setup.sign, payer),
                         onChange: (checked: boolean) => onChange({ ...setup, amount_includes_commission: checked }),
+                        payer,
+                        onPayerChange: (chosen: CommissionPayer) => onChange({ ...setup, commission_paid_by: chosen }),
                       },
                     }
                   : {})}

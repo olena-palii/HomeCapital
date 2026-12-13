@@ -3,6 +3,7 @@ import type { WizardField } from './MapStep';
 import type {
   AmountSign,
   ColumnFilter,
+  CommissionPayer,
   FieldGroup,
   FixedValues,
   FormatFilter,
@@ -24,6 +25,8 @@ export type StepSetup = {
   filters: ColumnFilter[];
   /** The amount of a row includes its commission; written to the step only while `commissionOffered` gives true and the sign keeps the minus. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission, as chosen by hand; without it the account of the step decides (`payerOf`). */
+  commission_paid_by?: CommissionPayer;
 };
 
 /**
@@ -43,15 +46,47 @@ export function formatFilters(filters: ColumnFilter[], header: string[]): Format
 }
 
 /**
- * A step of a format as Map and Filter hold it.
- * @param header - the header row of the file.
+ * Who paid the commission of a step until it is chosen by hand: the other side when the step sets an account of
+ * another institution, else this account.
+ * @param fixed - the values of the step set by hand.
+ * @param fields - the fields of the statement: the account among them.
+ * @param context - what the control of the account reads: the institution of the format.
  */
-export function setupOf(step: FormatStep, header: string[]): StepSetup {
+function startingPayer(fixed: FixedValues, fields: WizardField[], context: Record<string, unknown>): CommissionPayer {
+  const field = fields.find((each) => each.account);
+  const account = field ? (fixed[field.key] ?? '').trim() : '';
+  return account !== '' && field?.control?.otherSide?.(account, context) ? 'other-side' : 'this-account';
+}
+
+/** Who paid the commission of a step: the choice made by hand, else the one its account starts with. */
+export function payerOf(
+  setup: StepSetup,
+  fields: WizardField[],
+  context: Record<string, unknown> = {},
+): CommissionPayer {
+  return setup.commission_paid_by ?? startingPayer(setup.fixed, fields, context);
+}
+
+/**
+ * A step of a format as Map and Filter hold it. Who paid the commission counts as chosen by hand when it is not what
+ * the account of the step starts with.
+ * @param header - the header row of the file.
+ * @param fields - the fields of the statement.
+ * @param context - what the control of the account reads: the institution of the format.
+ */
+export function setupOf(
+  step: FormatStep,
+  header: string[],
+  fields: WizardField[] = [],
+  context: Record<string, unknown> = {},
+): StepSetup {
   const mapping: Mapping = {};
   for (const [name, key] of Object.entries(step.columns)) {
     const index = columnIndex(header, name);
     if (index !== -1) mapping[index] = key;
   }
+  const payer = step.commission_paid_by ?? 'this-account';
+  const chosen = step.amount_includes_commission === true && payer !== startingPayer(step.fixed, fields, context);
   return {
     name: step.name,
     mapping,
@@ -60,11 +95,16 @@ export function setupOf(step: FormatStep, header: string[]): StepSetup {
     sign: step.sign,
     filters: columnFilters(step.filters, header),
     amount_includes_commission: step.amount_includes_commission === true,
+    ...(chosen ? { commission_paid_by: payer } : {}),
   };
 }
 
-/** The rules of the sign that remove the minus of money out: the commission cannot be taken out of their amounts. */
-export const unsignedRules: AmountSign[] = ['absolute', 'negative', 'non-positive'];
+/** The rules of the sign that remove the minus of money out. */
+const unsignedRules: AmountSign[] = ['absolute', 'negative', 'non-positive'];
+
+/** Whether the commission can be taken out of the amounts of a sign: one this account paid needs the minus kept. */
+export const commissionFits = (sign: AmountSign, payer: CommissionPayer) =>
+  payer === 'other-side' || !unsignedRules.includes(sign);
 
 /**
  * Whether Filter of a step offers that its amount includes the commission: while the step maps the amount to a column
@@ -83,14 +123,19 @@ export function commissionOffered(setup: StepSetup, fields: WizardField[]): bool
  * A step of a format from what Map and Filter hold; the amount includes the commission only while Filter offers it.
  * @param header - the header row of the file.
  * @param fields - the fields of the statement.
+ * @param context - what the control of the account reads: the institution of the format.
  */
-export function stepOf(setup: StepSetup, header: string[], fields: WizardField[] = []): { step: FormatStep } {
+export function stepOf(
+  setup: StepSetup,
+  header: string[],
+  fields: WizardField[] = [],
+  context: Record<string, unknown> = {},
+): { step: FormatStep } {
   const columns = Object.fromEntries(Object.entries(setup.mapping).map(([index, key]) => [header[Number(index)], key]));
   const fixed = Object.fromEntries(Object.entries(setup.fixed).filter(([, value]) => value.trim() !== ''));
+  const payer = payerOf(setup, fields, context);
   const included =
-    setup.amount_includes_commission === true &&
-    commissionOffered(setup, fields) &&
-    !unsignedRules.includes(setup.sign);
+    setup.amount_includes_commission === true && commissionOffered(setup, fields) && commissionFits(setup.sign, payer);
   return {
     step: {
       name: setup.name.trim(),
@@ -99,6 +144,7 @@ export function stepOf(setup: StepSetup, header: string[], fields: WizardField[]
       fixed,
       sign: setup.sign,
       ...(included ? { amount_includes_commission: true } : {}),
+      ...(included && payer === 'other-side' ? { commission_paid_by: payer } : {}),
     },
   };
 }
@@ -192,6 +238,8 @@ export type StepDetails = {
   sign: string;
   /** The amount includes the commission, which the import takes out. */
   includesCommission: boolean;
+  /** Who paid that commission. */
+  commissionPaidBy: CommissionPayer;
   /** The filters: the column, the name of the condition, and its values (the text of a text condition). */
   filters: { column: string; condition: string; values: string[] }[];
 };
@@ -224,6 +272,7 @@ export function stepDetails(
     columns: Object.entries(step.columns).map(([column, key]) => ({ column, field: labels[key] ?? key })),
     sign: signs[step.sign],
     includesCommission: step.amount_includes_commission === true,
+    commissionPaidBy: step.commission_paid_by ?? 'this-account',
     filters: step.filters.map((each) => ({
       column: each.column,
       condition: conditionLabels[each.condition],

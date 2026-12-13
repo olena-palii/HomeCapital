@@ -516,3 +516,50 @@ describe('StatementFormatService: sample files', () => {
     },
   );
 });
+
+describe('who paid the commission an amount includes', () => {
+  it.each([
+    { side: 'bank', amount: '-2010', commission: '10', sign: 'as-is', stored: [-2000, 10] },
+    { side: 'bank', amount: '2010', commission: '10', sign: 'invert', stored: [-2000, 10] },
+    { side: 'bank', amount: '45152.94', commission: '100.76', sign: 'as-is', stored: [45253.7, 100.76] },
+    { side: 'Cash', amount: '-2010', commission: '10', sign: 'invert', stored: [2000, null] },
+    { side: 'Cash', amount: '-2010', commission: '10', sign: 'absolute', stored: [2000, null] },
+  ] as const)(
+    'a row of $amount with a commission of $commission, read with $sign on the $side side, is stored as $stored.0',
+    ({ side, amount, commission, sign, stored }) => {
+      const services = newServices();
+      const { north, current } = bank(services);
+      const cash = addAccount(services, { name: 'Purse', currency: 'EUR' });
+      const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+      const format = unwrap(
+        services.statementFormats.create({
+          name: 'Card',
+          institution_id: north.id,
+          account: String(current.id),
+          header: Object.keys(columns),
+          steps: [
+            step('Step', columns, {
+              sign,
+              amount_includes_commission: true,
+              ...(side === 'Cash' ? { commission_paid_by: 'other-side', fixed: { account_id: String(cash.id) } } : {}),
+            }),
+          ],
+        }),
+      );
+      const { steps } = applyFormat([Object.keys(columns), ['2026-03-02', amount, commission]], format, {
+        amount: 'original_amount',
+        currency: 'original_currency',
+      });
+      expect(steps.map((each) => services.transactions.statementAmounts(each))).toEqual([[stored[0]]]);
+      unwrap(
+        services.transactions.importStatement(steps, {
+          institution_id: north.id,
+          account_id: current.id,
+          file_name: 'statement.csv',
+        }),
+      );
+      const { items } = services.transactions.list();
+      expect(items.map((each) => [each.original_amount, each.bank_commission_amount])).toEqual([stored]);
+    },
+  );
+});

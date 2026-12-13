@@ -223,6 +223,21 @@ describe('applyFormat', () => {
     expect('amount_includes_commission' in other).toBe(false);
   });
 
+  it('a step hands on who paid the commission only when it is the other side', () => {
+    const included = { amount_includes_commission: true };
+    const columns = { Date: 'day', Amount: 'sum' };
+    const [cash, own] = applyFormat(
+      card,
+      cardFormat([
+        step(columns, { name: 'Cash', ...included, commission_paid_by: 'other-side' }),
+        step(columns, { name: 'Card', ...included }),
+      ]),
+      keys,
+    ).steps;
+    expect(cash.commission_paid_by).toBe('other-side');
+    expect('commission_paid_by' in own).toBe(false);
+  });
+
   it('a value set by hand comes as a column of its own with that value in every row', () => {
     const fees = step(
       { Date: 'day', Amount: 'sum' },

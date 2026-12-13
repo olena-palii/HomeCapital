@@ -212,7 +212,7 @@ export function FormatEditor({
     const header = sample ? (sample.rows[0] ?? []) : held.header;
     setEdit({
       ...(stored
-        ? setupOf(stored, held.header)
+        ? setupOf(stored, held.header, fields, accountValues)
         : newSetup(header, fields, modeOf(institutions, modes, held.institution))),
       target,
     });
@@ -221,7 +221,7 @@ export function FormatEditor({
   /** Puts the step of the step view back in its place, or adds it after the others. */
   const done = (current: Edit) => {
     setEdit(null);
-    const { step } = stepOf(current, held.header, fields);
+    const { step } = stepOf(current, held.header, fields, accountValues);
     const steps =
       current.target < held.steps.length
         ? held.steps.map((each, index) => (index === current.target ? step : each))
@@ -263,7 +263,9 @@ export function FormatEditor({
           setup={edit}
           onChange={(setup) => setEdit({ ...edit, ...setup })}
           others={held.steps.filter((_, index) => index !== edit.target).map((step) => step.name)}
-          taken={applyFormat(rows, formatOf(held, [stepOf(edit, held.header, fields).step]), keys).steps[0]}
+          taken={
+            applyFormat(rows, formatOf(held, [stepOf(edit, held.header, fields, accountValues).step]), keys).steps[0]
+          }
           checkRequired
           oneOf={needed}
           mode={modeOf(institutions, modes, held.institution)}

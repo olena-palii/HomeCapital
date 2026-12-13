@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { distinctValues } from '../../../csv';
-import type { AmountSign, ColumnFilter } from '../../../csv';
-import { Button, Checkbox, IconButton, MultiSelect, Select, TextInput } from '../../base';
+import type { AmountSign, ColumnFilter, CommissionPayer } from '../../../csv';
+import { Button, Checkbox, IconButton, MultiSelect, Select, TextInput, ToggleGroup } from '../../base';
 import type { SelectOption } from '../../base';
 import { signLabels } from './formatSteps';
 import { RowCount } from './RowCount';
@@ -11,6 +11,12 @@ const signOptions: SelectOption<AmountSign>[] = (Object.keys(signLabels) as Amou
   value,
   label: signLabels[value],
 }));
+
+/** Who paid the commission an amount includes. */
+const payerOptions: SelectOption<CommissionPayer>[] = [
+  { value: 'this-account', label: 'This account' },
+  { value: 'other-side', label: 'The other side' },
+];
 
 type Condition = ColumnFilter['condition'];
 
@@ -43,8 +49,15 @@ export type FilterStepProps = {
   /** What the import does with the sign of the amount; without it the file has no amount column to read. */
   sign?: AmountSign;
   onSignChange: (sign: AmountSign) => void;
-  /** Whether the amount includes the commission, under Amount; none hides the checkbox. */
-  includesCommission?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
+  /** Whether the amount includes the commission, under Amount, and who paid it; none hides the checkbox. */
+  includesCommission?: {
+    checked: boolean;
+    disabled: boolean;
+    onChange: (checked: boolean) => void;
+    /** Who paid the commission, shown while the checkbox is ticked. */
+    payer: CommissionPayer;
+    onPayerChange: (payer: CommissionPayer) => void;
+  };
   /** The filters, in the order they were added. */
   filters: ColumnFilter[];
   onFiltersChange: (filters: ColumnFilter[]) => void;
@@ -129,10 +142,29 @@ export function FilterStep({
             disabled={includesCommission.disabled}
             onChange={includesCommission.onChange}
           />
+          {(includesCommission.disabled || !includesCommission.checked) && (
+            <p className="font-caption text-text-muted">
+              {includesCommission.disabled
+                ? 'Not available while Amount removes the minus.'
+                : 'The commission is taken out of the amount: -1010 with a commission of 10 is imported as -1000.'}
+            </p>
+          )}
+        </div>
+      )}
+      {includesCommission?.checked && (
+        <div className="flex flex-col gap-1">
+          <ToggleGroup
+            type="single"
+            label="Commission paid by"
+            value={includesCommission.payer}
+            options={payerOptions}
+            onChange={includesCommission.onPayerChange}
+          />
           <p className="font-caption text-text-muted">
-            {includesCommission.disabled
-              ? 'Not available while Amount removes the minus.'
-              : 'The commission is taken out of the amount: -1010 with a commission of 10 is imported as -1000.'}
+            This account: -1010 with a commission of 10 is imported as -1000.
+          </p>
+          <p className="font-caption text-text-muted">
+            The other side: 1010 with a commission of 10 is imported as 1000, without the commission.
           </p>
         </div>
       )}

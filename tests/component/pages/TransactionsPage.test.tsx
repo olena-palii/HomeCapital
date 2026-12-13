@@ -1344,6 +1344,51 @@ describe('Transactions page import', () => {
     await expect.element(value).toHaveTextContent('Select account...');
   });
 
+  it('a commission of a step on Cash or an exchange starts as paid by the other side, one of an own account by this account, and the service gets it', async () => {
+    const statementAmounts = vi.fn<Api['transactions']['statementAmounts']>(() => Promise.resolve([1000]));
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({ imported: 1 }) }),
+    );
+    const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+    const format: StoredFormat = {
+      ...bothSides,
+      header: Object.keys(columns),
+      steps: bothSides.steps.map((step) => ({ ...step, columns })),
+    };
+    installApi({
+      accounts: { choices: everyAccount },
+      institutions: { choices: () => Promise.resolve([CASH, BINANCE, MONO].map((each) => institution(each))) },
+      statementFormats: { all: () => Promise.resolve([format]) },
+      transactions: { list: listStub(), importStatement, statementAmounts },
+    });
+    const screen = await render(page());
+    const file = new File(['Date,Amount,Commission\n2025-03-01,-1010,10\n'], 'march.csv', { type: 'text/csv' });
+    const wizard = await openWizard(screen, file);
+    const next = () => wizard.getByRole('button', { name: 'Next' }).click();
+    await next();
+    for (const [name, payer] of [
+      ['Savings', 'This account'],
+      ['P2P to exchange', 'The other side'],
+    ]) {
+      await stepRow(wizard, name).getByRole('button', { name: 'Edit' }).click();
+      await next();
+      await wizard.getByRole('checkbox', { name: 'Amount includes commission' }).click();
+      await expect.element(wizard.getByRole('radio', { name: payer })).toBeChecked();
+      await next();
+      await wizard.getByRole('button', { name: 'Done' }).click();
+    }
+    expect(statementAmounts.mock.lastCall?.[0]).toMatchObject({ commission_paid_by: 'other-side' });
+    await next();
+    await wizard.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => importStatement.mock.calls.length).toBe(1);
+    const [steps] = importStatement.mock.lastCall ?? [];
+    expect(steps?.map((step) => [step.amount_includes_commission, step.commission_paid_by])).toEqual([
+      [undefined, undefined],
+      [true, undefined],
+      [true, 'other-side'],
+    ]);
+  });
+
   it('the list of steps names an account of another institution with its institution', async () => {
     const wizard = await openWithSides();
     await wizard.getByRole('button', { name: 'Next' }).click();

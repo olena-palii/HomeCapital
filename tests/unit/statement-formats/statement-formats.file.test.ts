@@ -412,4 +412,36 @@ describe('StatementFormatService: formats as a file', () => {
       undefined,
     ]);
   });
+
+  it('exported formats are imported with who paid the commission, written only when it is the other side; another value refuses the file', () => {
+    const { services } = withFile();
+    const { north, current } = northbank(services);
+    const columns = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+    const included = { columns, amount_includes_commission: true };
+    unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [
+            step({ name: 'Card', ...included }),
+            step({ name: 'Cash', ...included, sign: 'absolute', commission_paid_by: 'other-side' }),
+          ],
+        }),
+      ),
+    );
+    const text = services.statementFormats.toFile();
+    const steps = formatsOf(text)[0].steps as Record<string, unknown>[];
+    expect('commission_paid_by' in steps[0]).toBe(false);
+    expect(steps[1].commission_paid_by).toBe('other-side');
+
+    const clean = withFile().services;
+    northbank(clean);
+    unwrap(clean.statementFormats.importFile(text));
+    expect(clean.statementFormats.all()[0].steps).toEqual(services.statementFormats.all()[0].steps);
+
+    expect(clean.statementFormats.importFile(text.replace('"other-side"', '"nobody"'), { replace: true })).toEqual({
+      ok: false,
+      issues: [{ message: 'The file is not a file of statement formats' }],
+    });
+  });
 });

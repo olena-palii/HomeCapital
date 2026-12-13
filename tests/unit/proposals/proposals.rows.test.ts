@@ -42,6 +42,46 @@ describe('ProposalService: the sides of a transfer in one row', () => {
     expect([lines('Bank'), lines('P2P')]).toEqual([['Same row of the statement'], ['Same row of the statement']]);
   });
 
+  it('a withdrawal whose amount includes the commission and its side on Cash are one transfer of one amount, and the commission is only on the bank', () => {
+    const { services, mono, black, cash, shown, lines } = rowsSetup();
+    const step = (note: string, account: { id: number }, amount: string) => ({
+      name: note,
+      rows: [
+        ['date', 'original_amount', 'original_currency', 'bank_commission_amount', 'bank_description', 'account_id'],
+        ['2026-03-03', amount, 'EUR', '10', note, String(account.id)],
+      ],
+      columns: Object.fromEntries(
+        [
+          'date',
+          'original_amount',
+          'original_currency',
+          'bank_commission_amount',
+          'bank_description',
+          'account_id',
+        ].map((key) => [key, key]),
+      ),
+      positions: [1],
+      amount_includes_commission: true,
+    });
+    unwrap(
+      services.transactions.importStatement(
+        [step('ATM', black, '-2010'), { ...step('Cash', cash, '2010'), commission_paid_by: 'other-side' as const }],
+        { institution_id: mono.id, file_name: 'statement.csv' },
+      ),
+    );
+    expect(
+      services.transactions
+        .list({ sortBy: 'id', sortOrder: 'asc' })
+        .items.map((each) => [each.bank_description, each.original_amount, each.bank_commission_amount]),
+    ).toEqual([
+      ['ATM', -2000, 10],
+      ['Cash', 2000, null],
+    ]);
+    expect(shown('ATM')).toEqual(['Transfer to Cash Wallet', 'sure']);
+    expect(shown('Cash')).toEqual(['Transfer from Monobank Black', 'sure']);
+    expect([lines('ATM'), lines('Cash')]).toEqual([['Same row of the statement'], ['Same row of the statement']]);
+  });
+
   it('two transactions that are the only ones of their row are a transfer whatever their amounts, and the reason says by how much they differ', () => {
     const { binance, rows, bank, shown, lines } = rowsSetup();
     rows([bank(-1000), { note: 'P2P', amount: 880, account: binance }]);

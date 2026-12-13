@@ -429,4 +429,61 @@ describe('StatementFormatService', () => {
       true,
     );
   });
+
+  const withFee = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
+
+  it('who paid the commission is read back only when it is the other side of a step whose amount includes it', () => {
+    const { services, north, current } = setup();
+    const included = { columns: withFee, amount_includes_commission: true };
+    const created = unwrap(
+      services.statementFormats.create(
+        format(north.id, {
+          account: String(current.id),
+          steps: [
+            step({ name: 'Cash', ...included, commission_paid_by: 'other-side' }),
+            step({ name: 'Card', ...included, commission_paid_by: 'this-account' }),
+            step({ name: 'Old', ...included }),
+            step({ name: 'Fees', columns: withFee, commission_paid_by: 'other-side' }),
+          ],
+        }),
+      ),
+    );
+    expect(services.statementFormats.get(created.id)?.steps).toEqual([
+      step({ name: 'Cash', ...included, commission_paid_by: 'other-side' }),
+      step({ name: 'Card', ...included }),
+      step({ name: 'Old', ...included }),
+      step({ name: 'Fees', columns: withFee }),
+    ]);
+  });
+
+  it('a commission paid by the other side takes every sign rule', () => {
+    const { services, north, current } = setup();
+    const signs = ['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive'] as const;
+    const steps = signs.map((sign) =>
+      step({
+        name: sign,
+        columns: withFee,
+        sign,
+        amount_includes_commission: true,
+        commission_paid_by: 'other-side',
+      }),
+    );
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps })).ok).toBe(true);
+  });
+
+  it('another payer of the commission is refused and names its step', () => {
+    const { services, north, current } = setup();
+    const steps = [
+      step({
+        name: 'Cash',
+        columns: withFee,
+        amount_includes_commission: true,
+        commission_paid_by: 'nobody' as 'other-side',
+      }),
+    ];
+    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps }))).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Cash": Commission paid by must be This account or The other side' }],
+    });
+  });
 });

@@ -25,7 +25,7 @@ export type StepPreviewProps = {
 export function StepPreview({ fields, step, previewAmounts }: StepPreviewProps) {
   const asked = step.amount_includes_commission === true && previewAmounts !== undefined;
   // The steps are made anew on each render: the amounts are asked again only when what they read changes.
-  const key = asked ? JSON.stringify([step.name, step.columns, step.rows]) : '';
+  const key = asked ? JSON.stringify([step.name, step.columns, step.rows, step.commission_paid_by]) : '';
   const [shown, setShown] = useState<{ key: string; amounts: (number | null)[] } | null>(null);
   useEffect(() => {
     if (!asked || !previewAmounts) return;

@@ -43,6 +43,11 @@ export type ValueControl = {
    */
   short?: (text: string, values: Record<string, unknown>) => string;
   /**
+   * Whether a value, as its text, is an account of another institution than the one of the statement: such a step
+   * writes the other side of its rows. None is without it.
+   */
+  otherSide?: (text: string, values: Record<string, unknown>) => boolean;
+  /**
    * A card picked beside the account of the file, kept with a format: the card the value holds, and the value of an
    * account with its card, to open a format with. None for a control without a card.
    */

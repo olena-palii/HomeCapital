@@ -8,6 +8,12 @@ export type FormatFilter =
   | { column: string; condition: 'one-of' | 'not-one-of'; values: string[] }
   | { column: string; condition: 'contains' | 'not-contains'; text: string };
 
+/**
+ * Who paid the commission an amount includes: the account of the row, or the other side of it, such as the bank account
+ * of a withdrawal whose row also writes the cash.
+ */
+export type CommissionPayer = 'this-account' | 'other-side';
+
 /** One named reading of a file: the rows it takes and how they are mapped. */
 export type FormatStep = {
   name: string;
@@ -21,6 +27,8 @@ export type FormatStep = {
   sign: AmountSign;
   /** The amount of a row includes its commission, which the import takes out; absent is false. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission; absent is the account of the row. */
+  commission_paid_by?: CommissionPayer;
 };
 
 /** Which end of a file holds its oldest row; `auto` reads it from the dates of the first and the last row. */
@@ -108,6 +116,8 @@ export type StepRows = {
   columns: Record<string, string>;
   /** The amount of a row includes its commission, which the import takes out; absent is false. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission; absent is the account of the row. */
+  commission_paid_by?: CommissionPayer;
   /** The number in the file of each row the step takes, 1 for the first row after the header. */
   positions: number[];
 };
@@ -149,6 +159,9 @@ export function applyFormat(
       positions: kept.map(({ number }) => number),
       ...withFixed([header, ...signed], columns, { ...headerCurrency(), ...given(each.fixed) }),
       ...(each.amount_includes_commission ? { amount_includes_commission: true } : {}),
+      ...(each.amount_includes_commission && each.commission_paid_by === 'other-side'
+        ? { commission_paid_by: each.commission_paid_by }
+        : {}),
     };
   });
   return { steps, untaken: [header, ...rows.slice(1).filter((row) => !taken.has(row))] };

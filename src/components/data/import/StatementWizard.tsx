@@ -283,13 +283,18 @@ export function StatementWizard({
   // The rows the step open in the step view takes, by its filters and its sign.
   const editing = step.kind === 'step' ? step.edit : undefined;
   const editTaken = useMemo(() => {
-    if (!editing || !rows) return undefined;
-    const { step: edited } = stepOf(editing, rows[0] ?? [], fields);
+    if (!editing || !rows || !draft) return undefined;
+    const { step: edited } = stepOf(
+      editing,
+      rows[0] ?? [],
+      fields,
+      institutionKey === undefined ? {} : { [institutionKey]: draft.institution },
+    );
     return applyFormat(rows, formatOf({ institution: '', steps: [edited], timeZone: UTC, rowOrder: 'auto' }), keys)
       .steps[0];
-  }, [editing, rows, keys, fields]);
+  }, [editing, rows, draft, keys, fields, institutionKey]);
 
-  /** What the account field reads the account of the file with: the institution of the draft. */
+  /** What the account field reads an account with: the institution of the draft. */
   const accountValues = (draft: Draft) => (institutionKey === undefined ? {} : { [institutionKey]: draft.institution });
 
   /** The account of the file as its field holds it; none while it is not chosen. */
@@ -351,7 +356,7 @@ export function StatementWizard({
       session: current.session,
       edit: {
         ...(stored
-          ? setupOf(stored, header)
+          ? setupOf(stored, header, fields, accountValues(draft))
           : newSetup(header, fields, modeOf(institutions, modes, draft.institution))),
         target,
       },
@@ -360,7 +365,7 @@ export function StatementWizard({
 
   /** The draft with the step of the step view put back in its place, or added after the others. */
   const done = ({ session, edit }: Extract<Step, { kind: 'step' }>) => {
-    const { step: edited } = stepOf(edit, session.loaded.rows[0] ?? [], fields);
+    const { step: edited } = stepOf(edit, session.loaded.rows[0] ?? [], fields, accountValues(session.draft));
     const steps =
       edit.target < session.draft.steps.length
         ? session.draft.steps.map((each, index) => (index === edit.target ? edited : each))

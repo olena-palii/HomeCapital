@@ -436,6 +436,110 @@ describe('TransactionService.importStatement: amount includes commission', () =>
   });
 });
 
+describe('TransactionService.importStatement: the commission paid by the other side', () => {
+  const COLUMNS = {
+    Date: 'date',
+    Amount: 'original_amount',
+    Commission: 'bank_commission_amount',
+    Currency: 'bank_commission_currency',
+    Type: 'bank_commission_type',
+    About: 'bank_commission_description',
+  };
+  const HEAD = Object.keys(COLUMNS);
+  const COMMISSION = ['bank_commission_amount', 'bank_commission_currency', 'bank_commission_type'];
+
+  /** A step whose amount includes the commission, paid by the other side; a row is an amount and commission cells. */
+  const other = (...rows: string[][]) => ({
+    ...stepOf([HEAD, ...rows.map((cells) => HEAD.map((_, i) => ['2026-03-10', ...cells][i] ?? ''))], 'Cash', COLUMNS),
+    amount_includes_commission: true,
+    commission_paid_by: 'other-side' as const,
+  });
+
+  it('is taken off the amount without its sign and is not stored', () => {
+    const { services, mono, black } = setup();
+    importSteps(services, mono.id, black.id, [
+      other(['2010', '10', 'EUR', 'OUR', 'ATM fee'], ['2010', '-10'], ['-990', '10'], ['1.1', '0.2']),
+    ]);
+    expect(picked(services, ['original_amount'])).toEqual(
+      [2000, 2000, -1000, 0.9].map((amount) => ({ original_amount: amount })),
+    );
+    expect(picked(services, [...COMMISSION, 'bank_commission_description'])[0]).toEqual({
+      bank_commission_amount: null,
+      bank_commission_currency: null,
+      bank_commission_type: null,
+      bank_commission_description: null,
+    });
+  });
+
+  it('this account, named or left out, adds the commission to the amount and keeps it', () => {
+    const { services, mono, black } = setup();
+    const { commission_paid_by: payer, ...leftOut } = other(['-2010', '10'], ['45152.94', '100.76']);
+    void payer;
+    importSteps(services, mono.id, black.id, [leftOut, { ...leftOut, commission_paid_by: 'this-account' }]);
+    const both = [
+      { original_amount: -2000, bank_commission_amount: 10 },
+      { original_amount: 45253.7, bank_commission_amount: 100.76 },
+    ];
+    expect(picked(services, ['original_amount', 'bank_commission_amount'])).toEqual([...both, ...both]);
+  });
+
+  it('a blank, dash, or zero commission keeps the amount, one that is not a number fails the row', () => {
+    const { services, mono, black } = setup();
+    const result = importSteps(services, mono.id, black.id, [
+      other(['25', ''], ['26', '-'], ['27', '0'], ['28', 'n/a']),
+    ]);
+    expect(picked(services, ['original_amount'])).toEqual([25, 26, 27].map((amount) => ({ original_amount: amount })));
+    expect(result.failed).toBe(1);
+  });
+
+  it('a commission in another currency than the row fails it', () => {
+    const { services, mono, black } = setup();
+    const result = importSteps(services, mono.id, black.id, [other(['5', '10 USD'], ['2010', '10', 'USD'])]);
+    const message = 'Commission in USD cannot be taken out of an amount in EUR';
+    expect([errorOf(result.failedRows, 1), errorOf(result.failedRows, 2)]).toEqual([message, message]);
+    expect(stored(services)).toEqual([]);
+  });
+
+  it('a commission larger than the amount fails the row, and one as large leaves an amount of 0', () => {
+    const { services, mono, black } = setup();
+    const result = importSteps(services, mono.id, black.id, [other(['5', '-10'], ['0', '10'], ['10', '10'])]);
+    expect([errorOf(result.failedRows, 1), errorOf(result.failedRows, 2)]).toEqual([
+      'Commission of 10 is larger than the amount of 5',
+      'Commission of 10 is larger than the amount of 0',
+    ]);
+    expect(picked(services, ['original_amount'])).toEqual([{ original_amount: 0 }]);
+  });
+
+  it('a commission larger than the amount on this account is added as it was', () => {
+    const { services, mono, black } = setup();
+    const step = { ...other(['-5', '10']), commission_paid_by: undefined };
+    expect(importSteps(services, mono.id, black.id, [step]).failed).toBe(0);
+    expect(picked(services, ['original_amount'])).toEqual([{ original_amount: 5 }]);
+  });
+
+  it('another value rejects the import, and nothing is stored', () => {
+    const { services, mono, black } = setup();
+    const step = { ...other(['2010', '10']), commission_paid_by: 'nobody' as 'other-side' };
+    expect(
+      services.transactions.importStatement([step], {
+        institution_id: mono.id,
+        account_id: black.id,
+        file_name: 'statement.csv',
+      }),
+    ).toEqual({
+      ok: false,
+      issues: [{ field: 'steps', message: 'Step "Cash": Commission paid by must be This account or The other side' }],
+    });
+    expect(stored(services)).toEqual([]);
+  });
+
+  it('a row imported again is a duplicate', () => {
+    const { services, mono, black } = setup();
+    importSteps(services, mono.id, black.id, [other(['2010', '10'])]);
+    expect(importSteps(services, mono.id, black.id, [other(['2010', '10'])]).duplicates).toBe(1);
+  });
+});
+
 describe('TransactionService.importStatement: the row of a statement', () => {
   it('two transactions made by two steps from one row of a file keep the same row number, and those of two rows keep two', () => {
     const { services, mono, black } = setup();

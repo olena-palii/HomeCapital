@@ -119,6 +119,10 @@ export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
 export const errorCommissionCurrency = (commission: string, amount: string) =>
   `Commission in ${commission} cannot be taken out of an amount in ${amount}`;
+export const errorCommissionLarger = (commission: number, amount: number) =>
+  `Commission of ${commission} is larger than the amount of ${amount}`;
+export const errorCommissionPayer = (step: string) =>
+  `Step "${step}": Commission paid by must be This account or The other side`;
 export const errorStepAccountGone = (step: string) => `Step "${step}": the account no longer exists`;
 export const errorSeveralAccounts = (lastFour: string) => `Several accounts end with ${lastFour}`;
 export const errorAccountNumberNotFound = (cell: string) => `Account "${cell}" not found`;
@@ -170,6 +174,34 @@ class TimeField extends Field {
 
 /** A sum of amounts rounded to 8 decimal places: without the float error, with every amount a statement writes. */
 const withoutFloatError = (sum: number) => Math.round(sum * 1e8) / 1e8;
+
+/**
+ * Who paid the commission an amount includes: the account of the row, or the other side of it, such as the bank account
+ * of a withdrawal whose row also writes the cash.
+ */
+export const commissionPayers = ['this-account', 'other-side'] as const;
+export type CommissionPayer = (typeof commissionPayers)[number];
+
+/**
+ * The amount of the operation of a row whose amount includes its commission, whatever the sign of the commission.
+ * @param amount - the amount, after the sign rule of the step.
+ * @param commission - the commission, in the currency of the amount.
+ * @param payer - who paid the commission.
+ * @returns the amount; none when the other side paid a commission larger than the amount.
+ */
+function withoutCommission(amount: number, commission: number, payer: CommissionPayer): number | undefined {
+  if (payer === 'this-account') return withoutFloatError(amount + Math.abs(commission));
+  const left = withoutFloatError(amount - Math.abs(commission));
+  return amount >= 0 && left < 0 ? undefined : left;
+}
+
+/** The values of a commission: not stored on an account that did not pay it. */
+const COMMISSION_FIELDS = [
+  'bank_commission_amount',
+  'bank_commission_currency',
+  'bank_commission_type',
+  'bank_commission_description',
+] as const;
 
 /** An amount with the currency the cell may write after it: `3762,00 USD`. */
 type AmountCell = { amount: number; currency?: string };
@@ -422,6 +454,8 @@ export type StatementStep = {
   columns: Record<string, string>;
   /** The amount of a row includes its commission: the amount of the operation is stored without it. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission; the account of the row when left out. The other side's is not stored. */
+  commission_paid_by?: CommissionPayer;
   /** The number in the file of each row the step takes, 1 for the first row after the header; the rows in order when left out. */
   positions?: number[];
 };
@@ -676,6 +710,11 @@ export class TransactionService extends ConvertedService<
       return { ok: false, issues: [{ field: 'time_zone', message: errorTimeZone }] };
     if (options.row_order !== undefined && !rowOrders.includes(options.row_order))
       return { ok: false, issues: [{ field: 'row_order', message: errorRowOrder }] };
+    const unknownPayer = steps.find(
+      (step) => step.commission_paid_by !== undefined && !commissionPayers.includes(step.commission_paid_by),
+    );
+    if (unknownPayer)
+      return { ok: false, issues: [{ field: 'steps', message: errorCommissionPayer(unknownPayer.name) }] };
     const periodIssue = this.periodIssue(options.period);
     if (periodIssue) return { ok: false, issues: [periodIssue] };
     const read = steps.map((step) => {
@@ -786,7 +825,8 @@ export class TransactionService extends ConvertedService<
                 [CURRENCY_CELL]: 'original_currency',
                 ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
               };
-              this.commissionIncluded = step.amount_includes_commission === true;
+              this.commissionPayer =
+                step.amount_includes_commission === true ? (step.commission_paid_by ?? 'this-account') : null;
               this.fileRows = step.positions;
               try {
                 const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
@@ -799,7 +839,7 @@ export class TransactionService extends ConvertedService<
                 results.push(withoutAddedColumns(result, header.length, added.length));
               } finally {
                 this.stepPositions = [];
-                this.commissionIncluded = false;
+                this.commissionPayer = null;
                 this.fileRows = undefined;
                 // One by one: a long step has more rows than a call takes arguments.
                 for (const row of this.readRows) readRows.push(row);
@@ -945,8 +985,8 @@ export class TransactionService extends ConvertedService<
   /** The zone the running statement import reads dates and times in; none outside one. */
   private importZone: string | null = null;
 
-  /** The amount of each row of the running step of a statement import includes its commission. */
-  private commissionIncluded = false;
+  /** Who paid the commission the amounts of the running step of a statement import include; none when they do not. */
+  private commissionPayer: CommissionPayer | null = null;
 
   /**
    * Why the period given to a statement import cannot be: a side that is not a `YYYY-MM-DD` date, or a start after
@@ -989,7 +1029,8 @@ export class TransactionService extends ConvertedService<
    * of the step includes it. The number format is guessed from the amount column, as the import guesses it; the
    * currency of the commission is checked only by the import. Writes nothing.
    * @param step - the step, with its rows, header first, and its columns.
-   * @returns the amount of each data row; `null` for a row whose amount or commission does not read.
+   * @returns the amount of each data row; `null` for a row whose amount or commission does not read, or whose
+   * commission, paid by the other side, is larger than its amount.
    */
   statementAmounts(step: StatementStep): (number | null)[] {
     const [header = [], ...rows] = step.rows;
@@ -1003,7 +1044,8 @@ export class TransactionService extends ConvertedService<
       const commission = cellOf(row, commissionAt);
       if (step.amount_includes_commission !== true || commission === '') return amount;
       const read = readAmountCell(commission, format);
-      return read === undefined ? null : withoutFloatError(amount + Math.abs(read.amount));
+      if (read === undefined) return null;
+      return withoutCommission(amount, read.amount, step.commission_paid_by ?? 'this-account') ?? null;
     });
   }
 
@@ -1063,12 +1105,20 @@ export class TransactionService extends ConvertedService<
     if (!account.ok) return [...issues, ...account.issues];
     issues.push(...this.currencyIssues(account.data, row.original_currency as string | undefined));
     // A commission is taken out of an amount only in the currency of the amount; a zero one takes nothing out.
-    if (this.commissionIncluded) {
+    if (this.commissionPayer) {
       const commission = row.bank_commission_amount as AmountCell | null | undefined;
       const theirs = commission?.currency ?? (row.bank_commission_currency as string | null | undefined);
       const ours = (row.original_currency as string | undefined) || account.data.currency;
       if (commission && commission.amount !== 0 && theirs && ours && theirs !== ours)
         issues.push({ field: 'bank_commission_amount', message: errorCommissionCurrency(theirs, ours) });
+      else if (commission && typeof row.original_amount === 'number') {
+        const { original_amount: amount } = row;
+        if (withoutCommission(amount, commission.amount, this.commissionPayer) === undefined)
+          issues.push({
+            field: 'bank_commission_amount',
+            message: errorCommissionLarger(Math.abs(commission.amount), amount),
+          });
+      }
     }
     // A currency an amount cell writes after the amount is one of the catalog, as one in its own column is.
     const { catalog } = this.lookups();
@@ -1156,8 +1206,13 @@ export class TransactionService extends ConvertedService<
         if (value.currency && !out[currency]) out[currency] = value.currency;
       }
       // The amount of the operation is the amount as the money moves, with the commission taken out of it.
-      if (this.commissionIncluded && typeof out.bank_commission_amount === 'number')
-        out.original_amount = withoutFloatError((out.original_amount as number) + Math.abs(out.bank_commission_amount));
+      if (this.commissionPayer && typeof out.bank_commission_amount === 'number')
+        out.original_amount = withoutCommission(
+          out.original_amount as number,
+          out.bank_commission_amount,
+          this.commissionPayer,
+        );
+      if (this.commissionPayer === 'other-side') for (const key of COMMISSION_FIELDS) delete out[key];
       return out;
     });
   }

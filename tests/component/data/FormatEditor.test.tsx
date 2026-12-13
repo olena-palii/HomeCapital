@@ -701,4 +701,123 @@ describe('FormatEditor: amount includes commission', () => {
     expect(await footer('Operations')).toBe('Sign:As isIncludes commission');
     expect(await footer('Fees')).toBe('Sign:Invert');
   });
+
+  /** The fields with an account that is of another institution when it is Wallet. */
+  const withSides: WizardField[] = withFee.map((field) =>
+    field.account
+      ? {
+          ...field,
+          control: { start: '', render: () => null, text: String, otherSide: (text: string) => text === 'Wallet' },
+        }
+      : field,
+  );
+  const payer = (dialog: Locator) => dialog.getByRole('group', { name: 'Commission paid by' });
+  /** A button of the choice of who paid the commission, which tells whether it is the one chosen. */
+  const option = (dialog: Locator, name: string) => payer(dialog).getByRole('radio', { name });
+  /** The columns of a step that maps the commission. */
+  const feeColumns = { ...cardFormat.steps[0].columns, Fee: 'fee' };
+  /** An editor of a format of one step that maps the commission, with Map of that step open. */
+  const stepOpen = async (step: Partial<StatementFormat['steps'][number]>) => {
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const format = { ...feeFormat, steps: [{ ...cardFormat.steps[0], columns: feeColumns, ...step }] };
+    const dialog = await editor({ format, fields: withSides, onSave });
+    await toSteps(dialog);
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    const next = () => dialog.getByRole('button', { name: 'Next' }).click();
+    const back = () => dialog.getByRole('button', { name: 'Back' }).click();
+    const setAccount = (name: string) => dialog.getByRole('textbox', { name: 'Value for Account' }).fill(name);
+    /** Finishes the step and saves the format: the step as saved. */
+    const saved = async () => {
+      await finishStep(dialog);
+      await next();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const [given] = onSave.mock.lastCall as unknown as [StatementFormat];
+      return given.steps[0];
+    };
+    return { dialog, next, back, setAccount, saved };
+  };
+
+  it('Commission paid by shows while the checkbox is ticked, with an example of each choice, and starts with This account', async () => {
+    const { dialog, next, saved } = await stepOpen({});
+    await next();
+    await expect.element(checkbox(dialog)).toBeVisible();
+    await expect.element(payer(dialog)).not.toBeInTheDocument();
+    await checkbox(dialog).click();
+    await expect.element(option(dialog, 'This account')).toBeChecked();
+    await expect
+      .element(dialog.getByText('This account: -1010 with a commission of 10 is imported as -1000.'))
+      .toBeVisible();
+    await expect
+      .element(
+        dialog.getByText('The other side: 1010 with a commission of 10 is imported as 1000, without the commission.'),
+      )
+      .toBeVisible();
+    const step = await saved();
+    expect(step.amount_includes_commission).toBe(true);
+    expect(step).not.toHaveProperty('commission_paid_by');
+  });
+
+  it('it starts with The other side on an account of another institution, set before the checkbox is ticked', async () => {
+    const { dialog, next, saved } = await stepOpen({ fixed: { acct: 'Wallet' } });
+    await next();
+    await checkbox(dialog).click();
+    await expect.element(option(dialog, 'The other side')).toBeChecked();
+    expect((await saved()).commission_paid_by).toBe('other-side');
+  });
+
+  it('it follows the account of a ticked step until it is chosen by hand, also in a step saved before', async () => {
+    const { dialog, next, back, setAccount, saved } = await stepOpen({
+      fixed: { acct: 'Black' },
+      amount_includes_commission: true,
+    });
+    await setAccount('Wallet');
+    await next();
+    await expect.element(option(dialog, 'The other side')).toBeChecked();
+    await option(dialog, 'This account').click();
+    await back();
+    await setAccount('Black');
+    await setAccount('Wallet');
+    await next();
+    await expect.element(option(dialog, 'This account')).toBeChecked();
+    await checkbox(dialog).click();
+    await checkbox(dialog).click();
+    await expect.element(option(dialog, 'This account')).toBeChecked();
+    expect(await saved()).not.toHaveProperty('commission_paid_by');
+
+    // The choice made against the account is still there in the saved step.
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await lineButton(dialog, 'Operations', 'Edit').click();
+    await next();
+    await expect.element(option(dialog, 'This account')).toBeChecked();
+  });
+
+  it('a step of another institution stored without the value stays This account', async () => {
+    const { dialog, next, saved } = await stepOpen({ fixed: { acct: 'Wallet' }, amount_includes_commission: true });
+    await next();
+    await expect.element(option(dialog, 'This account')).toBeChecked();
+    expect(await saved()).not.toHaveProperty('commission_paid_by');
+  });
+
+  it('The other side can be chosen on an own account, and takes a sign rule that removes the minus', async () => {
+    const { dialog, next, saved } = await stepOpen({ amount_includes_commission: true });
+    await next();
+    await choose(dialog, 'Amount', 'Absolute');
+    await expect.element(checkbox(dialog)).toBeDisabled();
+    await option(dialog, 'The other side').click();
+    await expect.element(checkbox(dialog)).toBeEnabled();
+    await expect.element(dialog.getByText('Not available while Amount removes the minus.')).not.toBeInTheDocument();
+    expect(await saved()).toMatchObject({
+      sign: 'absolute',
+      amount_includes_commission: true,
+      commission_paid_by: 'other-side',
+    });
+  });
+
+  it('the details of a step whose commission the other side paid say so', async () => {
+    const step = { amount_includes_commission: true, commission_paid_by: 'other-side' as const };
+    const { dialog, back } = await stepOpen(step);
+    await back();
+    await dialog.getByRole('cell', { name: 'Operations', exact: true }).click();
+    await expect.element(dialog.getByText('Includes commission paid by the other side')).toBeVisible();
+  });
 });

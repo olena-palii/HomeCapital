@@ -7,7 +7,8 @@ import type { BatchDeleteResult, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
 import type { AccountChoice, AccountDto } from './accounts';
 import { shownNumber } from './accounts';
-import { errorAccountOfInstitution } from './transactions';
+import { commissionPayers, errorAccountOfInstitution, errorCommissionPayer } from './transactions';
+import type { CommissionPayer } from './transactions';
 import { errorStepAccount, takesOtherSide } from './institutions';
 import type { InstitutionService } from './institutions';
 import type { AccountService } from './accounts';
@@ -30,6 +31,8 @@ export type FormatStep = {
   sign: 'as-is' | 'absolute' | 'invert' | 'negative' | 'positive' | 'non-negative' | 'non-positive';
   /** The amount of a row includes its commission, taken out on import; absent is false. */
   amount_includes_commission?: boolean;
+  /** Who paid that commission; absent is the account of the row. */
+  commission_paid_by?: CommissionPayer;
 };
 
 /** How the files of one kind of one institution are read: the shape of `StatementFormat` of the renderer. */
@@ -104,6 +107,7 @@ const FORMATS_FILE = z.object({
           fixed: z.record(z.string(), z.string()),
           sign: z.enum(['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive']),
           amount_includes_commission: z.boolean().optional(),
+          commission_paid_by: z.enum(commissionPayers).optional(),
         }),
       ),
       time_zone: z.string().optional(),
@@ -201,7 +205,10 @@ export const errorStepMaps = (step: string, field: string) => `Step "${step}" ma
 export const errorCommissionSign = (step: string) =>
   `Step "${step}": Amount includes commission needs As is, Invert, Only positive, or Non-negative`;
 
-/** The sign rules that remove the minus of money out: the commission cannot be taken out of their amounts. */
+/**
+ * The sign rules that remove the minus of money out: a commission this account paid cannot be taken out of their
+ * amounts.
+ */
 const UNSIGNED: FormatStep['sign'][] = ['absolute', 'negative', 'non-positive'];
 
 /** The fields every step gives, with the names the issues use. */
@@ -578,8 +585,15 @@ export class StatementFormatService {
       return missing.map((label) => ({ field: 'steps', message: errorStepMaps(step.name, label) }));
     });
     if (stepIssues.length > 0) return stepIssues;
+    const payerIssues = format.steps
+      .filter((step) => step.commission_paid_by !== undefined && !commissionPayers.includes(step.commission_paid_by))
+      .map((step) => ({ field: 'steps', message: errorCommissionPayer(step.name) }));
+    if (payerIssues.length > 0) return payerIssues;
     const signIssues = format.steps
-      .filter((step) => step.amount_includes_commission && UNSIGNED.includes(step.sign))
+      .filter(
+        (step) =>
+          step.amount_includes_commission && step.commission_paid_by !== 'other-side' && UNSIGNED.includes(step.sign),
+      )
       .map((step) => ({ field: 'steps', message: errorCommissionSign(step.name) }));
     if (signIssues.length > 0) return signIssues;
     const taken = nameTaken && this.repository.find({}).some((row) => row.id !== id && row.name.toLowerCase() === name);
@@ -598,9 +612,16 @@ export class StatementFormatService {
       account_id: format.account ? Number(format.account) : null,
       card_id: format.card ? Number(format.card) : null,
       header: format.header,
-      // A step keeps the flag only when it is set: absent is false.
-      steps: format.steps.map(({ amount_includes_commission: included, ...rest }) =>
-        included ? { ...rest, amount_includes_commission: true } : rest,
+      // A step keeps the flag only when it is set, and who paid the commission only with it and when it is the other
+      // side: absent is false, and this account.
+      steps: format.steps.map(({ amount_includes_commission: included, commission_paid_by: payer, ...rest }) =>
+        included
+          ? {
+              ...rest,
+              amount_includes_commission: true,
+              ...(payer === 'other-side' ? { commission_paid_by: payer } : {}),
+            }
+          : rest,
       ),
       time_zone: format.time_zone ?? UTC,
       row_order: format.row_order ?? 'auto',

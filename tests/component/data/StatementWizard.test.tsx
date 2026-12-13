@@ -1441,4 +1441,53 @@ describe('StatementWizard: amount includes commission', () => {
     expect(steps[0].amount_includes_commission).toBe(true);
     expect(steps[1]).not.toHaveProperty('amount_includes_commission');
   });
+
+  it('the import and the previews get who paid the commission, and the preview of a step shows the amounts of the choice made', async () => {
+    const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
+    const feeFormat: StoredFormat = {
+      ...cardFormat,
+      header: ['Date', 'Amount (EUR)', 'Fee'],
+      steps: [
+        {
+          name: 'Cash',
+          filters: [],
+          columns: { Date: 'day', 'Amount (EUR)': 'sum', Fee: 'fee' },
+          fixed: {},
+          sign: 'invert',
+          amount_includes_commission: true,
+        },
+      ],
+    };
+    const onImport = vi.fn<StatementWizardProps['onImport']>(() => Promise.resolve(outcome()));
+    const previewAmounts = vi.fn<NonNullable<StatementWizardProps['previewAmounts']>>((step) =>
+      Promise.resolve([step.commission_paid_by === 'other-side' ? 2000 : 2020]),
+    );
+    const dialog = await opened('Date,Amount (EUR),Fee\n2026-03-01,-2010,10', {
+      fields: withFee,
+      formats: [feeFormat],
+      onImport,
+      previewAmounts,
+    });
+    const next = () => dialog.getByRole('button', { name: 'Next' }).click();
+    const amount = (text: string) => dialog.getByRole('cell', { name: text, exact: true });
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await next();
+    await lineButton(dialog, 'Cash', 'Edit').click();
+    await next();
+    await next();
+    await expect.element(amount('2020')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('radio', { name: 'The other side' }).click();
+    await next();
+    await expect.element(amount('2000')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await next();
+    await expect.element(amount('2000')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    expect(onImport.mock.calls[0][0][0]).toMatchObject({
+      amount_includes_commission: true,
+      commission_paid_by: 'other-side',
+    });
+  });
 });

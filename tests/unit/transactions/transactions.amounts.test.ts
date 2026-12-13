@@ -25,6 +25,21 @@ describe('TransactionService.statementAmounts', () => {
     expect(services.transactions.statementAmounts(step)).toEqual([-1000, -3000, 1000, -0.9, -25]);
   });
 
+  it('gives the amount without the commission the other side paid, and null where that commission is larger', () => {
+    const { services } = setup();
+    const day = '2026-03-10';
+    const step = {
+      ...stepOf(
+        [HEAD, [day, '2010', '10'], [day, '-990', '-10'], [day, '5', '10'], [day, '10', '10']],
+        'Cash',
+        COLUMNS,
+      ),
+      amount_includes_commission: true,
+      commission_paid_by: 'other-side' as const,
+    };
+    expect(services.transactions.statementAmounts(step)).toEqual([2000, -1000, null, 0]);
+  });
+
   it('gives null for a row whose amount or commission does not read', () => {
     const { services } = setup();
     const step = {

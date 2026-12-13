@@ -231,7 +231,13 @@ function StepDetailsList({ details }: { details: StepDetails }) {
             <Pill>
               <strong className="font-semibold text-heading">{details.sign}</strong>
             </Pill>
-            {details.includesCommission && <Pill>Includes commission</Pill>}
+            {details.includesCommission && (
+              <Pill>
+                {details.commissionPaidBy === 'other-side'
+                  ? 'Includes commission paid by the other side'
+                  : 'Includes commission'}
+              </Pill>
+            )}
           </DetailsFooter>
         }
       >
