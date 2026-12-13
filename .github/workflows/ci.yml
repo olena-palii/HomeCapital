@@ -10,8 +10,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# The runs of a draft have a group of their own. "Ready" pushes and then marks the pull request ready, both within a
+# second; in one group the run of the push, which is skipped as it saw a draft, would cancel the gate.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: true
 
 permissions:

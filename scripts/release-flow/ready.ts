@@ -2,10 +2,14 @@ import { descriptionProblems, releaseProblems } from './check';
 import { releaseOf } from './changelog';
 import { Stop, type Context } from './context';
 import { fetchMain, fileAt, git, isAncestor, releaseBranch, requireClean } from './git';
-import { gh, requirePullRequest, type PullRequest } from './github';
+import { gh, pullRequest, requirePullRequest, type PullRequest } from './github';
 import { runLocalChecks } from './local-checks';
 import { syncMain } from './sync';
 import { readVersion } from './version';
+
+/** How often, and how many times, GitHub is asked whether it shows a pushed commit. */
+const LOOK_EVERY_MS = 2_000;
+const LOOKS_FOR_COMMIT = 30;
 
 /**
  * Marks the pull request of the branch ready: brings main in, checks everything, pushes, and takes the title and the
@@ -29,7 +33,10 @@ export async function markReady(ctx: Context): Promise<void> {
   if (problems.length > 0) throw new Stop(`${problems.join('\n')}\nPull request #${pr.number} stays a draft.`);
   await runLocalChecks(ctx);
 
-  if (pr.headRefOid !== head) await push(ctx, head, branch);
+  if (pr.headRefOid !== head) {
+    await push(ctx, head, branch);
+    await waitForCommit(ctx, pr.number, head);
+  }
   // Before the pull request is ready: the Quality gate starts then, and reads them.
   if ((await descriptionProblems(ctx, pr)).length > 0) await describe(ctx, pr);
   await gh(ctx, ['pr', 'ready', String(pr.number)]);
@@ -43,6 +50,21 @@ export async function markReady(ctx: Context): Promise<void> {
 export async function push(ctx: Context, commit: string, branch: string): Promise<void> {
   await git(ctx, ['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`]);
   ctx.log(`Pushed ${branch}.`);
+}
+
+/**
+ * Waits until a pull request shows a pushed commit. GitHub takes a moment for it, and marked ready before that, the
+ * Quality gate would run on the commit before.
+ */
+async function waitForCommit(ctx: Context, number: number, commit: string): Promise<void> {
+  for (let look = 1; look <= LOOKS_FOR_COMMIT; look += 1) {
+    if ((await pullRequest(ctx, number)).headRefOid === commit) return;
+    await ctx.sleep(LOOK_EVERY_MS);
+  }
+  throw new Stop(
+    `Pull request #${number} does not show the pushed commit ${commit.slice(0, 8)} yet, so it stays a draft. ` +
+      'Run this again in a minute.',
+  );
 }
 
 /** Gives a pull request the title and the description of the changelog. */

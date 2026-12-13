@@ -174,6 +174,40 @@ describe('pr:ready', SLOW, () => {
     await expectNothingSent(world, head);
   });
 
+  test('it is marked ready only once GitHub shows the pushed commit, so the gate runs on that one', async () => {
+    const world = await World.create();
+    await world.release();
+    await world.openPr();
+    const sha = await world.remoteHead();
+    await world.land('0.85.0');
+    world.before.set('git push', () => {
+      world.github.late = { sha, looks: 3 };
+    });
+    let looksLeft: number | undefined;
+    world.before.set('gh pr ready', () => {
+      looksLeft = world.github.late!.looks;
+    });
+
+    await markReady(world.context());
+
+    expect(looksLeft).toBeLessThan(0);
+    expect(world.github.pr!.isDraft).toBe(false);
+  });
+
+  test('a pushed commit GitHub does not show stops it, and the pull request stays a draft', async () => {
+    const world = await World.create();
+    await world.release();
+    await world.openPr();
+    const sha = await world.remoteHead();
+    await world.land('0.85.0');
+    world.before.set('git push', () => {
+      world.github.late = { sha, looks: Infinity };
+    });
+
+    expect(await world.stopOf(markReady(world.context()))).toContain('does not show the pushed commit');
+    expect(world.github.pr!.isDraft).toBe(true);
+  });
+
   test('scenario 12: uncommitted changes stop it before anything else', async () => {
     const world = await World.create();
     await world.release();
