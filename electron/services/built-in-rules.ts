@@ -131,7 +131,7 @@ const cents = (amount: number) => Math.round(Math.abs(amount) * 100);
 const dayNumbers = new Map<string, number>();
 
 /** The number of a day of a `YYYY-MM-DD` date, counted from 1970. */
-function dayNumber(date: string): number {
+export function dayNumber(date: string): number {
   const known = dayNumbers.get(date);
   if (known !== undefined) return known;
   const day = Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
@@ -178,7 +178,14 @@ export function targetsOf(
   switch (rule.kind) {
     case 'transfer':
     case 'cash':
-      return transferFinder(rule, () => pool, rowsOf(pool), rate, accounts)(transaction);
+      return transferFinder(
+        rule,
+        () => pool,
+        (row) => pool.filter((each) => equalKey(each) === equalKey(row)),
+        rowsOf(pool),
+        rate,
+        accounts,
+      )(transaction);
     case 'refund':
       return refundTargets(rule, transaction, others);
     case 'commission':
@@ -425,6 +432,28 @@ export function reaches(rule: BuiltInRule, other: BuiltInTransaction): boolean {
   }
 }
 
+/**
+ * The group of a transaction by a built-in rule: all transactions of a group can change the targets of the same
+ * transactions (`touches`), besides those of their rows of files. It follows what `touches` compares and what the pools
+ * of `ProposalService` are read by, so it changes together with them.
+ * @param rule - the rule.
+ * @param transaction - a transaction that `reaches`.
+ * @returns the key of its group: of the date and the sign for a transfer; of the date and the account for a refund and
+ * a commission, and of the asset too for a tax.
+ */
+export function neighborGroup(rule: BuiltInRule, transaction: BuiltInTransaction): string {
+  switch (rule.kind) {
+    case 'transfer':
+    case 'cash':
+      return `${transaction.date}|${Math.sign(transaction.original_amount)}`;
+    case 'refund':
+    case 'commission':
+      return `${transaction.date}|${transaction.account_id}`;
+    case 'tax':
+      return `${transaction.date}|${transaction.account_id}|${textKey(transaction.bank_asset)}`;
+  }
+}
+
 /** The keys of equal transfers already worked out, by transaction. */
 const equalKeys = new WeakMap<BuiltInTransaction, string>();
 
@@ -665,6 +694,7 @@ function transferPairs(
  * @param rule - the rule of transfers with its limits.
  * @param poolOf - the transactions the rule looks among for a transaction, its equal transfers included; none for
  * a transaction the rule does not look for.
+ * @param equalOf - the equal transfers of a transaction the rule looks among, itself included.
  * @param rows - what the rule reads of the rows of files.
  * @param rate - the stored rate of a day.
  * @param accounts - what the rules of transfers read of the own accounts.
@@ -673,6 +703,7 @@ function transferPairs(
 export function transferFinder(
   rule: BuiltInRule,
   poolOf: (transaction: BuiltInTransaction) => BuiltInTransaction[],
+  equalOf: (transaction: BuiltInTransaction) => BuiltInTransaction[],
   rows: FileRows,
   rate: RateOf,
   accounts: OwnAccounts,
@@ -801,33 +832,32 @@ export function transferFinder(
     const partner = partnerOf(transaction);
     if (partner) return targets(found.filter((target) => !target.exact || target.target === partner.id));
     const left = found.filter((target) => !target.exact || partnerOf(target.row) === null);
-    const free = (row: BuiltInTransaction) => partnerOf(row) === null && !ofRow(row);
-    return targets(placed(transaction, left, sidesOf(transaction), free));
+    const free = (row: BuiltInTransaction) => !isFee(row) && partnerOf(row) === null && !ofRow(row);
+    return targets(placed(transaction, left, (row) => equalOf(row).filter(free)));
   };
 }
 
 /**
  * The exact targets of a transfer that are equal transfers keep only the one at the place of the transaction among
  * its own equal transfers; a transaction with no target at its place keeps none of them. Other targets all stay.
- * The place is counted among the transactions that are `free`: those with no other side by the row of a file, by
- * the time, or as the only possible pair.
+ * The place is counted among the transactions `freeEqualOf` gives: the equal transfers of one that are no fee or tax of a
+ * row and have no other side by the row of a file, by the time, or as the only possible pair.
  */
 function placed<T extends { target: number; level: string; row: BuiltInTransaction }>(
   transaction: BuiltInTransaction,
   found: T[],
-  pool: BuiltInTransaction[],
-  free: (row: BuiltInTransaction) => boolean,
+  freeEqualOf: (row: BuiltInTransaction) => BuiltInTransaction[],
 ): T[] {
   if (!found.some((target) => target.level === 'sure')) return found;
-  const mine = pool.filter((row) => equalKey(row) === equalKey(transaction) && free(row)).sort(byPlace);
+  const mine = freeEqualOf(transaction).sort(byPlace);
   const place = mine.findIndex((row) => row.id === transaction.id);
   const groups = new Map<string, T[]>();
   for (const target of found)
     if (target.level === 'sure')
       groups.set(equalKey(target.row), [...(groups.get(equalKey(target.row)) ?? []), target]);
   const kept = new Set<T>(found.filter((target) => target.level !== 'sure'));
-  for (const [key, targets] of groups) {
-    const theirs = pool.filter((row) => equalKey(row) === key && free(row)).sort(byPlace);
+  for (const targets of groups.values()) {
+    const theirs = freeEqualOf(targets[0].row).sort(byPlace);
     if (mine.length <= 1 && theirs.length <= 1) {
       for (const target of targets) kept.add(target);
       continue;

@@ -17,8 +17,10 @@ import type { RateChange, Result, Transact } from './core';
 import { numberKey } from './accounts';
 import type { AccountService } from './accounts';
 import {
+  dayNumber,
   equalKey,
   exactReach,
+  neighborGroup,
   ofTransfers,
   reaches,
   rowLine,
@@ -146,31 +148,39 @@ const transfers = (rule: RuleRecord) => finds(rule) && ofTransfers(rule.kind);
  */
 const chainDays = (rule: RuleRecord) => (transfers(rule) ? 3 * exactReach(rule) : 0);
 
+/** One number for a day and a sign, -1, 0, or 1. */
+const signedDay = (day: number, sign: number) => day * 3 + sign;
+
 /** The transactions of a refresh with what the built-in rules read of them, found by date, account, and row. */
 class Universe {
   readonly byId = new Map<number, BuiltInTransaction>();
-  /** By date and sign: a transfer looks only at money of the other sign. */
-  private readonly byDateSign = new Map<string, BuiltInTransaction[]>();
-  private readonly byDate = new Map<string, BuiltInTransaction[]>();
+  /** By `signedDay`: a transfer looks only at money of the other sign. */
+  private readonly byDateSign = new Map<number, BuiltInTransaction[]>();
+  /** By the number of the day. */
+  private readonly byDate = new Map<number, BuiltInTransaction[]>();
   /** Equal transfers: one account, one date, one amount, and one currency. */
   private readonly byEqual = new Map<string, BuiltInTransaction[]>();
-  private readonly byAccountDate = new Map<string, BuiltInTransaction[]>();
+  /** By the account, then the number of the day. */
+  private readonly byAccountDate = new Map<number, Map<number, BuiltInTransaction[]>>();
   private readonly byRow = new Map<string, BuiltInTransaction[]>();
   /** By the row of a file, whatever its statements: a transfer reads what else its row gave. */
   private readonly byFileRow = new Map<string, BuiltInTransaction[]>();
 
   constructor(rows: BuiltInTransaction[]) {
-    const add = (map: Map<string, BuiltInTransaction[]>, key: string, row: BuiltInTransaction) => {
+    const add = <K>(map: Map<K, BuiltInTransaction[]>, key: K, row: BuiltInTransaction) => {
       const list = map.get(key);
       if (list) list.push(row);
       else map.set(key, [row]);
     };
     for (const row of rows) {
       this.byId.set(row.id, row);
-      add(this.byDateSign, `${row.date}|${Math.sign(row.original_amount)}`, row);
-      add(this.byDate, row.date, row);
+      const day = dayNumber(row.date);
+      add(this.byDateSign, signedDay(day, Math.sign(row.original_amount)), row);
+      add(this.byDate, day, row);
       add(this.byEqual, equalKey(row), row);
-      add(this.byAccountDate, `${row.account_id}|${row.date}`, row);
+      const own = this.byAccountDate.get(row.account_id) ?? new Map<number, BuiltInTransaction[]>();
+      this.byAccountDate.set(row.account_id, own);
+      add(own, day, row);
       for (const { statement_id, import_id, row: at } of row.rows)
         if (at !== null) {
           add(this.byRow, `${statement_id}|${at}`, row);
@@ -187,21 +197,34 @@ class Universe {
    */
   poolOf(rule: RuleRecord, transaction: BuiltInTransaction): BuiltInTransaction[] {
     const days = poolDays(rule);
-    const out = new Set<BuiltInTransaction>(transfers(rule) ? (this.byEqual.get(equalKey(transaction)) ?? []) : []);
+    const out = new Set<BuiltInTransaction>(transfers(rule) ? this.equalOf(transaction) : []);
     const other = -Math.sign(transaction.original_amount);
-    for (let day = -days; day <= days; day++) {
-      const found = transfers(rule)
-        ? this.byDateSign.get(`${addDays(transaction.date, day)}|${other}`)
-        : this.byAccountDate.get(`${transaction.account_id}|${addDays(transaction.date, day)}`);
+    const date = dayNumber(transaction.date);
+    const ofTransfer = transfers(rule);
+    const account = this.byAccountDate.get(transaction.account_id);
+    for (let day = date - days; day <= date + days; day++) {
+      const found = ofTransfer ? this.byDateSign.get(signedDay(day, other)) : account?.get(day);
       for (const row of found ?? []) out.add(row);
     }
-    if (transfers(rule))
-      for (const { import_id, row } of transaction.rows)
-        for (const each of this.byFileRow.get(`${import_id}|${row}`) ?? []) out.add(each);
-    if (rule.kind === 'commission' || rule.kind === 'tax')
-      for (const { statement_id, row } of transaction.rows)
-        for (const each of this.byRow.get(`${statement_id}|${row}`) ?? []) out.add(each);
+    for (const row of this.rowsOf(rule, transaction)) out.add(row);
     return [...out];
+  }
+
+  /**
+   * The transactions of the rows of a transaction that a built-in rule looks among, itself included: of the rows of its
+   * file for a transfer, of its statement for a commission and a tax, none for a refund.
+   */
+  rowsOf(rule: RuleRecord, transaction: BuiltInTransaction): BuiltInTransaction[] {
+    if (transfers(rule))
+      return transaction.rows.flatMap(({ import_id, row }) => this.byFileRow.get(`${import_id}|${row}`) ?? []);
+    if (rule.kind === 'commission' || rule.kind === 'tax')
+      return transaction.rows.flatMap(({ statement_id, row }) => this.byRow.get(`${statement_id}|${row}`) ?? []);
+    return [];
+  }
+
+  /** The equal transfers of a transaction, itself included. */
+  equalOf(transaction: BuiltInTransaction): BuiltInTransaction[] {
+    return this.byEqual.get(equalKey(transaction)) ?? [];
   }
 
   /** The other transactions the rows of a transaction gave, whatever their statements; none of amount 0. */
@@ -216,7 +239,8 @@ class Universe {
   /** The transactions of any sign dated within the days around a date. */
   around(date: string, days: number): BuiltInTransaction[] {
     const out: BuiltInTransaction[] = [];
-    for (let day = -days; day <= days; day++) out.push(...(this.byDate.get(addDays(date, day)) ?? []));
+    const at = dayNumber(date);
+    for (let day = at - days; day <= at + days; day++) out.push(...(this.byDate.get(day) ?? []));
     return out;
   }
 }
@@ -788,6 +812,10 @@ export class ProposalService {
         const pool = universe.poolOf(rule, row);
         return narrowed ? pool.filter(within) : pool;
       };
+      const equalOf = (row: BuiltInTransaction) => {
+        const equal = universe.equalOf(row);
+        return narrowed ? equal.filter(within) : equal;
+      };
       const other = transfers(rule) && enabled.find((each) => transfers(each) && each.id !== rule.id);
       const rows = {
         rowOf: (row: BuiltInTransaction) => universe.rowOf(row),
@@ -796,7 +824,7 @@ export class ProposalService {
         ...(other ? { other: { rule: this.builtInRule(other), fits: fitsOf(other) } } : {}),
       };
       const find = transfers(rule)
-        ? transferFinder(own, poolOf, rows, rate, accounts)
+        ? transferFinder(own, poolOf, equalOf, rows, rate, accounts)
         : (subject: BuiltInTransaction) => targetsOf(own, subject, poolOf(subject), rate, accounts);
       for (const subject of subjects) {
         if (!seeks(own, subject) || !within(subject)) continue;
@@ -879,8 +907,8 @@ export class ProposalService {
     const builtIn = rules
       .map((rule) => ({ rule, own: this.builtInRule(rule) }))
       .filter(({ own: kind }) => all.some((row) => seeks(kind, row)));
-    // The transactions around a date are the same for every transaction of that date.
-    const chained = new Set<string>();
+    // The pool is read for the first transaction of a group: the others have the same one, besides their rows.
+    const visited = new Set<string>();
     for (const row of of) if (own.has(row.id) && universe.byId.has(row.id)) out.set(row.id, row);
     // A transaction decides for the others of its row whether they are a fee or have a side there, and so whether a
     // transfer outside the row may have them.
@@ -888,10 +916,12 @@ export class ProposalService {
     for (const row of changed) {
       for (const { rule, own: kind } of builtIn) {
         if (!reaches(kind, row)) continue;
-        for (const each of universe.poolOf(rule, row))
+        const group = `${rule.id}|${neighborGroup(kind, row)}`;
+        const known = visited.has(group);
+        visited.add(group);
+        for (const each of known ? universe.rowsOf(rule, row) : universe.poolOf(rule, row))
           if (!out.has(each.id) && touches(kind, each, row)) out.set(each.id, each);
-        if (!transfers(rule) || chained.has(`${rule.id}|${row.date}`)) continue;
-        chained.add(`${rule.id}|${row.date}`);
+        if (known || !transfers(rule)) continue;
         for (const each of universe.around(row.date, chainDays(rule)))
           if (!out.has(each.id) && seeks(kind, each)) out.set(each.id, each);
       }

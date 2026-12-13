@@ -43,6 +43,29 @@ describe('TransactionService.importStatement', () => {
     ]);
   });
 
+  it('an import of rows with and without an id answers and stores each with its own values and its row of the file', () => {
+    const { services, mono, black } = setup();
+    const rows = Array.from({ length: 1_200 }, (_, n) =>
+      row({
+        original_amount: String(n + 1),
+        bank_description: n % 5 === 0 ? '' : `Payment ${n}`,
+        bank_transaction_id: n % 3 === 0 ? `T${n}` : '',
+      }),
+    );
+    const result = importInto(services, mono.id, black.id, [HEADER, ...rows]);
+    expect([result.imported, result.failed, result.duplicates]).toEqual([1_200, 0, 0]);
+
+    const items = services.transactions
+      .list({ size: 2_000 })
+      .items.sort((a, b) => a.original_amount - b.original_amount);
+    expect(items.map((item) => [item.original_amount, item.bank_description, item.bank_transaction_id])).toEqual(
+      rows.map((each) => [Number(each[1]), each[3] || null, each[4] || null]),
+    );
+    // The history of each names its row of the file, so the answer of the write went to the right one.
+    const places = items.map((item) => services.statements.historyOf(item.id).map((entry) => entry.row));
+    expect(places).toEqual(rows.map((_, n) => [n + 1]));
+  });
+
   it('reads a date with a short month name, with or without a time', () => {
     const { services, mono, black } = setup();
     const result = importInto(services, mono.id, black.id, [

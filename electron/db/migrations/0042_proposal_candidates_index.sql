@@ -1,0 +1,1 @@
+CREATE INDEX `proposal_candidates_transaction` ON `proposal_candidates` (`transaction_id`);

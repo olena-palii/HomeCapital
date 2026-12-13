@@ -316,6 +316,7 @@ export class DrizzleRepository<T extends TableSource>
     const columns = (Object.entries(this.dbColumns) as [string, SQLiteColumn][]).filter(
       ([, column]) => !isSQLWrapper(column.default),
     );
+    refuseWrongNulls(this.name, columns);
     const values = Object.fromEntries(columns.map(([key]) => [key, placeholder(key)]));
     const statement = this.db
       .insert(this.table)
@@ -381,6 +382,7 @@ export class DrizzleRepository<T extends TableSource>
     const group = this.uniqueGroups[0];
     if (!group) throw new Error(`replace needs a unique key on ${this.name}`);
     const columns = Object.entries(this.dbColumns) as [string, SQLiteColumn][];
+    refuseWrongNulls(this.name, columns);
     const target = group.map((c) => this.dbColumns[c] as SQLiteColumn);
     // Every column but the id and the key takes the new row's value.
     const set = Object.fromEntries(
@@ -463,6 +465,7 @@ export class DrizzleRepository<T extends TableSource>
     const columns = (Object.entries(this.dbColumns) as [string, SQLiteColumn][]).filter(
       ([key, column]) => keys.includes(key) || column.onUpdateFn !== undefined,
     );
+    refuseWrongNulls(this.name, columns);
     const set = Object.fromEntries(columns.map(([key]) => [key, placeholder(key)]));
     const statement = this.db
       .update(this.table)
@@ -694,6 +697,21 @@ function valueOrDefault(value: unknown, column: SQLiteColumn): unknown {
   if (column.defaultFn) return column.defaultFn();
   if (column.default !== undefined) return column.default;
   return column.onUpdateFn?.() ?? null;
+}
+
+/**
+ * Refuses a prepared write of a column whose `null` it would store wrongly: drizzle encodes the value of a placeholder
+ * without looking for `null`, so a boolean gets `false` (https://github.com/drizzle-team/drizzle-orm/issues/6525) and
+ * JSON the text `null`. The column is refused whatever its value is, so it shows before the first `null`.
+ * @param table - the name of the table.
+ * @param columns - the columns the statement takes by placeholders.
+ */
+function refuseWrongNulls(table: string, columns: [string, SQLiteColumn][]): void {
+  for (const [, column] of columns)
+    if (!column.notNull && (column.dataType === 'boolean' || column.dataType === 'json'))
+      throw new Error(
+        `A prepared write cannot take ${table}.${column.name}: drizzle would store a null of this ${column.dataType} column as ${column.dataType === 'json' ? "the text 'null'" : 'false'}. Make the column not null, or write it by insert or update.`,
+      );
 }
 
 /**

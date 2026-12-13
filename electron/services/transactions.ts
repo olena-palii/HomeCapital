@@ -1240,7 +1240,7 @@ export class TransactionService extends ConvertedService<
         changes: changesOf(differs, stored, values),
       });
     }
-    const inserted = fresh.length > 0 ? this.repository.insert(fresh).inserted : [];
+    const inserted = fresh.length > 0 ? this.repository.insertNew(fresh) : [];
     fresh.forEach((row, index) => writtenAs.set(row, inserted[index]));
     void onDuplicate;
     // A row without an id is the stored transaction it copies; one that only adds values that transaction lacks
@@ -1268,7 +1268,7 @@ export class TransactionService extends ConvertedService<
       });
       updated += 1;
     }
-    const plainInserted = plainFresh.length > 0 ? this.repository.insert(plainFresh).inserted : [];
+    const plainInserted = plainFresh.length > 0 ? this.repository.insertNew(plainFresh) : [];
     plainFresh.forEach((row, index) => writtenAs.set(row, plainInserted[index]));
     if (changes.length > 0) this.tellChanged(changes);
     this.writtenRows = rows.flatMap((row) => {

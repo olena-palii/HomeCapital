@@ -597,6 +597,21 @@ describe('ProposalService: the commission and the tax of a row', () => {
     for (const note of ['Fee 1', 'Fee 2', 'Fee 3']) expect(targets(note)).toEqual([note.replace('Fee', 'Bank')]);
   });
 
+  it('two payments equal to the fee of a row are paired with their two other sides by the place, as if the fee was not there', () => {
+    const { privat, black, file, rows, bank, shown, targets } = rowsSetup();
+    const out = (note: string): RowSide => ({ note, amount: -10, account: black });
+    // The fee is stored before the two payments.
+    rows([bank(-1000), out('Fee')]);
+    rows([out('Out 1')], [out('Out 2')]);
+    const back = (note: string) => ({ bank_description: note, original_amount: 10, account_number: '11112222' });
+    file(privat, [back('In 1'), back('In 2')]);
+
+    expect([targets('Out 1'), targets('Out 2')]).toEqual([['In 1'], ['In 2']]);
+    expect([targets('In 1'), targets('In 2')]).toEqual([['Out 1'], ['Out 2']]);
+    expect(shown('Out 1')).toEqual(['Transfer to Privat Card', 'sure']);
+    expect(targets('Fee')).toEqual(['Bank']);
+  });
+
   it('a fee of another row keeps its Conflict with an equal transfer', () => {
     const { privat, black, file, rows, bank, shown, targets } = rowsSetup();
     rows([bank(-1000, { bank_commission_amount: 10 })], [{ note: 'Fee', amount: -10, account: black }]);
@@ -615,6 +630,25 @@ describe('ProposalService: the commission and the tax of a row', () => {
     unwrap(services.transactions.batchDelete([tx('Bank')]));
     expect(shown('Fee')).toEqual(['Transfer to Privat Card', 'suggestion']);
     expect(shown('In')).toEqual(['Transfer from Monobank Black', 'suggestion']);
+  });
+
+  it('with the rules of transfers disabled, an import that moves an operation to another date gives the fee of its row its proposal, also next to another transaction of that date', () => {
+    const setup = rowsSetup();
+    const { services, black, rows, bank, targets } = setup;
+    for (const kind of ['transfer', 'cash'])
+      unwrap(services.rules.update(builtInOf(setup, kind).id, { enabled: false }));
+    const operation = (values: Record<string, unknown>) =>
+      bank(-100, { note: 'Operation', bank_transaction_id: 'T1', ...values });
+    rows([operation({}), { note: 'Fee', amount: -20, account: black }]);
+    expect(targets('Fee')).toEqual([]);
+
+    // Commission of transaction finds the operation of the fee by their row, 17 days apart, once it names a commission.
+    rows(
+      [bank(-7, { note: 'Other', date: '2026-02-14' })],
+      [operation({ date: '2026-02-14', bank_commission_amount: 20 })],
+    );
+
+    expect(targets('Fee')).toEqual(['Operation']);
   });
 
   it('a fee and its operation made by two steps from one row of one file get the proposal by the row', () => {

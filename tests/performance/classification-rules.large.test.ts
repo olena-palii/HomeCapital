@@ -345,3 +345,48 @@ describe('Built-in rules on 10,000 transactions', () => {
     expect(elapsed).toBeLessThan(2_000);
   }, 120_000);
 });
+
+/**
+ * 37,000 transactions of three cards over ten years. Of every 50 rows of a card 5 are sides of transfers with the other
+ * cards, 4 are incomes, 1 is a refund, and the rest are purchases.
+ */
+describe('The delete of a large statement import with proposals', () => {
+  const { services, mono, black } = setup();
+  const PER_CARD = [13_000, 12_000, 12_000];
+  const LONG = days('2016-01-01', '2026-03-14');
+  const card = (number: string) =>
+    unwrap(services.accounts.create({ institution_id: mono.id, name: number, currency: 'EUR', account_number: number }))
+      .id;
+  const cards = [black.id, card('26207777'), card('26208888')];
+  const imports: number[] = [];
+
+  /** The rows of card `at`: a transfer to the next card and one from the card before it in every 20. */
+  function rowsOf(at: number): string[][] {
+    return Array.from({ length: PER_CARD[at] }, (_, n) => {
+      const ten = Math.floor(n / 10);
+      const date = LONG[Math.floor((ten * 10 * LONG.length) / PER_CARD[0])];
+      const row = (amount: number, text: string) => [date, String(amount), 'EUR', text, `C${at}-${n}`];
+      const moved = (from: number) => 10 * (1 + ((ten * 7 + from * 17) % 50));
+      if (n % 20 === 0) return row(-moved(at), 'Own transfer');
+      if (n % 20 === 5) return row(moved((at + 2) % 3), 'Own transfer');
+      if (n % 50 === 2) return row(1 + (n % 200), `Shop ${n % 300}`);
+      if (n % 12 === 7) return row(500 + (n % 2000), `Income ${n % 20}`);
+      return row(-1 - ((n * 37) % 20_000) / 100, `Shop ${n % 300}`);
+    });
+  }
+
+  it('stores 37,000 transactions of three imports', () => {
+    for (const [at, id] of cards.entries()) {
+      const result = importInto(services, mono.id, id, [HEADER, ...rowsOf(at)]);
+      expect(result.imported).toBe(PER_CARD[at]);
+      imports.push(result.statement_import_id as number);
+    }
+  }, 120_000);
+
+  it('the delete of an import of 12,000 transactions among 37,000 with their proposals takes under 6 s', () => {
+    const { answer, elapsed } = timed(() => unwrap(services.statementImports.batchDelete([imports[1]])));
+    expect(answer.deleted).toBe(1);
+    expect(services.transactions.list({ size: 1 }).total).toBe(PER_CARD[0] + PER_CARD[2]);
+    expect(elapsed).toBeLessThan(6_000);
+  }, 120_000);
+});

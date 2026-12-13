@@ -38,6 +38,9 @@ export const proposalCandidates = baseTable(
       .where(sql`${t.target_transaction_id} is not null`),
     // The candidates of a rule: its refresh, its delete, and the counts of `rules_list`.
     index('proposal_candidates_rule').on(t.rule_id),
+    // The candidates of a transaction: the delete of one reads them, and a delete by a foreign key never reads the
+    // partial indexes above.
+    index('proposal_candidates_transaction').on(t.transaction_id),
     // The candidates a transaction is the target of.
     index('proposal_candidates_target').on(t.target_transaction_id),
   ],
