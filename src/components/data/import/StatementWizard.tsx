@@ -61,7 +61,15 @@ export type StatementMore = {
 };
 
 /** What an import of a statement did, in all and by step. */
-export type StatementOutcome = ImportOutcome & { steps: StepCounts[] };
+export type StatementOutcome = ImportOutcome & { steps: StepCounts[]; action?: ImportAction };
+
+/** What the user can do with the result of an import, in the footer before Close: "Undo Approvals". */
+export type ImportAction = {
+  label: string;
+  icon: LucideIcon;
+  /** Called with what shows the result after the action, once it is done. */
+  onClick: (done: (after: StatementOutcome) => void) => void;
+};
 
 export type StatementWizardProps = {
   /** Importable fields in the standard order; the flags `amount`, `currency`, `institution`, and `account` name those fields. */
@@ -780,6 +788,19 @@ export function StatementWizard({
         {step.kind === 'result' && step.outcome.failed > 0 && (
           <Button variant="secondary" icon={Download} onClick={() => void download('errors', step.outcome)}>
             Download Errors
+          </Button>
+        )}
+        {step.kind === 'result' && step.outcome.action && (
+          <Button
+            variant="secondary"
+            icon={step.outcome.action.icon}
+            onClick={() =>
+              step.outcome.action?.onClick((outcome) =>
+                setStep((shown) => (shown.kind === 'result' ? { ...shown, outcome } : shown)),
+              )
+            }
+          >
+            {step.outcome.action.label}
           </Button>
         )}
         {(step.kind === 'result' || step.kind === 'failed') && (

@@ -62,6 +62,9 @@ account can be checked against what the institution says, and browse them in one
    it.
 4. The app stores the operations, and reports how many were imported, skipped as duplicates, updated, changed, and
    failed.
+5. The app approves the new operations that the rules with
+   [auto approval](classification-rules.md#auto-approval) are Sure about, and reports how many were approved, ignored,
+   and refused. The user may undo these approvals from the result.
 
 **Rules.**
 

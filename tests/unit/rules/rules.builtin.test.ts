@@ -154,6 +154,18 @@ describe('RuleService: built-in rules', () => {
     });
   });
 
+  it('update of a built-in rule changes its auto approval, and Remove All Data turns it off', () => {
+    const { services } = rulesSetup();
+    const { id } = builtIn(services, 'transfer');
+    expect(services.rules.get(id)?.auto_approve).toBe(false);
+
+    expect(unwrap(services.rules.update(id, { auto_approve: true })).auto_approve).toBe(true);
+    expect(unwrap(services.rules.update(id, { exact_days: 1 })).auto_approve).toBe(true);
+
+    unwrap(services.dataTransfer.removeAll());
+    expect(services.rules.get(id)).toMatchObject({ auto_approve: false, exact_days: 2 });
+  });
+
   it('a built-in rule is saved without a condition', () => {
     const { services, mono } = rulesSetup();
     const { id } = builtIn(services, 'refund');
@@ -375,6 +387,16 @@ describe('RuleService: built-in rules', () => {
       expect(set({ exact_days: 1 })).toEqual(failed);
       expect(set({ level: 'sure' })).toEqual(failed);
       expect(set({ results: [{ action: 'create', table: 'expenses', category_id: groceries.id }] })).toEqual(failed);
+    });
+
+    it('auto approval sent to Vacations fails with A built-in rule keeps its name and its result', () => {
+      const { set, id, services } = vacationsSetup();
+
+      expect(set({ auto_approve: true })).toEqual({
+        ok: false,
+        issues: [{ message: 'A built-in rule keeps its name and its result' }],
+      });
+      expect(services.rules.get(id)?.auto_approve).toBe(false);
     });
 
     it('categories, periods, or a result category sent to another rule fail', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Landmark } from 'lucide-react';
+import { Landmark, Undo2 } from 'lucide-react';
 import { cleanup, render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
@@ -945,6 +945,33 @@ describe('StatementWizard: Preview and Result', () => {
     });
     await expect.element(dialog.getByText('Format "Southbank" saved')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'Save format' })).not.toBeInTheDocument();
+  });
+
+  it('an action of the result is in the footer before Close, and is gone once it is done', async () => {
+    const done = outcome(oneImported);
+    const onClick = vi.fn((next: (after: StatementOutcome) => void) =>
+      next({ ...done, counts: [{ count: 3, noun: 'approval', verb: 'undone' }] }),
+    );
+    const dialog = await importedSouth({
+      onImport: vi.fn(() =>
+        Promise.resolve({
+          ...done,
+          counts: [{ count: 3, noun: 'record', verb: 'approved automatically' }],
+          action: { label: 'Undo Approvals', icon: Undo2, onClick },
+        }),
+      ),
+    });
+    const action = dialog.getByRole('button', { name: 'Undo Approvals' });
+    await expect.element(action).toBeVisible();
+    expect(action.element().nextElementSibling?.textContent).toBe('Close');
+
+    await action.click();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    await expect.element(dialog.getByText('3 approvals undone')).toBeVisible();
+    await expect.element(dialog.getByText('3 records approved automatically')).not.toBeInTheDocument();
+    await expect.element(action).not.toBeInTheDocument();
+    await expect.element(dialog.getByText('Import Successful!')).toBeVisible();
   });
 
   it('Result offers a download of each table the import adds, such as Download Changed Rows', async () => {

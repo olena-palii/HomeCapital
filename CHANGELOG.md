@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.92.0] - 2026-12-14 - Auto Approval
+
+### Added
+
+- Auto approval: a Sure rule may approve its new transactions at the end of an import.
+- Approval of what is already on Pending at the save of a rule with auto approval, after a confirmation.
+- Undo of the automatic approvals right from the result of an import.
+
 ## [0.91.0] - 2026-12-14 - Approve a Shared Proposal
 
 ### Added

@@ -136,6 +136,28 @@ describe('ApprovalService: finding approvals', () => {
     expect(listed(setup, { approval_rule_id: [big.id] })).toEqual([]);
   });
 
+  it('the automatic approvals of an import are one approval of a selection, with their rules, in the filters Approval and Rule', () => {
+    const setup = approvalsSetup();
+    const streaming = setup.ruleFor('Streaming', { auto_approve: true });
+    const check = setup.ruleFor('Check', { results: [{ action: 'ignore' }], auto_approve: true });
+
+    const { auto_approved } = setup.spend('Streaming 1', 'Streaming 2', 'Check', 'Shoes');
+
+    const id = auto_approved?.approval_id as number;
+    expect(setup.services.approvals.choices()).toMatchObject([{ id, count: 3 }]);
+    expect(setup.services.approvals.ruleChoices()).toEqual([
+      { id: check.id, name: 'Rule Check' },
+      { id: streaming.id, name: 'Rule Streaming' },
+    ]);
+    expect(listed(setup, { approval_id: [id] })).toEqual(['Check', 'Streaming 1', 'Streaming 2']);
+    expect(listed(setup, { approval_rule_id: [streaming.id] })).toEqual(['Streaming 1', 'Streaming 2']);
+    expect(setup.services.approvals.of(setup.tx('Streaming 1'))).toMatchObject({
+      approval_id: id,
+      rules: ['Rule Streaming'],
+      changed: false,
+    });
+  });
+
   it('the undo of an import takes the approvals of its transactions with it', () => {
     const setup = approvalsSetup();
     const { statement_import_id } = setup.spend('SILPO');

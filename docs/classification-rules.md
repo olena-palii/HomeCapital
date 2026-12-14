@@ -16,12 +16,13 @@ pending transaction and why, and the user approves one or many at once instead o
 - [Rules file](#rules-file): export the rules as JSON and import them back
 - [Proposal](#proposal): what the rules give each pending transaction
 - [Approve](#approve): do what the proposal says, for one transaction or for a selection
+- [Auto approval](#auto-approval): let a Sure rule approve its transactions without a click on Approve
 - [Classification Rules page](#classification-rules-page): the page of the rules
 
 ## Global rules
 
-- [ ] A rule never writes a record: it only proposes. Records are made by Approve, or by New record on
-      [Reconciliation](transaction-links.md#reconciliation).
+- [ ] A rule never writes a record: it only proposes. Records are made by Approve, by [auto approval](#auto-approval)
+      at the end of an import, or by New record on [Reconciliation](transaction-links.md#reconciliation).
 - [ ] A rule fits a transaction when every one of its conditions does; there are no groups of conditions and no "any
       of". "Either of two" is written as `is one of` within one field, or as two rules with the same result.
 - [ ] A disabled rule fits no transaction: it proposes nothing, and its Pending and Conflicts are 0.
@@ -106,6 +107,8 @@ when the transaction cannot tell, as at a shop that sells everything.
       and no value.
 - [ ] The level is Sure or Suggestion, Suggestion when not given; a rule is enabled when not said otherwise. The
       level applies to a rule of one result: a rule of several results is a Choice, kept as a Suggestion.
+- [ ] A Sure rule of one result may have auto approval, off when not given. Any other rule keeps it off, whatever is
+      sent: a change of the level to Suggestion, or a second result, turns it off.
 - [ ] The priority is a whole number, 0 when not given, and may be negative (`Priority must be a whole number`). A narrower rule takes a higher priority than a general one, so it covers it. A recommended scale, not
       a limit: 100 technical rules (`Zero amount`), 50 a type of transaction (fees), 20 a period (a trip), 10 a
       narrower rule of one shop, 0 shops, -10 general rules by bank category.
@@ -134,7 +137,7 @@ when the transaction cannot tell, as at a shop that sells everything.
 - [ ] The built-in rules come first in the default order. The list filters by type (Built-in, Custom), by result,
       keeping a rule when any of its results is of a chosen one, Transfer included, by level, Choice included, and by
       enabled, searches in the name and the values of the conditions (an institution and an
-      account by name), and sorts by name, enabled, priority, result, level, Pending, and Conflicts.
+      account by name), and sorts by name, enabled, priority, result, level, auto approval, Pending, and Conflicts.
 
 ---
 
@@ -146,7 +149,8 @@ of a transfer, the purchase of a refund, the operation of a fee, and the income 
 **Workflow.**
 
 1. User opens a built-in rule by its Edit button.
-2. User changes its priority, enables or disables it, changes its limits, or adds conditions, and saves.
+2. User changes its priority, enables or disables it, changes its limits, turns its auto approval on or off, or adds
+   conditions, and saves.
 
 **Rules.**
 
@@ -159,7 +163,7 @@ of a transfer, the purchase of a refund, the operation of a fee, and the income 
 | Tax withheld of income         | Tax linked        | within `0` days                                 | within `3` days                                                                   |
 
 - [ ] A built-in rule has a name and a result that never change, the level By match (an exact match is Sure, a close
-      one a Suggestion, but for a close match of a transfer on a named account, which is Sure), a priority, enabled, its limits, and conditions that are not needed.
+      one a Suggestion, but for a close match of a transfer on a named account, which is Sure), a priority, enabled, auto approval, off at first, its limits, and conditions that are not needed.
 - [ ] A name, a result, or a level sent with a change fails: `A built-in rule keeps its name and its result`.
 - [ ] Days are whole numbers of 0 or more and a percent a whole number from 0 to 100; another value fails on its limit
       (`Close percent must be a whole number from 0 to 100`). Close days below exact days fail:
@@ -171,8 +175,8 @@ of a transfer, the purchase of a refund, the operation of a fee, and the income 
 - [ ] Delete of a built-in rule fails (`Built-in rule "Refund of operation" cannot be deleted`); a delete of a
       selection deletes the rules of the user and names the built-in rules it kept.
 - [ ] A rule of the user cannot take the name of a built-in rule.
-- [ ] Remove All Data deletes the rules of the user and gives the built-in rules their first values and no
-      conditions.
+- [ ] Remove All Data deletes the rules of the user and gives the built-in rules their first values, auto approval off,
+      and no conditions.
 
 ---
 
@@ -205,7 +209,7 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
 
 - [ ] Vacations is the sixth built-in rule. It has enabled, one result category of expenses, a set of categories of
       expenses, a list of periods, each a first and a last date, both counted, and conditions that are not needed.
-      It has no priority, no limits, and no level of its own: it is listed as a Choice, with the result
+      It has no priority, no limits, no auto approval, and no level of its own: it is listed as a Choice, with the result
       `Expense · Vacation`, or `No category`.
 - [ ] It finds no other transaction. For a pending transaction dated within one of the periods that every
       condition of Vacations fits, every rule that counts with an option Expense of one of the categories gets one
@@ -348,12 +352,13 @@ the operation`), or of another row only with a condition. One that equals the co
       is named by its name, an account by its institution, account name, and account number, as the files of
       records name it, a category and an income category by its name.
 - [ ] `enabled` may be left out of a rule of the file: the rule is enabled. `priority` may be left out: it is 0.
-      Export writes both for every rule.
+      `auto_approve` may be left out: it is off. Export writes the three for every rule but Vacations, which has only
+      `enabled`.
 - [ ] Every rule of the file is checked as a new rule is. A rule that fails is reported with its place and its
       reason, an unknown name included (`Institution "Privat" is not found`, `Category "Pets" is not found`); the
       other rules are stored.
 - [ ] Two rules of one file with one name fail the second (`Rule "Zero amount" is in the file twice`).
-- [ ] A rule with the name of a stored one that is equal to it in enabled, conditions, results, level, and priority is a
+- [ ] A rule with the name of a stored one that is equal to it in enabled, conditions, results, level, auto approval, and priority is a
       duplicate, not stored, whatever the order of the keys of its conditions: a file imported twice adds nothing the
       second time.
 - [ ] A rule with the name of a stored one that differs is named in the question, and nothing of the file is stored
@@ -361,8 +366,8 @@ the operation`), or of another row only with a condition. One that equals the co
 - [ ] A text that is not a JSON list of rules is rejected (`The file is not a file of rules`), and nothing is
       stored.
 - [ ] An institution or an account deleted after the rule was saved is left out of the export.
-- [ ] A rules file holds the built-in rules with their kind, enabled, priority, limits, and conditions, and no results
-      and no level. One equal to the stored rule is a duplicate; one that differs is named in the question and replaces
+- [ ] A rules file holds the built-in rules with their kind, enabled, auto approval, priority, limits, and conditions, and no
+      results and no level. One equal to the stored rule is a duplicate; one that differs is named in the question and replaces
       it on Replace. One with an unknown kind, a kind twice, another name, a result, or a level fails with its place. A
       file without a built-in rule leaves the stored ones as they are.
 - [ ] Vacations is held with its kind, enabled, `category` and `categories` by name, `periods`, and conditions. A
@@ -477,6 +482,59 @@ the operation`), or of another row only with a condition. One that equals the co
 
 ---
 
+### Auto approval
+
+**Purpose.** Spare the click on Approve for the rules the user trusts: their new transactions are approved at the end of
+the import, and those already on Pending when the rule is saved.
+
+**Workflow.**
+
+1. User turns on Enable auto approval of a Sure rule or of a built-in rule and saves it. When transactions on Pending fit
+   it, the app says how many it approves now. User confirms, or goes back to the dialog, where nothing is lost.
+2. User imports a statement. The new transactions such a rule is Sure about are approved, and the result says how many.
+3. Alternatively, user undoes these approvals right from the result, or later on Reconciliation.
+
+**Rules.**
+
+| Transaction of the import                        | Proposal                      | After the import |
+| ------------------------------------------------ | ----------------------------- | ---------------- |
+| of a rule with auto approval                     | Expense · Subscriptions, Sure | Approved         |
+| of a rule without it                             | Expense · Groceries, Sure     | Pending          |
+| a transfer, its other side pending, 1 day apart  | Transfer to it, Sure          | both Approved    |
+| a transfer, its other side pending, 8 days apart | Transfer to it, Suggestion    | Pending          |
+| of a rule with it, in a vacation that covers it  | `2 options`, a Choice         | Pending          |
+
+With auto approval of Opposite side of transfer.
+
+- [ ] A match is allowed when it is the one match of a Sure proposal and an enabled Sure rule with auto approval gives
+      it. Of several rules with one equal result, one such rule is enough. A Suggestion, a Choice, and a Conflict are
+      left for the user.
+- [ ] When a rule of the user takes the target of a built-in rule, the auto approval is that of the rule of the user.
+- [ ] The transactions the import created are approved, and those pending from before whose pair it brought: the other
+      side of an allowed match of a transfer, and a commission, a tax, or a refund with an allowed match whose operation
+      the import approves.
+- [ ] Any other transaction pending from before, and one the import updated or changed, is left for the user, so a
+      transaction whose approval was undone stays on Pending when its file is imported again.
+- [ ] A commission, a tax, or a refund of a pending operation is approved only when the operation is approved by the same
+      import. Otherwise both stay on Pending.
+- [ ] An allowed match of Ignore ignores the transaction.
+- [ ] The save of an enabled rule with auto approval in its dialog, new or changed, approves the transactions on Pending
+      with an allowed match of this rule, the other sides of its transfers, and the commissions, the taxes, and the
+      refunds with an allowed match whose operation it approves. A commission, a tax, or a refund of this rule whose
+      operation is pending is left. A transaction whose approval was undone is approved as any other.
+- [ ] Such a save asks first, every time it would approve something, with the number of the values in the dialog. Until
+      it is confirmed nothing is stored. With nothing to approve the rule is stored without asking.
+- [ ] The import of a rules file approves nothing: `Sure proposals` of [Approve](#approve) takes what is on Pending.
+- [ ] A transfer in two currencies that is compared by a rate not stored yet is not Sure at the import. Its proposal is
+      worked out again when the rate arrives, and it waits for the user.
+- [ ] A refusal of a table stops neither the import nor the other approvals: the transaction stays on Pending with its
+      proposal, and is counted.
+- [ ] The approvals of an import, or of the save of a rule, are one approval of a selection, found by the filters Approval and Rule, shown in the
+      details of a transaction, and [undone](transaction-links.md#undo-of-an-approval) as any other.
+- [ ] An import and its approvals are stored together or not at all, and so are a rule and the approvals of its save.
+
+---
+
 ### Classification Rules page
 
 **Purpose.** Keep the rules in one place, next to Reconciliation.
@@ -492,9 +550,13 @@ the operation`), or of another row only with a condition. One that equals the co
 
 - [ ] A click on a row opens Rule Details: the values, Edit and Delete (no Delete for a built-in rule), the conditions as lines, and the results or, for a built-in rule, its exact and close match.
 - [ ] The selection offers Delete only, and none with a built-in rule.
+- [ ] The dialog of a rule shows Level under Name, and Enable auto approval beside it. With several results Level is
+      Suggestion and cannot be changed. Without the level Sure the auto approval is off and disabled, and says
+      `Only for a Sure level.` The column Auto Approval and Rule Details mark the rules that have it.
 - [ ] A built-in rule has a lock with the tooltip `Built-in rule` and no Delete. Its Edit opens its own dialog:
-      Priority, Enabled, the fixed result, the limits of its exact and its close match, and its conditions. Commission
-      of transaction says `A close match needs a condition` while it has none.
+      Priority, Enabled, the fixed result, the sections Exact match and Close match, each with its level, which cannot be
+      changed, and its limits, and its conditions. Enable auto approval is in Exact match. Commission of transaction says
+      `A close match needs a condition` while it has none, and the close match of a transfer `Sure on a named account.`
 - [ ] Edit of Vacations opens its own dialog: Enabled, Result category, Categories, Dates, and its conditions. First
       date and Last date with Add put a period in the list under them, the latest first; each period has a remove
       button. Rule Details of Vacations shows Result, Categories, Dates, and Conditions.

@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { StatementImportResult } from '@services';
+import type { StatementImportResult, UndoApprovalCounts } from '@services';
 import { TransactionsPage } from '../../../src/pages/TransactionsPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
@@ -166,6 +166,7 @@ const importResult = (counts: Partial<StatementImportResult> = {}): StatementImp
   changed: 0,
   changedRows: [],
   statement_import_id: 1,
+  auto_approved: null,
   steps: [],
   ...counts,
 });
@@ -1205,6 +1206,113 @@ describe('Transactions page import', () => {
     await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
     await wizard.getByRole('button', { name: 'Save as new' }).click();
     await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ account: '2', card: '2' });
+  });
+
+  describe('what the rules with auto approval did', () => {
+    const counts: UndoApprovalCounts = {
+      undone: 16,
+      restored: 2,
+      linked: 0,
+      changed: 0,
+      kept: 0,
+      manual: 0,
+      records: [{ table: 'expenses', count: 14, currencies: [] }],
+    };
+    const all = { approved: 14, ignored: 2, failed: 1, approval_id: 5 };
+
+    /** Imports a statement whose automatic approvals the backend answers so, and waits for Result. */
+    async function importedWith(
+      auto_approved: StatementImportResult['auto_approved'],
+      approvals: ApiStubs['approvals'] = {},
+    ) {
+      const list = listStub();
+      installApi({
+        statementFormats: { all: () => Promise.resolve([cardFormat]) },
+        transactions: {
+          list,
+          statementDates: () => Promise.resolve(null),
+          importStatement: () => Promise.resolve({ ok: true, data: importResult({ imported: 120, auto_approved }) }),
+        },
+        approvals: { undoCounts: () => Promise.resolve(counts), ...approvals },
+      });
+      const screen = await render(page());
+      const wizard = await openWizard(screen);
+      await importFrom(wizard);
+      await expect.element(await shown(wizard.getByText('Import Successful!'))).toBeVisible();
+      /** The lines of the result. */
+      const lines = () =>
+        [...wizard.getByRole('status').element().querySelectorAll('p')].slice(1).map((line) => line.textContent);
+      return { screen, wizard, lines, list };
+    }
+
+    it('the result names the records approved, ignored, and not approved automatically, each only above 0, and none of them when nothing was', async () => {
+      const every = await importedWith(all);
+      expect(every.lines()).toEqual([
+        'Successfully imported 120 records',
+        '14 records approved automatically',
+        '2 records ignored automatically',
+        '1 record could not be approved automatically',
+      ]);
+      await every.screen.unmount();
+
+      const some = await importedWith({ approved: 1, ignored: 0, failed: 0, approval_id: 5 });
+      expect(some.lines()).toEqual(['Successfully imported 120 records', '1 record approved automatically']);
+      await some.screen.unmount();
+
+      const none = await importedWith(null);
+      expect(none.lines()).toEqual(['Successfully imported 120 records']);
+      await expect.element(none.wizard.getByRole('button', { name: 'Undo Approvals' })).not.toBeInTheDocument();
+    });
+
+    it('Undo Approvals asks with what it does, undoes the approval of the import, and the result says 16 approvals undone', async () => {
+      const undoCounts = vi.fn<Api['approvals']['undoCounts']>(() => Promise.resolve(counts));
+      const undo = vi.fn<Api['approvals']['undo']>(() => Promise.resolve({ ok: true, data: counts }));
+      const { screen, wizard, lines, list } = await importedWith(all, { undoCounts, undo });
+      const loads = list.mock.calls.length;
+
+      await wizard.getByRole('button', { name: 'Undo Approvals' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Undo 16 approvals?' });
+      await expect.element(dialog.getByText('Deletes 14 expenses.')).toBeVisible();
+      await expect.element(dialog.getByText('Restores 2 ignored transactions.')).toBeVisible();
+      expect(undo).not.toHaveBeenCalled();
+      await dialog.getByRole('button', { name: 'Undo' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(undoCounts).toHaveBeenCalledWith({ approval_id: [5] });
+      expect(undo).toHaveBeenCalledWith({ approval_id: [5] });
+      expect(lines()).toEqual(['Successfully imported 120 records', '16 approvals undone']);
+      await expect.element(wizard.getByRole('button', { name: 'Undo Approvals' })).not.toBeInTheDocument();
+      // The table behind the wizard shows the transactions as they are now.
+      await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
+    });
+
+    it('a refused undo keeps its dialog open with the reason, and Cancel undoes nothing', async () => {
+      const undo = vi.fn<Api['approvals']['undo']>(() =>
+        Promise.resolve({ ok: false, issues: [{ message: 'The expense cannot be deleted' }] }),
+      );
+      const { screen, wizard, lines } = await importedWith(all, { undo });
+
+      await wizard.getByRole('button', { name: 'Undo Approvals' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Undo 16 approvals?' });
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(undo).not.toHaveBeenCalled();
+
+      await wizard.getByRole('button', { name: 'Undo Approvals' }).click();
+      await dialog.getByRole('button', { name: 'Undo' }).click();
+      await expect.element(dialog.getByText('The expense cannot be deleted')).toBeVisible();
+
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(lines()).toContain('14 records approved automatically');
+    });
+
+    it('the result has no Undo Approvals when every approval was refused', async () => {
+      const { wizard, lines } = await importedWith({ approved: 0, ignored: 0, failed: 2, approval_id: null });
+
+      expect(lines()).toEqual(['Successfully imported 120 records', '2 records could not be approved automatically']);
+      await expect.element(wizard.getByRole('button', { name: 'Undo Approvals' })).not.toBeInTheDocument();
+    });
   });
 
   it('Format has Account and Card side by side, without the institution in their options', async () => {

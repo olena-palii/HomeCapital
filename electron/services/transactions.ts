@@ -497,6 +497,17 @@ export type StepCounts = {
   failed: number;
 };
 
+/** What the rules with auto approval did with the transactions an import created. */
+export type AutoApproval = {
+  /** The transactions that got a record, the other sides of transfers too. */
+  approved: number;
+  ignored: number;
+  /** The transactions a table refused: they stay on Pending. */
+  failed: number;
+  /** The approval it made, for its undo; none when every approval was refused. */
+  approval_id: number | null;
+};
+
 export type StatementImportResult = ImportResult & {
   /** Stored operations whose values other than the status the file changed. */
   changed: number;
@@ -506,6 +517,8 @@ export type StatementImportResult = ImportResult & {
   statement_import_id: number | null;
   /** The counts of each step, in the order of the steps. */
   steps: StepCounts[];
+  /** What the rules with auto approval did with the transactions the import created; null when they did nothing. */
+  auto_approved: AutoApproval | null;
 };
 
 /** One import that wrote a transaction, with each field it wrote before and after; none for `created`. */
@@ -696,7 +709,8 @@ export class TransactionService extends ConvertedService<
    * account of the institution its `account_number` names, else the account of the file; no account is created. A step
    * may also set an account of Cash or of a crypto exchange, the other side of its rows. Duplicates are found against the transactions stored before the call: rows of one call are never
    * duplicates of each other. Statements of the read period are added; the whole import is one database
-   * transaction and one statement import, at whose end the order of transactions is worked out again.
+   * transaction and one statement import, at whose end the order of transactions is worked out again, and then the
+   * approver is given the transactions the import created.
    * @param steps - the steps, each with its rows, header first, and its columns.
    * @param options - the institution, the account of the file, the file name, the period, the format, and the formats.
    * @returns the counts of the import and of each step, or the issue that rejected it.
@@ -802,8 +816,9 @@ export class TransactionService extends ConvertedService<
     // The listeners are told once, after every step and the rows of the statements are written.
     this.deferredWritten = [];
     try {
-      return inTransaction(this.transact, () =>
-        this.order.moving(() => {
+      return inTransaction(this.transact, () => {
+        let created: number[] = [];
+        const done = this.order.moving((): Result<StatementImportResult> => {
           const results: ImportResult[] = [];
           const readRows: TransactionInsert[] = [];
           const written: (StatementWrite & { account_id: number })[] = [];
@@ -899,6 +914,7 @@ export class TransactionService extends ConvertedService<
           const writtenIds = [...new Set(this.deferredWritten ?? [])];
           this.deferredWritten = null;
           if (writtenIds.length > 0) this.tellWritten(writtenIds);
+          created = written.filter((write) => write.operation === 'created').map((write) => write.transaction_id);
           const sum = (key: 'imported' | 'updated' | 'duplicates' | 'failed' | 'changed') =>
             results.reduce((total, result) => total + (result[key] ?? 0), 0);
           return {
@@ -927,10 +943,13 @@ export class TransactionService extends ConvertedService<
                 duplicates: result.duplicates,
                 failed: result.failed,
               })),
+              auto_approved: null,
             },
           };
-        }),
-      );
+        });
+        if (!done.ok || created.length === 0) return done;
+        return { ok: true, data: { ...done.data, auto_approved: this.approveImported(created) } };
+      });
     } finally {
       this.importZone = null;
       this.deferredWritten = null;
@@ -1576,6 +1595,18 @@ export class TransactionService extends ConvertedService<
    */
   setProposalKinds(source: (kinds: string[]) => number[]): void {
     this.proposalKinds = source;
+  }
+
+  /** Approves the transactions an import created; nothing until an approver is set. */
+  private approveImported: (created: number[]) => AutoApproval | null = () => null;
+
+  /**
+   * Sets what approves the transactions a statement import created, at its end and in its database transaction:
+   * `ProposalService`, which sets it, knows the rules.
+   * @param source - given the ids of the created transactions; answers what it did, or null when it did nothing.
+   */
+  setImportApprover(source: (created: number[]) => AutoApproval | null): void {
+    this.approveImported = source;
   }
 
   /** The transactions of approvals and of rules; none until a source is set. */

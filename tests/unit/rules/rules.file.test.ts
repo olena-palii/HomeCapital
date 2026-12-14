@@ -90,6 +90,7 @@ describe('RuleService: rules as a file', () => {
         results: [{ action: 'create', table: 'incomes', income_category: 'Salary' }],
         level: 'suggestion',
         priority: 0,
+        auto_approve: false,
       },
       {
         name: 'Silpo groceries',
@@ -106,6 +107,7 @@ describe('RuleService: rules as a file', () => {
         results: [{ action: 'create', table: 'expenses', category: 'Groceries' }],
         level: 'sure',
         priority: 0,
+        auto_approve: false,
       },
       {
         name: 'Zero amount',
@@ -114,6 +116,7 @@ describe('RuleService: rules as a file', () => {
         results: [{ action: 'ignore' }],
         level: 'sure',
         priority: 0,
+        auto_approve: false,
       },
     ]);
   });
@@ -145,6 +148,7 @@ describe('RuleService: rules as a file', () => {
         ],
         level: 'suggestion',
         priority: 0,
+        auto_approve: false,
       },
     ]);
     const target = withFile();
@@ -194,6 +198,50 @@ describe('RuleService: rules as a file', () => {
     expect(unwrap(services.rules.importFile(fileOf([ignoreRule('Zero amount', { priority: 0 })])))).toMatchObject({
       duplicates: 1,
       existing: [],
+    });
+  });
+
+  it('a rules file writes and reads the auto approval of a rule of the user and of a built-in rule, and a rule without it has it off', async () => {
+    const source = withFile();
+    const ofKind = (services: Services, kind: string) =>
+      services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === kind);
+    const transfer = ofKind(source.services, 'transfer')?.id ?? 0;
+    unwrap(source.services.rules.update(transfer, { auto_approve: true }));
+    unwrap(source.services.rules.create(ignoreRule('Zero amount', { auto_approve: true })));
+    unwrap(source.services.rules.create(ignoreRule('Card check')));
+    unwrap(await source.services.rules.exportFile());
+
+    const target = withFile();
+    unwrap(target.services.rules.importFile(source.saved(), { replace: true }));
+
+    const approving = (services: Services) =>
+      services.rules
+        .list({ size: 100 })
+        .items.filter((rule) => rule.auto_approve)
+        .map((rule) => rule.name);
+    expect(approving(target.services)).toEqual(['Opposite side of transfer', 'Zero amount']);
+    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 8, existing: [] });
+
+    // A file written before the rules had it.
+    const before = (JSON.parse(source.saved()) as Record<string, unknown>[]).map((rule) => ({
+      ...rule,
+      auto_approve: undefined,
+    }));
+    unwrap(target.services.rules.importFile(fileOf(before), { replace: true }));
+    expect(approving(target.services)).toEqual([]);
+  });
+
+  it('a rule of the file that differs from the stored one only in auto approval is different, of the user and built-in', async () => {
+    const { services, saved } = withFile();
+    unwrap(services.rules.create(ignoreRule('Zero amount')));
+    unwrap(await services.rules.exportFile());
+    const changed = (JSON.parse(saved()) as { name: string }[])
+      .filter(({ name }) => name === 'Zero amount' || name === 'Refund of operation')
+      .map((rule) => ({ ...rule, auto_approve: true }));
+
+    expect(unwrap(services.rules.importFile(fileOf(changed)))).toMatchObject({
+      duplicates: 0,
+      existing: ['Refund of operation', 'Zero amount'],
     });
   });
 
@@ -468,6 +516,7 @@ describe('RuleService: rules as a file', () => {
         kind: 'transfer',
         enabled: true,
         priority: 80,
+        auto_approve: false,
         exact_days: 2,
         close_days: 10,
         close_percent: 3,
@@ -478,6 +527,7 @@ describe('RuleService: rules as a file', () => {
         kind: 'cash',
         enabled: true,
         priority: 80,
+        auto_approve: false,
         exact_days: 2,
         close_days: 10,
         close_percent: 3,
@@ -488,6 +538,7 @@ describe('RuleService: rules as a file', () => {
         kind: 'refund',
         enabled: false,
         priority: 70,
+        auto_approve: false,
         exact_days: 30,
         close_days: 90,
         conditions: [{ field: 'institution', operator: 'is one of', values: ['Monobank'] }],
@@ -497,6 +548,7 @@ describe('RuleService: rules as a file', () => {
         kind: 'commission',
         enabled: true,
         priority: 80,
+        auto_approve: false,
         close_days: 0,
         close_percent: 10,
         conditions: [],
@@ -506,6 +558,7 @@ describe('RuleService: rules as a file', () => {
         kind: 'tax',
         enabled: true,
         priority: 80,
+        auto_approve: false,
         exact_days: 0,
         close_days: 3,
         conditions: [],
@@ -518,6 +571,7 @@ describe('RuleService: rules as a file', () => {
         results: [{ action: 'ignore' }],
         level: 'sure',
         priority: 0,
+        auto_approve: false,
       },
     ]);
   });

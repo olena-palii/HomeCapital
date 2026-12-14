@@ -111,6 +111,8 @@ export type RuleInput = {
   results: RuleResultInput[];
   /** Of a rule of one result; a rule of several is a Choice. */
   level?: RuleLevel;
+  /** Its matches are approved at the end of an import. Off when not sent, and kept only by a Sure rule of one result. */
+  auto_approve?: boolean;
   /** A whole number, 0 by default: of the rules that fit a transaction only those with the highest count. */
   priority?: number;
 };
@@ -269,6 +271,7 @@ const ruleFields = () =>
     conditions: new ListField(errorNoCondition),
     results: new ListField(errorNoResult),
     level: new EnumField('level', ruleLevels).default('suggestion'),
+    auto_approve: new BooleanField('auto_approve').default(false),
     priority: new WholeNumberField('priority').default(0),
     exact_days: new LimitField('exact_days'),
     close_days: new LimitField('close_days'),
@@ -314,7 +317,8 @@ function keptCondition(input: unknown): unknown {
 
 /**
  * A rule with each value of a list of a condition once, and only the values of each result kept. A rule of several
- * results is a Choice, stored as a Suggestion; a rule of one result read as a Choice takes the level Suggestion.
+ * results is a Choice, stored as a Suggestion; a rule of one result read as a Choice takes the level Suggestion. Only
+ * a Sure rule keeps its auto approval.
  * @param input - the rule as sent, or stored with a patch over it.
  */
 function kept(input: Record<string, unknown>): Record<string, unknown> {
@@ -322,6 +326,7 @@ function kept(input: Record<string, unknown>): Record<string, unknown> {
   if (Array.isArray(input.conditions)) out.conditions = input.conditions.map(keptCondition);
   if (Array.isArray(input.results)) out.results = input.results.map(keptResult);
   if ((Array.isArray(input.results) && input.results.length > 1) || input.level === 'choice') out.level = 'suggestion';
+  if (out.level !== 'sure') out.auto_approve = false;
   return out;
 }
 
@@ -344,6 +349,7 @@ type FileRule = {
   conditions: { field: string; operator: string; values: unknown[] }[];
   results: FileResult[];
   level: RuleLevel;
+  auto_approve: boolean;
   priority: number;
 };
 
@@ -352,6 +358,7 @@ type FileBuiltIn = {
   name: string;
   kind: BuiltInRuleKind;
   enabled: boolean;
+  auto_approve: boolean;
   priority: number;
   exact_days?: number | null;
   close_days?: number | null;
@@ -392,7 +399,7 @@ export const errorRulesFile = 'The file is not a file of rules';
 export const errorRuleTwice = (name: string) => `Rule "${name}" is in the file twice`;
 export const errorNameNotFound = (what: string, name: unknown) => `${what} "${String(name)}" is not found`;
 
-/** Whether a checked rule equals a stored one in enabled, conditions, results, level, and priority. */
+/** Whether a checked rule equals a stored one in enabled, conditions, results, level, auto approval, and priority. */
 function sameRule(rule: Record<string, unknown>, stored: RuleRecord): boolean {
   // A condition and a result are compared by their values, whatever the order of their keys in the file.
   const conditions = (items: unknown) =>
@@ -402,15 +409,23 @@ function sameRule(rule: Record<string, unknown>, stored: RuleRecord): boolean {
       ['action', 'table', ...RESULT_VALUES].map((key) => item[key] ?? null),
     );
   const values = (row: Record<string, unknown>) =>
-    JSON.stringify([row.enabled, conditions(row.conditions), results(row.results), row.level, row.priority ?? 0]);
+    JSON.stringify([
+      row.enabled,
+      conditions(row.conditions),
+      results(row.results),
+      row.level,
+      row.auto_approve,
+      row.priority ?? 0,
+    ]);
   return values(rule) === values(kept({ ...stored }));
 }
 
-/** Whether a checked built-in rule equals the stored one in enabled, priority, limits, and conditions. */
+/** Whether a checked built-in rule equals the stored one in enabled, auto approval, priority, limits, and conditions. */
 function sameBuiltIn(rule: Record<string, unknown>, stored: RuleRecord): boolean {
   const values = (row: Record<string, unknown>) =>
     JSON.stringify([
       row.enabled,
+      row.auto_approve,
       row.priority,
       ...LIMIT_KEYS.map((key) => row[key] ?? null),
       ((row.conditions ?? []) as RuleCondition[]).map(({ field, operator, values: own }) => [field, operator, own]),
@@ -795,6 +810,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
             name: rule.name,
             kind: rule.kind,
             enabled: rule.enabled,
+            auto_approve: rule.auto_approve,
             priority: rule.priority,
             ...Object.fromEntries(KIND_LIMITS[rule.kind].map((key) => [key, rule[key]])),
             conditions,
@@ -818,6 +834,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
           conditions,
           results,
           level: rule.level === 'sure' ? 'sure' : 'suggestion',
+          auto_approve: rule.auto_approve,
           priority: rule.priority,
         };
       });
@@ -899,7 +916,11 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
         const { name: own, kind, ...patch } = item;
         void own;
         void kind;
-        const read = builtIn.kind === 'vacation' ? this.vacationFromFile(patch) : this.fromFile(patch);
+        // A built-in rule of a file without auto approval has it off.
+        const read =
+          builtIn.kind === 'vacation'
+            ? this.vacationFromFile(patch)
+            : this.fromFile({ ...patch, auto_approve: patch.auto_approve ?? false });
         const checked = !read.ok
           ? read
           : builtIn.kind === 'vacation'
@@ -1213,7 +1234,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
   }
 
   /**
-   * Changes a built-in rule: its enabled, priority, limits, and conditions; a name, a result, or a level sent fails.
+   * Changes a built-in rule: its enabled, auto approval, priority, limits, and conditions; a name, a result, or a level sent fails.
    * The limits of another kind are not kept.
    */
   private updateBuiltIn(stored: RuleRecord, patch: Record<string, unknown>): Result<RuleRow> {
@@ -1226,7 +1247,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
    * Checks a change of a built-in rule as `update` does, without writing it: a name, a result, or a level fails.
    * @param stored - the built-in rule.
    * @param patch - the values that change; a value not sent stays as stored.
-   * @returns its enabled, priority, conditions, and limits as they would be stored.
+   * @returns its enabled, auto approval, priority, conditions, and limits as they would be stored.
    */
   private checkBuiltIn(stored: RuleRecord, patch: Record<string, unknown>): Result<Record<string, unknown>> {
     if (['name', 'results', 'level'].some((key) => patch[key] !== undefined))
@@ -1234,6 +1255,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     const merged: Record<string, unknown> = { ...stored, ...patch };
     const changes: Record<string, unknown> = {
       enabled: merged.enabled,
+      auto_approve: merged.auto_approve,
       priority: merged.priority,
       conditions: kept({ conditions: merged.conditions ?? [] }).conditions,
       ...keptLimits(merged, stored.kind),
@@ -1247,8 +1269,8 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
   }
 
   /**
-   * Gives the built-in rules their first enabled, priority, and limits, and no conditions, and Vacations no category,
-   * no categories, and no periods: for Remove All Data. Not listed in `methods`.
+   * Gives the built-in rules their first enabled, auto approval, priority, and limits, and no conditions, and
+   * Vacations no category, no categories, and no periods: for Remove All Data. Not listed in `methods`.
    */
   resetBuiltIn(): void {
     const builtIn = this.records.export({

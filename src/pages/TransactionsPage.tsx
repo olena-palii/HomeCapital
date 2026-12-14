@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Undo2 } from 'lucide-react';
 import type {
   AccountChoice,
   CardChoice,
@@ -11,6 +12,7 @@ import type {
   TimeZoneChoice,
   TransactionHistoryEntry,
   TransactionStatus,
+  UndoApprovalCounts,
 } from '@services';
 import { SearchMultiSelect, SearchSelect, ToggleGroup } from '../components/base';
 import { FilterGroup, FormatEditor, StatementWizard, TransactionStatusBadge } from '../components/data';
@@ -18,7 +20,8 @@ import type {
   Column,
   FormatEditorProps,
   HistoryEntry,
-  ImportOutcome,
+  ImportCount,
+  StatementOutcome,
   ValueControl,
   WizardField,
 } from '../components/data';
@@ -39,6 +42,7 @@ import type { AmountRangeText } from './shared/amount-range';
 import { CurrencyFilter } from './shared/CurrencyFilter';
 import { currencyControl, isCurrencyKey } from './shared/currencyControl';
 import { LinkedRecords } from './transactions/LinkedRecords';
+import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
 import { alsoDeletes } from './transactions/links';
 
 /** A row of the table, as `transactions.list` answers it. */
@@ -429,13 +433,25 @@ function AccountAndCardSelect({
   );
 }
 
-/** The result of a statement import as the wizard shows it. */
-function outcomeOf(result: StatementImportResult): StatementImportResult & ImportOutcome {
+/** The lines of a result about what the rules with auto approval did. */
+const approvalCounts = ({ auto_approved }: StatementImportResult): ImportCount[] => [
+  { count: auto_approved?.approved ?? 0, noun: 'record', verb: 'approved automatically' },
+  { count: auto_approved?.ignored ?? 0, noun: 'record', verb: 'ignored automatically' },
+  { count: auto_approved?.failed ?? 0, noun: 'record', verb: 'could not be approved automatically' },
+];
+
+/**
+ * The result of a statement import as the wizard shows it.
+ * @param result - the result.
+ * @param approvals - the lines about the automatic approvals.
+ */
+function outcomeOf(result: StatementImportResult, approvals = approvalCounts(result)): StatementOutcome {
   return {
     ...result,
     counts: [
       { count: result.updated, noun: 'record', verb: 'updated' },
       { count: result.changed, noun: 'record', verb: 'changed' },
+      ...approvals,
     ],
     downloads: [{ kind: 'changed', label: 'Changed Rows', rows: result.changedRows }],
   };
@@ -849,11 +865,13 @@ function institutionOf(steps: StepRows[]): number {
 
 /**
  * The import of a statement on the page: the statement wizard with the stored formats, read again after one is
- * saved (user-interface.md 5.19).
+ * saved, and the undo of what the import approved automatically (user-interface.md 5.19).
  */
 function StatementImport({ fields, choices, onImported, onDownload, onClose }: ImportDialogProps<TransactionChoices>) {
   const [formats, setFormats] = useState<StoredFormat[] | null>(null);
   const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
+  /** The undo of the automatic approvals the dialog asks about. */
+  const [undoing, setUndoing] = useState<Undoing | null>(null);
   const load = () => window.api.statementFormats.all().then(setFormats);
   useEffect(() => {
     void window.api.statementFormats.all().then(setFormats);
@@ -862,56 +880,101 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
     );
   }, []);
   if (!formats || !zones) return null;
+
+  /** The outcome of an import, with Undo Approvals while it has an approval. */
+  const undoable = (result: StatementImportResult): StatementOutcome => {
+    const id = result.auto_approved?.approval_id ?? null;
+    if (id === null) return outcomeOf(result);
+    return {
+      ...outcomeOf(result),
+      action: {
+        label: 'Undo Approvals',
+        icon: Undo2,
+        onClick: (done) =>
+          void window.api.approvals.undoCounts({ approval_id: [id] }).then((counts) =>
+            setUndoing({
+              id,
+              counts,
+              done: ({ undone }) => done(outcomeOf(result, [{ count: undone, noun: 'approval', verb: 'undone' }])),
+            }),
+          ),
+      },
+    };
+  };
+
+  /** Undoes the approvals the dialog asked about; a refusal stays in the dialog. */
+  const undo = async ({ id, done }: Undoing) => {
+    const result = await window.api.approvals.undo({ approval_id: [id] });
+    if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
+    setUndoing(null);
+    done(result.data);
+    onImported();
+    return null;
+  };
+
   return (
-    <StatementWizard
-      fields={flagged(fields)}
-      formats={formats.map((format) => withKnownAccounts(format, choices.accounts ?? []))}
-      institutions={statementInstitutions(choices)}
-      timeZones={zones.choices}
-      localTimeZone={zones.local}
-      modes={importModes}
-      oneOf={accountGroups}
-      confirmFields={[
-        { key: 'period_from', label: 'Statement From' },
-        { key: 'period_to', label: 'Statement To' },
-      ]}
-      previewAmounts={previewAmounts}
-      confirmValues={async (steps): Promise<Record<string, string>> => {
-        const dates = await window.api.transactions.statementDates(steps.map(withoutInstitution));
-        return dates ? { period_from: dates.from, period_to: dates.to } : {};
-      }}
-      onImport={async (steps, more) => {
-        const options: StatementImportOptions = {
-          institution_id: institutionOf(steps),
-          ...(more.account === undefined ? {} : { account_id: Number(more.account) }),
-          ...(more.card === undefined ? {} : { card_id: Number(more.card) }),
-          file_name: more.fileName,
-          period: { from: more.values.period_from || undefined, to: more.values.period_to || undefined },
-          ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
-          time_zone: more.timeZone,
-          row_order: more.rowOrder,
-        };
-        try {
-          return outcomeOf(
-            dataOf(await window.api.transactions.importStatement(steps.map(withoutInstitution), options)),
-          );
-        } finally {
-          onImported();
-        }
-      }}
-      onSaveFormat={async (format, id) => {
-        const saved = await (id === undefined
-          ? window.api.statementFormats.create(format)
-          : window.api.statementFormats.update(id, format));
-        if (!saved.ok) return { ok: false, message: saved.issues.map((issue) => issue.message).join('\n') };
-        await load();
-        return { ok: true };
-      }}
-      onDownload={onDownload}
-      onClose={onClose}
-    />
+    <>
+      <StatementWizard
+        fields={flagged(fields)}
+        formats={formats.map((format) => withKnownAccounts(format, choices.accounts ?? []))}
+        institutions={statementInstitutions(choices)}
+        timeZones={zones.choices}
+        localTimeZone={zones.local}
+        modes={importModes}
+        oneOf={accountGroups}
+        confirmFields={[
+          { key: 'period_from', label: 'Statement From' },
+          { key: 'period_to', label: 'Statement To' },
+        ]}
+        previewAmounts={previewAmounts}
+        confirmValues={async (steps): Promise<Record<string, string>> => {
+          const dates = await window.api.transactions.statementDates(steps.map(withoutInstitution));
+          return dates ? { period_from: dates.from, period_to: dates.to } : {};
+        }}
+        onImport={async (steps, more) => {
+          const options: StatementImportOptions = {
+            institution_id: institutionOf(steps),
+            ...(more.account === undefined ? {} : { account_id: Number(more.account) }),
+            ...(more.card === undefined ? {} : { card_id: Number(more.card) }),
+            file_name: more.fileName,
+            period: { from: more.values.period_from || undefined, to: more.values.period_to || undefined },
+            ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
+            time_zone: more.timeZone,
+            row_order: more.rowOrder,
+          };
+          try {
+            return undoable(
+              dataOf(await window.api.transactions.importStatement(steps.map(withoutInstitution), options)),
+            );
+          } finally {
+            onImported();
+          }
+        }}
+        onSaveFormat={async (format, id) => {
+          const saved = await (id === undefined
+            ? window.api.statementFormats.create(format)
+            : window.api.statementFormats.update(id, format));
+          if (!saved.ok) return { ok: false, message: saved.issues.map((issue) => issue.message).join('\n') };
+          await load();
+          return { ok: true };
+        }}
+        onDownload={onDownload}
+        onClose={onClose}
+      />
+      {undoing && (
+        <UndoApprovalDialog
+          counts={undoing.counts}
+          one={false}
+          onUndo={() => undo(undoing)}
+          onClose={() => setUndoing(null)}
+        />
+      )}
+    </>
   );
 }
+
+/** An undo of the approval of an import that waits for an answer: what it does, and what is told once it is done. */
+type Undoing = { id: number; counts: UndoApprovalCounts; done: (counts: UndoApprovalCounts) => void };
 
 /**
  * A format without the accounts its steps set that no longer exist: such a step shows its account empty, to be chosen

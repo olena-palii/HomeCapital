@@ -61,7 +61,7 @@ import { LinkedRecords } from './transactions/LinkedRecords';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
-import { newRecordItems, recordNames } from './transactions/links';
+import { approvedText, newRecordItems, recordNames } from './transactions/links';
 
 /** A row of the table, as `transactions.list` answers it. */
 type TransactionRow = Awaited<ReturnType<typeof window.api.transactions.list>>['items'][number];
@@ -144,20 +144,6 @@ const proposalColumns: Column<TransactionRow>[] = [
     render: (row) => (row.proposal ? <LevelBadge level={row.proposal.level} /> : null),
   },
 ];
-
-/** What the toast of Approve for a selection says: `12 approved, 3 ignored. 5 left for review. 2 failed.` */
-function approvedText(counts: { approved: number; ignored: number; left: number; failed: number }): string {
-  const done = [
-    ...(counts.approved > 0 ? [`${counts.approved} approved`] : []),
-    ...(counts.ignored > 0 ? [`${counts.ignored} ignored`] : []),
-  ];
-  const parts = [
-    ...(done.length > 0 ? [`${done.join(', ')}.`] : []),
-    ...(counts.left > 0 ? [`${counts.left} left for review.`] : []),
-    ...(counts.failed > 0 ? [`${counts.failed} failed.`] : []),
-  ];
-  return parts.length > 0 ? parts.join(' ') : 'Nothing approved.';
-}
 
 /** What the toast of an undo says: `309 approvals undone. 5 left.`, or `Approval undone` for one. */
 function undoneText({ undone, kept, manual }: UndoApprovalCounts): string {

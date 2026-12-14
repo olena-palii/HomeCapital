@@ -36,11 +36,11 @@ import type { CurrencyService } from './currencies';
 import type { RateService } from './rates';
 import { fits, reasonOf } from './rule-conditions';
 import type { RuleTransaction } from './rule-conditions';
-import type { RuleRecord, RuleService } from './rules';
+import type { RuleRecord, RuleRow, RuleService } from './rules';
 import type { StatementService } from './statements';
 import { errorApproveFirst, errorNotFit, errorNotFree } from './transaction-links';
 import type { TransactionLinkService } from './transaction-links';
-import type { TransactionDto, TransactionService } from './transactions';
+import type { AutoApproval, TransactionDto, TransactionService } from './transactions';
 
 type CandidateRow = InferSelectModel<typeof proposalCandidates>;
 type CandidateInsert = InferInsertModel<typeof proposalCandidates>;
@@ -116,6 +116,22 @@ export type BatchApproveResult = {
   approval_id: number | null;
 };
 
+/** What `saveRule` did: stored the rule, or stored nothing as the user must confirm what it would approve first. */
+export type RuleSave =
+  | {
+      saved: false;
+      /** Transactions on Pending that would get a record, the other sides of transfers too. */
+      approves: number;
+      /** Transactions on Pending that would be ignored. */
+      ignores: number;
+    }
+  | {
+      saved: true;
+      rule: RuleRow;
+      /** What it did with the transactions on Pending; null when it approved, ignored, and was refused nothing. */
+      auto_approved: AutoApproval | null;
+    };
+
 export const errorChooseMatch = 'Choose one of the matches';
 
 /** Why a match with a target is left for review by `batchApprove`, not counted as refused. */
@@ -136,6 +152,28 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
 
 /** The rules of a match, as an approval remembers them. */
 const rulesOf = (match: ProposalMatch) => match.rules.map(({ id, name }) => ({ id, name }));
+
+/** Whether a match is a refund, a commission, or a tax of its target, which needs a record first. */
+const linksToTarget = (match: ProposalMatch) => match.linked !== undefined && match.linked !== 'transfer';
+
+/** The transactions allowed matches approve: their own, and the other sides of their transfers. */
+const operationsOf = (known: Map<number, ProposalMatch[]>) =>
+  new Set([
+    ...known.keys(),
+    ...[...known.values()].flatMap(([match]) =>
+      match.linked === 'transfer' && match.target?.status === 'pending' ? [match.target.id] : [],
+    ),
+  ]);
+
+/** How many transactions allowed matches give a record and ignore. */
+function countsOf(known: Map<number, ProposalMatch[]>): { approves: number; ignores: number } {
+  const ignores = [...known.values()].filter(([match]) => match.action === 'ignore').length;
+  return { approves: operationsOf(known).size - ignores, ignores };
+}
+
+/** The order transactions are approved in: by the date, the bank time, and the id. */
+const byMoment = (a: TransactionDto, b: TransactionDto) =>
+  a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id;
 
 /** Whether a rule makes trades: one with a result Investment or Crypto Investment, which fits only a trade. */
 const makesTrades = (rule: RuleRecord) =>
@@ -289,6 +327,7 @@ export class ProposalService {
     rates.onRatesChanged((changes) => transact(() => this.refreshRates(changes)));
     accounts.onWritten(() => transact(() => this.refreshAccounts()));
     transactions.setProposalKinds((kinds) => this.withKinds(kinds));
+    transactions.setImportApprover((created) => this.approveImported(created));
   }
 
   /**
@@ -411,30 +450,180 @@ export class ProposalService {
     const openIds = open.map((row) => row.id);
     // The matches of every chosen transaction and of the pending targets they link to are read together.
     const known = key === undefined ? this.matchesOf(openIds) : this.matchesFrom(this.keyedOptions(openIds, key));
-    const chosen = open
-      .filter((row) => key === undefined || known.has(row.id))
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id);
-    const counts: BatchApproveResult = {
-      approved: 0,
-      ignored: 0,
-      left: ids.length - chosen.length,
-      failed: 0,
-      approval_id: null,
-    };
-    const targets = [...known.values()].flatMap((matches) =>
-      matches.flatMap((match) =>
-        match.target && match.linked !== 'transfer' && match.target.status === 'pending' && !known.has(match.target.id)
-          ? [match.target.id]
-          : [],
-      ),
-    );
+    const chosen = open.filter((row) => key === undefined || known.has(row.id)).sort(byMoment);
+    const targets = this.pendingTargets(known);
     const targetRows =
       targets.length > 0 ? this.transactions.list({ id: targets, currency, size: targets.length }).items : [];
     const sureTargets = targetRows.filter((row) => row.proposal?.level === 'sure').map((row) => row.id);
     for (const [id, matches] of this.matchesOf(sureTargets)) known.set(id, matches);
+    const counts = this.approveEach(
+      chosen.map((row) => row.id),
+      known,
+    );
+    return { ok: true, data: { ...counts, left: ids.length - chosen.length + counts.left } };
+  }
+
+  /**
+   * The approver of a statement import: approves the allowed matches of the transactions it created as one approval of
+   * a selection, as a part of its database transaction. A match is allowed when it is the one match of a Sure proposal
+   * and an enabled Sure rule with auto approval gives it. A pending target of a refund, a commission, or a tax is
+   * approved only as one of the created transactions with an allowed match, or as the other side of one: so those that
+   * link to a target come last. Those that waited for such a target from before the import are approved with it.
+   * @param created - the transactions the import created.
+   * @returns what it did; null when it approved, ignored, and was refused nothing.
+   */
+  private approveImported(created: number[]): AutoApproval | null {
+    const permitted = this.permittedRules();
+    return permitted.size === 0 ? null : this.approveAllowed(this.withWaiting(this.allowedMatches(created, permitted)));
+  }
+
+  /**
+   * Stores a rule as `create` and `update` of `RuleService` do. An enabled one with auto approval also approves the
+   * transactions on Pending it allows, as one approval of a selection, with the refunds, the commissions, and the taxes
+   * that waited for them: the user confirms it first. All of it is one database transaction.
+   * @param id - the rule; null for a new one.
+   * @param values - the values that change; every value of a new rule.
+   * @param options.confirmed - true once the user confirmed what is approved.
+   * @returns the stored rule and what was approved; or, when it would approve something that is not confirmed, how
+   * many, with nothing stored; or the issues that refused the rule.
+   */
+  saveRule(
+    id: number | null,
+    values: Parameters<RuleService['update']>[1],
+    { confirmed = false }: { confirmed?: boolean } = {},
+  ): Result<RuleSave> {
+    let asked: RuleSave | null = null;
+    const done = inTransaction(this.transact, (): Result<RuleSave> => {
+      // `create` checks that every value it needs is there.
+      const stored = id === null ? this.rules.create(values) : this.rules.update(id, values);
+      if (!stored.ok) return stored;
+      const rule = stored.data;
+      const allowed = this.allowedOf(rule);
+      if (allowed.size === 0) return { ok: true, data: { saved: true, rule, auto_approved: null } };
+      if (!confirmed) {
+        asked = { saved: false, ...countsOf(allowed) };
+        // The numbers are those of the stored rule, which is undone: the issue is never answered.
+        return { ok: false, issues: [] };
+      }
+      const approved = this.approveAllowed(allowed);
+      return { ok: true, data: { saved: true, rule: this.rules.get(rule.id) ?? rule, auto_approved: approved } };
+    });
+    return asked ? { ok: true, data: asked } : done;
+  }
+
+  /** The ids of the enabled rules with auto approval. */
+  private permittedRules(): Set<number> {
+    return new Set(
+      this.rules
+        .all()
+        .filter((rule) => rule.enabled && rule.auto_approve)
+        .map((rule) => rule.id),
+    );
+  }
+
+  /**
+   * The matches the save of a rule approves: the allowed ones of its transactions on Pending, without those that link
+   * to a pending operation it does not approve, and those that waited for these.
+   */
+  private allowedOf(rule: RuleRow): Map<number, ProposalMatch[]> {
+    if (!rule.enabled || !rule.auto_approve) return new Map();
+    const ids = this.candidates
+      .export({ selection: { oneOf: [{ column: 'rule_id', values: [rule.id] }] }, sort: [] })
+      .map((row) => row.transaction_id);
+    // An approved side of a transfer without its other side keeps its options.
+    const open = this.transactions
+      .statusesOf([...new Set(ids)])
+      .filter(({ status, records }) => status === 'pending' && records === 0)
+      .map((row) => row.id);
+    const own = this.allowedMatches(open, new Set([rule.id]));
+    const left = new Set(this.pendingTargets(own).filter((id) => !operationsOf(own).has(id)));
+    return this.withWaiting(
+      new Map([...own].filter(([, [match]]) => !linksToTarget(match) || !left.has(match.target?.id ?? 0))),
+    );
+  }
+
+  /**
+   * Approves allowed matches as one approval of a selection, those that link to a target after the others.
+   * @param known - the one match of each transaction; a pending target without a match here is not approved first, and
+   * what links to it is left.
+   * @returns what it did; null when it approved, ignored, and was refused nothing.
+   */
+  private approveAllowed(known: Map<number, ProposalMatch[]>): AutoApproval | null {
+    if (known.size === 0) return null;
+    const chosen = this.transactionRows.export({ selection: [...known.keys()], sort: [] }).sort(byMoment);
+    const links = new Set([...known].filter(([, [match]]) => linksToTarget(match)).map(([id]) => id));
+    const read = new Map([...known, ...this.pendingTargets(known).map((id): [number, ProposalMatch[]] => [id, []])]);
+    const { approved, ignored, failed, approval_id } = this.approveEach(
+      [...chosen.filter((row) => !links.has(row.id)), ...chosen.filter((row) => links.has(row.id))].map(
+        (row) => row.id,
+      ),
+      read,
+    );
+    return approved + ignored + failed > 0 ? { approved, ignored, failed, approval_id } : null;
+  }
+
+  /**
+   * The match of each transaction whose proposal is Sure by one of the rules: one that gives it as its only option and
+   * is Sure. Of a rule of the user that took the target of a built-in rule, the rule of the user is asked.
+   * @param ids - the transactions.
+   * @param permitted - the ids of the rules that may approve.
+   */
+  private allowedMatches(ids: number[], permitted: Set<number>): Map<number, ProposalMatch[]> {
+    const byTransaction = new Map<number, OptionRow[]>();
+    for (const option of this.optionsOf(ids)) {
+      const own = byTransaction.get(option.transaction_id);
+      if (own) own.push(option);
+      else byTransaction.set(option.transaction_id, [option]);
+    }
+    const allowed = [...byTransaction.values()].filter(
+      (own) =>
+        proposalOf(own).level === 'sure' &&
+        own.some((option) => option.options === 1 && option.level === 'sure' && permitted.has(option.rule_id)),
+    );
+    return this.matchesFrom(allowed.flat());
+  }
+
+  /**
+   * Allowed matches with those of the refunds, the commissions, and the taxes that waited on Pending for an operation
+   * these approve, each by the auto approval of its own rule.
+   */
+  private withWaiting(known: Map<number, ProposalMatch[]>): Map<number, ProposalMatch[]> {
+    if (known.size === 0) return known;
+    const operations = operationsOf(known);
+    const waiting = this.candidates
+      .export({ selection: { oneOf: [{ column: 'target_transaction_id', values: [...operations] }] }, sort: [] })
+      .map((row) => row.transaction_id)
+      .filter((id) => !operations.has(id));
+    const allowed = this.allowedMatches([...new Set(waiting)], this.permittedRules());
+    return new Map([
+      ...known,
+      ...[...allowed].filter(([, [match]]) => linksToTarget(match) && match.target && operations.has(match.target.id)),
+    ]);
+  }
+
+  /** The pending targets of the refunds, the commissions, and the taxes of the matches whose own matches are not read. */
+  private pendingTargets(known: Map<number, ProposalMatch[]>): number[] {
+    return [...known.values()].flatMap((matches) =>
+      matches.flatMap((match) =>
+        match.target && linksToTarget(match) && match.target.status === 'pending' && !known.has(match.target.id)
+          ? [match.target.id]
+          : [],
+      ),
+    );
+  }
+
+  /**
+   * Approves the one match of each transaction in the order given, each undone alone when its table refuses it, and
+   * remembers them as one approval of a selection.
+   * @param chosen - the transactions.
+   * @param known - their matches, and those of the pending targets they link to.
+   * @returns the counts; `left` are those whose target was taken earlier or cannot be approved.
+   */
+  private approveEach(chosen: number[], known: Map<number, ProposalMatch[]>): BatchApproveResult {
+    const counts: BatchApproveResult = { approved: 0, ignored: 0, left: 0, failed: 0, approval_id: null };
     const approved: ApprovedRules = new Map();
     const ignored: ApprovedRules = new Map();
-    for (const { id } of chosen) {
+    for (const id of chosen) {
       // A transaction approved earlier as the other side or the target of another one is counted once.
       if (approved.has(id)) continue;
       const [match] = known.get(id) ?? [];
@@ -453,7 +642,7 @@ export class ProposalService {
     counts.approved = approved.size;
     counts.ignored = ignored.size;
     counts.approval_id = this.approvals.record(true, new Map([...approved, ...ignored]));
-    return { ok: true, data: counts };
+    return counts;
   }
 
   /**

@@ -136,6 +136,48 @@ describe('RuleService', () => {
     expect(names({ level: ['suggestion'] })).toEqual(['Household']);
   });
 
+  it('a Sure rule of one result keeps its auto approval and is read back with it, and a rule without it has it off', () => {
+    const { services, addRule } = rulesSetup();
+
+    const { id } = addRule({ name: 'Streaming', level: 'sure', auto_approve: true });
+    const other = addRule({ name: 'Corner shops', level: 'sure' });
+
+    expect(services.rules.get(id)).toMatchObject({ level: 'sure', auto_approve: true });
+    expect(services.rules.get(other.id)).toMatchObject({ level: 'sure', auto_approve: false });
+    expect(unwrap(services.rules.update(id, { priority: 5 }))).toMatchObject({ auto_approve: true });
+    expect(unwrap(services.rules.update(other.id, { auto_approve: true }))).toMatchObject({ auto_approve: true });
+  });
+
+  it('auto approval is stored as off for a Suggestion and for a rule of several results, and a change of the level to Suggestion turns it off', () => {
+    const { services, addRule, groceries } = rulesSetup();
+    const several = [
+      { action: 'create' as const, table: 'expenses' as const, category_id: groceries.id },
+      { action: 'ignore' as const },
+    ];
+
+    expect(addRule({ name: 'Suggestion', level: 'suggestion', auto_approve: true }).auto_approve).toBe(false);
+    expect(addRule({ name: 'Without a level', auto_approve: true }).auto_approve).toBe(false);
+    expect(addRule({ name: 'Several', level: 'sure', results: several, auto_approve: true }).auto_approve).toBe(false);
+
+    const { id } = addRule({ name: 'Streaming', level: 'sure', auto_approve: true });
+    expect(unwrap(services.rules.update(id, { level: 'suggestion' })).auto_approve).toBe(false);
+    expect(unwrap(services.rules.update(id, { level: 'sure' })).auto_approve).toBe(false);
+    unwrap(services.rules.update(id, { auto_approve: true }));
+    expect(unwrap(services.rules.update(id, { results: several })).auto_approve).toBe(false);
+  });
+
+  it('list sorts the rules by auto approval', () => {
+    const { services, addRule } = rulesSetup();
+    addRule({ name: 'A', level: 'sure', auto_approve: true });
+    addRule({ name: 'B', level: 'sure' });
+    addRule({ name: 'C', level: 'sure', auto_approve: true });
+    const names = (sortOrder: 'asc' | 'desc') =>
+      services.rules.list({ kind: ['custom'], sortBy: 'auto_approve', sortOrder }).items.map((rule) => rule.name);
+
+    expect(names('asc')[0]).toBe('B');
+    expect(names('desc')[2]).toBe('B');
+  });
+
   it('a rule without a level is a suggestion, and one without enabled is enabled', () => {
     const { services, addRule } = rulesSetup();
 

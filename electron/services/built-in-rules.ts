@@ -9,6 +9,7 @@ export type LinkedKind = Exclude<BuiltInKind, 'cash'>;
 /** The values of a built-in rule a new database has, and that Remove All Data gives it back. */
 export type BuiltInFirst = {
   enabled: boolean;
+  auto_approve: boolean;
   priority: number;
   exact_days: number | null;
   close_days: number | null;
@@ -17,12 +18,19 @@ export type BuiltInFirst = {
 
 /** The first values of the six built-in rules; the migration that adds them writes the same. */
 export const BUILT_IN_FIRST: Record<BuiltInRuleKind, BuiltInFirst> = {
-  transfer: { enabled: true, priority: 80, exact_days: 2, close_days: 10, close_percent: 3 },
-  cash: { enabled: true, priority: 80, exact_days: 2, close_days: 10, close_percent: 3 },
-  refund: { enabled: true, priority: 70, exact_days: 30, close_days: 90, close_percent: null },
-  commission: { enabled: true, priority: 80, exact_days: null, close_days: 0, close_percent: 10 },
-  tax: { enabled: true, priority: 80, exact_days: 0, close_days: 3, close_percent: null },
-  vacation: { enabled: true, priority: 0, exact_days: null, close_days: null, close_percent: null },
+  transfer: { enabled: true, auto_approve: false, priority: 80, exact_days: 2, close_days: 10, close_percent: 3 },
+  cash: { enabled: true, auto_approve: false, priority: 80, exact_days: 2, close_days: 10, close_percent: 3 },
+  refund: { enabled: true, auto_approve: false, priority: 70, exact_days: 30, close_days: 90, close_percent: null },
+  commission: { enabled: true, auto_approve: false, priority: 80, exact_days: null, close_days: 0, close_percent: 10 },
+  tax: { enabled: true, auto_approve: false, priority: 80, exact_days: 0, close_days: 3, close_percent: null },
+  vacation: {
+    enabled: true,
+    auto_approve: false,
+    priority: 0,
+    exact_days: null,
+    close_days: null,
+    close_percent: null,
+  },
 };
 
 /** What a built-in rule reads of a transaction: its values and the rows of its statements, never a status or a record. */

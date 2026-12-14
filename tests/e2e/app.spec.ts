@@ -434,6 +434,75 @@ test('Approve for a selection, then Undo of its approval, makes the transactions
   expect(left).toBe(0);
 });
 
+test('an import with a rule with auto approval approves its transaction, and Undo Approvals makes it pending again', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+    });
+    const category = await window.api.categories.create({ name: 'Streaming' });
+    if (!account.ok || !category.ok) throw new Error('No account or category');
+    const rule = await window.api.rules.create({
+      name: 'Streaming',
+      conditions: [{ field: 'description', operator: 'contains', values: ['Stream'] }],
+      results: [{ action: 'create', table: 'expenses', category_id: category.data.id }],
+      level: 'sure',
+      auto_approve: true,
+    });
+    if (!rule.ok) throw new Error(rule.issues.map((issue) => issue.message).join('; '));
+    const format = await window.api.statementFormats.create({
+      name: 'Northbank current',
+      institution_id: bank.data.id,
+      account: String(account.data.id),
+      header: ['Date', 'Amount', 'Description'],
+      steps: [
+        {
+          name: 'Transactions',
+          filters: [],
+          columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+          fixed: {},
+          sign: 'as-is',
+        },
+      ],
+    });
+    if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the account exists: open it again from another page.
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Import Statement' });
+  await wizard.getByLabel('CSV file').setInputFiles({
+    name: 'march.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date,Amount,Description\n2026-03-10,-12,Stream video\n2026-03-11,-45,Groceries\n'),
+  });
+  await expect(wizard.getByRole('combobox', { name: 'Format' })).toHaveText('Northbank current');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Import' }).click();
+
+  await expect(wizard.getByText('1 record approved automatically')).toBeVisible();
+  const state = () =>
+    page.evaluate(async () => ({
+      counts: await window.api.transactions.statusCounts({}),
+      expenses: (await window.api.expenses.list({ size: 10 })).total,
+    }));
+  expect(await state()).toEqual({ counts: { pending: 1, approved: 1, ignored: 0 }, expenses: 1 });
+
+  await wizard.getByRole('button', { name: 'Undo Approvals' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Undo 1 approval?' });
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(wizard.getByText('1 approval undone')).toBeVisible();
+  expect(await state()).toEqual({ counts: { pending: 2, approved: 0, ignored: 0 }, expenses: 0 });
+});
+
 test('Balance Check shows a row of an imported statement, and a written balance added in the details gives its difference', async ({
   window: page,
 }) => {

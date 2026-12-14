@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CircleAlert, Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { CircleAlert, CircleCheck, Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
 import type {
   AccountChoice,
   CategoryDto,
@@ -14,6 +15,7 @@ import {
   AlertDialog,
   AmountInput,
   Button,
+  Checkbox,
   DateField,
   Dialog,
   DialogBody,
@@ -25,6 +27,7 @@ import {
   Select,
   Switch,
   TextInput,
+  Toast,
   ToggleGroup,
   Tooltip,
 } from '../components/base';
@@ -53,12 +56,14 @@ import type {
   RuleMatchItem,
   SaveErrors,
 } from '../components/data';
+import { countOf } from '../format/formatters';
 import { classes } from '../styles/classes';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { currencyChoices } from './shared/currency-choices';
 import { enumOptions } from './shared/options';
 import { commissionTypeLabels, taxTypeLabels } from './fees/feeTypes';
+import { approvedText } from './transactions/links';
 
 /** A row of the table, as `rules.list` answers it. */
 type RuleRow = Awaited<ReturnType<typeof window.api.rules.list>>['items'][number];
@@ -68,6 +73,9 @@ type ListedLevel = RuleRow['level'];
 
 /** The type of a rule as the filter Type picks it: a built-in rule or a rule of the user. */
 type RuleType = 'builtin' | 'custom';
+
+/** What the save of a rule sends. */
+type RuleChanges = Parameters<typeof window.api.proposals.saveRule>[1];
 
 /** The filters of the page. */
 type RuleFilter = {
@@ -89,6 +97,7 @@ type BuiltInValues = {
   name: string;
   result: string;
   enabled: boolean;
+  auto_approve: boolean;
   priority: number;
   exact_days: number | null;
   close_days: number | null;
@@ -227,6 +236,14 @@ const columns: Column<RuleRow>[] = [
     ),
   },
   {
+    id: 'auto_approve',
+    header: 'Auto Approval',
+    kind: 'flag',
+    sortable: true,
+    // Only a rule that has it is marked.
+    value: (row) => row.auto_approve || null,
+  },
+  {
     id: 'pending',
     header: 'Pending',
     kind: 'amount',
@@ -339,9 +356,29 @@ function valuesOf(condition: ConditionDraft, fields: readonly RuleFieldInfo[]): 
   });
 }
 
+/** The checkbox that lets a rule approve without asking, with a line of what it approves or, disabled, of who may. */
+function AutoApprovalField({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Checkbox label="Enable auto approval" checked={checked} disabled={disabled} onChange={onChange} />
+      <p className="font-caption text-text-muted">
+        {disabled ? 'Only for a Sure level.' : 'Sure matches are approved without asking.'}
+      </p>
+    </div>
+  );
+}
+
 /**
- * Add and Edit of a rule: Name and Enabled, the cards of the conditions, the cards of the results, and Level, shown
- * only with one result.
+ * Add and Edit of a rule: Name and Enabled, Level, a disabled Suggestion with several results, with Enable auto
+ * approval beside it, off and disabled for anything but the level Sure, the cards of the conditions, and the cards of the results.
  */
 function RuleDialog({
   initial,
@@ -382,6 +419,10 @@ function RuleDialog({
     rule?.results.length ? rule.results.map(draftOf) : [draftOf()],
   );
   const [level, setLevel] = useState<'sure' | 'suggestion'>(rule?.level ?? 'suggestion');
+  const [autoApprove, setAutoApprove] = useState(rule?.auto_approve ?? false);
+  // A rule of several results is kept as a Suggestion.
+  const several = results.length > 1;
+  const shownLevel = several ? 'suggestion' : level;
 
   const input = (): RuleInput => ({
     name,
@@ -392,7 +433,8 @@ function RuleDialog({
       values: valuesOf(condition, fields),
     })),
     results: results.map(resultOf),
-    level,
+    level: shownLevel,
+    auto_approve: autoApprove,
     // An empty box is the default priority, 0; text that is no number, as a lone minus, goes as typed, and the
     // service says what it takes.
     priority: priorityOf(priority),
@@ -417,7 +459,12 @@ function RuleDialog({
   };
   const changeResults = (next: KeyedResult[]) => {
     setResults(next);
+    if (next.length !== 1) setAutoApprove(false);
     clearError('results');
+  };
+  const changeLevel = (next: 'sure' | 'suggestion') => {
+    setLevel(next);
+    if (next !== 'sure') setAutoApprove(false);
   };
   const unseen = Object.entries(fieldErrors)
     .filter(([field, error]) => error && !['name', 'priority', 'conditions', 'results'].includes(field))
@@ -459,6 +506,19 @@ function RuleDialog({
               <Switch checked={enabled} onChange={setEnabled} aria-label="Enabled" />
               <span className="font-label text-text-muted select-none">{enabled ? 'Enabled' : 'Disabled'}</span>
             </span>
+          </div>
+          <div className="flex items-start gap-6">
+            <ToggleGroup
+              label="Level"
+              type="single"
+              value={shownLevel}
+              onChange={changeLevel}
+              options={levelOptions.map((option) => ({ ...option, disabled: several }))}
+            />
+            {/* The checkbox with its line is centered on the buttons of Level, which are under its label. */}
+            <div className="mt-5">
+              <AutoApprovalField checked={autoApprove} disabled={shownLevel !== 'sure'} onChange={setAutoApprove} />
+            </div>
           </div>
           <div className="@container flex flex-col items-start gap-2">
             <div className="flex w-full items-baseline justify-between gap-2">
@@ -529,9 +589,6 @@ function RuleDialog({
               Add result
             </Button>
           </div>
-          {results.length === 1 && (
-            <ToggleGroup label="Level" type="single" value={level} onChange={setLevel} options={levelOptions} />
-          )}
         </FormStack>
       </DialogBody>
       <DialogFooter>
@@ -626,7 +683,7 @@ const BUILT_IN_SHAPES: Record<
     close: { days: boolean; percent?: string; line?: string };
     /** A line about both matches. */
     both?: string;
-    /** No level is named next to the matches: a close match of a transfer is Sure on a named account. */
+    /** A close match of a transfer is Sure on a named account: the dialog says so, and the details name no level. */
     unleveled?: boolean;
   }
 > = {
@@ -661,6 +718,7 @@ function builtInOf(row: RuleRow): BuiltInValues {
     name: row.name,
     result: row.result,
     enabled: row.enabled,
+    auto_approve: row.auto_approve,
     priority: row.priority,
     exact_days: row.exact_days,
     close_days: row.close_days,
@@ -669,11 +727,12 @@ function builtInOf(row: RuleRow): BuiltInValues {
   };
 }
 
-/** What Save of a built-in rule sends: its enabled, priority, the limits of its kind, and its conditions. */
+/** What Save of a built-in rule sends: its enabled, auto approval, priority, the limits of its kind, and its conditions. */
 function builtInPatch(values: BuiltInValues) {
   const shape = BUILT_IN_SHAPES[values.kind];
   return {
     enabled: values.enabled,
+    auto_approve: values.auto_approve,
     priority: values.priority,
     ...(shape.exact.days ? { exact_days: values.exact_days } : {}),
     ...(shape.close.days ? { close_days: values.close_days } : {}),
@@ -689,9 +748,43 @@ function wholeOf(text: string): number {
   return (trimmed !== '' && Number.isFinite(number) ? number : trimmed) as number;
 }
 
+/** A section of the dialog of a built-in rule: its name over a card with its fixed Level, what is beside it, and its limits. */
+function MatchSection({
+  title,
+  level,
+  beside,
+  children,
+}: {
+  title: string;
+  level: 'sure' | 'suggestion';
+  beside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={title} className="flex flex-col gap-2">
+      <span className="font-label text-text">{title}</span>
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3">
+        <div className="flex items-start gap-6">
+          <ToggleGroup
+            label="Level"
+            type="single"
+            value={level}
+            onChange={() => undefined}
+            options={levelOptions
+              .filter((option) => option.value === level)
+              .map((option) => ({ ...option, disabled: true }))}
+          />
+          {beside}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
- * Edit of a built-in rule: Priority and Enabled, its fixed result, the limits of its exact and its close match, and
- * its conditions, none needed. Its name and its result never change.
+ * Edit of a built-in rule: Priority and Enabled, its fixed result, the limits of its exact match, with Enable auto
+ * approval beside its Level, and of its close match, and its conditions, none needed. Its name and its result never change.
  */
 function BuiltInRuleDialog({
   initial,
@@ -709,6 +802,7 @@ function BuiltInRuleDialog({
   const shape = BUILT_IN_SHAPES[values.kind];
   const fields = page.choices.fields ?? [];
   const [enabled, setEnabled] = useState(values.enabled);
+  const [autoApprove, setAutoApprove] = useState(values.auto_approve);
   const [priority, setPriority] = useState(String(values.priority));
   const [exactDays, setExactDays] = useState(String(values.exact_days ?? ''));
   const [closeDays, setCloseDays] = useState(String(values.close_days ?? ''));
@@ -717,6 +811,7 @@ function BuiltInRuleDialog({
   const saved = (): BuiltInValues => ({
     ...values,
     enabled,
+    auto_approve: autoApprove,
     priority: priorityOf(priority),
     exact_days: shape.exact.days ? wholeOf(exactDays) : null,
     close_days: shape.close.days ? wholeOf(closeDays) : null,
@@ -747,8 +842,15 @@ function BuiltInRuleDialog({
   );
   const line = (label: string, text: string) => (
     <div className="flex items-baseline gap-3">
-      <span className="w-28 shrink-0 font-label text-text-muted">{label}</span>
-      <span className="font-body text-text">{text}</span>
+      <span className="w-28 shrink-0 font-label text-text">{label}</span>
+      <span className="font-body text-text-muted">{text}</span>
+    </div>
+  );
+  /** What the amounts of a match compare, under its label as the value of a box is. */
+  const amount = (text: string) => (
+    <div className="flex flex-col gap-1">
+      <span className="font-label text-text">Amount</span>
+      <span className="font-body text-text-muted">{text}</span>
     </div>
   );
   const unseen = Object.entries(fieldErrors)
@@ -784,22 +886,32 @@ function BuiltInRuleDialog({
           </div>
           {line('Result', values.result)}
           {shape.both && line('Match', shape.both)}
-          <div role="group" aria-label="Exact match" className="flex flex-col gap-2">
-            {line('Exact match', shape.unleveled ? '' : 'Sure')}
+          <MatchSection
+            title="Exact match"
+            level="sure"
+            beside={
+              <div className="mt-5">
+                <AutoApprovalField checked={autoApprove} onChange={setAutoApprove} />
+              </div>
+            }
+          >
             {shape.exact.days && days('Within days', exactDays, 'exact_days', setExactDays)}
-            {shape.exact.line && line('Amount', shape.exact.line)}
-          </div>
-          <div role="group" aria-label="Close match" className="flex flex-col gap-2">
-            {line('Close match', shape.unleveled ? '' : 'Suggestion')}
+            {shape.exact.line && amount(shape.exact.line)}
+          </MatchSection>
+          <MatchSection
+            title="Close match"
+            level="suggestion"
+            beside={shape.unleveled && <p className="mt-7.5 font-caption text-text-muted">Sure on a named account.</p>}
+          >
             <div className="flex items-start gap-3">
               {shape.close.days && days('Within days', closeDays, 'close_days', setCloseDays)}
               {shape.close.percent && days(shape.close.percent, closePercent, 'close_percent', setClosePercent, '%')}
             </div>
-            {shape.close.line && line('Amount', shape.close.line)}
+            {shape.close.line && amount(shape.close.line)}
             {values.kind === 'commission' && conditions.length === 0 && (
               <span className="font-caption text-text-muted">A close match needs a condition</span>
             )}
-          </div>
+          </MatchSection>
           <OptionalConditions
             conditions={conditions}
             options={options}
@@ -1082,13 +1194,22 @@ function inputOf(row: RuleRow): RuleInput {
       }),
     ),
     level: row.level === 'sure' ? 'sure' : 'suggestion',
+    auto_approve: row.auto_approve,
     priority: row.priority,
   };
 }
 
-/** The description of the page. */
+/** Stores a rule, a new one without an id, once the user confirmed what it approves. */
+type SaveRule = (id: number | null, values: RuleChanges) => Promise<Result<RuleRow>>;
+
+/**
+ * The description of the page.
+ * @param reloadOn - registers what loads the rows again.
+ * @param saveRule - the save of every dialog.
+ */
 const rulesConfig = (
   reloadOn: (reload: () => void) => () => void,
+  saveRule: SaveRule,
 ): DataPageConfig<RuleRow, RuleFilter, RuleValues, ListPage<RuleRow>, RuleQuery, RuleChoices> => ({
   title: 'Classification Rules',
   recordName: 'rule',
@@ -1173,11 +1294,11 @@ const rulesConfig = (
     ) : (
       <RuleDialog initial={initial} page={page} onSave={onSave} onClose={onClose} />
     ),
-  create: async ({ rule }) => (rule ? await window.api.rules.create(rule) : noRule),
+  create: async ({ rule }) => (rule ? await saveRule(null, rule) : noRule),
   update: async (id, { rule, builtIn, vacation }) => {
-    if (vacation) return await window.api.rules.update(id, vacationPatch(vacation));
-    if (builtIn) return await window.api.rules.update(id, builtInPatch(builtIn));
-    return rule ? await window.api.rules.update(id, rule) : noRule;
+    if (vacation) return await saveRule(id, vacationPatch(vacation));
+    if (builtIn) return await saveRule(id, builtInPatch(builtIn));
+    return rule ? await saveRule(id, rule) : noRule;
   },
   batchDelete: (selection) => window.api.rules.batchDelete(selection as never),
   deletable: (row) => row.kind === 'custom',
@@ -1197,6 +1318,42 @@ const noRule: Result<never> = { ok: false, issues: [{ message: 'No rule to save'
 const issuesOf = (result: Extract<Result<unknown>, { ok: false }>) =>
   result.issues.map((issue) => issue.message).join('\n');
 
+/** The answer of a save the user went back from: it failed with nothing to say, so its dialog stays as it was. */
+const notSaved: Result<never> = { ok: false, issues: [] };
+
+/** A save that waits for the user: how many transactions it would approve and ignore. */
+type Question = { approves: number; ignores: number; answer: (confirmed: boolean) => void };
+
+/** Asks before the save of a rule that approves transactions on Pending, over the dialog of the rule. */
+function ApproveOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
+  const { approves, ignores, answer } = question;
+  return (
+    <AlertDialog
+      tone="warning"
+      icon={CircleAlert}
+      title={`Approve ${countOf(approves + ignores, 'transaction')}?`}
+      onClose={() => answer(false)}
+      busy={saving}
+      actions={
+        <>
+          <Button variant="secondary" onClick={() => answer(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => answer(true)} disabled={saving}>
+            {saving ? 'Saving...' : 'Save and Approve'}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        This rule has auto approval. Saving it {approves > 0 ? 'approves' : 'ignores'}{' '}
+        {countOf(approves > 0 ? approves : ignores, 'pending transaction')} now.
+      </p>
+      {approves > 0 && ignores > 0 && <p>It ignores {countOf(ignores, 'pending transaction')}.</p>}
+    </AlertDialog>
+  );
+}
+
 /** What the page asks or tells after Import or Export. */
 type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'failed'; title: string; message: string };
 
@@ -1204,11 +1361,40 @@ type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'fail
 export function ClassificationRulesPage() {
   // What loads the rows of the page again, registered by the data page; an import calls it.
   const [reloads] = useState(() => new Set<() => void>());
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; failed: boolean; key: number } | null>(null);
+
+  /**
+   * Saves a rule; when that would approve transactions on Pending, asks first, with the dialog of the rule still open
+   * behind. A refusal goes to that dialog.
+   */
+  const saveRule: SaveRule = async (id, values) => {
+    const first = await window.api.proposals.saveRule(id, values);
+    if (!first.ok) return first;
+    if (first.data.saved) return { ok: true, data: first.data.rule };
+    const { approves, ignores } = first.data;
+    try {
+      const confirmed = await new Promise<boolean>((answer) => setQuestion({ approves, ignores, answer }));
+      if (!confirmed) return notSaved;
+      setSaving(true);
+      const result = await window.api.proposals.saveRule(id, values, { confirmed: true });
+      if (!result.ok) return result;
+      // A confirmed save always stores the rule.
+      if (!result.data.saved) return notSaved;
+      const { rule, auto_approved: done } = result.data;
+      if (done) setToast({ message: approvedText({ ...done, left: 0 }), failed: done.failed > 0, key: Date.now() });
+      return { ok: true, data: rule };
+    } finally {
+      setSaving(false);
+      setQuestion(null);
+    }
+  };
   const [config] = useState(() =>
     rulesConfig((reload) => {
       reloads.add(reload);
       return () => reloads.delete(reload);
-    }),
+    }, saveRule),
   );
   const file = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -1260,6 +1446,16 @@ export function ClassificationRulesPage() {
   return (
     <>
       <DataPage config={config} fileActions={actions} />
+      {question && <ApproveOnSaveDialog question={question} saving={saving} />}
+      {toast && (
+        <Toast
+          key={toast.key}
+          tone={toast.failed ? 'warning' : 'success'}
+          icon={toast.failed ? CircleAlert : CircleCheck}
+          message={toast.message}
+          onClose={() => setToast(null)}
+        />
+      )}
       {notice?.kind === 'replace' && (
         <AlertDialog
           tone="warning"

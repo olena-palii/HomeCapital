@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -19,11 +20,13 @@ import {
   Upload,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { countOf } from '../../format/formatters';
 import {
   ActionMenu,
   AlertDialog,
   AmountInput,
   Button,
+  Checkbox,
   DateField,
   Dialog,
   DialogBody,
@@ -311,6 +314,8 @@ type PrototypeRule = {
   builtIn: boolean;
   /** Whether the rule is active. */
   enabled: boolean;
+  /** Whether its Sure matches are approved at the end of an import. */
+  autoApprove?: boolean;
   /** Built-in rules only: configurable window / amount tolerance limits. */
   limits?: BuiltInLimits;
   /** Built-in rules only: fixed result label (e.g. "Transfer to it"). */
@@ -428,6 +433,7 @@ const initialRules: PrototypeRule[] = [
     name: 'Opposite side of transfer',
     builtIn: true,
     enabled: true,
+    autoApprove: true,
     limits: { exactDays: 2, closeDays: 10, amountPercent: 3 },
     fixedResult: 'Transfer to it',
     resultBucket: 'transfers',
@@ -477,6 +483,7 @@ const initialRules: PrototypeRule[] = [
     name: 'Zero-amount check',
     builtIn: false,
     enabled: true,
+    autoApprove: true,
     resultBucket: 'ignore',
     conditions: [{ id: 'c-1', field: 'amount', operator: 'equals', values: ['0'] }],
     resultKind: 'ignore',
@@ -1210,6 +1217,60 @@ const resultCardOptions: ResultOptions = {
   ],
 };
 
+/** Enable auto approval, as the dialog of a rule and that of a built-in rule show it. */
+function AutoApprovalField({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Checkbox label="Enable auto approval" checked={checked} disabled={disabled} onChange={onChange} />
+      <p className="font-caption text-text-muted">
+        {disabled ? 'Only for a Sure level.' : 'Sure matches are approved without asking.'}
+      </p>
+    </div>
+  );
+}
+
+/** A section of the dialog of a built-in rule: its name over a card with its fixed Level, what is beside it, and its limits. */
+function MatchSection({
+  title,
+  level,
+  beside,
+  children,
+}: {
+  title: string;
+  level: 'sure' | 'suggestion';
+  beside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={title} className="flex flex-col gap-2">
+      <span className="font-label text-text">{title}</span>
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3">
+        <div className="flex items-start gap-6">
+          <ToggleGroup
+            label="Level"
+            type="single"
+            value={level}
+            onChange={() => undefined}
+            options={levelOptions
+              .filter((option) => option.value === level)
+              .map((option) => ({ ...option, disabled: true }))}
+          />
+          {beside}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 let nextResultKey = 0;
 
 function UserRuleDialog({
@@ -1233,6 +1294,14 @@ function UserRuleDialog({
     ruleResultsOf(initial).map((result) => ({ ...result, key: ++nextResultKey })),
   );
   const [level, setLevel] = useState<RuleLevel>(initial?.level ?? 'suggestion');
+  const [autoApprove, setAutoApprove] = useState(initial?.autoApprove ?? false);
+  // A rule of several results is kept as a Suggestion.
+  const several = results.length > 1;
+  const shownLevel = several ? 'suggestion' : level;
+  const changeLevel = (next: RuleLevel) => {
+    setLevel(next);
+    if (next !== 'sure') setAutoApprove(false);
+  };
   const [errors, setErrors] = useState<RuleFormErrors>({});
 
   const handleSave = () => {
@@ -1258,6 +1327,7 @@ function UserRuleDialog({
       name: name.trim(),
       builtIn: false,
       enabled,
+      autoApprove,
       resultBucket: resultKind,
       conditions,
       resultKind,
@@ -1277,7 +1347,7 @@ function UserRuleDialog({
               commissionType,
             }))
           : undefined,
-      level,
+      level: shownLevel,
       priority: Number(priority),
       pending: initial?.pending ?? 0,
       conflicts: initial?.conflicts,
@@ -1310,6 +1380,19 @@ function UserRuleDialog({
             </div>
           </div>
 
+          <div className="flex items-start gap-6">
+            <ToggleGroup
+              label="Level"
+              type="single"
+              value={shownLevel}
+              onChange={changeLevel}
+              options={levelOptions.map((option) => ({ ...option, disabled: several }))}
+            />
+            {/* The checkbox with its line is centered on the buttons of Level, which are under its label. */}
+            <div className="mt-5">
+              <AutoApprovalField checked={autoApprove} disabled={shownLevel !== 'sure'} onChange={setAutoApprove} />
+            </div>
+          </div>
           <div className="@container flex flex-col items-start gap-2">
             <div className="flex w-full items-baseline justify-between gap-2">
               <span className="font-label text-text">Conditions *</span>
@@ -1379,15 +1462,14 @@ function UserRuleDialog({
             <Button
               variant="secondary"
               icon={Plus}
-              onClick={() => setResults((prev) => [...prev, { ...ruleResultsOf()[0], key: ++nextResultKey }])}
+              onClick={() => {
+                setResults((prev) => [...prev, { ...ruleResultsOf()[0], key: ++nextResultKey }]);
+                setAutoApprove(false);
+              }}
             >
               Add result
             </Button>
           </div>
-
-          {results.length === 1 && (
-            <ToggleGroup label="Level" type="single" value={level} onChange={setLevel} options={levelOptions} />
-          )}
         </FormStack>
       </DialogBody>
       <DialogFooter>
@@ -1417,6 +1499,7 @@ function BuiltInRuleDialog({
 }) {
   const limits = rule.limits ?? {};
   const [enabled, setEnabled] = useState(rule.enabled ?? true);
+  const [autoApprove, setAutoApprove] = useState(rule.autoApprove ?? false);
   const [priority, setPriority] = useState(String(rule.priority ?? 80));
   const [exactDays, setExactDays] = useState(String(limits.exactDays ?? ''));
   const [closeDays, setCloseDays] = useState(String(limits.closeDays ?? ''));
@@ -1427,8 +1510,8 @@ function BuiltInRuleDialog({
   const commission = rule.name === 'Commission of transaction';
   const line = (label: string, text: string) => (
     <div className="flex items-baseline gap-3">
-      <span className="w-28 shrink-0 font-label text-text-muted">{label}</span>
-      <span className="font-body text-text">{text}</span>
+      <span className="w-28 shrink-0 font-label text-text">{label}</span>
+      <span className="font-body text-text-muted">{text}</span>
     </div>
   );
 
@@ -1436,6 +1519,7 @@ function BuiltInRuleDialog({
     onSave({
       ...rule,
       enabled,
+      autoApprove,
       priority: Number(priority) || 0,
       limits: {
         ...(limits.exactDays !== undefined ? { exactDays: Math.max(0, Number(exactDays) || 0) } : {}),
@@ -1458,16 +1542,30 @@ function BuiltInRuleDialog({
             </span>
           </div>
           {line('Result', rule.fixedResult ?? '')}
-          <div role="group" aria-label="Exact match" className="flex flex-col gap-2">
-            {line('Exact match', 'Sure')}
+          <MatchSection
+            title="Exact match"
+            level="sure"
+            beside={
+              <div className="mt-5">
+                <AutoApprovalField checked={autoApprove} onChange={setAutoApprove} />
+              </div>
+            }
+          >
             {limits.exactDays !== undefined && (
               <div className="w-32">
                 <AmountInput label="Within days" value={exactDays} onChange={setExactDays} />
               </div>
             )}
-          </div>
-          <div role="group" aria-label="Close match" className="flex flex-col gap-2">
-            {line('Close match', 'Suggestion')}
+          </MatchSection>
+          <MatchSection
+            title="Close match"
+            level="suggestion"
+            beside={
+              rule.name.startsWith('Opposite side') && (
+                <p className="mt-7.5 font-caption text-text-muted">Sure on a named account.</p>
+              )
+            }
+          >
             <div className="flex items-start gap-3">
               {limits.closeDays !== undefined && (
                 <div className="w-32">
@@ -1487,7 +1585,7 @@ function BuiltInRuleDialog({
             {commission && conditions.length === 0 && (
               <span className="font-caption text-text-muted">A close match needs a condition</span>
             )}
-          </div>
+          </MatchSection>
           <div className="@container flex flex-col items-start gap-2">
             <span className="font-label text-text">Conditions (optional)</span>
             {conditions.map((cond, index) => (
@@ -1911,6 +2009,16 @@ export function ClassificationRulesPage() {
   const showToast = (message: string, tone: ToastTone, icon: LucideIcon, tab?: TransactionStatus) =>
     setToast({ key: Date.now(), message, tone, icon, tab });
 
+  // --- Save of a rule: one with auto approval and pending transactions asks over its dialog first ---
+  const [saveQuestion, setSaveQuestion] = useState<{ approves: number; store: () => void } | null>(null);
+  const saveRule = (rule: PrototypeRule, store: () => void) => {
+    if (rule.enabled && rule.autoApprove && rule.pending > 0) return setSaveQuestion({ approves: rule.pending, store });
+    store();
+    setRuleDialog(null);
+  };
+  const updateRule = (updated: PrototypeRule) =>
+    saveRule(updated, () => setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r))));
+
   // --- Filtered & sorted rules (built-in always listed first) ---
   const visibleRules = useMemo(() => {
     const q = ruleSearch.trim().toLowerCase();
@@ -1939,6 +2047,8 @@ export function ClassificationRulesPage() {
       if (ruleSort.column === 'priority') return ((a.priority ?? 0) - (b.priority ?? 0)) * dir;
       if (ruleSort.column === 'result') return ruleResultLabel(a).localeCompare(ruleResultLabel(b)) * dir;
       if (ruleSort.column === 'level') return ruleLevelOf(a).localeCompare(ruleLevelOf(b)) * dir;
+      if (ruleSort.column === 'auto_approve')
+        return (Number(a.autoApprove ?? false) - Number(b.autoApprove ?? false)) * dir;
       if (ruleSort.column === 'pending') return (a.pending - b.pending) * dir;
       if (ruleSort.column === 'conflicts') return ((a.conflicts ?? 0) - (b.conflicts ?? 0)) * dir;
       return 0;
@@ -2011,6 +2121,13 @@ export function ClassificationRulesPage() {
             <LevelBadge level={ruleLevelOf(row)} />
           </span>
         ),
+      },
+      {
+        id: 'auto_approve',
+        header: 'Auto Approval',
+        kind: 'flag',
+        sortable: true,
+        value: (row) => row.autoApprove || null,
       },
       {
         id: 'pending',
@@ -2933,23 +3050,13 @@ export function ClassificationRulesPage() {
       {/* ================================================================= */}
       {ruleDialog?.kind === 'add' && (
         <UserRuleDialog
-          onSave={(created) => {
-            setRules((prev) => [...prev, created]);
-            setRuleDialog(null);
-          }}
+          onSave={(created) => saveRule(created, () => setRules((prev) => [...prev, created]))}
           onClose={() => setRuleDialog(null)}
         />
       )}
 
       {ruleDialog?.kind === 'edit-user' && (
-        <UserRuleDialog
-          initial={ruleDialog.rule}
-          onSave={(updated) => {
-            setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-            setRuleDialog(null);
-          }}
-          onClose={() => setRuleDialog(null)}
-        />
+        <UserRuleDialog initial={ruleDialog.rule} onSave={updateRule} onClose={() => setRuleDialog(null)} />
       )}
 
       {ruleDialog?.kind === 'edit-builtin' && ruleDialog.rule.vacation && (
@@ -2964,14 +3071,42 @@ export function ClassificationRulesPage() {
       )}
 
       {ruleDialog?.kind === 'edit-builtin' && !ruleDialog.rule.vacation && (
-        <BuiltInRuleDialog
-          rule={ruleDialog.rule}
-          onSave={(updated) => {
-            setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-            setRuleDialog(null);
-          }}
-          onClose={() => setRuleDialog(null)}
-        />
+        <BuiltInRuleDialog rule={ruleDialog.rule} onSave={updateRule} onClose={() => setRuleDialog(null)} />
+      )}
+
+      {saveQuestion && (
+        <AlertDialog
+          tone="warning"
+          icon={CircleAlert}
+          title={`Approve ${countOf(saveQuestion.approves, 'transaction')}?`}
+          onClose={() => setSaveQuestion(null)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setSaveQuestion(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  saveQuestion.store();
+                  setSaveQuestion(null);
+                  setRuleDialog(null);
+                  showToast(
+                    formatBatchApproveToast({ approved: saveQuestion.approves, ignored: 0, left: 0, failed: 0 }),
+                    'success',
+                    CircleCheck,
+                  );
+                }}
+              >
+                Save and Approve
+              </Button>
+            </>
+          }
+        >
+          <p>
+            This rule has auto approval. Saving it approves {countOf(saveQuestion.approves, 'pending transaction')} now.
+          </p>
+        </AlertDialog>
       )}
 
       {ruleDialog?.kind === 'delete' && (

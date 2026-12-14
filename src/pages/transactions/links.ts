@@ -143,3 +143,17 @@ export function alsoDeletes(relations: { table: string; count: number }[]): stri
   const counts = recordCounts(relations);
   return counts && `Also deletes ${counts}.`;
 }
+
+/** What the toast of Approve for a selection says: `12 approved, 3 ignored. 5 left for review. 2 failed.` */
+export function approvedText(counts: { approved: number; ignored: number; left: number; failed: number }): string {
+  const done = [
+    ...(counts.approved > 0 ? [`${counts.approved} approved`] : []),
+    ...(counts.ignored > 0 ? [`${counts.ignored} ignored`] : []),
+  ];
+  const parts = [
+    ...(done.length > 0 ? [`${done.join(', ')}.`] : []),
+    ...(counts.left > 0 ? [`${counts.left} left for review.`] : []),
+    ...(counts.failed > 0 ? [`${counts.failed} failed.`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' ') : 'Nothing approved.';
+}

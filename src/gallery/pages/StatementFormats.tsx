@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, CreditCard, FileText, Landmark, PiggyBank, Wallet } from 'lucide-react';
+import { Building2, CreditCard, FileText, Landmark, PiggyBank, Undo2, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { applyFormat, fittingFormats, readCsv, stepCounts } from '../../csv';
 import type { AmountSign, CommissionPayer, ImportMode, StatementFormat, StepRows, StoredFormat } from '../../csv';
@@ -454,6 +454,26 @@ function outcomeOf(steps: StepRows[], options: { duplicates: boolean; failed: bo
   };
 }
 
+/** The result after the approvals were undone. */
+const undone = (outcome: StatementOutcome): StatementOutcome => ({
+  ...outcome,
+  counts: [{ count: 3, noun: 'approval', verb: 'undone' }],
+});
+
+/**
+ * An outcome of an import whose rules approved some records, with Undo Approvals, which undoes them at once here.
+ * @param failed - how many records a table refused.
+ */
+const withApprovals = (outcome: StatementOutcome, failed = 0): StatementOutcome => ({
+  ...outcome,
+  counts: [
+    { count: 2, noun: 'record', verb: 'approved automatically' },
+    { count: 1, noun: 'record', verb: 'ignored automatically' },
+    { count: failed, noun: 'record', verb: 'could not be approved automatically' },
+  ],
+  action: { label: 'Undo Approvals', icon: Undo2, onClick: (done) => done(undone(outcome)) },
+});
+
 /** A date of a sample file as ISO: `2026-03-01` stays, `01.03.2026` and `01.03.2026 10:15` turn around. */
 function isoDate(cell: string): string | undefined {
   const text = cell.trim();
@@ -724,6 +744,7 @@ export function StatementWizardPage() {
   const [scenario, setScenario] = useState(scenarios[0].key);
   const [duplicates, setDuplicates] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [approvals, setApprovals] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const { formats, save, use } = useFormats();
 
@@ -739,6 +760,7 @@ export function StatementWizardPage() {
           />
           <Checkbox label="Duplicates" checked={duplicates} onChange={setDuplicates} />
           <Checkbox label="Failed rows" checked={failed} onChange={setFailed} />
+          <Checkbox label="Automatic approvals" checked={approvals} onChange={setApprovals} />
           <Button variant="primary" onClick={() => setWizardOpen(true)}>
             Open wizard
           </Button>
@@ -763,8 +785,9 @@ export function StatementWizardPage() {
             confirmValues={(steps) => Promise.resolve(periodOf(steps))}
             onImport={(steps, more) => {
               if (more.formatId !== undefined) use(more.formatId);
+              const outcome = outcomeOf(steps, { duplicates, failed });
               return new Promise((resolve) =>
-                setTimeout(() => resolve(outcomeOf(steps, { duplicates, failed })), 1000),
+                setTimeout(() => resolve(approvals ? withApprovals(outcome) : outcome), 1000),
               );
             }}
             onSaveFormat={save}
@@ -955,6 +978,15 @@ export function StatementWizardPage() {
           </Screen>
           <Screen title="Result: the counts of every step" steps={wizardSteps} current={4}>
             <ResultStep result={cardResult} steps={cardResult.steps} notSaved={null} />
+          </Screen>
+          <Screen title="Result: records approved automatically" steps={wizardSteps} current={4}>
+            <ResultStep result={withApprovals(cardResult)} steps={cardResult.steps} notSaved={null} />
+          </Screen>
+          <Screen title="Result: a record could not be approved automatically" steps={wizardSteps} current={4}>
+            <ResultStep result={withApprovals(cardResult, 1)} steps={cardResult.steps} notSaved={null} />
+          </Screen>
+          <Screen title="Result: the approvals undone" steps={wizardSteps} current={4}>
+            <ResultStep result={undone(cardResult)} steps={cardResult.steps} notSaved={null} />
           </Screen>
           <Screen title="Result: without a format" steps={wizardSteps} current={4}>
             <ResultStep

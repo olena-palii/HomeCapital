@@ -79,6 +79,24 @@ describe('ApprovalService.undo', () => {
     expect(setup.services.approvals.choices().map(({ count }) => count)).toEqual([1]);
   });
 
+  it('undo of the automatic approval of an import makes its transactions pending and restores the ignored ones', () => {
+    const setup = approvalsSetup();
+    setup.ruleFor('Streaming', { auto_approve: true });
+    setup.ruleFor('Check', { results: [{ action: 'ignore' }], auto_approve: true });
+    const { auto_approved } = setup.spend('Streaming', 'Check');
+    expect(['Streaming', 'Check'].map(setup.status)).toEqual(['approved', 'ignored']);
+
+    const undone = unwrap(setup.services.approvals.undo({ approval_id: [auto_approved?.approval_id as number] }));
+
+    expect(undone).toMatchObject({ undone: 2, restored: 1 });
+    expect(['Streaming', 'Check'].map(setup.status)).toEqual(['pending', 'pending']);
+    expect(['Streaming', 'Check'].map(setup.shown)).toEqual([
+      ['Expense · Groceries', 'sure'],
+      ['Ignore', 'sure'],
+    ]);
+    expect(setup.services.expenses.list({}).total).toBe(0);
+  });
+
   it('undo of an approval with a key makes its transactions pending with the same matches again', () => {
     const setup = approvalsSetup();
     const { services, groceries, subscriptions, tx, proposalOf } = setup;

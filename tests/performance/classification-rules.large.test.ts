@@ -344,6 +344,63 @@ describe('Built-in rules on 10,000 transactions', () => {
     const { elapsed } = timed(() => unwrap(services.rules.update(transfer.id, { exact_days: 3 })));
     expect(elapsed).toBeLessThan(2_000);
   }, 120_000);
+
+  it('a statement import that approves 1,000 transactions stays within its limit', () => {
+    const [food] = services.categories.choices();
+    unwrap(
+      services.rules.create({
+        name: 'Streaming',
+        conditions: [{ field: 'description', operator: 'contains', values: ['STREAM'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+        level: 'sure',
+        auto_approve: true,
+      }),
+    );
+    const rows = operations(0, IMPORTED).map(([date, amount, currency], n) => [
+      date,
+      amount,
+      currency,
+      'STREAM',
+      `STREAM${n}`,
+    ]);
+
+    const { answer, elapsed } = timed(() => importInto(services, mono.id, black.id, [HEADER, ...rows]));
+
+    expect(answer).toMatchObject({ imported: IMPORTED, auto_approved: { approved: IMPORTED, failed: 0 } });
+    expect(elapsed).toBeLessThan(4_500);
+  }, 120_000);
+
+  /** A rule of the payments of one text, or of every one, with auto approval, as its dialog saves it. */
+  const approving = (text: string, food = services.categories.choices()[0]) => ({
+    name: `Rule ${text}`,
+    conditions: [
+      text === ''
+        ? { field: 'amount' as const, operator: 'less than' as const, values: [0] }
+        : { field: 'description' as const, operator: 'contains' as const, values: [text] },
+    ],
+    results: [{ action: 'create' as const, table: 'expenses' as const, category_id: food.id }],
+    level: 'sure' as const,
+    auto_approve: true,
+    priority: 100,
+  });
+
+  it('the save of a rule that fits most of the transactions answers how many it approves in under 2 s', () => {
+    const { answer, elapsed } = timed(() => unwrap(services.proposals.saveRule(null, approving(''))));
+    expect(answer).toMatchObject({ saved: false });
+    expect(answer.saved ? 0 : answer.approves).toBeGreaterThan(9_000);
+    expect(elapsed).toBeLessThan(2_000);
+  }, 120_000);
+
+  it('a confirmed save of a rule that approves 500 transactions takes under 3 s', () => {
+    const rows = operations(0, 500).map(([date, amount, currency], n) => [date, amount, currency, 'CINEMA', `CIN${n}`]);
+    importInto(services, mono.id, black.id, [HEADER, ...rows]);
+
+    const { answer, elapsed } = timed(() =>
+      unwrap(services.proposals.saveRule(null, approving('CINEMA'), { confirmed: true })),
+    );
+    expect(answer).toMatchObject({ saved: true, auto_approved: { approved: 500, failed: 0 } });
+    expect(elapsed).toBeLessThan(3_000);
+  }, 120_000);
 });
 
 /**
