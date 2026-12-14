@@ -72,11 +72,11 @@ function sortKey(s: string | null): string | null {
 
 /**
  * Opens a database that is already migrated (e.g. by `runMigrations`) and applies the connection settings.
- * @param dbPath - SQLite file path, or `:memory:`.
+ * @param source - SQLite file path, `:memory:`, or the bytes of a database, opened in memory as a copy.
  * @returns the drizzle-wrapped connection.
  */
-export function openDb(dbPath: string): DrizzleDB {
-  const sqlite = new Database(dbPath);
+export function openDb(source: string | Buffer): DrizzleDB {
+  const sqlite = new Database(source);
   sqlite.pragma('foreign_keys = ON');
   // Override SQLite's built-in lower() which is ASCII-only — needed for case-insensitive search over Unicode (e.g. Cyrillic) text.
   sqlite.function('lower', { deterministic: true }, (s: string | null) =>

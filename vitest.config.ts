@@ -14,6 +14,7 @@ export default defineConfig({
           environment: 'node',
           include: ['tests/unit/**/*.test.ts'],
           exclude: ['tests/unit/release-flow/**'],
+          globalSetup: ['tests/unit/global-setup.ts'],
           setupFiles: ['tests/unit/setup.ts'],
         },
       },
