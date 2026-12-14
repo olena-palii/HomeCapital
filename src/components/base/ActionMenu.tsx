@@ -17,20 +17,22 @@ export type ActionMenuProps = {
   trigger: ReactNode;
   items: readonly ActionMenuItem[];
   onSelect: (value: string) => void;
+  /** Called each time the menu opens, such as to load its items: those that arrive later are added to the open menu. */
+  onOpen?: () => void;
   align?: 'start' | 'end';
 };
 
 /** A dropdown menu of actions opened from a button trigger. */
-export function ActionMenu({ trigger, items, onSelect, align = 'start' }: ActionMenuProps) {
+export function ActionMenu({ trigger, items, onSelect, onOpen, align = 'start' }: ActionMenuProps) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root onOpenChange={(open) => open && onOpen?.()}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align={align}
           sideOffset={popupSpacing.listOffset}
           collisionPadding={popupSpacing.windowPadding}
-          className="z-50 min-w-40 rounded-md border border-border bg-surface-elevated py-1 shadow-lg"
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-md border border-border bg-surface-elevated py-1 shadow-lg"
         >
           {items.map(({ value, label, icon: Icon, disabled }) => (
             <DropdownMenu.Item

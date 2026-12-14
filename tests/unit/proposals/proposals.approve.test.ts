@@ -812,3 +812,110 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     });
   });
 });
+
+describe('ProposalService.batchApprove with a key', () => {
+  /** The key of the match of this label of a transaction. */
+  const keyOf = ({ proposalOf }: Pick<Setup, 'proposalOf'>, description: string, label: string) => {
+    const match = proposalOf(description)?.matches.find((each) => each.label === label);
+    if (!match) throw new Error(`No match ${label} of ${description}`);
+    return match.key;
+  };
+
+  it('batchApprove with a key approves that match of a Choice, of a Conflict, of a Suggestion, and of a Sure proposal, and answers one approval', () => {
+    const setup = proposalsSetup();
+    const { services, food, tx, statusOf, addRule, proposalOf } = setup;
+    const expense = { action: 'create' as const, table: 'expenses' as const, category_id: food.id };
+    addRule({ name: 'Choice', conditions: only('To savings'), results: [{ action: 'ignore' }, expense] });
+    addRule({ name: 'Conflict', conditions: only('Money back') });
+    addRule({ name: 'Ignore it', conditions: only('Money back'), action: 'ignore' });
+    addRule({ name: 'Suggestion', conditions: only('Purchase') });
+    addRule({ name: 'Sure', conditions: only('Groceries'), level: 'sure' });
+    const descriptions = ['To savings', 'Money back', 'Purchase', 'Groceries'];
+    expect(descriptions.map((each) => proposalOf(each)?.level)).toEqual(['choice', 'conflict', 'suggestion', 'sure']);
+    const ids = descriptions.map(tx);
+
+    const done = unwrap(services.proposals.batchApprove(ids, keyOf(setup, 'Groceries', 'Expense · Food')));
+
+    expect(done).toEqual({
+      approved: 4,
+      ignored: 0,
+      left: 0,
+      failed: 0,
+      approval_id: expect.any(Number) as number,
+    });
+    expect(ids.map(statusOf)).toEqual(['approved', 'approved', 'approved', 'approved']);
+    expect(services.expenses.list({}).items.map((each) => each.category_id)).toEqual(ids.map(() => food.id));
+    expect(services.approvals.choices()).toMatchObject([{ id: done.approval_id, count: 4 }]);
+  });
+
+  it('batchApprove with a key leaves a transaction without the match, and counts it as left', () => {
+    const setup = proposalsSetup();
+    const { services, tx, statusOf, addRule } = setup;
+    addRule({ conditions: only('Groceries') });
+    addRule({ name: 'Other', conditions: only('Purchase'), action: 'ignore', level: 'sure' });
+    const ids = ['Groceries', 'Purchase', 'Salary'].map(tx);
+
+    expect(unwrap(services.proposals.batchApprove(ids, keyOf(setup, 'Groceries', 'Expense · Food')))).toMatchObject({
+      approved: 1,
+      ignored: 0,
+      left: 2,
+      failed: 0,
+    });
+    expect(ids.map(statusOf)).toEqual(['approved', 'pending', 'pending']);
+  });
+
+  it('batchApprove with the key of Ignore ignores the transactions, and counts them as ignored', () => {
+    const setup = proposalsSetup();
+    const { services, food, tx, statusOf, addRule } = setup;
+    addRule({
+      conditions: only('Groceries'),
+      results: [{ action: 'create', table: 'expenses', category_id: food.id }, { action: 'ignore' }],
+    });
+    addRule({ name: 'Check', conditions: only('Card check'), action: 'ignore' });
+    const ids = ['Groceries', 'Card check'].map(tx);
+
+    expect(unwrap(services.proposals.batchApprove(ids, keyOf(setup, 'Card check', 'Ignore')))).toMatchObject({
+      approved: 0,
+      ignored: 2,
+      left: 0,
+      failed: 0,
+    });
+    expect(ids.map(statusOf)).toEqual(['ignored', 'ignored']);
+    expect(services.expenses.list({}).total).toBe(0);
+  });
+
+  it('batchApprove with a key counts a transaction a table refused as failed and approves the others', () => {
+    const setup = proposalsSetup();
+    const { services, tx, statusOf, addRule } = setup;
+    unwrap(services.stocks.create({ ticker: 'AAPL', currency: 'USD' }));
+    dividendOf(setup);
+    addRule({
+      conditions: [{ field: 'description', operator: 'contains', values: ['Dividend'] }],
+      table: 'dividends',
+    });
+    const ids = ['Dividend', 'Dividend AAPL'].map(tx);
+
+    expect(unwrap(services.proposals.batchApprove(ids, keyOf(setup, 'Dividend', 'Dividend')))).toMatchObject({
+      approved: 1,
+      ignored: 0,
+      left: 0,
+      failed: 1,
+    });
+    expect(ids.map(statusOf)).toEqual(['pending', 'approved']);
+  });
+
+  it('batchApprove with the key of a match with a target approves nothing, and counts every transaction as left', () => {
+    const setup = builtInSetup();
+    transferOf(setup);
+    const ids = ['Out', 'In'].map(setup.tx);
+
+    expect(unwrap(setup.services.proposals.batchApprove(ids, keyOf(setup, 'Out', 'Transfer to Privat Card')))).toEqual({
+      approved: 0,
+      ignored: 0,
+      left: 2,
+      failed: 0,
+      approval_id: null,
+    });
+    expect(stored(setup)).toEqual([0, 0, 0, 0]);
+  });
+});

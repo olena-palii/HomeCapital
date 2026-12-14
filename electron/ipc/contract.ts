@@ -70,7 +70,7 @@ export const methods = {
   fees: ['of', 'candidates', 'records', 'link', 'unlink', 'counts'],
   refunds: ['of', 'candidates', 'link', 'unlink'],
   transactionLinks: ['records', 'defaults', 'create', 'of'],
-  proposals: ['of', 'approve', 'batchApprove'],
+  proposals: ['of', 'shared', 'approve', 'batchApprove'],
   approvals: ['undoCounts', 'undo', 'of', 'choices', 'ruleChoices'],
   rules: ['list', 'get', 'conditionFields', 'create', 'update', 'delete', 'batchDelete', 'exportFile', 'importFile'],
   countries: ['list'],

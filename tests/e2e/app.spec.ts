@@ -395,8 +395,7 @@ test('Approve for a selection, then Undo of its approval, makes the transactions
     const rule = await window.api.rules.create({
       name: 'Shops',
       conditions: [{ field: 'description', operator: 'contains', values: ['Shop'] }],
-      results: [{ action: 'create', table: 'expenses', category_id: category.data.id }],
-      level: 'sure',
+      results: [{ action: 'create', table: 'expenses', category_id: category.data.id }, { action: 'ignore' }],
     });
     if (!rule.ok) throw new Error(rule.issues.map((issue) => issue.message).join('; '));
     const imported = await window.api.transactions.importStatement(
@@ -421,6 +420,7 @@ test('Approve for a selection, then Undo of its approval, makes the transactions
   const table = page.getByRole('table', { name: 'Reconciliation' });
   await table.getByRole('checkbox').first().click();
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Expense · Corner shops' }).click();
   await expect(page.getByRole('tab', { name: 'Approved (2)' })).toBeVisible();
 
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();

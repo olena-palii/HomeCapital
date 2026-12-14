@@ -171,7 +171,7 @@ describe('registerHandlers', () => {
           'exportFile',
           'importFile',
         ].map((m) => `rules:${m}`),
-        ...['of', 'approve', 'batchApprove'].map((m) => `proposals:${m}`),
+        ...['of', 'shared', 'approve', 'batchApprove'].map((m) => `proposals:${m}`),
         ...['undoCounts', 'undo', 'of', 'choices', 'ruleChoices'].map((m) => `approvals:${m}`),
         ...[
           'list',

@@ -430,7 +430,8 @@ the operation`), or of another row only with a condition. One that equals the co
 **Workflow.**
 
 1. User opens a pending transaction with a proposal and chooses Approve on a match.
-2. Alternatively, user selects pending transactions and chooses Approve for the selection.
+2. Alternatively, user selects pending transactions, opens the menu of Approve for the selection, and chooses
+   `Sure proposals` or a proposal that all of them share.
 
 **Rules.**
 
@@ -457,9 +458,19 @@ the operation`), or of another row only with a condition. One that equals the co
 - [ ] Approve says how many transactions left Pending: `Transaction approved`, `2 transactions approved`.
 - [ ] A refusal of the table is answered as it is, and the dialog of New record opens with the values of the match
       and the reason.
-- [ ] Approve for a selection approves the Sure proposals with one match and ignores the Sure ones of Ignore. The
+- [ ] `Sure proposals` approves the Sure proposals with one match and ignores the Sure ones of Ignore. The
       transactions with a Suggestion, a Choice, a Conflict, or no proposal are left for review, and a refusal of a table stops
       no other: `12 approved, 3 ignored. 5 left for review.`, with `2 failed.` when a table refused.
+- [ ] A shared proposal is a match that every selected transaction has, whatever its level and its rules: the same
+      action, table, and values. With an Unmatched transaction in the selection, or a pending one with a record,
+      nothing is shared.
+- [ ] A match with a target is not a shared proposal: every transaction is approved with its own target, also when
+      several are transfers to the same account.
+- [ ] The shared proposals are listed after `Sure proposals` by their label, A to Z, Ignore included.
+- [ ] Approve with a shared proposal approves that match of every selected transaction, or ignores them for Ignore. A
+      transaction that no longer has the match is left for review, and a refusal of a table stops no other:
+      `58 approved. 2 left for review.`, or `58 approved. 2 failed.`
+- [ ] Approve of a selection is one approval, with the rules of the match of each transaction.
 - [ ] A selection is approved by the date, the time, and the order the transactions were stored, a target before
       the transactions that link to it. Every transaction that left Pending is counted once, a target outside the
       selection too; a match whose target was taken earlier in the selection or cannot be approved is left for review.

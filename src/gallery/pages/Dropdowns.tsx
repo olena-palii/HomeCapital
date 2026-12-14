@@ -5,6 +5,7 @@ import {
   Building2,
   ChartPie,
   ChevronDown,
+  CircleCheck,
   Gem,
   Landmark,
   Plus,
@@ -46,6 +47,28 @@ const assetClasses = [
   { value: 'commodities' as const, label: 'Commodities', description: 'Gold, oil, metals', icon: Gem },
   { value: 'equities' as const, label: 'Equities', description: 'Shares of companies', icon: ChartPie },
 ];
+
+/** More shared proposals than fit in the window, A to Z. */
+const sharedProposals = [
+  ...Array.from({ length: 60 }, (_, n) => `Expense · Category ${String(n + 1).padStart(2, '0')}`),
+  'Ignore',
+];
+
+/** Approve of the selection bar of Reconciliation with its menu. */
+function ApproveMenu({ shared }: { shared: string[] }) {
+  return (
+    <ActionMenu
+      items={['Sure proposals', ...shared].map((label) => ({ value: label, label }))}
+      onSelect={() => {}}
+      trigger={
+        <Button variant="success" toolbar icon={CircleCheck}>
+          Approve
+          <ChevronDown className="size-4" aria-hidden />
+        </Button>
+      }
+    />
+  );
+}
 
 /** Every currency of the searchable dropdowns, with its name. */
 const namedCurrencies = [
@@ -201,6 +224,12 @@ export function DropdownsPage() {
             </Button>
           }
         />
+      </Example>
+      <Example title="Approve of a selection: Sure proposals alone">
+        <ApproveMenu shared={[]} />
+      </Example>
+      <Example title="Approve of a selection: a long list of shared proposals scrolls">
+        <ApproveMenu shared={sharedProposals} />
       </Example>
     </Section>
   );

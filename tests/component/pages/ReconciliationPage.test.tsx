@@ -1093,7 +1093,7 @@ const proposalOf = (matches: Match[], choice = false): TransactionRow['proposal'
 
 /**
  * The backend of the page with the proposals of the transactions: `of` answers the matches of each, `approve` and
- * `batchApprove` are spies. A row with `none` has no proposal, as a pending transaction with records.
+ * `batchApprove` are spies, and `shared` answers none. A row with `none` has no proposal, as a pending transaction with records.
  */
 function proposalsBackend(
   rows: { row: TransactionRow; matches: Match[]; choice?: boolean; none?: boolean }[],
@@ -1114,6 +1114,7 @@ function proposalsBackend(
     }),
     approve,
     batchApprove: vi.fn(),
+    shared: vi.fn<Api['proposals']['shared']>(() => Promise.resolve([])),
   };
   installFakeApi({ ...stubs, proposals } as never);
   return { stubs, list, proposals };
@@ -1131,6 +1132,28 @@ const approveButton = (screen: Screen) => proposalButton(screen, 'Approve');
 
 /** Approve of the selection, the first on the page: that of a match is in the details after it. */
 const selectionApprove = (screen: Screen) => screen.getByRole('button', { name: 'Approve' }).first();
+
+/** The labels of the open menu. */
+const menuLabels = () =>
+  browser
+    .getByRole('menu')
+    .getByRole('menuitem')
+    .elements()
+    .map((item) => item.textContent);
+
+/** Approves the selection with an item of the menu of Approve: the Sure proposals by default. */
+async function approveSelection(screen: Screen, item = 'Sure proposals') {
+  await selectionApprove(screen).click();
+  await browser.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+/** Approves the Sure proposals of the selection by keyboard: the open details cover the selection bar of the test. */
+async function approveSelectionByKeyboard(screen: Screen) {
+  (selectionApprove(screen).element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(browser.getByRole('menuitem', { name: 'Sure proposals' })).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+}
 
 /** Approve makes an expense of the whole amount, so the transaction leaves Pending. */
 function approvesInBackend({ stubs, proposals }: ReturnType<typeof proposalsBackend>) {
@@ -1475,8 +1498,7 @@ describe('Reconciliation page: proposals', () => {
       'Approve of the selection',
       async (screen) => {
         await table(screen).getByRole('checkbox').nth(1).click();
-        // The selection bar is under the open details at this width.
-        (selectionApprove(screen).element() as HTMLButtonElement).click();
+        await approveSelectionByKeyboard(screen);
       },
     ],
   ])('after %s Approve and Edit of a match wait for the proposal of the next transaction', async (_name, write) => {
@@ -1531,7 +1553,7 @@ describe('Reconciliation page: proposals', () => {
     await expect.element(proposalButton(screen, 'Edit')).toBeEnabled();
   });
 
-  it('a second click on Approve of the selection sends nothing, and the toast of the first stays', async () => {
+  it('Approve of the selection is disabled while its write runs, and the next selection can be approved', async () => {
     const { proposals } = proposalsBackend([1, 2].map((id) => ({ row: transaction(id), matches: [match()] })));
     const approval = held<Awaited<ReturnType<Api['proposals']['batchApprove']>>>();
     proposals.batchApprove
@@ -1541,7 +1563,7 @@ describe('Reconciliation page: proposals', () => {
     await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
     await table(screen).getByRole('checkbox').nth(1).click();
 
-    await selectionApprove(screen).dblClick();
+    await approveSelection(screen);
     await expect.element(selectionApprove(screen)).toBeDisabled();
     approval.resolve({ ok: true, data: { approved: 1, ignored: 0, left: 0, failed: 0, approval_id: 7 } });
 
@@ -1597,7 +1619,7 @@ describe('Reconciliation page: proposals', () => {
     const approve = screen.getByRole('button', { name: 'Approve', exact: true });
     const ignore = screen.getByRole('button', { name: 'Ignore', exact: true });
     expect(approve.element().getBoundingClientRect().left).toBeLessThan(ignore.element().getBoundingClientRect().left);
-    await approve.click();
+    await approveSelection(screen);
     await expect
       .element(screen.getByRole('status').getByText('12 approved, 3 ignored. 5 left for review.', { exact: true }))
       .toBeVisible();
@@ -1607,7 +1629,7 @@ describe('Reconciliation page: proposals', () => {
       Promise.resolve({ ok: true, data: { approved: 12, ignored: 3, left: 5, failed: 2, approval_id: 7 } }),
     );
     await table(screen).getByRole('checkbox').last().click();
-    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await approveSelection(screen);
     await expect
       .element(screen.getByRole('status').getByText('12 approved, 3 ignored. 5 left for review. 2 failed.'))
       .toBeVisible();
@@ -1615,6 +1637,87 @@ describe('Reconciliation page: proposals', () => {
 });
 
 describe('Reconciliation page: Approve for a selection', () => {
+  it('Approve for the selection opens a menu with Sure proposals and the shared ones, read when it opens and not when the selection changes', async () => {
+    const { proposals } = proposalsBackend([1, 2, 3].map((id) => ({ row: transaction(id), matches: [match()] })));
+    proposals.shared.mockResolvedValue([
+      { key: 'food', label: 'Expense · Food' },
+      { key: 'ignore', label: 'Ignore' },
+    ]);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+    await table(screen).getByRole('checkbox').nth(1).click();
+    await table(screen).getByRole('checkbox').nth(2).click();
+    expect(proposals.shared).not.toHaveBeenCalled();
+
+    await selectionApprove(screen).click();
+
+    await expect.poll(menuLabels).toEqual(['Sure proposals', 'Expense · Food', 'Ignore']);
+    expect(proposals.shared.mock.calls).toEqual([[[1, 2]]]);
+    expect(proposals.batchApprove).not.toHaveBeenCalled();
+  });
+
+  it('a shared proposal sends the selection with its key, and the toast says 58 approved. 2 failed., with Undo', async () => {
+    const { proposals } = proposalsBackend([1, 2].map((id) => ({ row: transaction(id), matches: [match()] })));
+    proposals.shared.mockResolvedValue([{ key: 'food', label: 'Expense · Food' }]);
+    proposals.batchApprove.mockResolvedValue({
+      ok: true,
+      data: { approved: 58, ignored: 0, left: 0, failed: 2, approval_id: 7 },
+    });
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+    await table(screen).getByRole('checkbox').last().click();
+
+    await approveSelection(screen, 'Expense · Food');
+
+    const toast = screen.getByRole('status');
+    await expect.element(toast.getByText('58 approved. 2 failed.', { exact: true })).toBeVisible();
+    await expect.element(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
+    expect(proposals.batchApprove.mock.calls).toEqual([[[2], 'food']]);
+  });
+
+  it('the menu shows Sure proposals alone until the shared ones arrive, and those of an earlier selection never show', async () => {
+    type Shared = Awaited<ReturnType<Api['proposals']['shared']>>;
+    const { proposals } = proposalsBackend([1, 2, 3].map((id) => ({ row: transaction(id), matches: [match()] })));
+    const [first, second, third] = [held<Shared>(), held<Shared>(), held<Shared>()];
+    for (const { promise } of [first, second, third]) proposals.shared.mockReturnValueOnce(promise);
+    const screen = await render(page());
+    await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
+    const open = async () => {
+      await selectionApprove(screen).click();
+      await expect.poll(menuLabels).toEqual(['Sure proposals']);
+    };
+    const close = async () => {
+      await userEvent.keyboard('{Escape}');
+      await expect.element(browser.getByRole('menu')).not.toBeInTheDocument();
+    };
+    /** Long enough for an answer to show. */
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+    await table(screen).getByRole('checkbox').nth(1).click();
+    await open();
+    await close();
+    await table(screen).getByRole('checkbox').nth(2).click();
+    await open();
+    expect(proposals.shared.mock.calls).toEqual([[[1]], [[1, 2]]]);
+
+    // The answer of the first selection arrives while the menu of the second one is open.
+    first.resolve([{ key: 'food', label: 'Expense · Food' }]);
+    await settled();
+    expect(menuLabels()).toEqual(['Sure proposals']);
+    second.resolve([{ key: 'home', label: 'Expense · Home' }]);
+    await expect.poll(menuLabels).toEqual(['Sure proposals', 'Expense · Home']);
+
+    // The answer of the second selection stays away from the third one.
+    await close();
+    await table(screen).getByRole('checkbox').nth(1).click();
+    await open();
+    await settled();
+    expect(menuLabels()).toEqual(['Sure proposals']);
+    third.resolve([]);
+    await settled();
+    expect(menuLabels()).toEqual(['Sure proposals']);
+  });
+
   it('the toast has Undo also when the selection was only ignored, and a toast of nothing moved has no Undo and loads nothing again', async () => {
     const { proposals, list } = proposalsBackend([
       { row: transaction(1), matches: [ignoreMatch] },
@@ -1627,7 +1730,7 @@ describe('Reconciliation page: Approve for a selection', () => {
     await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
 
     await table(screen).getByRole('checkbox').last().click();
-    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await approveSelection(screen);
     await expect.element(screen.getByRole('status').getByRole('button', { name: 'Undo' })).toBeVisible();
 
     proposals.batchApprove.mockImplementation(() =>
@@ -1635,7 +1738,7 @@ describe('Reconciliation page: Approve for a selection', () => {
     );
     await table(screen).getByRole('checkbox').last().click();
     const loads = list.mock.calls.length;
-    await screen.getByRole('button', { name: 'Approve', exact: true }).click();
+    await approveSelection(screen);
     await expect.element(screen.getByRole('status').getByText('2 left for review.')).toBeVisible();
     expect(screen.getByRole('status').getByRole('button', { name: 'Undo' }).query()).toBeNull();
     expect(list.mock.calls.length).toBe(loads);
@@ -1655,9 +1758,7 @@ describe('Reconciliation page: Approve for a selection', () => {
     await openRow(screen, 'Payment 1');
     const loads = list.mock.calls.length;
 
-    // The first Approve is of the selection bar, which the details cover in the window of the test; the details have
-    // their own in the section Proposal.
-    (screen.getByRole('button', { name: 'Approve', exact: true }).first().element() as HTMLElement).click();
+    await approveSelectionByKeyboard(screen);
     await expect.element(screen.getByRole('status').getByText('1 approved.')).toBeVisible();
     expect(proposals.batchApprove).toHaveBeenCalledWith([2]);
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
@@ -1983,7 +2084,7 @@ describe('Reconciliation page: undo of approvals', () => {
     await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
 
     await table(screen).getByRole('checkbox').last().click();
-    await selectionApprove(screen).click();
+    await approveSelection(screen);
     const toast = screen.getByRole('status');
     await expect.element(toast.getByRole('button', { name: 'Open' })).not.toBeInTheDocument();
     await toast.getByRole('button', { name: 'Undo' }).click();

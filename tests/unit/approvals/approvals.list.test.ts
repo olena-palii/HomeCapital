@@ -119,6 +119,23 @@ describe('ApprovalService: finding approvals', () => {
     expect(of('Out')).toBeNull();
   });
 
+  it('an approval with a key names the rules of the match of each transaction, not the other rules of its proposal', () => {
+    const setup = approvalsSetup();
+    const { services, tx, proposalOf } = setup;
+    setup.spend('SILPO big', 'ATB');
+    setup.ruleFor('SILPO');
+    const big = setup.ruleFor('big', { results: [{ action: 'ignore' }] });
+    setup.ruleFor('ATB');
+    const key = proposalOf('ATB')?.matches[0].key;
+
+    unwrap(services.proposals.batchApprove(['SILPO big', 'ATB'].map(tx), key));
+
+    const rulesOf = (description: string) => services.approvals.of(tx(description))?.rules;
+    expect([rulesOf('SILPO big'), rulesOf('ATB')]).toEqual([['Rule SILPO'], ['Rule ATB']]);
+    expect(services.approvals.ruleChoices().map(({ name }) => name)).toEqual(['Rule ATB', 'Rule SILPO']);
+    expect(listed(setup, { approval_rule_id: [big.id] })).toEqual([]);
+  });
+
   it('the undo of an import takes the approvals of its transactions with it', () => {
     const setup = approvalsSetup();
     const { statement_import_id } = setup.spend('SILPO');

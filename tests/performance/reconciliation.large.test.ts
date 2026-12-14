@@ -184,4 +184,41 @@ describe('Reconciliation on 50,000 transactions', () => {
     // Measured near 300 ms.
     expect(undone.elapsed).toBeLessThan(2_000);
   }, 180_000);
+
+  it('lists the shared proposals of 10,000 selected transactions', () => {
+    const selected = 10_000;
+    const household = unwrap(services.categories.create({ name: 'Household' }));
+    unwrap(
+      services.rules.create({
+        name: 'Payments',
+        conditions: [{ field: 'description', operator: 'contains', values: ['Payment'] }],
+        results: [
+          { action: 'create', table: 'expenses', category_id: household.id },
+          { action: 'create', table: 'expenses', category_id: food.id },
+          { action: 'ignore' },
+        ],
+        level: 'suggestion',
+      }),
+    );
+    // The last days before the one approved above, with a day more than the selection needs.
+    const last = DATES.length - 2;
+    const filter = {
+      status: ['pending' as const],
+      date_from: DATES[last - Math.ceil((selected * DATES.length) / STORED)],
+      date_to: DATES[last],
+    };
+    const pending = services.transactions.list({ ...filter, currency: 'EUR', size: STORED }).items.map((t) => t.id);
+    const excludeIds = pending.slice(selected);
+    const chosen = pending.slice(0, selected);
+    expect(chosen).toHaveLength(selected);
+
+    const byIds = timed(() => services.proposals.shared(chosen));
+    const byFilters = timed(() => services.proposals.shared({ ...filter, excludeIds }));
+
+    expect(byIds.answer.map(({ label }) => label)).toEqual(['Expense · Food', 'Expense · Household', 'Ignore']);
+    expect(byFilters.answer).toEqual(byIds.answer);
+    // Measured near 50 ms by ids and 120 ms by the filters.
+    expect(byIds.elapsed).toBeLessThan(200);
+    expect(byFilters.elapsed).toBeLessThan(200);
+  }, 180_000);
 });

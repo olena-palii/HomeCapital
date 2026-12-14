@@ -8,6 +8,7 @@ import type {
   LinkTable,
   Proposal,
   ProposalMatch,
+  SharedProposal,
   TransactionApproval,
   TransactionStatus,
   UndoApprovalCounts,
@@ -113,6 +114,9 @@ const levelOptions: SelectOption<string>[] = [
   { value: 'conflict', label: 'Conflict' },
   { value: 'unmatched', label: 'Unmatched' },
 ];
+
+/** The item of the menu of Approve for a selection that approves its Sure proposals; the others are keys of matches. */
+const sureItem = 'sure';
 
 /** The columns of the tab Pending besides those of the table: the proposal and its level. */
 const proposalColumns: Column<TransactionRow>[] = [
@@ -768,10 +772,39 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       await newRecord(transactionId, match.table, match.record, result.issues.map((issue) => issue.message).join('\n'));
   };
 
-  /** Approves the Sure proposals of the selection; the toast counts what was done and what was left. */
-  const approve = (selection: number[] | object) =>
+  // The proposals the selection shares, read when the menu of Approve opens, with the selection and the filters they
+  // are of: an answer for other ones never shows, so it is never approved for the current selection.
+  const [sharedProposals, setSharedProposals] = useState<{
+    selection: Selection;
+    matching: object;
+    items: SharedProposal[];
+  } | null>(null);
+  const shared =
+    sharedProposals?.selection === state.selection && sharedProposals.matching === state.matching
+      ? sharedProposals.items
+      : [];
+  // The last opening of the menu: an answer of an earlier one is dropped.
+  const menuOpening = useRef(0);
+  /** Reads the shared proposals of the selection; until they arrive the menu has Sure proposals alone. */
+  const readShared = (selected: number[] | object) => {
+    const { selection, matching } = state;
+    const own = ++menuOpening.current;
+    setSharedProposals(null);
+    void window.api.proposals.shared(selected).then(
+      (items) => own === menuOpening.current && setSharedProposals({ selection, matching, items }),
+      () => {},
+    );
+  };
+
+  /**
+   * Approves the Sure proposals of the selection, or the match of a key of each of its transactions; the toast counts
+   * what was done and what was left.
+   */
+  const approve = (selection: number[] | object, key?: string) =>
     run(async () => {
-      const result = await window.api.proposals.batchApprove(selection);
+      const result = await (key === undefined
+        ? window.api.proposals.batchApprove(selection)
+        : window.api.proposals.batchApprove(selection, key));
       if (!result.ok) return;
       state.setSelection(noSelection);
       const { approved, ignored, failed } = result.data;
@@ -954,15 +987,20 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                 actions:
                   tab === 'pending' ? (
                     <>
-                      <Button
-                        variant="success"
-                        toolbar
-                        icon={CircleCheck}
-                        disabled={running > 0}
-                        onClick={() => void approve(state.selected())}
-                      >
-                        Approve
-                      </Button>
+                      <ActionMenu
+                        items={[
+                          { value: sureItem, label: 'Sure proposals' },
+                          ...shared.map(({ key, label }) => ({ value: key, label })),
+                        ]}
+                        onOpen={() => readShared(state.selected())}
+                        onSelect={(value) => void approve(state.selected(), value === sureItem ? undefined : value)}
+                        trigger={
+                          <Button variant="success" toolbar icon={CircleCheck} disabled={running > 0}>
+                            Approve
+                            <ChevronDown className="size-4" aria-hidden />
+                          </Button>
+                        }
+                      />
                       <Button variant="secondary" toolbar icon={EyeOff} onClick={() => void ignore(state.selected())}>
                         Ignore
                       </Button>

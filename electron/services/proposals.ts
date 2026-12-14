@@ -99,15 +99,18 @@ export type Proposal = { label: string | null; level: ProposalLevel; matches: Pr
 /** Transactions picked on a page: ids, or the filters of `TransactionService.list` with the rows left out. */
 export type ProposalSelection = Parameters<TransactionService['ignore']>[0];
 
+/** A match every selected transaction has. */
+export type SharedProposal = { key: string; label: string };
+
 /** What `batchApprove` did with the selection. */
 export type BatchApproveResult = {
-  /** Records made of Sure proposals. */
+  /** Records made of Sure proposals, or of the match of the key. */
   approved: number;
-  /** Transactions ignored by Sure proposals of Ignore. */
+  /** Transactions ignored by Sure proposals of Ignore, or by the match of the key. */
   ignored: number;
-  /** Transactions with a Suggestion, a Conflict, or no proposal. */
+  /** Transactions with a Suggestion, a Conflict, or no proposal; with a key, those without its match. */
   left: number;
-  /** Sure proposals a table refused. */
+  /** Sure proposals, or matches of the key, a table refused. */
   failed: number;
   /** The approval it made, for its undo; none when it approved and ignored nothing. */
   approval_id: number | null;
@@ -359,34 +362,65 @@ export class ProposalService {
   }
 
   /**
-   * Approves the Sure proposals of the selected transactions, one by one in the order of their date, time, and
-   * id: a target is approved before the transactions that link to it, and a refusal of a table stops no other.
+   * The matches without a target that every selected transaction has, whatever their level and their rules: what
+   * `batchApprove` takes by a key. Writes nothing.
    * @param selection - ids, or the filters of the list with `excludeIds`.
+   * @returns the shared matches by their label, A to Z; none for an empty selection.
+   */
+  shared(selection: ProposalSelection): SharedProposal[] {
+    const ids = [...new Set(this.transactions.selectedIds(selection))];
+    const byKey = new Map<string, { label: string; transactions: Set<number> }>();
+    for (const { key, label, target_id, transaction_id } of this.optionsOf(ids)) {
+      if (target_id !== null) continue;
+      const same = byKey.get(key);
+      if (same) same.transactions.add(transaction_id);
+      else byKey.set(key, { label, transactions: new Set([transaction_id]) });
+    }
+    const shared = [...byKey]
+      .filter(([, { transactions }]) => transactions.size === ids.length)
+      .map(([key, { label }]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    // An approved transfer of one side keeps its options, but only a pending transaction without records has a proposal.
+    const open = (): boolean =>
+      this.transactions.statusesOf(ids).every(({ status, records }) => status === 'pending' && records === 0);
+    return shared.length > 0 && open() ? shared : [];
+  }
+
+  /**
+   * Approves the Sure proposals of the selected transactions, or with a key its match of each of them, one by one in
+   * the order of their date, time, and id: a target is approved before the transactions that link to it, and a
+   * refusal of a table stops no other.
+   * @param selection - ids, or the filters of the list with `excludeIds`.
+   * @param key - the key of a match without a target, taken whatever its level; a match with a target is never taken
+   * by a key.
    * @returns how many left Pending, a target outside the selection too, and how many were ignored, how many were left
    * for review (also a match whose target was taken earlier or cannot be approved), and how many a table refused.
    */
-  batchApprove(selection: ProposalSelection): Result<BatchApproveResult> {
+  batchApprove(selection: ProposalSelection, key?: string): Result<BatchApproveResult> {
     // One database transaction: the approvals are kept together, each undone alone when its table refuses it.
-    return this.transact(() => this.approveSure(selection));
+    return this.transact(() => this.approveSelected(selection, key));
   }
 
   /** `batchApprove`, as a part of its database transaction. */
-  private approveSure(selection: ProposalSelection): Result<BatchApproveResult> {
+  private approveSelected(selection: ProposalSelection, key?: string): Result<BatchApproveResult> {
     const ids = this.transactions.selectedIds(selection);
     const [currency] = this.currencies.defaultCodes();
     const rows = ids.length > 0 ? this.transactions.list({ id: ids, currency, size: ids.length }).items : [];
-    const sure = rows
-      .filter((row) => row.proposal?.level === 'sure')
+    // Only a pending transaction without records has a proposal; of those, the match of the key is read alone.
+    const open = rows.filter((row) => (key === undefined ? row.proposal?.level === 'sure' : row.proposal !== null));
+    const openIds = open.map((row) => row.id);
+    // The matches of every chosen transaction and of the pending targets they link to are read together.
+    const known = key === undefined ? this.matchesOf(openIds) : this.matchesFrom(this.keyedOptions(openIds, key));
+    const chosen = open
+      .filter((row) => key === undefined || known.has(row.id))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id);
     const counts: BatchApproveResult = {
       approved: 0,
       ignored: 0,
-      left: ids.length - sure.length,
+      left: ids.length - chosen.length,
       failed: 0,
       approval_id: null,
     };
-    // The matches of every Sure transaction and of the pending targets they link to are read together.
-    const known = this.matchesOf(sure.map((row) => row.id));
     const targets = [...known.values()].flatMap((matches) =>
       matches.flatMap((match) =>
         match.target && match.linked !== 'transfer' && match.target.status === 'pending' && !known.has(match.target.id)
@@ -400,7 +434,7 @@ export class ProposalService {
     for (const [id, matches] of this.matchesOf(sureTargets)) known.set(id, matches);
     const approved: ApprovedRules = new Map();
     const ignored: ApprovedRules = new Map();
-    for (const { id } of sure) {
+    for (const { id } of chosen) {
       // A transaction approved earlier as the other side or the target of another one is counted once.
       if (approved.has(id)) continue;
       const [match] = known.get(id) ?? [];
@@ -482,6 +516,11 @@ export class ProposalService {
   private optionsOf(ids: number[]): OptionRow[] {
     if (ids.length === 0) return [];
     return this.options.of(ids);
+  }
+
+  /** The options that count of transactions with this key and without a target. */
+  private keyedOptions(ids: number[], key: string): OptionRow[] {
+    return this.optionsOf(ids).filter((option) => option.key === key && option.target_id === null);
   }
 
   /** The matches the options make, by the id of the transaction. */

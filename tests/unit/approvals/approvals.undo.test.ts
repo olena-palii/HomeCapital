@@ -79,6 +79,29 @@ describe('ApprovalService.undo', () => {
     expect(setup.services.approvals.choices().map(({ count }) => count)).toEqual([1]);
   });
 
+  it('undo of an approval with a key makes its transactions pending with the same matches again', () => {
+    const setup = approvalsSetup();
+    const { services, groceries, subscriptions, tx, proposalOf } = setup;
+    setup.spend('SILPO 1', 'ATB 1');
+    setup.ruleFor('SILPO', {
+      results: [
+        { action: 'create', table: 'expenses', category_id: groceries.id },
+        { action: 'create', table: 'expenses', category_id: subscriptions.id },
+      ],
+    });
+    setup.ruleFor('ATB');
+    const descriptions = ['SILPO 1', 'ATB 1'];
+    const before = descriptions.map(proposalOf);
+    const key = before[1]?.matches[0].key;
+    const { approval_id } = unwrap(services.proposals.batchApprove(descriptions.map(tx), key));
+    expect(descriptions.map(setup.status)).toEqual(['approved', 'approved']);
+
+    expect(unwrap(services.approvals.undo({ approval_id: [approval_id as number] }))).toMatchObject({ undone: 2 });
+
+    expect(descriptions.map(setup.status)).toEqual(['pending', 'pending']);
+    expect(descriptions.map(proposalOf)).toEqual(before);
+  });
+
   it('undo leaves a record made by New record, and counts its transaction as made by hand', () => {
     const setup = approvalsSetup();
     setup.spend('SILPO 1', 'Coffee');
