@@ -8,6 +8,8 @@ const STORED = 50_000;
 const LINKED = 10_000;
 const IGNORED = 5_000;
 const DATES = days('2016-01-01', '2026-03-14');
+/** The days before them, of the purchases and the refunds the undo test approves. */
+const DAYS_BEFORE = days('2015-01-01', '2015-06-30');
 
 /** `STORED` card payments in EUR spread over `DATES`, each with its own id. */
 function operations(): string[][] {
@@ -145,4 +147,41 @@ describe('Reconciliation on 50,000 transactions', () => {
     // not found yet.
     expect(elapsed).toBeLessThan(2_000);
   });
+
+  it('undoes 2,000 approvals of purchases and their refunds in one request', () => {
+    const pairs = 1_000;
+    const rows = Array.from({ length: pairs }, (_, n) => {
+      const day = DAYS_BEFORE[n % DAYS_BEFORE.length];
+      const amount = 10 + n / 100;
+      return [
+        [day, '10:00:00', String(-amount), 'EUR', `Shop ${n}`, `S${n}`],
+        [day, '12:00:00', String(amount), 'EUR', `Shop ${n}`, `R${n}`],
+      ];
+    }).flat();
+    expect(importInto(services, mono.id, black.id, [HEADER, ...rows]).imported).toBe(2 * pairs);
+    unwrap(
+      services.rules.create({
+        name: 'Shops',
+        conditions: [
+          { field: 'description', operator: 'contains', values: ['Shop'] },
+          { field: 'amount', operator: 'less than', values: [0] },
+        ],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+        level: 'sure',
+      }),
+    );
+    const range = { date_from: DAYS_BEFORE[0], date_to: DAYS_BEFORE[DAYS_BEFORE.length - 1] };
+    const approved = timed(() => unwrap(services.proposals.batchApprove({ ...range, status: ['pending'] })));
+    expect(approved.answer.approved).toBe(2 * pairs);
+
+    const filter = { approval_id: [approved.answer.approval_id as number], status: ['approved' as const] };
+    const counts = timed(() => services.approvals.undoCounts(filter));
+    const undone = timed(() => unwrap(services.approvals.undo(filter)));
+
+    expect(undone.answer).toEqual(counts.answer);
+    expect(undone.answer).toMatchObject({ undone: 2 * pairs, linked: 0, kept: 0 });
+    expect(counts.elapsed).toBeLessThan(1_000);
+    // Measured near 300 ms.
+    expect(undone.elapsed).toBeLessThan(2_000);
+  }, 180_000);
 });

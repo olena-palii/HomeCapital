@@ -325,7 +325,7 @@ describe('Built-in rules on 10,000 transactions', () => {
     const [out] = services.transactions.list({ search: 'TO SAVINGS 7', size: 1 }).items;
     expect(unwrap(services.proposals.of(out.id))).toMatchObject({ level: 'sure' });
     const { answer, elapsed } = timed(() => unwrap(services.proposals.approve(out.id)));
-    expect(answer).toEqual({ status: 'approved', approved: 2 });
+    expect(answer).toMatchObject({ status: 'approved', approved: 2 });
     expect(elapsed).toBeLessThan(200);
   });
 
@@ -335,7 +335,7 @@ describe('Built-in rules on 10,000 transactions', () => {
       .items.map((item) => item.id);
     expect(ids).toHaveLength(2 * TRADES);
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(ids)));
-    expect(answer).toEqual({ approved: 2 * TRADES, ignored: 0, left: 0, failed: 0 });
+    expect(answer).toMatchObject({ approved: 2 * TRADES, ignored: 0, left: 0, failed: 0 });
     expect(elapsed).toBeLessThan(5_000);
   }, 600_000);
 

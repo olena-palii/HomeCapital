@@ -113,12 +113,11 @@ const recordNouns: Record<string, string> = {
 };
 
 /**
- * What deleting transactions also deletes, as the warning of a delete says it: `Also deletes 12 expenses, 2
- * commissions, and 1 side of a transfer.`
- * @param relations - the records of the transactions per table; other tables are left out.
- * @returns the sentence; `null` when they have no records.
+ * Records per table as a text counts them: `12 expenses, 2 commissions, and 1 side of a transfer`.
+ * @param relations - the records of transactions per table; other tables are left out.
+ * @returns the text; `null` when there are no records.
  */
-export function alsoDeletes(relations: { table: string; count: number }[]): string | null {
+export function recordCounts(relations: { table: string; count: number }[]): string | null {
   const parts = relations
     .filter((relation) => relation.table in recordNouns && relation.count > 0)
     .map(({ table, count }) =>
@@ -127,11 +126,20 @@ export function alsoDeletes(relations: { table: string; count: number }[]): stri
         : countOf(count, recordNouns[table]),
     );
   if (parts.length === 0) return null;
-  const listed =
-    parts.length === 1
-      ? parts[0]
-      : parts.length === 2
-        ? `${parts[0]} and ${parts[1]}`
-        : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
-  return `Also deletes ${listed}.`;
+  return parts.length === 1
+    ? parts[0]
+    : parts.length === 2
+      ? `${parts[0]} and ${parts[1]}`
+      : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * What deleting transactions also deletes, as the warning of a delete says it: `Also deletes 12 expenses, 2
+ * commissions, and 1 side of a transfer.`
+ * @param relations - the records of the transactions per table; other tables are left out.
+ * @returns the sentence; `null` when they have no records.
+ */
+export function alsoDeletes(relations: { table: string; count: number }[]): string | null {
+  const counts = recordCounts(relations);
+  return counts && `Also deletes ${counts}.`;
 }

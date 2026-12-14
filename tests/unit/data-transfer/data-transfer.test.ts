@@ -536,6 +536,18 @@ describe('DataTransferService: rules', () => {
     expect(file.filter((rule) => rule.kind === undefined).map((rule) => rule.name)).toEqual(['Food at Monobank']);
   });
 
+  it('Remove All Data leaves no approvals', () => {
+    const services = newDataTransferServices(null);
+    fill(services);
+    addRule(services);
+    const ids = services.transactions.list({}).items.map((row) => row.id);
+    expect(unwrap(services.proposals.batchApprove(ids)).approval_id).not.toBeNull();
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.approvals.choices()).toEqual([]);
+  });
+
   it('Remove All Data removes the rules', () => {
     const services = newDataTransferServices(null);
     fill(services);

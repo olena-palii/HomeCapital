@@ -214,7 +214,7 @@ describe('ProposalService: Vacations', () => {
 
     const done = unwrap(services.proposals.batchApprove([tx('Shop within'), tx('Shop outside')]));
 
-    expect(done).toEqual({ approved: 1, ignored: 0, left: 1, failed: 0 });
+    expect(done).toMatchObject({ approved: 1, ignored: 0, left: 1, failed: 0 });
     expect(services.transactions.statusOf(tx('Shop within'))?.status).toBe('pending');
   });
 

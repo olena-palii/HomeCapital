@@ -15,6 +15,7 @@ which transactions still wait.
 - [A linked record](#a-linked-record): what is locked, and what can still change
 - [The transaction changes](#the-transaction-changes): a later import or its undo
 - [The transaction goes away](#the-transaction-goes-away): its records go with it
+- [Undo of an approval](#undo-of-an-approval): take back what Approve did, for one transaction or for many
 - [Reconciliation](#reconciliation): the page where transactions are reviewed and proposals approved
 
 ## Global rules
@@ -167,6 +168,42 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 
 ---
 
+### Undo of an approval
+
+**Purpose.** Take back the records a wrong rule and Approve made, without finding them on the pages of their tables.
+
+**Workflow.**
+
+1. User chooses Undo in the toast of Approve, of one match or for a selection, to undo the whole approval.
+2. Later, user opens Approved, filters it by an approval or by a rule, selects transactions and chooses Undo, or opens
+   one and chooses Undo approval.
+3. The app says what is deleted, what is restored, and what stays, and on Undo does it.
+
+**Rules.**
+
+- [ ] Every Approve is remembered: its time, the rules of each match, and what it did with each transaction.
+- [ ] Undo deletes the record Approve made of a transaction, which is pending again and gets the proposal the rules
+      give now. The rules stay as they are.
+- [ ] Undo also undoes what is linked to the record now, when Approve made it: its refunds, its commissions and its
+      taxes, and the other side of its transfer. Undo of a refund, a commission, or a tax leaves the record it is linked
+      to.
+- [ ] A record made by hand is never undone. One linked to an undone record stays, linked to nothing; a side of a
+      transfer made by hand stays as a transfer of one side.
+- [ ] A record is changed when it was written after its approval: by an edit, a bulk update, a link or a merge made by
+      hand, or an import that changed its transaction.
+- [ ] Undo of a selection leaves a changed record, with every record it would undo together with it. Undo approval of
+      one transaction deletes a changed record too, after a warning.
+- [ ] A stock or a crypto currency Approve added stays on its list.
+- [ ] An undo is done whole or not at all.
+- [ ] Undo in the toast of Approve also restores the transactions the approval ignored. One restored since, and ignored
+      again by hand, stays ignored.
+- [ ] On Ignored, a transaction is found by the same filters, and goes back with Restore.
+- [ ] The filter Approval lists the approvals of a selection that still hold for any transaction, with how many; the
+      filter Rule the rules of all approvals, a deleted rule too.
+- [ ] Export All writes no approvals, and Remove All Data deletes them.
+
+---
+
 ### Reconciliation
 
 **Purpose.** Review transactions by status and make their records in one place.
@@ -176,7 +213,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 1. User opens Reconciliation: Pending, oldest first, with the count of every tab.
 2. User opens a transaction: its bank values, New record, Ignore or Restore, and its Linked Records.
 3. User makes, edits, or deletes a record of it, or changes its amount.
-4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open.
+4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open, or with Undo
+   after Approve.
 
 **Rules.**
 
@@ -185,8 +223,11 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] Pending also has the columns Proposal and Level and the filters Proposal and Level of the
       [proposal](classification-rules.md#proposal); `Several matches` is in the color of an error, and Choice in the
       color of Suggestion.
-- [ ] Approve and Ignore are offered for the selection on Pending, without a count, Restore on Ignored; Approve
+- [ ] Approve and Ignore are offered for the selection on Pending, without a count, Undo on Approved, and Restore on
+      Ignored; Approve
       follows [Approve for a selection](classification-rules.md#approve).
+- [ ] Approved and Ignored have the filters Approval and Rule, and the details of a transaction name its approval: the
+      time and the rules. The toast of Approve has Undo of that approval.
 - [ ] The details of a pending transaction with a proposal have the section Proposal under New record and Ignore,
       above Linked Records: `Proposal`, `Proposal · 3 options`, or `Proposal · Several matches`, with a card per
       match, in the order of the matches, with its result, its level, the lines of the conditions of its rules, the

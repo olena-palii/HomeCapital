@@ -6,9 +6,9 @@ import { FakeRatesClient, NOW } from '../rates/helpers';
 
 export { NOW };
 
-/** Every service on one DB, in memory when not given; the fake client returns no rates. */
-export function newBalanceServices(db: DrizzleDB = memoryDb()) {
-  return createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+/** Every service on one DB, in memory when not given, at `NOW` when no clock is given; the fake client returns no rates. */
+export function newBalanceServices(db: DrizzleDB = memoryDb(), now: () => Date = () => NOW) {
+  return createServices(db, new FakeRatesClient(() => undefined), now);
 }
 
 export type BalanceServices = ReturnType<typeof newBalanceServices>;

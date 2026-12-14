@@ -336,6 +336,10 @@ export type TransactionFilters = {
   proposal?: (RuleTable | 'refunds' | 'ignore')[];
   /** By the level of the proposal. */
   level?: ProposalLevel[];
+  /** The transactions these approvals approved or ignored, while what they did stands. */
+  approval_id?: number[];
+  /** The transactions approved or ignored by a proposal of these rules, while that stands. */
+  approval_rule_id?: number[];
 };
 
 /**
@@ -352,6 +356,9 @@ export type TransactionProposal = {
 
 /** The columns of the view that hold the proposal. */
 const PROPOSAL_COLUMNS = ['proposal_action', 'proposal_table', 'proposal_label', 'proposal_level'] as const;
+
+/** The transactions that approvals and rules approved or ignored; an empty or missing list filters nothing. */
+export type ApprovedSource = (filter: { approvalIds?: number[]; ruleIds?: number[] }) => number[];
 
 /** What a selection of transactions filters by. */
 type TransactionSelectionFilter = FilterDtoOf<Fields> & TransactionFilters;
@@ -1571,6 +1578,18 @@ export class TransactionService extends ConvertedService<
     this.proposalKinds = source;
   }
 
+  /** The transactions of approvals and of rules; none until a source is set. */
+  private approved: ApprovedSource = () => [];
+
+  /**
+   * Sets what the filters `approval_id` and `approval_rule_id` read: `ApprovalService`, which sets it, knows what
+   * each approval did.
+   * @param source - the ids of the transactions of any of the approvals and of any of the rules.
+   */
+  setApprovedSource(source: ApprovedSource): void {
+    this.approved = source;
+  }
+
   /**
    * Converts the written transactions, then tells the listeners which they are; during a statement import, once the
    * import is done.
@@ -1789,6 +1808,8 @@ export class TransactionService extends ConvertedService<
       id: ids,
       proposal: proposals,
       level: levels,
+      approval_id: approvalIds,
+      approval_rule_id: approvalRuleIds,
       ...own
     } = filter ?? {};
     const options = accountInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, institutionIds);
@@ -1810,6 +1831,10 @@ export class TransactionService extends ConvertedService<
     }
     if (proposals?.length) {
       const ids = this.proposalKinds(proposals);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
+    if (approvalIds?.length || approvalRuleIds?.length) {
+      const ids = this.approved({ approvalIds, ruleIds: approvalRuleIds });
       options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
     }
     const byProposal = [

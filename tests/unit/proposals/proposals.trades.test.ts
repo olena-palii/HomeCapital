@@ -52,7 +52,7 @@ describe('ProposalService: a rule makes a trade', () => {
     broker([{ bank_description: 'Buy', ...VWCE }]);
 
     expect(shown('Buy')).toEqual(['Investment', 'sure']);
-    expect(unwrap(services.proposals.approve(tx('Buy')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Buy')))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.investments.list({}).items).toMatchObject([
       {
@@ -164,7 +164,7 @@ describe('ProposalService: a rule makes a trade', () => {
     exchange([{ bank_description: 'Order', bank_asset: 'SOL', bank_quantity: 3 }]);
 
     const ids = ['Buy one', 'Buy two', 'Maybe', 'Order'].map(tx);
-    expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 3, ignored: 0, left: 1, failed: 0 });
+    expect(unwrap(services.proposals.batchApprove(ids))).toMatchObject({ approved: 3, ignored: 0, left: 1, failed: 0 });
 
     expect(
       services.investments.list({ sortBy: 'quantity', sortOrder: 'asc' }).items.map((row) => [row.stock, row.quantity]),
@@ -205,7 +205,7 @@ describe('ProposalService: the fee of a trade', () => {
     expect(shown('Exchange fee')?.[0]).toBe('Commission of Crypto Investment');
 
     for (const fee of ['Broker fee', 'Exchange fee'])
-      expect(unwrap(services.proposals.approve(tx(fee)))).toEqual({ status: 'approved', approved: 2 });
+      expect(unwrap(services.proposals.approve(tx(fee)))).toMatchObject({ status: 'approved', approved: 2 });
 
     const [investment] = services.investments.list({}).items;
     const [order] = services.cryptoInvestments.list({}).items;
@@ -239,7 +239,7 @@ describe('ProposalService: the fee of a trade', () => {
     );
     expect(shown('Broker fee')).toEqual(['Commission of Investment', 'sure']);
 
-    expect(unwrap(services.proposals.batchApprove([tx('Broker fee'), tx('Buy')]))).toEqual({
+    expect(unwrap(services.proposals.batchApprove([tx('Broker fee'), tx('Buy')]))).toMatchObject({
       approved: 2,
       ignored: 0,
       left: 0,

@@ -1,9 +1,26 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, Plus, RotateCcw } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { LinkedRecord, LinkTable, Proposal, ProposalMatch, TransactionStatus } from '@services';
-import { ActionMenu, Button, MultiSelect, Tabs, Toast, useLoadingIndicator } from '../components/base';
+import type {
+  ApprovalChoice,
+  LinkedRecord,
+  LinkTable,
+  Proposal,
+  ProposalMatch,
+  TransactionApproval,
+  TransactionStatus,
+  UndoApprovalCounts,
+} from '@services';
+import {
+  ActionMenu,
+  Button,
+  MultiSelect,
+  SearchMultiSelect,
+  Tabs,
+  Toast,
+  useLoadingIndicator,
+} from '../components/base';
 import type { SelectOption, Tab, ToastTone } from '../components/base';
 import {
   ConfirmDeleteDialog,
@@ -21,7 +38,7 @@ import {
   usePanelReveal,
 } from '../components/data';
 import type { Column, Detail, ProposalMatchItem, Selection } from '../components/data';
-import { formatAmount, formatDate } from '../format/formatters';
+import { countOf, formatAmount, formatDate, formatDateTime } from '../format/formatters';
 import { ReportShownContext } from '../components/reports/report-shown';
 import { classes } from '../styles/classes';
 import { PageTitle } from './shared/PageTitle';
@@ -42,6 +59,7 @@ import { cryptoInvestmentsConfig } from './CryptoInvestmentsPage';
 import { LinkedRecords } from './transactions/LinkedRecords';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
+import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
 import { newRecordItems, recordNames } from './transactions/links';
 
 /** A row of the table, as `transactions.list` answers it. */
@@ -57,8 +75,23 @@ const tableQuery = table.query as TableQuery;
 /** The filters of the tab Pending besides those of the table: the result and the level of the proposal. */
 type ProposalFilter = { proposal: string[]; level: string[] };
 
-/** The filters of the page: those of the table, and those of the proposal, which only Pending sends. */
-type PageFilter = Parameters<typeof table.filters.render>[0] & ProposalFilter;
+/** The filters of the tabs Approved and Ignored besides those of the table: the ids of approvals and of their rules. */
+type ApprovalFilter = { approval: string[]; approval_rule: string[] };
+
+/** What the filters Approval and Rule offer. */
+type ApprovalChoices = { approvals: ApprovalChoice[]; rules: { id: number; name: string }[] };
+
+/**
+ * The filters of the page: those of the table, those of the proposal, which only Pending sends, and those of the
+ * approval, which only Approved and Ignored send.
+ */
+type PageFilter = Parameters<typeof table.filters.render>[0] & ProposalFilter & ApprovalFilter;
+
+/** The filters of the approval as the service takes them. */
+const approvalQuery = ({ approval, approval_rule }: ApprovalFilter) => ({
+  ...(approval.length > 0 && { approval_id: approval.map(Number) }),
+  ...(approval_rule.length > 0 && { approval_rule_id: approval_rule.map(Number) }),
+});
 
 const proposalOptions: SelectOption<string>[] = [
   { value: 'expenses', label: 'Expense' },
@@ -122,6 +155,14 @@ function approvedText(counts: { approved: number; ignored: number; left: number;
   return parts.length > 0 ? parts.join(' ') : 'Nothing approved.';
 }
 
+/** What the toast of an undo says: `309 approvals undone. 5 left.`, or `Approval undone` for one. */
+function undoneText({ undone, kept, manual }: UndoApprovalCounts): string {
+  const left = kept + manual > 0 ? `${kept + manual} left.` : '';
+  if (undone === 0) return `Nothing to undo. ${left}`.trim();
+  if (left === '') return undone === 1 ? 'Approval undone' : `${countOf(undone, 'approval')} undone`;
+  return `${countOf(undone, 'approval')} undone. ${left}`;
+}
+
 /** A match of a proposal as its card shows it. */
 const matchItem = (
   match: ProposalMatch,
@@ -168,7 +209,15 @@ const sortOf = (tab: TransactionStatus) =>
   tab === 'pending' ? { column: 'sequence', order: 'asc' as const } : { column: 'status_at', order: 'desc' as const };
 
 /** What a toast says of a transaction that left its tab, and the tab it went to. */
-type Moved = { message: string; tone: ToastTone; icon: LucideIcon; tab?: TransactionStatus; id?: number };
+type Moved = {
+  message: string;
+  tone: ToastTone;
+  icon: LucideIcon;
+  tab?: TransactionStatus;
+  id?: number;
+  /** The approval made by Approve: the toast offers its Undo instead of Open. */
+  approval?: number;
+};
 
 const approvedToast = (id: number, approved = 1): Moved => ({
   message: approvedOne(approved),
@@ -269,6 +318,7 @@ type Open =
       message?: string;
     }
   | { kind: 'edit'; record: LinkedRecord; transactionId: number; row: Record<string, unknown>; config: LinkConfig }
+  | { kind: 'undo'; selection: number[] | object; one?: number; counts: UndoApprovalCounts }
   | { kind: 'delete'; record: LinkedRecord; transactionId: number; status: TransactionStatus; currency: string }
   | null;
 
@@ -337,6 +387,48 @@ function proposalFilters<T extends ProposalFilter>(value: T, onChange: (value: T
   );
 }
 
+/** The groups of the filters of the approval, on Approved and Ignored only. */
+function approvalFilters<T extends ApprovalFilter>(value: T, onChange: (value: T) => void, choices: ApprovalChoices) {
+  return (
+    <>
+      <FilterGroup title="Approval" changed={value.approval.length > 0}>
+        <SearchMultiSelect
+          aria-label="Approval"
+          value={value.approval}
+          onChange={(approval) => onChange({ ...value, approval })}
+          options={choices.approvals.map(({ id, approved_at, count }) => ({
+            value: String(id),
+            label: `${formatDateTime(approved_at)} · ${count}`,
+          }))}
+          placeholder="All approvals"
+          allLabel="All approvals"
+          searchPlaceholder="Search approval..."
+        />
+      </FilterGroup>
+      <FilterGroup title="Rule" changed={value.approval_rule.length > 0}>
+        <SearchMultiSelect
+          aria-label="Rule"
+          value={value.approval_rule}
+          onChange={(approval_rule) => onChange({ ...value, approval_rule })}
+          options={choices.rules.map(({ id, name }) => ({ value: String(id), label: name }))}
+          placeholder="All rules"
+          allLabel="All rules"
+          searchPlaceholder="Search rule..."
+        />
+      </FilterGroup>
+    </>
+  );
+}
+
+/** The values of the approval of a transaction in its details: when it was approved or ignored, and by which rules. */
+const approvalDetails = ({ approved_at, rules }: TransactionApproval, status: TransactionStatus): Detail[] => [
+  {
+    label: status === 'ignored' ? 'Ignored' : 'Approved',
+    value: <span className="font-numeric">{formatDateTime(approved_at)}</span>,
+  },
+  { label: rules.length === 1 ? 'Rule' : 'Rules', value: rules.join(', '), longText: true },
+];
+
 export type ReconciliationPageProps = {
   /** The header's year and currency. */
   scope: DataScope;
@@ -359,6 +451,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       status: [tab],
       ...(tab === 'pending' && filters.proposal.length > 0 && { proposal: filters.proposal }),
       ...(tab === 'pending' && filters.level.length > 0 && { level: filters.level }),
+      ...(tab !== 'pending' && approvalQuery(filters)),
     }),
     [tab],
   );
@@ -373,7 +466,13 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       defaultSort: sortOf(startTab),
       filters: {
         ...table.filters,
-        defaults: { ...table.filters.defaults, proposal: [], level: [] } as typeof table.filters.defaults,
+        defaults: {
+          ...table.filters.defaults,
+          proposal: [],
+          level: [],
+          approval: [],
+          approval_rule: [],
+        } as typeof table.filters.defaults,
       },
     }),
     [query, startTab],
@@ -403,10 +502,14 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   useEffect(() => {
     let current = true;
     const filter = { ...tableQuery(filters, { year, currency, currencySymbol }), search };
-    window.api.transactions.statusCounts(filter as never).then(
-      (loaded) => {
+    const approval = approvalQuery(filters as PageFilter);
+    const count = (more: object = {}) => window.api.transactions.statusCounts({ ...filter, ...more });
+    // The tab Pending has no filters of the approval: its count leaves them out.
+    const counted = Object.keys(approval).length > 0 ? [count(), count(approval)] : [count()];
+    Promise.all(counted).then(
+      ([all, approved = all]) => {
         if (!current) return;
-        setCounts(loaded);
+        setCounts({ ...approved, pending: all.pending });
         setCounted(true);
       },
       () => current && setCounted(true),
@@ -415,6 +518,35 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       current = false;
     };
   }, [filters, year, currency, currencySymbol, search, writes]);
+
+  // What the filters of the approval offer, loaded on their tabs and again after a write.
+  const [approvalChoices, setApprovalChoices] = useState<ApprovalChoices & { writes?: number }>({
+    approvals: [],
+    rules: [],
+  });
+  const approvalTab = tab !== 'pending';
+  useEffect(() => {
+    if (!approvalTab) return;
+    let current = true;
+    void Promise.all([window.api.approvals.choices(), window.api.approvals.ruleChoices()]).then(
+      ([approvals, rules]) => current && setApprovalChoices({ approvals, rules, writes }),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [approvalTab, writes]);
+
+  // An approval or a rule with nothing left, such as after its undo, leaves the filters.
+  if (approvalTab && approvalChoices.writes === writes) {
+    const own = filters as PageFilter;
+    const offered = (chosen: string[], choices: { id: number }[]) =>
+      chosen.filter((id) => choices.some((choice) => String(choice.id) === id));
+    const approval = offered(own.approval, approvalChoices.approvals);
+    const approval_rule = offered(own.approval_rule, approvalChoices.rules);
+    if (approval.length < own.approval.length || approval_rule.length < own.approval_rule.length)
+      state.setFilters({ ...own, approval, approval_rule } as typeof state.filters);
+  }
 
   // The transaction of the details: one of the rows, or loaded by itself while it is not among them.
   const [detailsId, setDetailsId] = useState<number | null>(links.details ?? null);
@@ -475,6 +607,15 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   // before stays until then, so the values and the matches change together.
   const pendingId = detailsRow?.status === 'pending' ? detailsRow.id : undefined;
   const hasMatches = detailsRow?.proposal != null && detailsRow.proposal.level !== 'unmatched';
+  // What Approve did with the transaction of the details, for its values and Undo approval; none without records.
+  const doneId = detailsRow && (detailsRow.records > 0 || detailsRow.status === 'ignored') ? detailsRow.id : undefined;
+  const { data: loadedApproval } = usePanelLoad(
+    doneId,
+    async () => ({ id: doneId as number, data: await window.api.approvals.of(doneId as number) }),
+    [state.answer],
+    loads,
+  );
+  const approval = panelRow && loadedApproval?.id === panelRow.id ? loadedApproval.data : null;
   // How many writes of the page run.
   const [running, setRunning] = useState(0);
   const { data: loadedProposal } = usePanelLoad(
@@ -525,6 +666,9 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     const own = state.filters as PageFilter;
     if (next !== 'pending' && (own.proposal.length > 0 || own.level.length > 0))
       state.setFilters({ ...own, proposal: [], level: [] } as typeof state.filters);
+    // Those of the approval belong to the two other tabs: they are kept between them.
+    else if (next === 'pending' && (own.approval.length > 0 || own.approval_rule.length > 0))
+      state.setFilters({ ...own, approval: [], approval_rule: [] } as typeof state.filters);
     state.setSelection(noSelection);
     state.setSort(sortOf(next));
     state.setPage(1);
@@ -603,12 +747,12 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         ? window.api.proposals.approve(transactionId, match.key)
         : window.api.proposals.approve(transactionId));
       if (answer.ok)
-        moved(
-          transactionId,
-          answer.data.status === 'ignored'
+        moved(transactionId, {
+          ...(answer.data.status === 'ignored'
             ? ignoredToast(transactionId)
-            : approvedToast(transactionId, answer.data.approved),
-        );
+            : approvedToast(transactionId, answer.data.approved)),
+          approval: answer.data.approval_id ?? undefined,
+        });
       return answer;
     });
     if (result.ok) return;
@@ -632,20 +776,47 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       state.setSelection(noSelection);
       const { approved, ignored, failed } = result.data;
       const message = approvedText(result.data);
-      // Nothing moved: the rows stay as they are, and the warning has no Open.
+      // Nothing moved: the rows stay as they are, and the warning has no Undo.
       if (approved === 0 && ignored === 0)
         return setToast({ message, tone: 'warning', icon: CircleAlert, key: Date.now() });
-      // Open shows where the transactions went; a toast of a refusal is a warning.
+      // A toast of a refusal is a warning.
       moved(
         detailsId ?? undefined,
         {
           message,
           tone: failed === 0 ? 'success' : 'warning',
           icon: failed === 0 ? CircleCheck : CircleAlert,
-          tab: approved > 0 ? 'approved' : 'ignored',
+          approval: result.data.approval_id ?? undefined,
         },
         true,
       );
+    });
+
+  /**
+   * Asks before an undo of approvals, with what it does; a selection with nothing to undo only says so.
+   * @param one - the transaction of the details: its record is undone also when it was changed.
+   */
+  const askUndo = (selection: number[] | object, one?: number) =>
+    run(async () => {
+      const counts = await window.api.approvals.undoCounts(selection, { changed: one !== undefined });
+      if (counts.undone === 0)
+        return setToast({ message: undoneText(counts), tone: 'warning', icon: CircleAlert, key: Date.now() });
+      setOpen({ kind: 'undo', selection, one, counts });
+    });
+
+  /** Undoes the approvals the dialog asked about; a refusal stays in the dialog. */
+  const undo = (selection: number[] | object, one?: number) =>
+    run(async () => {
+      const result = await window.api.approvals.undo(selection, { changed: one !== undefined });
+      if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
+      setOpen(null);
+      state.setSelection(noSelection);
+      moved(
+        one ?? detailsId ?? undefined,
+        { message: undoneText(result.data), tone: 'warning', icon: Undo2, tab: 'pending', id: one },
+        true,
+      );
+      return null;
     });
 
   /** Opens Edit of a record of the transaction, with the record as its page lists it. */
@@ -677,7 +848,13 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       moved(transactionId, status === 'approved' ? approvedToast(transactionId) : pendingToast(transactionId));
     });
 
-  const selectable = tab !== 'approved';
+  const { tab: toastTab, approval: toastApproval } = toast ?? {};
+  const openToast = toastTab && { label: 'Open', onClick: () => showTab(toastTab, toast?.id ?? null) };
+  const toastAction =
+    toastApproval === undefined
+      ? openToast
+      : { label: 'Undo', onClick: () => void askUndo({ approval_id: [toastApproval] }) };
+
   const selectedCount = state.selection.all ? state.total - state.selection.except.length : state.selection.ids.length;
   const tabs = (Object.keys(tabViews) as TransactionStatus[]).map((value) => ({
     value,
@@ -686,7 +863,17 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     icon: tabViews[value].icon,
   }));
 
-  let actions: ReactNode;
+  const undoButton = panelRow && panelRow.status !== 'ignored' && approval && (
+    <Button
+      variant="secondary"
+      icon={Undo2}
+      disabled={running > 0}
+      onClick={() => void askUndo([panelRow.id], panelRow.id)}
+    >
+      Undo approval
+    </Button>
+  );
+  let actions: ReactNode = undoButton;
   if (panelRow?.status === 'pending')
     actions = (
       <>
@@ -708,6 +895,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         >
           Ignore
         </Button>
+        {undoButton}
       </>
     );
   else if (panelRow?.status === 'ignored')
@@ -747,52 +935,54 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                       {table.filters.render(state.filters, state.setFilters, { choices: state.choices, scope })}
                       {tab === 'pending' &&
                         proposalFilters(state.filters as PageFilter, state.setFilters as (value: PageFilter) => void)}
+                      {approvalTab &&
+                        approvalFilters(
+                          state.filters as PageFilter,
+                          state.setFilters as (value: PageFilter) => void,
+                          approvalChoices,
+                        )}
                     </>
                   ),
                   changed: state.filtersChanged,
                   onReset: state.resetFilters,
                 },
               }}
-              selectionToolbar={
-                selectable
-                  ? {
-                      selection: state.selection,
-                      total: state.total,
-                      onChange: state.setSelection,
-                      actions:
-                        tab === 'pending' ? (
-                          <>
-                            <Button
-                              variant="success"
-                              toolbar
-                              icon={CircleCheck}
-                              disabled={running > 0}
-                              onClick={() => void approve(state.selected())}
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              toolbar
-                              icon={EyeOff}
-                              onClick={() => void ignore(state.selected())}
-                            >
-                              Ignore
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            variant="secondary"
-                            toolbar
-                            icon={RotateCcw}
-                            onClick={() => void restore(state.selected())}
-                          >
-                            {`Restore (${selectedCount})`}
-                          </Button>
-                        ),
-                    }
-                  : undefined
-              }
+              selectionToolbar={{
+                selection: state.selection,
+                total: state.total,
+                onChange: state.setSelection,
+                actions:
+                  tab === 'pending' ? (
+                    <>
+                      <Button
+                        variant="success"
+                        toolbar
+                        icon={CircleCheck}
+                        disabled={running > 0}
+                        onClick={() => void approve(state.selected())}
+                      >
+                        Approve
+                      </Button>
+                      <Button variant="secondary" toolbar icon={EyeOff} onClick={() => void ignore(state.selected())}>
+                        Ignore
+                      </Button>
+                    </>
+                  ) : tab === 'approved' ? (
+                    <Button
+                      variant="secondary"
+                      toolbar
+                      icon={Undo2}
+                      disabled={running > 0}
+                      onClick={() => void askUndo(state.selected())}
+                    >
+                      Undo
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" toolbar icon={RotateCcw} onClick={() => void restore(state.selected())}>
+                      {`Restore (${selectedCount})`}
+                    </Button>
+                  ),
+              }}
             />
             <DataTable
               label="Reconciliation"
@@ -801,8 +991,8 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               sort={state.sort}
               onSortChange={state.setSort}
               total={state.total}
-              selection={selectable ? state.selection : undefined}
-              onSelectionChange={selectable ? state.setSelection : undefined}
+              selection={state.selection}
+              onSelectionChange={state.setSelection}
               hidden={state.hidden}
               loading={state.loading}
               error={state.error}
@@ -835,7 +1025,10 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               waiting={!shown}
               title="Transaction Details"
               badge={<TransactionStatusBadge status={panelRow.status} />}
-              details={detailsOf(table.columns, panelRow)}
+              details={[
+                ...detailsOf(table.columns, panelRow),
+                ...(approval ? approvalDetails(approval, panelRow.status) : []),
+              ]}
               relations={null}
               actions={actions}
               onClose={() => setDetailsId(null)}
@@ -900,6 +1093,14 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === 'undo' && (
+        <UndoApprovalDialog
+          counts={open.counts}
+          one={open.one !== undefined}
+          onUndo={() => undo(open.selection, open.one)}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open?.kind === 'delete' && (
         <ConfirmDeleteDialog
           count={1}
@@ -919,7 +1120,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           tone={toast.tone}
           icon={toast.icon}
           message={toast.message}
-          action={toast.tab && { label: 'Open', onClick: () => toast.tab && showTab(toast.tab, toast.id ?? null) }}
+          action={toastAction}
           onClose={() => setToast(null)}
         />
       )}

@@ -28,7 +28,7 @@ describe('ProposalService.approve', () => {
     const { services, food, tx, statusOf, addRule } = proposalsSetup();
     addRule();
 
-    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Groceries')))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.expenses.list({}).items).toMatchObject([
       { original_amount: 45, category_id: food.id, transaction_id: tx('Groceries') },
@@ -43,7 +43,7 @@ describe('ProposalService.approve', () => {
     addRule({ name: 'Fee', conditions: only('To savings'), table: 'commissions', commission_type: 'banking' });
 
     for (const description of ['Salary', 'Purchase', 'To savings'])
-      expect(unwrap(services.proposals.approve(tx(description)))).toEqual({ status: 'approved', approved: 1 });
+      expect(unwrap(services.proposals.approve(tx(description)))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.incomes.list({}).items).toMatchObject([
       { original_amount: 800, category_id: salary.id, account_id: black.id, date: '2026-03-10' },
@@ -73,7 +73,7 @@ describe('ProposalService.approve', () => {
     dividendOf(setup);
     addRule({ conditions: only('Dividend AAPL'), table: 'dividends' });
 
-    expect(unwrap(services.proposals.approve(tx('Dividend AAPL')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Dividend AAPL')))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.dividends.list({}).items).toMatchObject([
       { original_amount: 25, stock: 'AAPL', broker_id: ibkr.id, transaction_id: tx('Dividend AAPL') },
@@ -86,7 +86,7 @@ describe('ProposalService.approve', () => {
     dividendOf(setup, 'MSFT');
     addRule({ conditions: only('Dividend MSFT'), table: 'dividends' });
 
-    expect(unwrap(services.proposals.approve(tx('Dividend MSFT')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Dividend MSFT')))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.stocks.list({}).items.map((stock) => stock.ticker)).toEqual(['MSFT']);
     expect(services.dividends.list({}).items).toMatchObject([{ original_amount: 25, stock: 'MSFT' }]);
@@ -109,7 +109,7 @@ describe('ProposalService.approve', () => {
     const { services, tx, statusOf, addRule } = proposalsSetup();
     addRule({ conditions: only('Card check'), action: 'ignore' });
 
-    expect(unwrap(services.proposals.approve(tx('Card check')))).toEqual({ status: 'ignored', approved: 0 });
+    expect(unwrap(services.proposals.approve(tx('Card check')))).toMatchObject({ status: 'ignored', approved: 0 });
     expect(statusOf(tx('Card check'))).toBe('ignored');
   });
 
@@ -123,7 +123,7 @@ describe('ProposalService.approve', () => {
       ok: false,
       issues: [{ message: 'Choose one of the matches' }],
     });
-    expect(unwrap(services.proposals.approve(tx('Groceries'), ignore?.key))).toEqual({
+    expect(unwrap(services.proposals.approve(tx('Groceries'), ignore?.key))).toMatchObject({
       status: 'ignored',
       approved: 0,
     });
@@ -141,7 +141,7 @@ describe('ProposalService.approve', () => {
 
     expect(services.proposals.approve(tx('Groceries'))).toEqual(choose);
     expect(services.proposals.approve(tx('Groceries'), 'no such key')).toEqual(choose);
-    expect(unwrap(services.proposals.approve(tx('Groceries'), expense.key))).toEqual({
+    expect(unwrap(services.proposals.approve(tx('Groceries'), expense.key))).toMatchObject({
       status: 'approved',
       approved: 1,
     });
@@ -161,6 +161,20 @@ describe('ProposalService.approve', () => {
 });
 
 describe('ProposalService.batchApprove', () => {
+  it('Approve and Batch Approve answer the approval they made, and none when nothing was approved or ignored', () => {
+    const { services, tx, addRule } = proposalsSetup();
+    addRule({ conditions: only('Groceries'), level: 'sure' });
+    addRule({ name: 'Check', conditions: only('Card check'), action: 'ignore', level: 'sure' });
+
+    const one = unwrap(services.proposals.approve(tx('Groceries'))).approval_id;
+    const batch = unwrap(services.proposals.batchApprove([tx('Card check'), tx('Salary')])).approval_id;
+
+    expect(services.approvals.of(tx('Groceries'))?.approval_id).toBe(one);
+    expect(services.approvals.of(tx('Card check'))?.approval_id).toBe(batch);
+    expect(batch).not.toBe(one);
+    expect(unwrap(services.proposals.batchApprove([tx('Salary')])).approval_id).toBeNull();
+  });
+
   it('batchApprove approves the Sure proposals and ignores the Sure Ignore ones, and answers the counts', () => {
     const { services, tx, statusOf, addRule } = proposalsSetup();
     addRule({ conditions: [{ field: 'amount', operator: 'less than', values: [0] }], level: 'sure' });
@@ -172,7 +186,7 @@ describe('ProposalService.batchApprove', () => {
     });
 
     const ids = ['Groceries', 'Purchase', 'Card check'].map(tx);
-    expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 2, ignored: 1, left: 0, failed: 0 });
+    expect(unwrap(services.proposals.batchApprove(ids))).toMatchObject({ approved: 2, ignored: 1, left: 0, failed: 0 });
 
     expect(ids.map(statusOf)).toEqual(['approved', 'approved', 'ignored']);
     expect(services.expenses.list({}).total).toBe(2);
@@ -185,7 +199,7 @@ describe('ProposalService.batchApprove', () => {
     addRule({ name: 'Ignore big', conditions: only('Purchase'), action: 'ignore', level: 'sure' });
 
     const ids = ['Groceries', 'Purchase', 'Salary', 'To savings'].map(tx);
-    expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 3, failed: 0 });
+    expect(unwrap(services.proposals.batchApprove(ids))).toMatchObject({ approved: 1, ignored: 0, left: 3, failed: 0 });
 
     expect(ids.map(statusOf)).toEqual(['pending', 'pending', 'pending', 'approved']);
   });
@@ -197,7 +211,7 @@ describe('ProposalService.batchApprove', () => {
       results: [{ action: 'ignore' }, { action: 'create', table: 'expenses', category_id: food.id }],
     });
 
-    expect(unwrap(services.proposals.batchApprove([tx('Groceries')]))).toEqual({
+    expect(unwrap(services.proposals.batchApprove([tx('Groceries')]))).toMatchObject({
       approved: 0,
       ignored: 0,
       left: 1,
@@ -227,9 +241,9 @@ describe('ProposalService.batchApprove', () => {
       priority: 10,
     });
 
-    expect(unwrap(services.proposals.approve(tx('Groceries')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Groceries')))).toMatchObject({ status: 'approved', approved: 1 });
     expect(services.transactions.list({ id: [tx('Groceries')] }).items[0].records).toBe(1);
-    expect(unwrap(services.proposals.batchApprove([tx('Purchase'), tx('To savings')]))).toEqual({
+    expect(unwrap(services.proposals.batchApprove([tx('Purchase'), tx('To savings')]))).toMatchObject({
       approved: 1,
       ignored: 1,
       left: 0,
@@ -245,7 +259,7 @@ describe('ProposalService.batchApprove', () => {
     addRule({ conditions: only('Groceries'), level: 'sure' });
 
     const ids = [tx('Dividend'), tx('Groceries')];
-    expect(unwrap(services.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 0, failed: 1 });
+    expect(unwrap(services.proposals.batchApprove(ids))).toMatchObject({ approved: 1, ignored: 0, left: 0, failed: 1 });
 
     expect(ids.map(statusOf)).toEqual(['pending', 'approved']);
   });
@@ -255,8 +269,8 @@ describe('ProposalService.batchApprove', () => {
     addRule({ name: 'Savings', conditions: only('To savings'), table: 'transfers', transfer_type: 'transfer' });
     addRule({ name: 'Cash in', conditions: only('Salary'), table: 'transfers', transfer_type: 'atm' });
 
-    expect(unwrap(services.proposals.approve(tx('To savings')))).toEqual({ status: 'approved', approved: 1 });
-    expect(unwrap(services.proposals.approve(tx('Salary')))).toEqual({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('To savings')))).toMatchObject({ status: 'approved', approved: 1 });
+    expect(unwrap(services.proposals.approve(tx('Salary')))).toMatchObject({ status: 'approved', approved: 1 });
 
     const transfers = services.transfers.list({ size: 10, sortBy: 'id', sortOrder: 'asc' }).items;
     expect(transfers).toMatchObject([
@@ -370,7 +384,10 @@ describe('ProposalService.approve: matches with a target', () => {
     const setup = builtInSetup();
     transferOf(setup);
 
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Out')))).toEqual({ status: 'approved', approved: 2 });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out')))).toMatchObject({
+      status: 'approved',
+      approved: 2,
+    });
 
     expect(statuses(setup, 'Out', 'In')).toEqual([
       ['Out', 'approved'],
@@ -391,7 +408,7 @@ describe('ProposalService.approve: matches with a target', () => {
       issues: [{ message: 'Choose one of the matches' }],
     });
     expect(stored(setup)).toEqual([0, 0, 0, 0]);
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), match.key))).toEqual({
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), match.key))).toMatchObject({
       status: 'approved',
       approved: 2,
     });
@@ -407,7 +424,7 @@ describe('ProposalService.approve: matches with a target', () => {
       ok: false,
       issues: [{ message: 'Choose one of the matches' }],
     });
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), second.key))).toEqual({
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Out'), second.key))).toMatchObject({
       status: 'approved',
       approved: 2,
     });
@@ -467,7 +484,7 @@ describe('ProposalService.approve: matches with a target', () => {
     const income = recordOf(setup, tx('Income'), 'incomes', { category_id: salary.id });
 
     for (const description of ['SILPO back', 'Fee', 'Tax'])
-      expect(unwrap(services.proposals.approve(tx(description)))).toEqual({ status: 'approved', approved: 1 });
+      expect(unwrap(services.proposals.approve(tx(description)))).toMatchObject({ status: 'approved', approved: 1 });
 
     expect(services.expenses.list({ size: 10 }).items.find((row) => row.original_amount < 0)).toMatchObject({
       refund_of_id: expense.id,
@@ -541,7 +558,7 @@ describe('ProposalService.approve: matches with a target', () => {
     ]);
     ruleFor(setup, 'SILPO');
 
-    expect(unwrap(services.proposals.approve(tx('SILPO back')))).toEqual({ status: 'approved', approved: 2 });
+    expect(unwrap(services.proposals.approve(tx('SILPO back')))).toMatchObject({ status: 'approved', approved: 2 });
 
     const [expense, refund] = services.expenses.list({ size: 10, sortBy: 'id', sortOrder: 'asc' }).items;
     expect([expense.transaction_id, expense.original_amount]).toEqual([tx('SILPO'), 45]);
@@ -585,7 +602,10 @@ describe('ProposalService.approve: matches with a target', () => {
       },
     ]);
 
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toEqual({ status: 'approved', approved: 3 });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toMatchObject({
+      status: 'approved',
+      approved: 3,
+    });
 
     expect(statuses(setup, 'Trade', 'Fee', 'Deposit').map(([, status]) => status)).toEqual([
       'approved',
@@ -602,8 +622,11 @@ describe('ProposalService.approve: matches with a target', () => {
     setup.file(setup.mono, [{ bank_description: 'Coffee', original_amount: -3 }]);
     transferOf(setup);
 
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Coffee')))).toEqual({ status: 'approved', approved: 1 });
-    expect(unwrap(setup.services.proposals.approve(setup.tx('In')))).toEqual({ status: 'approved', approved: 2 });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Coffee')))).toMatchObject({
+      status: 'approved',
+      approved: 1,
+    });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('In')))).toMatchObject({ status: 'approved', approved: 2 });
     tradeAndFee(setup);
     setup.file(setup.mono, [
       {
@@ -614,7 +637,10 @@ describe('ProposalService.approve: matches with a target', () => {
         account_number: '26205678',
       },
     ]);
-    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toEqual({ status: 'approved', approved: 3 });
+    expect(unwrap(setup.services.proposals.approve(setup.tx('Fee')))).toMatchObject({
+      status: 'approved',
+      approved: 3,
+    });
   });
 });
 
@@ -627,7 +653,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
       { bank_description: 'Close in', original_amount: 297, date: '2026-03-18', account_number: '11112222' },
     ]);
 
-    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Out'), setup.tx('Close out')]))).toEqual({
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Out'), setup.tx('Close out')]))).toMatchObject({
       approved: 2,
       ignored: 0,
       left: 1,
@@ -645,7 +671,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     tradeAndFee(setup);
     ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
 
-    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee'), setup.tx('Trade')]))).toEqual({
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee'), setup.tx('Trade')]))).toMatchObject({
       approved: 2,
       ignored: 0,
       left: 0,
@@ -660,7 +686,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     const { services, tx } = setup;
     twoRefunds(setup);
 
-    expect(unwrap(services.proposals.batchApprove([tx('SILPO later'), tx('SILPO earlier')]))).toEqual({
+    expect(unwrap(services.proposals.batchApprove([tx('SILPO later'), tx('SILPO earlier')]))).toMatchObject({
       approved: 1,
       ignored: 0,
       left: 1,
@@ -687,7 +713,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
       const opened = newBalanceServices(db);
 
       // The part of the fee is undone after the options of the coffee are worked out inside it.
-      expect(unwrap(opened.proposals.batchApprove(ids))).toEqual({ approved: 1, ignored: 0, left: 1, failed: 0 });
+      expect(unwrap(opened.proposals.batchApprove(ids))).toMatchObject({ approved: 1, ignored: 0, left: 1, failed: 0 });
       const [expense] = opened.expenses.list({ size: 10 }).items;
       unwrap(opened.expenses.delete(expense.id));
 
@@ -737,14 +763,19 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     ]);
     const ids = ['From XTB', 'XTB fee', 'From Main', 'Received'].map(setup.tx);
 
-    expect(unwrap(setup.services.proposals.batchApprove(ids))).toEqual({ approved: 0, ignored: 0, left: 4, failed: 0 });
+    expect(unwrap(setup.services.proposals.batchApprove(ids))).toMatchObject({
+      approved: 0,
+      ignored: 0,
+      left: 4,
+      failed: 0,
+    });
   });
 
   it('batchApprove of both sides of one transfer counts them as approved once each and makes one transfer', () => {
     const setup = builtInSetup();
     transferOf(setup);
 
-    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('In'), setup.tx('Out')]))).toEqual({
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('In'), setup.tx('Out')]))).toMatchObject({
       approved: 2,
       ignored: 0,
       left: 0,
@@ -758,7 +789,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     tradeAndFee(setup);
     ruleFor(setup, 'Trade', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
 
-    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee')]))).toEqual({
+    expect(unwrap(setup.services.proposals.batchApprove([setup.tx('Fee')]))).toMatchObject({
       approved: 2,
       ignored: 0,
       left: 0,
@@ -773,7 +804,7 @@ describe('ProposalService.batchApprove: matches with a target', () => {
 
     expect(
       unwrap(setup.services.proposals.batchApprove(['SILPO earlier', 'SILPO later', 'Fee'].map(setup.tx))),
-    ).toEqual({
+    ).toMatchObject({
       approved: 1,
       ignored: 0,
       left: 2,

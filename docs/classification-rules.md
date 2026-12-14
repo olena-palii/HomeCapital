@@ -452,6 +452,8 @@ the operation`), or of another row only with a condition. One that equals the co
       target with a Sure proposal is approved first, in the same step; one without fails
       (`Approve the operation first`), and a target of a transfer that is taken fails
       (`The other transaction is no longer free`). Nothing stays written when a step fails.
+- [ ] Approve is remembered and can be [undone](transaction-links.md#undo-of-an-approval), for one transaction, for the
+      whole approval, or for everything one rule gave.
 - [ ] Approve says how many transactions left Pending: `Transaction approved`, `2 transactions approved`.
 - [ ] A refusal of the table is answered as it is, and the dialog of New record opens with the values of the match
       and the reason.

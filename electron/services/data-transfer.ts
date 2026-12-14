@@ -122,6 +122,7 @@ export class DataTransferService {
     private readonly sources: Record<DataTransferTable, DataTransferSource>,
     private readonly formats: FormatsSource,
     private readonly rules: RulesSource,
+    private readonly approvals: { removeAll(): void },
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
     private readonly takeSnapshot: () => void,
@@ -180,6 +181,7 @@ export class DataTransferService {
     this.transact(() => {
       // The formats and the rules point at institutions, accounts, and categories, so they go first.
       this.formats.batchDelete({});
+      this.approvals.removeAll();
       this.rules.batchDelete({});
       this.rules.resetBuiltIn();
       // Reverse order: a table is emptied before the tables it points at.

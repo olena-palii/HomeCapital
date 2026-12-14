@@ -606,6 +606,25 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
   }
 
   /**
+   * The fees of records that were made of transactions. Not listed in `methods`.
+   * @param table - the table of the records.
+   * @param ids - the records.
+   * @returns each fee with its kind, its record, and its transaction.
+   */
+  chargedOn(table: FeeRecordTable, ids: number[]): { kind: FeeKind; id: number; of: number; transaction_id: number }[] {
+    if (ids.length === 0) return [];
+    const column = FEE_RECORD_COLUMNS[table];
+    return FEE_KINDS.flatMap((kind) =>
+      (this.services[kind] as Lister<FeeRow & { [K in typeof column]?: number | null }>)
+        .list({ [column]: ids, transaction: true, size: ALL })
+        .items.flatMap((row) => {
+          const [of, transaction_id] = [row[column], row.transaction_id];
+          return of == null || transaction_id == null ? [] : [{ kind, id: row.id, of, transaction_id }];
+        }),
+    );
+  }
+
+  /**
    * Links fees to a record, replacing the record each had.
    * @param kind - commissions or taxes.
    * @param feeIds - ids of the fees.
@@ -923,6 +942,8 @@ type FeeRow = {
   account_id?: number | null;
   /** Whether the fee was taken before the money reached any account. */
   external?: boolean;
+  /** The transaction the fee was made of; none for a fee typed by hand. */
+  transaction_id?: number | null;
 };
 
 /** A listed commission or tax as an item. */

@@ -6,7 +6,7 @@ import { taxBases, taxTypes } from './enums';
 import { accounts } from './accounts';
 import { transactions } from './transactions';
 import { convertibleTable, convertedTable, convertedView } from './baseConverted';
-import { feeRecordColumns } from './feeRecords';
+import { feeRecordColumns, feeRecordIndexes } from './feeRecords';
 
 export const taxes = convertibleTable(
   'taxes',
@@ -39,6 +39,7 @@ export const taxes = convertibleTable(
     index('taxes_transaction')
       .on(t.transaction_id, t.original_amount, t.created_at)
       .where(sql`${t.transaction_id} is not null`),
+    ...feeRecordIndexes('taxes', t),
   ],
 );
 

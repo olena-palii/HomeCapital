@@ -7,11 +7,11 @@ import { linkTables, transferDirections } from './enums';
  * the rows of the tables apart in `id`: the keys 1 to 8 leave eight different remainders of a division by 8.
  */
 const linked = (table: string, sign: '+' | '-', key: number) =>
-  `select id * 8 + ${key} as id, transaction_id, '${table}' as "table", id as record_id, null as direction, original_amount, ${sign}original_amount as adds, description, created_at from ${table} where transaction_id is not null`;
+  `select id * 8 + ${key} as id, transaction_id, '${table}' as "table", id as record_id, null as direction, original_amount, ${sign}original_amount as adds, description, created_at, updated_at from ${table} where transaction_id is not null`;
 
 /** What a trade of a table adds to its transaction: a buy takes its amount out, a sale brings it in. */
 const trade = (table: string, key: number) =>
-  `select id * 8 + ${key} as id, transaction_id, '${table}' as "table", id as record_id, null as direction, original_amount, case when operation = 'buy' then -original_amount else original_amount end as adds, description, created_at from ${table} where transaction_id is not null`;
+  `select id * 8 + ${key} as id, transaction_id, '${table}' as "table", id as record_id, null as direction, original_amount, case when operation = 'buy' then -original_amount else original_amount end as adds, description, created_at, updated_at from ${table} where transaction_id is not null`;
 
 /**
  * One row per record made of a transaction, of the eight tables: what it adds to its transaction, signed. A side of a
@@ -30,6 +30,8 @@ export const transactionRecordsView = sqliteView('transaction_records', {
   adds: real('adds').notNull(),
   description: text('description'),
   created_at: integer('created_at').notNull(),
+  /** The time of its last write; of a side, the later one of the side and its transfer. */
+  updated_at: integer('updated_at'),
 }).as(
   sql.raw(
     [
@@ -38,7 +40,7 @@ export const transactionRecordsView = sqliteView('transaction_records', {
       linked('taxes', '-', 3),
       linked('commissions', '-', 4),
       linked('dividends', '+', 5),
-      `select id * 8 + 6 as id, transaction_id, 'transfers' as "table", transfer_id as record_id, direction, original_amount, case when direction = 'outgoing' then -original_amount else original_amount end as adds, description, created_at from transfer_sides where transaction_id is not null`,
+      `select s.id * 8 + 6 as id, s.transaction_id, 'transfers' as "table", s.transfer_id as record_id, s.direction, s.original_amount, case when s.direction = 'outgoing' then -s.original_amount else s.original_amount end as adds, s.description, s.created_at, nullif(max(coalesce(s.updated_at, 0), coalesce(x.updated_at, 0)), 0) as updated_at from transfer_sides s left join transfers x on x.id = s.transfer_id where s.transaction_id is not null`,
       trade('investments', 7),
       trade('crypto_investments', 8),
     ].join(' union all '),

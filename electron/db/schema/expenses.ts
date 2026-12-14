@@ -27,6 +27,10 @@ export const expenses = convertibleTable(
     index('expenses_transaction')
       .on(t.transaction_id, t.original_amount, t.created_at)
       .where(sql`${t.transaction_id} is not null`),
+    // The refunds of an expense: the delete of one looks for them.
+    index('expenses_refund_of')
+      .on(t.refund_of_id)
+      .where(sql`${t.refund_of_id} is not null`),
   ],
 );
 

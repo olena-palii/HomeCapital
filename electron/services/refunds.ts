@@ -47,6 +47,8 @@ type RefundRow = {
   refund_of_id: number | null;
   /** The account of the record; none for the account Unknown. */
   account_id: number | null;
+  /** The transaction the record was made of; none for a record typed by hand. */
+  transaction_id: number | null;
 };
 
 /** What every table with refunds does the same way, whatever its own columns. */
@@ -180,6 +182,21 @@ export class RefundService {
         percent: comparable ? (back / row.original_amount) * 100 : null,
       },
     };
+  }
+
+  /**
+   * The refunds of records that were made of transactions. Not listed in `methods`.
+   * @param table - the table of the records.
+   * @param ids - the records.
+   * @returns each refund with its original and its transaction.
+   */
+  refundsOf(table: RefundTable, ids: number[]): { id: number; of: number; transaction_id: number }[] {
+    if (ids.length === 0) return [];
+    return this.rows(table)
+      .list({ refund_of_id: ids, transaction: true, size: ALL })
+      .items.flatMap(({ id, refund_of_id: of, transaction_id }) =>
+        of === null || transaction_id === null ? [] : [{ id, of, transaction_id }],
+      );
   }
 
   /**

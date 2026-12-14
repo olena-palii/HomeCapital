@@ -13,7 +13,8 @@ import type { LinkedKind } from './built-in-rules';
 import { FEE_RECORD_TABLES } from './fee-links';
 import type { FeeRecordTable } from './fee-links';
 import type { FeeService } from './fees';
-import type { RefundService } from './refunds';
+import { REFUND_TABLES } from './refunds';
+import type { RefundService, RefundTable } from './refunds';
 import type { AccountService } from './accounts';
 import type { CategoryService } from './categories';
 import type { CommissionService } from './commissions';
@@ -60,6 +61,15 @@ export type TransactionRecords = {
   /** `amount - linked`. */
   remainder: number;
   records: LinkedRecord[];
+};
+
+/** A record made of a transaction that goes with another one: its refund, its fee, or the other side of its transfer. */
+export type DependentRecord = {
+  /** The `id` in `transaction_records` of the record it goes with. */
+  of: number;
+  table: LinkTable;
+  record_id: number;
+  transaction_id: number;
 };
 
 /** The transaction of a record, for its details and for opening it on Reconciliation. */
@@ -169,8 +179,8 @@ export class TransactionLinkService {
     transactions.setRecordsSource({ counts: (ids) => this.countsOf(ids), added: (ids) => this.recordsOf(ids) });
   }
 
-  /** The records made of transactions, oldest first. */
-  private recordsOf(ids: number[]): TransactionRecordRow[] {
+  /** The records made of transactions, oldest first. Not listed in `methods`: `ApprovalService` reads them. */
+  recordsOf(ids: number[]): TransactionRecordRow[] {
     if (ids.length === 0) return [];
     return this.linked.export({
       selection: { oneOf: [{ column: 'transaction_id', values: ids }] },
@@ -187,8 +197,17 @@ export class TransactionLinkService {
    * @returns one entry per table that has any, A to Z.
    */
   private countsOf(ids: number[]): Relation[] {
+    return this.countsPerTable(this.recordsOf(ids));
+  }
+
+  /**
+   * How many records there are per table: a side of a transfer is counted in `transfer_sides`.
+   * @param rows - rows of `transaction_records`.
+   * @returns one entry per table that has any, A to Z.
+   */
+  countsPerTable(rows: TransactionRecordRow[]): Relation[] {
     const counts = new Map<string, number>();
-    for (const row of this.recordsOf(ids)) {
+    for (const row of rows) {
       const table = row.table === 'transfers' ? 'transfer_sides' : row.table;
       counts.set(table, (counts.get(table) ?? 0) + 1);
     }
@@ -204,7 +223,52 @@ export class TransactionLinkService {
    * @throws Error when a record cannot be deleted: the delete of the transactions is undone.
    */
   private deleteRecordsOf(ids: number[]): void {
-    for (const row of this.recordsOf(ids)) {
+    this.deleteRecords(this.recordsOf(ids));
+  }
+
+  /**
+   * The records made of transactions that go with records as they are linked now: the refunds and the fees of each,
+   * and the other side of a transfer. Not listed in `methods`.
+   * @param rows - rows of `transaction_records`.
+   */
+  dependentsOf(rows: TransactionRecordRow[]): DependentRecord[] {
+    const out: DependentRecord[] = [];
+    for (const table of new Set(rows.map((row) => row.table))) {
+      const own = rows.filter((row) => row.table === table);
+      // Two rows of one transfer are its two sides.
+      const keys = new Map<number, number[]>();
+      for (const row of own) keys.set(row.record_id, [...(keys.get(row.record_id) ?? []), row.id]);
+      const ids = [...keys.keys()];
+      const add = (record: number, dependent: Omit<DependentRecord, 'of'>) => {
+        for (const of of keys.get(record) ?? []) out.push({ of, ...dependent });
+      };
+      if ((REFUND_TABLES as readonly string[]).includes(table))
+        for (const refund of this.refunds.refundsOf(table as RefundTable, ids))
+          add(refund.of, { table, record_id: refund.id, transaction_id: refund.transaction_id });
+      if ((FEE_RECORD_TABLES as readonly string[]).includes(table))
+        for (const fee of this.fees.chargedOn(table as FeeRecordTable, ids))
+          add(fee.of, { table: fee.kind, record_id: fee.id, transaction_id: fee.transaction_id });
+      if (table !== 'transfers') continue;
+      const sides = this.linked.export({
+        selection: { filter: { table }, oneOf: [{ column: 'record_id', values: ids }] },
+        sort: [],
+      });
+      for (const side of sides)
+        for (const of of keys.get(side.record_id) ?? [])
+          if (of !== side.id) out.push({ of, table, record_id: side.record_id, transaction_id: side.transaction_id });
+    }
+    return out;
+  }
+
+  /**
+   * Deletes records made of transactions, each as its own table deletes a record. A side of a transfer with two
+   * sides is removed, and the transfer stays with its other side. Not listed in `methods`: the caller runs it in a
+   * database transaction.
+   * @param rows - rows of `transaction_records`.
+   * @throws Error when a record cannot be deleted.
+   */
+  deleteRecords(rows: TransactionRecordRow[]): void {
+    for (const row of rows) {
       const result =
         row.table === 'transfers'
           ? this.services.transfers.removeSide(row.record_id, row.direction as TransferDirection)

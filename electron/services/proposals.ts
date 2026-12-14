@@ -16,6 +16,7 @@ import { addDays, errorNotFound, inTransaction } from './core';
 import type { RateChange, Result, Transact } from './core';
 import { numberKey } from './accounts';
 import type { AccountService } from './accounts';
+import type { ApprovalService, ApprovedRules } from './approvals';
 import {
   dayNumber,
   equalKey,
@@ -108,6 +109,8 @@ export type BatchApproveResult = {
   left: number;
   /** Sure proposals a table refused. */
   failed: number;
+  /** The approval it made, for its undo; none when it approved and ignored nothing. */
+  approval_id: number | null;
 };
 
 export const errorChooseMatch = 'Choose one of the matches';
@@ -127,6 +130,9 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
   investments: () => ({}),
   crypto_investments: () => ({}),
 };
+
+/** The rules of a match, as an approval remembers them. */
+const rulesOf = (match: ProposalMatch) => match.rules.map(({ id, name }) => ({ id, name }));
 
 /** Whether a rule makes trades: one with a result Investment or Crypto Investment, which fits only a trade. */
 const makesTrades = (rule: RuleRecord) =>
@@ -270,6 +276,7 @@ export class ProposalService {
     private readonly rates: RateService,
     private readonly accounts: AccountService,
     private readonly currencies: CurrencyService,
+    private readonly approvals: ApprovalService,
     private readonly transact: Transact,
   ) {
     // The candidates a write changes are deleted and written as one database transaction.
@@ -316,10 +323,13 @@ export class ProposalService {
    * match without a key.
    * @param transactionId - the transaction.
    * @param key - the key of the chosen match; needed with several matches, and a key of no match fails.
-   * @returns the status of the transaction after it and how many transactions left Pending, or why nothing was done:
-   * a refusal of a table as it is.
+   * @returns the status of the transaction after it, how many transactions left Pending, and the approval it made, or
+   * why nothing was done: a refusal of a table as it is.
    */
-  approve(transactionId: number, key?: string): Result<{ status: TransactionStatus; approved: number }> {
+  approve(
+    transactionId: number,
+    key?: string,
+  ): Result<{ status: TransactionStatus; approved: number; approval_id: number | null }> {
     if (this.transactionRows.find({ id: transactionId }).length === 0)
       return { ok: false, issues: [{ message: errorNotFound(transactionId) }] };
     const status = this.transactions.statusOf(transactionId);
@@ -329,12 +339,22 @@ export class ProposalService {
     const chosen =
       key === undefined ? (matches.length === 1 ? matches[0] : undefined) : matches.find((match) => match.key === key);
     if (!chosen) return { ok: false, issues: [{ message: errorChooseMatch }] };
-    const approved = new Set<number>();
-    const done = inTransaction(this.transact, () => this.applyMatch(transactionId, chosen, approved, new Map()));
+    const approved: ApprovedRules = new Map();
+    let approvalId: number | null = null;
+    const done = inTransaction(this.transact, () => {
+      const applied = this.applyMatch(transactionId, chosen, approved, new Map());
+      if (applied.ok)
+        approvalId = this.approvals.record(false, new Map([...approved, [transactionId, rulesOf(chosen)]]));
+      return applied;
+    });
     if (!done.ok) return done;
     return {
       ok: true,
-      data: { status: this.transactions.statusOf(transactionId)?.status ?? 'pending', approved: approved.size },
+      data: {
+        status: this.transactions.statusOf(transactionId)?.status ?? 'pending',
+        approved: approved.size,
+        approval_id: approvalId,
+      },
     };
   }
 
@@ -358,7 +378,13 @@ export class ProposalService {
     const sure = rows
       .filter((row) => row.proposal?.level === 'sure')
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id);
-    const counts: BatchApproveResult = { approved: 0, ignored: 0, left: ids.length - sure.length, failed: 0 };
+    const counts: BatchApproveResult = {
+      approved: 0,
+      ignored: 0,
+      left: ids.length - sure.length,
+      failed: 0,
+      approval_id: null,
+    };
     // The matches of every Sure transaction and of the pending targets they link to are read together.
     const known = this.matchesOf(sure.map((row) => row.id));
     const targets = [...known.values()].flatMap((matches) =>
@@ -372,7 +398,8 @@ export class ProposalService {
       targets.length > 0 ? this.transactions.list({ id: targets, currency, size: targets.length }).items : [];
     const sureTargets = targetRows.filter((row) => row.proposal?.level === 'sure').map((row) => row.id);
     for (const [id, matches] of this.matchesOf(sureTargets)) known.set(id, matches);
-    const approved = new Set<number>();
+    const approved: ApprovedRules = new Map();
+    const ignored: ApprovedRules = new Map();
     for (const { id } of sure) {
       // A transaction approved earlier as the other side or the target of another one is counted once.
       if (approved.has(id)) continue;
@@ -381,37 +408,39 @@ export class ProposalService {
         counts.failed += 1;
         continue;
       }
-      const own = new Set<number>();
+      const own: ApprovedRules = new Map();
       const done = inTransaction(this.transact, () => this.applyMatch(id, match, own, known, approved));
       if (done.ok) {
-        if (match.action === 'ignore') counts.ignored += 1;
-        for (const each of own) approved.add(each);
+        if (match.action === 'ignore') ignored.set(id, rulesOf(match));
+        for (const [each, rules] of own) approved.set(each, rules);
       } else if (done.issues.some((issue) => LEFT_FOR_REVIEW.includes(issue.message))) counts.left += 1;
       else counts.failed += 1;
     }
     counts.approved = approved.size;
+    counts.ignored = ignored.size;
+    counts.approval_id = this.approvals.record(true, new Map([...approved, ...ignored]));
     return { ok: true, data: counts };
   }
 
   /**
    * Makes the record of a match, or ignores the transaction for a match of Ignore; a match with a target makes the
    * linked record, after the pending target of a refund, a commission, or a tax is approved by its own Sure match.
-   * @param approved - takes every transaction that left Pending.
+   * @param approved - takes every transaction that got a record, with the rules of the match that made it.
    * @param known - the matches already read, by transaction; others are read when needed.
    * @param earlier - transactions already approved by this run: no longer pending.
    */
   private applyMatch(
     transactionId: number,
     match: ProposalMatch,
-    approved: Set<number>,
+    approved: ApprovedRules,
     known: Map<number, ProposalMatch[]>,
-    earlier: Set<number> = new Set(),
+    earlier: ApprovedRules = new Map(),
   ): Result<unknown> {
     const target = match.target;
     if (!target || !match.linked) {
       // The transaction gets a record or is ignored.
       const done = this.apply(transactionId, match);
-      if (done.ok && match.action !== 'ignore') approved.add(transactionId);
+      if (done.ok && match.action !== 'ignore') approved.set(transactionId, rulesOf(match));
       return done;
     }
     const pending = target.status === 'pending' && !earlier.has(target.id) && !approved.has(target.id);
@@ -423,10 +452,13 @@ export class ProposalService {
     }
     const values = match.linked === 'transfer' ? {} : match.record;
     // The transaction gets a record linked to its target, which becomes the other side of a transfer.
-    const done = this.links.createLinked(transactionId, match.linked, target.id, values);
+    const { linked } = match;
+    const link = () => this.links.createLinked(transactionId, linked, target.id, values);
+    // A transfer approved earlier gets its other side: this write of it is no change of the user.
+    const done = linked === 'transfer' && !pending ? this.approvals.keeping(target.id, link) : link();
     if (!done.ok) return done;
-    approved.add(transactionId);
-    if (match.linked === 'transfer' && pending) approved.add(target.id);
+    approved.set(transactionId, rulesOf(match));
+    if (match.linked === 'transfer' && pending) approved.set(target.id, rulesOf(match));
     return done;
   }
 

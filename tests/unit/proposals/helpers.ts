@@ -44,9 +44,10 @@ export type FileRow = Record<string, string | number>;
  * and Subscriptions, and the income category Salary. `file` imports the rows of one institution as one file, each row
  * on the account its `account_number` names; `tx` finds a transaction by its description.
  * @param db - the database of the services; a new one in memory when not given.
+ * @param now - the clock of the services; a fixed time when not given.
  */
-export function builtInSetup(db?: DrizzleDB) {
-  const services = newBalanceServices(db);
+export function builtInSetup(db?: DrizzleDB, now?: () => Date) {
+  const services = newBalanceServices(db, now);
   const mono = addBank(services, 'Monobank');
   const black = addAccount(services, {
     institution_id: mono.id,

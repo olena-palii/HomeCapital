@@ -36,3 +36,4 @@ export * from './ruleResults';
 export * from './ruleCategories';
 export * from './rulePeriods';
 export * from './proposalCandidates';
+export * from './approvals';

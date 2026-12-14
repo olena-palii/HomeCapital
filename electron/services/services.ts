@@ -73,6 +73,8 @@ import {
   rulesWithConditionsView,
   proposalCandidates,
   transactionProposalKindsView,
+  approvals,
+  approvalItems,
 } from '@db';
 import type { DrizzleDB, OptionSource, ReadRepository, TableSource } from '@db';
 import { ClientError } from './clients';
@@ -124,6 +126,7 @@ import type { ChooseSavePath } from './files';
 import { DataTransferService } from './data-transfer';
 import { RuleService, RuleStore } from './rules';
 import { ProposalService } from './proposals';
+import { ApprovalService } from './approvals';
 import type { ChooseFolder } from './data-transfer';
 
 /** A source of stock prices that is never reached. */
@@ -483,6 +486,14 @@ export function createServices(
     transact,
     now,
   );
+  const approvalService = new ApprovalService(
+    new DrizzleRepository(db, approvals),
+    new DrizzleRepository(db, approvalItems),
+    transactionService,
+    transactionLinkService,
+    transact,
+    now,
+  );
   const proposalService = new ProposalService(
     keeping(proposalCandidates, 'candidates'),
     overOptions(new DrizzleReadRepository(db, transactionProposalKindsView), proposalOptions),
@@ -495,6 +506,7 @@ export function createServices(
     rateService,
     accountService,
     currencyService,
+    approvalService,
     transact,
   );
   const taxesDueService = new TaxesDueService(
@@ -577,6 +589,7 @@ export function createServices(
     },
     statementFormatService,
     ruleService,
+    approvalService,
     chooseFolder,
     transact,
     takeSnapshot,
@@ -629,6 +642,7 @@ export function createServices(
     transactionLinks: transactionLinkService,
     rules: ruleService,
     proposals: proposalService,
+    approvals: approvalService,
     taxesDue: taxesDueService,
     accountBalances: accountBalanceService,
     portfolio: portfolioService,

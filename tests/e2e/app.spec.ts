@@ -378,6 +378,62 @@ test('a broker file with a trade and its fee, and a rule with the result Investm
   expect(commissions).toMatchObject([{ original_amount: 2, investment_id: investments[0].id }]);
 });
 
+test('Approve for a selection, then Undo of its approval, makes the transactions pending and leaves no records', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+    });
+    if (!account.ok) throw new Error('No account');
+    const category = await window.api.categories.create({ name: 'Corner shops' });
+    if (!category.ok) throw new Error('No category');
+    const rule = await window.api.rules.create({
+      name: 'Shops',
+      conditions: [{ field: 'description', operator: 'contains', values: ['Shop'] }],
+      results: [{ action: 'create', table: 'expenses', category_id: category.data.id }],
+      level: 'sure',
+    });
+    if (!rule.ok) throw new Error(rule.issues.map((issue) => issue.message).join('; '));
+    const imported = await window.api.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [
+            ['Date', 'Amount', 'Description'],
+            ['2026-03-10', '-45', 'Shop one'],
+            ['2026-03-11', '-30', 'Shop two'],
+          ],
+          columns: { Date: 'date', Amount: 'original_amount', Description: 'bank_description' },
+        },
+      ],
+      { institution_id: bank.data.id, account_id: account.data.id, file_name: 'march.csv' },
+    );
+    if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
+  });
+  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
+  await expect(page.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
+  const table = page.getByRole('table', { name: 'Reconciliation' });
+  await table.getByRole('checkbox').first().click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Approved (2)' })).toBeVisible();
+
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Undo 2 approvals?' });
+  await expect(dialog.getByText('Deletes 2 expenses.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(page.getByRole('status').getByText('2 approvals undone')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
+  const left = await page.evaluate(async () => (await window.api.expenses.list({ size: 10 })).total);
+  expect(left).toBe(0);
+});
+
 test('Balance Check shows a row of an imported statement, and a written balance added in the details gives its difference', async ({
   window: page,
 }) => {
