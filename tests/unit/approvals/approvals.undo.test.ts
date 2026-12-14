@@ -14,7 +14,7 @@ describe('ApprovalService.undo', () => {
       undone: 1,
       restored: 0,
       linked: 0,
-      changed: 0,
+      edited: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 1, currencies: [] }],
@@ -60,7 +60,7 @@ describe('ApprovalService.undo', () => {
       undone: 2,
       restored: 1,
       linked: 0,
-      changed: 0,
+      edited: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 1, currencies: [] }],
@@ -76,7 +76,7 @@ describe('ApprovalService.undo', () => {
       'ignored',
       'ignored',
     ]);
-    expect(setup.services.approvals.choices().map(({ count }) => count)).toEqual([1]);
+    expect(setup.services.transactions.list(selection).total).toBe(0);
   });
 
   it('undo of the automatic approval of an import makes its transactions pending and restores the ignored ones', () => {
@@ -165,7 +165,7 @@ describe('ApprovalService.undo', () => {
     unwrap(setup.services.expenses.update(first.id, { original_amount: 7 }));
     const second = byHand(setup, 'SILPO 1', 'expenses', { category_id: setup.subscriptions.id });
 
-    expect(setup.undo(['SILPO 1'], { changed: true }).undone).toBe(1);
+    expect(setup.undo(['SILPO 1'], { edited: true }).undone).toBe(1);
     expect(setup.records('SILPO 1').map((record) => record.id)).toEqual([second.id]);
     expect(setup.status('SILPO 1')).toBe('pending');
   });

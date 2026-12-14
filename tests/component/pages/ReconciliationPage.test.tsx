@@ -2,14 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type {
-  ApprovalChoice,
-  LinkedRecord,
-  Proposal,
-  TransactionApproval,
-  TransactionStatus,
-  UndoApprovalCounts,
-} from '@services';
+import type { LinkedRecord, Proposal, TransactionApproval, TransactionStatus, UndoApprovalCounts } from '@services';
 import { ReconciliationPage } from '../../../src/pages/ReconciliationPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
@@ -83,6 +76,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   updated_at: 0,
   origin: 'imported',
   proposal: null,
+  approval_source: null,
+  approval_edited: false,
   ...fields,
 });
 
@@ -91,7 +86,7 @@ const undoCounts = (values: Partial<UndoApprovalCounts> = {}): UndoApprovalCount
   undone: 1,
   restored: 0,
   linked: 0,
-  changed: 0,
+  edited: 0,
   kept: 0,
   manual: 0,
   records: [{ table: 'expenses', count: 1, currencies: [] }],
@@ -126,6 +121,7 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       linked_amount: linkedAmount,
       status,
       status_at: stored.ignored_at ?? latest,
+      approval_source: status === 'pending' ? null : (stored.approval_source ?? 'manual'),
     };
   };
   const rows = () => transactions.map(row);
@@ -255,7 +251,6 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       }) as never,
     },
     approvals: {
-      choices: vi.fn(() => Promise.resolve([] as ApprovalChoice[])),
       ruleChoices: vi.fn(() => Promise.resolve([] as { id: number; name: string }[])),
       of: vi.fn((id: number): Promise<TransactionApproval | null> => {
         void id;
@@ -1942,7 +1937,7 @@ describe('Reconciliation page: undo of approvals', () => {
     const dialog = screen.getByRole('dialog', { name: 'Undo 309 approvals?' });
     await expect.element(dialog.getByText('Deletes 2 commissions and 307 expenses.')).toBeVisible();
     await expect.element(dialog.getByText('Also undoes 2 linked transactions.')).toBeVisible();
-    await expect.element(dialog.getByText('5 transactions with changed records stay.')).toBeVisible();
+    await expect.element(dialog.getByText('5 transactions with edited records stay.')).toBeVisible();
     await expect.element(dialog.getByText('3 transactions with records made by hand stay.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
@@ -1962,7 +1957,7 @@ describe('Reconciliation page: undo of approvals', () => {
 
     const toast = screen.getByRole('status');
     await expect.element(toast.getByText('309 approvals undone. 5 left.')).toBeVisible();
-    expect(stubs.approvals.undo).toHaveBeenCalledWith([1], { changed: false });
+    expect(stubs.approvals.undo).toHaveBeenCalledWith([1], { edited: false });
     await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
     await toast.getByRole('button', { name: 'Open' }).click();
     await expect.element(screen.getByRole('tab', { name: /Pending/ })).toHaveAttribute('aria-selected', 'true');
@@ -2008,63 +2003,98 @@ describe('Reconciliation page: undo of approvals', () => {
     await expect.element(screen.getByRole('dialog').getByText('This expense stays')).toBeVisible();
   });
 
-  it('the details of an approved transaction show its rule and time, and Undo approval asks, warns that the record was changed, and sends it with changed records', async () => {
+  it('the details of an approved transaction show its time, source, and rules, and Undo approval asks, warns that the record was edited, and sends it with edited records', async () => {
     const { stubs, screen } = await approvedTab(({ approvals }) => {
       approvals.of.mockImplementation((id) =>
         Promise.resolve(
-          id === 1 ? { approval_id: 7, approved_at: 1741600000, rules: ['Shops', 'Food'], changed: true } : null,
+          id === 1
+            ? { approval_id: 7, approved_at: 1741600000, source: 'auto', rules: ['Shops', 'Food'], edited: true }
+            : null,
         ),
       );
-      approvals.undoCounts.mockResolvedValue(undoCounts({ changed: 1 }));
+      approvals.undoCounts.mockResolvedValue(undoCounts({ edited: 1 }));
     });
     await openRow(screen, 'Payment 1');
 
     await expect.element(details(screen).getByText('Shops, Food')).toBeVisible();
     await expect.element(details(screen).getByText(formatDateTime(1741600000))).toBeVisible();
+    await expect.element(details(screen).getByText('Automatic')).toBeVisible();
+    await expect.element(details(screen).getByText('Edited')).toBeVisible();
     await details(screen).getByRole('button', { name: 'Undo approval' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Undo approval?' });
-    await expect
-      .element(dialog.getByText('A record was changed after the approval. The changes are lost.'))
-      .toBeVisible();
-    expect(stubs.approvals.undoCounts).toHaveBeenLastCalledWith([1], { changed: true });
+    await expect.element(dialog.getByText('A record was edited after the approval. The edits are lost.')).toBeVisible();
+    expect(stubs.approvals.undoCounts).toHaveBeenLastCalledWith([1], { edited: true });
     await dialog.getByRole('button', { name: 'Undo' }).click();
 
     await expect.element(screen.getByRole('status').getByText('Approval undone')).toBeVisible();
-    expect(stubs.approvals.undo).toHaveBeenCalledWith([1], { changed: true });
+    expect(stubs.approvals.undo).toHaveBeenCalledWith([1], { edited: true });
   });
 
-  it('the details of a transaction without an approval have no Undo approval', async () => {
+  it('the details of a transaction without an approval say Manual, and have no Undo approval', async () => {
     const { screen } = await approvedTab();
     await openRow(screen, 'Payment 1');
 
+    await expect.element(details(screen).getByText('Manual')).toBeVisible();
+    await expect.element(details(screen).getByText('Edited')).not.toBeInTheDocument();
     await expect.element(details(screen).getByRole('region', { name: 'Linked Records' })).toBeVisible();
     await expect.element(details(screen).getByRole('button', { name: 'Undo approval' })).not.toBeInTheDocument();
   });
 
-  it('Approved and Ignored have the filters Approval and Rule, and Pending does not', async () => {
-    const { list, screen } = await approvedTab(({ approvals }) => {
-      approvals.choices.mockResolvedValue([{ id: 7, approved_at: 1741600000, count: 312 }]);
-      approvals.ruleChoices.mockResolvedValue([{ id: 5, name: 'Shops' }]);
-    });
+  it('Approved and Ignored have the column Approval, with a pencil for an edited record, and Pending does not', async () => {
+    backend(
+      [
+        { ...transaction(1), approval_source: 'auto', approval_edited: true },
+        { ...transaction(2), approval_source: 'auto' },
+        transaction(3),
+      ],
+      { 1: [45], 2: [45], 3: [45] },
+    );
+    const screen = await render(page());
+    await expect.element(screen.getByRole('tab', { name: /Approved/ })).toBeVisible();
+    await expect.element(table(screen).getByRole('columnheader', { name: 'Approval' })).not.toBeInTheDocument();
+
+    await screen.getByRole('tab', { name: 'Approved (3)' }).click();
+
+    const row = (name: string) => table(screen).getByRole('row', { name: new RegExp(name) });
+    await expect.element(row('Payment 1').getByText('Automatic')).toBeVisible();
+    await expect.element(row('Payment 1').getByRole('img', { name: 'Edited' })).toBeVisible();
+    await expect.element(row('Payment 2').getByText('Automatic')).toBeVisible();
+    await expect.element(row('Payment 2').getByRole('img', { name: 'Edited' })).not.toBeInTheDocument();
+    await expect.element(row('Payment 3').getByText('Manual')).toBeVisible();
+  });
+
+  it('Approved and Ignored send the filters Approval, Approved From, Approved To, and Rule, keep them between the two tabs, and Pending does not', async () => {
+    const { list, screen } = await approvedTab(({ approvals }) =>
+      approvals.ruleChoices.mockResolvedValue([{ id: 5, name: 'Shops' }]),
+    );
     await screen.getByRole('button', { name: 'Filters' }).click();
 
-    await screen.getByRole('group', { name: 'Approval' }).getByRole('combobox').click();
-    await browser.getByRole('option', { name: `${formatDateTime(1741600000)} · 312` }).click();
-    await userEvent.keyboard('{Escape}');
+    await screen.getByRole('group', { name: 'Approval', exact: true }).getByText('Automatic').click();
+    await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-03-10');
+    await screen.getByRole('textbox', { name: 'Approved To' }).fill('2027-03');
     await screen.getByRole('group', { name: 'Rule' }).getByRole('combobox').click();
     await browser.getByRole('option', { name: 'Shops' }).click();
     await userEvent.keyboard('{Escape}');
+    const sent = { approval_source: ['auto'], approval_date: { from: '2027-03-10' }, approval_rule_id: [5] };
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['approved'], ...sent });
+    // A day that is not typed whole is not sent.
+    expect(list.mock.lastCall?.[0]).toHaveProperty('approval_date', { from: '2027-03-10' });
+    // Nor is a day no month has, while a whole one sent before it goes.
+    await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-02-31');
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('approval_date');
+    await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-03-10');
+    await screen.getByRole('textbox', { name: 'Approved To' }).fill('2027-03-12');
     await expect
       .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({ status: ['approved'], approval_id: [7], approval_rule_id: [5] });
+      .toMatchObject({ approval_date: { from: '2027-03-10', to: '2027-03-12' } });
 
     await screen.getByRole('tab', { name: /Ignored/ }).click();
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['ignored'], approval_id: [7] });
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['ignored'], approval_source: ['auto'] });
 
     await screen.getByRole('tab', { name: /Pending/ }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['pending'] });
-    expect(list.mock.lastCall?.[0]).not.toHaveProperty('approval_id');
-    await expect.element(screen.getByRole('group', { name: 'Approval' })).not.toBeInTheDocument();
+    for (const key of Object.keys(sent)) expect(list.mock.lastCall?.[0]).not.toHaveProperty(key);
+    await expect.element(screen.getByRole('group', { name: 'Approval', exact: true })).not.toBeInTheDocument();
   });
 
   it('Undo of the toast of Approve for a selection asks, names what is deleted and restored, and undoes that approval', async () => {
@@ -2092,11 +2122,11 @@ describe('Reconciliation page: undo of approvals', () => {
     const dialog = screen.getByRole('dialog', { name: 'Undo 360 approvals?' });
     await expect.element(dialog.getByText('Deletes 307 expenses.')).toBeVisible();
     await expect.element(dialog.getByText('Restores 53 ignored transactions.')).toBeVisible();
-    expect(setup.stubs.approvals.undoCounts).toHaveBeenCalledWith({ approval_id: [7] }, { changed: false });
+    expect(setup.stubs.approvals.undoCounts).toHaveBeenCalledWith({ approval_id: [7] }, { edited: false });
     await dialog.getByRole('button', { name: 'Undo' }).click();
 
     await expect.element(toast.getByText('360 approvals undone')).toBeVisible();
-    expect(setup.stubs.approvals.undo).toHaveBeenCalledWith({ approval_id: [7] }, { changed: false });
+    expect(setup.stubs.approvals.undo).toHaveBeenCalledWith({ approval_id: [7] }, { edited: false });
     await expect.element(screen.getByRole('tab', { name: /Pending/ })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -2117,7 +2147,7 @@ describe('Reconciliation page: undo of approvals', () => {
     const dialog = screen.getByRole('dialog', { name: 'Undo 1 approval?' });
     await dialog.getByRole('button', { name: 'Undo' }).click();
     await expect.element(toast.getByText('Approval undone')).toBeVisible();
-    expect(setup.stubs.approvals.undo).toHaveBeenCalledWith({ approval_id: [7] }, { changed: false });
+    expect(setup.stubs.approvals.undo).toHaveBeenCalledWith({ approval_id: [7] }, { edited: false });
 
     setup.proposals.approve.mockResolvedValue({ ok: true, data: { status: 'ignored', approved: 0, approval_id: 8 } });
     await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
@@ -2125,24 +2155,24 @@ describe('Reconciliation page: undo of approvals', () => {
     await expect.element(toast.getByText('Transaction ignored')).toBeVisible();
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect.element(dialog).toBeVisible();
-    expect(setup.stubs.approvals.undoCounts).toHaveBeenLastCalledWith({ approval_id: [8] }, { changed: false });
+    expect(setup.stubs.approvals.undoCounts).toHaveBeenLastCalledWith({ approval_id: [8] }, { edited: false });
   });
 
-  it('an approval undone whole leaves the filter Approval', async () => {
+  it('a rule whose approvals were all undone leaves the filter Rule', async () => {
     const { stubs, list, screen } = await approvedTab(({ approvals }) =>
-      approvals.choices.mockResolvedValue([{ id: 7, approved_at: 1741600000, count: 2 }]),
+      approvals.ruleChoices.mockResolvedValue([{ id: 5, name: 'Shops' }]),
     );
     await screen.getByRole('button', { name: 'Filters' }).click();
-    await screen.getByRole('group', { name: 'Approval' }).getByRole('combobox').click();
-    await browser.getByRole('option', { name: `${formatDateTime(1741600000)} · 2` }).click();
+    await screen.getByRole('group', { name: 'Rule' }).getByRole('combobox').click();
+    await browser.getByRole('option', { name: 'Shops' }).click();
     await userEvent.keyboard('{Escape}');
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ approval_id: [7] });
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ approval_rule_id: [5] });
 
-    stubs.approvals.choices.mockResolvedValue([]);
+    stubs.approvals.ruleChoices.mockResolvedValue([]);
     await table(screen).getByRole('checkbox').last().click();
     await screen.getByRole('button', { name: 'Undo', exact: true }).click();
     await screen.getByRole('dialog').getByRole('button', { name: 'Undo' }).click();
 
-    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('approval_id');
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('approval_rule_id');
   });
 });

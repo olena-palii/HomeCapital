@@ -41,7 +41,7 @@ export function approvalsSetup(db?: DrizzleDB) {
     );
   const approve = (description: string) => unwrap(services.proposals.approve(tx(description)));
   const batch = (...descriptions: string[]) => unwrap(services.proposals.batchApprove(descriptions.map(tx)));
-  const undo = (descriptions: string[], options?: { changed?: boolean }) =>
+  const undo = (descriptions: string[], options?: { edited?: boolean }) =>
     unwrap(services.approvals.undo(descriptions.map(tx), options));
   const status = (description: string) => services.transactions.list({ id: [tx(description)] }).items[0].status;
   const records = (description: string) => unwrap(services.transactionLinks.records(tx(description))).records;

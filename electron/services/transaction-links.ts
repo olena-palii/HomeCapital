@@ -159,6 +159,10 @@ const round2 = (amount: number) => Math.round(amount * 100) / 100 || 0;
 /** The tables with an External record: taken before the money reached any account. */
 const EXTERNAL_TABLES: readonly LinkTable[] = ['taxes', 'commissions'];
 
+/** Whether a change of a transaction is of a value its records have too. */
+const isMoved = ({ before, after }: TransactionChange) =>
+  (['date', 'original_amount', 'original_currency', 'account_id'] as const).some((key) => before[key] !== after[key]);
+
 /**
  * The links of records to the transactions they were made of, across the six tables. The rules of a linked record
  * live in the service of each table; this is the one place that works across the tables, and the only one that
@@ -174,9 +178,28 @@ export class TransactionLinkService {
     private readonly fees: FeeService,
     private readonly transact: Transact,
   ) {
-    transactions.onDeleting((ids) => this.deleteRecordsOf(ids));
-    transactions.onChanged((changes) => this.follow(changes));
+    transactions.onDeleting((ids) => this.following(ids, () => this.deleteRecordsOf(ids)));
+    transactions.onChanged((changes) => {
+      const moved = changes.filter(isMoved);
+      if (moved.length > 0)
+        this.following(
+          moved.map(({ after }) => after.id),
+          () => this.follow(moved),
+        );
+    });
     transactions.setRecordsSource({ counts: (ids) => this.countsOf(ids), added: (ids) => this.recordsOf(ids) });
+  }
+
+  /** Runs the write of the records that follow their transactions, changed or about to be deleted. */
+  private following: (transactionIds: number[], write: () => void) => void = (_ids, write) => write();
+
+  /**
+   * Sets what runs the write of records that follow their transactions, changed or about to be deleted:
+   * `ApprovalService`, which sets it, does not take it for an edit of the user.
+   * @param run - given the transactions and the write, which it must call.
+   */
+  setFollowing(run: (transactionIds: number[], write: () => void) => void): void {
+    this.following = run;
   }
 
   /** The records made of transactions, oldest first. Not listed in `methods`: `ApprovalService` reads them. */
@@ -282,13 +305,11 @@ export class TransactionLinkService {
    * a trade the institution of the account as its broker or exchange; the only record of a transaction that added up
    * to its amount takes the new amount, in the sign of its table. A trade keeps its operation, so it takes the new
    * amount only when the sign of the amount stayed. Other records keep their amounts.
-   * @param changes - each transaction before and after.
+   * @param changes - each transaction before and after, of those `isMoved` names.
    * @throws Error when a record cannot take the values: the change of the transactions is undone.
    */
   private follow(changes: TransactionChange[]): void {
     for (const { before, after } of changes) {
-      const kept = (key: 'date' | 'original_amount' | 'original_currency' | 'account_id') => before[key] === after[key];
-      if (kept('date') && kept('original_amount') && kept('original_currency') && kept('account_id')) continue;
       const rows = this.recordsOf([after.id]);
       const whole = rows.length === 1 && round2(rows[0].adds) === round2(before.original_amount);
       for (const row of rows) {

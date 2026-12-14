@@ -175,13 +175,15 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 **Workflow.**
 
 1. User chooses Undo in the toast of Approve, of one match or for a selection, to undo the whole approval.
-2. Later, user opens Approved, filters it by an approval or by a rule, selects transactions and chooses Undo, or opens
+2. Later, user opens Approved, filters it by who approved, by the date of the approval, or by a rule, selects transactions and chooses Undo, or opens
    one and chooses Undo approval.
 3. The app says what is deleted, what is restored, and what stays, and on Undo does it.
 
 **Rules.**
 
-- [ ] Every Approve is remembered: its time, the rules of each match, and what it did with each transaction.
+- [ ] Every approval is remembered: its time, who made it, the rules of each match, and what it did with each transaction.
+- [ ] An approval is Automatic when a rule with auto approval made it, at an import or at the save of the rule, and Manual
+      otherwise. A transaction approved by New record, or ignored by Ignore, is Manual.
 - [ ] Undo deletes the record Approve made of a transaction, which is pending again and gets the proposal the rules
       give now. The rules stay as they are.
 - [ ] Undo also undoes what is linked to the record now, when Approve made it: its refunds, its commissions and its
@@ -189,17 +191,18 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
       to.
 - [ ] A record made by hand is never undone. One linked to an undone record stays, linked to nothing; a side of a
       transfer made by hand stays as a transfer of one side.
-- [ ] A record is changed when it was written after its approval: by an edit, a bulk update, a link or a merge made by
-      hand, or an import that changed its transaction.
-- [ ] Undo of a selection leaves a changed record, with every record it would undo together with it. Undo approval of
-      one transaction deletes a changed record too, after a warning.
+- [ ] A record is edited when the user wrote it after its approval: by an edit, a bulk update, or a link, a merge, or a
+      split made by hand; a merge and a split are an edit of both sides. One that only follows a transaction is not: its
+      own or the one of a record linked to it, changed by an import or by the undo of one, or deleted.
+- [ ] Undo of a selection leaves an edited record, with every record it would undo together with it. Undo approval of
+      one transaction deletes an edited record too, after a warning.
 - [ ] A stock or a crypto currency Approve added stays on its list.
 - [ ] An undo is done whole or not at all.
 - [ ] Undo in the toast of Approve also restores the transactions the approval ignored. One restored since, and ignored
       again by hand, stays ignored.
 - [ ] On Ignored, a transaction is found by the same filters, and goes back with Restore.
-- [ ] The filter Approval lists the approvals of a selection that still hold for any transaction, with how many; the
-      filter Rule the rules of all approvals, a deleted rule too.
+- [ ] The filter Approval keeps the Manual or the Automatic ones; Approved From and Approved To those approved or ignored within the days,
+      both counted, an empty end open; Rule has the rules of all approvals, a deleted rule too. They join.
 - [ ] Export All writes no approvals, and Remove All Data deletes them.
 
 ---
@@ -223,6 +226,7 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] Pending also has the columns Proposal and Level and the filters Proposal and Level of the
       [proposal](classification-rules.md#proposal); `Several matches` is in the color of an error, and Choice in the
       color of Suggestion.
+- [ ] Approved and Ignored also have the column Approval, Manual or Automatic, with a pencil for an edited record.
 - [ ] Approve and Ignore are offered for the selection on Pending, without a count, Undo on Approved, and Restore on
       Ignored; Approve
       follows [Approve for a selection](classification-rules.md#approve).

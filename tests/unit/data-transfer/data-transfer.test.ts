@@ -545,7 +545,7 @@ describe('DataTransferService: rules', () => {
 
     unwrap(services.dataTransfer.removeAll());
 
-    expect(services.approvals.choices()).toEqual([]);
+    expect(services.approvals.ruleChoices()).toEqual([]);
   });
 
   it('Remove All Data removes the rules', () => {

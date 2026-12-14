@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.93.0] - 2026-12-14 - Approval Source
+
+### Added
+
+- Source of an approval, Manual or Automatic, on Approved and Ignored of Reconciliation and in the details, with a mark for a record edited after it.
+- Filters of approved and ignored transactions by the source and by the date of the approval.
+
+### Changed
+
+- Undo for a selection also takes records that only followed a transaction an import changed; it leaves those the user edited.
+
+### Removed
+
+- Filter of Reconciliation by one approval from a list.
+
 ## [0.92.0] - 2026-12-14 - Auto Approval
 
 ### Added

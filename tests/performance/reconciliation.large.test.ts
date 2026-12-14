@@ -185,6 +185,47 @@ describe('Reconciliation on 50,000 transactions', () => {
     expect(undone.elapsed).toBeLessThan(2_000);
   }, 180_000);
 
+  it('lists the first page of Approved by each of the filters Approval and Approval date', () => {
+    unwrap(
+      services.rules.create({
+        name: 'Streaming',
+        conditions: [{ field: 'description', operator: 'contains', values: ['Streaming'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+        level: 'sure',
+        auto_approve: true,
+      }),
+    );
+    const rows = Array.from({ length: 2_000 }, (_, n) => [
+      DAYS_BEFORE[n % DAYS_BEFORE.length],
+      '09:00:00',
+      String(-1 - n / 100),
+      'EUR',
+      `Streaming ${n}`,
+      `A${n}`,
+    ]);
+    expect(importInto(services, mono.id, black.id, [HEADER, ...rows]).imported).toBe(2_000);
+    const firstPage = (filter: object) =>
+      timed(() =>
+        services.transactions.list({
+          ...filter,
+          currency: 'EUR',
+          status: ['approved'],
+          sortBy: 'status_at',
+          sortOrder: 'desc',
+          page: 1,
+          size: 50,
+        }),
+      );
+
+    const auto = firstPage({ approval_source: ['auto'] });
+    const manual = firstPage({ approval_source: ['manual'] });
+    const dated = firstPage({ approval_date: { from: '2020-01-01' } });
+
+    expect([auto.answer.total, manual.answer.total, dated.answer.total]).toEqual([2_000, LINKED + 1, LINKED + 2_001]);
+    // Measured at 24, 100, and 85 ms.
+    for (const { elapsed } of [auto, manual, dated]) expect(elapsed).toBeLessThan(1_000);
+  }, 180_000);
+
   it('lists the shared proposals of 10,000 selected transactions', () => {
     const selected = 10_000;
     const household = unwrap(services.categories.create({ name: 'Household' }));

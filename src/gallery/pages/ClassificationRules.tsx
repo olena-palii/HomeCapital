@@ -46,6 +46,7 @@ import {
 } from '../../components/base';
 import type { ActionMenuItem, MultiSelectOption, SelectOption, ToastTone } from '../../components/base';
 import {
+  ApprovalSourceLabel,
   ConditionRowEditor,
   ConfirmDeleteDialog,
   DataTable,
@@ -2838,6 +2839,23 @@ export function ClassificationRulesPage() {
             </DetailsPanel>
           )}
         </div>
+      </Section>
+
+      {/* ================================================================= */}
+      {/* Who approved a transaction, on Approved and Ignored               */}
+      {/* ================================================================= */}
+      <Section title="Source of an approval">
+        {(['auto', 'manual'] as const).flatMap((source) =>
+          [false, true].map((edited) => (
+            <Example
+              key={`${source}-${edited}`}
+              title={edited ? 'In a cell and in the details, edited' : 'As approved'}
+            >
+              <ApprovalSourceLabel source={source} edited={edited} compact />
+              {edited && <ApprovalSourceLabel source={source} edited />}
+            </Example>
+          )),
+        )}
       </Section>
 
       {/* ================================================================= */}

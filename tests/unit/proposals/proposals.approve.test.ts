@@ -845,7 +845,7 @@ describe('ProposalService.batchApprove with a key', () => {
     });
     expect(ids.map(statusOf)).toEqual(['approved', 'approved', 'approved', 'approved']);
     expect(services.expenses.list({}).items.map((each) => each.category_id)).toEqual(ids.map(() => food.id));
-    expect(services.approvals.choices()).toMatchObject([{ id: done.approval_id, count: 4 }]);
+    expect(services.transactions.list({ approval_id: [done.approval_id as number] }).total).toBe(4);
   });
 
   it('batchApprove with a key leaves a transaction without the match, and counts it as left', () => {

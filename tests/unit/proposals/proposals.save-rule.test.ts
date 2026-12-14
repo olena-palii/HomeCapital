@@ -38,7 +38,7 @@ describe('ProposalService: the save of a rule', () => {
     expect(names()).toEqual([]);
     expect(['Streaming 1', 'Streaming 2', 'Card check'].map(status)).toEqual(Array(3).fill('pending'));
     expect(shown('Streaming 1')).toEqual([null, 'unmatched']);
-    expect(services.approvals.choices()).toEqual([]);
+    expect(services.approvals.ruleChoices()).toEqual([]);
   });
 
   it('a confirmed save stores the rule and approves its Sure matches on Pending as one approval of a selection, which undo makes pending again', () => {
@@ -54,9 +54,9 @@ describe('ProposalService: the save of a rule', () => {
     });
     expect(names()).toEqual(['Rule Streaming']);
     expect(['Streaming 1', 'Streaming 2', 'Shoes'].map(status)).toEqual(['approved', 'approved', 'pending']);
-    expect(services.approvals.choices()).toHaveLength(1);
 
     const id = answer.saved ? (answer.auto_approved?.approval_id as number) : 0;
+    expect(services.transactions.list({ approval_id: [id] }).total).toBe(2);
     expect(unwrap(services.approvals.undo({ approval_id: [id] }))).toMatchObject({ undone: 2 });
     expect(['Streaming 1', 'Streaming 2'].map(status)).toEqual(['pending', 'pending']);
   });

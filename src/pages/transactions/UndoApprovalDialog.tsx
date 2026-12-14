@@ -16,7 +16,7 @@ export type UndoApprovalDialogProps = {
 };
 
 /** What an undo deletes and restores, and what stays, a line each; a line of nothing is left out. */
-function linesOf({ restored, linked, changed, kept, manual, records }: UndoApprovalCounts): string[] {
+function linesOf({ restored, linked, edited, kept, manual, records }: UndoApprovalCounts): string[] {
   const deleted = recordCounts(records);
   return [
     ...(deleted ? [`Deletes ${deleted}.`] : []),
@@ -26,14 +26,14 @@ function linesOf({ restored, linked, changed, kept, manual, records }: UndoAppro
     ...(linked > 0
       ? [`Also undoes ${formatNumber(linked, 0)} linked ${linked === 1 ? 'transaction' : 'transactions'}.`]
       : []),
-    ...(changed > 0
+    ...(edited > 0
       ? [
-          changed === 1
-            ? 'A record was changed after the approval. The changes are lost.'
-            : `${formatNumber(changed, 0)} records were changed after the approval. The changes are lost.`,
+          edited === 1
+            ? 'A record was edited after the approval. The edits are lost.'
+            : `${formatNumber(edited, 0)} records were edited after the approval. The edits are lost.`,
         ]
       : []),
-    ...(kept > 0 ? [`${countOf(kept, 'transaction')} with changed records ${kept === 1 ? 'stays' : 'stay'}.`] : []),
+    ...(kept > 0 ? [`${countOf(kept, 'transaction')} with edited records ${kept === 1 ? 'stays' : 'stay'}.`] : []),
     ...(manual > 0
       ? [`${countOf(manual, 'transaction')} with records made by hand ${manual === 1 ? 'stays' : 'stay'}.`]
       : []),

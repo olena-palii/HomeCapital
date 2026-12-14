@@ -1,5 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type {
+  ApprovalSource,
   ProposalLevel,
   ReadRepository,
   Repository,
@@ -386,7 +387,7 @@ export class ProposalService {
     const done = inTransaction(this.transact, () => {
       const applied = this.applyMatch(transactionId, chosen, approved, new Map());
       if (applied.ok)
-        approvalId = this.approvals.record(false, new Map([...approved, [transactionId, rulesOf(chosen)]]));
+        approvalId = this.approvals.record(new Map([...approved, [transactionId, rulesOf(chosen)]]), 'manual');
       return applied;
     });
     if (!done.ok) return done;
@@ -459,6 +460,7 @@ export class ProposalService {
     const counts = this.approveEach(
       chosen.map((row) => row.id),
       known,
+      'manual',
     );
     return { ok: true, data: { ...counts, left: ids.length - chosen.length + counts.left } };
   }
@@ -558,6 +560,7 @@ export class ProposalService {
         (row) => row.id,
       ),
       read,
+      'auto',
     );
     return approved + ignored + failed > 0 ? { approved, ignored, failed, approval_id } : null;
   }
@@ -617,9 +620,14 @@ export class ProposalService {
    * remembers them as one approval of a selection.
    * @param chosen - the transactions.
    * @param known - their matches, and those of the pending targets they link to.
+   * @param source - who approves: the user, or the rules with auto approval.
    * @returns the counts; `left` are those whose target was taken earlier or cannot be approved.
    */
-  private approveEach(chosen: number[], known: Map<number, ProposalMatch[]>): BatchApproveResult {
+  private approveEach(
+    chosen: number[],
+    known: Map<number, ProposalMatch[]>,
+    source: ApprovalSource,
+  ): BatchApproveResult {
     const counts: BatchApproveResult = { approved: 0, ignored: 0, left: 0, failed: 0, approval_id: null };
     const approved: ApprovedRules = new Map();
     const ignored: ApprovedRules = new Map();
@@ -641,7 +649,7 @@ export class ProposalService {
     }
     counts.approved = approved.size;
     counts.ignored = ignored.size;
-    counts.approval_id = this.approvals.record(true, new Map([...approved, ...ignored]));
+    counts.approval_id = this.approvals.record(new Map([...approved, ...ignored]), source);
     return counts;
   }
 
@@ -678,7 +686,7 @@ export class ProposalService {
     const { linked } = match;
     const link = () => this.links.createLinked(transactionId, linked, target.id, values);
     // A transfer approved earlier gets its other side: this write of it is no change of the user.
-    const done = linked === 'transfer' && !pending ? this.approvals.keeping(target.id, link) : link();
+    const done = linked === 'transfer' && !pending ? this.approvals.keeping([target.id], link) : link();
     if (!done.ok) return done;
     approved.set(transactionId, rulesOf(match));
     if (match.linked === 'transfer' && pending) approved.set(target.id, rulesOf(match));

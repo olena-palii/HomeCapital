@@ -529,8 +529,8 @@ With auto approval of Opposite side of transfer.
       worked out again when the rate arrives, and it waits for the user.
 - [ ] A refusal of a table stops neither the import nor the other approvals: the transaction stays on Pending with its
       proposal, and is counted.
-- [ ] The approvals of an import, or of the save of a rule, are one approval of a selection, found by the filters Approval and Rule, shown in the
-      details of a transaction, and [undone](transaction-links.md#undo-of-an-approval) as any other.
+- [ ] The approvals of an import, or of the save of a rule, are one approval, [Automatic](transaction-links.md#undo-of-an-approval), found by the filters Approval and Rule, shown
+      in the details of a transaction, and [undone](transaction-links.md#undo-of-an-approval) as any other.
 - [ ] An import and its approvals are stored together or not at all, and so are a rule and the approvals of its save.
 
 ---

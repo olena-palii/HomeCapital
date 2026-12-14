@@ -1,11 +1,15 @@
 import { index, integer, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
+import { approvalSources } from './enums';
 import { transactions } from './transactions';
 
-/** One click on Approve: of one match, or of a selection. `created_at` is the time of the approval. */
+/**
+ * One approval: a click on Approve, of one match or for a selection, or what the rules with auto approval did at an
+ * import or at the save of a rule. `created_at` is its time.
+ */
 export const approvals = baseTable('approvals', {
-  /** Made by Approve for a selection. */
-  batch: integer('batch', { mode: 'boolean' }).notNull(),
+  /** `auto` when a rule with auto approval made it. */
+  source: text('source', { enum: approvalSources }).notNull().default('manual'),
 });
 
 /**

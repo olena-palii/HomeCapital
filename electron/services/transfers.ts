@@ -1019,7 +1019,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
       this.store.moveSide(moved, kept.id);
       this.fees?.merged(kept.id, dropped.id);
       this.store.delete([dropped.id]);
-      if (type !== kept.type) this.store.update([kept.id], { type });
+      // Written also when the type stays: both sides carry the time of the merge.
+      this.store.update([kept.id], { type });
       return { ok: true, data: this.get(kept.id) as TransferDto };
     });
   }
@@ -1038,6 +1039,8 @@ export class TransferService extends ImportService<TransferDto, TransferInsert, 
     return inTransaction(this.transact, () => {
       const added = this.store.add(transfer.type);
       this.store.moveSide(incoming, added);
+      // The side that stays carries the time of the split too.
+      this.store.update([id], { type: transfer.type });
       const [from, to] = [this.get(id) as TransferDto, this.get(added) as TransferDto];
       this.fees?.split(from, to);
       return { ok: true, data: { from, to } };

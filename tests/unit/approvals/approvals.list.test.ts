@@ -15,20 +15,6 @@ const listed = (setup: ApprovalsSetup, filter: object) =>
     .sort();
 
 describe('ApprovalService: finding approvals', () => {
-  it('the approvals of a selection are listed newest first with the number of their transactions, without approvals of one match', () => {
-    const setup = approvalsSetup();
-    setup.spend('SILPO 1', 'SILPO 2', 'SILPO 3', 'SILPO 4');
-    setup.ruleFor('SILPO');
-    const first = setup.batch('SILPO 1', 'SILPO 2');
-    const second = setup.batch('SILPO 3');
-    setup.approve('SILPO 4');
-
-    expect(setup.services.approvals.choices()).toMatchObject([
-      { id: second.approval_id, count: 1 },
-      { id: first.approval_id, count: 2 },
-    ]);
-  });
-
   it('the rules of the approvals are listed A to Z, a deleted rule by its name of then', () => {
     const setup = approvalsSetup();
     setup.spend('SILPO', 'ATB');
@@ -44,7 +30,7 @@ describe('ApprovalService: finding approvals', () => {
     expect(listed(setup, { approval_rule_id: [atb.id] })).toEqual(['ATB']);
   });
 
-  it('an approval undone whole is not listed, nor one whose records were deleted by hand', () => {
+  it('the rule of an approval undone whole is not listed, nor of one whose records were deleted by hand', () => {
     const setup = approvalsSetup();
     setup.spend('SILPO 1', 'SILPO 2');
     setup.ruleFor('SILPO');
@@ -53,11 +39,10 @@ describe('ApprovalService: finding approvals', () => {
     setup.undo(['SILPO 1']);
     unwrap(setup.services.expenses.delete(setup.records('SILPO 2')[0].id));
 
-    expect(setup.services.approvals.choices()).toEqual([]);
     expect(setup.services.approvals.ruleChoices()).toEqual([]);
   });
 
-  it('the filters Approval and Rule keep the transactions of the approval and of the rule, in the list and in the counts of the tabs', () => {
+  it('the filter of an approval and the filter Rule keep the transactions of the approval and of the rule, in the list and in the counts of the tabs', () => {
     const setup = approvalsSetup();
     setup.spend('SILPO 1', 'SILPO 2', 'ATB', 'Coffee');
     setup.ruleFor('SILPO');
@@ -85,7 +70,6 @@ describe('ApprovalService: finding approvals', () => {
     const filter = { approval_id: [approval_id] };
 
     expect(listed(setup, filter)).toEqual(['Check']);
-    expect(setup.services.approvals.choices()).toMatchObject([{ id: approval_id, count: 1 }]);
 
     setup.services.transactions.restore([setup.tx('Check')]);
     expect(listed(setup, filter)).toEqual([]);
@@ -95,7 +79,7 @@ describe('ApprovalService: finding approvals', () => {
     expect(listed(setup, filter)).toEqual([]);
   });
 
-  it('the approval of a transaction names its time, its rules, and whether its record was changed', () => {
+  it('the approval of a transaction names its time, its source, its rules, and whether its record was edited', () => {
     const setup = approvalsSetup();
     transferOf(setup);
     setup.spend('SILPO');
@@ -106,14 +90,15 @@ describe('ApprovalService: finding approvals', () => {
     expect(of('SILPO')).toEqual({
       approval_id,
       approved_at: Math.floor(setup.clock.now().getTime() / 1000),
+      source: 'manual',
       rules: ['Rule SILPO'],
-      changed: false,
+      edited: false,
     });
     expect(of('In')).toMatchObject({ approval_id, rules: ['Built-in: Opposite side of transfer'] });
 
     later();
     unwrap(setup.services.expenses.update(setup.records('SILPO')[0].id, { description: 'Week' }));
-    expect(of('SILPO')).toMatchObject({ changed: true });
+    expect(of('SILPO')).toMatchObject({ edited: true });
 
     setup.undo(['Out']);
     expect(of('Out')).toBeNull();
@@ -136,7 +121,7 @@ describe('ApprovalService: finding approvals', () => {
     expect(listed(setup, { approval_rule_id: [big.id] })).toEqual([]);
   });
 
-  it('the automatic approvals of an import are one approval of a selection, with their rules, in the filters Approval and Rule', () => {
+  it('the automatic approvals of an import are one approval with their rules, found by it and by the filter Rule', () => {
     const setup = approvalsSetup();
     const streaming = setup.ruleFor('Streaming', { auto_approve: true });
     const check = setup.ruleFor('Check', { results: [{ action: 'ignore' }], auto_approve: true });
@@ -144,7 +129,6 @@ describe('ApprovalService: finding approvals', () => {
     const { auto_approved } = setup.spend('Streaming 1', 'Streaming 2', 'Check', 'Shoes');
 
     const id = auto_approved?.approval_id as number;
-    expect(setup.services.approvals.choices()).toMatchObject([{ id, count: 3 }]);
     expect(setup.services.approvals.ruleChoices()).toEqual([
       { id: check.id, name: 'Rule Check' },
       { id: streaming.id, name: 'Rule Streaming' },
@@ -154,7 +138,7 @@ describe('ApprovalService: finding approvals', () => {
     expect(setup.services.approvals.of(setup.tx('Streaming 1'))).toMatchObject({
       approval_id: id,
       rules: ['Rule Streaming'],
-      changed: false,
+      edited: false,
     });
   });
 
@@ -166,6 +150,6 @@ describe('ApprovalService: finding approvals', () => {
 
     unwrap(setup.services.statementImports.batchDelete([statement_import_id as number]));
 
-    expect(setup.services.approvals.choices()).toEqual([]);
+    expect(setup.services.approvals.ruleChoices()).toEqual([]);
   });
 });

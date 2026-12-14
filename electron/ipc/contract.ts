@@ -71,7 +71,7 @@ export const methods = {
   refunds: ['of', 'candidates', 'link', 'unlink'],
   transactionLinks: ['records', 'defaults', 'create', 'of'],
   proposals: ['of', 'shared', 'approve', 'batchApprove', 'saveRule'],
-  approvals: ['undoCounts', 'undo', 'of', 'choices', 'ruleChoices'],
+  approvals: ['undoCounts', 'undo', 'of', 'ruleChoices'],
   rules: ['list', 'get', 'conditionFields', 'create', 'update', 'delete', 'batchDelete', 'exportFile', 'importFile'],
   countries: ['list'],
   timeZones: ['choices', 'local'],

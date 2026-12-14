@@ -3,6 +3,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { proposalOf, rowOrders } from '@db';
 import type { ProposalOption, ProposalOptions } from '@db';
 import type {
+  ApprovalSource,
   FilterOptions,
   OneOfSpec,
   Origin,
@@ -340,7 +341,17 @@ export type TransactionFilters = {
   approval_id?: number[];
   /** The transactions approved or ignored by a proposal of these rules, while that stands. */
   approval_rule_id?: number[];
+  /** By who took them out of Pending: a rule with auto approval, or the user, also without an approval. */
+  approval_source?: ApprovalSource[];
+  /** By the local day they were approved or ignored on, `YYYY-MM-DD`, both counted; an end left out is open. */
+  approval_date?: { from?: string; to?: string };
 };
+
+/** What an approval says of a transaction: who made it, and whether the user wrote its record after it. */
+export type ApprovalMark = { source: ApprovalSource; edited: boolean };
+
+/** What a listed transaction says of its approval; no source while it is pending. */
+export type ApprovalColumns = { approval_source: ApprovalSource | null; approval_edited: boolean };
 
 /**
  * The proposal of a pending transaction without records, as the view `transactions_list` works it out: the action,
@@ -357,8 +368,12 @@ export type TransactionProposal = {
 /** The columns of the view that hold the proposal. */
 const PROPOSAL_COLUMNS = ['proposal_action', 'proposal_table', 'proposal_label', 'proposal_level'] as const;
 
-/** The transactions that approvals and rules approved or ignored; an empty or missing list filters nothing. */
-export type ApprovedSource = (filter: { approvalIds?: number[]; ruleIds?: number[] }) => number[];
+/** The transactions that approvals, rules, and a source approved or ignored; what is empty or missing filters nothing. */
+export type ApprovedSource = (filter: {
+  approvalIds?: number[];
+  ruleIds?: number[];
+  source?: ApprovalSource;
+}) => number[];
 
 /** What a selection of transactions filters by. */
 type TransactionSelectionFilter = FilterDtoOf<Fields> & TransactionFilters;
@@ -420,7 +435,8 @@ export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> &
   items: (ReturnType<TransactionList>['items'][number] &
     RecordAccountColumns &
     TransactionStatusColumns &
-    TransactionOrderColumns & { proposal: TransactionProposal | null })[];
+    TransactionOrderColumns &
+    ApprovalColumns & { proposal: TransactionProposal | null })[];
 };
 
 /** A row of the view `transactions_plain`: one of `transactions_list` without the proposal. */
@@ -1612,13 +1628,18 @@ export class TransactionService extends ConvertedService<
   /** The transactions of approvals and of rules; none until a source is set. */
   private approved: ApprovedSource = () => [];
 
+  /** What the approvals say of transactions; nothing until a source is set. */
+  private approvalMarks: (ids: number[]) => Map<number, ApprovalMark> = () => new Map();
+
   /**
-   * Sets what the filters `approval_id` and `approval_rule_id` read: `ApprovalService`, which sets it, knows what
-   * each approval did.
-   * @param source - the ids of the transactions of any of the approvals and of any of the rules.
+   * Sets what the filters of the approval and the listed rows read: `ApprovalService`, which sets it, knows what each
+   * approval did.
+   * @param source - the ids of the transactions of any of the approvals, of any of the rules, and of a source.
+   * @param marks - the mark of each of the transactions whose approval still holds.
    */
-  setApprovedSource(source: ApprovedSource): void {
+  setApprovedSource(source: ApprovedSource, marks: (ids: number[]) => Map<number, ApprovalMark>): void {
     this.approved = source;
+    this.approvalMarks = marks;
   }
 
   /**
@@ -1719,7 +1740,17 @@ export class TransactionService extends ConvertedService<
     );
     const items = withAccountColumns(this.withStatus(result.items), this.accounts);
     const proposed = withProposals ? this.withProposal(items) : items.map((item) => ({ ...item, proposal: null }));
-    return { ...result, items: proposed as TransactionListResult['items'] };
+    return { ...result, items: this.withApproval(proposed) as TransactionListResult['items'] };
+  }
+
+  /** Listed rows with what their approval says: one approved or ignored without an approval is of the user. */
+  private withApproval<R extends { id: number } & TransactionStatusColumns>(rows: R[]): (R & ApprovalColumns)[] {
+    const marks = this.approvalMarks(rows.filter((row) => row.status !== 'pending').map((row) => row.id));
+    return rows.map((row) => ({
+      ...row,
+      approval_source: row.status === 'pending' ? null : (marks.get(row.id)?.source ?? 'manual'),
+      approval_edited: marks.get(row.id)?.edited ?? false,
+    }));
   }
 
   /**
@@ -1841,6 +1872,8 @@ export class TransactionService extends ConvertedService<
       level: levels,
       approval_id: approvalIds,
       approval_rule_id: approvalRuleIds,
+      approval_source: sources,
+      approval_date: days,
       ...own
     } = filter ?? {};
     const options = accountInstitution(super.toRepoFilter(own as FilterDtoOf<Fields>), this.accounts, institutionIds);
@@ -1868,6 +1901,17 @@ export class TransactionService extends ConvertedService<
       const ids = this.approved({ approvalIds, ruleIds: approvalRuleIds });
       options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
     }
+    const [source] = new Set(sources).size === 1 ? (sources ?? []) : [];
+    if (source) {
+      const auto = new Set(this.approved({ source: 'auto' }));
+      // The user approved or ignored what no automatic approval holds for, also without an approval.
+      const ids = this.settledIds({}).filter((id) => auto.has(id) === (source === 'auto'));
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
+    if (days?.from || days?.to) {
+      const ids = this.settledIds(days);
+      options.oneOf = [...(options.oneOf ?? []), { column: 'id', values: ids.length > 0 ? ids : NO_IDS }];
+    }
     const byProposal = [
       ...(levels?.length ? [{ column: 'proposal_level', values: levels }] : []),
     ] as unknown as OneOfSpec<TransactionDto>[];
@@ -1884,6 +1928,35 @@ export class TransactionService extends ConvertedService<
     if (directions.size === 1)
       ranges.push({ column: 'original_amount', ...(directions.has('in') ? { gte: 0 } : { lt: 0 }) });
     return accountSearch({ ...options, ranges: ranges.length > 0 ? ranges : undefined }, this.accounts);
+  }
+
+  /**
+   * The transactions approved or ignored within days.
+   * @param days - the first and the last local day, both counted; one left out is open.
+   */
+  private settledIds({ from, to }: { from?: string; to?: string }): number[] {
+    const [currency] = this.currencies.defaultCodes();
+    const secondsOf = (day: string, add: number) => {
+      const [year, month, date] = day.split('-').map(Number);
+      return new Date(year, month - 1, date + add).getTime() / 1000;
+    };
+    return this.statusView()
+      .sum({
+        filter: { currency },
+        oneOf: [{ column: 'status', values: ['approved', 'ignored'] }],
+        ...((from || to) && {
+          ranges: [
+            {
+              column: 'status_at',
+              ...(from && { gte: secondsOf(from, 0) }),
+              ...(to && { lt: secondsOf(to, 1) }),
+            },
+          ],
+        }),
+        column: 'id',
+        groupBy: ['id'],
+      })
+      .map((row) => row.id);
   }
 
   /** Sorting by account orders transactions by institution name, then account name, then shown number. */

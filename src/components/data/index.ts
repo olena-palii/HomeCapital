@@ -100,6 +100,7 @@ export { RecordTransactionSection } from './RecordTransactionSection';
 export type { LinkedTransactionInfo, RecordTransactionSectionProps } from './RecordTransactionSection';
 export { LockedFieldsNotice } from './LockedFieldsNotice';
 export type { LockedFieldsNoticeProps } from './LockedFieldsNotice';
+export { ApprovalSourceLabel } from './ApprovalSourceLabel';
 export { LevelBadge } from './LevelBadge';
 export type { LevelBadgeProps, ProposalLevel } from './LevelBadge';
 export { ProposalSection } from './ProposalSection';

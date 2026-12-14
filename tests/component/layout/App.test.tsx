@@ -194,7 +194,6 @@ describe('application window', () => {
         statusCounts: () => Promise.resolve({ pending: 0, approved: 1, ignored: 0 }),
       },
       approvals: {
-        choices: () => Promise.resolve([]),
         ruleChoices: () => Promise.resolve([]),
         of: () => Promise.resolve(null),
       },

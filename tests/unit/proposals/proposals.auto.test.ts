@@ -50,7 +50,7 @@ describe('ProposalService: approval at the end of an import', () => {
       ['2 options', 'choice'],
       ['Several matches', 'conflict'],
     ]);
-    expect(services.approvals.choices()).toEqual([]);
+    expect(services.approvals.ruleChoices()).toEqual([]);
   });
 
   it('of two rules with one equal result one Sure rule with auto approval is enough', () => {

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type {
-  ApprovalChoice,
+  ApprovalSource,
   LinkedRecord,
   LinkTable,
   Proposal,
@@ -16,14 +16,18 @@ import type {
 import {
   ActionMenu,
   Button,
+  DateField,
   MultiSelect,
   SearchMultiSelect,
   Tabs,
   Toast,
+  ToggleGroup,
+  dayOf,
   useLoadingIndicator,
 } from '../components/base';
 import type { SelectOption, Tab, ToastTone } from '../components/base';
 import {
+  ApprovalSourceLabel,
   ConfirmDeleteDialog,
   DataTable,
   DataToolbar,
@@ -76,11 +80,18 @@ const tableQuery = table.query as TableQuery;
 /** The filters of the tab Pending besides those of the table: the result and the level of the proposal. */
 type ProposalFilter = { proposal: string[]; level: string[] };
 
-/** The filters of the tabs Approved and Ignored besides those of the table: the ids of approvals and of their rules. */
-type ApprovalFilter = { approval: string[]; approval_rule: string[] };
+/**
+ * The filters of the tabs Approved and Ignored besides those of the table: who approved, the days of it as typed, and
+ * the ids of the rules.
+ */
+type ApprovalFilter = {
+  approval: 'all' | ApprovalSource;
+  approval_date: { from: string; to: string };
+  approval_rule: string[];
+};
 
-/** What the filters Approval and Rule offer. */
-type ApprovalChoices = { approvals: ApprovalChoice[]; rules: { id: number; name: string }[] };
+/** The filters of the approval that filter nothing. */
+const noApprovalFilter: ApprovalFilter = { approval: 'all', approval_date: { from: '', to: '' }, approval_rule: [] };
 
 /**
  * The filters of the page: those of the table, those of the proposal, which only Pending sends, and those of the
@@ -88,11 +99,15 @@ type ApprovalChoices = { approvals: ApprovalChoice[]; rules: { id: number; name:
  */
 type PageFilter = Parameters<typeof table.filters.render>[0] & ProposalFilter & ApprovalFilter;
 
-/** The filters of the approval as the service takes them. */
-const approvalQuery = ({ approval, approval_rule }: ApprovalFilter) => ({
-  ...(approval.length > 0 && { approval_id: approval.map(Number) }),
-  ...(approval_rule.length > 0 && { approval_rule_id: approval_rule.map(Number) }),
-});
+/** The filters of the approval as the service takes them; a day that is not a whole valid date filters nothing. */
+const approvalQuery = ({ approval, approval_date, approval_rule }: ApprovalFilter) => {
+  const days = Object.fromEntries(Object.entries(approval_date).filter(([, day]) => dayOf(day) !== undefined));
+  return {
+    ...(approval !== 'all' && { approval_source: [approval] }),
+    ...(Object.keys(days).length > 0 && { approval_date: days }),
+    ...(approval_rule.length > 0 && { approval_rule_id: approval_rule.map(Number) }),
+  };
+};
 
 const proposalOptions: SelectOption<string>[] = [
   { value: 'expenses', label: 'Expense' },
@@ -142,6 +157,17 @@ const proposalColumns: Column<TransactionRow>[] = [
     kind: 'text',
     // A pending transaction with records has no proposal, and no level.
     render: (row) => (row.proposal ? <LevelBadge level={row.proposal.level} /> : null),
+  },
+];
+
+/** The column of the tabs Approved and Ignored besides those of the table: who approved, and a pencil once edited. */
+const approvalColumns: Column<TransactionRow>[] = [
+  {
+    id: 'approval',
+    header: 'Approval',
+    kind: 'text',
+    render: (row) =>
+      row.approval_source && <ApprovalSourceLabel source={row.approval_source} edited={row.approval_edited} compact />,
   },
 ];
 
@@ -377,30 +403,44 @@ function proposalFilters<T extends ProposalFilter>(value: T, onChange: (value: T
   );
 }
 
+/** Whether any filter of the approval has a value. */
+const approvalFiltersChanged = ({ approval, approval_date, approval_rule }: ApprovalFilter) =>
+  approval !== 'all' || approval_date.from !== '' || approval_date.to !== '' || approval_rule.length > 0;
+
 /** The groups of the filters of the approval, on Approved and Ignored only. */
-function approvalFilters<T extends ApprovalFilter>(value: T, onChange: (value: T) => void, choices: ApprovalChoices) {
+function approvalFilters<T extends ApprovalFilter>(
+  value: T,
+  onChange: (value: T) => void,
+  rules: { id: number; name: string }[],
+) {
+  const { from, to } = value.approval_date;
+  const changeDate = (part: object) => onChange({ ...value, approval_date: { ...value.approval_date, ...part } });
   return (
     <>
-      <FilterGroup title="Approval" changed={value.approval.length > 0}>
-        <SearchMultiSelect
-          aria-label="Approval"
+      <FilterGroup title="Approval" changed={value.approval !== 'all'}>
+        <ToggleGroup
+          type="single"
           value={value.approval}
           onChange={(approval) => onChange({ ...value, approval })}
-          options={choices.approvals.map(({ id, approved_at, count }) => ({
-            value: String(id),
-            label: `${formatDateTime(approved_at)} · ${count}`,
-          }))}
-          placeholder="All approvals"
-          allLabel="All approvals"
-          searchPlaceholder="Search approval..."
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'manual', label: 'Manual' },
+            { value: 'auto', label: 'Automatic' },
+          ]}
         />
+      </FilterGroup>
+      <FilterGroup title="Approved From" changed={from !== ''}>
+        <DateField aria-label="Approved From" value={from} onChange={(next) => changeDate({ from: next })} />
+      </FilterGroup>
+      <FilterGroup title="Approved To" changed={to !== ''}>
+        <DateField aria-label="Approved To" value={to} onChange={(next) => changeDate({ to: next })} />
       </FilterGroup>
       <FilterGroup title="Rule" changed={value.approval_rule.length > 0}>
         <SearchMultiSelect
           aria-label="Rule"
           value={value.approval_rule}
           onChange={(approval_rule) => onChange({ ...value, approval_rule })}
-          options={choices.rules.map(({ id, name }) => ({ value: String(id), label: name }))}
+          options={rules.map(({ id, name }) => ({ value: String(id), label: name }))}
           placeholder="All rules"
           allLabel="All rules"
           searchPlaceholder="Search rule..."
@@ -410,14 +450,37 @@ function approvalFilters<T extends ApprovalFilter>(value: T, onChange: (value: T
   );
 }
 
-/** The values of the approval of a transaction in its details: when it was approved or ignored, and by which rules. */
-const approvalDetails = ({ approved_at, rules }: TransactionApproval, status: TransactionStatus): Detail[] => [
-  {
-    label: status === 'ignored' ? 'Ignored' : 'Approved',
-    value: <span className="font-numeric">{formatDateTime(approved_at)}</span>,
-  },
-  { label: rules.length === 1 ? 'Rule' : 'Rules', value: rules.join(', '), longText: true },
-];
+/**
+ * The values of the approval of a transaction in its details: when it was approved or ignored, by whom, and by which
+ * rules; one approved or ignored without an approval says only by whom.
+ */
+function approvalDetails(approval: TransactionApproval | null, row: TransactionRow): Detail[] {
+  const source = approval?.source ?? row.approval_source;
+  if (!source) return [];
+  return [
+    ...(approval
+      ? [
+          {
+            label: row.status === 'ignored' ? 'Ignored' : 'Approved',
+            value: <span className="font-numeric">{formatDateTime(approval.approved_at)}</span>,
+          },
+        ]
+      : []),
+    {
+      label: 'Approval',
+      value: <ApprovalSourceLabel source={source} edited={approval?.edited ?? row.approval_edited} />,
+    },
+    ...(approval
+      ? [
+          {
+            label: approval.rules.length === 1 ? 'Rule' : 'Rules',
+            value: approval.rules.join(', '),
+            longText: true,
+          },
+        ]
+      : []),
+  ];
+}
 
 export type ReconciliationPageProps = {
   /** The header's year and currency. */
@@ -460,8 +523,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           ...table.filters.defaults,
           proposal: [],
           level: [],
-          approval: [],
-          approval_rule: [],
+          ...noApprovalFilter,
         } as typeof table.filters.defaults,
       },
     }),
@@ -487,7 +549,10 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   const { filters, search } = state;
   const { year, currency, currencySymbol } = scope;
   // With original amounts, Amount and Currency show the amount as entered, as on Transactions.
-  const allColumns = useMemo(() => [...table.columns, ...(tab === 'pending' ? proposalColumns : [])], [tab]);
+  const allColumns = useMemo(
+    () => [...table.columns, ...(tab === 'pending' ? proposalColumns : approvalColumns)],
+    [tab],
+  );
   const columns = useMemo(() => toggledColumns(allColumns, scope.converted), [allColumns, scope.converted]);
   useEffect(() => {
     let current = true;
@@ -509,17 +574,16 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     };
   }, [filters, year, currency, currencySymbol, search, writes]);
 
-  // What the filters of the approval offer, loaded on their tabs and again after a write.
-  const [approvalChoices, setApprovalChoices] = useState<ApprovalChoices & { writes?: number }>({
-    approvals: [],
+  // What the filter Rule offers, loaded on its tabs and again after a write.
+  const [ruleChoices, setRuleChoices] = useState<{ rules: { id: number; name: string }[]; writes?: number }>({
     rules: [],
   });
   const approvalTab = tab !== 'pending';
   useEffect(() => {
     if (!approvalTab) return;
     let current = true;
-    void Promise.all([window.api.approvals.choices(), window.api.approvals.ruleChoices()]).then(
-      ([approvals, rules]) => current && setApprovalChoices({ approvals, rules, writes }),
+    void window.api.approvals.ruleChoices().then(
+      (rules) => current && setRuleChoices({ rules, writes }),
       () => {},
     );
     return () => {
@@ -527,15 +591,12 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     };
   }, [approvalTab, writes]);
 
-  // An approval or a rule with nothing left, such as after its undo, leaves the filters.
-  if (approvalTab && approvalChoices.writes === writes) {
+  // A rule with nothing left, such as after an undo, leaves the filter.
+  if (approvalTab && ruleChoices.writes === writes) {
     const own = filters as PageFilter;
-    const offered = (chosen: string[], choices: { id: number }[]) =>
-      chosen.filter((id) => choices.some((choice) => String(choice.id) === id));
-    const approval = offered(own.approval, approvalChoices.approvals);
-    const approval_rule = offered(own.approval_rule, approvalChoices.rules);
-    if (approval.length < own.approval.length || approval_rule.length < own.approval_rule.length)
-      state.setFilters({ ...own, approval, approval_rule } as typeof state.filters);
+    const approval_rule = own.approval_rule.filter((id) => ruleChoices.rules.some((rule) => String(rule.id) === id));
+    if (approval_rule.length < own.approval_rule.length)
+      state.setFilters({ ...own, approval_rule } as typeof state.filters);
   }
 
   // The transaction of the details: one of the rows, or loaded by itself while it is not among them.
@@ -657,8 +718,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     if (next !== 'pending' && (own.proposal.length > 0 || own.level.length > 0))
       state.setFilters({ ...own, proposal: [], level: [] } as typeof state.filters);
     // Those of the approval belong to the two other tabs: they are kept between them.
-    else if (next === 'pending' && (own.approval.length > 0 || own.approval_rule.length > 0))
-      state.setFilters({ ...own, approval: [], approval_rule: [] } as typeof state.filters);
+    else if (next === 'pending' && approvalFiltersChanged(own)) state.setFilters({ ...own, ...noApprovalFilter });
     state.setSelection(noSelection);
     state.setSort(sortOf(next));
     state.setPage(1);
@@ -813,11 +873,11 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
 
   /**
    * Asks before an undo of approvals, with what it does; a selection with nothing to undo only says so.
-   * @param one - the transaction of the details: its record is undone also when it was changed.
+   * @param one - the transaction of the details: its record is undone also when it was edited.
    */
   const askUndo = (selection: number[] | object, one?: number) =>
     run(async () => {
-      const counts = await window.api.approvals.undoCounts(selection, { changed: one !== undefined });
+      const counts = await window.api.approvals.undoCounts(selection, { edited: one !== undefined });
       if (counts.undone === 0)
         return setToast({ message: undoneText(counts), tone: 'warning', icon: CircleAlert, key: Date.now() });
       setOpen({ kind: 'undo', selection, one, counts });
@@ -826,7 +886,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   /** Undoes the approvals the dialog asked about; a refusal stays in the dialog. */
   const undo = (selection: number[] | object, one?: number) =>
     run(async () => {
-      const result = await window.api.approvals.undo(selection, { changed: one !== undefined });
+      const result = await window.api.approvals.undo(selection, { edited: one !== undefined });
       if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
       setOpen(null);
       state.setSelection(noSelection);
@@ -958,7 +1018,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                         approvalFilters(
                           state.filters as PageFilter,
                           state.setFilters as (value: PageFilter) => void,
-                          approvalChoices,
+                          ruleChoices.rules,
                         )}
                     </>
                   ),
@@ -1049,10 +1109,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               waiting={!shown}
               title="Transaction Details"
               badge={<TransactionStatusBadge status={panelRow.status} />}
-              details={[
-                ...detailsOf(table.columns, panelRow),
-                ...(approval ? approvalDetails(approval, panelRow.status) : []),
-              ]}
+              details={[...detailsOf(table.columns, panelRow), ...approvalDetails(approval, panelRow)]}
               relations={null}
               actions={actions}
               onClose={() => setDetailsId(null)}

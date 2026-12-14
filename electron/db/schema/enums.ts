@@ -301,6 +301,10 @@ export type LinkTable = (typeof linkTables)[number];
 export const transactionStatuses = ['pending', 'approved', 'ignored'] as const;
 export type TransactionStatus = (typeof transactionStatuses)[number];
 
+/** Who took a transaction out of Pending: the user, or a rule with auto approval. */
+export const approvalSources = ['manual', 'auto'] as const;
+export type ApprovalSource = (typeof approvalSources)[number];
+
 /** What a classification rule does with a transaction it fits: makes a record of a table, or ignores it. */
 export const ruleActions = ['create', 'ignore'] as const;
 export type RuleAction = (typeof ruleActions)[number];

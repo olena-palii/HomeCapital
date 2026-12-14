@@ -71,6 +71,8 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   updated_at: 0,
   origin: 'imported',
   proposal: null,
+  approval_source: null,
+  approval_edited: false,
   ...fields,
 });
 
@@ -1213,7 +1215,7 @@ describe('Transactions page import', () => {
       undone: 16,
       restored: 2,
       linked: 0,
-      changed: 0,
+      edited: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 14, currencies: [] }],

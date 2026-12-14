@@ -7,21 +7,11 @@ import { popupSpacing } from '../../styles/popups';
 import { FieldFrame } from './FieldFrame';
 import { fieldBorder } from './field-styles';
 import { Tooltip } from './Tooltip';
-import { filterDate } from './date-mask';
+import { dayOf, filterDate } from './date-mask';
 import { useMask } from './useMask';
 import type { TextInputProps } from './TextInput';
 
 const pad = (n: number) => String(n).padStart(2, '0');
-
-/** The day of a `YYYY-MM-DD` text, or `undefined` while it is not a whole valid date. */
-function dayOf(value: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return undefined;
-  const [year, month, day] = match.slice(1).map(Number);
-  const date = new Date(year, month - 1, day);
-  // `new Date` reads years 0 to 99 as 1900 to 1999, so the year is checked too.
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : undefined;
-}
 
 /** The arrows of the calendar's month buttons. */
 function CalendarChevron({ orientation }: { orientation?: 'left' | 'right' | 'up' | 'down' }) {

@@ -56,6 +56,7 @@ export type { TextInputProps } from './TextInput';
 export { AmountInput } from './AmountInput';
 export type { AmountInputProps } from './AmountInput';
 export { DateField } from './DateField';
+export { dayOf } from './date-mask';
 export { ColorField } from './ColorField';
 export type { ColorFieldProps } from './ColorField';
 export { IconField } from './IconField';
